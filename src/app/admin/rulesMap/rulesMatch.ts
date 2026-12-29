@@ -292,6 +292,7 @@ const DOC_RULE: Record<string, string> = {
    old_document: 'f_short',
    payslip_half_month: 'f_short',
    earnings_part_month: 'f_short',
+   spending_account_not_sent: 'i_noname',
    read_unreliable: 'f_read',
    rows_incomplete: 'f_read',
    name_mismatch: 'f_name',
@@ -309,6 +310,9 @@ const DOC_RULE: Record<string, string> = {
    garbled_print: 'f_garbled',
    garbled_print_look: 'f_garbled',
    garbled_print_before: 'f_garbled',
+   sample_paper: 'f_sample',
+   sample_paper_look: 'f_sample',
+   made_up_paper: 'f_edit',
    balance_math: 'f_edit',
    running_balance: 'f_edit',
    payslip_math: 'f_edit',
@@ -317,6 +321,7 @@ const DOC_RULE: Record<string, string> = {
    same_file_other_account: 'f_edit',
    same_rows_other_account: 'f_edit',
    same_id_other_account: 'f_edit',
+   sent_on_own_account: 'f_edit',
    gambling: 'd_bet',
    gambling_maybe: 'i_bet',
    gambling_not_checked: 'i_bet',
@@ -330,7 +335,8 @@ const DOC_RULE: Record<string, string> = {
    salary_not_landed: 'i_story',
    one_big_deposit: 'i_odd',
    business_wallet: 'i_odd',
-   money_pattern: 'i_odd'
+   money_pattern: 'i_odd',
+   unnamed_pays: 'i_odd'
 };
 /** Good news or plain facts: not a rule that went off. */
 const FINE = new Set([
@@ -339,6 +345,7 @@ const FINE = new Set([
    'name_read_again',
    'name_matched_after_id',
    'name_not_checked',
+   'rows_put_back',
    'live_call'
 ]);
 const CHECK_RULE: Record<string, [string, string]> = {
@@ -348,7 +355,9 @@ const CHECK_RULE: Record<string, [string, string]> = {
    business_name: ['f_name', 'Only a business name on it'],
    old: ['f_short', 'Too old'],
    edited: ['f_edit', 'Signs of editing'],
-   reused: ['f_edit', 'Used before']
+   reused: ['f_edit', 'Used before'],
+   sample: ['f_sample', 'Says itself it is not real'],
+   made_up: ['f_edit', 'A name, date or address that can’t be real']
 };
 const PAPER_CODE: Record<string, string> = {
    short_history: 'f_short',
@@ -382,11 +391,12 @@ export function requestMap(f: PipelineFacts, docs: DocRow[], declines: DeclineRo
       });
 
    if (f.access === 'rejected') add('rejected', 'account', 'The account was turned down.');
-   else if (f.access !== 'approved' && req?.hold !== 'awaiting_call' && req?.hold !== 'no_show')
+   else if (f.access !== 'approved' && req?.hold !== 'awaiting_call' && req?.hold !== 'no_show' && req?.hold !== 'awaiting_yes')
       add('notapproved', 'account', 'Not approved yet.');
    if (f.out && !req) add('owes', 'account', `Still owes ${usd(f.out.repay ?? f.out.amount)}.`);
    if (req?.hold === 'awaiting_call') add('call', 'account', 'Their call is not done.');
    if (req?.hold === 'no_show') add('call', 'account', 'They missed their call.');
+   if (req?.hold === 'awaiting_yes') add('call', 'account', 'They came to the call. We have not said yes or no yet.');
    if (req?.hold === 'over_cap') add('l_cap', 'form', `Asked for ${usd(req.amount)}.`);
    if (f.pass) add('w_pass', 'account', `${f.pass.by ? `${f.pass.by}: ` : ''}“${f.pass.reason}”`);
 

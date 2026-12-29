@@ -175,7 +175,7 @@ describe('apps recording, switches on (mounted)', () => {
       expect(step()).toBe('apps-record');
       expect(text()).toContain('Record your phone screen');
       await send([video()], 'video');
-      expect(api.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'apps', expect.any(Array));
+      expect(api.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'apps', expect.any(Array), expect.any(Function));
       expect(api.readIntakeCard).toHaveBeenCalledWith(TOKEN, 'apps', expect.any(Array), 75_000);
       await settle(400);
       expect(step()).toBeNull();
@@ -233,8 +233,40 @@ describe('apps recording, switches on (mounted)', () => {
       await tap('I can’t record');
       const shots = Array.from({ length: 10 }, (_, i) => new File(['x'], `s${i}.png`, { type: 'image/png' }));
       await send(shots, 'image');
-      expect(api.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'appsshots', expect.any(Array));
+      expect(api.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'appsshots', expect.any(Array), expect.any(Function));
       expect(((api.uploadIntakeFiles.mock.calls[0] as unknown[])[2] as File[]).length).toBe(8);
+      await settle(400);
+      expect(step()).toBeNull();
+   });
+   it('while it is sent and read: one send however often they pick, the wait on screen, then on by itself', async () => {
+      const held = <T,>() => {
+         let done!: (v: T) => void;
+         return { promise: new Promise<T>((r) => (done = r)), done: (v: T) => done(v) };
+      };
+      const sent = held<Array<{ path: string; name: string; mime: string; size: number }>>();
+      const read = held<unknown>();
+      api.uploadIntakeFiles.mockReturnValueOnce(sent.promise);
+      api.readIntakeCard.mockReturnValueOnce(read.promise);
+      await open();
+      await settle(400);
+      const input = container.querySelector('[data-testid^="apps-"] input[accept="video/*"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [video()], configurable: true });
+      const title = () => container.querySelector('[data-testid=reading-wait] [role=status]')?.textContent;
+      await act(async () => {
+         // Twice before React has drawn anything in between: both reach the very same handler.
+         const key = Object.keys(input).find((k) => k.startsWith('__reactProps$')) as keyof HTMLInputElement;
+         const { onChange } = input[key] as unknown as { onChange: (e: unknown) => void };
+         onChange({ target: input, currentTarget: input });
+         Object.defineProperty(input, 'files', { value: [video()], configurable: true });
+         onChange({ target: input, currentTarget: input });
+      });
+      expect(title()).toBe('Sending your video…');
+      expect(text()).toContain('No need to send again.');
+      expect(api.uploadIntakeFiles).toHaveBeenCalledTimes(1);
+      await act(async () => sent.done([{ path: `${TOKEN}/intake-apps-1.mp4`, name: 'r.mp4', mime: 'video/mp4', size: 1 }]));
+      expect(title()).toBe('Checking your video…');
+      expect(api.readIntakeCard).toHaveBeenCalledTimes(1);
+      await act(async () => read.done(appsRead('ok')));
       await settle(400);
       expect(step()).toBeNull();
    });

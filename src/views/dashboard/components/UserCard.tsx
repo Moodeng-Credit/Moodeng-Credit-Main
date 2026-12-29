@@ -1,4 +1,4 @@
-import { type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeSchedule } from '@/lib/repaymentSchedule';
 import type { RequestCard } from '@/lib/requestStatus';
@@ -19,7 +19,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
-import { lazyPage } from '@/lib/lazyPage';
+import { lazyPage, loadWithRetry } from '@/lib/lazyPage';
 import { trackPaymentStep } from '@/lib/analytics/paymentSteps';
 import { holdAtFull, type PaymentStage, useStagedProgress } from '@/hooks/useStagedProgress';
 import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
@@ -39,7 +39,7 @@ import {
    getRequestBoardExpiry,
    isExpiredUnfundedRequest,
    isRequestPastItsDueDay,
-   SILENT_TEAM_HOLD,
+   showsHoldNotice,
    type RequestBoardExpiry
 } from '@/lib/borrowerCreditUsage';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
@@ -60,8 +60,8 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { RequestByWord } from '@/i18n/SentenceLabels';
 import { type LocaleCode, resolveLocaleCode } from '@/i18n/translations';
 import type { Loan } from '@/types/loanTypes';
+import HeldRequestNotice from '@/views/dashboard/components/HeldRequestNotice';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
-import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
 import SentRequestStatus from '@/views/dashboard/components/SentRequestStatus';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 
@@ -216,7 +216,7 @@ function BorrowerContextPanel({
    );
 }
 
-export default function UserCard(loan: UserCardProps) {
+function UserCard(loan: UserCardProps) {
    const {
       currentUserId,
       isBorrower = true,
@@ -297,10 +297,19 @@ export default function UserCard(loan: UserCardProps) {
    const savedWalletNeedsReconnect =
       Boolean(savedWalletAddress) && !isBaseWalletProvider(savedWalletProvider) && !isOpenfortWalletProvider(savedWalletProvider);
    const userId = currentUserId || storeUserId;
+   // The team reads the details, then presses "Send Your Help": the window's checks run meanwhile, so it opens with the answer.
+   const checkEarly = isFundingAdmin && showDetails && loanData.loanStatus === 'Requested' && loanData.borrowerUser !== userId;
+   useEffect(() => {
+      if (!checkEarly) return;
+      // loadWithRetry: a file that is gone after an update never reloads the page here; the window then asks by itself.
+      loadWithRetry(() => import('@/components/funding/fundChecks'))
+         .then((m) => m.startFundChecks(loanData.id))
+         .catch(() => undefined);
+   }, [checkEarly, loanData.id]);
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
    const borrowerProfile = borrowerUserId ? userProfiles[borrowerUserId] : undefined;
    // The board loads profiles after the loan list; if that fetch missed (or a request arrived in
-   // between), this card showed "Unknown user" until the next 60s refresh. Fetch its own, twice at most.
+   // between), this card showed no name until the next 60s refresh. Fetch its own, twice at most.
    const [profileTries, setProfileTries] = useState(0);
    useEffect(() => {
       // The board is fetching everyone's names right now: wait for that one instead of asking per card.
@@ -326,11 +335,12 @@ export default function UserCard(loan: UserCardProps) {
       tourBorrowerUsername && (import.meta.env.DEV || isPreviewRequest || forceTourBorrowerLink || !borrowerProfile)
          ? `/user/${borrowerUsername}?demo=rich&lenderTourPreview=1&tourPreview=1`
          : `/user/${borrowerUsername}`;
-   // A visitor with no account gets requests without the borrower (no id, so no name to look up).
+   // A visitor with no account gets requests without the borrower, and the server names a borrower only to
+   // whoever needs it (not to the person who invited them): both read "a Moodeng borrower".
    const borrowerDisplayName =
       getSafeProfileText(borrowerProfile?.displayName) ||
       borrowerUsername ||
-      (!borrowerUserId ? VISITOR_BORROWER_NAME : profileTries < 2 ? '…' : 'Unknown user');
+      (borrowerUserId && profileTries < 2 ? '…' : VISITOR_BORROWER_NAME);
    // Their name is still on its way: a bar about as wide as one, so the line keeps its size when it lands.
    const isNamePending = Boolean(borrowerUserId) && !borrowerProfile && !borrowerUsername && profileTries < 2;
    const due = parseISO(loanData.dueDate);
@@ -1031,56 +1041,10 @@ export default function UserCard(loan: UserCardProps) {
                      language={statusLanguage}
                      onCall={() => setShowRebook(true)}
                      onChanged={onRequestStatusChanged}
+                     requestId={loanData.id}
                   />
-               ) : isOwnLoan && loanData.onHoldSince && loanData.onHoldReason !== SILENT_TEAM_HOLD && loanData.loanStatus === 'Requested' ? (
-                  // Hidden from lenders until they rebook; booking a new call puts it straight back.
-                  <div className="flex flex-col gap-md-2 rounded-md-lg border border-[#f5c56b] bg-[#fff6e0] p-md-3">
-                     {loanData.onHoldReason === 'over_cap' ? (
-                        <>
-                           <p className="text-md-b2 font-semibold text-[#8a5300]">Our team is checking this amount</p>
-                           <p className="text-md-b3 text-[#8a5300]">We&apos;ll message you soon.</p>
-                        </>
-                     ) : loanData.onHoldReason === 'team_check' ? (
-                        // A person looks at it first (20261223100000_small_betting_hold). Never why.
-                        <>
-                           <p className="text-md-b2 font-semibold text-[#8a5300]">Our team is checking this request</p>
-                           <p className="text-md-b3 text-[#8a5300]">We&apos;ll message you soon.</p>
-                        </>
-                     ) : loanData.onHoldReason === 'awaiting_proof' ? (
-                        <ParkedForInfo />
-                     ) : loanData.onHoldReason === 'not_sent' ? (
-                        // The request check (20261221100000_request_decline) stopped it; it is removed in a moment and the
-                        // borrower gets a message with why. Kind words only, never the reason here.
-                        <>
-                           <p className="text-md-b2 font-semibold text-[#8a5300]">We can&apos;t send this request</p>
-                           <p className="text-md-b3 text-[#8a5300]">We&apos;re sending you a message about it now.</p>
-                        </>
-                     ) : loanData.onHoldReason === 'awaiting_call' ? (
-                        <>
-                           <p className="text-md-b2 font-semibold text-[#8a5300]">Waiting for your video call</p>
-                           <p className="text-md-b3 text-[#8a5300]">
-                              Moo-lenders will see this request after your short video call with us. Haven&apos;t booked yet, or need a new time?
-                           </p>
-                        </>
-                     ) : (
-                        <>
-                           <p className="text-md-b2 font-semibold text-[#8a5300]">On hold: book a new call to put it back</p>
-                           <p className="text-md-b3 text-[#8a5300]">
-                              We missed you on your video call, so moo-lenders can&apos;t see this request for now. It goes straight back on the board
-                              once you&apos;ve booked.
-                           </p>
-                        </>
-                     )}
-                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'team_check' || loanData.onHoldReason === 'awaiting_proof' || loanData.onHoldReason === 'not_sent' ? null : (
-                        <button
-                           type="button"
-                           onClick={() => setShowRebook(true)}
-                           className="w-full rounded-md-lg bg-md-primary-1200 py-md-3 text-md-b1 font-semibold text-md-neutral-100 transition-all duration-150 hover:brightness-110 active:scale-[0.98]"
-                        >
-                           {loanData.onHoldReason === 'awaiting_call' ? 'Book or change your call' : 'Book a new call'}
-                        </button>
-                     )}
-                  </div>
+               ) : isOwnLoan && showsHoldNotice(loanData) && loanData.loanStatus === 'Requested' ? (
+                  <HeldRequestNotice reason={loanData.onHoldReason} onBookCall={() => setShowRebook(true)} />
                ) : isOwnLoan ? (
                   <div className="bg-md-neutral-500 text-md-neutral-1200 text-md-b1 font-semibold py-md-3 rounded-md-lg text-center cursor-not-allowed">
                      Your Loan Request
@@ -1097,6 +1061,12 @@ export default function UserCard(loan: UserCardProps) {
                   <div className="bg-md-neutral-500 text-md-neutral-1200 text-md-b1 font-semibold py-md-3 rounded-md-lg text-center cursor-not-allowed">
                      Help Received
                   </div>
+               ) : isBorrower && !isOwnLoan && !borrowerUsername ? (
+                  // No name given (or still loading): there is no page to open.
+                  <span className="w-full border border-md-neutral-600 text-md-neutral-800 text-md-b1 font-semibold py-md-3 rounded-md-lg flex items-center justify-center gap-2 cursor-not-allowed">
+                     View Details
+                     <ExternalLink className="w-5 h-5" />
+                  </span>
                ) : isBorrower ? (
                   <Link
                      to={isOwnLoan ? `/loan/${loanData.id}` : borrowerDetailsHref}
@@ -1232,6 +1202,10 @@ export default function UserCard(loan: UserCardProps) {
       </>
    );
 }
+
+// The board draws again on every letter typed in the loan form that is open over it: a card whose own props are the same
+// stays as it is. What it reads itself (names, wallet, language) still redraws it.
+export default memo(UserCard);
 
 /**
  * Lenders tapped "Good Standing" (4 people) with nothing happening. It now sparkles, and for a

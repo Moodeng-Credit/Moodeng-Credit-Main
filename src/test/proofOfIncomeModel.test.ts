@@ -13,6 +13,7 @@ import {
    splitAiRead,
    statementCard
 } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+
 // Invented figures only.
 
 const doc = (over: Partial<ProofDoc>): ProofDoc => ({
@@ -51,6 +52,16 @@ describe('cards', () => {
       expect(helpOf(doc({ status: 'failed', score: null })).level).toBe('unusable');
       expect(helpOf(doc({ status: 'skipped', score: null })).level).toBe('unusable');
       expect(helpOf(doc({ status: 'pending', score: null })).word).toBe('Being read…');
+   });
+   it('a paper that waits for Claude’s batch did not fail', () => {
+      const error = 'read failed, our AI will try again by itself: photo reader: gemini 529: waits for Claude';
+      const waits = doc({ status: 'failed', verdict: 'needs_review', score: null, error });
+      expect(helpOf(waits)).toEqual({ level: 'reading', word: 'Waits for Claude', filled: 0, score: null, reason: null });
+      expect(helpOf({ ...waits, status: 'processing' }).word).toBe('Being read…');
+      expect(helpOf({ ...waits, error: 'read failed: it took too long' })).toMatchObject({
+         word: 'Could not use it',
+         reason: 'the read failed'
+      });
    });
    it('titles', () => {
       expect(docTitle(doc({}))).toBe('Payslip');

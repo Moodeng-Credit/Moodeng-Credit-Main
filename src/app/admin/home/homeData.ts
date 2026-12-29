@@ -6,8 +6,10 @@ import {
    type PaperToDecide
 } from '@/app/admin/approvals/papersToDecide';
 import { groupCallApprovals } from '@/app/admin/callApprovalsModel';
+import { splitByAge } from '@/app/admin/freshRequest';
 import type { HomeWorkGroup, HomeWorkItem } from '@/app/admin/home/homeWorkModel';
 import { groupOf, type PipelineFacts, pipelineRow, rowWords } from '@/app/admin/requestPipeline';
+import { loadServices, type PaidService, ServicesOffError } from '@/app/admin/services/servicesApi';
 import { isNoteDue, loadOpenTeamNotes, noteToday, type OpenTeamNote } from '@/app/admin/teamNotesApi';
 import { type BillsDue, buildBills } from '@/lib/bills';
 import { fetchAdminCreatorApplications } from '@/lib/creatorApplication';
@@ -51,6 +53,13 @@ const GROUPS = {
       tone: 'soon'
    },
    bills: { key: 'bills', title: 'Bills to pay', short: 'Bills', seeAllHref: '/admin/bills', tone: 'soon' },
+   services: {
+      key: 'services',
+      title: 'Paid services to look at',
+      short: 'Paid services',
+      seeAllHref: '/admin/services',
+      tone: 'soon'
+   },
    refunds: {
       key: 'interest-refunds',
       title: 'Interest refunds to send',
@@ -63,7 +72,16 @@ const GROUPS = {
    lessons: { key: 'ai-lessons', title: 'AI lessons waiting for a yes', seeAllHref: '/admin/ai-brain', tone: 'plain' }
 } satisfies Record<string, GroupInfo>;
 
+/** Every kind of work this file reads. */
+export const HOME_WORK_KEYS: readonly string[] = Object.values(GROUPS).map((group) => group.key);
+
 const ready = (info: GroupInfo, items: HomeWorkItem[]): HomeWorkGroup => ({ ...info, items, total: items.length, state: 'ready' });
+
+/** The same, with what came in more than a week ago put apart (freshRequest.ts): shown on one line, not counted. */
+const readyByAge = (info: GroupInfo, all: HomeWorkItem[], now: number): HomeWorkGroup => {
+   const { recent, older } = splitByAge(all, now);
+   return { ...ready(info, recent), older, olderTotal: older.length };
+};
 
 const BANGKOK = 'Asia/Bangkok';
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: BANGKOK });
@@ -92,7 +110,7 @@ export function callGroups(rows: CallRows, now: number): HomeWorkGroup[] {
       };
    };
    return [
-      ready(GROUPS.calls, needsDecision.map(item)),
+      readyByAge(GROUPS.calls, needsDecision.map(item), now),
       ready(GROUPS.callsToday, upcoming.filter((row) => row.callStartsAt && dayOf(Date.parse(row.callStartsAt)) === dayOf(now)).map(item))
    ];
 }
@@ -100,7 +118,7 @@ export function callGroups(rows: CallRows, now: number): HomeWorkGroup[] {
 /** The requests the Loan requests page lists under "Needs you": the same rule, so the same number. Pure. */
 export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup {
    const rows = facts.map((fact) => pipelineRow(fact, now)).filter((row) => groupOf(row) === 'us');
-   return ready(
+   return readyByAge(
       GROUPS.requests,
       rows.map((row) => ({
          id: row.userId,
@@ -111,19 +129,20 @@ export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup
          userId: row.userId,
          waitingSince: row.since,
          href: `/admin/requests?user=${row.userId}`
-      }))
+      })),
+      now
    );
 }
 
-/** One line a person, with how many papers of theirs wait: one sender never fills the whole list. The total stays papers. Pure. */
-export function paperGroup(info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup {
+/** One line a person, with how many papers of theirs wait: one sender never fills the whole list. Pure. */
+function paperItems(papers: readonly PaperToDecide[]): HomeWorkItem[] {
    const people = new Map<string, PaperToDecide[]>();
    for (const paper of papers) {
       const key = paper.userId ?? paper.id;
       people.set(key, [...(people.get(key) ?? []), paper]);
    }
    // The papers come in order (mostHeldUpFirst), so each person's first one is the one to open.
-   const items = [...people.values()].map((theirs): HomeWorkItem => {
+   return [...people.values()].map((theirs): HomeWorkItem => {
       const [first] = theirs;
       return {
          id: first.id,
@@ -132,10 +151,16 @@ export function paperGroup(info: GroupInfo, papers: PaperToDecide[]): HomeWorkGr
          userId: first.userId,
          waitingSince: first.waitingSince,
          later: first.later,
+         ...(first.first ? { first: true } : {}),
          href: first.href
       };
    });
-   return { ...ready(info, items), total: papers.length };
+}
+
+/** The papers of this week as people, and the older ones apart. The totals stay papers, as on the paper's own page. Pure. */
+export function paperGroup(info: GroupInfo, papers: PaperToDecide[], now: number = Date.now()): HomeWorkGroup {
+   const { recent, older } = splitByAge(papers, now);
+   return { ...ready(info, paperItems(recent)), total: recent.length, older: paperItems(older), olderTotal: older.length };
 }
 
 /** The team's notes whose day came. Pure. */
@@ -174,6 +199,28 @@ export function billsGroup(due: BillsDue): HomeWorkGroup {
    );
 }
 
+/** Services that are down, short of credit or paid in the next days. What counts is decided by the checker (service-watch). Pure. */
+export function servicesGroup(services: PaidService[]): HomeWorkGroup {
+   return ready(
+      GROUPS.services,
+      services
+         .filter((service) => service.check?.needs.length)
+         .map((service) => ({
+            id: service.key,
+            title: service.name,
+            detail: service.check!.needs.map((need) => need.words).join('. '),
+            href: `${GROUPS.services.seeAllHref}?service=${service.key}`
+         }))
+   );
+}
+
+/** No list in the database yet = nothing to look at, not a failure. */
+const servicesOrNone = () =>
+   loadServices().catch((error): PaidService[] => {
+      if (error instanceof ServicesOffError) return [];
+      throw error;
+   });
+
 async function rpc<T>(name: string): Promise<T> {
    const { data, error } = await getSupabaseBrowserClient().rpc(name as never);
    if (error) throw new Error((error as { message: string }).message);
@@ -194,7 +241,7 @@ export const HOME_WORK_LOADERS: HomeWorkLoader[] = [
    {
       groups: [GROUPS.requests],
       live: true,
-      load: async () => [requestGroup(await listRequestPipeline(7), Date.now())]
+      load: async () => [requestGroup(await listRequestPipeline(7, { openOnly: true }), Date.now())]
    },
    {
       groups: [GROUPS.calls, GROUPS.callsToday],
@@ -208,6 +255,7 @@ export const HOME_WORK_LOADERS: HomeWorkLoader[] = [
    { groups: [GROUPS.incomePapers], live: true, load: async () => [paperGroup(GROUPS.incomePapers, await loadIncomePapersToDecide())] },
    { groups: [GROUPS.proofs], live: true, load: async () => [paperGroup(GROUPS.proofs, await loadProofsToReview())] },
    { groups: [GROUPS.bills], live: false, load: async () => [billsGroup(await rpc<BillsDue>('admin_bills_due'))] },
+   { groups: [GROUPS.services], live: false, load: async () => [servicesGroup(await servicesOrNone())] },
    {
       groups: [GROUPS.refunds],
       live: false,

@@ -81,6 +81,35 @@ export const getSendPulseBalance = async (): Promise<number | null> => {
    }
 };
 
+export type SendPulsePlan = { contacts: number | null; maxContacts: number | null; over: boolean; expired: boolean; endsAt: string | null };
+
+/** The chatbot plan: how many contacts it holds, how many we have, and the day it ends. Null when unread. Never throws. */
+export const getSendPulsePlan = async (): Promise<SendPulsePlan | null> => {
+   if (!isSendPulseConfigured()) return null;
+   try {
+      const token = await getToken();
+      if (!token) return null;
+      const res = await fetch(`${API}/chatbots/account`, { signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${token}` } });
+      const body = await res.json().catch(() => null);
+      const plan = body?.data?.tariff;
+      if (!res.ok || !plan) {
+         console.error('[sendpulse] plan failed', res.status, JSON.stringify(body)?.slice(0, 200));
+         return null;
+      }
+      const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      return {
+         contacts: number(body.data.statistics?.contacts),
+         maxContacts: number(plan.max_contacts),
+         over: plan.is_exceeded === true,
+         expired: plan.is_expired === true,
+         endsAt: typeof plan.expired_at === 'string' ? plan.expired_at : null
+      };
+   } catch (err) {
+      console.error('[sendpulse] plan threw', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
 /** Every failed SendPulse call goes through here: a lapsed plan (error 3005) alerts the team. */
 const noteFailure = (source: string, body: unknown) => alertSendPulseTariff(source, body, getSendPulseBalance);
 
@@ -206,9 +235,10 @@ const CONFIRM_FB_FLOW_ID = Deno.env.get('SENDPULSE_CONFIRM_FB_FLOW_ID')?.trim() 
 export const MESSENGER_PAGE_URL = `https://www.facebook.com/${MESSENGER_PAGE_ID}`;
 // style 'own' (switch messenger_no_sendpulse): no flow id, the ref is the code itself and our own app reads it
 // (metaInbound.ts). Our app reads the code out of the old form too, so both keep working.
+// `text` writes the code in the message box, so they only tap Send: an iPhone's ref often never reaches us.
 export type MessengerLinkStyle = 'sendpulse' | 'own';
 export const buildMessengerVerifyLink = (code: string, style: MessengerLinkStyle = 'sendpulse') =>
-   style === 'own' ? `https://m.me/${MESSENGER_PAGE_ID}?ref=${code}` : `https://m.me/${MESSENGER_PAGE_ID}?ref=${CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
+   `https://m.me/${MESSENGER_PAGE_ID}?ref=${style === 'own' ? code : `${CONFIRM_FB_FLOW_ID}__mdng_code=${code}`}&text=${code}`;
 /** Which link to send this person: 'own' when the switch covers them (a test account in 'test'). */
 export const messengerLinkStyleFor = async (isTestAccount: boolean): Promise<MessengerLinkStyle> => {
    const mode = (await (await ownOnly())?.currentNoSendPulseMode()) ?? 'off';
@@ -365,14 +395,27 @@ const postSend = async (token: string, payload: unknown) => {
 };
 
 // Sends `text` (if any) and then `card` (if any) — only inside the 24h window.
+// Meta's own copy of the chat (_shared/pageTyped.ts). Null = not this way: the old log is asked.
+const pageThread = async (contactId: string, size: number) => {
+   try {
+      return await (await import('./pageTyped.ts')).pageOutgoingFor(contactId, size);
+   } catch (err) {
+      console.error('[sendpulse] page thread failed to load', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
 /**
- * When anything (bot or a team member typing in SendPulse) was last sent to this Messenger contact,
- * from SendPulse's chat history. Null when unknown. Never throws.
+ * When anything (a bot, or a team member typing) was last sent to this Messenger contact, from Meta's copy of the
+ * chat, or SendPulse's log when we hold no Facebook id for them. Null when unknown. Never throws.
  */
 export const lastOutgoingMessengerAt = async (contactId: string): Promise<number | null> => {
    // Off SendPulse: when the Page last sent them anything, from Meta's echoes (null until those reach us).
    const own = await (await ownOnly())?.ownOutgoing(contactId);
-   if (own?.covered) return own.lastOutAt;
+   if (own?.covered && own.lastOutAt !== null) return own.lastOutAt;
+   const thread = await pageThread(contactId, 40);
+   if (thread) return thread === 'unreadable' ? null : thread.lastOutAt;
+   if (own?.covered) return null;
    return lastOutgoingAt('messenger', contactId);
 };
 
@@ -398,16 +441,19 @@ const lastOutgoingAt = async (service: 'messenger' | 'tiktok', contactId: string
 };
 
 /**
- * When a person last typed to this contact from the Page inbox (Meta Business Suite / the Pages app), from
- * SendPulse's chat history: those come back as Messenger echoes (data.is_echo), and our API sends never do
- * (checked on the 2026-11-15 chat). null = none in the last `size` messages; undefined = history
- * unreachable. Never throws.
+ * When a person last typed to this contact from the Page inbox (Meta Business Suite / the Pages app), from Meta's own
+ * copy of the chat. Only when we hold no Facebook id for them is it SendPulse's log: there those come back as Messenger
+ * echoes (data.is_echo), and API sends never do (checked on the 2026-11-15 chat). null = none in the last `size`
+ * messages; undefined = could not be read, we can't tell. Never throws.
  */
 export const lastPageInboxTypedAt = async (contactId: string, size = 40): Promise<number | null | undefined> => {
    // Off SendPulse: an echo Meta sent us that did not come from our own app (messenger_contacts.team_typed_at).
    // Undefined until echoes reach us at all, which callers read as "can't tell" and stay out of the way.
    const own = await (await ownOnly())?.ownOutgoing(contactId);
-   if (own?.covered) return own.typedAt;
+   if (own?.covered && own.typedAt !== undefined) return own.typedAt;
+   const thread = await pageThread(contactId, size);
+   if (thread) return thread === 'unreadable' ? undefined : thread.typedAt;
+   if (own?.covered) return undefined;
    if (!isSendPulseConfigured()) return undefined;
    try {
       const token = await getToken();

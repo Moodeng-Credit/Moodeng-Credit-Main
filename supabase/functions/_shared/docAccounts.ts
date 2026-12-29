@@ -18,6 +18,7 @@ export type AccountRead = Pick<
    | 'doc_type'
    | 'holder_name'
    | 'institution'
+   | 'institution_guess'
    | 'currency'
    | 'period_start'
    | 'period_end'
@@ -68,14 +69,21 @@ export const pagesInSend = (doc: Extracted, from: number, count: number): Extrac
 
 const plain = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const cur = (c: string | null | undefined) => c?.trim().toUpperCase() || null;
-/** The bank or wallet by its one name; a GCash or Maya history that prints no name is still that wallet. */
-const bankName = (a: { institution: string | null; doc_type?: string }): string | null =>
-   bankOf(a.institution) ??
-   (a.doc_type === 'gcash_history' ? 'GCash' : a.doc_type === 'maya_history' ? 'Maya' : plain(a.institution) || null);
+/**
+ * The bank or wallet by its one name; a GCash or Maya history that prints no name is still that wallet. A bank page with no
+ * name goes by the bank it looks like: only to keep two banks apart.
+ */
+const bankName = (a: Pick<Who, 'institution' | 'institution_guess' | 'doc_type'>): string | null => {
+   const name = a.institution ?? a.institution_guess;
+   return bankOf(name) ?? (a.doc_type === 'gcash_history' ? 'GCash' : a.doc_type === 'maya_history' ? 'Maya' : plain(name) || null);
+};
 const sameName = (a: string, b: string) =>
    a === b || (Math.min(a.length, b.length) >= 4 && (plain(a).includes(plain(b)) || plain(b).includes(plain(a))));
 
-type Who = { institution: string | null; currency: string | null; doc_type?: string };
+type Who = { institution: string | null; institution_guess?: string; currency: string | null; doc_type?: string };
+/** What a copy of a history carries along with its (missing) bank name. */
+const guessOf = (h: Pick<Extracted, 'institution' | 'institution_guess'>): Pick<Extracted, 'institution_guess'> =>
+   !h.institution && h.institution_guess ? { institution_guess: h.institution_guess } : {};
 /** Nothing that is printed says these are two accounts. Something missing on one side never splits them. Pure. */
 const couldBeOne = (a: Who, b: Who): boolean => {
    const [ca, cb] = [cur(a.currency), cur(b.currency)];
@@ -91,10 +99,24 @@ const otherMoney = (a: Who, b: Who): boolean => {
    return !!ca && !!cb && ca !== cb;
 };
 
-const last4 = (doc: Extracted): string | null => {
-   const v = doc.fields.find((f) => f.key === 'account_last4')?.value.replace(/\D/g, '') ?? '';
+const last4 = (doc: Pick<Extracted, 'fields'>): string | null => {
+   const v = (doc.fields ?? []).find((f) => f.key === 'account_last4')?.value.replace(/\D/g, '') ?? '';
    return v.length >= 4 ? v.slice(-4) : null;
 };
+/**
+ * Is what is printed enough to say these two histories are two accounts? A wallet next to a bank, two banks we know by name,
+ * or two account numbers. A name the reader made up ("Bank app") says nothing. Pure.
+ */
+export const surelyTwoAccounts = (a: Extracted, b: Extracted): boolean => {
+   if (!isHistory(a) || !isHistory(b)) return false;
+   if (a.doc_type !== b.doc_type) return true;
+   const [na, nb] = [bankOf(a.institution), bankOf(b.institution)];
+   if (na && nb && na !== nb) return true;
+   const [la, lb] = [last4(a), last4(b)];
+   return !!la && !!lb && la !== lb;
+};
+/** Does this history print an account number? Pure. */
+export const printsNumber = (doc: Extracted): boolean => last4(doc) !== null;
 const rowDates = (tx: ExtractedTransaction[]) =>
    tx
       .map((t) => t.date.slice(0, 10))
@@ -217,7 +239,7 @@ export const splitAccounts = (
    const withHistory = (doc: Extracted, h: Extracted): Extracted =>
       isHistory(doc)
          ? doc
-         : { ...doc, history_in: { doc_type: h.doc_type, institution: h.institution, currency: h.currency, period_start: h.period_start, period_end: h.period_end } };
+         : { ...doc, history_in: { doc_type: h.doc_type, institution: h.institution, ...guessOf(h), currency: h.currency, period_start: h.period_start, period_end: h.period_end } };
    // The bank, the money and the dates of a history are the ones printed on the history, never on a letter or contract
    // sent with it (2026-12-17: a US client's letter was read first, and ₱139,186 of GCash became "USD 139,186 a month").
    // A history that prints no currency stays without one, as when it is sent alone. `mine` = the units of this account.
@@ -233,6 +255,7 @@ export const splitAccounts = (
          ...doc,
          doc_type: printed.doc_type,
          institution: printed.institution,
+         ...guessOf(printed),
          currency: printed.currency,
          period_start: printed.period_start,
          period_end: printed.period_end,
@@ -272,6 +295,7 @@ export const splitAccounts = (
          doc_type: x.doc.doc_type,
          holder_name: x.doc.holder_name,
          institution: x.doc.institution,
+         ...guessOf(x.doc),
          currency: x.doc.currency,
          period_start: x.doc.period_start,
          period_end: x.doc.period_end,

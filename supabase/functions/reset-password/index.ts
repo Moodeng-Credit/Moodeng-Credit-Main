@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { isFreshCodeSignIn, phoneJustConfirmed } from './freshSignIn.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -90,6 +91,15 @@ serve(async (req) => {
             return new Response(
                 JSON.stringify({ error: 'Invalid session' }),
                 { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+            )
+        }
+        // Any other session (password, Google, an SMS code, an old one) may not set a new password here.
+        // The reset page then falls back to updateUser, which follows Supabase's own rules.
+        if (!isFreshCodeSignIn(accessToken) || phoneJustConfirmed(user.phone_confirmed_at)) {
+            console.log('reset-password: refused, no fresh code sign-in')
+            return new Response(
+                JSON.stringify({ error: 'Open the reset link from your email again.', code: 'fresh_code_needed' }),
+                { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
             )
         }
         userId = user.id;

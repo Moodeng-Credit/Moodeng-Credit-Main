@@ -36,7 +36,7 @@ const COPY = {
       getCode: 'Ambil kode',
       openMessenger: 'Buka Messenger',
       pasteHint: 'Tempel kode ini di chat Moodeng Credit, lalu kirim:',
-      iosHint: 'Tidak jalan? Kirim kode ini ke Moodeng Credit di Messenger:',
+      iosHint: 'Ketuk Kirim di chat kami. Kotaknya kosong? Tempel kode ini dulu:',
       copy: 'Salin',
       copied: 'Tersalin',
       waiting: 'Menunggu kode kamu…',
@@ -62,7 +62,7 @@ const COPY = {
       getCode: 'Get the code',
       openMessenger: 'Open Messenger',
       pasteHint: 'Paste this code in the Moodeng Credit chat, then send:',
-      iosHint: 'Didn’t work? Send this code to Moodeng Credit on Messenger:',
+      iosHint: 'Tap Send in our chat. Is the box empty? Paste this code first:',
       copy: 'Copy',
       copied: 'Copied',
       waiting: 'Waiting for your code…',
@@ -238,7 +238,7 @@ export default function FacebookStep({ data, user, lang, refresh, onDone }: IdSt
           : device.desktop
             ? MESSENGER_DESKTOP_CHAT_LINK
             : MESSENGER_APP_CHAT_LINK;
-   // m.me with the code needs nothing else; every other way, they paste the code.
+   // m.me writes the code in the box, so they tap Send; every other way, they paste the code.
    const pasteNeeded = !device.iosSafari;
 
    const codeBox = code ? (
@@ -287,7 +287,7 @@ export default function FacebookStep({ data, user, lang, refresh, onDone }: IdSt
                   ) : (
                      <GoldLink
                         href={messengerHref}
-                        onClick={pasteNeeded ? () => void copyCode() : undefined}
+                        onClick={() => void copyCode()}
                         rel="noopener noreferrer"
                         target={device.desktop ? '_blank' : undefined}
                      >

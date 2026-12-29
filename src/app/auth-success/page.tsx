@@ -10,7 +10,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuthProvider } from '@/hooks/useAuthProvider';
 
 import { partnerPath, readParkedAffiliateInvite } from '@/lib/affiliateInvite';
-import { buildEmailConfirmationPath } from '@/lib/authPaths';
+import { codePage } from '@/lib/authPaths';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { logoutUser } from '@/store/slices/authSlice';
@@ -202,7 +202,7 @@ function AccountCreatedView(): JSX.Element {
 
          <main className="flex flex-1 flex-col justify-center px-5 pb-14">
             <section className="mx-auto flex w-full max-w-[400px] flex-col items-center gap-5 text-center">
-               <img src="/icons/check-3d.png" alt="" className="h-[124px] w-[124px] object-contain" />
+               <img src="/icons/clay/check-lg.webp" alt="" className="h-[124px] w-[124px] object-contain" />
                <h1 className="text-[34px] font-semibold leading-[1.2] tracking-[-0.04em] text-[#040033] dark:text-white">
                   Your account has been created
                </h1>
@@ -256,7 +256,7 @@ export default function AuthSuccessPage(): JSX.Element {
 
    return (
       <AuthSuccessShell
-         imageSrc={isLinkFlow ? '/hippos/hippo-friendly-lock.png' : '/hippos/hippo-purple-envelope-email.png'}
+         imageSrc={isLinkFlow ? '/hippos/hippo-friendly-lock.webp' : '/hippos/hippo-purple-envelope-email.webp'}
          imageAlt={isLinkFlow ? 'Moodeng holding a lock' : 'Moodeng holding an envelope'}
          eyebrow={isLinkFlow ? 'Account access' : 'Welcome to Moodeng'}
          title={isLinkFlow ? 'Check your email' : isConfirmedFlow ? 'Email confirmed' : 'Confirm your email'}
@@ -279,7 +279,7 @@ export default function AuthSuccessPage(): JSX.Element {
             ) : null}
             {isVerifyFlow ? (
                <Link
-                  to={buildEmailConfirmationPath(email)}
+                  {...codePage({ email })}
                   className="flex h-12 w-full items-center justify-center rounded-2xl bg-[#6010D2] text-sm font-semibold text-[#FDFCFD] transition hover:opacity-95"
                >
                   Enter the code from your email

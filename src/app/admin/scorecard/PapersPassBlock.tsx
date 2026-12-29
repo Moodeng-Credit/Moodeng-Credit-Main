@@ -27,7 +27,7 @@ export function PapersPassBlock({ userId }: { userId: string }) {
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
    // Read when they open it: this can put a waiting request on the board, like Approve.
-   const warnings = usePaperWarnings(open ? [userId] : []);
+   const warnings = usePaperWarnings(open ? [userId] : [])(userId);
 
    useEffect(() => {
       let live = true;
@@ -42,7 +42,9 @@ export function PapersPassBlock({ userId }: { userId: string }) {
    const save = async (value: string | null) => {
       setBusy(true);
       setFailed(false);
-      const r = await call('papers_pass_set', { p_user: userId, p_reason: value });
+      // When the warnings on the screen were read: the pass settles only what came in before that.
+      const seen = value && warnings.at ? { p_seen_at: warnings.at } : {};
+      const r = await call('papers_pass_set', { p_user: userId, p_reason: value, ...seen });
       setBusy(false);
       if (!r) {
          setFailed(true);
@@ -81,8 +83,13 @@ export function PapersPassBlock({ userId }: { userId: string }) {
                   placeholder="Why can't they get the paper? e.g. paid in cash"
                   value={reason}
                />
-               <PaperWarnings ask="Allow it anyway?" lines={warnings[userId]} />
-               <button className={small} disabled={busy || reason.trim().length < 3} onClick={() => void save(reason.trim())} type="button">
+               <PaperWarnings ask="Allow it anyway?" warnings={warnings} />
+               <button
+                  className={small}
+                  disabled={busy || warnings.loading || reason.trim().length < 3}
+                  onClick={() => void save(reason.trim())}
+                  type="button"
+               >
                   Allow one loan
                </button>
                <button className={small} disabled={busy} onClick={() => setOpen(false)} type="button">

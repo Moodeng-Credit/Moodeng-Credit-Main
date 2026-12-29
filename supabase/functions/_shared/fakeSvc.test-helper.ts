@@ -1,6 +1,6 @@
 // A tiny stand-in for the Supabase client, for deno tests of handlers (no network, no database).
-// rows: table → rows; filters eq / is / gte / lte / in / not-null / neq are applied; order + limit too.
-// Writes (insert / update / upsert) are recorded in `writes` and applied to `rows`.
+// rows: table → rows; filters eq / is / gte / lte / in / or / not-null / neq are applied; order + limit too.
+// Writes (insert / update / upsert / delete) are recorded in `writes` and applied to `rows`.
 type Row = Record<string, unknown>;
 
 export type FakeSvc = {
@@ -23,7 +23,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
          let order: { col: string; asc: boolean } | null = null;
          let limit: number | null = null;
          let offset = 0;
-         let op: 'select' | 'update' | 'insert' | 'upsert' = 'select';
+         let op: 'select' | 'update' | 'insert' | 'upsert' | 'delete' = 'select';
          let values: unknown = null;
          // upsert with ignoreDuplicates: the column whose existing row is left alone
          let ignore: string | null = null;
@@ -39,6 +39,11 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                   // Like the real client with .select(): the rows that matched BEFORE the write come back changed.
                   const hit = list.filter((r) => preds.every((p) => p(r)));
                   for (const r of hit) Object.assign(r, values);
+                  return { data: hit, error: null };
+               }
+               if (op === 'delete') {
+                  const hit = list.filter((r) => preds.every((p) => p(r)));
+                  rows[table] = list.filter((r) => !hit.includes(r));
                   return { data: hit, error: null };
                }
                return { data: null, error: null };
@@ -62,6 +67,20 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
             gte: (c: string, v: string) => (preds.push((r) => String(r[c] ?? '') >= v), b),
             lte: (c: string, v: string) => (filters.push(`${c}<=${v}`), preds.push((r) => r[c] != null && String(r[c]) <= v), b),
             in: (c: string, v: unknown[]) => (preds.push((r) => v.includes(r[c])), b),
+            // "a.is.null,a.eq.x,a.lt.x,a.neq.x": the ones the handlers use.
+            or: (text: string) => {
+               const tests = text.split(',').map((t) => t.match(/^(\w+)\.(is|eq|neq|lt)\.(.*)$/));
+               preds.push((r) =>
+                  tests.some((m) => {
+                     if (!m) return false;
+                     const v = r[m[1]] ?? null;
+                     if (m[2] === 'is') return v === null;
+                     if (m[2] === 'lt') return v !== null && String(v) < m[3];
+                     return m[2] === 'eq' ? v === m[3] : v !== null && v !== m[3];
+                  })
+               );
+               return b;
+            },
             not: (c: string, _o: string, _v: unknown) => (preds.push((r) => r[c] != null), b),
             order: (col: string, o?: { ascending?: boolean }) => ((order = { col, asc: o?.ascending !== false }), b),
             limit: (n: number) => ((limit = n), b),
@@ -73,6 +92,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                (ignore = o?.ignoreDuplicates ? (o.onConflict ?? null) : null),
                b
             ),
+            delete: () => ((op = 'delete'), b),
             update: (v: unknown) => ((op = 'update'), (values = v), b),
             maybeSingle: () => Promise.resolve(run()).then((r) => ({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data })),
             then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(run()).then(res, rej)

@@ -4,13 +4,14 @@
 // "picked · Change" line and wait for Next.
 import { type ComponentType, useRef, useState } from 'react';
 
-import { Loader2 } from 'lucide-react';
-
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
@@ -37,6 +38,7 @@ import {
    type UploadValue
 } from '@/lib/intake/cards';
 import type { SeenFacts } from '@/lib/intake/evidence';
+import { cardIcons } from '@/lib/intake/icons';
 import { photoNumberOf } from '@/lib/intake/variety';
 import { firstShots, type GuideKey, guideWords, sheetFor, signupProofGuide } from '@/lib/papersGuide';
 import type { HowToStep } from '@/lib/statement/howto';
@@ -55,6 +57,8 @@ type Props = {
    onUploadExtra?: (files: File[]) => void;
    uploadState: UploadState;
    uploadError: string | null;
+   /** While it is sent and read: files that arrived, and since when. */
+   uploadWait?: WaitInfo;
    /** Proof required (switch proof_required): the skip link becomes "send it on Messenger" (never a skip). */
    skipLabel?: string;
    /** Proof required: one short line under the button (e.g. "Your GCash history also counts as proof."). */
@@ -70,6 +74,8 @@ type Props = {
    evidence?: EvidenceParts;
    /** The rules stamped on the pre-screening (FULL LIST: hours a day, the GScore). Absent = as without the full list. */
    reads?: IntakeReads;
+   /** The card pictures are on (switch intake_pictures): a small clay icon before each answer too. Absent = words only. */
+   pictures?: boolean;
 };
 
 export type EvidenceParts = {
@@ -167,12 +173,14 @@ export default function IntakeCard({
    onUploadExtra,
    uploadState,
    uploadError,
+   uploadWait,
    skipLabel,
    uploadNote,
    payHalves,
    onAddMore,
    evidence,
-   reads
+   reads,
+   pictures
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -184,6 +192,17 @@ export default function IntakeCard({
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
    const adding = useRef(false);
    const ok = def.valid(draft, answers, reads);
+   // The cards with files: the pictures of the wait come while they pick (never beside the send itself).
+   const asksFiles = def.kind === 'upload' || (Boolean(onUploadExtra) && (draft as { v?: string } | null)?.v === 'other_account');
+   usePreloadFilms(READING_FILMS, asksFiles && uploadState !== 'uploading' && uploadState !== 'checking');
+   const waitRow = (
+      <ReadingWait
+         lang={lang}
+         progress={uploadWait?.progress}
+         since={uploadWait?.since}
+         stage={uploadState === 'uploading' ? 'sending' : 'reading'}
+      />
+   );
    // FULL LIST (rules.full_list stamped at the start): a few cards ask a little more.
    const full = fullList(reads);
    const set = (v: unknown) => setDraft(v);
@@ -215,6 +234,7 @@ export default function IntakeCard({
             step={evidence.gscoreStep}
             uploadError={uploadError}
             uploadState={uploadState}
+            uploadWait={uploadWait}
          />
       );
 
@@ -231,6 +251,7 @@ export default function IntakeCard({
             step={evidence.apps.step}
             uploadError={uploadError}
             uploadState={uploadState}
+            uploadWait={uploadWait}
          />
       );
 
@@ -250,6 +271,7 @@ export default function IntakeCard({
                Recorder={evidence.Recorder}
                uploadError={uploadError}
                uploadState={uploadState}
+               uploadWait={uploadWait}
             />
          );
    }
@@ -343,14 +365,7 @@ export default function IntakeCard({
             />
             {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
             {busy ? (
-               <div
-                  aria-live="polite"
-                  className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
-                  role="status"
-               >
-                  <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
-                  {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
-               </div>
+               waitRow
             ) : seen ? (
                <SeenRecap
                   facts={seen.facts}
@@ -450,6 +465,8 @@ export default function IntakeCard({
       );
    }
 
+   const icons = pictures ? cardIcons(card, answers) : undefined;
+
    switch (card) {
       case 'worktime': {
          const v = (draft ?? {}) as { type?: string; days?: number | null; hours?: number | null };
@@ -465,6 +482,7 @@ export default function IntakeCard({
                         lang={lang}
                         onPick={(id) => openWith({ type: id, days: v.days ?? null, ...(full ? { hours: v.hours ?? null } : {}) })}
                         options={OPTIONS.worktime}
+                        pictures={icons}
                         value={v.type}
                      />
                   }
@@ -520,6 +538,7 @@ export default function IntakeCard({
                      multi
                      onChange={(f) => set({ ...v, from: f as string[] })}
                      options={OPTIONS.sidefrom}
+                     pictures={icons}
                      value={v.from ?? []}
                   />
                   <PesoBox id="intake-side" label={UI.aboutMonth} lang={lang} onChange={(n) => set({ ...v, amount: n })} value={v.amount} />
@@ -597,6 +616,7 @@ export default function IntakeCard({
                         lang={lang}
                         onPick={(id) => (id === 'other' ? openWith({ who: 'other', other: v.other ?? '' }) : pick({ who: id }))}
                         options={OPTIONS.billsby}
+                        pictures={icons}
                         value={v.who}
                      />
                   }
@@ -674,6 +694,7 @@ export default function IntakeCard({
                      multi
                      onChange={(w) => set({ ...v, who: w as string[] })}
                      options={OPTIONS.owe}
+                     pictures={icons}
                      value={v.who ?? []}
                   />
                   <PesoBox
@@ -726,6 +747,7 @@ export default function IntakeCard({
                                 : pick({ v: id })
                         }
                         options={options}
+                        pictures={icons}
                         value={v.v}
                      />
                   }
@@ -754,9 +776,7 @@ export default function IntakeCard({
                            type="file"
                         />
                         {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
-                        <PrimaryButton disabled={busy} onClick={() => fileRef.current?.click()}>
-                           {busy ? (uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]) : UI.addOther[lang]}
-                        </PrimaryButton>
+                        {busy ? waitRow : <PrimaryButton onClick={() => fileRef.current?.click()}>{UI.addOther[lang]}</PrimaryButton>}
                      </>
                   )}
                </Fold>
@@ -836,6 +856,7 @@ export default function IntakeCard({
                               : pick({ v: id })
                         }
                         options={OPTIONS.purpose}
+                        pictures={icons}
                         twoColumns
                         value={v.v}
                      />
@@ -875,6 +896,7 @@ export default function IntakeCard({
                lang={lang}
                onPick={(id) => pick(id)}
                options={options}
+               pictures={icons}
                value={draft as string | undefined}
             />
          );

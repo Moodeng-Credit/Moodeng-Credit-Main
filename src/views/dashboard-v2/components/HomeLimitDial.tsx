@@ -29,7 +29,8 @@ export default function HomeLimitDial({
 }: {
    model: Pick<DashboardV2Model, 'isVerified' | 'creditLimit' | 'creditInUse' | 'dues'>;
    copy: HomeCopy;
-   onVerify: () => void;
+   /** Null = another card on the screen already has the button for their next step. */
+   onVerify: (() => void) | null;
    /** Opens the loan form. Null = a request would not be taken right now: no button. */
    onRequest: (() => void) | null;
    /** Their loans are loaded and none is out. */
@@ -49,9 +50,11 @@ export default function HomeLimitDial({
                <DesignImage src={DASHBOARD_V2_ASSETS.lock} className="mb-1 h-[26px] w-[26px] object-contain opacity-75" />
                <span className="text-[22px] font-bold leading-7 text-[#040033] dark:text-[#f3eefc]">{copy.noLimitYet}</span>
             </LimitDial>
-            <button type="button" onClick={onVerify} className={`mt-7 ${PURPLE_BUTTON}`}>
-               {copy.getVerified}
-            </button>
+            {onVerify ? (
+               <button type="button" onClick={onVerify} className={`mt-7 ${PURPLE_BUTTON}`}>
+                  {copy.getVerified}
+               </button>
+            ) : null}
          </div>
       );
    }

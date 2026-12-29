@@ -151,7 +151,7 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
    return (
       <main className="min-h-screen bg-[#fffaf0] px-4 pb-28 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
          <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
-            <StepHead image="/hippos/hippo-wallet.png" title="Pay us directly" subtitle="Your wallet is paused. Send USDC from your exchange." />
+            <StepHead image="/hippos/hippo-wallet.webp" title="Pay us directly" subtitle="Your wallet is paused. Send USDC from your exchange." />
             {body}
          </div>
       </main>
@@ -163,7 +163,7 @@ export function WalletPaused() {
    return (
       <main className="min-h-screen bg-[#fffaf0] px-4 pb-28 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
          <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
-            <StepHead image="/hippos/hippo-friendly-lock.png" title="Wallet paused" subtitle="Message us on Messenger if you have questions." />
+            <StepHead image="/hippos/hippo-friendly-lock.webp" title="Wallet paused" subtitle="Message us on Messenger if you have questions." />
          </div>
       </main>
    );

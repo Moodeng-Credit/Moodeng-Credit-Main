@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// index.html asks the first questions of /repay and /dashboard while the app file is still downloading, and the app
+import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
+
+// index.html asks the first questions of /repay, /dashboard and the admin while the app file is still downloading, and the app
 // takes those answers (src/lib/supabase/earlyAnswers.ts). Pinned here with the real script, the real Supabase client and
 // the app's own reads: the questions are word for word the app's, and an early answer is never used when it should not be.
 // Everyone here is made up.
@@ -18,17 +19,29 @@ const TOKEN = 'made-up.token.one';
 type Asked = { method: string; url: string; body: unknown; headers: Headers };
 const asked: Asked[] = [];
 let row: Record<string, unknown>;
+let team: Array<Record<string, unknown>>;
 let respond: (ask: Asked) => Promise<Response>;
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json = (body: unknown, status = 200) =>
+   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const isEarly = (ask: Asked) => ask.headers.get('x-client-info') === 'moodeng-early';
 const name = (ask: Asked) => `${ask.method} ${ask.url.replace(URL_BASE, '')}`;
-const loan = { id: 'loan-1', borrower_user_id: ME, loan_status: 'Lent', repayment_status: 'Unpaid', loan_amount: 45, total_repayment_amount: 49.5 };
+const loan = {
+   id: 'loan-1',
+   borrower_user_id: ME,
+   loan_status: 'Lent',
+   repayment_status: 'Unpaid',
+   loan_amount: 45,
+   total_repayment_amount: 49.5
+};
 
 const answer = async (ask: Asked): Promise<Response> => {
-   if (ask.url.includes('/auth/v1/user')) return json({ id: ME, aud: 'authenticated', email: 'test@example.test', user_metadata: {}, app_metadata: {} });
+   if (ask.url.includes('/auth/v1/user'))
+      return json({ id: ME, aud: 'authenticated', email: 'test@example.test', user_metadata: {}, app_metadata: {} });
    if (ask.url.includes('/rest/v1/users')) return json([row]);
+   if (ask.url.includes('/rest/v1/admin_users')) return json(team);
    if (ask.url.includes('/rest/v1/loans')) return json([loan]);
+   if (ask.url.endsWith('/admin_stuck_saved')) return json({ age_s: 60, people: [{ user_id: ME }] });
    if (ask.url.endsWith('/my_pre_kyc_gate')) return json(true);
    if (ask.url.endsWith('/get_wallet_last')) return json(false);
    if (ask.url.endsWith('/my_loan_fee_discounts')) return json([]);
@@ -107,8 +120,17 @@ beforeEach(async () => {
    window.localStorage.clear();
    clearCookies();
    delete window.__moodengEarly;
+   document.head.innerHTML = '';
    asked.length = 0;
-   row = { id: ME, username: 'testborrower', email: 'test@example.test', user_role: 'borrower', loan_access_status: 'pending', is_didit: null };
+   row = {
+      id: ME,
+      username: 'testborrower',
+      email: 'test@example.test',
+      user_role: 'borrower',
+      loan_access_status: 'pending',
+      is_didit: null
+   };
+   team = [{ id: 'team-1', user_id: ME, role: 'admin', active: true, display_name: 'Testa' }];
    respond = answer;
    vi.stubGlobal(
       'fetch',
@@ -174,6 +196,7 @@ describe('the early questions', () => {
    it('are not asked on other pages, signed out, near the end of a session, without settings, or when switched off', async () => {
       openPage('/request-board');
       openPage('/dashboard/milestones');
+      openPage('/administrator');
       openPage('/repay', { url: '%VITE_SUPABASE_URL%' });
       openPage('/repay', { url: 'encrypted:abc' });
       await signIn(app, { expiresIn: 60 });
@@ -187,6 +210,127 @@ describe('the early questions', () => {
       await settle();
       expect(asked).toEqual([]);
       expect(window.__moodengEarly).toBeUndefined();
+   });
+});
+
+describe('the early questions of the admin', () => {
+   const startAdmin = async (a: App) => {
+      const { getCurrentAdmin } = await import('@/app/admin/adminSupabase');
+      // As the app does it: the sign-in check, the profile, then the admin's own check (AuthInitializer, ProtectedRoute, page.tsx).
+      await a.auth.verifyAuthUser();
+      const profile = await readProfile(a);
+      return { profile, admin: await getCurrentAdmin(profile?.id) };
+   };
+
+   it.each(['/admin', '/admin/', '/admin/home', `/admin/user/${ME}`])(
+      'are the app’s own on %s: the same result, and nothing asked twice',
+      async (path) => {
+         const before = await startAdmin(app);
+         expect(before.admin?.display_name).toBe('Testa');
+         const own = new Map(asked.map((ask) => [name(ask), ask]));
+         asked.length = 0;
+         app = await load();
+
+         openPage(path);
+         await settle();
+         expect(asked).toHaveLength(3);
+         for (const ask of asked) {
+            const same = own.get(name(ask));
+            expect(same, `the admin never asks ${name(ask)}`).toBeDefined();
+            expect([...ask.headers.keys()].sort()).toEqual([...(same?.headers.keys() ?? [])].sort());
+         }
+         expect(await startAdmin(app)).toEqual(before);
+         expect(asked).toHaveLength(3);
+      }
+   );
+
+   it('Stuck people: also the last answer the database kept, word for word as the page asks it, and not asked twice', async () => {
+      const { loadStuckAll } = await import('@/app/admin/stuck/stuckApi');
+      const look = () =>
+         new Promise<number>((done) => {
+            void loadStuckAll(false, { onScreen: () => [], onPart: (part) => part.savedAt && done(part.facts.length) }).catch(
+               () => undefined
+            );
+         });
+      const last = () => asked.filter((ask) => name(ask).endsWith('/admin_stuck_saved'));
+      openPage('/admin/stuck');
+      await settle();
+      expect(asked).toHaveLength(4);
+      const [early] = last();
+      await startAdmin(app);
+      // What the rest of the admin asks at the same moment drops the other early answers, not this one.
+      await app.client.getSupabaseBrowserClient().rpc('admin_directory_bundle' as never);
+      expect(Object.keys(window.__moodengEarly?.asks ?? {})).toHaveLength(1);
+      expect(await look()).toBe(1);
+      expect(last()).toEqual([early]);
+      // Without the early one the page asks the same thing itself.
+      delete window.__moodengEarly;
+      const { forgetStuckPeople } = await import('@/app/admin/stuck/stuckApi');
+      forgetStuckPeople();
+      expect(await look()).toBe(1);
+      const own = last()[1];
+      expect([own.method, own.url, own.body]).toEqual([early.method, early.url, early.body]);
+      expect([...own.headers.keys()].sort()).toEqual([...early.headers.keys()].sort());
+   });
+
+   it('give nobody else a way in: not on the team = not an admin', async () => {
+      team = [];
+      openPage('/admin/home');
+      await settle();
+      expect((await startAdmin(app)).admin).toBeNull();
+      expect(asked).toHaveLength(3);
+   });
+});
+
+describe('the early picture', () => {
+   const early = () =>
+      [...document.head.querySelectorAll<HTMLLinkElement>('link[rel=preload]')]
+         .filter((link) => link.as === 'image')
+         .map((link) => link.getAttribute('href'));
+   const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+   it('is the one the page shows first, asked for once (another address would download two)', () => {
+      openPage('/repay');
+      expect(early()).toEqual(['/repay-story/scene-amount.webp']);
+      expect(source('src/views/repay/Repay.tsx')).toContain("scene: '/repay-story/scene-amount.webp'");
+      document.head.innerHTML = '';
+      openPage('/dashboard/');
+      expect(early()).toEqual([DASHBOARD_V2_ASSETS.heroBackground]);
+   });
+
+   it('also comes for a session the app must renew first, without any early question', async () => {
+      await signIn(app, { expiresIn: -60 });
+      openPage('/repay');
+      await settle();
+      expect(early()).toEqual(['/repay-story/scene-amount.webp']);
+      expect(asked).toEqual([]);
+   });
+
+   it('is not asked for on other pages, signed out, or when switched off', async () => {
+      openPage('/request-board');
+      openPage('/dashboard/milestones');
+      openPage('/admin/stuck');
+      app.early.rememberAskEarlyOff({ ask_early_off: true });
+      openPage('/repay');
+      app.early.rememberAskEarlyOff({ ask_early_off: false });
+      clearCookies();
+      openPage('/repay');
+      openPage('/dashboard');
+      expect(early()).toEqual([]);
+   });
+});
+
+describe('the early connection to the database', () => {
+   const connect = /<script id="connect-early">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+   it.each([
+      [URL_BASE, [URL_BASE]],
+      ['encrypted:abc', []],
+      ['%VITE_SUPABASE_URL%', []]
+   ])('with the address %s', (url, expected) => {
+      new Function(connect.replace('%VITE_SUPABASE_URL%', url))();
+      const links = [...document.head.querySelectorAll('link[rel=preconnect][crossorigin]')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(expected);
+      expect(asked).toEqual([]);
    });
 });
 
@@ -207,10 +351,21 @@ describe('the app asks for itself', () => {
    });
 
    it.each([
-      ['a function that changes something', (a: App) => a.client.getSupabaseBrowserClient().functions.invoke('made-up-repay', { body: {} })],
+      [
+         'a function that changes something',
+         (a: App) => a.client.getSupabaseBrowserClient().functions.invoke('made-up-repay', { body: {} })
+      ],
       ['a database call that changes something', (a: App) => a.client.getSupabaseBrowserClient().rpc('claim_made_up' as never)],
       ['the agency check, which can move a due date', (a: App) => a.client.getSupabaseBrowserClient().rpc('my_agency' as never)],
-      ['a save', (a: App) => a.client.getSupabaseBrowserClient().from('users').update({ username: 'new' } as never).eq('id', ME)]
+      [
+         'a save',
+         (a: App) =>
+            a.client
+               .getSupabaseBrowserClient()
+               .from('users')
+               .update({ username: 'new' } as never)
+               .eq('id', ME)
+      ]
    ])('after %s', async (_label, change) => {
       await openAndCount();
       await change(app);
@@ -222,7 +377,18 @@ describe('the app asks for itself', () => {
    it('but not after the small notes every start sends', async () => {
       await openAndCount();
       const client = app.client.getSupabaseBrowserClient();
-      for (const fn of ['set_my_timezone', 'record_signup_source', 'sync_user_rewards', 'card_switches', 'my_pace', 'get_my_rewards', 'account_merge_offer', 'reminder_answer_state']) await client.rpc(fn as never);
+      for (const fn of [
+         'set_my_timezone',
+         'record_signup_source',
+         'sync_user_rewards',
+         'card_switches',
+         'my_pace',
+         'get_my_rewards',
+         'account_merge_offer',
+         'reminder_answer_state',
+         'register_push_subscription'
+      ])
+         await client.rpc(fn as never);
       await client.functions.invoke('record-session-ip', { body: {} });
       asked.length = 0;
       await readLoans(app);

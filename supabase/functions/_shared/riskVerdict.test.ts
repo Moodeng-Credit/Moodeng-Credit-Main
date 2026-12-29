@@ -3,7 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { loadDoubtLines } from './notAddingUpLoad.ts';
 import { loadPayRouteLines } from './payRouteLine.ts';
-import { aiFailedLine, aiInput, finalVerdict, RISK_SYSTEM, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
+import { aiFailedLine, aiInput, finalVerdict, readRisk, RISK_SYSTEM, riskChecks, runRiskVerdict, riskVerdictText, ruleVerdict, sameChecks, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -138,6 +138,10 @@ Deno.test('STOP needs evidence: weak signs on a paper are 🟡 in plain words, h
    assertStringIncludes(income(stamped).lines.join('|'), 'Ask for the original');
    assert(!income(stamped).lines.join('|').includes('fake / someone'));
    assertEquals(ruleVerdict(paper('ai_label', 'ai_generator')), 'stop');
+   // A date or address that can't be real: a person looks first, never STOP by itself.
+   const madeUp = paper('made_up_paper');
+   assertEquals([income(madeUp).status, ruleVerdict(madeUp)], ['watch', 'careful']);
+   assertStringIncludes(income(madeUp).lines.join('|'), 'can’t be real');
    const passed = riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags: ['ai_label'], team_decision: 'approved' }] });
    assertEquals(ruleVerdict(passed), 'go');
    assertStringIncludes(RISK_SYSTEM, 'ai_label');
@@ -526,4 +530,96 @@ Deno.test('no new AI read: says why, and that the rest is saved', () => {
    assertStringIncludes(aiFailedLine('Gemini 402'), 'the Gemini account has no credit');
    assert(!aiFailedLine('Gemini 503').includes('credit'));
    assertStringIncludes(aiFailedLine('Gemini 503'), 'saved ones');
+});
+
+Deno.test('let through without papers: nothing is missing, and nothing else is hidden by it', () => {
+   const none = { ...clean, income_documents: [] };
+   assertEquals(byKey({ ...none, papers_pass: true }).income, { key: 'income', title: 'Proof of income (AI history)', status: 'none', lines: ['no papers needed for this loan'] });
+   assertEquals(byKey({ ...none, papers_pass: false }).income.status, 'watch');
+   const fake = [{ ...clean.income_documents[0], flags: ['ai_generator'] }];
+   assertEquals(byKey({ ...clean, income_documents: fake, papers_pass: true }).income.status, 'stop');
+});
+
+Deno.test('what our code found on a proof link is said word for word, and alone does not change the answer', () => {
+   const found = 'Payslip 1 Dec to 15 Dec: net ₱9,000.00, but the sum can’t be checked';
+   const checks = riskChecks({ ...clean, proof_warnings: [found] });
+   const income = checks.find((c) => c.key === 'income')!;
+   assertEquals([income.status, income.uncounted, income.lines.at(-1)], ['watch', true, `our check: ${found}`]);
+   assertEquals(ruleVerdict(checks), 'go');
+   const landed = { ...clean, proof_warnings: ['The pay is not seen landing'], pay_landing: { status: 'landed', payslip_net: '8100', landed_on: '2026-11-30', landed_in: 'Sample Bank' } };
+   assert(!byKey(landed).income.lines.some((l) => l.startsWith('our check')));
+});
+
+Deno.test('the same checks are the same answer: only the AI read may differ', () => {
+   const again = riskChecks({ ...clean, ai_review: { ...clean.ai_review, verdict: 'careful', flags: ['Other words'] } });
+   assert(sameChecks(riskChecks(clean), JSON.parse(JSON.stringify(again))));
+   assert(!sameChecks(riskChecks(clean), riskChecks({ ...clean, income_documents: [] })));
+   assert(!sameChecks(riskChecks(clean), null));
+});
+
+Deno.test('betting in a paper is our own count: said once, and it counts like betting in a statement', () => {
+   const income = byKey({ ...clean, betting: { php: 977, open: 0 } }).income;
+   assertEquals([income.status, income.uncounted, income.lines.at(-1)], ['watch', undefined, 'our check: Betting ₱977 in the papers they sent']);
+   assertEquals(byKey({ ...clean, betting: { php: null, open: 2 } }).income.lines.at(-1), 'our check: Betting (amount not read) in the papers they sent');
+   const said = byKey({ ...clean, betting: { php: 977, open: 0 }, proof_warnings: ['🎰 Gambling in the history: Sample Bets ×3'] }).income.lines;
+   assertEquals(said.filter((l) => /bet|gambl/i.test(l)).length, 1);
+   for (const none of [undefined, null, { php: null, open: 0 }]) assertEquals(byKey({ ...clean, betting: none }).income, byKey(clean).income);
+});
+
+Deno.test('a pay we found is not also said to be missing; another pay that is missing still is', () => {
+   const line = (sum: string) => `The ₱${sum} pay (payday 30 Nov) is not in their GCash history, which covers that week.`;
+   const pay_landing = { status: 'landed', payslip_net: '7000.5', landed_on: '2026-11-27', landed_in: null };
+   const said = (landing: unknown) =>
+      byKey({ ...clean, pay_landing: landing, proof_warnings: [line('7,000.50'), line('20,000.00')] }).income.lines.filter((l) => l.startsWith('our check'));
+   assertEquals(said(pay_landing), [`our check: ${line('20,000.00')}`]);
+   assertEquals(said(null).length, 2);
+});
+
+Deno.test('the Fund window’s quick read: every source is asked at the same time, no AI, nothing saved', async () => {
+   const saved: unknown[] = [];
+   let open = 0;
+   let most = 0;
+   const answer = async (data: unknown) => {
+      most = Math.max(most, ++open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return { data, error: null };
+   };
+   const rows = (data: unknown) => {
+      // deno-lint-ignore no-explicit-any
+      const q: any = { then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => answer(data).then(ok, no) };
+      for (const k of ['select', 'eq', 'in', 'not', 'or', 'gte', 'order', 'limit', 'maybeSingle']) q[k] = () => q;
+      q.insert = (row: unknown) => {
+         saved.push(row);
+         return Promise.resolve({ error: null });
+      };
+      return q;
+   };
+   const svc = {
+      rpc: (name: string) => {
+         if (name === 'gemini_api_key') throw new Error('the AI was asked');
+         return answer(name === 'risk_check_input_for' ? clean : name === 'betting_size' ? { php: 5000, open: 0 } : null);
+      },
+      from: (table: string) =>
+         rows(
+            table === 'proof_requests'
+               ? [{ submitted_at: '2026-12-01T00:00:00Z', ai_read: { checks: [{ tone: 'warn', text: 'the sum is off' }] } }]
+               : table === 'telegram_bot_settings' || table === 'evidence_card_attempts' || table === 'income_documents'
+                 ? []
+                 : null
+         )
+   };
+   const read = await readRisk(svc, 'u1');
+   assert(most >= 5, `asked ${most} at a time`);
+   const said = JSON.stringify(read?.checks);
+   assert(said.includes('the sum is off') && said.includes('5,000'), said);
+   const quick = await runRiskVerdict(svc, 'u1', { stage: 'pre_fund', loanId: 'l1', read, quick: true });
+   assertEquals(quick?.pending, true);
+   assertEquals(quick?.ai, null);
+   assertEquals(quick?.verdict, quick?.rule_verdict);
+   assertEquals(saved.length, 0);
+   // The call without quick saves it, with or without the AI's words.
+   const full = await runRiskVerdict(svc, 'u1', { stage: 'pre_fund', loanId: 'l1', read });
+   assertEquals(full?.pending, undefined);
+   assertEquals(saved.length, 1);
 });

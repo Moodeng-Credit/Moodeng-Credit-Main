@@ -21,13 +21,8 @@ export const filipinoCoverageF: Record<string, string> = {
    'Enter the 8-digit code we sent to': 'Ilagay ang 8-digit code na ipinadala namin sa',
    'Resend code in': 'I-resend ang code sa loob ng',
 
-   // src/app/team/page.tsx
-   'Ex-UNHCR Data Team Lead': 'Dating Data Team Lead sa UNHCR',
-   'App Flows': 'Mga app flow',
-   'Blockchain Analysis': 'Pagsusuri ng blockchain',
-   'Narrative Setting': 'Pagbuo ng narrative',
+   // Short words from the team page (offline since 2026-12-25), kept in case another screen uses them
    Advisor: 'Advisor',
-   'US Army Officer': 'Opisyal ng US Army',
    Management: 'Pamamahala',
 
    // src/app/verify/page.tsx

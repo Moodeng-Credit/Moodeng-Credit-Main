@@ -219,7 +219,7 @@ export default function WalletFaceCheck() {
          <div className="flex flex-1 flex-col items-center justify-center gap-md-3 px-md-4 text-center">
             {step === 'resolved' ? (
                <>
-                  <img src="/hippos/hippo-wallet.png" alt="" className="mb-md-2 h-24 w-auto max-w-[180px] object-contain" />
+                  <img src="/hippos/hippo-wallet.webp" alt="" className="mb-md-2 h-24 w-auto max-w-[180px] object-contain" />
                   <h2 className="text-[28px] font-semibold leading-[1.14] text-md-heading dark:text-md-neutral-100">{copy.title}</h2>
                   <p className="max-w-[320px] text-md-b1 font-medium leading-7 text-md-neutral-700">{copy.body}</p>
                   <div className="mt-md-2 flex w-full flex-col gap-md-2">
@@ -266,7 +266,7 @@ export default function WalletFaceCheck() {
                </>
             ) : (
                <>
-                  <img src="/hippos/hippo-wallet.png" alt="" className="mb-md-2 h-28 w-auto max-w-[200px] object-contain" />
+                  <img src="/hippos/hippo-wallet.webp" alt="" className="mb-md-2 h-28 w-auto max-w-[200px] object-contain" />
                   <h2 className="text-[28px] font-semibold leading-[1.14] text-md-heading dark:text-md-neutral-100">
                      One quick face check
                   </h2>

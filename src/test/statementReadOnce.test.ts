@@ -76,6 +76,24 @@ describe('readStatement: read once, answer never lost', () => {
       expect(invoke).toHaveBeenCalledTimes(1);
    });
 
+   it('picked up after a reload: the answer is looked up under the same try, nothing is sent', async () => {
+      rpc.mockResolvedValueOnce(state({ status: 'running' })).mockResolvedValue(state({ status: 'done', reply: REPLY }));
+      const got = watch(readStatement('s', files(), { tryId: 'try-1', resume: true }));
+      await pass(ASK_EVERY_MS * 2);
+      expect(got.value).toEqual(REPLY);
+      expect(invoke).not.toHaveBeenCalled();
+   });
+
+   it('picked up after a reload, but that read was lost: sent once more, the same try', async () => {
+      rpc.mockResolvedValue(state({ status: 'lost' }));
+      invoke.mockResolvedValue({ data: REPLY, error: null });
+      const got = watch(readStatement('s', files(), { tryId: 'try-1', resume: true }));
+      await pass(ASK_EVERY_MS * 2);
+      expect(got.value).toEqual(REPLY);
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(invoke.mock.calls[0])).toContain('try-1');
+   });
+
    it('the tap on "again" after a read that failed sends them again', async () => {
       const same = files();
       invoke.mockResolvedValueOnce(http(400)).mockResolvedValueOnce({ data: REPLY, error: null });

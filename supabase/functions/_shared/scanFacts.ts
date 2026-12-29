@@ -8,7 +8,12 @@
 // Pure: no I/O, deterministic, never throws (odd input gives empty facts). Money as numbers, dates YYYY-MM-DD.
 // Server-only; nothing here decides, scores or changes what a borrower sees.
 import { isLoanLine } from './deductionType.ts';
+import { nameLevel } from './nameLevel.ts';
+import { oneTimeLines } from './oneTimePay.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
+import { cameBack } from './cameBack.ts';
+import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
+import { type WebRun, webRuns } from './webPays.ts';
 
 /**
  * The parts of a read (incomeDocs.ts Extracted) the facts are worked out from. Written out here, not imported, so the
@@ -16,6 +21,7 @@ import { type Payslip, slipPeriod } from './payslipMath.ts';
  */
 type Extracted = {
    doc_type: string;
+   currency?: string | null;
    holder_name: string | null;
    period_start: string | null;
    period_end: string | null;
@@ -39,6 +45,8 @@ export type ScanFacts = {
       employer: string | null;
       gross_pay: number | null;
       net_pay: number | null;
+      /** 13th month and bonuses inside the pay above: not part of a normal month (oneTimePay.ts). Absent = none, or an older read. */
+      one_time_pay?: Array<{ label: string; amount: number }>;
       total_deductions: number | null;
       deductions: Array<{ label: string; amount: number; kind: DeductionKind }>;
       hire_date: string | null;
@@ -47,6 +55,10 @@ export type ScanFacts = {
       period_end: string | null;
    };
    sss: null | { employer: string | null; months: number; first: string | null; last: string | null };
+   /** The same round amount to a QR code with no name, 3 times or more on one day (unnamedPays.ts). Only when there is one. */
+   unnamed_pays?: UnnamedRun[];
+   /** "Web Pay" with no name, 3 times or more on one day (webPays.ts). Team only. Only when there is one. */
+   web_pays?: WebRun[];
 };
 
 export const EMPTY_FACTS: ScanFacts = { top_in: [], cash_in: [], senders: [], pay_sender: null, months_with_pay: [], payslip: null, sss: null };
@@ -262,11 +274,13 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
       .map((x) => ({ label: clean(str(x?.label)).slice(0, 60), amount: num(x?.amount) }))
       .filter((x): x is { label: string; amount: number } => x.amount != null && x.amount > 0)
       .map((x) => ({ label: x.label, amount: round2(x.amount), kind: deductionKind(x.label) }));
+   const oneTime = oneTimeLines(p.one_time_pay).map((x) => ({ label: clean(str(x.label)).slice(0, 60), amount: round2(x.amount) }));
    const period = slipPeriod(doc);
    return {
       employer: p.employer ? clean(str(p.employer)).slice(0, 80) : null,
       gross_pay: num(p.gross_pay),
       net_pay: num(p.net_pay),
+      ...(oneTime.length ? { one_time_pay: oneTime } : {}),
       total_deductions: num(p.total_deductions),
       deductions,
       hire_date: hireDateOf(doc),
@@ -274,6 +288,14 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
       period_start: isoDay(period.period_start),
       period_end: isoDay(period.period_end)
    };
+};
+
+/** Pesos only, and never from a history in another person's name. */
+const unnamedFacts = (doc: Extracted, holderName: string | null | undefined): Pick<ScanFacts, 'unnamed_pays' | 'web_pays'> => {
+   if (!/^php$/i.test(str(doc.currency) || 'PHP') || nameLevel(doc.holder_name, holderName) === 'different') return {};
+   const runs = unnamedRuns(doc.transactions).slice(0, 12);
+   const web = webRuns(doc.transactions).slice(0, 12);
+   return { ...(runs.length ? { unnamed_pays: runs } : {}), ...(web.length ? { web_pays: web } : {}) };
 };
 
 // ── All of it ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -287,7 +309,7 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
       const holders = [doc.holder_name, opts.holderName].filter((h): h is string => typeof h === 'string' && h.trim().length > 1);
       const rows: Row[] = (Array.isArray(doc.transactions) ? doc.transactions : [])
          .map((t, i) => ({ t, i, amount: num(t?.amount) }))
-         .filter((x): x is { t: Extracted['transactions'][number]; i: number; amount: number } => x.amount != null && x.amount > 0)
+         .filter((x): x is { t: Extracted['transactions'][number]; i: number; amount: number } => x.amount != null && x.amount > 0 && !cameBack({ amount: x.amount, description: x.t.description }))
          .map(({ t, i, amount }) => {
             const text = clean(str(t.source_text) || str(t.description)).slice(0, 120);
             const cashIn = isCashIn(t, holders);
@@ -322,7 +344,8 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
          pay_sender: payer?.sender ?? null,
          months_with_pay: payer ? [...payer.months].sort() : [],
          payslip: payslipFacts(doc),
-         sss: doc.doc_type === 'sss_contributions' ? sssFacts(doc) : null
+         sss: doc.doc_type === 'sss_contributions' ? sssFacts(doc) : null,
+         ...unnamedFacts(doc, opts.holderName)
       };
    } catch {
       return { ...EMPTY_FACTS };

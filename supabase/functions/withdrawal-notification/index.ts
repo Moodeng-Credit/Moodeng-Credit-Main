@@ -6,6 +6,7 @@ import { sendEmail } from '../_shared/email.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { sendIdTelegramTo } from '../_shared/idTrack.ts';
 import { isServerCaller } from '../_shared/internalAuth.ts';
+import { payOnlyLine } from '../_shared/payOnlyInApp.ts';
 import { sendMessengerMessage } from '../_shared/sendpulse.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
@@ -88,7 +89,7 @@ const buildEmail = (
       `Hi ${name},\n\n` +
       `Your withdrawal of ${amt} USDC to ${exchange} has been sent and is on its way. ` +
       `It usually arrives within a few minutes.\n\n` +
-      (repayText ? `${repayText}\nRepay here: ${REPAY_URL}\n\n` : '') +
+      (repayText ? `${repayText}\nRepay here: ${REPAY_URL}\n${payOnlyLine()}\n\n` : '') +
       `Not in ${exchange} after 10 minutes? Your money is safe.\n` +
       steps.map((step, i) => `${i + 1}. ${step}${i === txStep ? ` ${txHash}` : ''}`).join('\n') +
       `\n\n` +
@@ -120,7 +121,7 @@ const buildEmail = (
                     <h1 style="margin:0 0 6px;color:#1c053d;font-size:24px;line-height:28px;font-weight:590;">Your withdrawal is on its way</h1>
                     <p style="margin:0;color:#33294c;font-size:14px;line-height:20px;">It usually arrives within a few minutes.</p>${
                        repayText
-                          ? `\n                    <p style="margin:8px 0 0;color:#1c053d;font-size:14px;line-height:20px;font-weight:590;">&#128197; ${escapeHtml(repayText)} <a href="${REPAY_URL}" style="color:#6010d2;">Repay here</a></p>`
+                          ? `\n                    <p style="margin:8px 0 0;color:#1c053d;font-size:14px;line-height:20px;font-weight:590;">&#128197; ${escapeHtml(repayText)} <a href="${REPAY_URL}" style="color:#6010d2;">Repay here</a></p>\n                    <p style="margin:8px 0 0;color:#6b4a00;font-size:13px;line-height:18px;">${escapeHtml(payOnlyLine())}</p>`
                           : ''
                     }
                   </td>
@@ -191,7 +192,7 @@ const buildEmail = (
 
 const buildTelegram = (amount: number, exchange: string, txHash: string, repay: NextRepay | null) =>
    `✅ Your ${formatAmount(amount)} USDC withdrawal to ${exchange} is on its way — it usually arrives within a few minutes.\n\n` +
-   (repay ? `📅 ${repayLine(repay)}\nRepay here: ${REPAY_URL}\n\n` : '') +
+   (repay ? `📅 ${repayLine(repay)}\nRepay here: ${REPAY_URL}\n${payOnlyLine()}\n\n` : '') +
    `Reference: ${shortRef(txHash)}`;
 
 serve(async (req) => {

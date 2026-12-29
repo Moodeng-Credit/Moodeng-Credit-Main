@@ -3,10 +3,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, HelpCircle, ShieldCheck } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 
+import { SwitchAccountPrompt } from '@/components/auth/SwitchAccountPrompt';
 import Loading from '@/components/Loading';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
+import { openEmailLink } from '@/lib/emailLinkSignIn';
 import {
    clearPasswordRecoveryReady,
    isPasswordRecoveryReady,
@@ -30,6 +32,8 @@ export default function ResetPasswordPage(): JSX.Element {
    const [error, setError] = useState('');
    const [loading, setLoading] = useState(false);
    const [recoveryState, setRecoveryState] = useState<RecoveryState>('checking');
+   // The link is for another account than the one signed in here: they choose first.
+   const [pendingSwitch, setPendingSwitch] = useState<{ email: string; go: () => void; cancel: () => void } | null>(null);
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
    const [searchParams] = useSearchParams();
@@ -71,8 +75,6 @@ export default function ResetPasswordPage(): JSX.Element {
          const code = searchParams.get('code');
          const tokenHash = searchParams.get('token_hash');
          const hashParams = new URLSearchParams(window.location.hash.substring(1));
-         const accessToken = hashParams.get('access_token');
-         const refreshToken = hashParams.get('refresh_token');
          const linkError = searchParams.get('error_description') ?? hashParams.get('error_description');
 
          try {
@@ -96,30 +98,24 @@ export default function ResetPasswordPage(): JSX.Element {
                return;
             }
 
-            if (accessToken && refreshToken) {
-               const { error: sessionError } = await supabase.auth.setSession({
-                  access_token: accessToken,
-                  refresh_token: refreshToken
-               });
-               if (sessionError) {
-                  markInvalid(RESET_LINK_ERROR);
+            if (tokenHash) {
+               const link = await openEmailLink(tokenHash, 'recovery');
+               if (link.status === 'other-account') {
+                  if (cancelled) return;
+                  setPendingSwitch({
+                     email: link.email,
+                     go: () => {
+                        setPendingSwitch(null);
+                        void link.accept().then(({ error: switchError }) => (switchError ? markInvalid(RESET_LINK_ERROR) : markReady()));
+                     },
+                     cancel: () => {
+                        void link.decline();
+                        navigate('/dashboard', { replace: true });
+                     }
+                  });
                   return;
                }
-               markReady();
-               return;
-            }
-
-            if (tokenHash) {
-               const { error: verifyError } = await supabase.auth.verifyOtp({
-                  token_hash: tokenHash,
-                  type: 'recovery'
-               });
-               if (verifyError) {
-                  const { data: retry } = await supabase.auth.getSession();
-                  if (retry.session?.user) {
-                     markReady();
-                     return;
-                  }
+               if (link.status === 'failed' && !link.signedIn) {
                   markInvalid(RESET_LINK_ERROR);
                   return;
                }
@@ -153,7 +149,7 @@ export default function ResetPasswordPage(): JSX.Element {
          if (settleTimer) window.clearTimeout(settleTimer);
          subscription.unsubscribe();
       };
-   }, [searchParams]);
+   }, [navigate, searchParams]);
 
    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -256,6 +252,10 @@ export default function ResetPasswordPage(): JSX.Element {
       }
    };
 
+   if (pendingSwitch) {
+      return <SwitchAccountPrompt who={pendingSwitch.email} onContinue={pendingSwitch.go} onCancel={pendingSwitch.cancel} />;
+   }
+
    if (recoveryState === 'checking') {
       return <Loading />;
    }
@@ -299,7 +299,7 @@ export default function ResetPasswordPage(): JSX.Element {
                   <div className="mb-7 flex flex-col items-center text-center">
                      <div className="mb-5 flex h-[196px] w-[196px] items-center justify-center overflow-hidden rounded-[28px] border border-[#DCC7FF] bg-white shadow-[0_12px_28px_rgba(36,14,62,0.06)] dark:border-[#2D1F4A] dark:bg-[#1E1530]">
                         <img
-                           src="/hippos/hippo-friendly-lock.png"
+                           src="/hippos/hippo-friendly-lock.webp"
                            alt="Moodeng holding a lock"
                            className="h-full w-full object-contain drop-shadow-[0_12px_22px_rgba(36,14,62,0.10)]"
                         />

@@ -52,7 +52,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Beside each name, also write the due date and what happens if you are late. If you cannot tell what a loan costs for a month, ask the lender for the amount in pesos, with every fee.'
+               text: 'Beside each name, also write the due date and what happens if you are late. If you cannot tell what a loan costs for a month, [work out its real cost](/learn/real-cost-of-a-loan) first.'
             }
          ]
       },
@@ -272,6 +272,7 @@ export default defineArticle({
       '/learn/scatter-online-betting-is-not-income',
       '/learn/budget-sweldo-15th-30th',
       '/learn/emergency-fund-small-income',
-      '/learn/5-6-lending-explained'
+      '/learn/5-6-lending-explained',
+      '/learn/real-cost-of-a-loan'
    ]
 });

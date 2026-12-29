@@ -19,6 +19,7 @@ import { thRepay } from '@/i18n/coverage/byScreen/th/repay';
 import { thScreen } from '@/i18n/coverage/byScreen/th/screen';
 import { thSignup } from '@/i18n/coverage/byScreen/th/signup';
 import { thStatement } from '@/i18n/coverage/byScreen/th/statement';
+import { thWaiting } from '@/i18n/coverage/byScreen/th/waiting';
 import { thWithdraw } from '@/i18n/coverage/byScreen/th/withdraw';
 
 export const thaiByScreen: Record<string, string> = {
@@ -42,5 +43,6 @@ export const thaiByScreen: Record<string, string> = {
    ...thScreen,
    ...thSignup,
    ...thStatement,
+   ...thWaiting,
    ...thWithdraw
 };

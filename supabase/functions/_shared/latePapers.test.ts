@@ -7,7 +7,7 @@ import { keptAnswers, keptNotes, LATE_MAX_TRIES, type LatePapers, latePapersFlag
 import { readLatePapers, startLatePapers } from './latePapersRead.ts';
 import { aiNotesOf, preScreenCard } from './preScreenCard.ts';
 import { gradePreScreening, type PreScreenGrade } from './preScreening.ts';
-import { autoDeclineDue, gradeWarnings, listedGamblingNames, LOCKED_PDF_FLAG, plainRedFlags } from './preScreeningAsk.ts';
+import { gradeWarnings, listedGamblingNames, LOCKED_PDF_FLAG, plainRedFlags } from './preScreeningAsk.ts';
 import { regradedText } from './videoRetry.ts';
 
 // Everyone and everything here is made up.
@@ -199,23 +199,19 @@ Deno.test('a late paper moves the score by what it shows, and by nothing else', 
    assertStringIncludes(posts[0], 'Nothing was decided.');
 });
 
-Deno.test('the medical clock: not started again, and no new medical turn-down from this read', async () => {
+Deno.test('the medical read and the time of the first grade stay as they were', async () => {
    const db = dbWith(person());
    await world(() => go(db.svc));
    assertEquals([db.row.graded_at, db.row.status], ['2026-12-17T01:15:00.000+00:00', 'graded']);
    const g = gradeOf(db.row);
    assertEquals(g.medical?.severity, 'none');
    assertEquals((g.flags ?? []).some((f) => f.startsWith('🩺')), false);
-   const due = { status: 'graded', user_id: 'u', graded_at: String(db.row.graded_at), medical: g.medical };
-   assertEquals(autoDeclineDue(due, NOW + 86_400_000), false);
-   // Saved as "high" on this old clock it would have been turned down at the next sweep.
-   assertEquals(autoDeclineDue({ ...due, medical: judged().medical as never }, NOW), true);
-   // Already high at the first grade: it stays, on the first clock, and the post says when.
+   // Already high at the first grade: it stays, and the post does not say anyone is turned down for it.
    const high = { has_problem: true, severity: 'high', consistent: true };
    const sick = dbWith(person({ grade: { ...structuredClone(firstGrade), medical: high }, graded_at: ago(60) }));
    const { posts } = await world(() => go(sick.svc));
    assertEquals([gradeOf(sick.row).medical, sick.row.graded_at], [high as never, ago(60)]);
-   assertStringIncludes(posts[0], 'turned down by itself at 14:00 unless you decide first');
+   assertEquals(/turned down/.test(posts[0]), false);
 });
 
 Deno.test('it decides nothing: no decision, no message to them, no card, no other write', async () => {
@@ -471,7 +467,7 @@ Deno.test('the pieces', () => {
    const b: LatePapers = { files: [{ path: 'x', ok: true }], scored: [] };
    assertEquals(withLateFlag([latePapersFlag(a)!, 'other'], a, b), ['other']);
    assertEquals(withLateFlag(['other'], null, a), [latePapersFlag(a)!, 'other']);
-   const base = { name: 'Test', papers: 2, locked: 0, before: 60, declinesAt: null, late: null };
+   const base = { name: 'Test', papers: 2, locked: 0, before: 60, late: null };
    assertStringIncludes(latePostText({ ...base, after: 60, income: null }), 'still 60/100. They sent 2 more papers after applying and our AI has read them now.');
    assertEquals(latePostText({ ...base, after: 60, income: null }).includes('gambling'), false);
 });

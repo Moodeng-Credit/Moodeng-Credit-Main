@@ -1,14 +1,22 @@
+import { type ReactNode, useId } from 'react';
+
+import { Peso } from '@/app/admin/bento/Bento';
+import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
+import { AnswerPair, MoreDetail } from '@/app/admin/scorecard/FoldBox';
 import {
+   signedMoney as amount,
+   basicsFor,
    billsWords,
    type HouseholdBudget,
    householdMoney,
    householdText,
    NEEDS_PER_PERSON_PHP
 } from '@/app/admin/scorecard/householdBudget';
+import { Stat, StatGrid, StatGroup, TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
 
-// Opened under the evidence card's "Money left each month" row: the sum itself, one line for each amount, with where
-// that amount comes from (a payslip, their history, a bill
-// photo, or only their word). Then who lives on the money, and the two questions the sums raise for a person to ask. Drawn from householdBudget.ts; display only.
+// Opened under the evidence card's "Money left each month" row. At once: what is left after bills and after basics, and the
+// questions the sums raise. One tap further: what the sum is made of, one box for each amount with where it comes from (a
+// payslip, their history, a bill photo, or only their word), and who lives on the money. Drawn from householdBudget.ts; display only.
 
 const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'company', coop: 'co-op' } as const;
 const LEFT_TEXT = {
@@ -19,15 +27,14 @@ const LEFT_TEXT = {
 } as const;
 const PAY_FROM = { payslip: 'payslip', seen: 'seen landing', said: 'they say' } as const;
 
-type Line = { key: string; label: string; php: number | null; from: string; sum?: boolean };
-
-const amount = (n: number) => (n < 0 ? `−${householdMoney(-n)}` : householdMoney(n));
+type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string };
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
    const { rentPhp, rentShared, billsPhp, debtsPhp } = h.costs;
-   const cost = (key: string, label: string, php: number | null, from = 'they say'): Line => ({
+   const cost = (key: string, art: BentoIconName, label: string, php: number | null, from = 'they say'): Line => ({
       key,
+      art,
       label,
       php: php == null ? null : -php,
       from: php == null ? 'not asked yet' : from
@@ -37,92 +44,189 @@ function linesOf(h: HouseholdBudget): Line[] {
       ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
       : undefined;
    const lines: Line[] = [
-      { key: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
-      cost('rent', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
-      cost('bills', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
-      ...(h.internetPhp != null ? [cost('internet', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
-      cost('debts', 'Debts', debtsPhp)
+      { key: 'pay', art: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
+      cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
+      cost('bills', 'home', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
+      ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
+      cost('debts', 'loan', 'Debts', debtsPhp)
    ];
-   if (h.sendsPhp > 0) lines.push(cost('sends', 'Family and paluwagan', h.sendsPhp));
-   if (h.leftAfterBills != null) lines.push({ key: 'left-bills', label: 'Left after bills', php: h.leftAfterBills, from: '', sum: true });
-   if (h.needsPhp != null && h.leftAfterNeeds != null) {
+   if (h.sendsPhp > 0) lines.push(cost('sends', 'family', 'Family and paluwagan', h.sendsPhp));
+   // What is left is not said again here: it is in the two boxes above.
+   // Kids answered, other people not: at least this many live on it.
+   if (h.needsPhp != null && h.leftAfterNeeds != null)
       lines.push({
          key: 'needs',
-         label: `Basics for ${h.people === 1 ? 'one person' : `${h.people} people`}`,
+         art: 'family',
+         label: `Basics for ${basicsFor(h)}`,
          php: -h.needsPhp,
-         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each`
+         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}`
       });
-      lines.push({
-         key: 'left-needs',
-         label: h.notAsked ? `Left before ${h.notAsked}` : 'Left after basics',
-         php: h.leftAfterNeeds,
-         from: '',
-         sum: true
-      });
-   }
    return lines;
 }
 
-export function MoneyLeftBlock({ household: h }: { household: HouseholdBudget }) {
-   const lines = linesOf(h);
-   const who =
-      householdText(h) ??
-      (h.kids != null
-         ? `${h.kids >= 5 ? '5 or more' : h.kids} kid${h.kids === 1 ? '' : 's'}, other people not asked yet`
-         : 'Not asked yet');
+/** Who lives on the money, also when only one of the two questions was answered. */
+function whoText(h: HouseholdBudget): string {
+   const both = householdText(h);
+   if (both) return both;
+   const many = (n: number) => (n >= 5 ? '5 or more' : String(n));
+   if (h.kids != null)
+      return h.kids === 0
+         ? 'Them, no kids. Other people: not asked yet'
+         : `Them + ${many(h.kids)} kid${h.kids === 1 ? '' : 's'}. Other people: not asked yet`;
+   if (h.others) return `Them + ${many(h.others)} other${h.others === 1 ? '' : 's'}. Kids: not asked yet`;
+   return 'Not asked yet';
+}
+
+/** One of the two answers; when it cannot be worked out the box says what is missing, so the two stay side by side. */
+function Answer({
+   name,
+   title,
+   php,
+   of,
+   missing,
+   tone
+}: {
+   name: string;
+   title: string;
+   php: number | null;
+   of: ReactNode;
+   missing: string;
+   /** Its colour when there is something left. */
+   tone: TileTone;
+}) {
+   const id = useId();
    return (
-      <div className="text-[13px]" data-testid="scorecard-household">
+      <section
+         aria-labelledby={id}
+         className="ev-tile"
+         data-big=""
+         data-box={name}
+         data-testid="fold-box"
+         data-tone={php == null ? 'white' : php < 0 ? 'butter' : tone}
+      >
+         <div className="ev-name">
+            <h4 id={id}>{title}</h4>
+            <BentoIcon className="ev-art" name="piggy" size={30} />
+         </div>
+         {php == null ? (
+            <p className="ev-note">Not worked out: {missing} not asked yet</p>
+         ) : (
+            <>
+               <p className="ev-fig-row">
+                  <span className="ev-fig">
+                     <Peso>{amount(php)}</Peso>
+                  </span>
+               </p>
+               <p className="ev-note">{of}</p>
+            </>
+         )}
+      </section>
+   );
+}
+
+/** The first sentence says what does not add up; the rest, quieter, what it often is and what to ask. */
+function Question({ text, id }: { text: string; id: string }) {
+   const end = text.indexOf('. ') + 1 || text.length;
+   return (
+      <p data-testid={id}>
+         <span className="font-bold">{text.slice(0, end)}</span>
+         {text.slice(end)}
+      </p>
+   );
+}
+
+export function MoneyLeftBlock({ household: h, narrow = false }: { household: HouseholdBudget; narrow?: boolean }) {
+   const lines = linesOf(h);
+   const loans = h.pay?.loans.length ? h.pay : null;
+   const later = (
+      <>
          {lines.length ? (
-            <table className="w-full tabular-nums">
-               <tbody>
-                  {lines.map((l) => (
-                     <tr className={l.sum ? 'border-t border-[#2a1453] font-bold' : ''} data-line={l.key} key={l.key}>
-                        <th className={`py-1 pr-2 text-left ${l.sum ? 'font-bold' : 'font-normal'} text-white`} scope="row">
-                           {l.label}
-                           {l.from ? <span className="font-normal text-[#a89bb8]"> ({l.from})</span> : null}
-                        </th>
-                        <td
-                           className={`whitespace-nowrap py-1 text-right ${l.php == null ? 'text-[#a89bb8]' : l.sum && l.php < 0 ? 'text-amber-300' : 'text-white'}`}
-                        >
-                           {l.php == null ? '?' : amount(l.php)}
-                        </td>
-                     </tr>
+            <StatGroup name="sum" title="The sum">
+               <StatGrid>
+                  {lines.map((l, i) => (
+                     <Stat
+                        art={l.art}
+                        key={l.key}
+                        label={l.label}
+                        line={l.key}
+                        note={l.from || undefined}
+                        tone={l.php == null ? 'white' : 'rice'}
+                        // The pay the rest is taken from, and the last one when it is alone in its row.
+                        wide={i === 0 || (lines.length % 2 === 0 && i === lines.length - 1)}
+                     >
+                        {l.php == null ? '?' : amount(l.php)}
+                     </Stat>
                   ))}
-               </tbody>
-            </table>
+               </StatGrid>
+            </StatGroup>
          ) : null}
-         <dl className={`space-y-1 ${lines.length ? 'mt-2 border-t border-[#2a1453] pt-2' : ''}`}>
-            <div data-testid="household-who">
-               <dt className="inline text-[#a89bb8]">Lives on this money: </dt>
-               <dd className="inline text-white">{who}</dd>
-            </div>
-            {h.pay?.loans.length ? (
-               <div data-testid="household-loans">
-                  <dt className="inline text-[#a89bb8]">Loans already taken from the pay: </dt>
-                  <dd className="inline text-white">
-                     {h.pay.loans.map((l) => LOAN_NAME[l]).join(', ')}, {householdMoney(h.pay.loan_month)} a month
-                     {h.pay.months_left ? `, ${LEFT_TEXT[h.pay.months_left]}` : ''}
-                  </dd>
+         <TileBox art="family" name="who" title="Who lives on this money" tone="rice">
+            <p data-testid="household-who">{whoText(h)}</p>
+         </TileBox>
+         {loans || h.pay?.advance ? (
+            <StatGroup name="taken" title="Already taken from the pay">
+               <StatGrid>
+                  {loans ? (
+                     <Stat
+                        art="loan"
+                        label="Loans"
+                        note={
+                           <>
+                              {loans.loans.map((l) => LOAN_NAME[l]).join(', ')}
+                              {loans.months_left ? `, ${LEFT_TEXT[loans.months_left]}` : ''}
+                           </>
+                        }
+                        testid="household-loans"
+                        wide={!h.pay?.advance}
+                     >
+                        {`${householdMoney(loans.loan_month)} a month`}
+                     </Stat>
+                  ) : null}
+                  {h.pay?.advance ? (
+                     <Stat art="clock" label="Cash advance this month" wide={!loans}>
+                        {householdMoney(h.pay.advance)}
+                     </Stat>
+                  ) : null}
+               </StatGrid>
+            </StatGroup>
+         ) : null}
+      </>
+   );
+   return (
+      <div className="space-y-2" data-narrow={narrow || undefined} data-testid="scorecard-household">
+         {h.payMonth != null ? (
+            <AnswerPair>
+               <Answer
+                  missing={h.notAsked ?? 'bills'}
+                  name="after-bills"
+                  of={`of ${householdMoney(h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
+                  php={h.leftAfterBills}
+                  title="Left after bills"
+                  // One dark box: the last figure that could be worked out.
+                  tone={h.leftAfterNeeds == null ? 'nori' : 'rice'}
+               />
+               <Answer
+                  missing="kids"
+                  name="after-basics"
+                  of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}`}
+                  php={h.leftAfterNeeds}
+                  title={h.notAsked && h.leftAfterNeeds != null ? `Left before ${h.notAsked}` : 'Left after basics'}
+                  tone="nori"
+               />
+            </AnswerPair>
+         ) : null}
+         {h.payGap || h.flag ? (
+            <TileBox art="ask" name="ask" title="To ask" tone="butter">
+               <div className="space-y-2">
+                  {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
+                  {h.flag ? (
+                     <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />
+                  ) : null}
                </div>
-            ) : null}
-            {h.pay?.advance ? (
-               <div>
-                  <dt className="inline text-[#a89bb8]">Cash advance this month: </dt>
-                  <dd className="inline text-white">{householdMoney(h.pay.advance)}</dd>
-               </div>
-            ) : null}
-         </dl>
-         {h.payGap ? (
-            <p className="mt-2 text-amber-300" data-testid="household-pay-gap">
-               {h.payGap.text}
-            </p>
+            </TileBox>
          ) : null}
-         {h.flag ? (
-            <p className="mt-2 text-amber-300" data-testid="household-flag">
-               {h.flag.text}
-               {h.flag.known ? ` Already seen: ${h.flag.known}.` : null}
-            </p>
-         ) : null}
+         {/* No pay known: no sum and no answers, so there is nothing to keep this behind. */}
+         {h.payMonth != null ? <MoreDetail>{later}</MoreDetail> : later}
       </div>
    );
 }

@@ -15,8 +15,11 @@ import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
 import { type LatePapers, latePapersWords } from './latePapers.ts';
 import { type LeftOut, leftOutWords } from './leftOutPhotos.ts';
+import { LYING_WORDS } from './prescreenV2.ts';
+import { checklistFact, type PersonChecklist } from './personChecklist.ts';
 import { sameName, strongName } from './proofGaps.ts';
 import { dateRange, money, short, type TeamCard } from './teamCard.ts';
+import { mostWebRuns, savedWebRuns, webRunsWords } from './webPays.ts';
 
 type ProofRead = {
    readable?: boolean;
@@ -76,6 +79,8 @@ export type PreScreenCardInput = {
    home?: string[];
    wallet?: string[];
    missing?: string[];
+   /** The one checklist (personChecklist.ts). With it, one line takes the place of "Goals", "Still missing" and "Not checked". */
+   checklist?: PersonChecklist | null;
    statement?: string | null;
    /** What they said about lines on their own papers (paperAnswers.ts). */
    paperAnswers?: string[];
@@ -234,6 +239,13 @@ const gamblingCheck = (row: PreScreenCardRow): { found: string | null; notChecke
    return { found: null, notChecked: Boolean(open && (open.error || open.checked?.unread_scans || open.checked?.skipped)) };
 };
 
+/** "Web Pay" with no name again and again on one day (webPays.ts). Pesos only, and not on a paper in another person's name. */
+const webPaysCheck = (row: PreScreenCardRow): string | null => {
+   const own = [row.intake_reads?.gcash, row.intake_reads?.proof].filter((r) => (r?.currency ?? 'PHP').toUpperCase() === 'PHP' && !(r?.holder_name?.trim() && namesDiffer(r.holder_name, row.name)));
+   const runs = mostWebRuns(own.map((r) => savedWebRuns(r?.history?.web_pays)));
+   return runs.length ? `🎰 May be betting: “Web Pay” payments with no name, ${webRunsWords(runs)}` : null;
+};
+
 /** "looks edited: page 3 …" in plain words. */
 export const editedCheck = (row: Pick<PreScreenCardRow, 'grade' | 'intake_reads'>): string | null => {
    const graded = row.grade?.income?.read;
@@ -302,14 +314,14 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    const red = [
       bet.found,
       edited,
-      g?.lying_down ? 'Lying down in the video. It counts as a no, but you decide.' : null,
       medical?.severity === 'high' && !medical.ungraded && medical.consistent !== false
-         ? 'A big or ongoing health cost: turned down automatically 2 hours after grading unless someone decides first'
+         ? 'A big or ongoing health cost. A warning only: you decide'
          : null
    ].filter((x): x is string => Boolean(x));
    const goals = goalCardLines(g?.goal_check);
    const checks = [
       ...red,
+      webPaysCheck(row),
       backupWords(g),
       latePapersWords(withoutBackupRead(g?.late_papers, g?.gambling_backup)),
       leftOutWords(withoutBackupRead(g?.left_out_photos, g?.gambling_backup)),
@@ -325,27 +337,31 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       ...codeFlags(flags),
       g?.urgency?.urgent ? `Says it is urgent (“${short(g.urgency.urgent, 60)}”)` : null,
       g?.urgency?.caps ? 'Typed in CAPS' : null,
-      ...(input.wallet ?? []).map((w) => short(bare(w), 170))
+      ...(input.wallet ?? []).map((w) => short(bare(w), 170)),
+      g?.lying_down ? `${LYING_WORDS}.` : null
    ].filter((x): x is string => Boolean(x));
    const blind = Boolean(g?.graded_by && !/^gemini/i.test(g.graded_by));
    const unseen = [blind ? 'see the photo or the video' : null, bet.notChecked ? 'check for gambling' : null].filter(Boolean);
    const unheard = g?.unheard ?? 0;
+   const missing = (input.missing ?? []).map((m) => bare(m).replace(/^Missing:\s*/i, '').replace(/\s+—\s+asked\b.*$/i, ''));
+   const checklist = checklistFact(input.checklist ?? null, missing, [blind ? 'the photo and the video (our AI could not see them)' : null, bet.notChecked ? 'gambling (our AI could not check it)' : null].filter((x): x is string => Boolean(x)));
    const facts = [
       { label: 'Account', value: input.account ?? 'none yet' },
+      { label: 'Checklist', value: checklist },
       { label: 'Job', value: jobFact(row) },
       { label: 'Says they earn', value: earnsFact(row.intake) },
       ...paperFacts(row).map((value, i) => ({ label: i ? 'Also' : 'Proof', value })),
       { label: 'Locked PDF', value: g?.pdf_unlock_line ? bare(g.pdf_unlock_line) : null },
       { label: '30-day history', value: input.statement ? bare(input.statement) : null },
-      { label: 'Goals', value: goals.fact },
+      { label: 'Goals', value: checklist ? null : goals.fact },
       { label: 'They told us', value: (input.paperAnswers ?? []).join('; ') || null },
       { label: 'Loan is for', value: purposeFact(row.intake) },
       { label: 'Owes others', value: debtsFact(row.intake) },
       { label: 'First loan if approved', value: input.firstLoan ? `$${input.firstLoan}` : null },
       { label: 'Health', value: health },
       ...(input.home ?? []).map((value) => ({ label: 'Home', value: bare(value) })),
-      { label: 'Still missing', value: (input.missing ?? []).map((m) => bare(m).replace(/^Missing:\s*/i, '').replace(/\s+—\s+asked\b.*$/i, '')).join('; ') || null },
-      { label: 'Not checked', value: unseen.length ? `The AI could not ${unseen.join(', or ')}. Look yourself.` : null }
+      { label: 'Still missing', value: checklist ? null : missing.join('; ') || null },
+      { label: 'Not checked', value: unseen.length && !checklist ? `The AI could not ${unseen.join(', or ')}. Look yourself.` : null }
    ].filter((f): f is { label: string; value: string } => Boolean(f.value));
    return {
       title: `🎥 Pre-screening: ${row.name}`,

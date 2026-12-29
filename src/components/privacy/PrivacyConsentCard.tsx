@@ -204,7 +204,7 @@ export default function PrivacyConsentCard({
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-2 px-3 pb-2 pt-2">
             <div className="flex items-center justify-center gap-2 [@media(max-height:640px)]:hidden">
-               <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.png" />
+               <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.webp" />
                <span className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Moodeng Credit</span>
             </div>
             {card}

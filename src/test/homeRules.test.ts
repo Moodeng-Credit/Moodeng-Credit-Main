@@ -12,7 +12,8 @@ import {
    moneyGoesFirst,
    nextMilestone,
    orderDues,
-   proofEndsOn
+   proofEndsOn,
+   showsConnectWallet
 } from '@/views/dashboard-v2/homeRules';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
@@ -165,10 +166,35 @@ describe('the order of things', () => {
       expect(proofEndsOn(null, now)).toBeNull();
       expect(proofEndsOn('soon', now)).toBeNull();
    });
+   it('closed with a loan still out: "Repay a loan on time" stays, the others do not', () => {
+      const [first] = SAMPLE_STATES.verified.allMilestones;
+      const open = ['first-loan-request', 'first-on-time-repayment'].map((id) => ({
+         ...first,
+         id,
+         status: 'locked' as const,
+         isVoucher: false
+      }));
+      const out = { allMilestones: open, dues: [due({})] };
+      expect(nextMilestone(out, false, true)?.id).toBe('first-on-time-repayment');
+      expect(nextMilestone(out, false)?.id).toBe('first-loan-request');
+      expect(nextMilestone({ ...out, dues: [] }, false, true)).toBeNull();
+      expect(nextMilestone({ ...out, allMilestones: open.slice(0, 1) }, false, true)).toBeNull();
+   });
+   it('"Connect Wallet, Receive USDC loans": not for someone we can’t lend to, unless a loan is out', () => {
+      const shows = (showConnectWallet: boolean, dues: ReturnType<typeof due>[], closed: boolean) =>
+         showsConnectWallet({ showConnectWallet, dues }, closed);
+      expect(shows(true, [], false)).toBe(true);
+      expect(shows(true, [], true)).toBe(false);
+      expect(shows(true, [due({})], true)).toBe(true);
+      expect(shows(false, [due({})], true)).toBe(false);
+   });
    it('one milestone: the first one still open, or the reward that is ready', () => {
       const model = SAMPLE_STATES.verified;
       expect(nextMilestone(model, false)?.status).not.toBe('unlocked');
       expect(nextMilestone(model, true)?.isVoucher).toBe(true);
-      expect(nextMilestone({ allMilestones: [] }, true)).toBeNull();
+      expect(nextMilestone({ allMilestones: [], dues: [] }, true)).toBeNull();
+      // We can't lend to them: no "Post your first loan request", but a reward that is ready stays theirs.
+      expect(nextMilestone({ ...model, dues: [] }, false, true)).toBeNull();
+      expect(nextMilestone({ ...model, dues: [] }, true, true)?.isVoucher).toBe(true);
    });
 });

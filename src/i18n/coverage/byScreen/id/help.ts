@@ -60,7 +60,6 @@ export const idHelp: Record<string, string> = {
    'Credit leveling guide progress 11%': 'Progres panduan naik Level Kredit 11%',
    'Credit Levels guide progress 11%': 'Progres panduan Level Kredit 11%',
    'Why USDC guide progress 11%': 'Progres panduan USDC 11%',
-   'Backed 1:1 by cash & short-term US Treasuries': 'Dijamin 1:1 dengan uang tunai & surat utang pemerintah AS jangka pendek',
    'First limit': 'Limit pertama',
    'Next limit': 'Limit berikutnya',
    'Later on': 'Selanjutnya',
@@ -99,8 +98,6 @@ export const idHelp: Record<string, string> = {
    'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Learn what a Credit-Building Loan is.':
       'Level Kredit menentukan berapa banyak yang bisa kamu pinjam di Moodeng Credit. Limit pertamamu kecil. Pinjam sebesar limit penuhmu, bayar tepat waktu, dan limitmu kemungkinan akan naik, sedikit demi sedikit. Pelajari apa itu Credit-Building Loan.',
    'Why Moodeng Uses USDC': 'Kenapa Moodeng memakai USDC',
-   'USDC is a regulated digital dollar pegged 1:1 to the US dollar. Learn why Moodeng Credit uses it — gasless wallet-to-wallet transfers, stable loan values, bank-grade security, and how USDC works in the real world and in DeFi.':
-      'USDC adalah dolar digital teregulasi yang nilainya dipatok 1:1 ke dolar AS. Pelajari kenapa Moodeng Credit memakainya — transfer antar dompet tanpa biaya gas, nilai pinjaman yang stabil, keamanan setara bank, serta cara kerja USDC di dunia nyata dan di DeFi.',
    'How Moodeng credit levels work: your first limit is small and it can grow little by little when you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
       'Cara kerja Level Kredit Moodeng: limit pertamamu kecil dan bisa naik sedikit demi sedikit saat kamu membayar kembali pinjaman sebesar limit penuh tepat waktu, plus perbedaan Trust-Building Loan dan Credit-Building Loan.',
    'Moodeng Academy — Guides': 'Moodeng Academy — Panduan',

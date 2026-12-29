@@ -1,0 +1,68 @@
+# Facebook ads: what one person costs, from the ad to the loan paid back
+
+Admin → All tools → Facebook ads (`/admin/ads`), and one small card on Home.
+
+## What it answers
+
+- What did the ads cost, per day and in all.
+- **What does one funded person cost**, and where did each funded person come from.
+- What does one person cost at every step: new account, Messenger, finished sign-up, booked an interview, had the interview, approved, asked for a loan, got a loan, paid it back.
+- What does the daily budget get us at each step, in a day, a week or a month.
+- What did the ad look like: point at its name (on a phone: tap it) and the poster with its text shows.
+- Where do most people stop, and how many of them can we still write to.
+- Which ages, places, phones and which ads bring people, and how far those people get.
+
+## The cost of one
+
+Everything spent, divided by the people who got there. "Which people" has three answers, and a switch on the page:
+
+| Switch          | Who is counted                                                                                                                                                                                                             | The cost                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| From Facebook   | Facebook, Instagram or Messenger sent them: our ad tag, or the site they came from says so. **The page and the Home card start here**, unless nobody knows where a funded person came from: then they start with Everyone. | A little too low: normal posts count too. |
+| Everyone        | Every new account of those days.                                                                                                                                                                                           | Too low.                                  |
+| With our ad tag | The account carries our ad tag, so it was surely the ad.                                                                                                                                                                   | Too high while tags are missing.          |
+
+The list "Who got a loan" says it for each person: Our ad, Facebook without our ad tag, somewhere else, or not known. Without the tag the page never says the ad brought them, only that it is likely.
+
+## How we know where someone came from
+
+- The ad's link carries `utm_source=fb` and the campaign. The first page they open keeps it (`md_first_touch`), and the new account saves it once (`record_signup_source`: `signup_source`, `signup_campaign`, `signup_referrer`).
+- Until 2026-12-29 the tag got lost in two places: the home page on a phone cleaned its own address, and the "Open in Chrome" button did not hand the tag on. Both keep it now, together with `rf`, the site they really came from.
+- A new landing page, redirect or "open in" button must hand on `src`, `utm_*`, `campaign`, `fbclid` and `rf`, else the cost per funded person gets worse without anyone seeing why.
+
+## Where the numbers come from
+
+| Number                                                         | From                                                                              |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Spend, shown, clicks, opened, Meta's sign-ups and chats        | Meta, saved in `ad_days` and `ad_items`                                           |
+| How many different people saw the ads, the poster and its text | Meta, saved in `ad_read_state`, `ad_items` and the private bucket `spend-posters` |
+| Interviews booked, held, missed                                | our own calls: booked = they ever had a time, held = the call says "attended"     |
+| Everything from "New account" on                               | our own tables, read fresh each time by `app_private.ads_report`                  |
+
+A person is counted on the day the account was made. Later steps count for that same person, whenever they happen, so new days still get better with time. Team and test accounts are left out.
+
+Meta gives no sign-ups per place. The page then says nothing for that number, never 0.
+
+## The parts
+
+| Part                                                                                               | Where                                                                                                 |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Reads Meta every hour (minute 52), or when an admin presses "Look again" (at most every 5 minutes) | `supabase/functions/meta-ads`, `_shared/metaAds.ts`                                                   |
+| Tables, saving, the report, the hourly job                                                         | `supabase/migrations/20261229000000_facebook_ads.sql`, `20261229013000_ads_interviews_and_poster.sql` |
+| Costs and shares (pure rules, with tests)                                                          | `src/app/admin/ads/spendModel.ts`                                                                     |
+| The page and the Home card                                                                         | `src/app/admin/ads/`, `src/app/admin/bento/spend.css`                                                 |
+| The icons                                                                                          | `public/icons/bento/spend-*.webp`                                                                     |
+
+## Settings
+
+- `META_ADS_TOKEN`: Edge Function secret, a token that can only read ads (`ads_read`). It is never shown, saved or logged. Meta's own error messages can contain it, so only our own words are shown.
+- `telegram_bot_settings.meta_ads_account`: which ad account to read (`act_…`). Without it the reader does nothing.
+
+## Rules to keep
+
+- Always call Meta with a version in the address.
+- Meta corrects its numbers for some days, so every read takes the last 10 days again.
+- A cost with nobody in it is "–", never 0.
+- The age and gender lists are for learning which ad speaks to whom. They are not for keeping people out of loan ads.
+- No class, id or picture name may contain "ads-", "facebook", "promo", "banner" or "sponsor": an ad blocker hides it. Everything is called `spend-`.
+- Fewer than five people at a step: the page says "Too few to trust".

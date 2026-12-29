@@ -262,6 +262,7 @@ export default defineArticle({
       '/learn/budget-sweldo-15th-30th',
       '/learn/irregular-income-budget-freelancer',
       '/learn/which-debt-to-pay-first',
-      '/learn/paluwagan-guide'
+      '/learn/paluwagan-guide',
+      '/learn/petsa-de-peligro-short-on-cash-before-payday'
    ]
 });

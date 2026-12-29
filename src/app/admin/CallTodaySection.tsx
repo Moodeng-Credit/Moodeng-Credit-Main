@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Moon, Phone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
@@ -65,7 +66,12 @@ function Facts({ row, today }: { row: CallRow; today: string }) {
             {whenText(row, today)}
             {line ? <span className="font-semibold text-[#a89bb8]"> · {line}</span> : null}
          </p>
-         {row.night ? <p className="text-sm font-black text-amber-300">🌙 Night shift: call after 5 pm</p> : null}
+         {row.night ? (
+            <p className="flex items-center gap-1.5 text-sm font-black text-amber-300">
+               <Moon aria-hidden className="size-4 shrink-0" strokeWidth={2.6} />
+               Night shift: call after 5 pm
+            </p>
+         ) : null}
          <p className="text-sm text-[#a89bb8]">{triedText(row.tried)}</p>
          {row.by_mahjid !== undefined ? (
             <p className={`text-sm font-bold ${row.by_mahjid ? 'text-amber-300' : 'text-[#a89bb8]'}`} data-testid="call-mahjid">
@@ -132,7 +138,7 @@ function MainAction({
    if (row.phone) {
       return (
          <a className={cls} href={`tel:${row.phone}`} data-testid="call-tel">
-            <span aria-hidden="true">📞</span> {phoneText(row.phone)}
+            <Phone aria-hidden className="size-5 shrink-0" strokeWidth={2.6} /> {phoneText(row.phone)}
          </a>
       );
    }
@@ -291,7 +297,16 @@ function ReachedSheet({
 }
 
 /** helper: mounted on the follow-up helper's own page (/follow-up, "Calls" tab): no links into the admin pages. */
-export default function CallTodaySection({ preview, helper = false }: { preview?: CallTodayPreview; helper?: boolean }) {
+export default function CallTodaySection({
+   preview,
+   helper = false,
+   onSaved
+}: {
+   preview?: CallTodayPreview;
+   helper?: boolean;
+   /** A tap was saved: the follow-up page shows its little film. */
+   onSaved?: (outcome: CallOutcome, day: string | null) => void;
+}) {
    const [state, setState] = useState<CallQueueState | null>(preview ? preview.state : null);
    const [failed, setFailed] = useState(false);
    const [busy, setBusy] = useState<string | null>(null);
@@ -336,6 +351,7 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
       setBusy(null);
       // A list read before this tap would put the person back: read it again instead.
       if (reading.current) void load();
+      if (status === 'saved') onSaved?.(outcome, day ?? null);
       if (status === 'saved' && outcome === 'wrong_number') {
          // The row stays: no number now, their chat line instead; "Undo" right here.
          setUndo((u) => ({ ...u, [row.user_id]: row.phone }));
@@ -435,8 +451,8 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
          ) : null}
          {state?.on && rows.length ? (
             <>
-               {/* Phone: cards */}
-               <ul className="space-y-3 min-[900px]:hidden">
+               {/* Phone: cards. The helper's page is one narrow column on a computer too, so there it is always cards. */}
+               <ul className={helper ? 'space-y-3' : 'space-y-3 min-[900px]:hidden'}>
                   {rows.map((row) => (
                      <li
                         className="space-y-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4"
@@ -463,49 +479,51 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
                   ))}
                </ul>
                {/* From 900 px: a table */}
-               <table className="hidden w-full border-separate border-spacing-y-2 min-[900px]:table">
-                  <thead>
-                     <tr className="text-left text-xs font-black uppercase tracking-wide text-[#a89bb8]">
-                        <th className="px-4 py-1">Who</th>
-                        <th className="px-4 py-1">Due now</th>
-                        <th className="px-4 py-1">When</th>
-                        <th className="w-[230px] px-4 py-1">Call</th>
-                        <th className="w-[370px] px-4 py-1">After the call</th>
-                     </tr>
-                  </thead>
-                  <tbody>
-                     {rows.map((row) => (
-                        <tr className="bg-[#1c0a3a] align-top" data-testid="call-table-row" key={row.loan_id}>
-                           <td className="rounded-l-2xl border-y border-l border-[#2a1453] px-4 py-3">
-                              <p className="text-lg font-black text-white">
-                                 <Name helper={helper} row={row} trail={trail} />
-                              </p>
-                              <Tag row={row} />
-                           </td>
-                           <td className="border-y border-[#2a1453] px-4 py-3 text-lg font-black text-white">{usd(row.owed)}</td>
-                           <td className="border-y border-[#2a1453] px-4 py-3">
-                              <Facts row={row} today={today} />
-                           </td>
-                           <td className="border-y border-[#2a1453] px-4 py-3">
-                              <NumberNote
-                                 busy={busy === row.loan_id}
-                                 className="mb-1"
-                                 onUndo={undoWrong}
-                                 row={row}
-                                 undo={row.user_id in undo}
-                              />
-                              <MainAction compact helper={helper} row={row} trail={trail} />
-                           </td>
-                           <td className="rounded-r-2xl border-y border-r border-[#2a1453] px-4 py-3">
-                              <Outcomes busy={busy === row.loan_id} compact onTap={onTap} row={row} />
-                              {rowError === row.loan_id ? (
-                                 <p className="mt-1 text-sm font-bold text-red-300">Could not save. Try again.</p>
-                              ) : null}
-                           </td>
+               {helper ? null : (
+                  <table className="hidden w-full border-separate border-spacing-y-2 min-[900px]:table">
+                     <thead>
+                        <tr className="text-left text-xs font-black uppercase tracking-wide text-[#a89bb8]">
+                           <th className="px-4 py-1">Who</th>
+                           <th className="px-4 py-1">Due now</th>
+                           <th className="px-4 py-1">When</th>
+                           <th className="w-[230px] px-4 py-1">Call</th>
+                           <th className="w-[370px] px-4 py-1">After the call</th>
                         </tr>
-                     ))}
-                  </tbody>
-               </table>
+                     </thead>
+                     <tbody>
+                        {rows.map((row) => (
+                           <tr className="bg-[#1c0a3a] align-top" data-testid="call-table-row" key={row.loan_id}>
+                              <td className="rounded-l-2xl border-y border-l border-[#2a1453] px-4 py-3">
+                                 <p className="text-lg font-black text-white">
+                                    <Name helper={helper} row={row} trail={trail} />
+                                 </p>
+                                 <Tag row={row} />
+                              </td>
+                              <td className="border-y border-[#2a1453] px-4 py-3 text-lg font-black text-white">{usd(row.owed)}</td>
+                              <td className="border-y border-[#2a1453] px-4 py-3">
+                                 <Facts row={row} today={today} />
+                              </td>
+                              <td className="border-y border-[#2a1453] px-4 py-3">
+                                 <NumberNote
+                                    busy={busy === row.loan_id}
+                                    className="mb-1"
+                                    onUndo={undoWrong}
+                                    row={row}
+                                    undo={row.user_id in undo}
+                                 />
+                                 <MainAction compact helper={helper} row={row} trail={trail} />
+                              </td>
+                              <td className="rounded-r-2xl border-y border-r border-[#2a1453] px-4 py-3">
+                                 <Outcomes busy={busy === row.loan_id} compact onTap={onTap} row={row} />
+                                 {rowError === row.loan_id ? (
+                                    <p className="mt-1 text-sm font-bold text-red-300">Could not save. Try again.</p>
+                                 ) : null}
+                              </td>
+                           </tr>
+                        ))}
+                     </tbody>
+                  </table>
+               )}
             </>
          ) : null}
          {state?.on && over30Text(state.over30) ? (

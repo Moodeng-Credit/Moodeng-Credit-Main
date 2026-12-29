@@ -19,6 +19,7 @@ import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { photoReaderFor } from './photoReader.ts';
 import { refuseUnreadFor } from './unreadPhotos.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { asOpened } from './lockedPdfs.ts';
 import { type LatePapers, latePapersOf } from './latePapers.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
@@ -57,11 +58,11 @@ export const pagesHere = (lang: Lang, url: string | null, inChat: string) =>
 
 /** Why it is safe to send the password. Only what is true: the opened copy of the file stays with the team, so no word on deleting. Pure. */
 export const PASSWORD_SAFE: Record<Lang, string> = {
-   en: 'We only use the password to open this file. We never share it outside our team. 🤝',
+   en: 'It is only the file’s own password, never your PIN or bank login. We only use it to open this file. We never share it outside our team. 🤝',
    // FIL: native check
-   fil: 'Gagamitin lang namin ang password para buksan ang file na ito. Hindi namin ito ibibigay sa kahit sino sa labas ng team namin. 🤝',
+   fil: 'Password lang ito ng file, hindi ang PIN o bank login mo. Gagamitin lang namin ito para buksan ang file. Hindi namin ito ibibigay sa kahit sino sa labas ng team namin. 🤝',
    // ID: native check
-   id: 'Kata sandinya hanya kami pakai untuk membuka file ini. Tidak pernah kami bagikan ke luar tim kami. 🤝'
+   id: 'Ini hanya kata sandi file-nya, bukan PIN atau login bank kamu. Hanya kami pakai untuk membuka file ini. Tidak pernah kami bagikan ke luar tim kami. 🤝'
 };
 /** Where to find it: GCash's own rule, the same words as on /documents. Not for Indonesia. */
 const GCASH_HINT: Record<Lang, string[]> = {
@@ -350,6 +351,9 @@ export async function remindLockedPdfs(svc: SupabaseClient, opts: { dry?: boolea
             .gte('created_at', row.grade!.pdf_unlock_asked_at!)
             .limit(1);
          if (docsError || docs?.length) continue;
+         // Opened since, or before the grade that called it locked: there is nothing left to ask them for.
+         const { data: pdfs, error: pdfsError } = await svc.from('locked_pdfs').select('open_path').eq('user_id', row.user_id!).eq('bucket', 'pre-screenings');
+         if (pdfsError || (pdfs?.length && pdfs.every((p: { open_path: string | null }) => p.open_path))) continue;
          if (opts.dry) {
             out.push(row.name);
             continue;
@@ -480,7 +484,8 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
       withOwnNames(row.income_files ?? []).map(async (f) => {
          const d = await svc.storage.from('pre-screenings').download(f.path);
          if (d.error || !d.data) return null;
-         return { path: f.path, name: f.name, mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) };
+         // One that was opened before is read from its copy: only what is really still locked needs this password.
+         return await asOpened(svc, 'pre-screenings', f.path, { path: f.path, name: f.name, mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) });
       })
    );
    const got = files.filter((f): f is NonNullable<typeof f> => !!f);

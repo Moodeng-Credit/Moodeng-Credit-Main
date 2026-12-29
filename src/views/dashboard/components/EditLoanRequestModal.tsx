@@ -4,19 +4,21 @@ import { X } from 'lucide-react';
 
 import OldLoanLine from '@/components/OldLoanLine';
 
+import { fetchLoanDeal } from '@/lib/loanDeal';
 import { fixedRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { fetchOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { checkReasonQuality } from '@/lib/reasonQuality';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
-import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
+import { buildPaydaySplit, lastPickDay, paydayDueDay, paydayDueSuggestion, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Loan } from '@/types/loanTypes';
+import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 
 // Edit sheet for a borrower's own pending request (George, 2026-12-03: "so people don't have to delete and create
 // a new one"). Saves through public.edit_loan_request (20261203090000_edit_loan_request.sql), which re-checks
-// everything: Philippines only, amount never above what they first asked, date 7..40 days out, always 10%.
+// everything: Philippines only, amount never above what they first asked, date 7..31 days out, always 10%.
 // Deleting and re-posting counted toward the repost cooldown; an edit doesn't.
 
 const REASON_MIN_LENGTH = 40;
@@ -47,14 +49,18 @@ export default function EditLoanRequestModal({
    const today = useMemo(() => new Date(), []);
    const todayDay = localDay(today);
    const minDay = localDay(addDays(today, PICK_MIN_DAYS));
-   const maxDay = localDay(addDays(today, PICK_MAX_DAYS));
    // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
-   const paydays = usePaydayDue(Boolean(loan))?.paydays ?? [];
-   // An old loan plan adds $1 to what they pay back; 0 for everyone else.
+   const paydayInfo = usePaydayDue(Boolean(loan));
+   const paydays = paydayInfo?.paydays ?? [];
+   // 31 days from today; a little later only when no payday fits before that (lastPickDay).
+   const maxDay = lastPickDay(paydays, todayDay);
+   // An old loan plan adds $1 to what they pay back, or an extra they agreed to (src/lib/loanDeal.ts); 0 for everyone else.
    const [oldLoanExtra, setOldLoanExtra] = useState(0);
+   const [extraAgreed, setExtraAgreed] = useState(false);
 
    const [amount, setAmount] = useState('');
-   const [dueDay, setDueDay] = useState('');
+   // null = they have not picked a day here yet.
+   const [pickedDay, setPickedDay] = useState<string | null>(null);
    const [reason, setReason] = useState('');
    const [split, setSplit] = useState(false);
    const [error, setError] = useState('');
@@ -63,24 +69,27 @@ export default function EditLoanRequestModal({
 
    useEffect(() => {
       if (!loan) return;
-      const current = loan.dueDate ? loan.dueDate.slice(0, 10) : '';
       setAmount(String(Number(loan.loanAmount)));
-      // A date that's now out of the 7..40 window (an older request) starts on the nearest allowed day.
-      setDueDay(!current ? minDay : current < minDay ? minDay : current > maxDay ? maxDay : current);
+      setPickedDay(null);
       setReason(loan.reason ?? '');
       setSplit(Boolean(loan.repaymentSchedule?.length));
       setError('');
       setReasonHint('');
       setSaving(false);
-   }, [loan, minDay, maxDay]);
+   }, [loan]);
 
    const loanId = loan?.id;
    useEffect(() => {
       let live = true;
       setOldLoanExtra(0);
       if (loanId) {
-         fetchOldLoanPlan(loanId).then(
-            (plan) => live && setOldLoanExtra(plan?.extra ?? 0),
+         Promise.all([fetchOldLoanPlan(loanId), fetchLoanDeal(loanId)]).then(
+            ([plan, deal]) => {
+               if (!live) return;
+               // Not signed: the server adds nothing to this request.
+               setOldLoanExtra(plan?.extra || (deal && !deal.contract ? deal.extra : 0));
+               setExtraAgreed(!plan?.extra);
+            },
             () => undefined
          );
       }
@@ -91,6 +100,11 @@ export default function EditLoanRequestModal({
 
    if (!loan) return null;
 
+   // A date that's now out of the 7..31 window (an older request) starts on the day after their payday, or on the
+   // nearest allowed day when we don't know it.
+   const currentDay = loan.dueDate ? loan.dueDate.slice(0, 10) : '';
+   const currentFits = currentDay >= minDay && currentDay <= maxDay;
+   const dueDay = pickedDay ?? (currentFits ? currentDay : (paydayDueDay(paydays, todayDay) ?? (currentDay > maxDay ? maxDay : minDay)));
    const originalAmount = Number(loan.loanAmount);
    const amountNum = Number(amount);
    const amountOk =
@@ -101,6 +115,8 @@ export default function EditLoanRequestModal({
    const total = amountOk ? withOldLoanExtra(fixedRepayment(amountNum, { split: splitOn }), oldLoanExtra, splitOn) : null;
    const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays) : null;
    const days = dayOk ? Math.round((Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${todayDay}T00:00:00Z`)) / DAY_MS) : null;
+   // A day that is not a payday + 1 gets the request form's advice; they can still save any day (George, 2026-12-27).
+   const paydaySuggestion = dayOk && paydayInfo?.exact ? paydayDueSuggestion(paydays, todayDay, dueDay) : null;
    const trimmedReason = reason.trim();
    const reasonChanged = trimmedReason !== (loan.reason ?? '').trim();
 
@@ -206,20 +222,26 @@ export default function EditLoanRequestModal({
                   <span className="text-md-b3 text-md-neutral-1000">Up to ${originalAmount}</span>
                </label>
 
-               <label className="flex flex-col gap-md-1">
-                  <span className="text-md-b2 font-[590] text-md-heading">Repayment date</span>
-                  <input
-                     className={inputClass}
-                     max={maxDay}
-                     min={minDay}
-                     onChange={(event) => setDueDay(event.target.value)}
-                     type="date"
-                     value={dueDay}
-                  />
-                  <span className="text-md-b3 text-md-neutral-1000">
-                     {days != null ? `${days} days to pay` : `${PICK_MIN_DAYS} to ${PICK_MAX_DAYS} days away`}
-                  </span>
-               </label>
+               <div className="flex flex-col gap-md-2">
+                  <label className="flex flex-col gap-md-1">
+                     <span className="text-md-b2 font-[590] text-md-heading">Repayment date</span>
+                     <input
+                        className={inputClass}
+                        max={maxDay}
+                        min={minDay}
+                        onChange={(event) => setPickedDay(event.target.value)}
+                        type="date"
+                        value={dueDay}
+                     />
+                     <span className="text-md-b3 text-md-neutral-1000">
+                        {days != null ? `${days} days to pay` : `${PICK_MIN_DAYS} to ${PICK_MAX_DAYS} days away`}
+                     </span>
+                  </label>
+                  {/* Outside the label: a tap on the advice must not open the date field. */}
+                  {paydaySuggestion ? (
+                     <PaydayDateAdvice paydays={paydays} suggestion={paydaySuggestion} todayDay={todayDay} onUse={setPickedDay} />
+                  ) : null}
+               </div>
 
                {splitAvailable ? (
                   <div className="grid grid-cols-2 gap-md-1" role="radiogroup" aria-label="How will you pay it back?">
@@ -273,7 +295,7 @@ export default function EditLoanRequestModal({
                         </>
                      )}
                      .
-                     <OldLoanLine total={total} extra={splitOn ? 0 : oldLoanExtra} />
+                     <OldLoanLine agreed={extraAgreed} extra={splitOn ? 0 : oldLoanExtra} total={total} />
                   </div>
                ) : null}
 

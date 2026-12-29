@@ -11,6 +11,7 @@ import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { ACCEPT } from '@/app/documents/incomeDocUpload';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
+import { ANSWER_ICONS } from '@/lib/intake/icons';
 import { sendPaper } from '@/lib/papersApi';
 import { dayMonthOf } from '@/lib/papersStep';
 import { inPesos, maxTyped, signedMoney } from '@/lib/payCurrency';
@@ -460,6 +461,7 @@ export default function PayRouteStep({
          {step === 1 ? (
             <>
                <ChoiceChips
+                  icons={ANSWER_ICONS.payWhen}
                   label={copy.when}
                   onPick={pickWhen}
                   options={PAY_WHEN.map((id) => ({ id, text: copy.often[id] }))}
@@ -529,6 +531,7 @@ export default function PayRouteStep({
          {step === 2 ? (
             <>
                <ChoiceChips
+                  icons={ANSWER_ICONS.payWho}
                   label={where === 'cash' ? copy.whoCash : copy.who}
                   onPick={(w) => {
                      // A company's name is not a family member's.

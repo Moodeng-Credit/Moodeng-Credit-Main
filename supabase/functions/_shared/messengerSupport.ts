@@ -14,6 +14,7 @@
 // (the SendPulse bot menu answers it) never become a ticket.
 import { adminUserUrl } from './adminCards.ts';
 import { PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
+import { HOUR_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
@@ -450,11 +451,14 @@ export const openMessengerTicket = async (
          });
          if (smart) reply = { text: smart };
       }
+      // Two messages within seconds each start the conversation: only one of them gets this reply.
+      if (!(await sayOnce(svc, input.contactId, 'first_reply', HOUR_MIN))) return;
       const sent = await sendMessengerMessage(input.contactId, reply);
       if (sent.ok) {
          await svc.from('widget_messages').insert({ conversation_id: conversation.id, sender: 'system', body: reply.text, channel_delivered_at: new Date().toISOString() });
       } else {
          console.log('messengerSupport: auto-reply not sent:', sent.reason);
+         await unsay(svc, input.contactId, 'first_reply');
       }
    }
 };

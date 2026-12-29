@@ -8,7 +8,7 @@ const roadmapSteps = [
    },
    {
       phase: 'Next',
-      title: 'Shape a portable credit profile',
+      title: 'Shape a clearer credit profile',
       description:
          'Turn repayment behavior, wallet history, and borrower context into a clearer profile borrowers can understand and share.'
    },
@@ -33,7 +33,7 @@ export default function OurRoadmapSection(): JSX.Element {
          <div className="flex flex-col items-start max-md:max-w-full">
             <div className="text-md-b2 font-semibold uppercase tracking-[0.16em] text-md-primary-300">Our roadmap</div>
             <h2 className="mt-4 max-w-[760px] text-5xl font-semibold leading-tight text-neutral-100 max-md:text-4xl">
-               From Moodeng credit to a portable credit passport
+               From a Moodeng record to a credit passport
             </h2>
             <p className="mt-5 max-w-[760px] text-xl leading-8 text-violet-100 max-md:text-md-b1">
                The goal is not to promise instant bank approval. It is to help borrowers turn reliable repayment behavior into a record that
@@ -56,8 +56,8 @@ export default function OurRoadmapSection(): JSX.Element {
             </div>
 
             <div className="mt-6 rounded-[24px] border border-md-primary-300/30 bg-md-primary-300/10 p-5 text-md-b1 leading-7 text-violet-100">
-               This is a product direction, not a guarantee. Real-world lenders decide their own approvals, but Moodeng can make borrower
-               history clearer, more portable, and easier to evaluate.
+               This is a product direction, not a guarantee. Other lenders decide their own approvals. Moodeng can only make your record
+               clearer and easier to share.
             </div>
          </div>
       </section>

@@ -4,7 +4,8 @@ import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
 import { deductionType, type DeductionType, isLoanLine } from '../../../../supabase/functions/_shared/deductionType';
-import { reconcilePayslip, slipPeriod } from '../../../../supabase/functions/_shared/payslipMath';
+import { normalPay, oneTimeLines, type PayLine } from '../../../../supabase/functions/_shared/oneTimePay';
+import { reconcilePayslip, slipOf, slipPeriod } from '../../../../supabase/functions/_shared/payslipMath';
 import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
 // The scorecard's income picture (docs/deductions/README.md): what one person's papers say about their pay, read
@@ -47,12 +48,18 @@ type SlipRead = {
    net: number | null;
    total: number | null;
    period: string | null;
+   /** The first day it covers. */
+   periodStart: string | null;
    /** Days the payslip covers, when both dates were read and make sense (1 to 62). */
    periodDays: number | null;
    /** Several payslips in one send, added up to one month by the document check. */
    month?: PayslipsMonth;
    lines: Array<{ label: string; amount: number }>;
+   /** 13th month and one-time bonuses on it. */
+   oneTime: PayLine[];
    from?: PaperRef;
+   /** The currency its paper names; absent = none named. */
+   currency?: string;
 };
 
 /** One month of take-home pay from several payslips; `count` = how many were added up. */
@@ -63,12 +70,17 @@ export type BarPart = { key: BarKey; label: string; php: number; share: number; 
 export type PayslipPicture = {
    employer: string | null;
    period: string | null;
+   /** The first day it covers, YYYY-MM-DD; null = not read. */
+   periodStart: string | null;
    /** Days the payslip covers; null = not read, or the dates make no sense. Under 20 = a half-month payslip. */
    periodDays: number | null;
    /** The month their payslips add up to; absent = one payslip, or no whole month. */
    month?: PayslipsMonth;
+   /** As printed, like the net: the bar and the look for the pay in a history need the printed numbers. */
    gross: number;
    net: number;
+   /** Only with a 13th month or a one-time bonus on it: that amount, and the net without it (0 = nothing else on it). */
+   oneTime?: { php: number; normalNet: number };
    /** Deductions as a share of gross, 0-1. */
    taken: number;
    /** Each kind with money in it, in BAR_ORDER; shares of gross add up to 1. */
@@ -81,6 +93,28 @@ export type PayslipPicture = {
    from?: PaperRef;
 };
 
+/** Payslips added up to one month of pay. Printed numbers: a 13th month or a bonus on them stays in. */
+export type PayslipsTotal = {
+   /** How many payslips were added up, and the days they cover together. */
+   count: number;
+   days: number;
+   gross: number;
+   net: number;
+   /** Only with a 13th month or a one-time bonus on them: that amount, and the net of the month without it. */
+   oneTime?: { php: number; normalNet: number };
+   /** Deductions as a share of gross, 0-1. */
+   taken: number;
+   /** Same shape and order as one payslip's bar: each kind with money in it, then 'left'. Lines with the same label are added up. */
+   bar: BarPart[];
+   /** 'lines' only when every payslip in it has its kinds read (or nothing taken from it at all); else 'total'. */
+   detail: 'lines' | 'total';
+   /** Of these payslips: how many list any kind of deduction, and how many show only a total taken. */
+   listed?: { count: number; totalOnly: number };
+   /** First and last day covered, YYYY-MM-DD, when read. */
+   from: string | null;
+   to: string | null;
+};
+
 export type PayLanding = { php: number; date: string | null; text: string; paper: string; named: boolean; from?: PaperRef };
 export type HistoryWindow = { days: number; paper: string; from?: PaperRef };
 export type MissingItem = { key: string; text: string; why: string };
@@ -88,6 +122,12 @@ export type MissingItem = { key: string; text: string; why: string };
 export type IncomePicture = {
    /** The payslip we read best; null = none, or none that adds up. */
    payslip: PayslipPicture | null;
+   /** Every payslip that adds up, each one once, newest pay period first. Empty = none. `payslip` is still the one read best. */
+   payslips: PayslipPicture[];
+   /** The newest payslips that together make one month of pay, back to back and from one employer; null = they make no whole month (see `monthShort`). */
+   payslipsMonth: PayslipsTotal | null;
+   /** Why there is no month: how many of that month's payslips we hold of how many it needs ("1 of 2"); null = a month is there, or the days are not known. */
+   monthShort: { have: number; need: number } | null;
    /** A payslip was sent but no read of it adds up (net above gross, or gross minus deductions is not net). */
    payslipUnreadable: boolean;
    /** Pay seen arriving in a money history. `named` = the line itself says payroll or salary. */
@@ -141,6 +181,15 @@ function slipDays(from: string | null, to: string | null): number | null {
    return days <= 62 ? days : null;
 }
 
+/** How many payslips like this one make a month; null = the days it covers are not known or make no pay cycle. */
+export const slipsPerMonth = (periodDays: number | null): number | null => {
+   if (periodDays == null) return null;
+   if (periodDays >= 27 && periodDays <= 31) return 1;
+   if (periodDays >= 13 && periodDays <= 16) return 2;
+   if (periodDays >= 6 && periodDays <= 8) return 52 / 12;
+   return null;
+};
+
 /** The month a send with several payslips adds up to (metrics.pay_month, payslipMonth.ts). */
 function monthFromDoc(doc: PictureDoc): PayslipsMonth | null {
    const m = obj(doc.metrics);
@@ -152,19 +201,11 @@ function monthFromDoc(doc: PictureDoc): PayslipsMonth | null {
    return { net: round(net / (months > 1.2 ? months : 1)), count: num(count) ?? 1 };
 }
 
-function slipFromDoc(doc: PictureDoc): SlipRead | null {
+/** One payslip on a paper, with the days it covers. */
+function readOf(doc: PictureDoc, p: Json, from: string | null, to: string | null): SlipRead {
    const ex = obj(doc.extracted);
-   const p = ex.payslip && typeof ex.payslip === 'object' ? obj(ex.payslip) : null;
-   if (!p) return null;
    const lines = cleanLines(p.deduction_lines);
-   // The days of this one payslip, not of every payslip in the send.
-   // One payslip listed: its own dates, not the read's, which can run on to the day it was printed.
-   const listed = list(ex.slips).map(obj);
-   const only = listed.length === 1 && str(listed[0].period_start) && str(listed[0].period_end) ? listed[0] : null;
-   const days = only ?? slipPeriod(ex as Parameters<typeof slipPeriod>[0]);
-   const from = str(days.period_start);
-   const to = str(days.period_end);
-   const month = monthFromDoc(doc);
+   const currency = str(ex.currency);
    // The same sum the document checks use: tax printed under its own heading is part of what was taken.
    const pay = reconcilePayslip({
       employer: str(p.employer),
@@ -180,11 +221,26 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
       net: pay.net_pay,
       total: pay.total_deductions,
       period: to ?? from,
+      periodStart: from,
       periodDays: slipDays(from, to),
-      ...(month ? { month } : {}),
       lines: lines.length ? lines : cleanLines(p.deduction_sections),
-      from: docRef(doc, pageOfAmount(ex, [pay.net_pay, pay.gross_pay]))
+      oneTime: oneTimeLines(cleanLines(p.one_time_pay)),
+      from: docRef(doc, pageOfAmount(ex, [pay.net_pay, pay.gross_pay])),
+      ...(currency ? { currency } : {})
    };
+}
+
+function slipFromDoc(doc: PictureDoc): SlipRead | null {
+   const ex = obj(doc.extracted);
+   const p = ex.payslip && typeof ex.payslip === 'object' ? obj(ex.payslip) : null;
+   if (!p) return null;
+   // The days of this one payslip, not of every payslip in the send.
+   // One payslip listed: its own dates, not the read's, which can run on to the day it was printed.
+   const listed = list(ex.slips).map(obj);
+   const only = listed.length === 1 && str(listed[0].period_start) && str(listed[0].period_end) ? listed[0] : null;
+   const days = only ?? slipPeriod(ex as Parameters<typeof slipPeriod>[0]);
+   const month = monthFromDoc(doc);
+   return { ...readOf(doc, p, str(days.period_start), str(days.period_end)), ...(month ? { month } : {}) };
 }
 
 function slipFromScan(scan: ScanRow): SlipRead | null {
@@ -197,8 +253,10 @@ function slipFromScan(scan: ScanRow): SlipRead | null {
       net: p.net_pay,
       total: p.total_deductions,
       period: p.period_end ?? p.period_start,
+      periodStart: p.period_start,
       periodDays: slipDays(p.period_start, p.period_end),
       lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount })),
+      oneTime: p.one_time_pay,
       from: pathRef(scan.paths)
    };
 }
@@ -240,16 +298,19 @@ function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number 
       share: php / ok.gross,
       lines
    });
+   const normal = normalPay({ gross_pay: ok.gross, net_pay: ok.net, total_deductions: ok.taken, one_time_pay: s.oneTime });
    const taken = (['government', 'loans', 'attendance', 'company', 'unexplained'] as const)
       .filter((k) => sumOf(k) > 0)
       .map((k) => part(k, sumOf(k), byKind.get(k) ?? []));
    return {
       employer: s.employer,
       period: s.period,
+      periodStart: s.periodStart,
       periodDays: s.periodDays,
       ...(s.month ? { month: s.month } : {}),
       gross: ok.gross,
       net: ok.net,
+      ...(normal.one_time > 0 ? { oneTime: { php: normal.one_time, normalNet: normal.net ?? 0 } } : {}),
       taken: ok.taken / ok.gross,
       bar: [...taken, part('left', ok.net, [])],
       detail: named ? 'lines' : 'total',
@@ -266,6 +327,177 @@ function bestPayslip(reads: SlipRead[]): { payslip: PayslipPicture | null; unrea
       .map((x) => ({ at: x.s.at, pic: pictureOf(x.s, x.ok) }))
       .sort((a, b) => Number(b.pic.detail === 'lines') - Number(a.pic.detail === 'lines') || b.at - a.at);
    return { payslip: good[0]?.pic ?? null, unreadable: reads.length > 0 && good.length === 0 };
+}
+
+// ── Every payslip, and the month they add up to ─────────────────────────────────────────────────────────────────
+
+const DAY = 86_400_000;
+const ms = (d: string | null) => (d ? Date.parse(d) : NaN);
+/** The same amount to the peso; one that was not read fits any. */
+const samePhp = (a: number | null, b: number | null) => a == null || b == null || Math.abs(a - b) <= 1;
+const newestPeriod = (a: Pick<SlipRead, 'period'>, b: Pick<SlipRead, 'period'>) => (ms(b.period) || 0) - (ms(a.period) || 0);
+
+/**
+ * Every payslip in one send. A send that lists several gives each of them; the one it read in full (the newest, with its
+ * deduction lines) takes the place of its own copy in that list, with the days of that copy.
+ */
+function slipsFromDoc(doc: PictureDoc): SlipRead[] {
+   const own = slipFromDoc(doc);
+   const raw = list(obj(doc.extracted).slips).map(obj);
+   if (raw.length < 2) return own ? [own] : [];
+   const listed = raw.map((p) => readOf(doc, p, str(p.period_start), str(p.period_end))).sort(newestPeriod);
+   if (!own || !sums(own)) return listed;
+   const pay = listed.map((l) => ({ period_start: null, period_end: null, gross_pay: l.gross, net_pay: l.net }));
+   const exact = slipOf({ gross_pay: own.gross, net_pay: own.net }, pay);
+   // One of the two amounts read differently is still the same payslip.
+   const near = pay.findIndex(
+      (l) => (l.net_pay != null && samePhp(l.net_pay, own.net)) || (l.gross_pay != null && samePhp(l.gross_pay, own.gross))
+   );
+   const at = exact ? pay.indexOf(exact) : near;
+   if (at >= 0) {
+      const { period, periodStart, periodDays, lines, oneTime } = listed[at];
+      const whole = {
+         ...own,
+         period,
+         periodStart,
+         periodDays,
+         lines: own.lines.length ? own.lines : lines,
+         oneTime: own.oneTime.length ? own.oneTime : oneTime
+      };
+      return listed.map((l, i) => (i === at ? whole : l));
+   }
+   // It is none of them, so it is a misread of one: counted only when the list itself has no numbers to use. The send's
+   // dates are those of every payslip in it, not its own.
+   return listed.some((l) => sums(l)) ? listed : [{ ...own, periodStart: null, periodDays: null }];
+}
+
+/** A scan can have the days of every paper in its send: it takes the days of the paper read with the same pay, when that is
+ * the same file, ends on the same day, or lies inside the days the scan has. */
+function scanDays(scan: SlipRead, papers: SlipRead[]): SlipRead {
+   const same = papers.filter(
+      (p) => p.periodDays != null && p.net != null && scan.net != null && samePhp(p.net, scan.net) && samePhp(p.gross, scan.gross)
+   );
+   const paper =
+      same.find((p) => p.period === scan.period) ??
+      same.find(
+         (p) =>
+            scan.periodDays == null ||
+            p.from?.paths.some((x) => scan.from?.paths.includes(x)) ||
+            (ms(scan.periodStart) <= ms(p.periodStart) && ms(p.period) <= ms(scan.period))
+      );
+   return paper ? { ...scan, period: paper.period, periodStart: paper.periodStart, periodDays: paper.periodDays } : scan;
+}
+
+type Drawn = { read: SlipRead; pic: PayslipPicture };
+
+/** Each payslip that adds up once, newest pay period first: the copy with the kinds read, then the newest read. What that
+ * copy did not read (its days, the employer, a bonus) comes from the other one. */
+function payslipsOnce(reads: SlipRead[]): Drawn[] {
+   const draw = (read: SlipRead): Drawn[] => {
+      const ok = sums(read);
+      return ok ? [{ read, pic: pictureOf(read, ok) }] : [];
+   };
+   const kept: Drawn[] = [];
+   const best = reads
+      .flatMap(draw)
+      .sort((a, b) => Number(b.pic.detail === 'lines') - Number(a.pic.detail === 'lines') || b.read.at - a.read.at);
+   for (const x of best) {
+      const i = kept.findIndex((k) => k.pic.period === x.pic.period && samePhp(k.pic.net, x.pic.net) && samePhp(k.pic.gross, x.pic.gross));
+      if (i < 0) {
+         kept.push(x);
+         continue;
+      }
+      const had = kept[i].read;
+      const days = had.periodDays == null && x.read.periodDays != null ? x.read : had;
+      const [whole] = draw({
+         ...had,
+         employer: had.employer ?? x.read.employer,
+         periodStart: days.periodStart,
+         periodDays: days.periodDays,
+         oneTime: had.oneTime.length ? had.oneTime : x.read.oneTime
+      });
+      if (whole) kept[i] = whole;
+   }
+   return kept.sort((a, b) => newestPeriod(a.read, b.read));
+}
+
+/** Same idea as sameEmployer in payslipMonth.ts: a name not printed, or part of the other, is the same employer. */
+const company = (e: string | null) =>
+   (e ?? '')
+      .toLowerCase()
+      .replace(/\b(inc|corp|corporation|co|company|ltd|opc)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
+const sameEmployer = (a: string | null, b: string | null) => {
+   const [x, y] = [company(a), company(b)];
+   return !x || !y || x.includes(y) || y.includes(x);
+};
+
+/** A payslip ends this many days early or late and is still the one right before the next (payMonth in payslipMonth.ts). */
+const NEXT_TO_DAYS = 4;
+/** Nothing taken = nothing to read: a payday with no deductions does not hide the kinds on the other one. */
+const kindsRead = (p: PayslipPicture) => p.detail === 'lines' || !p.bar.some((b) => b.key === 'unexplained');
+
+function addUp(slips: PayslipPicture[]): PayslipsTotal {
+   const total = (pick: (p: PayslipPicture) => number) => round(slips.reduce((n, p) => n + pick(p), 0));
+   const gross = total((p) => p.gross);
+   const net = total((p) => p.net);
+   const bar = BAR_ORDER.flatMap((key): BarPart[] => {
+      const parts = slips.flatMap((p) => p.bar.filter((b) => b.key === key));
+      const php = round(parts.reduce((n, b) => n + b.php, 0));
+      if (key !== 'left' && php <= 0) return [];
+      const lines = new Map<string, { label: string; php: number }>();
+      for (const l of parts.flatMap((b) => b.lines)) {
+         const name = l.label.toLowerCase().replace(/\s+/g, ' ').trim();
+         const had = lines.get(name);
+         lines.set(name, { label: had?.label ?? l.label, php: round((had?.php ?? 0) + l.php) });
+      }
+      return [{ key, label: BAR_LABEL[key], php, share: php / gross, lines: [...lines.values()] }];
+   });
+   const extra = total((p) => p.oneTime?.php ?? 0);
+   const byStart = [...slips].sort((a, b) => ms(a.periodStart) - ms(b.periodStart));
+   return {
+      count: slips.length,
+      days: slips.reduce((n, p) => n + (p.periodDays ?? 0), 0),
+      gross,
+      net,
+      ...(extra > 0 ? { oneTime: { php: extra, normalNet: total((p) => p.oneTime?.normalNet ?? p.net) } } : {}),
+      taken: (gross - net) / gross,
+      bar,
+      detail: slips.every(kindsRead) ? 'lines' : 'total',
+      listed: { count: slips.filter((p) => p.detail === 'lines').length, totalOnly: slips.filter((p) => !kindsRead(p)).length },
+      from: byStart[0].periodStart,
+      to: slips[0].period
+   };
+}
+
+/**
+ * The newest payslips that make one month (one a month, two halves, four weeks), or how many of them we hold. The same
+ * rule as payMonth in payslipMonth.ts: back to back and from one employer, so a payday missing in between is no month,
+ * and a payslip with only a 13th month or a bonus on it is no payday.
+ */
+function monthOf(every: Drawn[], currency: string): Pick<IncomePicture, 'payslipsMonth' | 'monthShort'> {
+   const inCurrency = (x: Drawn) => (x.read.currency ?? currency).toUpperCase() === currency.toUpperCase();
+   const all = every.filter((x) => x.pic.oneTime?.normalNet !== 0);
+   const newest = all[0];
+   const days = newest?.pic.periodDays ?? null;
+   const perMonth = newest && inCurrency(newest) ? slipsPerMonth(days) : null;
+   if (perMonth == null || days == null) return { payslipsMonth: null, monthShort: null };
+   const need = Math.floor(perMonth);
+   const rest = all
+      .slice(1)
+      .filter((x) => inCurrency(x) && slipsPerMonth(x.pic.periodDays) === perMonth && sameEmployer(x.pic.employer, newest.pic.employer))
+      .map((x) => x.pic);
+   const daysBefore = (p: PayslipPicture, later: PayslipPicture) => (ms(later.period) - ms(p.period)) / DAY;
+   const used = [newest.pic];
+   for (const p of rest) {
+      if (used.length >= need) break;
+      const next = used[used.length - 1];
+      if (Math.abs(daysBefore(p, next) - (next.periodDays ?? 0)) <= NEXT_TO_DAYS) used.push(p);
+   }
+   if (used.length >= need) return { payslipsMonth: addUp(used), monthShort: null };
+   // Of this month's paydays, how many we hold: with one missing in the middle, the ones before it count too.
+   const paydays = new Set(rest.map((p) => Math.round(daysBefore(p, newest.pic) / days)).filter((n) => n >= 1 && n < need));
+   return { payslipsMonth: null, monthShort: { have: Math.min(paydays.size + 1, need - 1), need } };
 }
 
 /** First day to last, without the days between two photos that no photo shows (photoGaps.ts). */
@@ -427,15 +659,25 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    const papers = theirs.map(slipFromDoc).filter((s): s is SlipRead => s !== null);
    // A scan can have one payslip's pay next to the days of every paper in the send: the paper's own read knows which
    // days are whose.
-   const scanned = scans
-      .map(slipFromScan)
-      .filter((s): s is SlipRead => s !== null)
-      .map((s) => {
-         const same = papers.find((p) => p.periodDays != null && s.net != null && p.net != null && Math.abs(p.net - s.net) <= 1);
-         return same ? { ...s, period: same.period, periodDays: same.periodDays, ...(same.month ? { month: same.month } : {}) } : s;
-      });
+   const scanReads = scans.map(slipFromScan).filter((s): s is SlipRead => s !== null);
+   const scanned = scanReads.map((s) => {
+      const same = papers.find((p) => p.periodDays != null && s.net != null && p.net != null && Math.abs(p.net - s.net) <= 1);
+      return same
+         ? {
+              ...s,
+              period: same.period,
+              periodStart: same.periodStart,
+              periodDays: same.periodDays,
+              ...(same.month ? { month: same.month } : {})
+           }
+         : s;
+   });
    const reads = [...papers, ...scanned];
    const { payslip, unreadable } = bestPayslip(reads);
+   // Its own list: the payslips listed one by one never change which one is read best.
+   const allPapers = theirs.flatMap(slipsFromDoc);
+   const all = payslipsOnce([...allPapers, ...scanReads.map((s) => scanDays(s, allPapers))]);
+   const { payslipsMonth, monthShort } = monthOf(all, currency);
    const landing = landingOf(theirs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);
    const agree = payslip && landing ? Math.abs(payslip.net - landing.php) <= Math.max(50, payslip.net * 0.02) || null : null;
@@ -488,7 +730,18 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
          why: 'The deposit shown is not named as payroll or salary'
       });
 
-   return { payslip, payslipUnreadable: unreadable, landing, history, agree, missing, currency };
+   return {
+      payslip,
+      payslips: all.map((x) => x.pic),
+      payslipsMonth,
+      monthShort,
+      payslipUnreadable: unreadable,
+      landing,
+      history,
+      agree,
+      missing,
+      currency
+   };
 }
 
 // ── The numbers stored for the Users tab's Compare view (public.borrower_scorecards.income) ─────────────────────

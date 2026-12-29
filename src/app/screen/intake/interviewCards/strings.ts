@@ -252,7 +252,7 @@ export const CARD_STRINGS = {
    clLine: { en: 'Good news! Your first limit is ready.', fil: 'Good news! Ready na ang first limit mo.' },
    clBtn: { en: 'Claim ${amt}', fil: 'Kunin ang ${amt}' },
    clSign: { en: 'Your limit', fil: 'Limit mo' },
-   clDone: { en: 'It’s yours! Pay on time and it can grow.', fil: 'Sa’yo na! Magbayad on time at puwede itong lumaki.' }
+   clDone: { en: 'It’s yours!', fil: 'Sa’yo na!' }
 } as const satisfies Record<string, T>;
 export type CardKey = keyof typeof CARD_STRINGS;
 /** {x} filled in. */

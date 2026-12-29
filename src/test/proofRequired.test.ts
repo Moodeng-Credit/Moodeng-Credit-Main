@@ -512,7 +512,7 @@ describe('strict: the same card changes in place', () => {
       await click(byText('Try again'));
       await click(byText('Try again'));
       await click(byText('Continue'));
-      expect(docs.uploadIncomeDocuments).toHaveBeenCalledWith([page]);
+      expect(docs.uploadIncomeDocuments).toHaveBeenCalledWith([page], { onFileDone: expect.any(Function) });
       expect(line()).toBe('I have your files! I’m still reading them.');
       expect(container.textContent).not.toMatch(/Messenger/);
       api.fetchProofStatus.mockResolvedValueOnce('readable');

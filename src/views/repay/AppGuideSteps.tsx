@@ -197,6 +197,8 @@ type Props = {
    openApp: () => void;
    /** Replaces the "Open <app>" button inside in-app browsers, where it can't be trusted. */
    openAppNote?: string | null;
+   /** Under the "Open <app>" button when the app did not come up (OpenAppHelp). */
+   openAppHelp?: ReactNode;
    /** The tap-to-copy address card + Base warning. */
    addressCard: ReactNode;
    /** The live "waiting for your money" card shown after the last step. */
@@ -224,6 +226,7 @@ export default function AppGuideSteps({
    money,
    openApp,
    openAppNote,
+   openAppHelp,
    addressCard,
    finalStep,
    howMuch,
@@ -241,6 +244,7 @@ export default function AppGuideSteps({
          cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, topUp, renderCopyCard })}
          onOpenApp={openApp}
          openAppNote={openAppNote}
+         openAppHelp={openAppHelp}
          finalStep={finalStep}
          memoryKey={memoryKey}
          onStep={onStep}

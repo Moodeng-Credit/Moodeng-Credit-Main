@@ -1,5 +1,14 @@
 // Indonesian for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28).
+   'We got your paper 💜': 'Dokumenmu sudah kami terima 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban. Tidak perlu mengirimnya lagi.',
+   'You can go back and send your request now.': 'Kamu bisa kembali dan mengirim permintaanmu sekarang.',
+   'You can finish your loan request after we read it.': 'Kamu bisa menyelesaikan permintaan pinjamanmu setelah kami membacanya.',
+   'You can close this page.': 'Kamu boleh tutup halaman ini.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Kami membaca dokumen baru beberapa kali sehari. Kalau kami butuh hal lain, kami akan mengirimimu pesan di Messenger. Kamu boleh tutup halaman ini.',
    'That didn’t send. Try again.': 'Belum terkirim. Coba lagi.',
    'Too many sends today. Try again tomorrow.': 'Terlalu banyak kiriman hari ini. Coba lagi besok.',
    'That file is too big. Send one under 10 MB.': 'File itu terlalu besar. Kirim yang di bawah 10 MB.',
@@ -13,12 +22,10 @@ export const idPapers: Record<string, string> = {
    'Anything to add? (optional)': 'Ada tambahan? (opsional)',
    'Someone else': 'Orang lain',
    'Before you send': 'Sebelum kamu kirim',
-   'PDF password': 'Kata sandi PDF',
    'Open my PDF': 'Buka PDF-ku',
    'That didn’t open it. 4 tries left.': 'PDF belum terbuka. Sisa 4 percobaan.',
    'That didn’t open it. 1 try left.': 'PDF belum terbuka. Sisa 1 percobaan.',
    'We couldn’t check it. Please try again.': 'Kami tidak bisa memeriksanya. Silakan coba lagi.',
-   'Used once to open this file. We never save it.': 'Dipakai sekali untuk membuka file ini. Kami tidak pernah menyimpannya.',
    'Send screenshots instead': 'Kirim screenshot saja',
    'Thank you for repaying your loan 💜': 'Terima kasih sudah melunasi pinjamanmu 💜',
    'Thank you for being with Moodeng 💜': 'Terima kasih sudah bersama Moodeng 💜',
@@ -106,6 +113,9 @@ export const idPapers: Record<string, string> = {
    'Too small to read': 'Terlalu kecil',
    'Add a photo or PDF': 'Tambah foto atau PDF',
    'Add photo or PDF': 'Tambah foto atau PDF',
+   'Did we ask for one more paper?': 'Apakah kami meminta satu dokumen lagi?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'Belum terkirim. Pakai paling banyak 6 foto atau PDF, masing-masing 10 MB, lalu coba lagi.',
    'Add a new photo or PDF': 'Tambah foto atau PDF baru',
    'Can’t open your photos?': 'Fotomu tidak bisa dibuka?',
    'One photo is too small to read. Send the full screenshot, not a preview.':
@@ -158,12 +168,8 @@ export const idPapers: Record<string, string> = {
       'Slip gaji terbarumu, atau riwayat GCash, Maya, atau bank yang menunjukkan namamu dan uang yang kamu terima.',
    'Send another document': 'Kirim dokumen lain',
    'Thanks, we got it!': 'Terima kasih, sudah kami terima!',
-   'Our reader isn’t working right now. We’ll read your paper later.':
-      'Pembaca dokumen kami sedang tidak berfungsi. Kami akan membaca dokumenmu nanti.',
    'The team is reviewing your document.': 'Tim sedang memeriksa dokumenmu.',
    'No need to send it again.': 'Tidak perlu mengirimnya lagi.',
-   'Please come back later to finish your loan request.': 'Silakan kembali lagi nanti untuk menyelesaikan permintaan pinjamanmu.',
-   'Please come back later.': 'Silakan kembali lagi nanti.',
    'Next: send your loan request.': 'Berikutnya: kirim permintaan pinjamanmu.',
    'The team can check your document while lenders see it.': 'Tim bisa memeriksa dokumenmu sementara lender melihat permintaanmu.',
    'This is taking longer than usual.': 'Ini lebih lama dari biasanya.',
@@ -181,11 +187,7 @@ export const idPapers: Record<string, string> = {
       'Ini membantu permintaan pinjamanmu didanai. Bayar tepat waktu supaya limitmu terus naik.',
    'Your PDF is locked 🔒': 'PDF-mu terkunci 🔒',
    '🔒 Your PDF is locked': '🔒 PDF-mu terkunci',
-   'Type its password and we’ll open it.': 'Ketik kata sandinya dan kami akan membukanya.',
-   'Type its password, or send screenshots instead.': 'Ketik kata sandinya, atau kirim screenshot saja.',
    'From GCash?': 'Dari GCash?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'Nama belakangmu dengan huruf kecil + 4 angka terakhir nomormu. Contoh: delacruz1234',
    'We can’t use this photo': 'Kami tidak bisa memakai foto ini',
    'Let’s try that again': 'Yuk, coba lagi',
    'Message us and we’ll help you continue.': 'Kirim pesan ke kami dan kami bantu kamu melanjutkan.',
@@ -275,7 +277,6 @@ export const idPapers: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'Sudah masuk! Lagi aku baca 👀',
    'Stay here about 1 minute. I may have a question for you.': 'Tunggu di sini sekitar 1 menit. Mungkin aku punya pertanyaan.',
    'Got it, thank you! 💜': 'Sudah aku terima, terima kasih! 💜',
-   'You can close this page and go back.': 'Kamu boleh tutup halaman ini dan kembali.',
    'I can’t read this one 🥺': 'Aku tidak bisa membaca yang ini 🥺',
    'Add a clearer photo, or a different paper.': 'Tambahkan foto yang lebih jelas, atau dokumen lain.',
    'This PDF has a password 🔒': 'PDF ini pakai kata sandi 🔒',
@@ -668,9 +669,6 @@ export const idPapers: Record<string, string> = {
    'Too many files at once. Send up to 20, then the rest.': 'Terlalu banyak file sekaligus. Kirim maksimal 20, lalu sisanya.',
    'A note for our team': 'Catatan untuk tim kami',
    'Example: My pay was late this month': 'Contoh: Gajiku terlambat bulan ini',
-   'Wrong password. 2 tries left.': 'Kata sandi salah. Sisa 2 percobaan.',
-   'Wrong password. 1 try left.': 'Kata sandi salah. Sisa 1 percobaan.',
-   'Wrong password. Send a new file.': 'Kata sandi salah. Kirim file baru.',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'Dibayar lewat Deel atau Upwork? Kirim riwayat pembayaran 2–3 bulan.',
    'Question 1 of 3': 'Pertanyaan 1 dari 3',
    'One question': 'Satu pertanyaan',
@@ -735,7 +733,6 @@ export const idPapers: Record<string, string> = {
    'We see 12 days so far. Send it from 23 Dec to today.': 'Baru 12 hari yang kami lihat. Kirim dari 23 Des sampai hari ini.',
    'This is one half. Send the other payslip too.': 'Ini baru setengah. Kirim juga slip gaji yang satunya.',
    'We need 2–3 months of payments. Send the older ones too.': 'Kami butuh riwayat pembayaran 2–3 bulan. Kirim juga yang lebih lama.',
-   'This PDF is locked. Type its password.': 'PDF ini terkunci. Ketik kata sandinya.',
    'No money comes in here. Send the account you use most.':
       'Tidak ada uang masuk di sini. Kirim riwayat rekening yang paling sering kamu pakai.',
    'Your pay isn’t on this. Send the account it goes into.': 'Gajimu tidak ada di sini. Kirim riwayat rekening tempat gajimu masuk.',
@@ -842,13 +839,72 @@ export const idPapers: Record<string, string> = {
       'Pinjaman $60 ke atas butuh riwayat minimal dua bulan. Yang terakhir menunjukkan sekitar 5 minggu. Tolong kirim riwayat GCash, Maya, atau bank 2–3 bulan terakhir (screenshot boleh), atau slip gaji terbarumu.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Kami masih membaca dokumen yang kamu kirim. Coba lagi satu menit lagi.',
-   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
-      'Dokumenmu sudah ada di kami, tapi pembaca kami sedang tidak berfungsi. Tidak perlu kirim lagi. Tolong kembali lagi nanti untuk menyelesaikan permintaanmu.',
+   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
+      'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban, supaya kamu bisa menyelesaikan permintaanmu. Tidak perlu mengirimnya lagi.',
    'This is under': 'Ini atas nama',
    'Which one can’t you get?': 'Mana yang tidak bisa kamu dapatkan?',
    'Why can’t you get it?': 'Kenapa tidak bisa kamu dapatkan?',
    'Example: My boss doesn’t give payslips': 'Contoh: Bosku tidak memberi slip gaji',
    'Tell the team': 'Beri tahu tim',
    'Thank you. Our team can read this now.': 'Terima kasih. Tim kami bisa membacanya sekarang.',
-   'If you get it later, you can still send it here.': 'Kalau nanti kamu mendapatkannya, kamu tetap bisa mengirimnya di sini.'
+   'If you get it later, you can still send it here.': 'Kalau nanti kamu mendapatkannya, kamu tetap bisa mengirimnya di sini.',
+   'But your sign-up is not finished yet.': 'Tapi pendaftaranmu belum selesai.',
+   'Finish your sign-up': 'Selesaikan pendaftaranmu',
+   'There are still steps left for you.': 'Masih ada langkah yang harus kamu selesaikan.',
+   'Our team can look at your papers when you finish them.': 'Tim kami bisa memeriksa dokumenmu setelah kamu menyelesaikannya.',
+   'Finish my sign-up': 'Selesaikan pendaftaran saya',
+   'Receipts from your players': 'Bukti transfer dari pemain Anda',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'Kami memilih pembayaran ini dari riwayat Anda. Untuk setiap pembayaran, kirim bukti GCash dari pemain yang mengirim uang itu kepada Anda.',
+   'Receipts for paying your players': 'Bukti Anda membayar pemain',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'Uang ini masuk ke Anda dari situs itu. Kirim bukti yang menunjukkan bahwa Anda memberikannya kepada pemain.',
+   'Your agent page': 'Halaman agen Anda',
+   'A screenshot that shows your name or number, and what you earned.':
+      'Screenshot yang menampilkan nama atau nomor Anda, dan berapa penghasilan Anda.',
+   'Your account on the site': 'Akun Anda di situs itu',
+   'A screenshot of the profile page, with the name or number on it.': 'Screenshot halaman profil yang menampilkan nama atau nomornya.',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'Anda memberi tahu kami bahwa Anda seorang agen. Tolong tunjukkan bahwa uang ini untuk pemain Anda. Perlu sekitar 5 menit.',
+   'GCash number or file password': 'Nomor GCash atau kata sandi file',
+   'GCash number or password': 'Nomor GCash atau kata sandi',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'Dipakai sekali untuk membuka file ini, tidak pernah disimpan. Jangan pernah ketik MPIN atau login-mu.',
+   'Help us open it.': 'Bantu kami membukanya.',
+   'Type your GCash number.': 'Ketik nomor GCash-mu.',
+   'From a bank or your job?': 'Dari bank atau tempat kerjamu?',
+   'Type the file’s password. It is often in the email that came with it.':
+      'Ketik kata sandi file-nya. Biasanya ada di email yang datang bersamanya.',
+   'Help us open it, or send screenshots instead.': 'Bantu kami membukanya, atau kirim screenshot saja.',
+   'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'PDF ini terkunci. Dari GCash? Ketik nomor GCash-mu. Kalau bukan, ketik kata sandi file-nya.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'Soal beberapa pembayaran di riwayatmu',
+   'Where the money for these payments came from': 'Dari mana uang untuk pembayaran ini',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'Ada beberapa pembayaran di riwayatmu ke aplikasi dan situs. Beri tahu kami itu untuk apa, dan siapa yang memakai akun ini.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'Ada beberapa pembayaran di riwayatmu ke aplikasi dan situs. Tunjukkan dari mana uangnya: struk, atau chat kamu dengan orang yang mengirimnya.',
+   'Receipts from the people you paid for': 'Bukti transfer dari orang yang kamu bayarkan',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Kami memilih pembayaran ini dari riwayatmu. Untuk setiap pembayaran, kirim struk GCash dari orang yang mengirimimu uang itu.',
+   'Receipts for paying them out': 'Bukti kamu membayar mereka',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Uang ini datang dari aplikasi atau situs. Kirim struk yang menunjukkan kamu memberikannya ke orang yang berhak.',
+   // "I can't get this": something else, or the limit they have (2026-12-29)
+   'For example a service record, a work contract or a COE': 'Misalnya surat riwayat kerja, kontrak kerja, atau surat keterangan kerja',
+   'For example a passbook page or a letter from your employer': 'Misalnya halaman buku tabungan atau surat dari perusahaanmu',
+   'For example a receipt, or a photo of what you need to pay': 'Misalnya struk, atau foto yang perlu kamu bayar',
+   'For example your limit in another loan app': 'Misalnya limit kamu di aplikasi pinjaman lain',
+   'Example: Employment Service Record': 'Contoh: Surat riwayat kerja',
+   'Photos don’t open here. Take a photo instead': 'Foto tidak bisa dibuka di sini. Ambil foto saja',
+   'Send this instead': 'Kirim ini saja',
+   'Thank you! Our team will look at it.': 'Terima kasih! Tim kami akan memeriksanya.',
+   'I have nothing else to send': 'Tidak ada lagi yang bisa kukirim',
+   'Or keep the limit you have': 'Atau pertahankan limitmu sekarang',
+   'No more documents. Your limit stays the same.': 'Tidak perlu dokumen lagi. Limitmu tetap sama.',
+   'Keep my limit': 'Pertahankan limitku',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'Jaga dirimu baik-baik.',
+   'Delete my account': 'Hapus akunku'
 };

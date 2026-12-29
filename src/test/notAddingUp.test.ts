@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { withJobDoubt } from '@/app/admin/scorecard/notAddingUpInput';
 
+import { freshQuestions, mayAsk, requestQuestions } from '../../supabase/functions/_shared/askMore';
 import { deductionType } from '../../supabase/functions/_shared/deductionType';
 import {
    couldBeTheirs,
@@ -59,6 +60,11 @@ const slip = (deductions: Array<[string, number]>, over: Record<string, unknown>
    }
 });
 const clip = (n: number, kind: string, read: Record<string, unknown>, paper = '') => ({ n, kind, paper, path: `u/set/${n}-a.mp4`, read });
+/** A paper that carries one of our questions, and what came back (null = no answer yet). */
+const asked = (key: string, a: string | null, round = '') => ({
+   questions: [{ id: `${round}d_${key}`, en: 'x' }],
+   answers: a == null ? [] : [{ id: `${round}d_${key}`, a }]
+});
 const keys = (input: DoubtInput) => notAddingUp(input).lines.map((l) => l.key);
 
 describe('the name on their proof of income', () => {
@@ -432,6 +438,49 @@ describe('"no debts"', () => {
       const other = [history([['2026-12-01', -546, 'GLoan Auto Repayment']], { holder_name: 'LORNA SAMPLE CRUZ' })];
       expect(keys({ ...base, loanForm: none, docs: other })).toEqual(['paper_name']);
    });
+   it('says when far more goes to lenders in a month than they told us', () => {
+      const owes = (monthly?: number) => ({
+         at: '2026-12-01T02:00:00Z',
+         answers: { debts: { has: 'yes', who: ['p56'], ...(monthly == null ? {} : { monthly }) } }
+      });
+      const paid = [
+         history([
+            ['2026-11-20', -2000, 'Bills Payment to Dragon Loans'],
+            ['2026-11-28', -1500, 'Bills Payment to Dragon Loans'],
+            ['2026-12-05', -2500, 'Bills Payment to Dragon Loans'],
+            ['2026-12-05', -800, 'Sent to Atome']
+         ])
+      ];
+      const [line] = notAddingUp({ ...base, loanForm: null, signUp: null, docs: paid }).lines.filter((l) => l.topic === 'debts');
+      expect(line).toBeUndefined();
+      const more = notAddingUp({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: paid }).lines.filter((l) => l.topic === 'debts');
+      expect(more.map((l) => l.key)).toEqual(['debts_more']);
+      expect(more[0].text).toBe(
+         'They said they pay ₱2,000 a month on loans, but ₱6,800 went to lenders in one month: Dragon Loans took ₱6,000 in 3 payments (20 Nov to 5 Dec), and Atome took ₱800 on 5 Dec.'
+      );
+      expect(more[0].borrower?.en).toBe(
+         'Your history shows ₱6,800 paid to loans in one month, the most to Dragon Loans. Which loans are these, and how much is left on each?'
+      );
+      // They answered: their words are on the line, and it is not asked again. Asked and still open: not again either.
+      const again = (a: string | null) =>
+         notAddingUp({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: [{ ...paid[0], ...asked('debts_more', a) }] }).lines[0];
+      expect(again('Dragon Loans, 3 months left').text).toMatch(/on 5 Dec\. Asked in the app, they said “Dragon Loans, 3 months left”\.$/);
+      expect([again('Dragon Loans').ask, again('Dragon Loans').borrower]).toEqual(['See if that explains it.', undefined]);
+      expect([again(null).ask, again(null).borrower]).toEqual(['The app asked them. No answer yet.', undefined]);
+      // The loan form left the amount out: the one from sign-up counts.
+      expect(keys({ ...base, loanForm: owes(), signUp: owes(2000), docs: paid })).toEqual(['debts_more']);
+      // No amount given, or about what they said: nothing to ask.
+      expect(keys({ ...base, loanForm: owes(), signUp: owes(), docs: paid })).toEqual([]);
+      expect(keys({ ...base, loanForm: owes(5000), signUp: owes(2000), docs: paid })).toEqual([]);
+      // Two months of the same payment is not one month of double.
+      const steady = [
+         history([
+            ['2026-11-04', -2000, 'Bills Payment to Dragon Loans'],
+            ['2026-12-05', -2000, 'Bills Payment to Dragon Loans']
+         ])
+      ];
+      expect(keys({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: steady })).toEqual([]);
+   });
    it('looks in the second account of one send too', () => {
       const second = {
          doc_type: 'gcash_history',
@@ -663,8 +712,17 @@ describe('the pay itself', () => {
       expect(line).toMatchObject({ key: 'pay_from_self', file: { path: 'u/two.png', label: 'Open the history' } });
       const [quiet] = notAddingUp({ ...base, docs, landing, video: said('I moved my salary from my other account.') }).lines;
       expect(quiet.text).toBe(
-         'The ₱7,990 on 30 Nov that matches the payslip came in under their own name, “Andres Demo Reyes”, not the employer’s.'
+         'The ₱7,990 on 30 Nov is about the payslip’s take-home, ₱8,000, so the pay did land. It came in under their own name, “Andres Demo Reyes”: moved from an account we have not seen, often a payroll bank.'
       );
+      expect(quiet.borrower?.en).toBe(
+         'Your pay of ₱7,990 on 30 Nov came in from an account in your own name. Where does your employer send your pay first: which bank or app?'
+      );
+      // The same to the peso, and they answered: their words, and no second question.
+      const same = history([['2026-11-30', 8000, 'Andres Demo Reyes — Transfer', 2]], {});
+      const [answered] = notAddingUp({ ...base, docs: [{ ...same, ...asked('pay_from_self', 'Sample Payroll Bank') }], landing }).lines;
+      expect(answered.text).toContain('The ₱8,000 on 30 Nov is the payslip’s take-home to the peso, so the pay did land.');
+      expect(answered.text).toMatch(/Asked in the app, they said “Sample Payroll Bank”\.$/);
+      expect([answered.ask, answered.borrower]).toEqual(['Ask for that account’s history.', undefined]);
    });
    it('a payroll line that prints the worker’s name, another sender, or two matches is no question', () => {
       const row = (text: string): [string, number, string] => ['2026-11-30', 7990, text];
@@ -677,7 +735,7 @@ describe('the pay itself', () => {
          [row('Jo Demo Reyes')],
          [row('Demo Reyes Trading')]
       ])
-         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['name', 'pay'], unread: [] });
+         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['unnamed', 'name', 'pay'], unread: [] });
    });
 });
 
@@ -718,11 +776,324 @@ describe('the video answers', () => {
    });
 });
 
+describe('pay that landed once and then stopped', () => {
+   const landing = { status: 'landed', payslip_net: 11400, landed_on: '2026-11-10', landed_in: 'Sample Bank' };
+   const later = Date.parse('2026-12-27T09:00:00+08:00');
+   /** Their bank, small payments from 1 Nov to `to`, and what else came in. */
+   const bank = (to: string, rows: Array<[string, number, string, number?]> = [], over: Record<string, unknown> = {}) =>
+      history([['2026-11-01', -100, 'Load'], ['2026-11-10', 11400, 'Sample Trading Corp'], ...rows, [to, -100, 'Load']], {
+         institution: 'Sample Bank',
+         ...over
+      });
+   const wallet = (...rows: Array<[string, number, string]>) => ({ ...history(rows), doc_type: 'gcash_history' });
+   const stopped = (docs: DoubtInput['docs'], over: Partial<DoubtInput> = {}) =>
+      notAddingUp({ ...base, now: later, landing, docs, ...over }).lines.find((l) => l.key === 'pay_stopped');
+
+   it('their own bank covers the day and no pay came anywhere: the team sees the days, they are asked plainly', () => {
+      const line = stopped([bank('2026-12-21')]);
+      expect(line?.text).toBe(
+         'Their pay of ₱11,400 landed on 10 Nov. Their Sample Bank history covers 10 Dec (it runs to 21 Dec) and no pay like it is there, or in their other histories.'
+      );
+      expect(line?.ask).toBe('Ask where the December pay went, or if the job changed.');
+      expect(line?.borrower?.en).toBe('Your pay came in on 10 Nov. Which account did your December pay go to?');
+      expect(line?.borrower?.local).toBe('Pumasok ang sahod mo noong 10 Nov. Saang account pumasok ang sahod mo para sa December?');
+   });
+   it('the bank’s history ends in November and only GCash covers December: nothing is said', () => {
+      const gcash = wallet(['2026-11-01', -50, 'Load'], ['2026-12-22', -50, 'Load']);
+      expect(stopped([bank('2026-11-28'), gcash])).toBeUndefined();
+   });
+   it('two papers of that bank with a hole over the payday are no cover; two that overlap are', () => {
+      const second = (from: string) =>
+         history(
+            [
+               [from, -80, 'Load'],
+               ['2026-12-23', -80, 'Load']
+            ],
+            { institution: 'Sample Bank' }
+         );
+      expect(stopped([bank('2026-11-28'), second('2026-12-14')])).toBeUndefined();
+      expect(stopped([bank('2026-12-08'), second('2026-12-07')])).toBeDefined();
+   });
+   it('the bank covers it, but pay came into GCash that month: nothing', () => {
+      expect(stopped([bank('2026-12-21'), wallet(['2026-12-12', 6000, 'Sample Trading Corp'])])).toBeUndefined();
+      expect(stopped([bank('2026-12-21'), wallet(['2026-12-12', 5000, 'Sample Trading Corp'])])).toBeDefined();
+   });
+   it('a loan, a refund or money they moved themselves is no pay; the payslip’s own amount is', () => {
+      for (const text of ['GLoan proceeds', 'Refund for card payment', 'Transfer from GoalSave', 'Andres Demo Reyes — Transfer'])
+         expect(stopped([bank('2026-12-21', [['2026-12-11', 9000, text]])]), text).toBeDefined();
+      expect(stopped([bank('2026-12-21', [['2026-12-11', 9000, 'Andres Demo Reyes — Transfer']])])?.text).toContain(
+         '₱9,000 on 11 Dec came from an account of their own.'
+      );
+      expect(stopped([bank('2026-12-21', [['2026-12-11', 11400, 'Andres Demo Reyes — Transfer']])])).toBeUndefined();
+   });
+   it('says nothing when it cannot tell', () => {
+      const covered = [bank('2026-12-21')];
+      // Not known where it landed, another bank, dollars, or the ten days after the payday are not over yet.
+      expect(stopped(covered, { landing: { ...landing, landed_in: null } })).toBeUndefined();
+      expect(stopped(covered, { landing: { ...landing, landed_in: 'Other Rural Bank' } })).toBeUndefined();
+      expect(stopped(covered, { landing: { ...landing, currency: 'USD' } })).toBeUndefined();
+      expect(stopped(covered, { now: Date.parse('2026-12-15T09:00:00+08:00') })).toBeUndefined();
+      // It ends too soon, photos are missing in between, or a pay-sized row has no sure day.
+      expect(stopped([bank('2026-12-12')])).toBeUndefined();
+      expect(stopped([bank('2026-12-21', [], { unseen: [{ from: '2026-12-08', to: '2026-12-16' }] })])).toBeUndefined();
+      expect(stopped([bank('2026-12-21', [['', 11400, 'Credit']])])).toBeUndefined();
+   });
+   it('one month came and the next did not: that one is named, whatever name the bank goes by', () => {
+      const rcbc = history(
+         [
+            ['2026-10-01', -100, 'Load'],
+            ['2026-10-10', 11400, 'Sample Trading Corp'],
+            ['2026-11-09', 11000, 'Sample Trading Corp'],
+            ['2026-12-21', -100, 'Load']
+         ],
+         { institution: 'Rizal Commercial Banking' }
+      );
+      const line = stopped([rcbc], { landing: { ...landing, landed_on: '2026-10-10', landed_in: 'RCBC' } });
+      expect(line?.borrower?.en).toBe('Your pay came in on 10 Oct. Which account did your December pay go to?');
+   });
+   it('answered or asked already: their words, and no second question', () => {
+      const line = stopped([{ ...bank('2026-12-21'), ...asked('pay_stopped', 'Sa Maya po, nagpalit kami') }]);
+      expect(line?.text).toMatch(/Asked in the app, they said “Sa Maya po, nagpalit kami”\.$/);
+      expect(line?.borrower).toBeUndefined();
+      const open = stopped([{ ...bank('2026-12-21'), ...asked('pay_stopped', null) }]);
+      expect([open?.borrower, open?.ask]).toEqual([undefined, 'The app asked them. No answer yet.']);
+   });
+});
+
+describe('other money when pay is low', () => {
+   const month = (net: number) => ({ at: '2026-12-01T00:00:00Z', month: { status: 'full', gross: net + 1000, net, months: 1 } });
+   const low = { ...base, payslipMonth: month(11400) };
+   const says = (english: string) => ({ answers: [clip(1, 'payback', { answers: true, english, fit: 'fits' })] });
+   const told = (...papers: Array<ReturnType<typeof asked>>) =>
+      papers.map((p) => ({ doc_type: 'payslip', created_at: '2026-12-16T02:00:00Z', ...p }));
+   const help = (input: DoubtInput) => notAddingUp(input).lines.filter((l) => l.topic === 'help');
+   const at = (input: DoubtInput) => help(input).map((l) => `${l.key}${l.borrower ? '?' : ''}`);
+   const PARTNER =
+      'Will a partner or family member help you pay this loan? If yes, about how much do they earn, and how often are they paid?';
+
+   it('nothing named yet: asked once, openly', () => {
+      const [line, ...rest] = help({ ...low, signUp: form({ payback: 'payday' }) });
+      expect(rest).toEqual([]);
+      expect(line).toMatchObject({
+         key: 'help_any',
+         label: 'Other money',
+         text: 'Proven pay ₱11,400 a month (payslips). Nobody asked about other money.'
+      });
+      expect(line.borrower?.en).toMatch(/^Does any other money come in besides your pay/);
+   });
+   it('"only me" is a plain fact and asks nothing more', () => {
+      for (const a of ['ako lang', 'Only me po', 'Wala po', 'None', 'Just my salary']) {
+         const [line, ...rest] = help({ ...low, docs: told(asked('help_any', a)) });
+         expect([line.key, line.borrower, line.ask, rest], a).toEqual(['help_any', undefined, 'No other money, they say.', []]);
+      }
+      // Something else comes in: said only, never counted. Asked and still open: not asked again.
+      expect(help({ ...low, docs: told(asked('help_any', 'I rent out a room, 2,000 a month')) })[0].ask).toBe('Said only: not counted.');
+      expect(at({ ...low, docs: told(asked('help_any', null)) })).toEqual(['help_any']);
+   });
+   it('low only when the month is known: one of two paydays is half of it', () => {
+      const landing = { status: 'landed', payslip_net: 11400, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+      const route = (when: string) => ({ who: 'employer', when, days: [30] });
+      expect(at({ ...base, landing, payRoute: route('twice') })).toEqual([]);
+      expect(help({ ...base, landing, payRoute: route('once') })[0].text).toContain('Proven pay ₱11,400 a month (the pay seen landing).');
+      // How often they are paid is not known: one pay is no month.
+      expect(at({ ...base, landing })).toEqual([]);
+   });
+   it('a relative in the video is asked about in neutral words, never as "you told us"', () => {
+      const video = says('My husband will pay, he is a rider, paid daily.');
+      const [line, ...rest] = help({ ...low, video });
+      expect(rest).toEqual([]);
+      expect(line.text).toBe(
+         'Proven pay ₱11,400 a month (payslips). On video they mentioned a partner or family: “My husband will pay, he is a rider, paid daily”.'
+      );
+      expect(line.borrower?.en).toBe(PARTNER);
+      const side = help({ ...low, video: says('From my salary, and my sideline.') })[0];
+      expect(side.borrower?.en).toBe(
+         'Do you have side income that will help you pay? If yes, what is it, about how much a month, and when did it last come in?'
+      );
+      // Saying there is none names nobody.
+      for (const no of ['My partner has no job.', 'Wala akong sideline.', 'I don’t have a side job, only my salary.'])
+         expect(at({ ...low, video: says(no) }), no).toEqual(['help_any?']);
+      expect(at({ ...low, video: says('My pay is not enough, so my sister will help.') })).toEqual(['help_partner?']);
+   });
+   it('they picked family: "you told us", then whether that person knows, and never a third time', () => {
+      const picked = { ...low, loanForm: form({ payback: 'family' }) };
+      expect(help(picked)[0].borrower?.en).toMatch(
+         /^You told us a partner or family member will help you pay\. About how much do they earn/
+      );
+      const two = help({ ...picked, docs: told(asked('help_partner', '₱700 a day')) });
+      expect(two.map((l) => [l.key, l.borrower?.en])).toEqual([
+         ['help_partner', undefined],
+         ['help_agree', 'Do they know about this loan, and are they OK with helping?']
+      ]);
+      expect(two[0].text).toContain('they said “₱700 a day”');
+      expect(two[1].ask).toBe('We never contact them. They owe nothing.');
+      // The answer came in a later round, on another paper: the same question all the same.
+      const three = help({ ...picked, docs: told(asked('help_agree', 'Opo, alam niya', 'r2_'), asked('help_partner', 'photo:u/x.png')) });
+      expect(three.map((l) => l.borrower)).toEqual([undefined, undefined]);
+      expect(three[0].text).toContain('they sent a screenshot');
+      expect(three[1].text).toContain('they said “Opo, alam niya”');
+      for (const no of ['only me, he can’t', 'My husband has no job', 'Wala po'])
+         expect(at({ ...picked, docs: told(asked('help_partner', no)) }), no).toEqual(['help_partner']);
+      expect(at({ ...picked, docs: told(asked('help_partner', 'Hindi ko sure, mga 500 a day')) })).toEqual(['help_partner', 'help_agree?']);
+   });
+   it('a typed answer that names somebody leads to the next question, in neutral words', () => {
+      const [line] = help({ ...low, docs: told(asked('help_any', 'Asawa ko, 5,000 a month')) });
+      expect([line.key, line.borrower?.en]).toEqual(['help_partner', PARTNER]);
+      expect(line.text).toContain('Asked about other money, they said “Asawa ko, 5,000 a month”.');
+      const [side] = help({ ...low, docs: told(asked('help_any', 'Online selling, 3,000 a month')) });
+      expect(side.borrower?.en).toBe(
+         'If you have side income that will help you pay, when did it last come in, and into which GCash, Maya or bank?'
+      );
+   });
+   it('side income they gave at sign-up: only what is missing', () => {
+      const [line, ...rest] = help({ ...low, signUp: form({ payback: 'side', side: { has: 'yes', from: ['sell'], amount: 3000 } }) });
+      expect(rest).toEqual([]);
+      expect(line.text).toBe('Proven pay ₱11,400 a month (payslips). They say they have side income of ₱3,000 a month (selling things).');
+      expect(line.borrower?.en).toBe(
+         'You told us about side income of about ₱3,000 a month. When did it last come in, and into which GCash, Maya or bank?'
+      );
+      const none = help({ ...low, signUp: form({ payback: 'side' }), docs: told(asked('help_side', 'Wala na po')) })[0];
+      expect([none.ask, none.borrower]).toEqual(['It reads as no side income.', undefined]);
+      expect(help({ ...low, signUp: form({ payback: 'side' }) })[0].borrower?.en).toBe(
+         'You told us about side income. What is it, about how much a month, and when did it last come in?'
+      );
+   });
+   it('they said there is no side income: a note, after everything else', () => {
+      const [line] = help({ ...low, signUp: form({ payback: 'payday', side: { has: 'no', from: [], amount: null } }) });
+      expect([line.key, line.text, line.ask, line.borrower]).toEqual([
+         'help_none',
+         'Proven pay ₱11,400 a month (payslips). They said they have no side income.',
+         'Nothing to ask.',
+         undefined
+      ]);
+   });
+   it('pay not proven: only when they picked others to repay', () => {
+      expect(help({ ...base, signUp: form({ payback: 'family' }) })[0].text).toMatch(/^Pay not proven yet\. They picked/);
+      expect(at({ ...base, signUp: form({ payback: 'payday' }) })).toEqual([]);
+      expect(at({ ...base, video: says('My husband will pay.') })).toEqual([]);
+   });
+   it('pay not proven, and they told us themselves that they earn little: asked too, with their own words', () => {
+      const [line] = help({ ...base, monthlyIncome: 'under_200', signUp: form({ payback: 'payday' }) });
+      expect([line.key, line.text]).toEqual([
+         'help_any',
+         'They said they earn under ₱12k a month, not proven yet. Nobody asked about other money.'
+      ]);
+      expect(at({ ...base, signUp: form({ band: 'b10' }) })).toEqual(['help_any?']);
+      expect(at({ ...base, signUp: form({ band: 'b14' }) })).toEqual([]);
+      // The band we placed them in is not what they said.
+      expect(at({ ...base, monthlyIncome: '10_14k', signUp: form({ payback: 'payday' }) })).toEqual([]);
+      // A side job alone is no reason to ask while the pay is only not proven yet.
+      const side = { has: 'yes', from: ['sell'], amount: 3000 };
+      expect(at({ ...base, signUp: form({ payback: 'payday', side }) })).toEqual([]);
+      expect(at({ ...base, signUp: form({ payback: 'side', side }) })).toEqual(['help_side?']);
+   });
+   it('money their family sends is not called side income', () => {
+      const side = { has: 'yes', from: ['family'], amount: 4000 };
+      const [line] = help({ ...low, signUp: form({ payback: 'payday', side }) });
+      expect(line.text).toBe('Proven pay ₱11,400 a month (payslips). They say their family sends them ₱4,000 a month.');
+      expect(line.borrower?.en).toBe(
+         'You told us your family sends you about ₱4,000 a month. When did it last come in, and into which GCash, Maya or bank?'
+      );
+      expect(help({ ...low, signUp: form({ side: { ...side, amount: null } }) })[0].borrower?.en).toBe(
+         'You told us your family sends you money. About how much a month, and when did it last come in?'
+      );
+      expect(help({ ...low, signUp: form({ side: { ...side, from: ['family', 'sell'] } }) })[0].borrower?.en).toContain(
+         'about side income'
+      );
+   });
+   it('good payslips, but the pay stopped: whoever they named to pay is asked about, and nothing else', () => {
+      const gone = {
+         ...base,
+         now: Date.parse('2026-12-27T09:00:00+08:00'),
+         payslipMonth: month(22800),
+         landing: { status: 'landed', payslip_net: 11400, landed_on: '2026-11-10', landed_in: 'Sample Bank' },
+         docs: [
+            history(
+               [
+                  ['2026-11-01', -100, 'Load'],
+                  ['2026-12-21', -100, 'Load']
+               ],
+               { institution: 'Sample Bank' }
+            )
+         ]
+      };
+      const [line] = help({ ...gone, video: says('My husband will pay, he is a rider, paid daily.') });
+      expect(line.key).toBe('help_partner');
+      expect(line.text).toMatch(/^Their last pay we saw came on 10 Nov\. On video they mentioned a partner or family/);
+      expect(line.borrower?.en).toBe(PARTNER);
+      expect(at(gone)).toEqual([]);
+      const asks = requestQuestions(notAddingUp({ ...gone, video: says('My husband will pay.') }), [], []);
+      expect(asks.map((q) => q.id)).toEqual(['d_pay_stopped', 'd_help_partner']);
+   });
+   it('enough pay, Indonesia, or money from family as their work: nothing', () => {
+      const signUp = form({ payback: 'family' });
+      expect(at({ ...base, payslipMonth: month(25000), signUp })).toEqual([]);
+      expect(at({ ...low, signUp, market: 'ID' })).toEqual([]);
+      expect(at({ ...low, signUp: form({ payback: 'family', work: 'family' }) })).toEqual([]);
+   });
+   it('two questions at most, and pay and debts come first at a request', () => {
+      const both = { payback: 'family', side: { has: 'yes', from: ['sell'], amount: 3000 } };
+      const input = { ...low, loanForm: form(both), docs: told(asked('help_partner', '₱700 a day')) };
+      expect(at(input)).toEqual(['help_partner', 'help_agree?', 'help_side?']);
+      expect(requestQuestions(notAddingUp({ ...low, loanForm: form(both) }), [], []).map((q) => q.id)).toEqual([
+         'd_help_partner',
+         'd_help_side'
+      ]);
+      const debts = { has: 'no', who: [] };
+      const paid = history([['2026-12-05', -800, 'Sent to Atome']]);
+      const all = notAddingUp({
+         ...low,
+         payRoute: { who: 'employer', when: 'once', days: [30], amount: 30000 },
+         docs: [paid],
+         loanForm: form({ ...both, debts })
+      });
+      expect(requestQuestions(all, [], []).map((q) => q.id)).toEqual(['d_pay_amount', 'd_debts_paid', 'd_help_partner']);
+      // No difference, only what they said: after everything that does not add up, in the post too.
+      expect(
+         notAddingUp({ ...low, video: { answers: [clip(2, 'work', { fit: 'differs', why: 'x' })] } }).lines.map((l) => l.topic)
+      ).toEqual(['video', 'help']);
+   });
+   it('every question may be asked, and the next one is not taken for the one before it', () => {
+      const ask = (l: ReturnType<typeof help>[number]) => ({
+         id: `d_${l.key}`,
+         team: `${l.text} ${l.ask}`,
+         en: l.borrower?.en ?? '',
+         local: l.borrower?.local ?? null,
+         kind: 'text' as const
+      });
+      const any = ask(help(low)[0]);
+      const anyPartner = ask(help({ ...low, docs: told(asked('help_any', 'Asawa ko, 5,000')) })[0]);
+      const anySide = ask(help({ ...low, docs: told(asked('help_any', 'Online selling, 3,000')) })[0]);
+      const video = help({ ...low, video: says('My husband will pay, and my sideline.') }).map(ask);
+      const family = { ...low, loanForm: form({ payback: 'family' }) };
+      const picked = help({ ...low, loanForm: form({ payback: 'family', side: { has: 'yes', from: [], amount: 3000 } }) }).map(ask);
+      const agree = ask(help({ ...family, docs: told(asked('help_partner', '₱700 a day')) })[1]);
+      const noAmount = ask(help({ ...low, loanForm: form({ payback: 'side' }) })[0]);
+      for (const q of [any, anyPartner, anySide, agree, noAmount, ...video, ...picked]) expect([q.en, mayAsk(q)]).toEqual([q.en, true]);
+      for (const [before, next] of [
+         [any, anyPartner],
+         [any, anySide],
+         [any, agree],
+         [anyPartner, agree],
+         [video[0], agree],
+         [picked[0], agree],
+         [video[0], video[1]],
+         [picked[0], picked[1]],
+         [picked[0], noAmount]
+      ])
+         expect(freshQuestions([next], [before]), `${before.en} → ${next.en}`).toHaveLength(1);
+   });
+});
+
 describe('what could not be loaded, and the post', () => {
    it('is listed as not loaded, never as fine', () => {
       const down = { evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null, landing: null };
       const d = notAddingUp({ ...base, ...down });
-      expect(d).toEqual({ lines: [], clear: [], unread: ['name', 'pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
+      expect(d).toEqual({
+         lines: [],
+         clear: [],
+         unread: ['unnamed', 'name', 'pay', 'payslip', 'debts', 'help', 'job', 'video', 'rent', 'bill']
+      });
    });
    it('odd data gives no line and no error', () => {
       const odd = {

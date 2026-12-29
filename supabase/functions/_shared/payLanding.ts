@@ -2,10 +2,15 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherAccounts, ownHistory } from './docAccounts.ts';
 import { currencyOf, moneyText } from './foreignPay.ts';
+import { bankOf, NO_BANK, paidBankOf, plainName } from './bankNames.ts';
 import { savePayRouteCheck } from './payRoute.ts';
+import { saveSpending } from './spendingAccount.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
+import { undatedPay } from './historyDates.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
+
+export { BANK_ALIASES, bankOf, paidBankOf } from './bankNames.ts';
 
 // Does the pay land? (Emma's list, 2026-12-15, migration 20261215220000_papers_rule.) EVERY payslip we hold against
 // EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryFlags → salaryCheck: the payslip's net pay
@@ -37,69 +42,6 @@ import type { Slip } from './payslipMonth.ts';
 // bank we know and they differ: an unknown name, "None" or "Cash" is never another bank (then the history counts as
 // theirs). The days a history must cover: coversPayday, the same rule as app_private.pay_history_covers (20261215250000).
 
-/** Each bank or wallet and the names it goes by (lower case, letters and digits only). */
-export const BANK_ALIASES: Record<string, readonly string[]> = {
-   BPI: ['bpi', 'bankofthephilippineislands', 'bankofthephilislands', 'bpifamily', 'bpidirect'],
-   BDO: ['bdo', 'bancodeoro', 'bdounibank', 'bdonetworkbank'],
-   Metrobank: ['metrobank', 'metropolitanbank', 'metropolitanbankandtrust', 'mbtc'],
-   PNB: ['pnb', 'philippinenationalbank'],
-   RCBC: ['rcbc', 'rizalcommercialbanking', 'rizalcommercial', 'diskartech'],
-   Landbank: ['landbank', 'lbp', 'landbankofthephilippines'],
-   UnionBank: ['unionbank', 'unionbankofthephilippines', 'ubp'],
-   'Security Bank': ['securitybank', 'secbank'],
-   EastWest: ['eastwest', 'eastwestbank', 'ewb', 'komo'],
-   Chinabank: ['chinabank', 'chinabankingcorporation', 'chinabankingcorp', 'cbc'],
-   GCash: ['gcash', 'gxi', 'gxchange', 'globefintech', 'gsave'],
-   Maya: ['maya', 'paymaya', 'mayabank', 'mayawallet', 'mayasavings']
-};
-const NO_BANK = new Set(['none', 'na', 'nil', 'null', 'unknown', 'cash', 'notprinted', 'notstated', 'wala']);
-const plainName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-/** The bank a name means, or null when unknown, empty, "None", "N/A" or "Cash". Pure. */
-export const bankOf = (name: string | null | undefined): string | null => {
-   const raw = String(name ?? '').toLowerCase();
-   const n = plainName(raw);
-   if (n.length < 2 || NO_BANK.has(n)) return null;
-   // A short name only as a word of its own ("BPI Savings", "BDO Unibank"); a long one anywhere ("Banco de Oro Inc").
-   const words = new Set(raw.split(/[^a-z0-9]+/).filter(Boolean));
-   for (const [bank, names] of Object.entries(BANK_ALIASES))
-      if (names.some((a) => n === a || words.has(a) || (a.length >= 6 && n.includes(a)))) return bank;
-   return null;
-};
-/** Words that go with a bank's name and name nobody else. */
-const BANK_FILLER = new Set(
-   `bank banks banking unibank universal commercial savings saving current payroll account accounts acct atm card sa ca no number
-   corp corporation inc incorporated co company trust and the of philippines philippine phils phil ph islands network digital
-   mobile wallet ewallet e app mynt xchange fintech globe smart by via to thru through transfer deposit credit credited direct online`.split(
-      /\s+/
-   )
-);
-/**
- * The bank a payslip's "paid to" names: only when the whole text is one bank or wallet we know, give or take the words that
- * go with it ("BDO Unibank, Inc.", "GCash (Mynt)", "BPI Makati Branch"). "Maya Santos", "Maya's Kitchen" and "CBC Manpower
- * Services" are a person and employers; "BDO / GCash" names two: null, as for a bank we do not know. Pure.
- */
-export const paidBankOf = (name: string | null | undefined): string | null => {
-   const words = String(name ?? '')
-      .toLowerCase()
-      .replace(/\b[a-z]+\s+branch\b/g, ' ')
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w && !/\d/.test(w) && !/^x+$/.test(w));
-   const found = new Set<string>();
-   for (let i = 0; i < words.length; ) {
-      let took = 0;
-      for (let n = Math.min(6, words.length - i); n > 0 && !took; n--) {
-         const run = words.slice(i, i + n).join('');
-         const bank = Object.entries(BANK_ALIASES).find(([, names]) => names.includes(run))?.[0];
-         if (bank) {
-            found.add(bank);
-            took = n;
-         }
-      }
-      if (!took && !BANK_FILLER.has(words[i])) return null;
-      i += took || 1;
-   }
-   return found.size === 1 ? [...found][0] : null;
-};
 /** Paid into another bank: the payslip names one bank we know, the history is of one we know, and they differ. Pure. */
 export const isOtherBank = (paidTo: string | null | undefined, institution: string | null | undefined): boolean => {
    const [a, b] = [paidBankOf(paidTo), bankOf(institution)];
@@ -343,7 +285,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
    for (const r of each) {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
-      const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}${r.beside ? '|beside' : ''}`;
+      const key = `${r.source}|${r.group}|${norm(e.institution ?? e.institution_guess)}|${(e.currency ?? 'PHP').toUpperCase()}${r.beside ? '|beside' : ''}`;
       buckets.set(key, [...(buckets.get(key) ?? []), { e: r.beside ? { ...e, beside_payslip: true } : e, range: rangeOf(e), sent: sentOf(r), at: r.created_at ?? null, send: r.send ?? null }]);
    }
    const out: SalaryDoc[] = [];
@@ -445,7 +387,8 @@ export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = ma
          // names the account it pays into, a history of that account.
          // A pay date before the period end never decides this: the period end does, as for a payslip that prints none.
          const early = atPayDate && (slip.pay_date as string) < (slip.period_end as string);
-         if ((early ? f : g)?.code === 'salary_not_landed') {
+         // The same amount on a row with no sure day may be this pay (historyDates.ts).
+         if ((early ? f : g)?.code === 'salary_not_landed' && !undatedPay(history.transactions, slip.payslip?.net_pay ?? 0)) {
             if (isOtherBank(slip.paid_to, history.institution)) otherBank ??= { slip, history };
             else missed ??= { slip, history, payday: paydayOf(slip) as string };
          }
@@ -577,6 +520,8 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
       // "How do you get paid?" against the same histories. Before the landing is saved: saving it makes the papers rule
       // look again (trigger papers_after_landing), and it must find this answer fresh.
       await savePayRouteCheck(svc, userId, histories, { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
+      // Have we seen the account they spend from? No call before that (spendingAccount.ts).
+      await saveSpending(svc, userId, histories, { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
       // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
       if (capped && landing.status === 'not_landed') {
          landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };
@@ -595,6 +540,36 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
    } catch (err) {
       console.warn('pay landing failed', err instanceof Error ? err.message : String(err));
       return null;
+   }
+};
+
+/**
+ * People whose newest paper came in after we last looked which account they spend from (public.spending_due), a few a run:
+ * a read that ended in a function that does not save it yet, or one that broke off. Saves only that row: nothing is sent,
+ * and pay_landings is not touched (saving that one makes the papers rule look again). Never throws.
+ */
+export const spendingSweep = async (svc: Pick<SupabaseClient, 'from' | 'rpc'>, opts: { dry?: boolean; limit?: number; users?: string[]; now?: number } = {}) => {
+   try {
+      const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 5)), 20);
+      let ids = opts.users?.slice(0, 20) ?? null;
+      if (!ids) {
+         const { data, error } = await svc.rpc('spending_due', { p_limit: limit });
+         if (error) throw new Error(error.message);
+         ids = ((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
+      }
+      const done: Array<Record<string, unknown>> = [];
+      for (const id of ids) {
+         const checkedAt = new Date(opts.now ?? Date.now()).toISOString();
+         const { reads, failed } = await loadPayLandingInputs(svc, id, opts.now);
+         if (failed) continue;
+         const spending = await saveSpending(svc, id, historiesOf(reads), { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
+         if (spending) done.push({ user: id.slice(0, 8), ...spending });
+      }
+      return { ok: true, dry: opts.dry === true, looked: ids.length, done };
+   } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      console.error('[spending account] sweep failed', why);
+      return { ok: false, error: why };
    }
 };
 

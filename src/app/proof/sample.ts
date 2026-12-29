@@ -1,5 +1,7 @@
 import type { ProofPagePreview } from '@/app/proof/page';
 
+import { agentItems } from '../../../supabase/functions/_shared/agentProof';
+
 // Sample data for /proof-preview (design check only, never writes).
 export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    stage: 'open',
@@ -44,6 +46,18 @@ export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
    }
 };
 
+// Sent, nothing to ask: the same link still takes one more paper (/proof-preview/sent).
+export const PROOF_PAGE_SENT_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_SAMPLE,
+   stage: 'submitted',
+   canAdd: true,
+   request: {
+      ...PROOF_PAGE_SAMPLE.request!,
+      stage: 'submitted',
+      items: [{ id: 'wallet', kind: 'proof', label: 'GCash or Maya history', hint: 'Screenshots of the last 2–3 months' }]
+   }
+};
+
 // Betting we accepted before, new betting now (migration 20261223150000): /proof-preview/betting and /proof-preview/promise.
 export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
    stage: 'open',
@@ -59,10 +73,30 @@ export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
          {
             id: 'bet_business',
             kind: 'proof',
-            label: 'Proof that people sent you the money',
-            hint: 'We saw payments to Play Zone in your history. If they were for your customers, show us that they sent you the money: GCash receipts or your chats with them.'
+            label: 'Where the money for these payments came from',
+            hint: 'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.'
          }
       ]
+   }
+};
+/** Works for a betting site: the receipts behind payments we picked from the history (/proof-preview/agent). */
+export const PROOF_PAGE_AGENT_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      items: agentItems({
+         paid: [
+            { php: 500, who: 'Play Zone', day: '2026-11-22', at: '14:14' },
+            { php: 1200, who: 'Casino Plus', day: '2026-11-25', at: '20:05' },
+            { php: 350, who: 'ArionPlay', day: '2026-12-01', at: null }
+         ],
+         back: [{ php: 900, who: 'ArionPlay', day: '2026-11-26', at: '09:41' }]
+      })!
    }
 };
 export const PROOF_PAGE_PROMISE_SAMPLE: ProofPagePreview = {

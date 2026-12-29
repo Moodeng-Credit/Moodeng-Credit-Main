@@ -1,3 +1,4 @@
+import { parseOldLoanPlan } from '@/lib/oldLoanPlan';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import { CLOSED_WORDS, type ClosedKind, closedKindOf, type ClosedLoan } from '../../../supabase/functions/_shared/closedWords';
@@ -19,7 +20,11 @@ export const closedText = ({ kind, retryAt }: ClosedAccount): { title: string; a
    return {
       title: "We can't offer you a loan yet",
       answer: `You can ask again from ${day}.`,
-      next: owing ? 'Please repay your current loan by its due date.' : "You don't need to send anything until then.",
+      next: owing
+         ? 'Please repay your current loan by its due date.'
+         : kind === 'old_loan'
+           ? 'Your old loan is still to be repaid.'
+           : "You don't need to send anything until then.",
       owing
    };
 };
@@ -41,12 +46,21 @@ export const fetchClosedAccount = async (): Promise<ClosedAccount | null> => {
          .maybeSingle();
       const row = user as { loan_access_status?: string | null; loan_access_retry_at?: string | null } | null;
       if (error || row?.loan_access_status !== 'rejected') return null;
-      const { data: loans, error: loansError } = await supabase
-         .from('loans')
-         .select('loan_status, repayment_status, refunded_at, offplatform_settled_at')
-         .eq('borrower_user_id', userId)
-         .eq('loan_status', 'Lent');
-      return { kind: closedKindOf(loansError ? null : (loans as ClosedLoan[] | null)), retryAt: row.loan_access_retry_at ?? null };
+      const [{ data: loans, error: loansError }, { data: plan, error: planError }] = await Promise.all([
+         supabase
+            .from('loans')
+            .select('loan_status, repayment_status, refunded_at, offplatform_settled_at')
+            .eq('borrower_user_id', userId)
+            .eq('loan_status', 'Lent'),
+         supabase.rpc('my_old_loan_plan' as never, { p_loan: null } as never)
+      ]);
+      // An old loan we closed for them reads "Paid" in their loans, while they still pay it off.
+      const old = parseOldLoanPlan(plan);
+      const oldLoanLeft = planError ? null : old?.status === 'active' && old.left > 0;
+      return {
+         kind: closedKindOf(loansError ? null : (loans as ClosedLoan[] | null), oldLoanLeft),
+         retryAt: row.loan_access_retry_at ?? null
+      };
    } catch {
       return null;
    }

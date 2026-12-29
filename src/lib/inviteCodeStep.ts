@@ -1,15 +1,16 @@
-// "Who invited you?" — the first screen of sign-up (/sign-up) and of the pre-screening link (/screen)
-// (George 2026-11-21: friends kept signing up without the affiliate's code, so the affiliate never saw
-// them). Before there's an account the code is parked here and attached right after sign-up by the
-// same code paths a /screen/CODE or /invite/CODE link uses; a signed-in person's code is added at once.
-// The Welcome step's code box stays as a second chance.
+// "Who invited you?" — a typed code at sign-up. It was the first screen of /sign-up and /screen from 2026-11-21 (friends
+// signed up without the affiliate's code) to 2026-12-28 (George: about 1 in 5 left there and almost nobody had a code).
+// Now it is behind the small "Have an invite code?" link on the sign-up screen, and the loan form's code card asks
+// everyone without a code before their first request. The code is parked here and attached right after sign-up by the
+// same code paths a /screen/CODE or /invite/CODE link uses.
 import { readParkedAffiliateInvite } from '@/lib/affiliateInvite';
 import { isBlockedInvite } from '@/lib/blockedInvite';
 import { normalizeInviteCode, readPendingInvite, rememberPendingInvite } from '@/lib/friendReferrals';
+import { getLastUsedAuth } from '@/lib/lastUsedAuth';
 import { isPersonalInviteCode, parkTeamCode, readParkedTeamCode } from '@/lib/preScreening';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-/** When they answered the screen (a code or "No one invited me"), so it isn't asked again. */
+/** When they answered it (a code or "No one invited me"), so the link isn't offered again. */
 export const CODE_STEP_KEY = 'md_code_step';
 const ASK_AGAIN_AFTER_MS = 7 * 86_400_000;
 
@@ -49,7 +50,7 @@ export function markCodeStepDone(): void {
    try {
       window.localStorage.setItem(CODE_STEP_KEY, String(Date.now()));
    } catch {
-      // Storage blocked: they may see the screen once more.
+      // Storage blocked: they may see the link once more.
    }
 }
 
@@ -62,13 +63,10 @@ export const codeStepDone = (now = Date.now()) => {
    }
 };
 
-/** Signed in: only a borrower whose account is days old and has no code yet. */
-export const shouldAskInviteCodeSignedIn = (user: { userRole?: string | null; hasReferral?: boolean; createdAt?: string } | null) => {
-   if (!user || user.userRole === 'lender' || user.userRole === 'affiliate' || user.hasReferral || codeStepDone()) return false;
-   const created = user.createdAt ? Date.parse(user.createdAt) : Number.NaN;
-   return Number.isFinite(created) && Date.now() - created < 3 * 86_400_000;
-};
-
-/** Signed out: ask unless they already answered, or a link already brought a code (or an affiliate invite). */
+/**
+ * Show the link unless they already answered, or a link already brought a code (or an affiliate invite). Never on a
+ * phone someone has signed in on before: that is a returning borrower who got signed out (George, 2026-12-26). A new
+ * person on a shared phone is asked on the loan form.
+ */
 export const shouldAskInviteCodeSignedOut = () =>
-   !codeStepDone() && !readParkedTeamCode() && !readPendingInvite() && !readParkedAffiliateInvite();
+   getLastUsedAuth() === null && !codeStepDone() && !readParkedTeamCode() && !readPendingInvite() && !readParkedAffiliateInvite();

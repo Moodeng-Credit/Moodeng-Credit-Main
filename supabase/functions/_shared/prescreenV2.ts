@@ -13,6 +13,7 @@
 import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { aiCheckTurn } from './aiCheckTurn.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
@@ -740,7 +741,7 @@ export async function planJob(svc: SupabaseClient, userId: string, token: string
    }
    let plan: JobPlan | null = null;
    // Past the cap (Back → change the job again and again): the list, no more AI calls.
-   if (plans < MAX_PLANS) {
+   if (plans < MAX_PLANS && (await aiCheckTurn(svc, userId, 'plan'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          // One retry: a few replies come back as broken JSON.
@@ -790,6 +791,7 @@ export async function coachAnswer(svc: SupabaseClient, userId: string, token: st
    const row = await ownOpenRow(svc, userId, token);
    const q = row?.questions.find((x) => x.id === qid);
    if (!row || !q) return { ok: true, hint: '', skipped: 'not_found' };
+   if (!(await aiCheckTurn(svc, userId, 'tip'))) return { ok: true, hint: '', skipped: 'limit' };
    const key = await geminiKey(svc).catch(() => null);
    if (!key) return { ok: true, hint: '', skipped: 'no_key' };
    try {
@@ -853,7 +855,7 @@ export async function sendHelp(svc: SupabaseClient, userId: string, token: strin
    const fallback = sendHelpFallback(p, kind);
    let message = '';
    let by: 'ai' | 'ours' = 'ours';
-   if (p !== 'other' && (q || proof)) {
+   if (p !== 'other' && (q || proof) && (await aiCheckTurn(svc, userId, 'help'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          try {
@@ -1031,7 +1033,7 @@ export async function planMoney(svc: SupabaseClient, userId: string, token: stri
    const lang = ['fil', 'id'].includes(locale) ? locale : 'en';
    let plan: MoneyPlan | null = null;
    let by: 'ai' | 'list' = 'list';
-   if (plans < MAX_MONEY_PLANS) {
+   if (plans < MAX_MONEY_PLANS && (await aiCheckTurn(svc, userId, 'plan'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          try {
@@ -1092,6 +1094,10 @@ export const MONEY_GRADE_PROMPT = `Money and willingness to repay (many applican
  */
 /** Story-check flags that start with this are for the team only: they never hold an auto ✅ or get asked about on Messenger. */
 export const TEAM_ONLY_FLAG = '👪';
+/** Lying down in the video: the same, only a note for the team (George 2026-12-27). Also covers lines saved before. */
+export const LYING_MARK = '🛌';
+/** What the team reads about it, on the card and in the grade's flags (George 2026-12-27: "a note of seriousness"). */
+export const LYING_WORDS = 'Lying down in the video: can be a sign of how serious they are. Only a note, no points off';
 
 export const STORY_CHECK_PROMPT = `Does their story hold together:
 - "other_names" (when present) are the names on their account and Facebook. A nickname, short form, married name or a missing middle name is fine. A clearly different person's name across their account, Facebook, intro and the document is a flag: "different names: <the names>". Ask, don't accuse: there can be an honest reason.
@@ -1103,6 +1109,18 @@ export const STORY_CHECK_PROMPT = `Does their story hold together:
 - A steady salary (same employer or client, about the same amount, on about the same days) is the best proof. Money mostly from friends, family or their own other accounts, or that comes in uneven bursts with no clear employer or client, shows less: say so in the income note. It is not a reason to fail them alone.
 - A job they describe only in general words, with no client, place or real detail, and no photo or document that shows it, is unproven: say so.
 - One thing not adding up can be a mistake. Two or more (names, job, income, a photo that isn't what was asked) mean the story may not be true: bring "repay_chance" clearly below this lender's average and say so in "reasons". Honest answers matter more than a big income.`;
+
+/**
+ * The whole situation, for the summary the team reads (George 2026-12-28). Someone with real, proven pay was judged only
+ * on the average month: a much smaller last payday, a loan taken out of the pay they had not named, and that nobody had
+ * seen their spending yet were not said. Words for the team only: no score, flag or automatic answer comes from this.
+ */
+export const SITUATION_PROMPT = `Before you write "summary", look at the whole situation. This part is for "summary" only: it adds no flag and changes no score and no "repay_chance", and when you are asked for "goals" it changes none of them either. The other rules decide those. Say each point below that is true for this person, in "summary", in as few words as you can:
+- The payday that repays the loan: look at each normal payday on the papers, without 13th month pay, bonus or other one-time money. When the newest one is clearly smaller than the others, give its amount and the reason the paper prints (late hours, unpaid leave, a loan).
+- A loan taken out of the pay that they did not name with their debts: it is already off the take-home pay, and people often forget it. Write it as something to ask, never as a lie.
+- An account that is almost empty just before payday is normal for people who live from pay to pay. Do not write it as a problem by itself.
+- A payslip shows pay and what is taken out of it, not where the rest of the money goes. When there is no e-wallet or bank history, say "spending not seen yet". That is a note for the team, not a gap: deductions on a payslip still count as proof for the goal "spending".
+- End with the ONE thing that would settle the most: a paper that is missing, or a question for the call. Nothing open = say so.`;
 
 // ---- Document coach (George 2026-11-21: "explain to them what they need to add") -------------------
 
@@ -1154,6 +1172,7 @@ export async function coachDoc(svc: SupabaseClient, userId: string, token: strin
    const isPhoto = q?.kind === 'photo';
    if (!row || !q || (q.kind !== 'doc' && !isPhoto) || !path.startsWith(`${token}/`) || path.includes('..'))
       return { ok: true, hint: '', skipped: 'not_found' };
+   if (!(await aiCheckTurn(svc, userId, 'doc'))) return { ok: true, hint: '', skipped: 'limit' };
    const key = await geminiKey(svc).catch(() => null);
    if (!key) return { ok: true, hint: '', skipped: 'no_key' };
    try {
@@ -1275,6 +1294,7 @@ export async function soundTest(
    const row = await ownOpenRow(svc, userId, token);
    if (!row || !deps) return { skipped: row ? 'off' : 'not_found' };
    if (!new RegExp(`^${token}/soundtest-[0-9a-f-]{36}\\.wav$`).test(path)) return { skipped: 'bad_path' };
+   if (!(await aiCheckTurn(svc, userId, 'sound'))) return { skipped: 'limit' };
    const heard = await hearSound(deps, path, null);
    if (!heard) return { skipped: 'cant_say' };
    // Words came back, but not the line: not clear enough to write down what was said.
@@ -1309,6 +1329,7 @@ export async function coachClip(
    const isClip = q && (q.kind == null || q.kind === 'video');
    if (!row || !q || !isClip || !mime || !path.startsWith(`${token}/`) || path.includes('..'))
       return { ok: true, hint: '', skipped: 'not_found' };
+   if (!(await aiCheckTurn(svc, userId, 'clip'))) return { ok: true, hint: '', skipped: 'limit' };
    const listen = hears && qid === 'intro';
    // The sound check (hearGate.ts): the speech AI writes down the sound file, at the same time as Gemini looks. It
    // does not need Gemini, and what it says is kept for the team (pre_screenings.hear_checks).
@@ -1361,7 +1382,7 @@ export type MedicalRead = {
    future_php_month?: number | null;
    /** future_php_month ÷ their monthly money in from the proof of income, 0-1+, when known. */
    income_share?: number | null;
-   /** false = the taps don't add up (random tapping?) → never auto-declined; ask on the call. */
+   /** false = the taps don't add up (random tapping?) → ask on the call. */
    consistent?: boolean | null;
    note: string;
    /** No AI read came back: made from their answer alone (always a red flag when they said something). */
@@ -1465,9 +1486,9 @@ export const medicalLine = (m: MedicalRead | null | undefined, said: string | nu
    ].filter(Boolean);
    const tail =
       m.consistent === false
-         ? '\n   ⚠️ Answers don’t add up — ask on the call (not auto-declined).'
+         ? '\n   ⚠️ Answers don’t add up — ask on the call.'
          : m.severity === 'high' && !m.ungraded
-           ? '\n   ⏳ Auto-declines 2 hours after grading unless you tap ✅ / ❌.'
+           ? '\n   ⚠️ A warning only: you decide with ✅ / ❌.'
            : '';
    return `🩺 Medical: ${MEDICAL_LABEL[m.severity]} · ${bits.join(' · ')}${m.note ? `\n   ${m.note}` : ''}${tail}`;
 };

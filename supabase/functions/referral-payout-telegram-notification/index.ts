@@ -14,9 +14,9 @@
 //   { creatorApp: { event, id, code? } }           moodeng.app/creator applications: code / confirmation /
 //                                                 approved / rejected emails; after 'submitted' (and on 'grade')
 //                                                 the AI read (_shared/creatorGrade) + the team card
-//   { payday: 'YYYY-MM-DD', test? }               15th / 30th (affiliate-payday cron): one card per code owner with
-//                                                 every unpaid "funded friend" payout (referral_codes.pay_on_funded_from),
-//                                                 or one "nothing owed" line. Chat: affiliate_payday_chat_id (else
+//   { payday: 'YYYY-MM-DD', test? }               15th / 30th (affiliate-payday cron): one card per partner with
+//                                                 everything unpaid, less money sent ahead (affiliate_payday_due),
+//                                                 or one "nothing to pay" line. Chat: affiliate_payday_chat_id (else
 //                                                 kyc_alert_chat_id). test → 🧪 prefix.
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -32,7 +32,15 @@ import {
 } from '../_shared/creatorApplications.ts';
 import { type CreatorAi, gradeCreator } from '../_shared/creatorGrade.ts';
 import { sendEmail } from '../_shared/email.ts';
-import { buildPayoutCallback, buildPayoutCard, type PayoutRow, payoutSelect, payoutStampHeader } from '../_shared/referralPayouts.ts';
+import {
+   buildPayoutCallback,
+   buildPayoutCard,
+   paydayCard,
+   type PaydayPartner,
+   type PayoutRow,
+   payoutSelect,
+   payoutStampHeader
+} from '../_shared/referralPayouts.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
 
 type SupabaseClient = ReturnType<typeof createClient<any>>;
@@ -58,6 +66,7 @@ const isAuthorized = async (supabase: SupabaseClient, req: Request) => {
 
 // A borrower added a friend by hand. Team-made code: tracking only. Personal code: approving links the
 // friend, and pays the $5 if they joined within 30 days of the claim (admin_decide_referral_claim).
+// The person who asked only ever sees "Checked": never tell them whether that friend borrowed or repaid.
 const postClaimCard = async (supabase: SupabaseClient, claimId: string) => {
    const { data: claim, error } = await supabase
       .from('referral_claims')
@@ -83,7 +92,7 @@ const postClaimCard = async (supabase: SupabaseClient, claimId: string) => {
    };
    const owner = c.owner?.display_name?.trim() || (c.owner?.username ? `@${c.owner.username}` : 'An affiliate');
    const text = [
-      `🙋 ${owner} says they referred someone`,
+      `🙋 ${owner} says a friend is missing from their total`,
       '',
       `Friend: ${c.friend_name}${c.friend_contact ? ` · ${c.friend_contact}` : ''}`,
       ...(c.friend_facebook_url ? [`Facebook: ${c.friend_facebook_url}`] : []),
@@ -94,7 +103,8 @@ const postClaimCard = async (supabase: SupabaseClient, claimId: string) => {
       '',
       c.code
          ? 'Find them in Admin → Referral codes → Friends to check, then ✅ Approve. Tracking only, no payout.'
-         : 'Find them in Admin → Referral codes → Friends to check, then ✅ Approve. Pays $5 when they repay if they joined in the last 30 days.'
+         : 'Find them in Admin → Referral codes → Friends to check, then ✅ Approve. Pays $5 when they repay if they joined in the last 30 days.',
+      'Only tell them “your total is right” or “we fixed it”. Never say if that person borrowed or repaid.'
    ].join('\n');
    const siteUrl = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
    const keyboard: TelegramInlineKeyboard = [[{ text: '🔎 Check in admin', url: `${siteUrl}/admin/referrals` }]];
@@ -245,28 +255,12 @@ const postInvoiceCard = async (supabase: SupabaseClient, invoiceId: string) => {
    return json({ ok: true });
 };
 
-type PaydayRow = {
-   id: string;
-   code: string;
-   amount: number | null;
-   created_at: string;
-   owner_user_id: string;
-   owner: (Person & { wallet_address: string | null }) | null;
-   referred: Person;
-};
-
-// Payday (15th and 30th): what each partner earned from friends we funded, still unpaid. One card per owner.
+// Payday (15th and 30th): one card per partner with everything still unpaid, minus money already sent ahead
+// (affiliate_payday_due). The partner's own page shows totals only; names are for the team.
 const postPaydayCards = async (supabase: SupabaseClient, payday: string, test = false) => {
-   const { data, error } = await supabase
-      .from('referral_code_payouts')
-      .select(
-         'id, code, amount, created_at, owner_user_id, owner:users!referral_code_payouts_owner_user_id_fkey(id, username, display_name, email, wallet_address), referred:users!referral_code_payouts_referred_user_id_fkey(username, display_name)'
-      )
-      .eq('earned_on', 'funded')
-      .eq('status', 'unpaid')
-      .order('created_at');
+   const { data, error } = await supabase.rpc('affiliate_payday_due');
    if (error) throw new Error(error.message);
-   const rows = (data ?? []) as unknown as PaydayRow[];
+   const due = (Array.isArray(data) ? data : []) as PaydayPartner[];
    const paydayChat = await getSetting(supabase, 'affiliate_payday_chat_id');
    const adminChat = await getSetting(supabase, 'kyc_alert_chat_id');
    if (!paydayChat && !adminChat) return json({ error: 'affiliate_payday_chat_id / kyc_alert_chat_id is not set' }, 500);
@@ -289,41 +283,20 @@ const postPaydayCards = async (supabase: SupabaseClient, payday: string, test = 
       return await sendTelegramMessage(adminChat as string, text, options);
    };
 
-   const byOwner = new Map<string, PaydayRow[]>();
-   for (const r of rows) byOwner.set(r.owner_user_id, [...(byOwner.get(r.owner_user_id) ?? []), r]);
    const siteUrl = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
    const dayName = new Date(`${payday}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-   if (!rows.length) {
-      await send(`${prefix}💸 Payday ${dayName}: nothing to pay partners this time — no new funded friends since the last payday.`);
+   if (!due.length) {
+      await send(`${prefix}💸 Payday ${dayName}: nothing to pay partners this time.`);
       return json({ ok: true, cards: 0 });
    }
 
-   for (const [ownerId, lines] of byOwner) {
-      const owner = lines[0].owner;
-      const who = personLabel(owner);
-      const total = lines.reduce((sum, l) => sum + Number(l.amount ?? 0), 0);
-      const text = [
-         `${prefix}💸 Payday ${dayName}: pay ${who} ${usd(total)} USDC — ${lines.length} funded friend${lines.length === 1 ? '' : 's'}`,
-         '',
-         `To (USDC on Base): ${owner?.wallet_address || 'NO WALLET ON FILE — message them first'}`,
-         `Who: ${who}${owner?.username ? ` (@${owner.username})` : ''}${owner?.email ? ` · ${owner.email}` : ''}`,
-         '',
-         ...lines
-            .slice(0, 30)
-            .map(
-               (l) =>
-                  `• ${usd(Number(l.amount ?? 0))} — ${l.code}: ${personLabel(l.referred)} (funded ${formatDecidedAt(new Date(l.created_at))})`
-            ),
-         ...(lines.length > 30 ? [`• …and ${lines.length - 30} more`] : []),
-         '',
-         'Deal: $5 per friend we verified and funded, paid on the 15th and 30th. Pay it in Admin → Affiliate payouts (one tap sends USDC and marks every line paid).'
-      ].join('\n');
+   for (const partner of due) {
       const keyboard: TelegramInlineKeyboard = [[{ text: '💸 Pay in admin', url: `${siteUrl}/admin/affiliates` }]];
-      keyboard.push([openInAdminButton(ownerId, owner?.username ?? null)]);
-      await send(text, { inlineKeyboard: keyboard, aboutUserIds: [ownerId] });
+      keyboard.push([openInAdminButton(partner.id, partner.username)]);
+      await send(paydayCard(partner, dayName, prefix), { inlineKeyboard: keyboard, aboutUserIds: [partner.id] });
    }
-   return json({ ok: true, cards: byOwner.size });
+   return json({ ok: true, cards: due.length });
 };
 
 // AI read (Gemini + TikTok reach), saved on the row. Never throws: a failure is saved as ai_error.

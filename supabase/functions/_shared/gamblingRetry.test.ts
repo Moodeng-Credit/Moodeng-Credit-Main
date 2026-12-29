@@ -19,9 +19,9 @@ import {
    unreadPhotos,
    withGamblingFlags
 } from './gamblingRetry.ts';
-import { autoDeclineDue, gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
+import { gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
-import type { StatementGambling } from './statementGambling.ts';
+import { gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
 import { regradedText } from './videoRetry.ts';
 
 // Everyone and everything here is made up.
@@ -217,9 +217,8 @@ Deno.test('gambling found: a red line and a post, nobody is turned down, and no 
    assertStringIncludes(posts[0], 'found some');
    assertStringIncludes(posts[0], 'BingoPlus ×2');
    assertStringIncludes(posts[0], 'Your call');
-   // What acts on a saved grade later: the red flag stops a ✅, and the medical rule sees no change.
+   // What acts on a saved grade later: the red flag stops a ✅.
    assertEquals(plainRedFlags(g as never).some((f) => f.includes('BingoPlus')), true);
-   assertEquals(autoDeclineDue({ status: 'graded', user_id: 'u1', graded_at: String(db.row.graded_at), medical: g.medical as never }, NOW + 24 * HOUR), false);
 });
 
 Deno.test('the photo is a payslip: the post says there was no history to check', async () => {
@@ -419,6 +418,10 @@ Deno.test('the pieces', () => {
    assertEquals(newFind({ gambling: found() }, { gambling: found() }), false);
    // Other 🎰 lines (the free-time answers) are not ours to remove.
    assertEquals(withGamblingFlags({ gambling: failed(), flags: [UNREAD, '🎰 Plays casino games in their free time'] }, { gambling: clean() }), ['🎰 Plays casino games in their free time']);
+   // A line saved before it said "it can be more" does not stay next to the new one.
+   const partly = found({ error: '1 of 2 not read' });
+   const now = withGamblingFlags({ gambling: partly, flags: [gamblingRedFlag(found())!] }, { gambling: partly });
+   assertEquals([now.length, now[0].endsWith('so it can be more')], [1, true]);
    // Only the AI calls it betting: said, so nobody takes it for a name on the list.
    const ai = gamblingRetryText('Test', { gambling: failed() }, { gambling: found({ names: [{ name: 'LuckyX', count: 2 }], ai_names: ['LuckyX'] }) }, false);
    assertStringIncludes(ai ?? '', 'Not on our list, only our AI calls it betting: LuckyX');

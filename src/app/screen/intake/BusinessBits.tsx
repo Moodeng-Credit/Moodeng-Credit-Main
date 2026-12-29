@@ -3,7 +3,9 @@
 // reads, so they can be shown alone. The card's title (the table's words) is drawn by IntakeFlow as for every card.
 import { type ComponentType, useRef, useState } from 'react';
 
-import { Loader2 } from 'lucide-react';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import BizExample from '@/app/screen/intake/BizExample';
 import { BIZ, EVIDENCE, PARTS, UI } from '@/app/screen/intake/copy';
@@ -42,6 +44,7 @@ export function BizPhotoCard({
    lang,
    uploadState,
    uploadError,
+   uploadWait,
    onFiles,
    onSkip,
    Recorder,
@@ -53,6 +56,7 @@ export function BizPhotoCard({
    lang: Lang;
    uploadState: UploadState;
    uploadError: string | null;
+   uploadWait?: WaitInfo;
    onFiles: (files: File[]) => void;
    /** skip = the table's own link ("I don't keep one"); cant = "I can't". */
    onSkip: (why: 'skip' | 'cant') => void;
@@ -64,6 +68,7 @@ export function BizPhotoCard({
 }) {
    const fileRef = useRef<HTMLInputElement>(null);
    const busy = uploadState === 'uploading' || uploadState === 'checking';
+   usePreloadFilms(READING_FILMS, !busy);
    return (
       <div className="flex flex-col gap-4" data-testid={`business-photo-${photo.id}`}>
          <input
@@ -91,14 +96,12 @@ export function BizPhotoCard({
          {photo.how === 'video' ? <p className={lineClass}>{photo.hint[lang]}</p> : <BizExample lang={lang} photo={photo} />}
          {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
          {busy ? (
-            <div
-               aria-live="polite"
-               className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
-               role="status"
-            >
-               <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
-               {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
-            </div>
+            <ReadingWait
+               lang={lang}
+               since={uploadWait?.since}
+               stage={uploadState === 'uploading' ? 'sending' : 'reading'}
+               video={photo.how === 'video'}
+            />
          ) : photo.how === 'video' && Recorder ? (
             <>
                <Recorder

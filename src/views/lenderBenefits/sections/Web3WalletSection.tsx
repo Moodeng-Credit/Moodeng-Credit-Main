@@ -4,16 +4,16 @@ const solutionIcon =
    'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/bb78f5953512a02e5ea863cfdb833e99428413a656289baf88ecadb54194f7f7?apiKey=e485b3dc4b924975b4554885e21242bb';
 
 const walletImage =
-   'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/99fc5ff0e4c5c7d1a71a15472e04cefca458634b10b9ab5baab8fd45692d9e8d?apiKey=e485b3dc4b924975b4554885e21242bb';
+   'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/99fc5ff0e4c5c7d1a71a15472e04cefca458634b10b9ab5baab8fd45692d9e8d?width=800&format=webp';
 
 const solutionPoints = [
    {
-      title: 'Portable wallet history',
-      body: 'Repayment activity can travel with overseas workers through their wallet.'
+      title: 'Shared with one link',
+      body: 'Borrowers can send their record to a landlord, an employer or a client. They choose who gets the link.'
    },
    {
       title: 'Transparent loan behavior',
-      body: 'Moo-lenders can review onchain repayment signals instead of starting from zero.'
+      body: 'Before you fund, you can see earlier Moodeng loans, late payments and defaults.'
    },
    {
       title: 'Small loans, real signal',
@@ -33,12 +33,11 @@ export default function Web3WalletSection(): JSX.Element {
                   </div>
 
                   <h2 className="mt-6 text-4xl font-semibold leading-tight tracking-normal text-neutral-950 max-md:text-3xl">
-                     Credit history that can move with a wallet.
+                     A credit record borrowers can share.
                   </h2>
 
                   <p className="mt-4 max-w-[34rem] text-lg leading-7 text-stone-600 max-md:text-base max-md:leading-6">
-                     Moodeng turns small, transparent repayments into a portable credit record borrowers can keep building, even while
-                     working abroad.
+                     Every loan paid back adds to the borrower's credit record. It shows what was paid on time and what was paid late.
                   </p>
 
                   <div className="mt-6 grid gap-3">

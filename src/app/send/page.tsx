@@ -9,6 +9,9 @@ import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
@@ -18,6 +21,8 @@ import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { WAIT_COPY } from '@/lib/waiting/copy';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // moodeng.app/send/<token>: add papers with no sign-in, in any browser (George, 2026-12-16: papers come in through the
@@ -36,7 +41,7 @@ export type SendPagePreview = { link: SendLink | null; picked?: string[]; sent?:
 
 const POLL_MS = 6000;
 // A read takes about a minute (9 in 10 under 125 s) and our questions come after it, so we ask them to stay. Past
-// this, or when our reader is down, they may leave: the home screen and Messenger ask later.
+// this the read did not answer and they may leave: the home screen and Messenger ask later.
 const CHECKING_SLOW_MS = 150_000;
 // A whole month of GCash screens is often more than the 6 files /documents takes (submit_send_link: 10).
 const MAX_FILES = 10;
@@ -47,7 +52,12 @@ const SAYS: Record<SendStage, { image: string; title: string; subtitle: string }
       title: 'Got it! I’m reading it now 👀',
       subtitle: 'Stay here about 1 minute. I may have a question for you.'
    },
-   got: { image: CONNECT_HIPPOS.approved, title: 'Got it, thank you! 💜', subtitle: 'You can close this page and go back.' },
+   // Also a paper that waits for the next batch, or that our reader could not open: get_send_link says "got" for all three.
+   got: {
+      image: CONNECT_HIPPOS.approved,
+      title: 'Got it, thank you! 💜',
+      subtitle: 'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.'
+   },
    unclear: { image: CONNECT_HIPPOS.missed, title: 'I can’t read this one 🥺', subtitle: 'Add a clearer photo, or a different paper.' },
    locked: {
       image: CONNECT_HIPPOS.missed,
@@ -113,6 +123,14 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
       const timer = window.setInterval(() => void load(), POLL_MS);
       return () => window.clearInterval(timer);
    }, [load, preview, stage]);
+
+   // "Got" alone may still wait to be read. Our questions only come after a read.
+   const read = stage === 'got' && Boolean(link?.last?.questions);
+   const stageBefore = useRef(stage);
+   useEffect(() => {
+      if (stageBefore.current === 'checking' && stage !== 'checking') waitEnded(read);
+      stageBefore.current = stage;
+   }, [read, stage]);
 
    const add = (list: FileList | null) => {
       const files = Array.from(list ?? []);
@@ -187,12 +205,13 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
          : questions
            ? { ...SAYS.got, subtitle: askLine(questions) }
            : slow
-             ? { ...SAYS.checking, subtitle: SAYS.got.subtitle }
+             ? SAYS.got
              : wrong
                ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: wrong }
                : SAYS[stage];
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
    const adding = !says || stage === 'unclear' || stage === 'locked';
+   usePreloadFilms(READING_FILMS, phase === 'ready' && adding && !busy);
    // Too old, or we turned them down (then /documents has the kind closing words): never ask for a file it won't take.
    const closed = phase === 'ready' && link?.stage === 'expired' && adding;
    // The guide shows while adding and before any file is picked (then the files and Send take the space).
@@ -250,6 +269,9 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                         }
                         title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
                      />
+                     {stage === 'checking' && !more && !slow ? (
+                        <ReadingWait lang={language} note={WAIT_COPY.again[language]} since={Date.parse(sentAt) || null} />
+                     ) : null}
                      {/* /documents asks about their newest paper, which is this one. */}
                      {questions ? <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton> : null}
                      {adding ? (

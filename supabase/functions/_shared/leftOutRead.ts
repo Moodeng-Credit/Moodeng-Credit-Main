@@ -6,6 +6,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type LeftOut, type LeftOutFile, leftOutOf, mergeLeftOut, type StoredFile } from './leftOutPhotos.ts';
 import { type PaperFile } from './latePapers.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
+import { asOpened, openPathOf } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs } from './pdfUnlock.ts';
 import { PHOTO_CHECK_TIMEOUT_MS, scanForGambling } from './statementGambling.ts';
 
@@ -34,7 +35,7 @@ export async function gamblingMark(
    try {
       const got = await svc.storage.from(BUCKET).download(path);
       if (got.error || !got.data) throw new Error('download failed');
-      const file = { name: f.name, mime: f.mime(got.data.type), bytes: new Uint8Array(await got.data.arrayBuffer()) };
+      const file = await asOpened(svc, BUCKET, path, { name: f.name, mime: f.mime(got.data.type), bytes: new Uint8Array(await got.data.arrayBuffer()) });
       const password = isLockedPdf(file) ? ((await o.unlock?.(file)) ?? null) : null;
       if (isLockedPdf(file) && !password) return mergeLeftOut({ path, ok: false, locked: true }, earlier);
       const g = await scanForGambling({
@@ -91,7 +92,8 @@ export async function checkLeftOutPhotos(
       if (listed.error) throw new Error(listed.error.message);
       if (statements.error) throw new Error(statements.error.message);
       const stepFiles = ((statements.data ?? []) as Array<{ files: unknown }>).flatMap((s) => (Array.isArray(s.files) ? (s.files as Array<{ path?: string } | null>) : []));
-      const known = new Set([...o.sent, ...stepFiles.map((f) => f?.path ?? '')]);
+      const sent = [...o.sent, ...stepFiles.map((f) => f?.path ?? '')];
+      const known = new Set([...sent, ...sent.map(openPathOf)]);
       const { read, unread } = leftOutOf((listed.data ?? []) as StoredFile[], token, known);
       const before = new Map((o.before?.files ?? []).map((f) => [f.path, f]));
       // Found by an earlier grade and no longer in the folder (files are deleted after a while): the find stays.
@@ -101,7 +103,8 @@ export async function checkLeftOutPhotos(
       const one = async (f: StoredFile): Promise<LeftOutFile> => {
          const path = `${token}/${f.name}`;
          const earlier = before.get(path);
-         if (earlier?.ok || earlier?.locked) return earlier;
+         // One that was locked is tried again: something may have opened it since.
+         if (earlier?.ok) return earlier;
          return await gamblingMark(svc, { path, name: f.name, mime: (type) => mimeOf(f, type) }, { ...o, feature: 'leftout_gambling' }, earlier);
       };
       return { files: [...(await Promise.all(read.map(one))), ...gone], unread };

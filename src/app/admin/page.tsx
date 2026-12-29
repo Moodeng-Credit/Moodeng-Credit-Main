@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useSelector } from 'react-redux';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 
 import AdminHome from '@/app/admin/AdminHome';
-import { bareAdminTab, dailyCheckResult, type MoneyLoan } from '@/app/admin/adminHomeModel';
+import { bareAdminTab, bareAdminTarget, dailyCheckResult, type MoneyLoan } from '@/app/admin/adminHomeModel';
 import { type AdminTab, adminTabPath, isAdminTab, navGroups, retiredTabTarget } from '@/app/admin/adminNav';
 import { forget, openPageCache, recall, remember } from '@/app/admin/adminPageCache';
 import AdminSearch from '@/app/admin/AdminSearch';
@@ -26,6 +26,9 @@ import {
    RequestsFlowChart,
    UsersStagesChart
 } from '@/app/admin/charts/lazyCharts';
+import ClaudeReadsSection from '@/app/admin/claudeReads/ClaudeReadsSection';
+import ReaderStrip from '@/app/admin/claudeReads/ReaderStrip';
+import ClaudeRulesSection from '@/app/admin/claudeRules/ClaudeRulesSection';
 import CollectSection from '@/app/admin/collect/CollectSection';
 import { lateGroup } from '@/app/admin/collect/lateItems';
 import { useLateCounts } from '@/app/admin/collect/useLateCounts';
@@ -34,7 +37,8 @@ import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/empt
 import FilloutSection from '@/app/admin/FilloutSection';
 import FraudSection from '@/app/admin/FraudSection';
 import { homeChipCounts } from '@/app/admin/home/homeWorkModel';
-import { useHomeWork } from '@/app/admin/home/homeWorkStore';
+import { homeWorkDone, useHomeWork } from '@/app/admin/home/homeWorkStore';
+import RequestsWaiting from '@/app/admin/home/RequestsWaiting';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
@@ -51,10 +55,12 @@ import LoanRequestDetail from '@/app/admin/LoanRequestDetail';
 import NewApplicantsSection from '@/app/admin/NewApplicantsSection';
 import NextLoanSection from '@/app/admin/NextLoanSection';
 import OldLoanPlansSection from '@/app/admin/OldLoanPlansSection';
+import { PageIcon } from '@/app/admin/PageIcon';
 import RejectedSection from '@/app/admin/RejectedSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
 import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
 import { useDirectoryScores } from '@/app/admin/scorecard/DirectoryScores';
+import PaidServicesSection from '@/app/admin/services/PaidServicesSection';
 import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
 import ToolsSection from '@/app/admin/ToolsSection';
 import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -105,6 +111,8 @@ import TeamNotesSection from './TeamNotesSection';
 import TestLabSection from './TestLabSection';
 import WhatsAppInboxSection from './WhatsAppInboxSection';
 
+const AdsSection = lazy(() => import('@/app/admin/ads/SpendSection'));
+
 /** The pages that show the people and loans this file loads. Every other page loads its own, and says so itself. */
 const USES_SHARED_DATA: ReadonlySet<AdminTab> = new Set(['home', 'users', 'requests', 'risk']);
 
@@ -146,14 +154,14 @@ function AdminPanel() {
    const location = useLocation();
    const { tab: tabParam } = useParams<{ tab?: string }>();
    // The URL is the source of truth for the active tab: /admin/calls, /admin/collect, …
-   // Bare /admin is Home (see bareTab for the old links that still open the directory there).
+   // Bare /admin forwards to the page it stands for: /admin/home, or Users for an old ?q= / ?user= link.
    const activeTab: AdminTab = tabParam && isAdminTab(tabParam) ? tabParam : bareTab();
    const setActiveTab = (tab: AdminTab) => navigate(adminTabPath(tab));
    // A page that was merged or removed: its old link goes to where the work lives now (adminNav.ts RETIRED_TABS).
-   const retiredTarget = retiredTabTarget(tabParam, location.search);
+   const forwardTo = tabParam ? retiredTabTarget(tabParam, location.search) : bareAdminTarget(location.search, location.hash);
    useEffect(() => {
-      if (retiredTarget) navigate(retiredTarget, { replace: true });
-   }, [retiredTarget, navigate]);
+      if (forwardTo) navigate(forwardTo, { replace: true });
+   }, [forwardTo, navigate]);
    const [homeLoans, setHomeLoans] = useState<MoneyLoan[] | null>(() => recall<MoneyLoan[]>('homeLoans') ?? null);
    // Each open loan's labels: whose money it is, and the team's "not counted" mark (loanLabels.ts).
    const [loanLabels, setLoanLabels] = useState<LoanLabels>(() => recall<LoanLabels>('loanLabels') ?? NO_LABELS);
@@ -372,6 +380,10 @@ function AdminPanel() {
 
    async function clearLinkedSearch() {
       setSearch('');
+      // Everyone from before, or "loading": the people the search found must never be counted as if they were everyone.
+      const everyone = recall<AdminDirectoryUser[]>('users');
+      setUsers(everyone ?? []);
+      setAdminDataLoaded(Boolean(everyone));
       await refresh('', { showLoading: true });
    }
 
@@ -508,7 +520,8 @@ function AdminPanel() {
       return <main className="min-h-screen bg-[#120429] p-8 text-xl font-black text-white">Checking admin access...</main>;
    }
    // On its way to the page that replaced it: draw nothing for that one moment.
-   if (retiredTarget) return null;
+   // Bare /admin already shows the right page while its address changes, so that one stays on screen.
+   if (tabParam && forwardTo) return null;
 
    if (!admin) {
       return (
@@ -538,6 +551,7 @@ function AdminPanel() {
             'proof-requests': workCount('proof-requests'),
             collect: lateWork.total,
             bills: workCount('bills'),
+            services: workCount('services'),
             'team-notes': workCount('notes'),
             referrals: workCount('interest-refunds')
          }}
@@ -546,6 +560,8 @@ function AdminPanel() {
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
          search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
+         {/* On the Requests page they are the list itself. */}
+         {activeTab === 'requests' ? null : <RequestsWaiting group={work.find((group) => group.key === 'requests')} />}
          {error ? (
             <div className="mb-5 rounded-3xl border border-red-900 bg-red-950/60 p-5 text-lg font-bold text-red-300">{error}</div>
          ) : null}
@@ -664,7 +680,10 @@ function AdminPanel() {
          {activeTab === 'test-lab' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Test lab</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="test-lab" />
+                     Test lab
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      Try things for real before people do. Sends here are real and cost credits.
                   </p>
@@ -676,7 +695,10 @@ function AdminPanel() {
          {activeTab === 'post-links' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Post links</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="post-links" />
+                     Post links
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      A tracked link for each Facebook post, and how many clicks, sign-ups and borrowers each one brought.
                   </p>
@@ -687,23 +709,15 @@ function AdminPanel() {
 
          {activeTab === 'audience' ? <AudienceHub /> : null}
 
-         {activeTab === 'loans' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Loans</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Every loan — requested, active, paid back, or not paid back. Filter and search to dig in.
-                  </p>
-               </div>
-               <MoneyOutChart />
-               <LoanExplorerSection />
-            </section>
-         ) : null}
+         {activeTab === 'loans' ? <LoanExplorerSection top={<MoneyOutChart />} /> : null}
 
          {activeTab === 'referrals' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Referral codes</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="referrals" />
+                     Referral codes
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">Create codes, deactivate old ones, and track redemptions.</p>
                </div>
                <InterestRefundsSection />
@@ -721,43 +735,36 @@ function AdminPanel() {
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
          {activeTab === 'new-applicants' ? <NewApplicantsSection /> : null}
+         {activeTab === 'claude-reads' ? <ClaudeReadsSection top={<ReaderStrip />} /> : null}
          {activeTab === 'stuck' ? <StuckPeopleSection /> : null}
          {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
          {activeTab === 'ai-rules' ? <AiRulesSection /> : null}
+         {activeTab === 'claude-rules' ? <ClaudeRulesSection /> : null}
          {activeTab === 'income-checks' ? <IncomeCheckList /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
 
-         {activeTab === 'bills' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Bills</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     What we owe right now (BitRepo vault, affiliates, lenders whose borrower is late), paid in one tap.
-                  </p>
-               </div>
-               <BillsSection />
-            </section>
-         ) : null}
+         {activeTab === 'bills' ? <BillsSection /> : null}
 
-         {activeTab === 'credit-line' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Credit line</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     What to pay now, the BitRepo vault, the original advance being paid back, and the lender&apos;s monthly report.
-                  </p>
-               </div>
-               <CreditLineSection />
-            </section>
-         ) : null}
+         {activeTab === 'services' ? <PaidServicesSection /> : null}
+
+         {activeTab === 'credit-line' ? <CreditLineSection /> : null}
 
          {activeTab === 'real-cost' ? <CostSection /> : null}
+
+         {activeTab === 'ads' ? (
+            <Suspense fallback={<p className="text-[#a89bb8]">Loading…</p>}>
+               <AdsSection />
+            </Suspense>
+         ) : null}
 
          {activeTab === 'marketing' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Marketing</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="marketing" />
+                     Marketing
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      How close we are to this month&apos;s lending goal, what each week needs, what marketing costs per real borrower, and
                      who to contact.
@@ -770,7 +777,10 @@ function AdminPanel() {
          {activeTab === 'borrower-contacts' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Borrower contacts</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="borrower-contacts" />
+                     Borrower contacts
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      Facebook, WhatsApp, Telegram and LINE for every borrower, with who repaid late. Borrowers only.
                   </p>
@@ -782,7 +792,10 @@ function AdminPanel() {
          {activeTab === 'email' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Email users</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="email" />
+                     Email users
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      Write one message, tick the people, send. Each person gets their own copy addressed by name.
                   </p>
@@ -794,7 +807,10 @@ function AdminPanel() {
          {activeTab === 'campaigns' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Campaigns</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="campaigns" />
+                     Campaigns
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      Bring borrowers back — automatically after they repay, or with a one-off message to an audience. Each person gets it on
                      Messenger if they&apos;ve messaged us in the last day, otherwise by email and app notification.
@@ -830,6 +846,7 @@ function AdminPanel() {
                onClose={() => setRemovingRequest(null)}
                onRemoved={() => {
                   setLoanRequests((prev) => prev.filter((request) => request.id !== removingRequest.id));
+                  homeWorkDone('requests');
                   setRequestsVersion((v) => v + 1);
                   void refresh(search);
                }}

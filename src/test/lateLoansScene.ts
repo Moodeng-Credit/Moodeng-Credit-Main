@@ -113,6 +113,7 @@ export function scene({ loans = LOANS, marks = MARKS, fail = [] }: { loans?: Row
    db.tables = {
       loans: loans.map((row) => ({ ...row })),
       users: USERS.map((row) => ({ ...row })),
+      borrower_categories: [],
       loan_not_counted: Object.entries(marks).map(([loan_id, kind]) => ({ loan_id, kind })),
       referral_codes: [{ id: 'code-1', code: 'MAHJID' }]
    };

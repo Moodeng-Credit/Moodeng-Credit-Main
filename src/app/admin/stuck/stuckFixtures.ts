@@ -1,7 +1,7 @@
 // Made-up people for the Stuck people page's tests and its look check. No real borrower data: every name, amount and
 // date here is invented. One person for each place someone can stop, and the odd cases the page must not break on.
 // last_told_at is only there where the database fills it: never for a decision, a call or a form that was not opened.
-import type { StuckFacts, StuckReach } from '@/app/admin/stuck/stuckModel';
+import type { PathFacts, Paths, StuckFacts, StuckReach } from '@/app/admin/stuck/stuckModel';
 
 export const STUCK_NOW = Date.parse('2026-12-25T05:00:00Z');
 
@@ -43,6 +43,8 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       reach: reach({ messenger: true, push: true, email: true }),
       last_seen_at: '2026-12-24T11:20:00Z',
       team_line: 'Waiting 2 days for your yes or no. To look at: their pay is not clear from the papers.',
+      missing: 'Missing from them: payslips for the whole month (they sent a different paper). Not asked for yet: the bill.',
+      chat: 'They asked us something (Dec 24, 6:20 PM), nobody answered yet.',
       risk: {
          group: 'new_pay_proven',
          label: 'New, pay proven',
@@ -152,7 +154,15 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_seen_at: '2026-12-22T13:05:00Z',
       last_told_at: '2026-12-23T01:00:00Z',
       last_told_via: 'push',
-      team_line: 'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
+      team_line: 'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.',
+      missing: 'Missing from them: payslips for the whole month and electric bill.',
+      gaps: {
+         them: ['payslips for the whole month', 'electric bill'],
+         items: [
+            { id: 'papers_payslips', who: 'them', words: 'payslips for the whole month' },
+            { id: 'papers_electric', who: 'them', words: 'electric bill' }
+         ]
+      }
    },
    // Started the interview, recorded two videos, never sent.
    {
@@ -218,7 +228,16 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_seen_at: '2026-12-24T01:00:00Z',
       last_told_at: '2026-12-24T02:00:00Z',
       last_told_via: 'messenger',
-      team_line: 'Emma asked them for 1 thing 27 hours ago: opened, no answer.'
+      team_line: 'Emma asked them for 1 thing 27 hours ago: opened, no answer.',
+      missing: 'Missing from them: one month of GCash or bank history (only 12 days came). Not asked for yet: electric bill.',
+      gaps: {
+         them: ['one month of GCash or bank history (only 12 days came)'],
+         later: ['electric bill'],
+         items: [
+            { id: 'papers_history', who: 'them', words: 'one month of GCash or bank history (only 12 days came)' },
+            { id: 'papers_electric', who: 'later', words: 'electric bill' }
+         ]
+      }
    },
    // Approved, never opened the loan form.
    {
@@ -269,3 +288,63 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       team_line: null
    }
 ];
+
+const paper = (id: string, name: string, tone: string, words: string, asked = false) => ({ id, name, tone, words, asked });
+const HISTORY = (tone = 'done', words = 'here') => paper('papers_history', 'one month of GCash or bank history', tone, words);
+const PAYSLIPS = (tone = 'done', words = 'here') => paper('papers_payslips', 'payslips for the whole month', tone, words);
+const BILL = (tone = 'done', words = 'here') => paper('papers_electric', 'electric bill', tone, words);
+const EARLY = [HISTORY('theirs', 'not here yet'), PAYSLIPS('theirs', 'not here yet')];
+
+/** The facts behind the dots of the same made-up people, except the last one: their step is not known here either. */
+export const STUCK_PATHS: Paths = Object.fromEntries(
+   (
+      [
+         { user_id: 'u-ana', papers: [HISTORY(), PAYSLIPS('ours', 'sent, nobody has looked yet')] },
+         {
+            user_id: 'u-bea',
+            papers: [HISTORY(), PAYSLIPS(), BILL('ours', 'sent, nobody has looked yet')],
+            yes: true,
+            id_ok: true,
+            request: true,
+            had_loan: true
+         },
+         { user_id: 'u-carlo', papers: [HISTORY(), PAYSLIPS()], yes: true, call_at: '2026-12-24T06:30:00Z', call_outcome: 'attended' },
+         { user_id: 'u-dina', interview_graded: false, papers: [HISTORY('reading', 'our AI is reading it'), PAYSLIPS()] },
+         {
+            user_id: 'u-elmer',
+            papers: [HISTORY(), PAYSLIPS()],
+            yes: true,
+            update: { at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: ['Messenger', 'push'] }
+         },
+         {
+            user_id: 'u-faye',
+            papers: [HISTORY(), PAYSLIPS('theirs', 'not here yet'), BILL('theirs', 'not here yet')],
+            yes: true,
+            call_at: '2026-12-10T06:30:00Z',
+            call_outcome: 'attended',
+            id_ok: true
+         },
+         { user_id: 'u-gino', interview_sent: false, interview_graded: false, answered: 2, total: 5, papers: EARLY },
+         { user_id: 'u-hana', contact: null, interview_sent: false, interview_graded: false, papers: EARLY },
+         { user_id: 'u-ivy', contact: null, interview_sent: false, interview_graded: false, papers: EARLY },
+         { user_id: 'u-jun', papers: [HISTORY('theirs', 'only 12 days'), PAYSLIPS()] },
+         { user_id: 'u-kara', papers: [HISTORY(), PAYSLIPS()], yes: true },
+         { user_id: 'u-leo', interview_sent: false, interview_graded: false, papers: EARLY }
+      ] satisfies Array<Omit<PathFacts, 'stage'>>
+   ).map((f): [string, PathFacts] => {
+      const row = STUCK_FIXTURES.find((s) => s.user_id === f.user_id);
+      return [
+         f.user_id,
+         {
+            stage: row?.stage ?? '',
+            blocker: row?.blocker,
+            whose: row?.whose,
+            contact: 'messenger',
+            interview_sent: true,
+            interview_graded: true,
+            papers_known: true,
+            ...f
+         }
+      ];
+   })
+);

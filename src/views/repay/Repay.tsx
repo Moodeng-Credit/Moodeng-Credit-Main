@@ -25,11 +25,18 @@ import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchCha
 
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
+import NextStepCard from '@/components/NextStepCard';
+import PayOnlyInApp from '@/components/PayOnlyInApp';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
+import SlideToSend from '@/components/slide/SlideToSend';
+import { useMoneySlide } from '@/components/slide/useMoneySlide';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
+import { FILMS } from '@/components/waiting/films';
+import { FilmSparkles } from '@/components/waiting/FilmSparkles';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
@@ -39,6 +46,7 @@ import { LIMIT_GROWTH_QUERY_KEY, useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
+import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { autoPaySaidNo, useAutoRepayActiveLoans, useAutoRepayNotPaying } from '@/hooks/useAutoRepaySetup';
 import { FUNDED_EPS, missingCents } from '@/views/repay/missingCents';
@@ -94,7 +102,9 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
+import ClaimCardPreview from '@/views/dashboard-v2/ClaimCardPreview';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
+import LimitClaimCardAlone from '@/views/dashboard-v2/components/LimitClaimCardAlone';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { LIMIT_GRACE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
 // Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
@@ -138,8 +148,18 @@ import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
 import { clearLessonSpot } from '@/views/baseLessons/lessonSpot';
+import { OpenAppHelp, useOpenSourceApp } from '@/views/repay/openSourceApp';
 import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
-import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, GcryptoGuideLink, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
+import {
+   BaseOnlyBox,
+   BuyAmountBox,
+   CopyAmountField,
+   GcryptoBuyBoxes,
+   hasPictureGuide,
+   PictureGuideLink,
+   RepayHelpRow,
+   RepayStoryHead
+} from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
@@ -636,6 +656,8 @@ export default function Repay() {
    const reduxStore = useStore<RootState>();
    const loans = useSelector((state: RootState) => state.loans.loans.gloans);
    const usePreviewLoans = shouldUsePreviewLoans(location.search, location.pathname);
+   // The preview shows what borrowers with a Moodeng wallet see.
+   const slides = useMoneySlide(activePaymentMethod === 'openfort' || usePreviewLoans);
    // Income ceiling (2026-11-27): "Next loan: up to $X" never shows past it (the server caps it too).
    // `ceilingKnown` is false while it loads or after a failed read: until then no pay-rule note is shown,
    // because which rule is theirs depends on it.
@@ -738,7 +760,9 @@ export default function Repay() {
 
    const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
    const [repaymentAmount, setRepaymentAmount] = useState('');
-   const [isProcessing, setIsProcessing] = useState(false);
+   // Preview only: /repay-preview?paying=1 opens on the "paying…" state, to look at its film (nothing is sent).
+   const previewPaying = usePreviewLoans && new URLSearchParams(location.search).get('paying') === '1';
+   const [isProcessing, setIsProcessing] = useState(previewPaying);
    const [completion, setCompletion] = useState<{
       reason: string;
       paidAmount: number;
@@ -857,6 +881,17 @@ export default function Repay() {
    const activeSource = fundSources.find((source) => source.id === fundSource) ?? fundSources[0];
    // Inside Messenger / Facebook the app link breaks our page (Android) or may do nothing (iPhone), so say it instead.
    const openAppNote = activeSource.deepLink && appLinksUnreliable(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
+   const sourceApp = useOpenSourceApp(
+      activeSource,
+      (app) => trackRepay('repay_open_app_not_opened', { app }),
+      (app, ms) => trackRepay('repay_open_app_opened_late', { app, ms })
+   );
+   const openAppYourself = OPEN_APP_YOURSELF[activeSource.id];
+   // GCrypto only exists inside the GCash app: its website can't help them.
+   const openAppHelp =
+      sourceApp.failed && openAppYourself ? (
+         <OpenAppHelp note={openAppYourself} website={activeSource.id === 'gcrypto' ? null : activeSource.href} />
+      ) : null;
 
    // Fee tag next to each source's name: the rounded fee for sources we have figures for, otherwise
    // the generic "Small fee".
@@ -1051,6 +1086,9 @@ export default function Repay() {
    const payNowLabel = hasValidPayAmount ? `Pay $${formatCurrency(parsedRepaymentAmount)}` : 'Pay Now';
    const explorerBaseUrl = account.chain?.blockExplorers?.default?.url;
    const explorerTxUrl = pendingTxHash && explorerBaseUrl ? `${explorerBaseUrl}/tx/${pendingTxHash}` : null;
+   // The "paying" film (coins into the money box) plays only when a payment is really under way: it was sent
+   // (there is a hash), or the Moodeng wallet is sending it. Never while it still waits for an OK in their wallet.
+   const payIsMoving = isProcessing && (Boolean(pendingTxHash) || activePaymentMethod === 'openfort' || previewPaying);
    // Pay Now is a single intent: it requires a valid amount whether or not the wallet is
    // connected. If disconnected, tapping it connects first and then auto-resumes the payment.
    const isRepayDisabled =
@@ -1061,6 +1099,12 @@ export default function Repay() {
    const journey = useVerificationJourney();
    const hasCompletedBaseWalletSetup = baseWalletLock.isConfirmedBorrowerWallet;
    const hasPaidBefore = usePreviewLoans ? previewAllPaid : paidLoans(repayLoans, user.id).length > 0;
+   // Nothing to pay and never had a loan: their next step in the words home uses, not in words of this page.
+   const nextInstead = useNextStepInstead(
+      user,
+      journey,
+      user?.userRole === 'borrower' && !selectedLoan && !hasPaidBefore && !usePreviewLoans && !isWaltRepay
+   );
    const emptyRepayState = !selectedLoan
       ? hasPaidBefore
          ? {
@@ -2303,25 +2347,17 @@ export default function Repay() {
                {openAppNote}
             </p>
          ) : (
-            <button
-               type="button"
-               onClick={() => {
-                  if (!activeSource.deepLink) {
-                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-                     return;
-                  }
-                  // Try app scheme; if app not installed the location change is a no-op,
-                  // so fall back to the web URL after 1.5 s.
-                  window.location.href = activeSource.deepLink;
-                  setTimeout(() => {
-                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-                  }, 1500);
-               }}
-               className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
-            >
-               {activeSource.action}
-               <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <>
+               <button
+                  type="button"
+                  onClick={sourceApp.open}
+                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
+               >
+                  {activeSource.action}
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+               </button>
+               {openAppHelp ? <div className="mt-3">{openAppHelp}</div> : null}
+            </>
          )}
 
          {/* Fee attribution — only for paid sources */}
@@ -2568,7 +2604,10 @@ export default function Repay() {
          return (
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center" data-testid="paid-growth-screen">
-                  <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+                  {/* Shown only here, once the payment is recorded: coins rain into the money box, the hippo jumps with it. */}
+                  <FilmSparkles scene={FILMS.paid}>
+                     <MoodengFilm scene={FILMS.paid} size={208} />
+                  </FilmSparkles>
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -2634,7 +2673,10 @@ export default function Repay() {
          return (
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center">
-                  <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+                  {/* Shown only here, once the payment is recorded: coins rain into the money box, the hippo jumps with it. */}
+                  <FilmSparkles scene={FILMS.paid}>
+                     <MoodengFilm scene={FILMS.paid} size={208} />
+                  </FilmSparkles>
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -3075,15 +3117,6 @@ export default function Repay() {
          window.scrollTo({ top: 0, behavior: 'smooth' });
       };
       const appName = activeSource.label;
-      const openSourceApp = () => {
-         if (!activeSource.deepLink) {
-            window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-            return;
-         }
-         // Try the app; if it isn't installed nothing happens, so open the website after 1.5 s.
-         window.location.href = activeSource.deepLink;
-         setTimeout(() => window.open(activeSource.href, '_blank', 'noopener,noreferrer'), 1500);
-      };
       // PDAX: they type the pesos. Its price runs ~2% over the market rate and sending out costs a
       // little USDC, so round up with a buffer.
       const pdaxPesosValue =
@@ -3241,13 +3274,14 @@ export default function Repay() {
             >
                <div className="flex items-center justify-between gap-2">
                   <span className="text-[14px] font-semibold text-[#efe6ff]">You pay</span>
+                  {/* Plain words, no pill: with an outline around them people tapped them like a button (Dec 2026). */}
                   {clearsLoan ? (
-                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 py-[3px] pl-1 pr-3 text-[13px] font-extrabold">
+                     <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold">
                         <img src="/repay-story/seal.webp" alt="" aria-hidden="true" className="size-[26px]" />
                         Clears your loan
                      </span>
                   ) : (
-                     <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[13px] font-extrabold">
+                     <span className="text-[13px] font-extrabold">
                         {showPesos ? toPesos(selectedRemaining - payAmount) : `$${formatCurrency(selectedRemaining - payAmount)}`} left after
                      </span>
                   )}
@@ -3347,9 +3381,18 @@ export default function Repay() {
             </Card>
          </div>
       );
-      // The gold Pay button, or "Sending… / Confirming…" while it runs.
+      const payWords =
+         connectStatus === 'pending' ? 'Connecting…' : `Pay ${showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}`;
+      // The slide (or the gold Pay button), or "Sending… / Confirming…" while it runs.
       const payControls = !isProcessing && autoPayWaiting ? autoPayWaitCard : isProcessing ? (
          <>
+            {/* Really paying (sent, or sending from the Moodeng wallet): coins go into the money box. Not while
+                it still waits for their OK in a wallet. The full box is kept for "You're paid!". */}
+            {payIsMoving ? (
+               <span className="mx-auto">
+                  <MoodengFilm scene={FILMS.pay} size={120} />
+               </span>
+            ) : null}
             <WaitRow>
                {pendingTxHash ? 'Confirming…' : activePaymentMethod === 'openfort' ? 'Sending…' : 'Approve it in your wallet'}
             </WaitRow>
@@ -3378,9 +3421,17 @@ export default function Repay() {
                </button>
             ) : null}
          </>
+      ) : slides ? (
+         <SlideToSend
+            disabled={isRepayDisabled}
+            into="box"
+            label={payWords}
+            onGo={handleRepay}
+            onTry={(end) => trackRepay('repay_slide', { end })}
+         />
       ) : (
          <GoldButton disabled={isRepayDisabled} onClick={() => void handleRepay()}>
-            {connectStatus === 'pending' ? 'Connecting…' : `Pay ${showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}`}
+            {payWords}
          </GoldButton>
       );
       // Tap-to-copy address with a one-line Base warning.
@@ -3432,7 +3483,12 @@ export default function Repay() {
                   <div className="overflow-hidden rounded-[20px] border border-[#16a34a] bg-white dark:bg-[#1a1524]">
                      <FundedCelebration amount={effectiveJustFunded} />
                   </div>
-               ) : null}
+               ) : (
+                  // The money is in the wallet (the app has read the balance): the coin lands in the pouch.
+                  <span className="mx-auto">
+                     <MoodengFilm scene={FILMS.caught} size={112} />
+                  </span>
+               )}
                <DoneRow>${formatCurrency(usdcBalance)} USDC arrived</DoneRow>
                {autoPayWaiting ? autoPayWaitCard : <GoldButton onClick={() => goTo('pay')}>Next · Pay</GoldButton>}
             </>
@@ -3480,7 +3536,9 @@ export default function Repay() {
          ) : (
             <Card>
                <StepHead
-                  image="/hippos/sendstory/frame-d.webp"
+                  image={FILMS.catch.still}
+                  art={<MoodengFilm scene={FILMS.catch} size={108} />}
+                  bigArt
                   title="Waiting for your USDC"
                   subtitle="Can take up to 30 minutes. Shows here by itself."
                />
@@ -3586,7 +3644,10 @@ export default function Repay() {
 
                {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
                {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
-                  <DoneRow>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</DoneRow>
+                  <p className="flex items-start gap-2 px-1 text-[15px] font-semibold leading-[20px] text-[#1f7a3d] dark:text-[#8fe3a8]">
+                     <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={3} />
+                     <span>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</span>
+                  </p>
                ) : null}
 
                {/* ── Enough USDC already: pay in one tap ───────────────────── */}
@@ -3657,11 +3718,12 @@ export default function Repay() {
                                     </span>
                                     <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
                                  </button>
-                                 {id === 'gcrypto' ? (
-                                    <GcryptoGuideLink
+                                 {hasPictureGuide(id) ? (
+                                    <PictureGuideLink
+                                       app={id}
                                        className="mx-4 mb-3.5"
                                        missingUsd={amountShortfall}
-                                       onOpen={() => trackRepay('repay_gcrypto_guide_open', { from: 'pick_app' })}
+                                       onOpen={() => trackRepay(`repay_${id}_guide_open`, { from: 'pick_app' })}
                                     />
                                  ) : null}
                               </li>
@@ -3684,8 +3746,12 @@ export default function Repay() {
                      </div>
                   </div>
                ) : null}
-               {wizardStep === 'send' && !amountFunded && activeSource.id === 'gcrypto' ? (
-                  <GcryptoGuideLink missingUsd={amountShortfall} onOpen={() => trackRepay('repay_gcrypto_guide_open', { from: 'steps' })} />
+               {wizardStep === 'send' && !amountFunded && hasPictureGuide(activeSource.id) ? (
+                  <PictureGuideLink
+                     app={activeSource.id}
+                     missingUsd={amountShortfall}
+                     onOpen={() => trackRepay(`repay_${activeSource.id}_guide_open`, { from: 'steps' })}
+                  />
                ) : null}
                {wizardStep === 'send' ? (
                   amountFunded ? (
@@ -3700,12 +3766,14 @@ export default function Repay() {
                         path={FUND_SOURCE_PATHS[activeSource.id]}
                         buyTip={buyTip}
                         money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
-                        openApp={openSourceApp}
+                        openApp={sourceApp.open}
                         openAppNote={openAppNote}
+                        openAppHelp={openAppHelp}
                         addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
                         finalStep={arrivalCheck}
                         memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
                         onStep={(index, key) => {
+                           sourceApp.clear();
                            trackRepay('repay_guide_step', { app: activeSource.id, step: key, index });
                            onGuideStep(key);
                         }}
@@ -3771,6 +3839,9 @@ export default function Repay() {
                    but not while a payment is being sent. */}
                {isProcessing ? null : cantPayCard}
 
+               {/* Where the money goes, on the first screen: only through the app, never to a person. */}
+               {wizardStep === 'amount' || quickPay ? <PayOnlyInApp /> : null}
+
                {inIndonesia ? (
                   <button
                      type="button"
@@ -3815,6 +3886,12 @@ export default function Repay() {
             </header>
 
             {renderLoanPicker()}
+
+            {selectedLoan ? <PayOnlyInApp /> : null}
+
+            {/* Nothing left to pay: a raise still waiting is claimed here too, not only on the dashboard. */}
+            {!selectedLoan && !usePreviewLoans ? <LimitClaimCardAlone enabled={Boolean(user.id) && !isWaltRepay} /> : null}
+            {!selectedLoan && usePreviewLoans && new URLSearchParams(location.search).has('claim') ? <ClaimCardPreview done={false} /> : null}
 
             {selectedLoan && (isShortOnFunds || effectiveJustFunded !== null) ? (
                <section
@@ -3954,7 +4031,7 @@ export default function Repay() {
                                     {/* ── Transfer status card ──────────────────────── */}
                                     {usdcBalance === null ? (
                                        <div className="flex items-center gap-3 rounded-xl bg-[#f3effe] px-4 py-3 dark:bg-[#1e1535]">
-                                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#6c3fe0]" aria-hidden="true" />
+                                          <MoodengFilm scene={FILMS.coin} size={20} />
                                           <span className="text-sm font-semibold text-[#3d1a8a] dark:text-[#c4b5fd]">
                                              Checking your balance…
                                           </span>
@@ -3990,10 +4067,7 @@ export default function Repay() {
                                        </div>
                                     ) : (
                                        <div className="flex items-center gap-3 rounded-xl bg-[#f3effe] px-4 py-3.5 dark:bg-[#1e1535]">
-                                          <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
-                                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#6c3fe0] opacity-25" />
-                                             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#6c3fe0]" />
-                                          </div>
+                                          <MoodengFilm scene={FILMS.coin} size={24} />
                                           <div>
                                              <p className="text-sm font-semibold text-[#3d1a8a] dark:text-[#c4b5fd]">
                                                 Watching for your transfer
@@ -4028,7 +4102,11 @@ export default function Repay() {
                <section className="relative overflow-hidden rounded-md-xl border border-[#ede8fb] bg-white shadow-[0_8px_24px_rgba(96,16,210,0.07)] dark:border-[#3d2a60] dark:bg-[#1a1240]">
                      {isProcessing ? (
                         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-white/85 px-6 text-center backdrop-blur-sm">
-                           <Loader2 className="h-8 w-8 animate-spin text-md-primary-1200" aria-hidden="true" />
+                           {payIsMoving ? (
+                              <MoodengFilm scene={FILMS.pay} size={104} />
+                           ) : (
+                              <Loader2 className="h-8 w-8 animate-spin text-md-primary-1200" aria-hidden="true" />
+                           )}
                            <div>
                               <p className="text-md-b1 font-semibold text-md-heading">
                                  {pendingTxHash ? 'Confirming on Base…' : 'Sending payment…'}
@@ -4099,6 +4177,17 @@ export default function Repay() {
                         </span>
                      </div>
                   </section>
+            ) : nextInstead.card ? (
+               <section className="flex flex-col gap-4 px-5 pt-6">
+                  <NextStepCard card={nextInstead.card} language={locale === 'fil' ? 'fil' : 'en'} where="repay" />
+                  {nextInstead.card.turn === 'none' ? null : (
+                     <p className="px-3 text-center text-md-b2 font-medium leading-[21px] text-md-neutral-1000">
+                        Repayments will show here after a moo-lender funds your first loan.
+                     </p>
+                  )}
+               </section>
+            ) : nextInstead.soon ? (
+               <section aria-hidden="true" className="min-h-[430px]" />
             ) : (
                <section className="flex min-h-[430px] flex-col items-center justify-center px-6 text-center">
                   <h2 className="text-md-h5 font-semibold text-[#040033]">{emptyRepayState?.title ?? 'No repayments yet'}</h2>

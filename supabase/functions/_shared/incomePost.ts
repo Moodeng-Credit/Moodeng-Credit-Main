@@ -22,6 +22,7 @@ type Patch = {
       total_out?: number;
       net_pay?: number | null;
       gross_pay?: number | null;
+      one_time_pay?: number | null;
       pay?: { amount: number; description: string } | null;
    } | null;
    flags?: Flag[] | null;
@@ -44,6 +45,8 @@ export type IncomePostInput = {
    waiting: boolean;
    /** Turned down for gambling by the automatic rule. */
    gamblingClosed?: boolean;
+   /** Closed because the paper says itself it is not real (samplePaperReject.ts). */
+   sampleClosed?: boolean;
    /** A rejected or blocked borrower: they are not messaged. */
    blocked?: boolean;
    /** Why they were asked to send it again, in the words they got. */
@@ -57,7 +60,7 @@ const MAX_CHECKS = 5;
 /** Flags an AI's eye or opinion made, not a check in code. */
 const AI_FLAGS = new Set(['visual_anomaly', 'story_mismatch']);
 /** Notes worth a line although they are not a warning. */
-const SAID_INFO = new Set(['one_big_deposit', 'several_accounts', 'payslip_half_month', 'other_account_not_sent', 'earnings_part_month']);
+const SAID_INFO = new Set(['one_big_deposit', 'several_accounts', 'payslip_half_month', 'other_account_not_sent', 'earnings_part_month', 'spending_account_not_sent']);
 const PLAIN: Record<string, string> = {
    running_balance: 'The balance printed on the paper doesn’t add up on some lines',
    no_regular_income: 'No deposit that looks like regular pay',
@@ -107,7 +110,13 @@ const showsFact = (p: Patch): string | null => {
    const c = p.extracted?.currency;
    if (!m) return null;
    if (m.net_pay != null || m.gross_pay != null)
-      return [m.net_pay != null ? `${money(m.net_pay, c)} take-home` : null, m.gross_pay != null ? `${money(m.gross_pay, c)} before deductions` : null].filter(Boolean).join(', ');
+      return [
+         m.net_pay != null ? `${money(m.net_pay, c)} take-home` : null,
+         m.gross_pay != null ? `${money(m.gross_pay, c)} before deductions` : null,
+         m.one_time_pay ? `${money(m.one_time_pay, c)} of 13th-month or bonus pay not counted` : null
+      ]
+         .filter(Boolean)
+         .join(', ');
    if (!m.total_in && !m.total_out) return null;
    return `${money(m.total_in ?? 0, c)} came in, ${money(m.total_out ?? 0, c)} went out${m.pay ? `. Regular pay seen: ${money(m.pay.amount, c)} (“${short(m.pay.description, 50)}”)` : ''}`;
 };
@@ -129,6 +138,10 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    const asked = (patch.questions ?? []).map((q) => q.en);
    const title = input.gamblingClosed
       ? '🚫 Turned down for gambling'
+      : input.sampleClosed
+        ? code.some((f) => f.code === 'sample_paper' && f.detail.includes('made with ChatGPT'))
+           ? '🚫 Turned down: the photo was made with ChatGPT'
+           : '🚫 Turned down: the paper itself says it is not real'
       : patch.decision === 'approved'
         ? '✅ Proof approved automatically'
         : resend
@@ -161,7 +174,7 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    return {
       title: `${title}: ${input.who}`,
       url: input.url,
-      tone: input.gamblingClosed || all.some((f) => f.severity === 'red') ? 'bad' : patch.decision === 'approved' ? 'good' : input.waiting ? 'check' : 'plain',
+      tone: input.gamblingClosed || input.sampleClosed || all.some((f) => f.severity === 'red') ? 'bad' : patch.decision === 'approved' ? 'good' : input.waiting ? 'check' : 'plain',
       facts,
       checks: [...new Set(checks)].slice(0, MAX_CHECKS),
       aiNotes: all.filter((f) => AI_FLAGS.has(f.code)).slice(0, 2).map(plainDetail),

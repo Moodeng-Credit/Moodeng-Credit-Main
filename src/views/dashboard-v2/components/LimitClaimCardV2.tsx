@@ -10,6 +10,7 @@ import { useLocalization } from '@/i18n';
 import {
    afterClaimAnswer,
    getLimitClaimCardView,
+   type LimitClaimCardProps,
    LimitClaimProof,
    type LimitClaimWait,
    LimitClaimWaiting
@@ -30,13 +31,11 @@ const LOAN_FORM_HREF = '/request-board?applyLoan=1';
 export default function LimitClaimCardV2({
    enabled = true,
    className = '',
-   shareCard = false
-}: {
-   enabled?: boolean;
-   className?: string;
-   /** +$1 rule (spec design-plus-one §4): the share block instead of the quiet link once claimed. */
-   shareCard?: boolean;
-}) {
+   shareCard = false,
+   inForm = false,
+   onClaimed,
+   onClosed
+}: LimitClaimCardProps) {
    const { locale } = useLocalization();
    const { claims } = useLimitClaims(enabled);
    const claim = useClaimLimitIncrease();
@@ -75,6 +74,7 @@ export default function LimitClaimCardV2({
             if (got && got.claimed > 0 && got.newLimit !== null) {
                setResult({ claimed: got.claimed, newLimit: got.newLimit });
                setClosed(false);
+               onClaimed?.(got.newLimit);
             }
          }
       });
@@ -88,8 +88,11 @@ export default function LimitClaimCardV2({
             copy={copy}
             current={current}
             onClaim={onClaim}
-            onNice={() => setClosed(true)}
-            onRequest={canRequest ? () => window.location.assign(LOAN_FORM_HREF) : null}
+            onNice={() => {
+               setClosed(true);
+               onClosed?.();
+            }}
+            onRequest={canRequest && !inForm ? () => window.location.assign(LOAN_FORM_HREF) : null}
             view={
                view.kind === 'claim'
                   ? { kind: 'claim', title: view.title, button: view.button, busy: view.busy, error: view.error }

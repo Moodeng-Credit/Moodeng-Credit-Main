@@ -4,11 +4,12 @@ import { Facebook } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useParams, useSearchParams } from 'react-router-dom';
 
-import { clarityEvent } from '@/lib/analytics/clarity';
 import { buildMessengerVerifyLink, isAndroidBrowser, MESSENGER_APP_CHAT_LINK, MESSENGER_CODE_PATTERN } from '@/config/contactVerification';
+import { clarityEvent } from '@/lib/analytics/clarity';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { useMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import CopyCodeButton from '@/views/dashboard/components/CopyCodeButton';
 
 // moodeng.app/fb/<code> — what the desktop Messenger QR (DesktopMessengerCard) opens on the borrower's
 // phone. No sign-in: the one-time code is the key, exactly as when they send it to the Page by hand.
@@ -88,15 +89,12 @@ export default function MessengerHandoff() {
    const copy = async () => {
       // Straight from the tap; when nothing could be copied, the code is on screen to type.
       const result = await copyTextFromTap(code);
-      if (result.ok) {
-         setCopied(true);
-         window.setTimeout(() => setCopied(false), 2000);
-      }
+      if (result.ok) setCopied(true);
    };
 
-   // Android: like the in-app Android button — copy the code and stamp the tap time, so the bot can
-   // connect them by timing when they only say hi (sendpulse-events). Best-effort: the code still works.
-   const openAndroidChat = () => {
+   // Like the button in the app: copy the code and stamp the tap time, so the bot can connect them by
+   // timing when they only say hi (sendpulse-events). Best-effort: the code still works.
+   const openChat = () => {
       track('messenger_handoff_open_tapped', { phone });
       void copy();
       void getSupabaseBrowserClient()
@@ -144,7 +142,7 @@ export default function MessengerHandoff() {
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
                            href={MESSENGER_APP_CHAT_LINK}
-                           onClick={openAndroidChat}
+                           onClick={openChat}
                         >
                            <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />
                            Open Messenger
@@ -156,13 +154,11 @@ export default function MessengerHandoff() {
                            <code className="flex-1 rounded-xl bg-[#f6f2ff] px-3 py-3 text-[22px] font-bold tracking-wide text-[#26143f]">
                               {code}
                            </code>
-                           <button
-                              className="rounded-xl border border-[#c9bdf5] bg-white px-4 py-3 text-[14px] font-bold text-[#6b55f7]"
-                              onClick={() => void copy()}
-                              type="button"
-                           >
-                              {copied ? 'Copied' : 'Copy'}
-                           </button>
+                           <CopyCodeButton
+                              className="border-[#c9bdf5] bg-white text-[#6b55f7]"
+                              copied={copied}
+                              onCopy={() => void copy()}
+                           />
                         </div>
                         <p className="text-[14px] leading-[19px] text-[#877897]">
                            No Messenger app? Open Facebook, search <b data-i18n-skip>Moodeng Credit</b>, tap Message, and send the code
@@ -172,16 +168,17 @@ export default function MessengerHandoff() {
                   ) : (
                      <>
                         <p className="text-[16px] leading-[22px] text-[#594d65]">
-                           Tap the button. Messenger opens and connects you — tap <b data-i18n-skip>Get Started</b> if it asks.
+                           Tap the button. Our chat opens with your code in it. Tap Send.
                         </p>
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
                            href={buildMessengerVerifyLink(code, linkStyle)}
-                           onClick={() => track('messenger_handoff_open_tapped', { phone })}
+                           onClick={openChat}
                         >
                            <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />
                            Open Messenger
                         </a>
+                        <p className="text-[15px] font-semibold leading-[20px] text-[#594d65]">Is the box empty? Paste the code first.</p>
                         <p className="text-[14px] leading-[19px] text-[#877897]">
                            Didn&apos;t work? Send this code to <b data-i18n-skip>Moodeng Credit</b> on Messenger:{' '}
                            <button

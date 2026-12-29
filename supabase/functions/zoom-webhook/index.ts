@@ -13,7 +13,10 @@ import {
    classifyTranscriptEvent,
    classifyZoomEvent,
    hmacSha256Hex,
+   isZoomDownloadUrl,
+   MAX_TRANSCRIPT_BYTES,
    pickBooking,
+   readTextUpTo,
    type TranscriptEvent,
    verifyZoomSignature,
    vttToText
@@ -65,13 +68,28 @@ const saveTranscript = async (svc: any, host: string, event: TranscriptEvent) =>
       console.error('zoom-webhook: transcript event without a download token — tick "include download token" on the subscription');
       return;
    }
+   if (!isZoomDownloadUrl(event.downloadUrl)) {
+      let where = 'not a URL';
+      try {
+         where = new URL(event.downloadUrl).host;
+      } catch {
+         // keep 'not a URL'
+      }
+      console.error(`zoom-webhook: transcript link is not on zoom.us (${where}), not downloaded`);
+      return;
+   }
    const url = `${event.downloadUrl}${event.downloadUrl.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(event.downloadToken)}`;
    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
    if (!res.ok) {
       console.error(`zoom-webhook: transcript download failed ${res.status}`);
       return;
    }
-   const transcript = vttToText(await res.text());
+   const vtt = await readTextUpTo(res, MAX_TRANSCRIPT_BYTES);
+   if (vtt === null) {
+      console.error('zoom-webhook: transcript is too big, not saved');
+      return;
+   }
+   const transcript = vttToText(vtt);
    if (!transcript.trim()) return;
 
    const atMs = event.startTime ? Date.parse(event.startTime) : Date.now();
@@ -124,6 +142,9 @@ serve(async (req) => {
       return json({ error: 'bad_json' }, 400);
    }
    const event = classifyZoomEvent(body);
+   if (body?.event === 'endpoint.url_validation' && event.kind !== 'validation') {
+      console.warn('zoom-webhook: validation token refused (not a short plain string)');
+   }
 
    // Zoom's endpoint check when the app is saved: echo the token, hashed with our secret.
    if (event.kind === 'validation') {

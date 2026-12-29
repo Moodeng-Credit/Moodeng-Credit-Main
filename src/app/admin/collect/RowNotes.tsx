@@ -4,12 +4,13 @@ import { noteTitle, type TeamNote } from '@/app/admin/teamNotesApi';
 // before anyone writes or calls. The first lines show; the rest opens.
 
 const FIRST = 2;
+// What a person typed comes before what the system wrote by itself; their chat answers come last.
+const rank = (note: TeamNote) => (note.source === 'person' ? 0 : note.source === 'chat' ? 2 : 1);
 
 export default function RowNotes({ notes }: { notes: TeamNote[] }) {
    if (!notes.length) return null;
-   // What a person typed comes before what the system wrote by itself.
    const lines = [...notes]
-      .sort((a, b) => Number(b.source === 'person') - Number(a.source === 'person'))
+      .sort((a, b) => rank(a) - rank(b))
       .flatMap((note) => note.lines.map((line, i) => ({ key: `${note.id}-${i}`, text: line.text, title: noteTitle(note) })));
    const rest = lines.slice(FIRST);
    const item = (line: (typeof lines)[number]) => (

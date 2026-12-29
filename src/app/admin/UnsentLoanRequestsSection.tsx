@@ -11,8 +11,7 @@ import {
    listUnsentLoanRequestDrafts,
    turnDownRequest
 } from '@/app/admin/adminSupabase';
-import { approveWarnings } from '@/app/admin/paperCheckLines';
-import { PaperWarnings } from '@/app/admin/PaperWarnings';
+import { PaperWarnings, usePaperWarnings } from '@/app/admin/PaperWarnings';
 import { type Tone, unsentVerdict, type UnsentWhy } from '@/app/admin/unsentWhy';
 import { BUTTON } from '@/app/admin/user/pageParts';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
@@ -172,8 +171,8 @@ function RequestCard({
    const [busy, setBusy] = useState(false);
    const [done, setDone] = useState<string | null>(null);
    const [failed, setFailed] = useState<string | null>(null);
-   // Papers nobody checked (photos not read for betting, a paper our AI could not read): said again at the yes.
-   const warnings = approveWarnings(verdict?.checks ?? []);
+   // Papers nobody checked (photos not read for betting, a paper our AI could not read): read again for the yes.
+   const warnings = usePaperWarnings(approving ? [userId] : [])(userId);
 
    const turnDown = async () => {
       if (!verdict?.turnDown) return;
@@ -201,7 +200,7 @@ function RequestCard({
       setBusy(true);
       setFailed(null);
       try {
-         await giveRequestPass(userId, note.trim());
+         await giveRequestPass(userId, note.trim(), warnings.at);
          setDone(`Approved. ${verdict.approve.after}`);
          setApproving(false);
          await onChanged();
@@ -307,11 +306,11 @@ function RequestCard({
                            className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-2.5 text-sm font-medium text-white placeholder:text-[#a89bb8]"
                         />
                      </label>
-                     <PaperWarnings lines={warnings} />
+                     <PaperWarnings warnings={warnings} />
                      <div className="flex flex-wrap gap-2">
                         <button
                            type="button"
-                           disabled={busy || note.trim().length < 3}
+                           disabled={busy || warnings.loading || note.trim().length < 3}
                            onClick={() => void approve()}
                            className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-600 px-3 text-[13px] font-semibold text-white disabled:opacity-50"
                         >

@@ -4,8 +4,8 @@
 // sign-in, so it's only offered to people who aren't signed in. "Continue here" keeps everyone.
 // The static home page shows the same screen (public/landing/open-in-browser.js) and shares the
 // "continue here" choice through localStorage. Switch: telegram_bot_settings.iab_open_prompt_enabled.
-
-import type { InAppBrowserInfo } from '@/lib/inAppBrowser';
+import { FIRST_TOUCH_STORAGE_KEY, REFERRER_PARAM } from '@/lib/attribution';
+import { detectInAppBrowser, type InAppBrowserInfo } from '@/lib/inAppBrowser';
 
 /** Set (to a timestamp) when they tap "Continue here": don't ask again in this browser. */
 export const IAB_CONTINUE_KEY = 'md_iab_continue';
@@ -39,26 +39,39 @@ export const withArrivedTag = (href: string): string => {
 };
 
 /**
- * The address handed to Chrome / Safari: this page, tagged ?ia=1, carrying the Facebook post's ?src=
- * (saved on the first visit) when the address no longer has it: Chrome can't see this browser's storage.
+ * Where they came from, written into an address that opens in another browser: that browser can't see this one's saved
+ * first visit. The post's ?src=, the ad's campaign, and the site or app that sent them (?rf=facebook.com). What the
+ * address already says stays. Without this an ad's sign-ups look like they came from nowhere (2026-12-29).
  */
-export const handoffAddress = (href: string): string => {
-   const url = new URL(withArrivedTag(href));
-   if (!url.searchParams.get('src')) {
-      try {
-         const saved = JSON.parse(window.localStorage.getItem('md_first_touch') ?? 'null') as { src?: string | null } | null;
-         if (saved?.src) url.searchParams.set('src', saved.src);
-      } catch {
-         // Storage blocked or unreadable: no post tag.
-      }
+export const carryTouch = (href: string, info: InAppBrowserInfo = detectInAppBrowser()): string => {
+   const url = new URL(href);
+   const carry = (name: string, value: string | null | undefined) => {
+      if (value && !url.searchParams.get(name)) url.searchParams.set(name, value);
+   };
+   try {
+      const saved = JSON.parse(window.localStorage.getItem(FIRST_TOUCH_STORAGE_KEY) ?? 'null') as {
+         src?: string | null;
+         campaign?: string | null;
+         referrer?: string | null;
+      } | null;
+      if (!url.searchParams.get('utm_source')) carry('src', saved?.src);
+      carry('utm_campaign', saved?.campaign);
+      carry(REFERRER_PARAM, saved?.referrer);
+   } catch {
+      // Storage blocked or unreadable: only what the address says.
    }
+   if (info.appName && META_APPS.has(info.appName)) carry(REFERRER_PARAM, `${info.appName.toLowerCase()}.com`);
    return url.toString();
 };
 
-/** The same address without ?ia. */
+/** The address handed to Chrome / Safari: this page, tagged ?ia=1, with where they came from. */
+export const handoffAddress = (href: string): string => carryTouch(withArrivedTag(href));
+
+/** The same address without ?ia and ?rf. */
 export const withoutArrivedTag = (href: string): string => {
    const url = new URL(href);
    url.searchParams.delete(IAB_ARRIVED_PARAM);
+   url.searchParams.delete(REFERRER_PARAM);
    return `${url.pathname}${url.search}${url.hash}`;
 };
 

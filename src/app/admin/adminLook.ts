@@ -6,16 +6,20 @@ const HTML_CLASS = 'admin-figma';
 const FONT_LINK_ID = 'admin-fonts';
 const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&family=Gabarito:wght@700;800&display=swap';
 
+/** The two fonts of the team's pages (titles Gabarito, text Figtree). Asked for once. */
+export function loadTeamFonts(): void {
+   if (document.getElementById(FONT_LINK_ID)) return;
+   const link = document.createElement('link');
+   link.id = FONT_LINK_ID;
+   link.rel = 'stylesheet';
+   link.href = FONT_HREF;
+   link.referrerPolicy = 'no-referrer';
+   document.head.appendChild(link);
+}
+
 /** Put the look on <html> while an admin page is open; returns the undo for when it closes. */
 export function applyAdminLook(): () => void {
    document.documentElement.classList.add(HTML_CLASS);
-   if (!document.getElementById(FONT_LINK_ID)) {
-      const link = document.createElement('link');
-      link.id = FONT_LINK_ID;
-      link.rel = 'stylesheet';
-      link.href = FONT_HREF;
-      link.referrerPolicy = 'no-referrer';
-      document.head.appendChild(link);
-   }
+   loadTeamFonts();
    return () => document.documentElement.classList.remove(HTML_CLASS);
 }

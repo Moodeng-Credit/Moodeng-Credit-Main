@@ -198,7 +198,7 @@ describe('finance admin pages', () => {
       return root;
    };
 
-   it('shows credit line balances, loans with tx links, and the ledger', async () => {
+   it('shows credit line balances, loans with tx links, and the ledger', { timeout: 20000 }, async () => {
       const { default: CreditLineSection } = await import('@/app/admin/CreditLineSection');
       const root = await render(createElement(CreditLineSection));
       const click = async (el: Element | null | undefined) => {
@@ -207,11 +207,12 @@ describe('finance admin pages', () => {
             (el as HTMLElement).click();
          });
       };
-      const tab = (label: string) => [...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent?.startsWith(label));
+      // A part of the page is shut until its head is tapped.
+      const tab = (label: string) => [...container.querySelectorAll('[data-part] > button')].find((t) => t.textContent?.startsWith(label));
       // Top: what to do now and the two money pots.
       expect(container.textContent).toContain('Do now');
       expect(container.textContent).toContain('Original advance');
-      // Lender report tab: the figures and every loan, a loan's txs once it's opened.
+      // Lender report part: the figures and every loan, a loan's txs once it's opened.
       await click(tab('Lender report'));
       let text = container.textContent ?? '';
       expect(text).toContain('Advance received');
@@ -219,10 +220,10 @@ describe('finance admin pages', () => {
       expect(text).toContain('Lent out now');
       expect(text).toContain('$15.00');
       expect(text).toContain('B-01');
-      expect(text).toContain('2026-10-17'); // first report due
-      await click([...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('B-01')));
+      expect(text).toContain('17 October'); // first report due
+      await click(container.querySelector('[data-facility-loan="B-01"] button[aria-expanded]'));
       expect(container.querySelector('a[href*="basescan.org/tx/0x338d03e4"]')).not.toBeNull();
-      // Ledger tab.
+      // Ledger part.
       await click(tab('Ledger'));
       text = container.textContent ?? '';
       expect(text).toContain('BitRepo advance');

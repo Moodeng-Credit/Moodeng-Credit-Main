@@ -6,6 +6,7 @@
 // fourteen were never opened. Pages nobody opened and that do nothing were removed; look-alikes were merged
 // (five late-loan pages into Collect, three "who signs up" reports into one, two cost pages into one); tools
 // that are rare but do something only they can do are one click away on All tools, and in the search.
+import type { BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 
 export type AdminTab =
    | 'home'
@@ -19,12 +20,14 @@ export type AdminTab =
    | 'proof-requests'
    | 'rejected'
    | 'ai-rules'
+   | 'claude-rules'
    // Money
    | 'collect'
    | 'loans'
    | 'old-loan-plans'
    | 'credit-line'
    | 'bills'
+   | 'services'
    // People
    | 'users'
    | 'whatsapp'
@@ -42,9 +45,11 @@ export type AdminTab =
    | 'borrower-contacts'
    | 'post-links'
    | 'marketing'
+   | 'ads'
    | 'self-lending'
    | 'risk'
    | 'income-checks'
+   | 'claude-reads'
    | 'ai-brain'
    | 'test-lab'
    | 'audience'
@@ -53,7 +58,8 @@ export type AdminTab =
 
 /** `hidden`: a real page with its own URL, found by search and listed on All tools, but not in the sidebar. */
 export type NavItem = { id: AdminTab; label: string; section?: string; hidden?: true };
-export type NavGroup = { id: string; label: string; items: NavItem[] };
+export type AreaId = 'home' | 'approvals' | 'money' | 'people' | 'other';
+export type NavGroup = { id: AreaId; label: string; items: NavItem[] };
 
 // Five areas, named by the job. Inside an area the pages sit under short headings, daily ones first.
 // The last area is one page, All tools; its hidden items are what that page lists, grouped by `section`.
@@ -86,7 +92,8 @@ export const navGroups: NavGroup[] = [
          { id: 'loans', label: 'All loans', section: 'Owed to us' },
          { id: 'old-loan-plans', label: 'Mahjid program', section: 'Owed to us' },
          { id: 'credit-line', label: 'Credit line', section: 'We owe' },
-         { id: 'bills', label: 'Bills', section: 'We owe' }
+         { id: 'bills', label: 'Bills', section: 'We owe' },
+         { id: 'services', label: 'Paid services', section: 'We owe' }
       ]
    },
    {
@@ -117,8 +124,11 @@ export const navGroups: NavGroup[] = [
          { id: 'self-lending', label: 'Fraud alerts', section: 'Checks', hidden: true },
          { id: 'risk', label: 'Risk profiles', section: 'Checks', hidden: true },
          { id: 'income-checks', label: 'Income check', section: 'Checks', hidden: true },
+         { id: 'claude-reads', label: 'Claude’s answers', section: 'Checks', hidden: true },
+         { id: 'claude-rules', label: 'Claude’s rules', section: 'Checks', hidden: true },
          { id: 'ai-brain', label: 'AI lessons', section: 'Checks', hidden: true },
          { id: 'test-lab', label: 'Test lab', section: 'Checks', hidden: true },
+         { id: 'ads', label: 'Facebook ads', section: 'Reports', hidden: true },
          { id: 'audience', label: 'Who signs up', section: 'Reports', hidden: true },
          { id: 'next-loans', label: 'Repaid, then the next loan', section: 'Reports', hidden: true },
          { id: 'fillout', label: 'Call sheets, every form', section: 'Reports', hidden: true }
@@ -126,18 +136,76 @@ export const navGroups: NavGroup[] = [
    }
 ];
 
+/** The picture of each area in the menu. */
+export const AREA_ICONS: Readonly<Record<AreaId, BentoIconName>> = {
+   home: 'home',
+   approvals: 'tick',
+   money: 'pay',
+   people: 'people',
+   other: 'toolbox'
+};
+
+/** The picture of each page: in the menu, in the bar on top and on All tools. A new page must get one. */
+export const ADMIN_ICONS: Readonly<Record<AdminTab, BentoIconName>> = {
+   home: 'home',
+   ads: 'bars',
+   calls: 'phone',
+   requests: 'mail',
+   'new-applicants': 'newperson',
+   stuck: 'hourglass',
+   'pre-screening': 'video',
+   'income-docs': 'payslip',
+   'proof-requests': 'papers',
+   // Not 'cross': that one is a plus, like a pharmacy's, and reads as "add" or "doctor".
+   rejected: 'no',
+   'ai-rules': 'robot',
+   collect: 'basket',
+   loans: 'loan',
+   'old-loan-plans': 'handshake',
+   'credit-line': 'card',
+   bills: 'receipt',
+   services: 'plug',
+   users: 'idcard',
+   whatsapp: 'chat',
+   'team-notes': 'note',
+   tools: 'toolbox',
+   agencies: 'office',
+   affiliates: 'megaphone',
+   referrals: 'gift',
+   'real-cost': 'scale',
+   relay: 'loop',
+   'payout-wallet': 'landing',
+   email: 'mail',
+   campaigns: 'sent',
+   'borrower-contacts': 'contacts',
+   'post-links': 'link',
+   marketing: 'target',
+   'self-lending': 'siren',
+   risk: 'gauge',
+   'income-checks': 'look',
+   'claude-reads': 'sparkle',
+   'claude-rules': 'book',
+   'ai-brain': 'bulb',
+   'test-lab': 'flask',
+   audience: 'pie',
+   'next-loans': 'sprout',
+   fillout: 'brief'
+};
+
 export const ALL_ADMIN_TABS: readonly AdminTab[] = navGroups.flatMap((group) => group.items.map((item) => item.id));
 
 export function isAdminTab(value: string): value is AdminTab {
    return (ALL_ADMIN_TABS as readonly string[]).includes(value);
 }
 
-/** The path of a page. Home is bare /admin. */
-export const adminTabPath = (tab: AdminTab): string => (tab === 'home' ? '/admin' : `/admin/${tab}`);
+/** The path of a page. Home has one like every other page: bare /admin only forwards there (bareAdminTarget). */
+export const adminTabPath = (tab: AdminTab): string => `/admin/${tab}`;
 
 // Pages that are gone, and where their work lives now. An old link (a bookmark, a Telegram post, a browser's
 // memory) lands on the new place instead of silently showing Home. The last lines were never pages; people type them.
 export const RETIRED_TABS: Readonly<Record<string, string>> = {
+   status: '/admin/services',
+   subscriptions: '/admin/services',
    'coming-due': '/admin/collect',
    defaults: '/admin/collect',
    'call-today': '/admin/collect?view=calls',
@@ -147,6 +215,7 @@ export const RETIRED_TABS: Readonly<Record<string, string>> = {
    calendar: '/admin/calls?view=hours',
    'credit-line-cost': '/admin/real-cost?scope=credit-line',
    'mule-risk': '/admin/self-lending',
+   'facebook-ads': '/admin/ads',
    signups: '/admin/audience?view=sources',
    'borrower-profile': '/admin/audience?view=repay',
    points: '/admin/users',

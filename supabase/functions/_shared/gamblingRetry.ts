@@ -10,7 +10,7 @@
 // What it may never do (George: "you and Emma still decide"):
 //   - turn anyone down, approve anyone or message them. The automatic turn-down for a listed name runs only right after
 //     a full grade posts its card (preScreeningAsk.gamblingNotFit), never from here: a find is a 🎰 line and one post.
-//   - touch the score, the answers, the medical read or its 2-hour clock (graded_at).
+//   - touch the score, the answers, the medical read or graded_at.
 //   - run while questions are out on Messenger: the replies can end in an automatic ✅, so what stops it stays.
 //
 // When our AI (Gemini) can't read them, the backup reader does (gamblingBackup.ts), in a call of its own:
@@ -28,8 +28,9 @@ import { type LatePapers, latePapersOf, type LateRow, LATE_MAX_TRIES, lateTries,
 import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos, mimeOf } from './leftOutRead.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
+import { asOpened } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs } from './pdfUnlock.ts';
-import { gamblingLines, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { CAN_BE_MORE, gamblingLines, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { type BackupRow, callSelf, closedUsers, mainAiUp, wantsMainGrade } from './videoRetry.ts';
 
@@ -144,7 +145,9 @@ const linesOf = (g: GamblingBits) => {
 export const withGamblingFlags = (before: GamblingBits, now: GamblingBits): string[] => {
    const is = linesOf(now).filter((f): f is string => Boolean(f));
    // Also its lines as they were before the backup reader: an old "couldn’t read" is never left standing next to the new one.
-   const old = new Set([...linesOf(before), ...linesOf({ ...before, gambling_backup: null }), ...is]);
+   // The same for one from before it said that it can be more.
+   const were = [...linesOf(before), ...linesOf({ ...before, gambling_backup: null })];
+   const old = new Set([...were, ...were.map((l) => l?.replace(CAN_BE_MORE, '')), ...is]);
    return [...is, ...(before.flags ?? []).filter((f) => !old.has(f))].slice(0, 12);
 };
 
@@ -256,13 +259,13 @@ async function matchBy(svc: SupabaseClient, row: FullRow): Promise<{ merchants: 
    const name = row.name ?? '';
    return { merchants: await loadGamblingMerchants(svc), ownNames: [name, ...otherNamesFrom(name, [me?.display_name, me?.facebook_name])].filter((n) => n.trim()) };
 }
-/** The history's files, with the passwords that open the locked ones by the published rules. */
+/** The history's files (one opened before: its copy), with the passwords that open the locked ones by the published rules. */
 async function loadHistory(svc: SupabaseClient, row: FullRow) {
    const files = await Promise.all(
       historyFiles(row.income_files).map(async (f) => {
          const got = await svc.storage.from(BUCKET).download(f.path);
          if (got.error || !got.data) throw new Error('download failed');
-         return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || got.data.type, bytes: new Uint8Array(await got.data.arrayBuffer()) };
+         return await asOpened(svc, BUCKET, f.path, { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || got.data.type, bytes: new Uint8Array(await got.data.arrayBuffer()) });
       })
    );
    const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;

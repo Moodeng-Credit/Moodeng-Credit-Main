@@ -45,8 +45,45 @@ describe('betting names in a history line', () => {
       ['Pay bills - PCSO Lotto', 'Lotto'],
       ['online casino deposit', 'casino'],
       ['sports bet payment', 'bet'],
-      ['taya sa lotto', 'Lotto']
+      ['taya sa lotto', 'Lotto'],
+      ['Payment to S5com', 'S5.com'],
+      ['Payment to S5.com 0000123456789', 'S5.com'],
+      ['Received GCash from S5 CASINO', 'S5 Casino'],
+      // 2026-12-28: the way these printed on real histories, and the names from PAGCOR's lists.
+      ['Payment to Gavin Ventures Inc_OKplay', 'OKPlay'],
+      ['Payment to OKPLAY olwp', 'OKPlay'],
+      ['Received GCash from Ekxinum Inc', 'Ekxinum'],
+      ['Payment to HAWKGAMING', 'HawkGaming'],
+      ['Payment to Gemini Gaming Management Corporation', 'Gemini Gaming'],
+      ['Payment to Juan365', 'Juan365'],
+      ['Payment to Skyline Nexus Corporation', 'Skyline Nexus'],
+      ['Payment to FBM E-Motion', 'FBM E-Motion'],
+      ['Payment to FBM EMOTION', 'FBM E-Motion'],
+      ['Payment to Hann Online', 'Hann Online'],
+      ['Payment to Stotsenberg Leisure Park and Hotel Corp', 'Stotsenberg Leisure'],
+      ['Payment to Trojans Well Entertainment Corp', 'Trojans Well'],
+      ['Payment to Glowlight Corporation', 'Glowlight Corp'],
+      ['Cash In via Winzir', 'Winzir'],
+      ['Payment to KARERA LIVE', 'Karera Live']
    ])('%s', (text, name) => expect(matchGambling(text)).toBe(name));
+   // The other half of 2026-12-28: an ordinary payment that only looks like one of the new names.
+   it.each([
+      'Payment to Hotel Stotsenberg',
+      'Payment to Hann Resorts',
+      'Send Money to Juan Ace Santos',
+      'Payment to Gemini Trading',
+      'Payment to FBM Hardware',
+      'Payment to Table Games Cafe',
+      'Payment to Sports Plus Store',
+      'Payment to Lucky 88 Mart',
+      'Payment to Big Bunny Laundry',
+      'Payment to OK Plaza',
+      'Payment to Google Play',
+      'Payment to Skyline Hardware',
+      'Payment to Glowlight Candles',
+      'Payment to Hawk Bags',
+      'Payment to PlayStation Store'
+   ])('not betting either: %s', (text) => expect(matchGambling(text)).toBeNull());
    it.each([
       'Send Money to Elizabeth Cruz',
       'Transfer to Betty Santos',
@@ -59,7 +96,10 @@ describe('betting names in a history line', () => {
       'Jollibee Slotenville branch',
       'Payment to Lazada',
       'Betadine Pharmacy',
-      'Transfer to Scat Terrado'
+      'Transfer to Scat Terrado',
+      'Payment to Samsung Galaxy S5 case',
+      'Unit S5 Commonwealth Ave rent',
+      'Payment to MS5 Computer Shop'
    ])('not betting: %s', (text) => expect(matchGambling(text)).toBeNull());
    it('uses the list it is given (the settings row)', () => {
       expect(matchGambling('LuckyDuck88 deposit', [...GAMBLING_SEED, 'LuckyDuck88'])).toBe('LuckyDuck88');
@@ -67,6 +107,12 @@ describe('betting names in a history line', () => {
       expect(matchLender('GLoan disbursement')).toBe('GLoan');
       expect(matchLender('Payment to Home Credit')).toBe('Home Credit');
       expect(matchLender('Talaba seafood')).toBeNull();
+      expect(matchLender('Bills Payment to Dragon Loans')).toBe('Dragon Loans');
+      expect(matchLender('Payment to DRAGON LOAN')).toBe('Dragon Loan');
+      expect(matchLender('Golden Dragon Restaurant')).toBeNull();
+      // The number is glued to the name; Xendit alone is only a payment company.
+      expect(matchLender('Xendit - ACSLIV00000000000001', ['GLoan'])).toBe('ACSLIV (likely a loan app)');
+      expect(matchLender('Receive Money Xendit PH')).toBeNull();
    });
 });
 
@@ -182,9 +228,9 @@ describe('the contradiction rules table', () => {
       expect(ids({ ...EMPTY_STORY, wallet: { ...wallet, saidTop: 0 } })).toEqual([]);
       expect(ids({ ...EMPTY_STORY, wallet: null })).toEqual([]);
    });
-   it('the betting follow-up is kind and quotes the amount', () => {
+   it('the betting follow-up quotes the amount and says neither betting nor the site', () => {
       const [c] = findContradictions({ ...EMPTY_STORY, bet: { total: 3_200, days: 9, top: 'BingoPlus' } });
-      expect(c.ask[0].en).toBe('We see about ₱3,200 going to BingoPlus this month. Is that right?');
+      expect(c.ask[0].en).toBe('We see about ₱3,200 going out to apps and sites this month. Is that right?');
    });
    it('every rule has two wordings in both languages and 2–4 tap answers', () => {
       const story = {

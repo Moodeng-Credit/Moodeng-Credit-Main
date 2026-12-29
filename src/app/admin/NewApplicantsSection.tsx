@@ -4,12 +4,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { PageIcon } from '@/app/admin/PageIcon';
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { draftAsk, loadWaiting, notClosedYet, runMoves, type SortMove, type SortResult } from '@/app/admin/applicantSorting';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bangkokToday, clock, dayBefore, dayLabel, isDay, loadApplicants } from '@/app/admin/newApplicants';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
+import { useNotSeen } from '@/app/admin/spendingSeen';
+import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
 
 import { type Applicant, type ApplicantsPage, countLine, GROUPS } from '../../../supabase/functions/_shared/newApplicantsList';
 
@@ -133,6 +136,8 @@ function SortView({
    onBack: () => void;
 }) {
    const faces = useCallFaces((people ?? []).map((a) => a.userId));
+   const clean = useCleanForLoan((people ?? []).filter((a) => a.screenId).map((a) => a.userId));
+   const notSeen = useNotSeen((people ?? []).filter((a) => a.screenId).map((a) => a.userId));
    const [stillOpen, setStillOpen] = useState<string[]>([]);
    const [lowestFirst, setLowestFirst] = useState(false);
    const decided = useRef<string[]>([]);
@@ -160,7 +165,7 @@ function SortView({
          <button className="bento-link" onClick={onBack} type="button">
             Back to the days
          </button>
-         <h1>Approve, ask or reject</h1>
+         <h1>Approve for call or loan, ask or reject</h1>
          {stillOpen.length ? (
             <p className="mt-3 font-bold text-[#b60413]" role="alert">
                You said no, but the account is not closed yet: {stillOpen.join(', ')}. Open the person to check.
@@ -188,7 +193,9 @@ function SortView({
                ) : null}
                <Suspense fallback={loading}>
                   <SortBoard
+                     clean={clean}
                      faces={faces}
+                     notSeen={notSeen}
                      onConfirm={confirm}
                      onDone={() => onDecided(decided.current)}
                      onDraft={draftAsk}
@@ -277,7 +284,7 @@ export default function NewApplicantsSection() {
 
    return (
       <section className="bento ph-no-capture mx-auto max-w-[900px]" data-clarity-mask="true" data-testid="new-applicants">
-         <h1>New applicants</h1>
+         <h1><PageIcon tab="new-applicants" />New applicants</h1>
          <p className="mt-2 max-w-[62ch]">
             Everyone new on this day, best first. The order is how much is proven so far, not a guess about who pays back. Lines that start
             with &ldquo;AI&rdquo; are what the AI saw: check them.
@@ -298,7 +305,7 @@ export default function NewApplicantsSection() {
                      onClick={() => setParams({ view: 'sort' })}
                      type="button"
                   >
-                     Approve, ask or reject
+                     Approve for call or loan, ask or reject
                   </button>
                </div>
             </div>

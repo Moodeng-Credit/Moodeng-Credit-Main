@@ -10,13 +10,10 @@ export const thHome: Record<string, string> = {
    'That did not work. Tap again.': 'ไม่สำเร็จ แตะอีกครั้ง',
    Spin: 'หมุน',
    'Your $20 request waits until you send this.': 'คำขอ $20 ของคุณรออยู่จนกว่าคุณจะส่งสิ่งนี้',
-   'Password for': 'รหัสผ่านสำหรับ',
    'Screenshots of': 'ภาพหน้าจอของ',
    'Password:': 'รหัสผ่าน:',
    'Screenshots:': 'ภาพหน้าจอ:',
    'your GScore': 'GScore ของคุณ',
-   'Your PDF password': 'รหัสผ่าน PDF ของคุณ',
-   'This PDF is locked.': 'PDF นี้ถูกล็อกไว้',
    'That didn’t open it. Send screenshots instead.': 'ยังเปิดไม่ได้ ส่งภาพหน้าจอแทน',
    'Opened. We’re reading it now.': 'เปิดได้แล้ว เรากำลังอ่านอยู่',
    'Screenshots of your bank or wallet history': 'ภาพหน้าจอประวัติบัญชีธนาคารหรือ e-wallet ของคุณ',
@@ -480,5 +477,11 @@ export const thHome: Record<string, string> = {
    'Please try again in a minute.': 'โปรดลองอีกครั้งในอีกหนึ่งนาที',
    'This money is on a different wallet. Our team will help you.': 'เงินนี้อยู่ในกระเป๋าเงินอื่น ทีมของเราจะช่วยคุณ',
    'Wallet check failed. Our team will help you.': 'ตรวจสอบกระเป๋าเงินไม่สำเร็จ ทีมของเราจะช่วยคุณ',
-   'We could not send it yet. Our team has been told and will help you.': 'เรายังส่งไม่ได้ ทีมของเราได้รับแจ้งแล้วและจะช่วยคุณ'
+   'We could not send it yet. Our team has been told and will help you.': 'เรายังส่งไม่ได้ ทีมของเราได้รับแจ้งแล้วและจะช่วยคุณ',
+   'Help us open': 'ช่วยเราเปิด',
+   'Help us open:': 'ช่วยเราเปิด:',
+   'Help us open your PDF': 'ช่วยเราเปิด PDF ของคุณ',
+   'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'ไฟล์นี้ล็อกอยู่ มาจาก GCash ใช่ไหม? พิมพ์เบอร์ GCash ของคุณ ถ้าไม่ใช่ พิมพ์รหัสผ่านของไฟล์',
+   'It is locked. Type the file’s password.': 'ไฟล์นี้ล็อกอยู่ พิมพ์รหัสผ่านของไฟล์',
 };

@@ -61,8 +61,13 @@ type ZoomBody = {
 export const classifyZoomEvent = (body: ZoomBody): ZoomEvent => {
    const event = body?.event ?? '';
    if (event === 'endpoint.url_validation') {
-      const plainToken = body.payload?.plainToken;
-      return plainToken ? { kind: 'validation', plainToken } : { kind: 'ignore' };
+      const plainToken: unknown = body.payload?.plainToken;
+      // Never hash anything that could be a signing string ("v0:{timestamp}:{body}"): the answer would be a valid
+      // signature for a forged event. The type check matters: an array would be turned into that string by the hash.
+      if (typeof plainToken === 'string' && plainToken.length > 0 && plainToken.length <= 256 && !plainToken.includes(':')) {
+         return { kind: 'validation', plainToken };
+      }
+      return { kind: 'ignore' };
    }
    const kind = ARRIVED.has(event) ? 'arrived' : JOINED.has(event) ? 'joined' : LEFT.has(event) ? 'left' : null;
    const object = body.payload?.object;
@@ -189,6 +194,42 @@ export const classifyTranscriptEvent = (body: TranscriptBody): TranscriptEvent |
       downloadUrl: file.download_url,
       downloadToken: body.download_token ?? null
    };
+};
+
+/** Transcripts are only ever fetched from Zoom itself: https, zoom.us or a subdomain of it. */
+export const isZoomDownloadUrl = (value: unknown): value is string => {
+   if (typeof value !== 'string') return false;
+   try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && /(^|\.)zoom\.us$/i.test(url.hostname);
+   } catch {
+      return false;
+   }
+};
+
+export const MAX_TRANSCRIPT_BYTES = 5_000_000;
+
+/** The body as text, or null when it is bigger than maxBytes. Stops reading as soon as it is over. */
+export const readTextUpTo = async (res: Response, maxBytes: number): Promise<string | null> => {
+   if (Number(res.headers.get('content-length') ?? 0) > maxBytes) {
+      await res.body?.cancel().catch(() => undefined);
+      return null;
+   }
+   if (!res.body) return '';
+   const reader = res.body.getReader();
+   const decoder = new TextDecoder();
+   let text = '';
+   let size = 0;
+   for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > maxBytes) {
+         await reader.cancel().catch(() => undefined);
+         return null;
+      }
+      text += decoder.decode(value, { stream: true });
+   }
 };
 
 /** Zoom's WebVTT transcript → "Speaker: words" lines, merging a speaker's consecutive cues. */

@@ -7,13 +7,14 @@ export default function MeetYourFutureBorrowersSection(): JSX.Element {
             <div>
                <p className="text-md-b2 font-semibold uppercase tracking-[0.14em] text-emerald-950/70">First borrower communities</p>
                <h2 className="mt-4 max-w-[680px] text-5xl font-semibold leading-tight tracking-normal max-md:text-3xl">
-                  Meet overseas Filipinos and Southeast Asians building credit abroad.
+                  Meet working people in the Philippines building a credit record.
                </h2>
                <p className="mt-5 max-w-[640px] text-2xl leading-8 text-zinc-900 max-md:text-base max-md:leading-6">
-                  We are starting with workers and migrants in hubs such as South Korea, Taiwan, Japan, Singapore, and other nearby cities.
+                  Moodeng is made first for virtual assistants, call center and BPO workers. Teachers, office staff and anyone with a job
+                  and a payslip can join too. Not everyone is approved.
                </p>
                <div className="mt-6 flex flex-wrap gap-2 text-md-b2 font-semibold">
-                  {['Filipino workers', 'SEA migrants', 'ID verified', 'USDC microloans'].map((label) => (
+                  {['Filipino workers', 'Proof of income', 'ID verified', 'USDC microloans'].map((label) => (
                      <span key={label} className="rounded-full bg-white/80 px-3 py-2 shadow-sm">
                         {label}
                      </span>
@@ -23,7 +24,7 @@ export default function MeetYourFutureBorrowersSection(): JSX.Element {
             <div className="lender-borrower-intro__image overflow-hidden rounded-[24px] bg-white/70 p-3">
                <img
                   loading="lazy"
-                  src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/45ad5ed76723d8955bf297795913ba4324596fd1ac8fd84eda5f2caba45e53b1?apiKey=e485b3dc4b924975b4554885e21242bb"
+                  src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/45ad5ed76723d8955bf297795913ba4324596fd1ac8fd84eda5f2caba45e53b1?width=800&format=webp"
                   alt="Borrower community illustration"
                   className="h-full w-full object-contain"
                   width={525}

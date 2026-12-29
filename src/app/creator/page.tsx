@@ -524,7 +524,7 @@ function CodeModal({
             <button type="button" onClick={onClose} className="absolute right-4 top-3 text-xl font-bold text-[#a59fbd]" aria-label="Close">
                ✕
             </button>
-            <img src="/hippos/hippo-purple-envelope-email.png" alt="" className="mx-auto h-28 w-auto" />
+            <img src="/hippos/hippo-purple-envelope-email.webp" alt="" className="mx-auto h-28 w-auto" />
             <h3 className="mt-2 text-2xl font-black italic text-[#1d1636]">Check your email</h3>
             <p className="mt-1 text-sm text-[#7a7396]">
                Code sent to{' '}
@@ -624,15 +624,8 @@ function StatusResult({ s }: { s: CreatorStatus }) {
                      </strong>
                   </p>
                ) : null}
-               {s.partnerLink ? (
-                  <a
-                     href={s.partnerLink}
-                     className="flex w-full items-center justify-center rounded-full px-6 py-3.5 text-base font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00]"
-                     style={{ backgroundImage: GOLD }}
-                  >
-                     Set up my partner account
-                  </a>
-               ) : null}
+               {/* The set-up link is only in the approval email. */}
+               <p className="text-sm font-bold text-[#1d1636]">Check your email</p>
             </div>
          ) : null}
       </div>

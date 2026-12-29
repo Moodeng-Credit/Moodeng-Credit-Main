@@ -8,8 +8,10 @@ import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
 //   water or electricity   stands in for the "water and electricity" amount they typed only when it is higher than it.
 //   internet or phone      the question never asked about it, so it is a line of its own.
 //   anything else          (rent, school, a hospital, a biller we do not know) is shown, never added up.
-// Never in the sum: ₱0 or no amount printed (no amount is not "costs nothing"), an overdue bill (it holds older months
-// too), and a read older than the papers rule keeps a bill for.
+// A bill with older months in it (George 2026-12-29: "left says 3000 but bill says 14k") is said on the row itself, and
+// only its own month goes into the sum, when the bill prints that apart and the two parts make the total.
+// Never in the sum: ₱0 or no amount printed (no amount is not "costs nothing"), an overdue bill that does not print its own
+// month, and a read older than the papers rule keeps a bill for.
 // Team only, display only: no stored number, rule, limit or decision reads it. Pure: no I/O, no clock.
 
 /** As long as the papers rule counts a bill (app_private.papers_check). */
@@ -17,6 +19,8 @@ export const BILL_FRESH_DAYS = 90;
 /** Higher than what they typed by this much is something to ask about; under it, bills simply go up and down. */
 export const BILL_OVER_MIN_PHP = 300;
 export const BILL_OVER_SHARE = 0.25;
+/** This month and the older months must make the total, give or take this: else one of the three was misread. */
+export const BILL_PARTS_OFF_PHP = 5;
 
 export type BillKind = 'electricity' | 'water' | 'internet' | 'medical' | 'other';
 export type BillPhoto = {
@@ -27,7 +31,11 @@ export type BillPhoto = {
    /** YYYY-MM-DD. */
    dueDate: string | null;
    monthsLate: number | null;
-   /** The amount is one month's cost: an amount, nothing overdue, a fresh read, and a kind we know. */
+   /** The two parts the bill prints, whole pesos; null = not printed, or they do not make the total. */
+   parts?: { month: number; before: number } | null;
+   /** Older months are in the amount: a fresh read of a kind we know. A few pesos left over are not. */
+   behind?: boolean;
+   /** One month's cost is known (billMonthPhp), from a fresh read and a kind we know. */
    monthly: boolean;
    from: 'sent' | 'sign_up';
    /** The photo itself, to open it. */
@@ -78,6 +86,17 @@ const sentKind = (v: Record<string, unknown>): BillKind => {
 
 const KNOWN: ReadonlySet<BillKind> = new Set(['electricity', 'water', 'internet']);
 
+/** "This month" and "not paid before", as printed; null unless both are there and make the total. Pure. */
+function partsOf(v: Record<string, unknown>): { month: number; before: number } | null {
+   const [total, month, before] = [num(v.amount_due), num(v.this_month), num(v.unpaid_before)];
+   if (total == null || month == null || before == null || Math.abs(month + before - total) > BILL_PARTS_OFF_PHP) return null;
+   return { month: Math.round(month), before: Math.round(before) };
+}
+
+/** What the bill is for one month: its own month when printed apart, else the total when nothing older is in it. Pure. */
+export const billMonthPhp = (b: Pick<BillPhoto, 'amountPhp' | 'monthsLate' | 'parts'>): number | null =>
+   b.parts ? b.parts.month : b.monthsLate === 0 ? b.amountPhp : null;
+
 function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['from'], now: number): BillPhoto {
    const due = num(v.amount_due);
    // whole pesos, as every other amount in the sum; under half a peso is nothing to pay
@@ -85,13 +104,17 @@ function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['fr
    const monthsLate = num(v.months_late);
    const readOn = day(v.read_on);
    const age = readOn ? (now - Date.parse(`${readOn}T00:00:00Z`)) / 86_400_000 : null;
+   const counts = KNOWN.has(kind) && age != null && age <= BILL_FRESH_DAYS;
+   const parts = partsOf(v);
    return {
       kind,
       biller: str(v.biller),
       amountPhp,
       dueDate: day(v.due_date),
       monthsLate,
-      monthly: KNOWN.has(kind) && amountPhp != null && amountPhp > 0 && monthsLate === 0 && age != null && age <= BILL_FRESH_DAYS,
+      parts,
+      behind: counts && (parts ? parts.before >= BILL_OVER_MIN_PHP : (monthsLate ?? 0) > 0 && (amountPhp ?? 0) > 0),
+      monthly: counts && (billMonthPhp({ amountPhp, monthsLate, parts }) ?? 0) > 0,
       from,
       ...(str(v.path) ? { path: str(v.path) as string } : {}),
       ...(age != null && age > BILL_FRESH_DAYS ? { oldRead: readOn } : {})
@@ -139,7 +162,8 @@ export function billMonthOf(photos: readonly BillPhoto[]): {
 } {
    const utility = photos.find((p) => p.monthly && (p.kind === 'electricity' || p.kind === 'water'));
    const internet = photos.find((p) => p.monthly && p.kind === 'internet');
-   return { utilityPhp: utility?.amountPhp ?? null, utility: utility?.kind ?? null, internetPhp: internet?.amountPhp ?? null };
+   const php = (b: BillPhoto | undefined) => (b ? billMonthPhp(b) : null);
+   return { utilityPhp: php(utility), utility: utility?.kind ?? null, internetPhp: php(internet) };
 }
 
 /** Clearly more than they typed for water and electricity together (0 = they said they pay none). Pure. */

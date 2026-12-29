@@ -414,9 +414,11 @@
 .sb-act[data-act='ask'] {
    color: var(--bento-warn);
 }
-/* Three in a row on the narrowest phone: the icon stands above the word. */
+/* Three in a row on the narrowest phone: the icon stands above the word, and "Approve for call" takes two lines. */
 .sb-actions .sb-act {
-   min-height: 60px;
+   line-height: 1.15;
+   white-space: normal;
+   min-height: 68px;
    flex-direction: column;
    gap: 2px;
    padding: 0 4px;

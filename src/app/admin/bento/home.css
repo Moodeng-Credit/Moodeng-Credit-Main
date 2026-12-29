@@ -1,0 +1,774 @@
+/* Admin → Home (AdminHome.tsx): who is late and has to be written to, what waits for our answer, and the parts that
+   stay shut until wanted. The shared look (tokens, chips, the waiting block) is bento.css and requests.css; this is only
+   what Home adds. Plain classes, so the generated stylesheet (adminFigmaLook.css) leaves them alone. Colour only where
+   it means something: blush = late, butter = needs us. */
+@import './bento.css';
+
+.home-page {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 16px;
+   max-width: 1024px;
+   margin: 0 auto;
+}
+/* Only Home's own parts: the panels of other pages that stand here keep their own text. */
+.home-card,
+.home-fold-head,
+.home-check {
+   font: 500 16px/1.4 var(--bento-body);
+   color: var(--bento-ink);
+}
+:is(.home-card, .home-fold, .home-check) [hidden] {
+   display: none !important;
+}
+:is(.home-card, .home-fold, .home-check) :is(button, a, summary):focus-visible {
+   outline: 3px solid var(--bento-purple);
+   outline-offset: 2px;
+}
+
+/* A white tray, the same as every other card of the admin. */
+.home-card {
+   container: home-card / inline-size;
+   min-width: 0;
+   padding: 16px 14px;
+   border-radius: 24px;
+   background: #fff;
+   box-shadow:
+      0 5px 0 var(--bento-rim),
+      0 18px 28px -14px rgb(54 16 128 / 0.22);
+}
+@media (min-width: 640px) {
+   .home-card {
+      padding: 20px;
+   }
+}
+.home-head {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 6px 16px;
+}
+.home-head h3 {
+   font: 800 22px/1.15 var(--bento-title);
+   letter-spacing: -0.01em;
+}
+/* The picture before the name hangs out of the line, so the line stays as tall as its words. */
+.home-head h3 img {
+   margin-block: -6px;
+   vertical-align: -0.1em;
+}
+.home-sub {
+   margin-top: 2px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+/* The number of the box: how many, and how much. */
+.home-sum {
+   display: inline-flex;
+   align-items: baseline;
+   gap: 6px;
+   padding: 6px 14px;
+   border-radius: 16px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 3px 0 var(--bento-rice-edge);
+   font-weight: 600;
+   white-space: nowrap;
+}
+.home-sum b {
+   font: 800 20px/1.1 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+}
+.home-sum[data-tone='blush'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 3px 0 var(--bento-blush-edge);
+}
+.home-sum[data-tone='butter'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 3px 0 var(--bento-butter-edge);
+}
+.home-link {
+   display: inline-flex;
+   align-items: center;
+   min-height: 44px;
+   color: var(--bento-purple);
+   font-weight: 700;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-link:hover {
+   text-decoration-thickness: 2px;
+}
+.home-say {
+   margin-top: 10px;
+   padding: 10px 14px;
+   border-radius: 14px;
+   background: var(--bento-rice);
+   font-weight: 600;
+}
+.home-say[data-tone='bad'] {
+   background: var(--bento-blush);
+   color: var(--bento-bad);
+}
+.home-say[data-tone='warn'] {
+   background: var(--bento-butter);
+   color: #5c2a06;
+}
+.home-say button {
+   font-weight: 800;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-good {
+   color: var(--bento-ok);
+   font-weight: 700;
+}
+.home-dim {
+   color: var(--bento-ink2);
+}
+
+/* ── Late people ── */
+.home-late-list {
+   margin-top: 12px;
+}
+.home-late-row {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) auto;
+   grid-template-areas:
+      'name money'
+      'step step'
+      'acts acts'
+      'note note'
+      'said said';
+   align-items: baseline;
+   gap: 2px 12px;
+   padding: 12px 0;
+   border-top: 2px solid #f3ecff;
+}
+.home-late-row:first-child {
+   border-top: 0;
+   padding-top: 4px;
+}
+.home-late-name {
+   grid-area: name;
+   min-width: 0;
+   font-weight: 800;
+   overflow-wrap: anywhere;
+}
+.home-late-name a:hover {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-late-money {
+   grid-area: money;
+   font: 800 18px/1.2 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+   text-align: right;
+   white-space: nowrap;
+}
+/* On a phone "5 days late" and what we did are one line under the name. */
+.home-late-facts {
+   display: flex;
+   grid-area: step;
+   flex-wrap: wrap;
+   gap: 0 8px;
+   min-width: 0;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.home-late-when {
+   font-weight: 700;
+   white-space: nowrap;
+}
+.home-late-when::after {
+   content: '·';
+   margin-left: 8px;
+   font-weight: 500;
+}
+.home-late-step {
+   min-width: 0;
+   overflow-wrap: anywhere;
+}
+.home-late-step[data-step='promise-passed'] {
+   color: var(--bento-bad);
+   font-weight: 800;
+}
+.home-late-step[data-step='wrote'] {
+   color: var(--bento-purple);
+   font-weight: 800;
+}
+.home-late-step[data-step='promised'] {
+   color: var(--bento-ok);
+   font-weight: 700;
+}
+.home-late-step[data-step='said'] {
+   color: var(--bento-ink);
+   font-weight: 600;
+}
+.home-late-acts {
+   display: flex;
+   grid-area: acts;
+   gap: 6px;
+   margin-top: 8px;
+}
+.home-act {
+   display: inline-flex;
+   flex: 1 1 0;
+   align-items: center;
+   justify-content: center;
+   min-width: 0;
+   min-height: 44px;
+   padding: 4px 10px;
+   border-radius: 14px;
+   background: #fff;
+   box-shadow: inset 0 0 0 2px var(--bento-taro-edge);
+   color: var(--bento-ink);
+   font-size: 15px;
+   font-weight: 700;
+   line-height: 1.15;
+   text-align: center;
+}
+.home-act:hover {
+   background: #faf6ff;
+}
+/* The longest words get a little more of the line, so they stay on one line on most phones. */
+.home-act[data-act='talk'] {
+   flex-grow: 1.45;
+}
+.home-act[data-kind='main'] {
+   background: var(--bento-purple);
+   box-shadow: 0 3px 0 var(--bento-nori);
+   color: #fff;
+}
+.home-act[data-kind='main']:hover {
+   background: #5209b8;
+}
+.home-late-note {
+   grid-area: note;
+   min-width: 0;
+}
+.home-late-note > [data-testid='row-notes'] {
+   margin-top: 8px;
+}
+.home-late-said {
+   grid-area: said;
+   margin-top: 6px;
+   color: var(--bento-ink);
+   font-size: 15px;
+   font-weight: 600;
+}
+.home-late-foot {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 4px 16px;
+   margin-top: 4px;
+   padding-top: 8px;
+   border-top: 2px solid #f3ecff;
+}
+.home-more {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   min-height: 44px;
+   padding: 0 16px;
+   border-radius: 14px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 3px 0 var(--bento-rice-edge);
+   font-weight: 800;
+}
+.home-more:hover {
+   filter: brightness(0.97);
+}
+.home-today {
+   margin-top: 2px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.home-today a {
+   color: var(--bento-purple);
+   font-weight: 700;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-wait {
+   display: grid;
+   gap: 8px;
+   margin-top: 12px;
+}
+.home-wait > span {
+   display: block;
+   height: 44px;
+   border-radius: 12px;
+   background: var(--bento-taro);
+   animation: home-breathe 1.4s ease-in-out infinite;
+}
+@keyframes home-breathe {
+   50% {
+      opacity: 0.45;
+   }
+}
+
+/* With the room for it: one line a person, the dollars in one column. */
+@container home-card (min-width: 820px) {
+   .home-late-row {
+      grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1.7fr) auto;
+      grid-template-areas:
+         'name money step acts'
+         'note note note note'
+         'said said said said';
+      align-items: center;
+      gap: 0 18px;
+      padding: 7px 0;
+   }
+   .home-late-row:first-child {
+      padding-top: 7px;
+   }
+   .home-late-facts {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      align-items: center;
+      gap: 0 14px;
+   }
+   .home-late-when::after {
+      content: none;
+   }
+   /* Three fixed places, so every button stands under the same one above it; no WhatsApp number = that place is empty. */
+   .home-late-acts {
+      display: grid;
+      grid-template-columns: 104px 98px 136px;
+      margin-top: 0;
+   }
+   .home-act {
+      min-height: 38px;
+      padding: 4px 8px;
+      border-radius: 12px;
+      white-space: nowrap;
+   }
+   .home-act[data-act='whatsapp'] {
+      grid-column: 2;
+   }
+   .home-act[data-act='talk'] {
+      grid-column: 3;
+   }
+   .home-late-note > [data-testid='row-notes'],
+   .home-late-said {
+      margin: 2px 0 6px;
+   }
+}
+
+/* ── Waiting for our answer ── */
+.home-work-chips {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+   margin-top: 12px;
+}
+.home-work-chips .bento-chip {
+   box-shadow: inset 0 0 0 2px var(--bento-taro-edge);
+   white-space: normal;
+}
+/* Small boxes, each as tall as what is in it. On a wide screen three columns, shared out in HomeWorklist.tsx so no
+   column has a hole under it; on a narrow one the columns fall away and the boxes stand in their own order. */
+.home-groups {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+   margin-top: 12px;
+}
+.home-groups-col {
+   display: contents;
+}
+@container home-card (min-width: 820px) {
+   .home-groups {
+      flex-direction: row;
+      align-items: flex-start;
+   }
+   .home-groups-col {
+      display: flex;
+      min-width: 0;
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 10px;
+   }
+}
+.home-group {
+   min-width: 0;
+   padding: 12px 14px 8px;
+   border-radius: 18px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 4px 0 var(--bento-rice-edge);
+}
+.home-group-head {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   min-height: 32px;
+}
+.home-group-head h4 {
+   min-width: 0;
+   font-size: 16px;
+   font-weight: 800;
+   line-height: 1.2;
+}
+.home-count {
+   display: inline-grid;
+   flex: none;
+   place-items: center;
+   min-width: 28px;
+   height: 26px;
+   padding: 0 8px;
+   border-radius: 13px;
+   background: #fff;
+   font: 800 16px/1 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+}
+.home-count[data-tone='now'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 0 0 2px var(--bento-butter-edge);
+}
+.home-group-all {
+   margin-left: auto;
+   flex: none;
+   color: var(--bento-purple);
+   font-size: 15px;
+   font-weight: 700;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+   white-space: nowrap;
+}
+/* A bigger place to tap than the words. */
+.home-group-all,
+.home-item-open {
+   display: inline-flex;
+   align-items: center;
+   min-height: 44px;
+}
+.home-item {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   min-height: 48px;
+   padding: 4px 0;
+   border-top: 2px solid var(--bento-rice-edge);
+}
+.home-item > div {
+   min-width: 0;
+   flex: 1;
+}
+.home-item-name {
+   font-weight: 700;
+   overflow-wrap: anywhere;
+}
+.home-item-name:hover {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-item-more {
+   color: var(--bento-ink2);
+   font-size: 14px;
+   line-height: 1.3;
+   overflow-wrap: anywhere;
+}
+.home-item-more b {
+   color: var(--bento-warn);
+   font-weight: 700;
+}
+.home-item-open {
+   flex: none;
+   padding: 0 4px 0 10px;
+   color: var(--bento-purple);
+   font-weight: 800;
+}
+.home-item-open:hover {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-group-failed {
+   padding: 4px 0 6px;
+   color: var(--bento-bad);
+   font-size: 15px;
+   font-weight: 600;
+}
+.home-group-failed button {
+   font-weight: 800;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-lines {
+   display: grid;
+   gap: 2px;
+   margin-top: 12px;
+}
+.home-line {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 0 14px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.home-line a {
+   display: inline-flex;
+   align-items: center;
+   min-height: 36px;
+   color: var(--bento-purple);
+   font-weight: 700;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.home-line a b {
+   margin-left: 5px;
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+}
+/* On a phone every link and button is a thumb high, without making the rows taller. */
+@media (max-width: 639px) {
+   .home-line a {
+      min-height: 44px;
+   }
+   :is(.home-late-name a, .home-item-name, .home-today a, .home-say button, .home-group-failed button) {
+      display: inline-block;
+      margin: -12px 0;
+      padding: 12px 0;
+   }
+}
+
+/* ── A part that opens ── */
+.home-fold {
+   min-width: 0;
+}
+.home-fold-head {
+   display: flex;
+   width: 100%;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 0 14px;
+   min-height: 56px;
+   padding: 8px 52px 8px 18px;
+   position: relative;
+   border-radius: 20px;
+   background: rgb(255 255 255 / 0.7);
+   box-shadow: inset 0 0 0 2px var(--bento-rim);
+   text-align: left;
+}
+.home-fold-head:hover,
+.home-fold[data-open] .home-fold-head {
+   background: #fff;
+}
+.home-fold-title {
+   font: 800 18px/1.2 var(--bento-title);
+   letter-spacing: -0.01em;
+}
+.home-fold-hint {
+   min-width: 0;
+   color: var(--bento-ink2);
+   font: 500 15px/1.3 var(--bento-body);
+}
+.home-fold-arrow {
+   position: absolute;
+   top: 50%;
+   right: 18px;
+   margin-top: -11px;
+   color: var(--bento-purple);
+   transition: transform 0.15s;
+}
+.home-fold[data-open] .home-fold-arrow {
+   transform: rotate(180deg);
+}
+.home-fold-body {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 16px;
+   margin-top: 12px;
+}
+
+/* ── The daily data check: one line ── */
+.home-check {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 12px;
+   padding: 0 6px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.home-check[data-tone='warn'] {
+   padding: 10px 16px;
+   border-radius: 18px;
+   background: var(--bento-butter);
+   box-shadow: inset 0 3px 0 var(--bento-butter-edge);
+   color: var(--bento-ink);
+   font-weight: 600;
+}
+.home-check button {
+   min-height: 36px;
+   font-weight: 800;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+@media (max-width: 639px) {
+   .home-check button {
+      min-height: 44px;
+   }
+}
+
+/* ── The short Home (2026-12-29) ── */
+/* A team note on a late person's row: one line, the words that matter in front, a tap for the rest. */
+.home-late-note .home-note {
+   margin: 2px 0 6px;
+}
+.home-note {
+   border-radius: 14px;
+   background: var(--bento-butter);
+   color: #4a2204;
+   font-size: 15px;
+}
+.home-note-line {
+   display: flex;
+   width: 100%;
+   min-height: 44px;
+   align-items: center;
+   gap: 4px 8px;
+   padding: 4px 12px;
+   border-radius: 14px;
+   text-align: left;
+}
+.home-note-line > svg {
+   flex: none;
+}
+.home-note-line > b {
+   flex: none;
+   font-weight: 800;
+}
+.home-note-flag {
+   flex: none;
+   padding: 1px 8px;
+   border-radius: 9px;
+   background: #fff;
+   box-shadow: inset 0 0 0 2px var(--bento-butter-edge);
+   font-size: 14px;
+   font-weight: 800;
+   white-space: nowrap;
+}
+.home-note-text {
+   min-width: 0;
+   flex: 1;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+}
+.home-note-more {
+   display: inline-flex;
+   flex: none;
+   align-items: center;
+   gap: 2px;
+   margin-left: auto;
+   font-weight: 800;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+   white-space: nowrap;
+}
+.home-note[data-open] .home-note-more svg {
+   transform: rotate(180deg);
+}
+.home-note-all {
+   margin: 0;
+   padding: 0 14px 10px 38px;
+   list-style: disc;
+   overflow-wrap: anywhere;
+}
+.home-note-all li + li {
+   margin-top: 2px;
+}
+@container home-card (max-width: 619px) {
+   .home-note-line {
+      flex-wrap: wrap;
+   }
+   .home-note-text {
+      flex: 1 0 100%;
+      order: 9;
+   }
+}
+.home-late-foot .home-today {
+   margin: 0 auto 0 0;
+}
+.home-late-foot > span:empty {
+   display: none;
+}
+
+/* The shut parts stand side by side when there is room; an open one takes the whole row. */
+.home-folds {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   grid-auto-flow: row dense;
+   gap: 12px;
+}
+@media (min-width: 900px) {
+   .home-folds {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+   .home-folds > .home-fold[data-open] {
+      grid-column: 1 / -1;
+   }
+   .home-folds > .home-fold:not([data-open]) .home-fold-head {
+      height: 100%;
+      align-content: center;
+   }
+   .home-folds > .home-fold:not([data-open]) .home-fold-hint {
+      flex: 1 0 100%;
+      font-size: 14px;
+   }
+   .home-folds > .home-fold:not([data-open]),
+   .home-folds > .home-fold:not([data-open]) > h3 {
+      height: 100%;
+   }
+}
+
+/* The people opened last in this browser. */
+.home-recent {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px;
+   padding: 0 6px;
+   color: var(--bento-ink);
+}
+.home-recent h3 {
+   font: 800 16px/1.2 var(--bento-title);
+}
+.home-recent .bento-chip {
+   min-height: 44px;
+}
+
+/* What changed since the last look: one line a change. */
+.home-changes {
+   font: 500 15px/1.4 var(--bento-body);
+   color: var(--bento-ink);
+}
+.home-changes li {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 12px;
+   min-height: 44px;
+   padding: 6px 0;
+   border-top: 2px solid #f3ecff;
+}
+.home-changes li:first-child {
+   border-top: 0;
+}
+.home-change-what {
+   min-width: 0;
+}
+.home-change-when {
+   margin-left: auto;
+   color: var(--bento-ink2);
+   font-size: 14px;
+}
+@container home-card (min-width: 820px) {
+   .home-act {
+      min-height: 44px;
+   }
+}

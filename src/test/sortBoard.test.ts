@@ -48,6 +48,14 @@ describe('the words and sums', () => {
          ['u1', 'no', 'Other']
       ]);
    });
+   it('a yes is for a loan only for someone all clean, and never on another side', () => {
+      const moves = movesOf([person(1), person(2), person(3)], { u1: 'yes', u2: 'yes', u3: 'no' }, {}, {}, new Set(['u1', 'u3']));
+      expect(moves.map((m) => [m.userId, m.side, m.loan])).toEqual([
+         ['u1', 'yes', true],
+         ['u2', 'yes', undefined],
+         ['u3', 'no', undefined]
+      ]);
+   });
    it('sends a question only when there is one, and never to someone who cannot be asked now', () => {
       const ask = { en: 'Who pays you each month?', local: null, kind: 'question' as const };
       const boxes: AskBoxes = {
@@ -145,7 +153,7 @@ describe('the board', () => {
    });
 
    it('sends nothing while names are moved or when the summary is backed out of', async () => {
-      await press(document.querySelector<HTMLElement>('[aria-label="Approve Test 1"]') ?? undefined);
+      await press(document.querySelector<HTMLElement>('[aria-label="Approve for call: Test 1"]') ?? undefined);
       await press(document.querySelector<HTMLElement>('[aria-label="Reject Test 2"]') ?? undefined);
       expect([sideOf('Test 1'), sideOf('Test 2'), sideOf('Test 3')]).toEqual(['yes', 'no', 'wait']);
       await press(get('sort-review')[0]);
@@ -155,6 +163,52 @@ describe('the board', () => {
       await press(document.querySelector<HTMLElement>('[aria-label="Put back to waiting: Test 2"]') ?? undefined);
       expect(sideOf('Test 2')).toBe('wait');
       expect(onConfirm).not.toHaveBeenCalled();
+   });
+
+   it('someone all clean is approved for a loan, apart from those for a call, and never by a plain "Approve"', async () => {
+      const board = (clean: ReadonlySet<string>) =>
+         act(async () =>
+            root.render(createElement(SortBoard, { people: [1, 2, 3].map((n) => person(n)), faces: {}, clean, onConfirm, onDone, onDraft }))
+         );
+      expect(get('sort-tab-yes')[0].textContent).toContain('Approve for call');
+      await board(new Set(['u1']));
+      expect(get('sort-tab-yes')[0].textContent).toContain('Approve for call or loan');
+      expect(get('sort-person')[0].textContent).toContain('no call needed');
+      expect(get('sort-person')[1].textContent).not.toContain('no call needed');
+      await tap('Approve for loan: Test 1');
+      await tap('Approve for call: Test 2');
+      await press(get('sort-review')[0]);
+      const summary = get('sort-summary')[0];
+      expect(summary.textContent).toContain('They are told now that they can borrow');
+      expect(get('sort-confirm')[0].textContent).toBe('Confirm: approve 1 for loan, 1 for call');
+      readIt();
+      await press(get('sort-confirm')[0]);
+      expect(onConfirm.mock.calls[0][0].map((m) => [m.userId, m.loan])).toEqual([
+         ['u1', true],
+         ['u2', undefined]
+      ]);
+      for (const el of document.querySelectorAll('button')) expect(el.textContent?.trim()).not.toBe('Approve');
+   });
+
+   it('a yes that turns into one for a loan while the summary is open gets its moment to be read', async () => {
+      await tap('Approve for call: Test 1');
+      await press(get('sort-review')[0]);
+      readIt();
+      await act(async () =>
+         root.render(
+            createElement(SortBoard, {
+               people: [1, 2, 3].map((n) => person(n)),
+               faces: {},
+               clean: new Set(['u1']),
+               onConfirm,
+               onDone,
+               onDraft
+            })
+         )
+      );
+      await press(get('sort-confirm')[0]);
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(get('sort-confirm')[0].textContent).toBe('Confirm: approve 1 for loan');
    });
 
    it('confirms once on a double tap, and keeps the side of someone who did not go through', async () => {
@@ -192,7 +246,7 @@ describe('the board', () => {
 
    it('says so and leaves the lists alone when nothing could be sent', async () => {
       onConfirm.mockRejectedValue(new Error('Could not check them first, so nothing was sent. Try again.'));
-      await press(document.querySelector<HTMLElement>('[aria-label="Approve Test 2"]') ?? undefined);
+      await press(document.querySelector<HTMLElement>('[aria-label="Approve for call: Test 2"]') ?? undefined);
       await press(get('sort-review')[0]);
       readIt();
       await press(get('sort-confirm')[0]);
@@ -238,13 +292,13 @@ describe('the board', () => {
    it('cannot confirm while a question is still being written', async () => {
       let answer: (draft: AskDraft) => void = () => undefined;
       onDraft.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-      await tap('Approve Test 2');
+      await tap('Approve for call: Test 2');
       await tap('Ask them: Test 1');
       await press(get('sort-review')[0]);
       const confirm = () => get('sort-confirm')[0] as HTMLButtonElement;
       expect([confirm().disabled, confirm().textContent]).toEqual([true, 'Writing the question…']);
       await act(async () => answer(drafts('Who pays you each month?')));
-      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1, ask 1']);
+      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1 for call, ask 1']);
       // It only just appeared: a tap meant for something else must not send it.
       await press(confirm());
       expect(onConfirm).not.toHaveBeenCalled();

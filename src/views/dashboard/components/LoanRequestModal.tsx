@@ -59,14 +59,14 @@ import {
    idRepayIdrChoices,
    idUsdForIdr
 } from '@/lib/loanMarket';
-import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import {
    buildPaydaySplit,
+   lastPickDay,
    paydayBefore,
    paydayDueDay,
    paydayDueOptions,
    paydayDueSuggestion,
-   paydayLabel,
    paydayWindowFromDays,
    readPaydayWindow,
    splitFitsPaydays
@@ -78,7 +78,7 @@ import {
    type ReasonCategory,
    type ReasonCheckLocale
 } from '@/lib/loanReasonCheck';
-import type { LoanRequestFlowState } from '@/lib/loanRequestDraft';
+import type { LoanRequestFlowState, LoanRequestStepsDone } from '@/lib/loanRequestDraft';
 import { loanRequestStopStep, type LoanRequestStopStep } from '@/lib/loanRequestDraftSync';
 import { withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
@@ -117,6 +117,7 @@ import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
+import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import SickStep from '@/views/dashboard/components/SickStep';
@@ -153,6 +154,8 @@ interface LoanRequestModalProps {
    availableCreditLimit: number;
    /** Their old loan plan adds this to what they pay back (src/lib/oldLoanPlan.ts); 0 for everyone else. */
    oldLoanExtra?: number;
+   /** That extra is one they agreed to (src/lib/loanDeal.ts), not for an old loan. */
+   extraAgreed?: boolean;
    /** Another loan or request uses part of the limit: the form then says what is left, not "limit". */
    creditInUse?: boolean;
    /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
@@ -180,10 +183,10 @@ interface LoanRequestModalProps {
     */
    onFlowStateChange?: (state: LoanRequestResume) => void;
    /**
-    * Called right before "Verify ID & send request" leaves for the ID check, so the parent can save
-    * the terms and send them once the borrower comes back verified.
+    * Called right before the ID check opens, so the parent can save the terms and send them once the borrower
+    * comes back verified. `done` = the ID check was the only thing left: which steps they finished on the way.
     */
-   onVerifyToSend?: () => void;
+   onVerifyToSend?: (done?: LoanRequestStepsDone) => void;
    /** "Send proof of income" leaves for /documents: keep what they typed for when they come back. */
    onLeaveForDocuments?: () => void;
    /** Back from the ID check, verified, with saved terms: send the request without another tap. */
@@ -458,6 +461,10 @@ const looksUnfinished = (text: string) => {
          .replace(/[^a-z']/g, '') ?? '';
    return DANGLING_WORDS.has(lastWord);
 };
+
+// The two states every typed letter lands on. Always these same objects: a new one each time drew the whole form twice.
+const REASON_CHECK_IDLE = { status: 'idle' as const, hint: '', suggestion: '', category: '' as const };
+const REASON_CHECK_PENDING = { status: 'pending' as const, hint: '', suggestion: '', category: '' as const };
 
 /** Which loan-form rule stopped a submit, so PostHog shows what trips borrowers (8 of 16 needed 3+ taps). */
 const trackLoanFormRule = (event: string, properties: Record<string, unknown>) => {
@@ -893,6 +900,7 @@ export default function LoanRequestModal({
    isSubmitting,
    availableCreditLimit,
    oldLoanExtra = 0,
+   extraAgreed = false,
    creditInUse = false,
    topNotice = null,
    whichLoan = null,
@@ -929,9 +937,13 @@ export default function LoanRequestModal({
    const { showToast } = useToast();
    // After the ID check, come back to this form (the draft keeps what they typed — loanRequestDraft).
    const { open: openVerify, modal: verifyModal } = useVerifyYourself('loan-request');
-   // "Verify ID & send request": save what they typed first — the ID check leaves this page.
-   const verifyToSend = () => {
-      onVerifyToSend?.();
+   // They reached the ID check in this open of the form: nothing else was left. Its button says so then, and
+   // papers our team still has to look at are not shown a second time.
+   const [idCheckReached, setIdCheckReached] = useState(false);
+   // The ID check, last: save what they typed first — it leaves this page.
+   const verifyToSend = (done: LoanRequestStepsDone) => {
+      onVerifyToSend?.(done);
+      setIdCheckReached(true);
       openVerify();
    };
    // "Continue verification" / "Try again" / "View status": keep what they typed (including edits
@@ -944,7 +956,7 @@ export default function LoanRequestModal({
    // with the ID check as the last step of sending) and what their next button does.
    const journey = useVerificationJourney(openVerify, user);
    // Still onboarding: the form is shown locked. Through onboarding but not ID-verified: the form is
-   // open and "Make your request" leads into the ID check.
+   // open, with the same steps as everyone (papers and video questions too), and the ID check comes last.
    // Indonesia track: they did ID + liveness, contacts, bio and the call in /id/onboarding, so only a
    // missing Moodeng wallet locks the form, and the ID check never runs at the end of a request.
    const formLocked = !isPending && journey.onboarding && (!isIdLoan || journey.stage === 'wallet');
@@ -1115,7 +1127,7 @@ export default function LoanRequestModal({
    const lowRepaymentCheck = () => {
       // Indonesia loans are capped at 1.5× over 7–14 days; the 10%-a-month nudge doesn't apply.
       if (isIdLoan) return null;
-      // Every other loan is a flat 10% whatever the date (7–40 days, 2026-12-03), pre-filled, and the server takes
+      // Every other loan is a flat 10% whatever the date (7–31 days), pre-filled, and the server takes
       // nothing else (enforce_new_loan_terms). "A little low… use $16.95" on a 39-day loan was wrong, and its button
       // made a request the server refuses (George, 2026-12-13).
       if (fixedTermTotal != null) return null;
@@ -1154,7 +1166,7 @@ export default function LoanRequestModal({
       suggestion: string;
       category: ReasonCategory | '';
       escalated?: boolean;
-   }>({ status: 'idle', hint: '', suggestion: '', category: '' });
+   }>(REASON_CHECK_IDLE);
    const liveChecksUsedRef = useRef(0);
    // Second opinion. Once a borrower is stuck — two different reasons flagged, or stopped on submit by
    // the reason twice — the check goes to the slower reasoning reviewer with their earlier attempts. It
@@ -1269,11 +1281,6 @@ export default function LoanRequestModal({
    // They may pick another day; a day that is not a payday + 1 gets one suggestion (George, 2026-12-13).
    const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today) : [];
    const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate) : null;
-   const paydaySentence = (() => {
-      const label = paydayLabel(paydays);
-      if (!label) return '';
-      return `Your payday${paydays.length > 1 ? 's are' : ' is'} the ${label[0].toLowerCase()}${label.slice(1)}.`;
-   })();
    const paydaysKey = paydayDue ? paydays.join(',') : '';
    useEffect(() => {
       onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : []);
@@ -1327,7 +1334,7 @@ export default function LoanRequestModal({
 
    // Bio pages (terms → bio-1 → bio-2) only appear for first-time borrowers; returning borrowers
    // with saved income context submit straight from the terms step.
-   const isMultiStepRequestFlow = !isIdLoan && requireBorrowerContextStep && !user.incomeType && isVerified;
+   const isMultiStepRequestFlow = !isIdLoan && requireBorrowerContextStep && !user.incomeType && (isVerified || verifyAtSubmit);
 
    // Connect → Approve → Apply gate (docs/HANDOFF_BORROWER_VERIFICATION.md §13) — in the call and
    // approval flows. A verified borrower who hasn't been approved yet goes through PART 1
@@ -1460,6 +1467,7 @@ export default function LoanRequestModal({
       // A popup left up when the form last closed must not greet them on the next open.
       setReturnNudge(null);
       setShowSickStep(false);
+      setIdCheckReached(false);
 
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
       // the same tab): drop the borrower exactly where they were instead of resetting to step 1.
@@ -1559,7 +1567,8 @@ export default function LoanRequestModal({
 
    // Back from the ID check with the terms they'd already sent off: send them now, through the same
    // submit path as a tap (so every check — limit, reason, bio, location — still runs and can stop it
-   // on screen). Once per open; waits a frame so the restored terms are on the form first.
+   // on screen). Once per open; waits a frame so the restored terms are on the form first. Also before the
+   // ID check (back from /documents, or "Send my request" on their card): the same path ends at the ID check.
    const autoSubmittedRef = useRef(false);
    // Always the newest submit handler: the one captured by the effect's render can carry stale
    // derived state (the typed date is synced from `days` by an effect, one render later).
@@ -1569,7 +1578,7 @@ export default function LoanRequestModal({
          autoSubmittedRef.current = false;
          return;
       }
-      if (!autoSubmit || !isVerified || autoSubmittedRef.current) return;
+      if (!autoSubmit || !(isVerified || verifyAtSubmit) || autoSubmittedRef.current) return;
       if (!loanAmount || !totalRepaymentAmount || !reason) return;
       // Wait until the restored date is on the form, or validation says "Choose when you will repay."
       if (!isRepaymentDateFilled) return;
@@ -1595,14 +1604,15 @@ export default function LoanRequestModal({
       onAutoSubmitStarted,
       paydayPending,
       reason,
-      totalRepaymentAmount
+      totalRepaymentAmount,
+      verifyAtSubmit
    ]);
 
    // Before leaving for the ID check, get a real verdict on the reason. The live check may still be
    // running (or have failed) — then the request went to Didit and the automatic send afterwards
    // stopped on "Improve your reason". Capped so a slow check never strands them; fails open.
    const [isCheckingBeforeVerify, setIsCheckingBeforeVerify] = useState(false);
-   const verifyToSendAfterChecks = async () => {
+   const verifyToSendAfterChecks = async (done: LoanRequestStepsDone) => {
       if (isCheckingBeforeVerify) return;
       setIsCheckingBeforeVerify(true);
       const verdict = await Promise.race([
@@ -1616,7 +1626,7 @@ export default function LoanRequestModal({
          document.getElementById('reason')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          return;
       }
-      verifyToSend();
+      verifyToSend(done);
    };
 
    // Report the live step + bio + referral up so RequestBoard can snapshot a resumable draft. Runs
@@ -1748,7 +1758,7 @@ export default function LoanRequestModal({
    // runs on RequestBoard's amount/repayment/date state (drafts, auto-submit and the /documents return
    // all read it), so the terms are written into that state instead of being typed. The amount starts
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
-   // Payday + 1 (above): the latest payday + 1 that is 7..40 days out, else 30 days.
+   // Payday + 1 (above): the latest payday + 1 they can pick, else 30 days.
    const fixedTermDate = paydayDue ?? formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
    const fixedTermTotal = isIdLoan ? null : withOldLoanExtra(fixedRepayment(Number(loanAmount), { split: splitOn }), oldLoanExtra, splitOn);
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
@@ -1760,10 +1770,10 @@ export default function LoanRequestModal({
       if (!loanAmount && limitAmount > 0) setLoanAmount(String(limitAmount));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- on open (or a new limit) only; a cleared field stays cleared
    }, [isOpen, isIdLoan, limitAmount]);
-   // Borrowers pick the date again (George, 2026-12-03): any day 7..40 days out, still 10%. The suggestion above
+   // Borrowers pick the date again (George, 2026-12-03): any day 7..31 days out (lastPickDay), still 10%. The suggestion above
    // fills the field until they pick a day themselves; a stale or out-of-range date goes back to the suggestion.
    const pickMinDate = formatDateInputValue(addDays(todayDate, PICK_MIN_DAYS));
-   const pickMaxDate = formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS));
+   const pickMaxDate = lastPickDay(paydays, today);
    const datePickedRef = useRef(false);
    useEffect(() => {
       if (!isOpen) datePickedRef.current = false;
@@ -2073,7 +2083,7 @@ export default function LoanRequestModal({
       // Text the offline check already spotted as not English still goes to the AI check: it
       // comes back with an English translation the borrower can use in one tap.
       if (!reasonShapeOk && !(reasonMeetsLength && reasonQuality.code === 'not-english')) {
-         setLiveReasonCheck({ status: 'idle', hint: '', suggestion: '', category: '' });
+         setLiveReasonCheck(REASON_CHECK_IDLE);
          return;
       }
 
@@ -2098,7 +2108,7 @@ export default function LoanRequestModal({
       }
 
       let cancelled = false;
-      setLiveReasonCheck({ status: 'pending', hint: '', suggestion: '', category: '' });
+      setLiveReasonCheck(REASON_CHECK_PENDING);
       // Give a half-written sentence time to be finished before judging it.
       const settleMs = looksUnfinished(trimmed) ? 4000 : 1500;
       const timer = window.setTimeout(async () => {
@@ -2303,21 +2313,10 @@ export default function LoanRequestModal({
       // teaches nothing. Answer the tap — shake the button, pulse the note right above it
       // that says why, and bring both on screen. Deliberately no toast: it lands bottom-right,
       // straight on top of the "Verify Yourself" button we're sending them to.
-      if (!isVerified) {
+      // Through onboarding (verifyAtSubmit): not stopped here. They answer and send everything first, and the
+      // ID check is the last thing below (George, 2026-12-27).
+      if (!isVerified && !verifyAtSubmit) {
          event.preventDefault();
-         // Through onboarding: the ID check is the last step of sending. Check the terms first so
-         // what comes back after the check is a complete request.
-         if (verifyAtSubmit) {
-            if (!showBorrowerContextStep && !validateTerms()) return;
-            const low = !showBorrowerContextStep ? lowRepaymentCheck() : null;
-            if (low) {
-               trackLoanFormRule('loan_form_low_return_nudge', { amount: Number(loanAmount), repay: Number(totalRepaymentAmount) });
-               setReturnNudge(low);
-               return;
-            }
-            void verifyToSendAfterChecks();
-            return;
-         }
          setVerifyNudge(true);
          window.setTimeout(() => setVerifyNudge(false), 1200);
          document.getElementById('loan-verify-blocker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2427,9 +2426,10 @@ export default function LoanRequestModal({
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
-               // "Send my request" on their card: nothing left for them to do on the papers step, so it isn't shown again.
-               const sentFromCard = keepsChecking && autoSubmittedRef.current && papersCanSend(res);
-               if (res && res.on && papersStepNeeded(res) && !sentFromCard) {
+               // "Send my request" on their card, back from the ID check, or a second tap on it: they sent from the papers
+               // step already and nothing on it is left for them, so it isn't shown again.
+               const alreadySent = (autoSubmittedRef.current || idCheckReached) && papersCanSend(res);
+               if (res && res.on && papersStepNeeded(res) && !alreadySent) {
                   setShowBorrowerContextStep(false);
                   setShowContactsStep(false);
                   setShowVideoCallStep(false);
@@ -2478,7 +2478,18 @@ export default function LoanRequestModal({
 
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
-      handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen ? borrowerContext : undefined);
+      const bioDone = showBorrowerContextStep || borrowerContextPromptSeen;
+
+      // The ID check, last: everything above is done and saved, so once they're back verified the request goes
+      // out by itself. It used to come right after the terms, and the electric bill was asked for behind it.
+      if (verifyAtSubmit) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         void verifyToSendAfterChecks({ contactsStepDone: true, videoCallStepDone: true, borrowerContextPromptSeen: bioDone });
+         return;
+      }
+
+      handleSubmit(event, bioDone ? borrowerContext : undefined);
    };
    submitHandlerRef.current = handleLoanFormSubmit;
 
@@ -2985,7 +2996,7 @@ export default function LoanRequestModal({
                         alt=""
                         aria-hidden="true"
                         className="-my-md-1 h-[112px] w-[112px] shrink-0 self-center object-contain"
-                        src="/hippos/referral-boost.png"
+                        src="/hippos/referral-boost.webp"
                      />
                   </div>
 
@@ -3115,6 +3126,8 @@ export default function LoanRequestModal({
                   initial={papersStep}
                   onBack={() => setPapersStep(null)}
                   onKeepChecking={keepsChecking ? onClose : undefined}
+                  // Only when the ID check really is what comes next.
+                  verifyNext={verifyAtSubmit && !(videoQuestions.due && !videoAnswersDoneRef.current)}
                   onSend={() => {
                      setPapersStep(null);
                      // The income gate after this step reads the proof just sent, not the read from before it.
@@ -3482,7 +3495,11 @@ export default function LoanRequestModal({
                                        {fixedTermTotal && Number(loanAmount) > 0 ? (
                                           <>
                                              <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
-                                             <OldLoanLine total={fixedTermTotal - feeDiscount} extra={splitOn ? 0 : oldLoanExtra} />
+                                             <OldLoanLine
+                                                agreed={extraAgreed}
+                                                extra={splitOn ? 0 : oldLoanExtra}
+                                                total={fixedTermTotal - feeDiscount}
+                                             />
                                              <FeeDiscountLine amount={Number(loanAmount)} total={fixedTermTotal} discount={feeDiscount} />
                                           </>
                                        ) : null}
@@ -3506,7 +3523,7 @@ export default function LoanRequestModal({
                                        <div
                                           className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
                                        >
-                                          {/* Tap the date or the calendar to pick another day (7..40 days out). */}
+                                          {/* Tap the date or the calendar to pick another day (7..31 days out). */}
                                           <input
                                              readOnly
                                              aria-label="Repayment date"
@@ -3527,27 +3544,15 @@ export default function LoanRequestModal({
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
                                        {paydaySuggestion ? (
-                                          <div
-                                             className="flex flex-col gap-md-1 rounded-md-input border border-md-yellow-700 bg-md-yellow-100 p-md-2"
-                                             data-testid="payday-date-advice"
-                                             role="status"
-                                          >
-                                             <p className="text-md-b2 font-semibold text-md-heading">{paydaySentence}</p>
-                                             <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                                We recommend paying the day after, when your salary is in.
-                                             </p>
-                                             <button
-                                                className="self-start rounded-full border border-md-primary-1200 bg-md-neutral-100 px-md-3 py-md-1 text-md-b2 font-semibold text-md-primary-1200 transition duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
-                                                data-testid="payday-date-use"
-                                                onClick={() => {
-                                                   pickDate(parseIsoDate(paydaySuggestion));
-                                                   setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
-                                                }}
-                                                type="button"
-                                             >
-                                                {`Use ${formatMilestoneDay(paydaySuggestion)} · ${Math.round(((parseIsoDate(paydaySuggestion) ?? todayDate).getTime() - todayDate.getTime()) / 86400000)} days`}
-                                             </button>
-                                          </div>
+                                          <PaydayDateAdvice
+                                             paydays={paydays}
+                                             suggestion={paydaySuggestion}
+                                             todayDay={today}
+                                             onUse={(day) => {
+                                                pickDate(parseIsoDate(day));
+                                                setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
+                                             }}
+                                          />
                                        ) : (
                                           <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
                                              {paydayKnown && paydayDueDays.includes(selectedDate)
@@ -3626,7 +3631,6 @@ export default function LoanRequestModal({
                                        maxLength={200}
                                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
                                           setReason(e.target.value);
-                                          resizeReasonTextarea(e.target);
                                           if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
                                        }}
                                        onFocus={scrollFieldIntoView}
@@ -3884,7 +3888,7 @@ export default function LoanRequestModal({
                               ? 'Submitting...'
                               : isCheckingBeforeVerify
                                 ? 'Checking...'
-                                : verifyAtSubmit
+                                : verifyAtSubmit && idCheckReached
                                   ? 'Verify ID & send request'
                                   : 'Make Your Request'}
                         </button>
@@ -3942,7 +3946,7 @@ export default function LoanRequestModal({
                      disabled={
                         isIdLoan
                            ? { before: todayDate, after: maxLoanDate }
-                           : { before: addDays(todayDate, PICK_MIN_DAYS), after: addDays(todayDate, PICK_MAX_DAYS) }
+                           : { before: addDays(todayDate, PICK_MIN_DAYS), after: parseIsoDate(pickMaxDate) ?? todayDate }
                      }
                      fixedWeeks
                      showOutsideDays
@@ -4012,8 +4016,7 @@ export default function LoanRequestModal({
                      onClick={() => {
                         returnAckRef.current = returnNudge.key;
                         setReturnNudge(null);
-                        if (verifyAtSubmit) void verifyToSendAfterChecks();
-                        else handleLoanFormSubmit({ preventDefault: () => {} } as FormEvent<HTMLFormElement>);
+                        handleLoanFormSubmit({ preventDefault: () => {} } as FormEvent<HTMLFormElement>);
                      }}
                      type="button"
                   >

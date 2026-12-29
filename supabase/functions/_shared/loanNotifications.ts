@@ -1,4 +1,5 @@
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
+import { payOnlyLine } from './payOnlyInApp.ts';
 import { buildRepayRewardLine, type RepayRewardPreview } from './repayReward.ts';
 
 export type LoanNotificationType =
@@ -94,6 +95,8 @@ type DetailRow = {
 };
 
 type EmailContent = {
+   /** An amber box above the button ("Pay only in your own account…"). */
+   notice?: string;
    subject: string;
    title: string;
    intro: string;
@@ -414,6 +417,11 @@ const buildLoanEmailHtml = (content: EmailContent, recipient: LoanNotificationRe
                 </tr>
               </table>
 
+              ${
+                 content.notice
+                    ? `<p style="margin:0 0 10px;padding:10px 12px;border:1px solid #f1d58a;border-radius:12px;background:#fff8e1;color:#6b4a00;font-size:${emailLabelSize}px;line-height:20px;">${escapeHtml(content.notice)}</p>`
+                    : ''
+              }
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;margin:0 0 10px;border-collapse:collapse;">
                 <tr>
                   <td align="center">
@@ -491,6 +499,7 @@ const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificati
        // Switch on: one more line. Off: nothing at all, not even a new line (the email stays byte-identical).
        cantPayLine ? `\n    ${paragraph('Can’t pay on time? Tell us: <a href="https://moodeng.app/repay" style="color:#6010d2;font-weight:600;">moodeng.app/repay</a>')}` : ''
     }
+    ${paragraph(escapeHtml(payOnlyLine()))}
     ${paragraph("Need more time or stuck on something? Just reply to this email and we'll help.")}
     ${paragraph('Moodeng Credit<br />support@moodeng.app')}
     ${paragraph(escapeHtml(CONTACTS_NOTE), 'margin:24px 0 0;font-size:12px;line-height:18px;color:#77738a;')}
@@ -619,6 +628,7 @@ Repayment due: ${formattedDueDate}
 ${trustPointHighlight.textLine}
 Lender: ${lenderName}
 View your loan: ${dashboardLink}
+${payOnlyLine()}
 For help, contact support@moodeng.app`);
 
    return {
@@ -639,6 +649,7 @@ For help, contact support@moodeng.app`);
       highlightValue: trustPointHighlight.value,
       ctaLabel: 'View funded loan',
       ctaHref: dashboardLink,
+      notice: payOnlyLine(),
       supportText: 'Message us if you have questions about this funded loan.',
       telegramText: `Hi Moodeng Credit, I have a question about my funded loan ${loan.tracking_id}.`,
       text
@@ -995,7 +1006,7 @@ export const buildLoanNotificationEmail = (
    if (REMINDER_TYPES.includes(type)) {
       return {
          subject: content.subject,
-         text: `${content.text}\n${cantPayLine ? 'Can’t pay on time? Tell us: moodeng.app/repay\n' : ''}Need more time? Just reply to this email.\n${CONTACTS_NOTE}`,
+         text: `${content.text}\n${payOnlyLine()}\n${cantPayLine ? 'Can’t pay on time? Tell us: moodeng.app/repay\n' : ''}Need more time? Just reply to this email.\n${CONTACTS_NOTE}`,
          html: buildPlainReminderHtml(content, recipient, cantPayLine)
       };
    }
@@ -1026,6 +1037,7 @@ Hi ${name}, your request for ${formatUsdcAmount(loan.loan_amount)} (${loan.track
          loan.lender_username ?? 'a lender'
       } on ${formatDate(loan.funded_at, 'Asia/Manila')}.
 Repay ${formatUsdcAmount(loan.total_repayment_amount)} by ${formatDate(loan.due_date)} to stay in good standing.
+${payOnlyLine()}
 ${actionUrl}`);
 
       return { actionUrl, text };
@@ -1038,6 +1050,7 @@ ${actionUrl}`);
 Hi ${name}, you have ${formatLoanCount(aggregate?.count ?? 0)} due in ${dueLabel}.
 Amount due: ${formatUsdcAmount(aggregate?.totalAmount ?? 0)}
 ${buildRepayRewardLine(aggregate?.reward, type) ?? 'Repay on time to stay in good standing.'}
+${payOnlyLine()}
 ${actionUrl}`);
 
       return { actionUrl, text };
@@ -1049,6 +1062,7 @@ ${actionUrl}`);
 Hi ${name}, you have ${formatLoanCount(aggregate?.count ?? 0)} due tomorrow.
 Amount due: ${formatUsdcAmount(aggregate?.totalAmount ?? 0)}
 ${buildRepayRewardLine(aggregate?.reward, type) ?? 'Please make sure your wallet has the stablecoins ready so your Moodeng history stays on track.'}
+${payOnlyLine()}
 ${actionUrl}`);
 
       return { actionUrl, text };
@@ -1061,6 +1075,7 @@ Hi ${name}, you have ${formatLoanCount(aggregate?.count ?? 0)} due today.
 Amount due: ${formatUsdcAmount(aggregate?.totalAmount ?? 0)}
 You have the full day to repay — settle any time today to stay in good standing.
 ${buildRepayRewardLine(aggregate?.reward, type) ?? ''}
+${payOnlyLine()}
 ${actionUrl}`);
 
       return { actionUrl, text };
@@ -1072,6 +1087,7 @@ ${actionUrl}`);
 Hi ${name}, you have ${formatLoanCount(aggregate?.count ?? 0)} overdue.
 Amount overdue: ${formatUsdcAmount(aggregate?.totalAmount ?? 0)}
 Please repay now so your Moodeng history can get back on track.
+${payOnlyLine()}
 ${actionUrl}`);
 
       return { actionUrl, text };

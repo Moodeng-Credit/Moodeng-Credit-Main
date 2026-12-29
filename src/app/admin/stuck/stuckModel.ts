@@ -4,6 +4,22 @@
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { bkk, howLong, money } from '@/app/admin/requestPipeline';
 
+import {
+   isPathKey,
+   PATH_KEYS,
+   type PathFacts,
+   type PathKey,
+   personPath,
+   type PersonPath
+} from '../../../../supabase/functions/_shared/personPath';
+import { type Gaps, type OpenItem, openItems, pathWithItems } from '../../../../supabase/functions/_shared/stuckItems';
+import { LIST_DAYS, looksLikeNo, onList, quietAtBottom, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
+
+export { personPath };
+export type { OpenItem, PathFacts, PathKey, PersonPath };
+
+const HOUR = 3600 * 1000;
+
 export type StuckReach = Partial<Record<'push' | 'messenger' | 'messenger_open' | 'whatsapp' | 'viber' | 'telegram' | 'email', boolean>>;
 
 /** One person, as public.admin_stuck_people returns them. Keys we do not know yet are shown as they come. */
@@ -24,27 +40,38 @@ export type StuckFacts = {
    last_told_via?: string | null;
    /** One sentence for the team, written in the database so the Telegram post says the same words. Never re-worded here. */
    team_line?: string | null;
+   /** What is missing from them, what waits for us and what nobody asked for yet; and what their Messenger chat says. Also written in the database. */
+   missing?: string | null;
+   /** The same as data: the buttons (stuckItems.ts). null = the step says it all, or an older database. */
+   gaps?: Gaps | null;
+   chat?: string | null;
+   /** Before the interview is sent: when we checked in with them since the last thing they did. */
+   check_in_at?: string | null;
    request?: { amount?: number | string | null; hold?: string | null } | null;
-   /** A group with its evidence, never a number. */
+   /** The facts behind their dots, when the list brought them along (public.admin_stuck_page). */
+   path?: PathFacts | null;
+   /** A group with its evidence, never a number. Only on who stopped lately or waits for our yes or no. */
    risk?: { group?: string | null; label?: string | null; evidence?: string[] | null } | null;
 };
+/** Only where somebody stands: whose move it is, since when, and the sentence. */
+export type Standing = Pick<StuckFacts, 'stage' | 'whose' | 'since' | 'detail' | 'team_line'>;
 
 /**
  * Where a person can stop, in the order a person moves. `active` and `closed` are not stuck; the list leaves them out.
  * The words are the ones the team already reads on the other pages: New applicants ("Only signed up", "Started, not
  * finished", "Being checked", "Waiting for your yes or no", "We asked them"), Waiting to book, and Requests
- * ("Waiting for the call", "Papers missing", "Our check", "On the board"). `short` is the same step on a filter button.
+ * ("Waiting for the call", "Papers missing", "Our check", "On the board").
  */
-export const STAGES: ReadonlyArray<{ key: string; words: string; short?: string }> = [
+export const STAGES: ReadonlyArray<{ key: string; words: string }> = [
    { key: 'signup', words: 'Only signed up' },
    { key: 'contact', words: 'Not connected yet' },
    { key: 'interview_start', words: 'Interview not started' },
    { key: 'interview_open', words: 'Started, not finished' },
    { key: 'grading', words: 'Being checked' },
-   { key: 'decision', words: 'Waiting for your yes or no', short: 'Your yes or no' },
+   { key: 'decision', words: 'Waiting for your yes or no' },
    { key: 'asked', words: 'We asked them' },
    { key: 'book_call', words: 'Waiting to book' },
-   { key: 'call', words: 'Waiting for the call', short: 'Call' },
+   { key: 'call', words: 'Waiting for the call' },
    { key: 'form', words: 'Can borrow, no request' },
    { key: 'papers', words: 'Papers missing' },
    { key: 'team_check', words: 'Our check' },
@@ -53,8 +80,6 @@ export const STAGES: ReadonlyArray<{ key: string; words: string; short?: string 
    { key: 'closed', words: 'Closed' }
 ];
 const STAGE_WORDS = new Map(STAGES.map((s) => [s.key, s.words]));
-const STAGE_SHORT = new Map(STAGES.map((s) => [s.key, s.short ?? s.words]));
-const STAGE_ORDER = new Map(STAGES.map((s, i) => [s.key, i]));
 
 /** A key nobody gave words yet: shown as it is, only easier to read. */
 const plainKey = (key: string) => key.replace(/_/g, ' ').trim();
@@ -64,6 +89,7 @@ const STEP_WORDS_BY_BLOCKER: Record<string, string> = {
    answer_not_read: 'Answered, nobody has looked',
    paper_reading: 'Our AI is reading their papers',
    paper_cannot_get: 'They can’t get a paper',
+   wrong_paper: 'They sent another paper',
    call_slot_released: 'Waiting to book'
 };
 // One step can be two different things to do: what stops them says which.
@@ -80,8 +106,6 @@ const STAGE_BLOCKER_WORDS: Record<string, string> = {
 export const stageWords = (stage: string | null | undefined, blocker?: string | null): string =>
    STEP_WORDS_BY_BLOCKER[blocker ?? ''] ??
    (!stage ? 'Not known' : (STAGE_BLOCKER_WORDS[`${stage}:${blocker ?? ''}`] ?? STAGE_WORDS.get(stage) ?? plainKey(stage)));
-/** The step's name on a filter button. Pure. */
-export const stageShort = (stage: string): string => STAGE_SHORT.get(stage) ?? plainKey(stage);
 
 // What stops them, in a few words: only used when the database sent no sentence. Unknown ones show their key.
 // The list is the one at the top of migration 20261225219000_stuck_people.sql.
@@ -100,6 +124,7 @@ const BLOCKER_WORDS: Record<string, string> = {
    answer_not_read: 'They answered, nobody has looked',
    ai_question_open: 'Our AI asked, no answer yet',
    team_question_open: 'We asked, no answer yet',
+   wrong_paper: 'They sent another paper than we asked for',
    call_not_booked: 'No call booked',
    call_booked: 'Call is booked',
    call_slot_released: 'Their call time was given up, no new one booked',
@@ -260,6 +285,10 @@ export type StuckRow = {
    line: string;
    /** false = `line` is our fallback, not the database's sentence. */
    lineGiven: boolean;
+   /** Under the sentence: what is missing (only when it did not come as data), and what their Messenger chat says. */
+   gaps: string[];
+   /** Everything open for them, one button each: theirs first, then ours, then what comes later. */
+   items: OpenItem[];
    blocker: string | null;
    /** They signed up outside the interview path: the pages about interviews do not have them. */
    oldPath: boolean;
@@ -286,16 +315,46 @@ export type StuckRow = {
    hasRequest: boolean;
    risk: { label: string; evidence: string[] } | null;
    facts: StuckFact[];
+   /** Their line of dots. null = not loaded, or the database did not send it. */
+   path: PersonPath | null;
+   /** Their dots are still on their way: nothing here may be read as "nothing is missing" or "nobody told them". */
+   wait: boolean;
+   /** The last update the team sent them with the button. */
+   update: UpdateSeen | null;
 };
 
-const HOUR = 3600 * 1000;
+export type UpdateSeen = {
+   /** "Update sent 3 h ago by Rosa", "Update sent 3 h ago, it reached nobody". */
+   words: string;
+   /** Under 12 hours old, and it reached them: the server sends no second one yet. */
+   fresh: boolean;
+};
+/** Never two within this many hours (public.person_update_claim). */
+export const UPDATE_HOURS = 12;
+/** What the team told them last, with the button. Pure. */
+export function updateSeen(update: PathFacts['update'], now: number): UpdateSeen | null {
+   if (!update || !isDate(update.at)) return null;
+   const reached = (update.ways ?? []).length > 0;
+   const ago = `Update sent ${howLong(update.at, now)} ago`;
+   return {
+      words: reached ? `${ago}${update.by ? ` by ${update.by}` : ''}` : `${ago}, it reached nobody`,
+      fresh: reached && now - new Date(update.at).getTime() < UPDATE_HOURS * HOUR
+   };
+}
+
 const LATE_AFTER: Record<ListKey, number> = { us: 72 * HOUR, system: HOUR, them: Infinity, other: Infinity };
 
 /** The Requests page keeps a loan form that was never sent for this many days (listRequestPipeline). */
 const FORM_DAYS = 7;
 
-/** One person's row. Pure. */
-export function stuckRow(f: StuckFacts, now: number): StuckRow {
+/** What is missing, then what their chat says: only the ones the database sent. With buttons it is not said twice. Pure. */
+export const gapLines = (f: Pick<StuckFacts, 'missing' | 'chat'>, buttons = false): string[] =>
+   [buttons && f.missing?.trim() !== 'No paper is missing.' ? null : f.missing, f.chat]
+      .map((t) => (typeof t === 'string' ? t.trim() : ''))
+      .filter(Boolean);
+
+/** One person's row. `wait` = their dots are still on their way. Pure. */
+export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null, wait = false): StuckRow {
    const given = typeof f.team_line === 'string' ? f.team_line.trim() : '';
    const list = listOf(f.whose);
    const risk = f.risk && (f.risk.label || f.risk.group) ? f.risk : null;
@@ -306,6 +365,10 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
    // For a paper our AI is reading the list sends the day of the request, not the minute the reading began.
    const since = isDate(f.since) && f.blocker !== 'paper_reading' ? f.since : null;
    const hold = f.request?.hold ? holdWords(f.request.hold)?.badge : null;
+   const line = path ? personPath(path, now) : null;
+   // A sentence without the data behind it: the sentence stays, the dots alone would count something else. The same while the
+   // dots are on their way: "2 things missing" could become 3.
+   const items = wait || (f.missing && !f.gaps) ? [] : openItems(f.gaps, line);
    return {
       userId: f.user_id,
       name: f.name?.trim() || (f.username ? `@${f.username}` : 'No name'),
@@ -315,6 +378,8 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
       list,
       line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
       lineGiven: Boolean(given),
+      gaps: gapLines(f, items.length > 0),
+      items,
       blocker: f.blocker ?? null,
       oldPath: f.detail?.old_path === true,
       since,
@@ -339,7 +404,10 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
               evidence: (Array.isArray(risk.evidence) ? risk.evidence : []).filter((e) => typeof e === 'string' && e.trim())
            }
          : null,
-      facts: detailFacts(f.detail)
+      facts: detailFacts(f.detail),
+      path: line && f.gaps ? pathWithItems(line, items) : line,
+      wait,
+      update: updateSeen(path?.update, now)
    };
 }
 
@@ -364,17 +432,48 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    return out;
 }
 
-const sinceMs = (r: StuckRow) => (r.since ? new Date(r.since).getTime() : Infinity);
-/** The longest waiting first; the ones with no date last. */
-const oldestFirst = (a: StuckRow, b: StuckRow) => sinceMs(a) - sinceMs(b) || a.name.localeCompare(b.name);
+// Who is on the list: the last 7 days and everyone who waits for our yes or no, without the ones who look like a no. The 09:10 Telegram post uses the same rule.
+export { LIST_DAYS, onList };
+
 /** The ones who stopped most lately first; the ones with no date last. */
 const newestFirst = (a: StuckRow, b: StuckRow) =>
    (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) ||
    a.name.localeCompare(b.name);
 
-/** Every row, the longest waiting first. Pure. */
-export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[] {
-   return facts.map((f) => stuckRow(f, now)).sort(oldestFirst);
+/** The facts of the dots, by user id (public.admin_people_paths). */
+export type Paths = Readonly<Record<string, PathFacts>>;
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** Everyone who stopped in the last 7 days or waits for our yes or no, does not look like a no and is not quiet at the bottom, the newest first. `waiting` = whose dots are still on their way: it never changes who is here. Pure. */
+export function stuckRows(facts: readonly StuckFacts[], now: number, paths: Paths = {}, waiting = NOBODY): StuckRow[] {
+   return facts
+      .filter((f) => !looksLikeNo(f) && !quietAtBottom(f, now))
+      .map((f) => stuckRow(f, now, paths[f.user_id], waiting.has(f.user_id)))
+      .filter((r) => onList(r, now))
+      .sort(newestFirst);
+}
+
+export type QuietRow = { userId: string; name: string; line: string };
+/** Off the ranking: we checked in, no answer for over a day (quietAtBottom). They come back with the next thing they do. Asked last first. Pure. */
+export function quietRows(facts: readonly StuckFacts[], now: number): QuietRow[] {
+   return facts
+      .filter((f) => !looksLikeNo(f) && quietAtBottom(f, now))
+      .map((f) => ({ at: f.check_in_at as string, row: stuckRow(f, now) }))
+      .filter(({ row }) => onList(row, now))
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.row.name.localeCompare(b.row.name))
+      .map(({ at, row }) => ({ userId: row.userId, name: row.name, line: `${row.stageWords}, we asked ${howLong(at, now)} ago` }));
+}
+
+export type LeftOut = { userId: string; name: string; why: string };
+/** The ones who look like a no, named apart so nobody is lost: they still need a person's no. Newest first. Pure. */
+export function leftOutRows(facts: readonly StuckFacts[], now: number): LeftOut[] {
+   const why = new Map(facts.filter(looksLikeNo).map((f) => [f.user_id, warningsOf(f).join(', ')]));
+   return facts
+      .filter((f) => why.has(f.user_id))
+      .map((f) => stuckRow(f, now))
+      .filter((r) => onList(r, now))
+      .sort(newestFirst)
+      .map((r) => ({ userId: r.userId, name: r.name, why: why.get(r.userId) ?? '' }));
 }
 
 /** Joined in the last `days` days. Someone with no join date is kept: we cannot say they are old. Pure. */
@@ -382,10 +481,10 @@ export const joinedWithin = (r: StuckRow, days: number, now: number) => !r.joine
 
 export type TabKey = 'us' | 'them' | 'system' | 'all';
 export const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
+   { key: 'all', label: 'All' },
    { key: 'us', label: 'Needs you' },
    { key: 'them', label: 'Waiting on them' },
-   { key: 'system', label: 'Our system' },
-   { key: 'all', label: 'All' }
+   { key: 'system', label: 'Our system' }
 ];
 export const inTab = (tab: TabKey, r: StuckRow) => tab === 'all' || r.list === tab;
 
@@ -403,66 +502,72 @@ export function matchesSearch(r: StuckRow, search: string): boolean {
    return r.name.toLowerCase().includes(q) || (r.username ?? '').toLowerCase().includes(q);
 }
 
-export type StageCount = { key: string; words: string; count: number };
+// ── The ranking (George, 2026-12-27: how far they came "will be part of the ranking") ──
 
-/** How many of these people stand at each step, in the order a person moves; steps with nobody are left out. Pure. */
-export function stageCounts(rows: readonly StuckRow[]): StageCount[] {
-   const counts = new Map<string, number>();
-   for (const r of rows) counts.set(r.stage, (counts.get(r.stage) ?? 0) + 1);
-   return [...counts.entries()]
-      .map(([key, count]) => ({ key, words: stageShort(key), count }))
-      .sort((a, b) => (STAGE_ORDER.get(a.key) ?? 99) - (STAGE_ORDER.get(b.key) ?? 99) || a.key.localeCompare(b.key));
+export type SortKey = 'close' | 'longest' | 'newest';
+export const SORTS: ReadonlyArray<{ key: SortKey; label: string; hint: string }> = [
+   { key: 'close', label: 'Closest to a loan', hint: 'Fewest dots left first. The same number of dots: who waits longest.' },
+   { key: 'longest', label: 'Waiting longest', hint: 'Who has stood on the same dot the longest first.' },
+   { key: 'newest', label: 'Newest', hint: 'Who stopped most lately first.' }
+];
+const longestFirst = (a: StuckRow, b: StuckRow) =>
+   (a.since ? new Date(a.since).getTime() : Infinity) - (b.since ? new Date(b.since).getTime() : Infinity) || a.name.localeCompare(b.name);
+const ORDERS: Record<SortKey, (a: StuckRow, b: StuckRow) => number> = {
+   // Without their dots nobody can say how far they are: after the ones we know.
+   close: (a, b) => (a.path?.left ?? 99) - (b.path?.left ?? 99) || longestFirst(a, b),
+   longest: longestFirst,
+   newest: newestFirst
+};
+/** The order there can be now. Closest to a loan needs everybody's dots: from some of them it would be wrong, so until then who waits longest. Pure. */
+export const sortNow = (sort: SortKey, everyDot: boolean): SortKey => (sort === 'close' && !everyDot ? 'longest' : sort);
+export const ranked = (rows: readonly StuckRow[], sort: SortKey): StuckRow[] => [...rows].sort(ORDERS[sort]);
+
+/** Where someone stands who is on no dot we know. */
+export type StepKey = PathKey | 'other';
+export const isStep = (key: string | null | undefined): key is StepKey => key === 'other' || isPathKey(key);
+const stepOf = (r: StuckRow): StepKey => r.path?.here ?? 'other';
+
+/** How many of these people stand on each dot. null = their dots are not here, so nothing can be counted. Pure. */
+export function stepCounts(rows: readonly StuckRow[]): Record<StepKey, number> | null {
+   if (rows.length && !rows.some((r) => r.path)) return null;
+   const out = Object.fromEntries([...PATH_KEYS, 'other'].map((k) => [k, 0])) as Record<StepKey, number>;
+   for (const r of rows) out[stepOf(r)] += 1;
+   return out;
 }
 
 export type StuckGroup = { key: ListKey; title: string; hint: string; rows: StuckRow[] };
 
 export type StuckPick = {
    tab: TabKey;
-   /** Only people at this step. */
-   stage?: string | null;
+   /** Only people who stand on this dot. */
+   step?: StepKey | null;
+   sort?: SortKey;
    search?: string;
    /** Only people who joined in the last so many days (needs `now`). */
    joinedDays?: number | null;
    now?: number;
-   /** The ones who stopped most lately on top, instead of the longest waiting. */
-   newest?: boolean;
 };
 
 /**
- * What the page shows: the tab's people who match the search, the join date and the picked step, in their lists (ours
- * first), each list oldest first. `stages` counts those people before the step is picked, so a step's number is what a
- * tap on it shows. Pure.
+ * What the page shows: the tab's people who match the search, the join date and the picked dot, in their lists (ours
+ * first), ranked. `steps` counts those people before a dot is picked, so a dot's number is what a tap on it shows. Pure.
  */
 export function stuckView(
    rows: readonly StuckRow[],
    pick: StuckPick
-): { groups: StuckGroup[]; stages: StageCount[]; stage: string | null; shown: number } {
+): { groups: StuckGroup[]; steps: Record<StepKey, number> | null; step: StepKey | null; shown: number } {
    const inScope = rows.filter(
       (r) =>
          inTab(pick.tab, r) &&
          matchesSearch(r, pick.search ?? '') &&
          (!pick.joinedDays || joinedWithin(r, pick.joinedDays, pick.now ?? Date.now()))
    );
-   const stages = stageCounts(inScope);
-   // A step picked on another tab that nobody here stands at: show everyone, not an empty page.
-   const stage = pick.stage && stages.some((s) => s.key === pick.stage) ? pick.stage : null;
-   const shown = (stage ? inScope.filter((r) => r.stage === stage) : inScope).sort(pick.newest ? newestFirst : oldestFirst);
+   const steps = stepCounts(inScope);
+   // A dot picked on another tab that nobody here stands on: show everyone, not an empty page.
+   const step = pick.step && steps?.[pick.step] ? pick.step : null;
+   const shown = ranked(step ? inScope.filter((r) => stepOf(r) === step) : inScope, pick.sort ?? 'close');
    const groups = LISTS.map((l) => ({ ...l, rows: shown.filter((r) => r.list === l.key) })).filter((g) => g.rows.length > 0);
-   return { groups, stages, stage, shown: shown.length };
-}
-
-/** Admin Home: the numbers and the three people who wait for us the longest. Pure. */
-export function homeSummary(rows: readonly StuckRow[]): { line: string; counts: Record<TabKey, number>; oldest: StuckRow[] } {
-   const counts = tabCounts(rows);
-   const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
-   return {
-      line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
-      counts,
-      oldest: rows
-         .filter((r) => r.list === 'us')
-         .sort(oldestFirst)
-         .slice(0, 3)
-   };
+   return { groups, steps, step, shown: shown.length };
 }
 
 /** The person page's line: "Interview not finished · <the team's sentence> · 3 days". null = they are not stuck. Pure. */
@@ -477,14 +582,93 @@ export function whereNow(facts: readonly StuckFacts[], userId: string, now: numb
 }
 
 /**
- * The database does not have the list yet: the function itself is not there. Something else missing inside it is a
+ * The database does not have this function yet: the function itself is not there. Something else missing inside it is a
  * real fault and must not read as "not switched on". Pure.
  */
-export const isListMissing = (error: unknown): boolean => {
-   const e = (error ?? {}) as { code?: string; message?: string };
-   if (e.code === 'PGRST202') return true;
-   return (
-      /admin_stuck_people/.test(e.message ?? '') &&
-      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
-   );
+const isMissing =
+   (fn: string) =>
+   (error: unknown): boolean => {
+      const e = (error ?? {}) as { code?: string; message?: string };
+      const words = e.message ?? '';
+      return (
+         e.code === 'PGRST202' || (words.includes(fn) && (e.code === '42883' || /could not find the function|does not exist/i.test(words)))
+      );
+   };
+export const isListMissing = isMissing('admin_stuck_people');
+/** The list with the dots in it is not there yet: the list and the dots come apart. */
+export const isPageMissing = isMissing('admin_stuck_page');
+/** Nor the one that also keeps its answer for the next look. */
+export const isNowMissing = isMissing('admin_stuck_now');
+
+/** The dots' own function is not there yet: the list stays, without dots. */
+export const isPathsMissing = isMissing('admin_people_paths');
+/** The two for a few people are not there yet: the whole list has the same answers. */
+export const isStandingMissing = isMissing('admin_people_standing');
+export const isPersonMissing = isMissing('admin_stuck_person');
+
+/** How old the list on the screen is, while the new one is on its way. */
+export const savedWords = (savedAt: number, now: number): string =>
+   now - savedAt < 60_000 ? 'From a moment ago' : `From ${howLong(new Date(savedAt).toISOString(), now)} ago`;
+
+// ── One checklist per person (public.admin_person_checklist) ──────────────────────────────────────────────────────────
+// George, 2026-12-25: who can get a loan and what is missing was spread over many lines. The database works out one answer
+// and one line each for ID, job, pay, money history, betting, other loans and bills; the Telegram card says the same.
+
+export type ChecklistState = 'done' | 'missing' | 'checking' | 'person' | 'seen' | 'later' | 'none';
+export type ChecklistAnswer = 'ready' | 'them' | 'us' | 'system' | 'no' | 'active';
+export type Checklist = {
+   answer: ChecklistAnswer;
+   /** The database's one sentence: where they stand. */
+   line: string;
+   lines: Array<{ key: string; label: string; state: ChecklistState; text: string; warn?: string[] }>;
+   /** Where betting was found, the largest first. Not there = the database does not say. */
+   betting?: BetFind[];
+   /** Who said yes or no, and to what. null = nobody yet; not there = the database does not say. */
+   decided?: Decided | null;
 };
+export type BetFind = { src: string; at: string | null; php: number | null; open: boolean; names: string[] };
+export type Decided = { what: 'call' | 'loan' | 'no'; by: string | null; at: string | null };
+
+const ANSWERS: Record<ChecklistAnswer, string> = {
+   ready: 'Ready',
+   them: 'Waiting on them',
+   us: 'Needs you',
+   system: 'Being checked',
+   no: '',
+   active: ''
+};
+/** "Ready", "Needs you"…, the words of the Stuck people list. Empty for closed accounts and people with nothing to do. Pure. */
+export const checklistAnswer = (c: Checklist | null): string => (c ? ANSWERS[c.answer] : '');
+
+const CHECKLIST_STATES: readonly string[] = ['done', 'missing', 'checking', 'person', 'seen', 'later', 'none'];
+
+const str = (x: unknown): string | null => (typeof x === 'string' && x ? x : null);
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string' && Boolean(n)) : []);
+
+/** The server's answer. An answer or a state this page does not know is dropped, never guessed. Pure. */
+export function parseChecklist(raw: unknown): Checklist | null {
+   const c = (raw ?? null) as { answer?: unknown; line?: unknown; lines?: unknown; betting?: unknown; decided?: unknown } | null;
+   if (!c || typeof c.answer !== 'string' || !(c.answer in ANSWERS)) return null;
+   const lines = (Array.isArray(c.lines) ? c.lines : []).flatMap((l: unknown): Checklist['lines'] => {
+      const { key, label, state, text, warn } = (l ?? {}) as Record<string, unknown>;
+      if (typeof key !== 'string' || typeof label !== 'string' || !label || !CHECKLIST_STATES.includes(state as string)) return [];
+      return [
+         { key, label, state: state as ChecklistState, text: str(text) ?? '', ...(Array.isArray(warn) ? { warn: strings(warn) } : {}) }
+      ];
+   });
+   const out: Checklist = { answer: c.answer as ChecklistAnswer, line: str(c.line) ?? '', lines };
+   if (Array.isArray(c.betting))
+      out.betting = c.betting.map((b: unknown): BetFind => {
+         const { src, at, php, open, names } = (b ?? {}) as Record<string, unknown>;
+         return { src: str(src) ?? '', at: str(at), php: typeof php === 'number' ? php : null, open: open === true, names: strings(names) };
+      });
+   if (c.decided === null) out.decided = null;
+   else if (c.decided) {
+      const { what, by, at } = c.decided as Record<string, unknown>;
+      if (what === 'call' || what === 'loan' || what === 'no') out.decided = { what, by: str(by), at: str(at) };
+   }
+   return out;
+}
+
+/** The function is not there yet: the page stays as it was. Something else missing inside it is a real fault. Pure. */
+export const isChecklistMissing = isMissing('admin_person_checklist');

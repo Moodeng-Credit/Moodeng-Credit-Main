@@ -105,8 +105,21 @@ export const proofEndsOn = (proofUntil: string | null | undefined, now: number =
    return Number.isFinite(at) && at - now < 21 * DAY ? shortDay(at, 'Asia/Manila') : null;
 };
 
-/** The one milestone the home shows: a reward ready to claim, else the first one still open. */
-export const nextMilestone = (model: Pick<DashboardV2Model, 'allMilestones'>, claimable: boolean): DashboardV2Milestone | null =>
+/**
+ * The one milestone the home shows: a reward ready to claim, else the first one still open. `closed` = we can't lend to
+ * them: no milestone about a next loan ("Post your first loan request"). "Repay a loan on time" stays while a loan is out.
+ */
+export const nextMilestone = (
+   model: Pick<DashboardV2Model, 'allMilestones' | 'dues'>,
+   claimable: boolean,
+   closed = false
+): DashboardV2Milestone | null =>
    (claimable ? model.allMilestones.find((milestone) => milestone.isVoucher) : undefined) ??
-   model.allMilestones.find((milestone) => milestone.status !== 'unlocked') ??
+   model.allMilestones.find(
+      (milestone) => milestone.status !== 'unlocked' && (!closed || (model.dues.length > 0 && milestone.id === 'first-on-time-repayment'))
+   ) ??
    null;
+
+/** "Connect Wallet, Receive USDC loans". `closed` = we can't lend to them: only while they need the wallet to repay a loan. */
+export const showsConnectWallet = (model: Pick<DashboardV2Model, 'showConnectWallet' | 'dues'>, closed: boolean): boolean =>
+   model.showConnectWallet && (!closed || model.dues.length > 0);

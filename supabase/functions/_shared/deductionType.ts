@@ -11,6 +11,8 @@ const LOAN =
 const ATTENDANCE =
    /\blate\b|\btard(?:y|iness)\b|\bunder\s?time\b|\babsen(?:t|ce|ces)\b|\bawol\b|\bl\.?w\.?o\.?p\b|(?:^|[^a-z])lop(?:$|[^a-z])|\bleave without pay\b/i;
 const SAVINGS = /\bmp2\b|\bsavings?\b|\bshare\b|\bprovident\b/i;
+/** "SSS Contribution Employee Share": their part of a government contribution, not a share in a co-op or a savings plan. */
+const OWN_PART = /\b(?:employee|employer|ee|er|emp)\.?'?s?\s*share\b/i;
 const GOVERNMENT =
    /\bsss\b|\bsocial\s*security\b|\bgsis\b|\bphil\s*health\b|\bphic\b|\bpag[\s-]?ibig\b|\bhdmf\b|\bwithholding\b|\bw[\s/-]?tax\b|\bwht\b|\btax(?:es)?\b|\bbir\b|\bcontributions?\b|\bpremiums?\b|\bgovernment\b|\bgov'?t\b|\bstatutory\b|\bmandatory\b/i;
 /** What an employer takes for itself or its plans. Any other label we do not know is "not explained": it may be a lender. */
@@ -27,6 +29,7 @@ export function deductionType(label: string): DeductionType | null {
    if (!s || TOTAL.test(s) || NOT_A_DEDUCTION.test(s)) return null;
    if (LOAN.test(s)) return 'loans';
    if (ATTENDANCE.test(s)) return 'attendance';
+   if (OWN_PART.test(s) && GOVERNMENT.test(s) && !/\bmp2\b/i.test(s)) return 'government';
    if (SAVINGS.test(s)) return 'company';
    if (GOVERNMENT.test(s)) return 'government';
    if (COMPANY.test(s)) return 'company';
@@ -40,5 +43,8 @@ const LENDER = /bank\b|\b(?:lending|lenders?|financ(?:e|ing|ial)|credit)\b|\b(?:
  * second kind ("company", "unexplained"): the label alone does not say what it is for, so they are asked. Pure. */
 export const isLoanLine = (label: string): boolean => {
    const kind = deductionType(label);
-   return kind === 'loans' || ((kind === 'unexplained' || kind === 'company') && LENDER.test(label) && !/\binsurance\b|\bshare\b|\bdues\b/i.test(label));
+   return (
+      kind === 'loans' ||
+      ((kind === 'unexplained' || kind === 'company') && LENDER.test(label) && !/\binsurance\b|\bshare\b|\bdues\b/i.test(label))
+   );
 };

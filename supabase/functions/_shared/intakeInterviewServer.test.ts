@@ -70,6 +70,8 @@ type World = {
    classified: Array<{ fact: string; answer: string }>;
    now: number;
    stepIn: boolean;
+   /** When a person on the team last typed in the chat. */
+   typedAt?: number;
    ai: AiRead;
    video: VideoRead | null;
    sendOk: boolean;
@@ -181,7 +183,7 @@ const deps = (w: World): Deps => ({
       w.team.push({ chat, text, replyTo });
       return Promise.resolve();
    },
-   teamStepIn: () => Promise.resolve(w.stepIn),
+   teamStepIn: (_psid, since) => Promise.resolve(w.stepIn || (w.typedAt !== undefined && w.typedAt > Date.parse(since))),
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
    resumeUrl: (token) => `https://example.test/screen-interview/${token}`,
    guideUrl: (token, lang) => `https://example.test/guide/history/${token}${lang === 'fil' ? '?lang=fil' : ''}`,
@@ -580,6 +582,19 @@ Deno.test('Messenger: after a long silence the open question is sent again and n
    await handleMessage(store(w), deps(w), 'u1', 'psid1', 'oo akin yan');
    assertEquals(w.l.steps.length, 1);
    assert(w.sent[2].text.includes('Who else lives on this money?'));
+});
+
+Deno.test('Messenger: a person typed in the chat = quiet for 2 hours, then their answers count again', async () => {
+   const w = world({ status: 'graded' });
+   await startFollowup(store(w), deps(w), 'ps1', CARD);
+   w.now += 60 * 60_000;
+   w.typedAt = w.now;
+   w.now += 119 * 60_000;
+   assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', 'oo akin yan'), false);
+   assertEquals(w.l.steps.length, 0);
+   w.now += 2 * 60_000;
+   assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', 'oo akin yan'), true);
+   assertEquals(w.l.steps.length, 1);
 });
 
 Deno.test('Messenger: yields to the team, to a decision, to the switch, and to a closed window', async () => {

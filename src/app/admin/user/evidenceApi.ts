@@ -75,6 +75,35 @@ async function loadStatements(userId: string): Promise<EvidenceStatement[]> {
    }));
 }
 
+/** Betting on photos from Messenger that were not proof of income, newest first (_shared/receiptBets.ts). */
+async function loadReceiptBets(userId: string): Promise<Array<{ bet_find: unknown }>> {
+   const { data, error } = await db()
+      .from('receipt_bets' as never)
+      .select('bet_find')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(5);
+   if (error && !missing(error)) throw new Error(error.message);
+   return (data ?? []) as unknown as Array<{ bet_find: unknown }>;
+}
+
+/**
+ * Whose betting it looks like: the facts and what they told us (_shared/betWhoseRun.ts). null = not looked at. Extra words
+ * for the team: when it can't be read, the evidence and the scorecard go on without it.
+ */
+async function loadBetWhose(userId: string): Promise<unknown> {
+   try {
+      const { data } = await db()
+         .from('bet_whose' as never)
+         .select('facts, whose, read_at')
+         .eq('user_id', userId)
+         .limit(1);
+      return ((data ?? []) as unknown[])[0] ?? null;
+   } catch {
+      return null;
+   }
+}
+
 /** What they wrote next to their papers on the loan form (admin_paper_notes), newest first. */
 export async function loadPaperNotes(userId: string): Promise<TeamPaperNote[]> {
    const { data, error } = await db().rpc('admin_paper_notes' as never, { p_user_id: userId } as never);
@@ -87,12 +116,14 @@ export type EvidenceLoad = EvidenceRaw & { scans: ScanRow[]; loadedAt?: number }
 
 /** Everything the section needs, in parallel. */
 export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
-   const [rows, scans, prescreen, statements, proofRequests] = await Promise.all([
+   const [rows, scans, prescreen, statements, proofRequests, receiptBets, betWhose] = await Promise.all([
       sharedEvidenceRows(userId),
       loadScans(userId),
       loadPrescreen(userId),
       loadStatements(userId),
-      sharedProofRequests(userId)
+      sharedProofRequests(userId),
+      loadReceiptBets(userId),
+      loadBetWhose(userId)
    ]);
    return {
       rows,
@@ -109,7 +140,9 @@ export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
          review: p.review,
          reviewed_by: p.reviewed_by,
          reviewed_at: p.reviewed_at
-      }))
+      })),
+      receiptBets,
+      betWhose
    };
 }
 

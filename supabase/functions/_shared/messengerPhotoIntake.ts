@@ -20,7 +20,10 @@
 //                      payslip / bank screenshots at reloan time (George, 2026-12-01: these went to a ticket only)
 //   payslip_screenshot their latest proof of income has the payslip question "screenshot of the chat where you
 //                      got it" (p2) still open: the photo becomes that ANSWER, not a new document, and the
-//                      chat-date check runs (incomeDocs.reviewWithAnswers)
+//                      chat-date check runs (incomeDocs.reviewWithAnswers). Nothing reads an answer for betting, so
+//                      a money history (or a PDF) is never one: it goes in as a paper with all the checks, and the
+//                      question stays open (2026-12-26: a GCash history was saved as the answer and nobody saw the
+//                      betting on it). See intakeExpectedPhotos.
 //   unasked            none of the above (George, 2026-12-02: an approved borrower asking for a bigger limit sent
 //                      her COE + GCash history here and nothing happened). The photo still goes to their support
 //                      ticket as before, and the AI reads it too, saying nothing yet: proof → the team's usual
@@ -110,23 +113,31 @@ const SCREENSHOT_REPLY: Record<Lang, string> = {
 
 type DocQs = {
    id: string;
+   doc_type?: string | null;
+   note?: string | null;
    decision: string | null;
    decided_by: string | null;
    questions: Array<{ id: string; kind?: string }> | null;
    answers: Array<{ id: string }> | null;
 };
 
-/** Their latest proof of income (14 days) whose payslip screenshot question is still open, or null. */
+/** A money history they sent on Messenger: it may come while the question about their payslip is still open. Pure. */
+const historyFromChat = (doc: DocQs) => (doc.note ?? '').startsWith(NOTE) && ['gcash_history', 'maya_history', 'bank_statement'].includes(doc.doc_type ?? '');
+
+/**
+ * Their latest proof of income (14 days) whose payslip screenshot question is still open, or null. Histories from the
+ * chat are looked past: the screenshot is still welcome after one.
+ */
 export async function openPayslipScreenshot(svc: Svc, userId: string, now = Date.now()): Promise<string | null> {
-   const { data: doc } = (await svc
+   const { data: docs } = (await svc
       .from('income_documents')
-      .select('id, decision, decided_by, questions, answers')
+      .select('id, doc_type, note, decision, decided_by, questions, answers')
       .eq('user_id', userId)
       .eq('status', 'done')
       .gte('created_at', new Date(now - 14 * DAY).toISOString())
       .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()) as { data: DocQs | null };
+      .limit(10)) as { data: DocQs[] | null };
+   const doc = (docs ?? []).find((d) => !historyFromChat(d));
    return doc && screenshotOpen(doc) ? doc.id : null;
 }
 
@@ -309,6 +320,43 @@ const startCheck = (docId: string) => {
    })();
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
 };
+
+/** What the photo sorter calls each photo (messengerScreenHelp.photoLabels); null = no word. */
+type Labels = { each: () => Promise<(url: string) => string | null> };
+/** Not a chat, but a receipt or a wallet screen: kept as the answer, and read for betting too. */
+const ALSO_LOOK = new Set(['payment_proof', 'wallet_screen']);
+
+/**
+ * Photos that came while we wait for the screenshot of the chat their payslip came in. Pure.
+ *   papers  a money history, with everything sent next to it that is not a chat: read as papers, with every check
+ *   answer  the rest: the first one is the answer, as before
+ *   look    of those, the ones nobody could name, a receipt or a wallet screen: also read quietly ('unasked'), so
+ *           betting on them is still seen when the sorter is down
+ */
+export const splitForScreenshot = (urls: string[], labelOf: (url: string) => string | null) => {
+   const isChat = (u: string) => labelOf(u) === 'screenshot';
+   if (urls.some((u) => labelOf(u) === 'money_history'))
+      return { papers: urls.filter((u) => !isChat(u) && labelOf(u) !== 'meme_or_sticker'), answer: urls.filter(isChat), look: [] as string[] };
+   return { papers: [] as string[], answer: urls, look: urls.filter((u) => labelOf(u) === null || ALSO_LOOK.has(labelOf(u) as string)) };
+};
+
+/**
+ * Photos we expect, to where they belong: every reason goes straight to intakeMessengerPhotos, except the payslip
+ * screenshot question, where a money history is a paper of its own. True when something was kept.
+ */
+export async function intakeExpectedPhotos(svc: Svc, userId: string, contactId: string, urls: string[], reason: IntakeReason, labels: Labels): Promise<boolean> {
+   if (reason !== 'payslip_screenshot') return await intakeMessengerPhotos(svc, userId, contactId, urls, reason);
+   const { papers, answer, look } = splitForScreenshot(urls, await labels.each());
+   // The histories first: a problem with the answer must not cost them their check.
+   const kept = papers.length > 0 && (await intakeMessengerPhotos(svc, userId, contactId, papers, 'docs'));
+   const answered = answer.length > 0 && (await intakeMessengerPhotos(svc, userId, contactId, answer, reason));
+   if (look.length && (await readUnaskedPhotos(svc, userId).catch(() => false))) {
+      await intakeMessengerPhotos(svc, userId, contactId, look, 'unasked').catch((err) =>
+         console.error('messenger photo intake: quiet read failed', err instanceof Error ? err.message : err)
+      );
+   }
+   return kept || answered;
+}
 
 /**
  * Their photos → an income document (new, or the one they started sending in the last few minutes), a

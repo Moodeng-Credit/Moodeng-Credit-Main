@@ -364,12 +364,16 @@ describe('a quiet account: still useful, and we ask once for the one they use mo
       expect(isQuiet({ money_in: Number.NaN, rows: 3 })).toBe(false);
    });
    it('asked once per statement, never again after the second account or "the only one I use"', () => {
+      // Another currency (Wise, PayPal): where pay lands, not where it is spent. Asked however much comes in, once.
+      expect(isQuiet({ money_in: 60000, rows: 40, foreign: true })).toBe(true);
+      expect(isQuiet({ money_in: 60000, rows: 40, foreign: false })).toBe(false);
+      expect(askSecondAccount({ money_in: 60000, rows: 40, foreign: true }, true)).toBe(false);
       expect(askSecondAccount({ money_in: 120, rows: 3 }, false)).toBe(true);
       expect(askSecondAccount({ money_in: 120, rows: 3 }, true)).toBe(false);
       expect(askSecondAccount({ money_in: 45000, rows: 60 }, false)).toBe(false);
    });
    it('the words say it still helps, in both languages', () => {
-      for (const k of ['a_n4', 'q_thanks', 'q_thanks_app', 'q_ask', 'q_add', 'q_only', 'q_which'] as const) {
+      for (const k of ['a_n4', 'q_thanks', 'q_thanks_app', 'q_ask', 'q_add', 'q_only', 'q_which', 'q_fx', 'q_fx_ask', 'q_fx_n1', 'q_fx_n2', 'q_fx_which'] as const) {
          expect(STATEMENT_STRINGS[k].en.length).toBeGreaterThan(0);
          expect(STATEMENT_STRINGS[k].fil.length).toBeGreaterThan(0);
       }
@@ -413,6 +417,21 @@ describe('the team card when the statement cannot be read', () => {
 });
 
 describe('the team line and the auto-approve input', () => {
+   it('two histories that contradict each other: red on its own line, the money in is not said, and no automatic yes', () => {
+      const clash = 'Two SunnyBank histories for the same days can’t both be true for one account.';
+      const row = { status: 'complete', income_in_php: 0, days_covered: 30, bet_total_php: 0, lender_out_php: 0, files: [{ path: 'a', clash }, { path: 'b' }] };
+      expect(statementTeamLine(row, true)).toBe(`🔴 ${clash}\n🧾 30 days: money in not counted · 30/30 days · betting ₱0 · other lenders ₱0`);
+      expect(statementReasons(statementEligOf(row, true))).toEqual(['two histories of one bank that can’t both be true']);
+      expect(statementReasons(statementEligOf({ ...row, files: [{ path: 'b' }] }, true))).toEqual([]);
+   });
+   it('an AI stamp on one page: said, and no automatic yes', () => {
+      const row = { status: 'complete', income_in_php: 9000, days_covered: 30, bet_total_php: 0, lender_out_php: 0, files: [{ path: 'a' }, { path: 'b', problem: 'unreadable', ai_stamp: true }] };
+      expect(statementTeamLine(row, true).split('\n')).toEqual([
+         '🔴 AI stamp on a file, maybe a photo enhancer: ask for the original photo',
+         '🧾 30 days: ₱9,000 in · 30/30 days · betting ₱0 · other lenders ₱0'
+      ]);
+      expect(statementReasons(statementEligOf(row, true))).toEqual(['an AI stamp on a file of their history']);
+   });
    it('the line in each case, with the lock and name suffixes', () => {
       expect(statementTeamLine({ status: 'complete', income_in_php: 11800, days_covered: 29, bet_total_php: 0, lender_out_php: 1200 }, true)).toBe(
          '🧾 30 days: ₱11,800 in · 29/30 days · betting ₱0 · other lenders ₱1,200'
@@ -582,9 +601,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('273 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('288 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement + 1 for the wait + 5 for a locked GCash file + 1 for the missing history by name + 5 for an account in another currency + 3 net for who uses the account), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(273);
+      expect(keys).toHaveLength(288);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

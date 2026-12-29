@@ -87,8 +87,9 @@ test('Gemini read them all: the backup reader is never asked, and nothing change
 
 test('only the photos Gemini could not read go to it, and its find stays out of the names that turn people down', async () => {
    const files = ['a.png', 'b.png', 'c.png'].map(shot);
-   // Two photos go to Gemini at a time: the pair a + b is read, c is not.
-   const { out, seen } = await stub({ gemini: (b) => (b.includes('Screenshot 2') ? [CLEAN] : null), ocr: () => BET }, async () =>
+   // One photo a read: a and b are read, c is not, also when it is asked again.
+   const c = btoa('PNG c.png');
+   const { out, seen } = await stub({ gemini: (b) => (b.includes(c) ? null : [CLEAN]), ocr: () => BET }, async () =>
       photoBackup(svcWith(), 'statement')(await checkPhotosForGambling({ ...OPTS, files }), { files, merchants: OPTS.merchants })
    );
    assertEquals(seen.ocr, ['c.png']);

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
+import { pagePicture } from '@/content/pagePicture';
 import { BLOG_CARDS, type BlogCard } from '@/views/blogs/blogCards';
 import { featuredBlogPost, leadBlogPost, podcastUrl } from '@/views/blogs/blogPosts';
 import '@/views/blogs/MoodengBlogs.css';
@@ -73,7 +74,7 @@ export default function MoodengBlogs(): JSX.Element {
 
             <article className="blogs-featured" aria-label="Featured blog post">
                <div className="blogs-featured__image">
-                  <img src={featuredBlogPost.image} alt={featuredBlogPost.imageAlt} />
+                  <img src={pagePicture(featuredBlogPost.image)} alt={featuredBlogPost.imageAlt} />
                </div>
                <div className="blogs-featured__body">
                   <div className="blogs-post-meta">
@@ -129,7 +130,7 @@ export default function MoodengBlogs(): JSX.Element {
                {visiblePosts.map((post) => (
                   <article className={`blogs-post-card blogs-post-card--${post.accent}`} key={post.slug}>
                      <div className="blogs-post-card__image">
-                        <img src={post.image} alt={post.imageAlt} loading="lazy" decoding="async" />
+                        <img src={pagePicture(post.image)} alt={post.imageAlt} loading="lazy" decoding="async" />
                         {post.slug === leadBlogPost.slug ? <span className="blogs-post-card__badge">Lead essay</span> : null}
                      </div>
                      <div className="blogs-post-card__content">

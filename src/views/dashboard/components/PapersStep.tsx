@@ -12,17 +12,30 @@ import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 
-import { ACCEPT, MAX_BYTES, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
+import { ACCEPT, MAX_BYTES, sendIncomeDocPassword, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
+import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { answerPaperQuestion, fetchMyPapers, sayBillName, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import { notesSettled } from '@/lib/paperNotesQueue';
+import {
+   answerPaperQuestion,
+   fetchMyPapers,
+   sayBillName,
+   sayCantGetPaper,
+   sayNoElectricBill,
+   sayPaidInCash,
+   sendPaper
+} from '@/lib/papersApi';
 import {
    guideFor,
    type GuideKey,
@@ -36,6 +49,7 @@ import {
    stripFor
 } from '@/lib/papersGuide';
 import {
+   afterCantGet,
    cardReplyCode,
    missingDaysLine,
    type MyPapers,
@@ -61,7 +75,10 @@ import {
 } from '@/lib/papersStep';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { WAIT_COPY } from '@/lib/waiting/copy';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import BillNameBox from '@/views/dashboard/components/BillNameBox';
+import CantGetPaper from '@/views/dashboard/components/CantGetPaper';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // The loan form's "Before you send" papers step (papers_rule, 2026-12-15): shown after the form is filled and
@@ -104,7 +121,9 @@ export default function PapersStep({
    onSend,
    onBack,
    onKeepChecking,
-   preview = false
+   verifyNext = false,
+   preview = false,
+   previewChoice
 }: {
    language: PapersLanguage;
    reason: string;
@@ -118,8 +137,11 @@ export default function PapersStep({
    onBack?: () => void;
    /** Close while we read: the "Your request" card on the board takes over (only while that card is on). */
    onKeepChecking?: () => void;
+   /** Not ID-checked yet, and that is the next thing: the button says so. */
+   verifyNext?: boolean;
    /** Dev preview: no calls. */
    preview?: boolean;
+   previewChoice?: LimitChoiceState;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const [papers, setPapers] = useState<Extract<MyPapers, { on: true }>>(initial);
@@ -220,8 +242,10 @@ export default function PapersStep({
       setNotes((n) => ({ ...n, papers_history: text ? { kind: 'error', text } : undefined }));
    };
 
+   // One send at a time per paper, from the tap itself (a second one that slips in does nothing).
+   const sendingNow = useRef(new Set<PaperId>());
    const sendFiles = async (paper: Paper, files: File[]) => {
-      if (!files.length) return;
+      if (!files.length || sendingNow.current.has(paper.id)) return;
       const fromTray = files === tray;
       if (preview) {
          // The dev preview: as if it is being read.
@@ -233,6 +257,7 @@ export default function PapersStep({
          }));
          return;
       }
+      sendingNow.current.add(paper.id);
       setBusy((b) => ({ ...b, [paper.id]: true }));
       setNotes((n) => ({ ...n, [paper.id]: undefined }));
       track('papers_step_send', { paper: paper.id, files: files.length });
@@ -262,12 +287,13 @@ export default function PapersStep({
          if (code) setNotes((n) => ({ ...n, [paper.id]: { kind: 'fix', code } }));
       }
       await refresh();
+      sendingNow.current.delete(paper.id);
       if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
    };
 
    const openPdf = async (paper: Paper) => {
       const password = passwords[paper.id]?.trim();
-      if (!password || !paper.doc || preview) return;
+      if (!password || !paper.doc || preview || busy[paper.id]) return;
       setBusy((b) => ({ ...b, [paper.id]: true }));
       const reply = await sendIncomeDocPassword(paper.doc, password);
       if (!aliveRef.current) return;
@@ -302,10 +328,14 @@ export default function PapersStep({
    // "I don't have one" (the electric bill only): how they pay for it is saved and that row waits for the team.
    const noBill = async (paper: Paper, how: string): Promise<boolean> => {
       track('papers_step_no_bill');
-      const ok = preview || (await sayNoElectricBill(how));
+      // This answer takes the place of their note on the bill, so the note goes with it, saved or not.
+      await notesSettled();
+      const older = written.current(paper.id);
+      const text = older && older !== how ? `${how.slice(0, Math.max(PAPER_NOTE_MAX - 3 - older.length, 20))} · ${older}` : how;
+      const ok = preview || (await sayNoElectricBill(text));
       if (!aliveRef.current) return ok;
       if (!ok) return false;
-      written.said(paper.id, how);
+      written.said(paper.id, text);
       setNotes((n) => ({ ...n, [paper.id]: undefined }));
       setPapers((prev) => ({
          ...prev,
@@ -315,6 +345,51 @@ export default function PapersStep({
       }));
       void refresh();
       return true;
+   };
+
+   // "I can't get this": saved for the team, and shown under the paper as their note. The paper stays asked. The electric
+   // bill goes the way of its own "I don't have one", which lets the request go to the team.
+   const cantGet = async (paper: Paper, why: string): Promise<boolean> => {
+      if (paperOffersNone(paper)) return noBill(paper, why);
+      // A note they just wrote on this paper lands first, so it stays in what the team reads. One that could not be saved is
+      // tried once more; still not saved = nothing is said for them, and the box shows "That didn't send".
+      if (!(await written.settle(paper.id))) return false;
+      const note = preview ? `Can't get this: ${why}` : await sayCantGetPaper(paper.id, why);
+      track('papers_step_cant_get_said', { paper: paper.id, ok: note !== null });
+      if (note !== null && aliveRef.current) written.said(paper.id, note);
+      return note !== null;
+   };
+
+   // Good repeat borrowers: something else for a paper they can't get, or the limit they have without papers.
+   const [choice, setChoice] = useState<LimitChoiceState>(previewChoice ?? NO_LIMIT_CHOICE);
+   useEffect(() => {
+      if (preview) return;
+      void fetchLimitChoice().then((next) => {
+         if (aliveRef.current) setChoice(next);
+      });
+   }, [preview]);
+   const sendOther = async (paper: Paper, files: File[], what: string): Promise<boolean> => {
+      let ok = preview;
+      if (!preview) {
+         // Sent as a paper of its own: only say_other_proof ties it to this one, so it is never read as the wrong payslip.
+         const result = await uploadIncomeDocuments(files, { note: `Instead of ${paper.label}: ${what}`, amount, repay });
+         ok = result.ok && result.id !== null && (await sayOtherProof(paper.id, result.id, what));
+      }
+      track('papers_step_other_sent', { paper: paper.id, ok });
+      if (!ok || !aliveRef.current) return ok;
+      setPapers((prev) => ({
+         ...prev,
+         papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const, code: null } : p))
+      }));
+      void refresh();
+      return true;
+   };
+   const keepLimit = async (): Promise<boolean> => {
+      const ok = preview || (await chooseLimit('keep'));
+      track('papers_step_keep_limit', { ok });
+      // No papers needed any more: the list ticks itself off and the request can go.
+      if (ok) await refresh();
+      return ok;
    };
 
    // Who the name on a bill is to them: saved, shown as one line, and the request can go.
@@ -358,6 +433,21 @@ export default function PapersStep({
    const asks = papers.papers.filter((p) => busy[p.id] !== true && paperTakesUpload(p, papers.park)).map((p) => p.id);
    const active = open && asks.includes(open) ? open : (asks[0] ?? null);
    useEffect(() => setOpen(active), [active]);
+   const cantAsks = papers.papers.filter((p) => asks.includes(p.id));
+
+   // Nothing left for them to send now, and something is on its way: the wait, once for the whole list.
+   const onItsWay = Object.values(sent).find((s) => s && s.n < s.total) ?? null;
+   const readRef = useRef(reading);
+   useEffect(() => {
+      if (readRef.current && !reading) waitEnded(papersCanSend(papers));
+      readRef.current = reading;
+   }, [reading, papers]);
+   const onlyWaiting = reading && !asks.length;
+   usePreloadFilms(READING_FILMS, !Object.values(busy).some(Boolean));
+   const waitBox = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+      if (onlyWaiting) waitBox.current?.scrollIntoView?.({ block: 'nearest' });
+   }, [onlyWaiting]);
 
    const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
    const pair = pairCardFor(papers.papers);
@@ -387,6 +477,7 @@ export default function PapersStep({
                   language={language}
                   busy={busy[paper.id] === true}
                   sent={sent[paper.id]}
+                  sayNoResend={!onlyWaiting}
                   over={papers.twoMonths?.over ?? null}
                   onAskLess={onBack}
                   note={notes[paper.id]}
@@ -424,6 +515,15 @@ export default function PapersStep({
                />
             ))}
          </ul>
+         {onlyWaiting ? (
+            <div ref={waitBox}>
+               <ReadingWait
+                  lang={language === 'fil' ? 'fil' : 'en'}
+                  progress={onItsWay && { done: onItsWay.n, total: onItsWay.total }}
+                  stage={onItsWay ? 'sending' : 'reading'}
+               />
+            </div>
+         ) : null}
          <div className="mt-auto flex flex-col gap-1 pt-1">
             <PrimaryButton
                disabled={!canSend}
@@ -434,7 +534,7 @@ export default function PapersStep({
                   onSend();
                }}
             >
-               {copy.send}
+               {verifyNext ? copy.sendVerify : copy.send}
             </PrimaryButton>
             {/* Nothing to do but wait: they may leave, the "Your request" card shows where it is. */}
             {onKeepChecking && papersStillReading(papers) && !Object.values(busy).some(Boolean) ? (
@@ -450,16 +550,21 @@ export default function PapersStep({
                   {REQUEST_COPY[language].keepChecking}
                </button>
             ) : null}
-            <div className="flex flex-wrap items-center justify-center gap-x-6 text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">
-               <a
+            {cantAsks.length ? (
+               <CantGetPaper
                   href={messengerHref()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => track('papers_step_cant_get')}
-                  className="flex min-h-[44px] items-center underline-offset-2 hover:underline"
-               >
-                  {copy.cantGet}
-               </a>
+                  language={language}
+                  onFacebook={() => track('papers_step_cant_get_facebook')}
+                  onOpen={() => track('papers_step_cant_get')}
+                  onSend={cantGet}
+                  onOther={choice.other ? sendOther : undefined}
+                  // Only when it covers what they are asking for.
+                  keepUsd={choice.usd !== null && (amount === null || amount <= choice.usd) ? choice.usd : null}
+                  onKeep={keepLimit}
+                  papers={cantAsks}
+               />
+            ) : null}
+            <div className="flex flex-wrap items-center justify-center gap-x-6 text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">
                {onBack ? (
                   <button type="button" onClick={onBack} className="min-h-[44px] underline-offset-2 hover:underline">
                      {copy.back}
@@ -487,6 +592,7 @@ function PaperRow({
    language,
    busy,
    sent,
+   sayNoResend,
    over,
    onAskLess,
    note,
@@ -519,6 +625,8 @@ function PaperRow({
    language: PapersLanguage;
    busy: boolean;
    sent: { n: number; total: number } | undefined;
+   /** Other papers are still open, so the wait is said on this row (else once, under the list). */
+   sayNoResend: boolean;
    /** Over this amount the history is two months (null = an older database did not say). */
    over: number | null;
    /** Back to the form, to ask for less. */
@@ -682,14 +790,19 @@ function PaperRow({
                {done && !paper.checking ? (
                   <p className="text-[14px] font-semibold text-[#2f8a4a]">{two ? TRAY_COPY[language].both : copy.have}</p>
                ) : reading ? (
-                  <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
-                     <Loader2 aria-hidden="true" className="animate-spin" size={14} />
-                     {busy && paper.state !== 'reading'
-                        ? sent && sent.total > 1 && sent.n < sent.total
-                           ? copy.uploadingOf(sent.n + 1, sent.total)
-                           : copy.uploading
-                        : copy.reading}
-                  </p>
+                  <>
+                     <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
+                        <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} />
+                        {busy && paper.state !== 'reading'
+                           ? sent && sent.total > 1 && sent.n < sent.total
+                              ? copy.uploadingOf(sent.n + 1, sent.total)
+                              : copy.uploading
+                           : copy.reading}
+                     </p>
+                     {sayNoResend ? (
+                        <p className="text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">{WAIT_COPY.again[language === 'fil' ? 'fil' : 'en']}</p>
+                     ) : null}
+                  </>
                ) : paper.state === 'waiting_team' ? (
                   <p className="flex items-center gap-1.5 text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
                      <Clock3 aria-hidden="true" size={14} />
@@ -755,10 +868,16 @@ function PaperRow({
                </>
             ) : null}
             {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
-               <div className="flex gap-2">
+               // Never recorded: it is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+               <div className="ph-no-capture flex gap-2" data-clarity-mask="true">
                   <input
-                     type="password"
+                     type="text"
+                     autoCapitalize="none"
                      autoComplete="off"
+                     autoCorrect="off"
+                     data-lpignore="true"
+                     name="income-file-code"
+                     spellCheck={false}
                      value={password}
                      onChange={(e) => onPassword(e.target.value)}
                      placeholder={copy.password}
@@ -1032,6 +1151,8 @@ function PaperNote({
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const box = useRef<HTMLTextAreaElement>(null);
    const open = words.draft !== null;
+   // The first words of "I can't get this" are ours, so they are in the reader's language (a piece of its own: the page translates it).
+   const cant = afterCantGet(words.saved);
    const tapped = useRef(false);
    useEffect(() => {
       if (open && tapped.current) box.current?.focus();
@@ -1046,7 +1167,10 @@ function PaperNote({
    if (!open)
       return words.saved ? (
          <div className="ph-no-capture flex items-center gap-3 pl-9" data-clarity-mask="true" data-testid={`paper-note-${paper}`}>
-            <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">“{words.saved}”</p>
+            <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+               “{cant === null ? null : <span>{copy.cantGet}</span>}
+               {cant ?? words.saved}”
+            </p>
             <button className={`min-h-[44px] shrink-0 ${link}`} onClick={start} type="button">
                {copy.editNote}
             </button>

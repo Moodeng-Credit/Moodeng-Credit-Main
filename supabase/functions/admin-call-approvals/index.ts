@@ -8,6 +8,7 @@ import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_s
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
 import { pickCallFollowups } from '../_shared/callFollowups.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
+import { approveCleanForLoan } from '../_shared/cleanLoan.ts';
 import { ladderGateOf, newStep, shiftRefused, stagingStep } from '../_shared/adminCreditLevel.ts';
 import { capLevelUpAtCeiling, toNumber } from '../_shared/creditAndPoints.ts';
 import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
@@ -15,9 +16,13 @@ import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
 import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, stopNewLoans, who } from '../_shared/loanAccess.ts';
+import { isOverrideWas, overrideReject } from '../_shared/overrideReject.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { countedFacts, riskChecks, ruleVerdict, withPayLanding } from '../_shared/riskVerdict.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
+import { maySkipSpending } from '../_shared/spendingRule.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
+import { profilePicture } from './profilePicture.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
 // /showed · /noshow · /approve · /reject, so the host can approve a borrower the moment the call
@@ -33,10 +38,14 @@ import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 //   { action: 'approve_user', userId }  approve from the Directory, call or not: decides their pending
 //                                       request if they have one, else approves them directly
 //                                                             → { ok, summary }
+//   { action: 'approve_loan_no_call', screenId }  the sort board and the pre-screening list: everything is in and nothing
+//                                       is odd, looked at once more here (_shared/cleanLoan.ts)  → { ok, summary }
 //   { action: 'reject_user', userId }  call sheet "Lend to them?" = 1: rejects their pending request (or
 //                                       them directly), same as Telegram's Reject  → { ok, summary }
 //   { action: 'turn_down_request', userId }  an approved borrower's request we won't fund: the kind "we can't offer
 //                                       you another loan" message, no new requests (loanAccess.stopNewLoans)  → { ok, summary }
+//   { action: 'override_reject', userId, was: 'call' | 'loan' }  take back a yes we already gave, `was` = which one the
+//                                       presser saw (_shared/overrideReject.ts)  → { ok, summary }
 //   { action: 'send_fb_steps', userId } send the "add Emma + join the group" message now (call sheet
 //                                       button; also the only way on Cal Video calls)  → { ok, channel, sentAt }
 //   { action: 'followups', userId, notes, redFlags }  call sheet Done: what to ask them for next (Emma's
@@ -94,14 +103,6 @@ type UserRow = {
    video_call_left_at: string | null;
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-// The picture a sign-in provider gave us (or the avatar they uploaded). https links only.
-const profilePicture = (meta: Record<string, unknown> | null | undefined): string | null => {
-   for (const key of ['avatar_url', 'picture', 'photo_url']) {
-      const value = meta?.[key];
-      if (typeof value === 'string' && /^https:\/\//i.test(value)) return value;
-   }
-   return null;
-};
 type RequestRow = { id: string; user_id: string; kind: string; display_name: string | null; reason: string | null; created_at: string };
 
 serve(async (req) => {
@@ -123,6 +124,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
    const decidedBy = `${(adminRow as { display_name: string | null }).display_name || userData.user?.email || 'admin'} (admin panel)`;
 
    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -214,7 +216,7 @@ serve(async (req) => {
             Promise.all(
                ids.map((id) =>
                   svc.auth.admin.getUserById(id).then(
-                     (r) => [id, profilePicture(r.data?.user?.user_metadata)] as const,
+                     (r) => [id, profilePicture(r.data?.user?.user_metadata, Deno.env.get('SUPABASE_URL') ?? '')] as const,
                      () => [id, null] as const
                   )
                )
@@ -327,11 +329,12 @@ serve(async (req) => {
       if (body.action === 'decide') {
          const decision = body.decision;
          if ((decision === 'attended' || decision === 'no_show') && typeof body.userId === 'string') {
+            // Only whether they came. The yes for a loan is approve_user, and that one waits for the account they spend from.
             const result = await recordCallOutcome(svc, body.userId, decision, decidedBy);
             return json(result);
          }
          if ((decision === 'approved' || decision === 'rejected') && typeof body.requestId === 'string') {
-            const result = await decideLoanAccess(svc, body.requestId, decision, decidedBy);
+            const result = await decideLoanAccess(svc, body.requestId, decision, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) });
             return json({ ok: result.ok, summary: result.summary });
          }
          return json({ error: 'Invalid decision' }, 400);
@@ -471,7 +474,11 @@ serve(async (req) => {
       }
 
       if (body.action === 'approve_user' && typeof body.userId === 'string') {
-         return json(await approveUser(svc, body.userId, decidedBy));
+         return json(await approveUser(svc, body.userId, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) }));
+      }
+
+      if (body.action === 'approve_loan_no_call' && typeof body.screenId === 'string' && UUID_RE.test(body.screenId)) {
+         return json(await approveCleanForLoan(svc, body.screenId, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) }));
       }
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {
@@ -482,6 +489,10 @@ serve(async (req) => {
       // can't offer another loan, and can't send a new request. /reopen then /approve undoes it.
       if (body.action === 'turn_down_request' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
          return json(await stopNewLoans(svc, body.userId, decidedBy, 'team_request'));
+      }
+
+      if (body.action === 'override_reject' && typeof body.userId === 'string' && UUID_RE.test(body.userId) && isOverrideWas(body.was)) {
+         return json(await overrideReject(svc, { userId: body.userId, was: body.was, by: decidedBy, actorId: callerId }));
       }
 
       if (body.action === 'followups' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {

@@ -1,5 +1,6 @@
 // Indonesian for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idSignup: Record<string, string> = {
+   'Have an invite code?': 'Punya kode undangan?',
    'Check your email address and try again.': 'Periksa alamat email kamu lalu coba lagi.',
    'Check your mobile number and try again.': 'Periksa nomor HP kamu lalu coba lagi.',
    'Something went wrong. Try again in a moment.': 'Terjadi kesalahan. Coba lagi sebentar lagi.',
@@ -343,7 +344,10 @@ export const idSignup: Record<string, string> = {
       'Belum hijau setelah satu menit? Tempel kode ini di chat (sudah kami salin untukmu) lalu kirim:',
    'No Messenger app? Open Facebook, search': 'Tidak punya aplikasi Messenger? Buka Facebook, cari',
    ', tap Message, and send the code there.': ', ketuk Kirim Pesan, lalu kirim kodenya di sana.',
-   'Tap the button. Messenger opens and connects you — tap': 'Ketuk tombolnya. Messenger terbuka dan menghubungkanmu — ketuk',
+   'Opens our chat with your code in it. Just tap Send.': 'Membuka chat kami, kodemu sudah tertulis. Tinggal ketuk Kirim.',
+   'Tap Send in our chat.': 'Ketuk Kirim di chat kami.',
+   'Is the box empty? Paste the code first.': 'Kotaknya kosong? Tempel kodenya dulu.',
+   'Tap the button. Our chat opens with your code in it. Tap Send.': 'Ketuk tombolnya. Chat kami terbuka dan kodemu sudah tertulis. Ketuk Kirim.',
    'if it asks.': 'kalau diminta.',
    "Didn't work? Send this code to": 'Tidak berhasil? Kirim kode ini ke',
    'on Messenger:': 'di Messenger:',
@@ -394,5 +398,6 @@ export const idSignup: Record<string, string> = {
       'Bisa langsung di Facebook ini: kami akan mengirim kode 8 digit ke emailmu.',
    "Works right here in Messenger: we'll email you an 8-digit code.":
       'Bisa langsung di Messenger ini: kami akan mengirim kode 8 digit ke emailmu.',
-   'Pick a password, then enter the 8-digit code we email you.': 'Pilih kata sandi, lalu masukkan kode 8 digit yang kami kirim ke emailmu.'
+   'Pick a password, then enter the 8-digit code we email you.': 'Pilih kata sandi, lalu masukkan kode 8 digit yang kami kirim ke emailmu.',
+   'Or open in Chrome': 'Atau buka di Chrome'
 };

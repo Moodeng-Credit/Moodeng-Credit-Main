@@ -272,7 +272,7 @@ export type LimitClaimPreview = { total: number; newLimit: number };
  * The claim flow every claim card shares (spec design-plus-one §2.1: one flow, two looks): the server's total
  * waiting, ONE tap, the limit the server answered. `preview` = a sample screen (no reads, no writes).
  */
-export function useLimitClaimFlow(enabled: boolean, preview?: LimitClaimPreview | null) {
+export function useLimitClaimFlow(enabled: boolean, preview?: LimitClaimPreview | null, onClaimed?: (newLimit: number) => void) {
    const { locale } = useLocalization();
    const { claims } = useLimitClaims(enabled && !preview);
    const claim = useClaimLimitIncrease();
@@ -295,7 +295,10 @@ export function useLimitClaimFlow(enabled: boolean, preview?: LimitClaimPreview 
       }
       if (claim.isPending) return;
       claim.mutate(undefined, {
-         onSuccess: (result) => setAnswer((before) => afterClaimAnswer(before, result))
+         onSuccess: (result) => {
+            setAnswer((before) => afterClaimAnswer(before, result));
+            if (result && result.claimed > 0 && result.newLimit !== null) onClaimed?.(result.newLimit);
+         }
       });
    };
    return { view, onClaim };
@@ -331,10 +334,16 @@ export type LimitClaimCardProps = {
     * one button) instead of the quiet link. False / unset = the quiet link, as before.
     */
    shareCard?: boolean;
+   /** Shown before the loan form: no "Request a new loan" after the claim, the form is what comes next. */
+   inForm?: boolean;
+   /** The claim landed: the limit they have now. */
+   onClaimed?: (newLimit: number) => void;
+   /** They closed the card after the claim ("Nice" / "Later"). */
+   onClosed?: () => void;
 };
 
-function LimitClaimCardV1({ enabled = true, className = '', shareCard = false }: LimitClaimCardProps) {
-   const { view, onClaim } = useLimitClaimFlow(enabled);
+function LimitClaimCardV1({ enabled = true, className = '', shareCard = false, onClaimed }: LimitClaimCardProps) {
+   const { view, onClaim } = useLimitClaimFlow(enabled, null, onClaimed);
    if (view.kind === 'none') return null;
 
    const shell = `flex flex-col gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`;

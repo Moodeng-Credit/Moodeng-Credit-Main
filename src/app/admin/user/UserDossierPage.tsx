@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
@@ -25,12 +25,15 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
 import { isClosedOldLoan } from '@/app/admin/adminStatus';
-import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
+import { type AdminCallFace, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
+import ApproveButtons from '@/app/admin/ApproveButtons';
 import { ANSWER_LABELS, answerText } from '@/app/admin/callAnswers';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
+import LoanDealLine from '@/app/admin/LoanDealLine';
+import OverrideReject from '@/app/admin/OverrideReject';
 import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
@@ -54,6 +57,7 @@ import {
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
 import FilesSection from '@/app/admin/user/files/FilesSection';
+import { type PaperOpen, paperRoom } from '@/app/admin/user/files/paperRoom';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LadderRow from '@/app/admin/user/LadderRow';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -183,9 +187,9 @@ function Photo({ label, url }: { label: string; url: string }) {
    );
 }
 
-// Approve / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
-// gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
-// borrower can't be rejected from here, so decided people get no buttons.
+// Approve for call / Approve for loan / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
+// gets the usual message and a booked call is cancelled on reject. Someone who already has a yes (for a call or a loan) gets
+// "Override reject" instead, which takes it back; a rejected person gets no buttons.
 function AccessButtons({
    userId,
    name,
@@ -199,18 +203,15 @@ function AccessButtons({
 }) {
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+   const [turn, setTurn] = useState(0);
    const decided = status === 'approved' || status === 'rejected';
-   const act = async (kind: 'approve' | 'reject') => {
-      const ask =
-         kind === 'reject'
-            ? `Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`
-            : `Approve ${name}? They're told they can borrow.`;
-      if (!window.confirm(ask)) return;
+   const run = async (work: () => Promise<{ ok: boolean; summary: string }>) => {
       setBusy(true);
       setNote(null);
       try {
-         const result = await (kind === 'reject' ? rejectAdminUser(userId) : approveAdminUser(userId));
+         const result = await work();
          setNote({ ok: result.ok, text: result.summary });
+         setTurn((n) => n + 1);
          onChanged();
       } catch (err) {
          setNote({ ok: false, text: err instanceof Error ? err.message : 'Could not save.' });
@@ -218,29 +219,33 @@ function AccessButtons({
          setBusy(false);
       }
    };
-   if (decided && !note) return null;
+   const reject = () => {
+      if (window.confirm(`Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`))
+         void run(() => rejectAdminUser(userId));
+   };
+   if (status === 'rejected' && !note) return null;
    return (
       <>
-         {!decided ? (
-            <>
+         {!decided ? <ApproveButtons busy={busy} name={name} run={(_, work) => run(work)} size="sm" userId={userId} /> : null}
+         <OverrideReject
+            busy={busy}
+            name={name}
+            otherwise={
                <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void act('approve')}
-                  className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-700 px-3 text-[13px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
-               >
-                  Approve
-               </button>
-               <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void act('reject')}
+                  onClick={reject}
                   className="inline-flex min-h-9 items-center justify-center rounded-lg border border-red-800 px-3 text-[13px] font-semibold text-red-300 hover:bg-red-950 disabled:opacity-50"
                >
                   Reject
                </button>
-            </>
-         ) : null}
+            }
+            run={run}
+            size="sm"
+            status={status}
+            turn={turn}
+            userId={userId}
+         />
          {note ? (
             <p className={`max-w-[14rem] text-[13px] font-semibold ${note.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{note.text}</p>
          ) : null}
@@ -289,6 +294,8 @@ type HeaderProps = {
    face?: AdminCallFace;
    evidenceLoad?: Promise<EvidenceLoad>;
    onChanged: () => void;
+   /** Goes up with every change made on this page. */
+   turn: number;
 };
 
 /** From a box at the top to where the page has all of it. */
@@ -310,7 +317,7 @@ const PROOF_LINKS = {
    )
 };
 
-function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
+function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps) {
    const proof = useProof(d.user.id, d, evidenceLoad);
    const u = d.user;
    const kyc = bestKyc(d.kyc);
@@ -325,16 +332,18 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
       u.email && !u.email.endsWith('.invalid') && !u.email.endsWith('@moodeng.app')
          ? { label: 'Email', value: u.email, href: `mailto:${u.email}` }
          : null,
-      u.facebook_name || fb.main
+      u.facebook_name || fb.main || u.facebook_profile_url
          ? {
               label: 'Facebook',
-              value: u.facebook_name ?? 'Profile',
+              value: u.facebook_name ?? (fb.profile ? 'Profile' : u.facebook_profile_url || 'Profile'),
               href: fb.main ?? undefined,
               title: fb.profile
                  ? 'Open their Facebook profile'
                  : fb.chat
                    ? 'Open their Messenger chat in SendPulse'
-                   : 'Search Facebook for this name',
+                   : fb.search
+                     ? 'Search Facebook for this name'
+                     : undefined,
               ok: Boolean(u.messenger_verified_at)
            }
          : null,
@@ -390,10 +399,10 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                   <Pill tone={accessTone(u.loan_access_status)}>
                      {u.loan_access_status === 'approved'
                         ? approvedByBackfill(u.loan_access_approved_at)
-                           ? 'Approved before Sep 25, 2026'
-                           : `Approved ${bkkDate(u.loan_access_approved_at)}`
+                           ? 'Approved for loan before Sep 25, 2026'
+                           : `Approved for loan ${bkkDate(u.loan_access_approved_at)}`
                         : u.loan_access_status === 'none'
-                          ? 'Not approved yet'
+                          ? 'Not approved for loan yet'
                           : (u.loan_access_status ?? 'No access')}
                   </Pill>
                   {u.account_status === 'active' ? null : <Pill tone="bad">{`Account ${u.account_status ?? 'unknown'}`}</Pill>}
@@ -409,7 +418,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                   {u.is_test ? <Pill>Test account</Pill> : null}
                   {d.restriction ? <Pill tone="bad">{`Admin ${d.restriction.status}`}</Pill> : null}
                </div>
-               <StuckLine userId={u.id} status={u.loan_access_status} />
+               <StuckLine status={u.loan_access_status} turn={turn} userId={u.id} />
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:max-w-[22rem] sm:justify-end">
                <AccessButtons
@@ -504,6 +513,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
          <UnsentLoanRequestsSection userId={u.id} />
          <CanBorrowCard userId={u.id} />
          <OldLoanPlanCard userId={u.id} />
+         <LoanDealLine className="mt-5 border-t border-[#2a1453] pt-4 text-[#cfc6dd]" userId={u.id} />
          <Journey d={d} />
       </section>
    );
@@ -1274,8 +1284,9 @@ function PageSkeleton() {
    );
 }
 
-function DossierBody({ userId }: { userId: string }) {
+function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (open: PaperOpen | null) => void }) {
    const [d, setD] = useState<Dossier | null | undefined>(undefined);
+   const [turn, setTurn] = useState(0);
    const [error, setError] = useState<string | null>(null);
    const [media, setMedia] = useState<DiditSessionMedia[] | null>(null);
    const [mediaError, setMediaError] = useState<string | null>(null);
@@ -1315,12 +1326,15 @@ function DossierBody({ userId }: { userId: string }) {
 
    const u = d.user;
    const faceStrip = face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face;
-   const again = () => void load();
+   const again = () => {
+      setTurn((n) => n + 1);
+      void load();
+   };
    return (
       <div>
          <div className="space-y-5">
             <SamePersonBanner userId={userId} loans={stats.count} status={u.loan_access_status} />
-            <Header d={d} selfie={selfie} face={face} evidenceLoad={evidenceLoad} onChanged={again} />
+            <Header d={d} selfie={selfie} face={face} evidenceLoad={evidenceLoad} onChanged={again} turn={turn} />
          </div>
          <PageLinks />
 
@@ -1334,7 +1348,7 @@ function DossierBody({ userId }: { userId: string }) {
          >
             <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]" id="evidence-card">
                <div className="min-w-0 space-y-5">
-                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
+                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} onPaperOpen={onPaperOpen} userId={userId} />
                   <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                </div>
                <div className="min-w-0 space-y-5">
@@ -1454,6 +1468,7 @@ function PageLinks() {
    return (
       <nav
          aria-label="On this page"
+         data-page-links=""
          className="sticky top-0 z-20 mt-5 mx-[calc(50%-50vw)] overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-[calc(50vw-50%)]"
       >
          <ul className="flex gap-1 py-1.5">
@@ -1506,12 +1521,15 @@ function FullReads({ dossier, evidenceLoad, userId }: { dossier: Dossier; eviden
 
 export default function UserDossierPage() {
    const { userId = '' } = useParams<{ userId: string }>();
+   const main = useRef<HTMLElement>(null);
+   // The papers open in a window at the right; the page makes room for it, so it never covers the team's notes.
+   const onPaperOpen = useMemo(() => paperRoom(() => main.current), []);
    return (
       <AdminLiveProvider>
-         <main className="min-h-screen overflow-x-clip bg-[#120429] px-4 py-6 text-white sm:px-8">
+         <main className="min-h-screen overflow-x-clip bg-[#120429] px-4 py-6 text-white sm:px-8" ref={main}>
             <div className="mx-auto max-w-[1400px]">
                <PersonTopBar userId={userId} search={<AdminQuickSearch />} />
-               <DossierBody key={userId} userId={userId} />
+               <DossierBody key={userId} onPaperOpen={onPaperOpen} userId={userId} />
             </div>
          </main>
       </AdminLiveProvider>

@@ -39,7 +39,7 @@ export default function IncomeDocDecide({ docId, onChanged }: { docId: string; o
                      onClick={() => void save('approved')}
                      className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                   >
-                     Yes, approve it
+                     Yes, approve this paper
                   </button>
                   <button
                      type="button"
@@ -61,7 +61,7 @@ export default function IncomeDocDecide({ docId, onChanged }: { docId: string; o
                      }}
                      className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                   >
-                     Approve
+                     Approve this paper
                   </button>
                   <button
                      type="button"

@@ -113,10 +113,7 @@ export const viGames: Record<string, string> = {
       'Bạn trả lời đúng 5/5 câu. Đăng nhập và hoàn tất quy trình dành cho người cho vay để tiếp tục.',
    'Nice! Although you will need to verify and submit the real loan application in the app, it is great to see you try the flow. Mecha likes the practice: $15 for 2 days, with $17 paid back.':
       'Tuyệt! Dù bạn vẫn cần xác minh và nộp hồ sơ vay thật trong ứng dụng, thật vui khi thấy bạn thử quy trình này. Mecha thích bài luyện tập: $15 trong 2 ngày, trả lại $17.',
-   'Full $15 = Credit-Building': 'Đủ $15 = Credit-Building',
    '+4 more': '+4 nữa',
-   'National ID verification is currently supported for Vietnam, Taiwan, South Korea, Philippines, Malaysia, Japan, Indonesia, Thailand.':
-      'Hiện hỗ trợ xác minh bằng thẻ căn cước của Việt Nam, Đài Loan, Hàn Quốc, Philippines, Malaysia, Nhật Bản, Indonesia và Thái Lan.',
    'Loading the Base check…': 'Đang tải phần kiểm tra Base…',
    'Verification & Security article': 'Bài viết Xác minh & bảo mật',
    'Welcome! Trade your Pandesal here.': 'Chào bạn! Đổi Pandesal của bạn ở đây.',

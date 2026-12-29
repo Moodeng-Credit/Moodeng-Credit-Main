@@ -1,5 +1,6 @@
 // Vietnamese for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viSignup: Record<string, string> = {
+   'Have an invite code?': 'Bạn có mã mời không?',
    'Check your email address and try again.': 'Kiểm tra địa chỉ email rồi thử lại.',
    'Check your mobile number and try again.': 'Kiểm tra số điện thoại rồi thử lại.',
    'Something went wrong. Try again in a moment.': 'Đã có lỗi xảy ra. Hãy thử lại sau ít phút.',
@@ -421,7 +422,10 @@ export const viSignup: Record<string, string> = {
       'Sau một phút vẫn chưa chuyển xanh? Dán mã này vào cuộc trò chuyện (chúng tôi đã sao chép sẵn) rồi gửi:',
    'No Messenger app? Open Facebook, search': 'Không có ứng dụng Messenger? Mở Facebook, tìm',
    ', tap Message, and send the code there.': ', nhấn Nhắn tin và gửi mã ở đó.',
-   'Tap the button. Messenger opens and connects you — tap': 'Nhấn nút. Messenger sẽ mở và kết nối cho bạn — nhấn',
+   'Opens our chat with your code in it. Just tap Send.': 'Mở cuộc trò chuyện với mã của bạn đã có sẵn. Chỉ cần nhấn Gửi.',
+   'Tap Send in our chat.': 'Nhấn Gửi trong cuộc trò chuyện với chúng tôi.',
+   'Is the box empty? Paste the code first.': 'Ô tin nhắn trống? Hãy dán mã trước.',
+   'Tap the button. Our chat opens with your code in it. Tap Send.': 'Nhấn nút. Cuộc trò chuyện sẽ mở với mã của bạn đã có sẵn. Nhấn Gửi.',
    'if it asks.': 'nếu được hỏi.',
    "Didn't work? Send this code to": 'Không được? Gửi mã này cho',
    'on Messenger:': 'qua Messenger:',
@@ -480,5 +484,6 @@ export const viSignup: Record<string, string> = {
       'Dùng được ngay trong Facebook: chúng tôi sẽ gửi mã 8 chữ số qua email cho bạn.',
    "Works right here in Messenger: we'll email you an 8-digit code.":
       'Dùng được ngay trong Messenger: chúng tôi sẽ gửi mã 8 chữ số qua email cho bạn.',
-   'Pick a password, then enter the 8-digit code we email you.': 'Chọn mật khẩu, rồi nhập mã 8 chữ số chúng tôi gửi qua email.'
+   'Pick a password, then enter the 8-digit code we email you.': 'Chọn mật khẩu, rồi nhập mã 8 chữ số chúng tôi gửi qua email.',
+   'Or open in Chrome': 'Hoặc mở trong Chrome'
 };

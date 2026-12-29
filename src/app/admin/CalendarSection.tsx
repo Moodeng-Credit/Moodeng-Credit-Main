@@ -29,6 +29,7 @@ import {
    zonedParts
 } from '@/app/admin/calendarModel';
 import { CALCOM_EMBED_ORIGIN, VIDEO_CALL_HOSTS } from '@/config/contactVerification';
+import { knownLink, MEETING_HOSTS } from '@/lib/teamLinks';
 
 // Admin Calendar — see and change the team's Cal.com hours without leaving the admin panel.
 // The week grid shows open hours (shaded) and booked calls; the editors below change the weekly
@@ -39,6 +40,15 @@ import { CALCOM_EMBED_ORIGIN, VIDEO_CALL_HOSTS } from '@/config/contactVerificat
 // Facebook's browser): Cal.com's own reschedule page, no sign-in needed. The new time comes back as a
 // reschedule of their current booking, which calcom-webhook accepts (same URL as videoCall.ts uses).
 const rescheduleLink = (uid: string) => `https://cal.com/reschedule/${encodeURIComponent(uid)}`;
+
+// Where "Join call" may go: the meeting services we know, and our own Cal.com address.
+const joinHosts = (): string[] => {
+   try {
+      return [...MEETING_HOSTS, new URL(CALCOM_EMBED_ORIGIN).hostname];
+   } catch {
+      return MEETING_HOSTS;
+   }
+};
 
 const HOUR_PX = 44;
 const BROWSER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -130,6 +140,7 @@ export default function CalendarSection() {
    const [draft, setDraft] = useState<Draft | null>(null);
    const [draftKey, setDraftKey] = useState('');
    const [selectedBooking, setSelectedBooking] = useState<AdminCalendarBooking | null>(null);
+   const joinLink = knownLink(selectedBooking?.location, joinHosts());
    const [copiedUid, setCopiedUid] = useState<string | null>(null);
 
    const copyRescheduleLink = async (uid: string) => {
@@ -275,7 +286,7 @@ export default function CalendarSection() {
                Your Cal.com hours and booked calls. Changes save straight to Cal.com and are what borrowers can book.
             </p>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-               🔄 Someone needs a new time? Tap their call below → <span className="font-black text-white">Copy reschedule link</span> and
+               Someone needs a new time? Tap their call below, then <span className="font-black text-white">Copy reschedule link</span> and
                send it to them. It opens in any browser (Facebook too), no sign-in.
             </p>
          </div>
@@ -508,18 +519,20 @@ export default function CalendarSection() {
                               onClick={() => void copyRescheduleLink(selectedBooking.uid)}
                               className="rounded-xl bg-[#ffc83d] px-4 py-2 text-sm font-black text-[#1c0a3a] hover:bg-[#ffd666]"
                            >
-                              {copiedUid === selectedBooking.uid ? '✓ Link copied' : '🔄 Copy reschedule link'}
+                              {copiedUid === selectedBooking.uid ? 'Link copied' : 'Copy reschedule link'}
                            </button>
                         ) : null}
-                        {selectedBooking.location ? (
+                        {joinLink ? (
                            <a
-                              href={selectedBooking.location}
+                              href={joinLink}
                               target="_blank"
                               rel="noreferrer"
                               className="rounded-xl bg-[#8336f0] px-4 py-2 text-sm font-black text-white no-underline hover:bg-[#9550ff]"
                            >
                               Join call
                            </a>
+                        ) : selectedBooking.location ? (
+                           <span className="select-all break-all text-sm text-[#a89bb8]">Meeting link: {selectedBooking.location}</span>
                         ) : null}
                         <a
                            href={`${CALCOM_EMBED_ORIGIN}/booking/${selectedBooking.uid}`}

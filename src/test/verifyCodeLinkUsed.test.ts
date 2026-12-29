@@ -1,7 +1,7 @@
 import { act, createElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -21,6 +21,7 @@ vi.mock('@/lib/supabase/client', () => ({ isSupabaseBrowserConfigured: () => tru
 vi.mock('@/lib/postSignInPath', () => ({ getPostSignInPath: vi.fn(async () => '/dashboard') }));
 vi.mock('@/components/ThemeToggle', () => ({ ThemeToggle: () => null }));
 
+const { stashCodeTarget } = await import('@/lib/authPaths');
 const { default: AuthVerifyCodePage, describeRefusedCode } = await import('@/app/auth/verify-code/page');
 
 function Where() {
@@ -42,7 +43,7 @@ describe('/auth/verify-code', () => {
    let container: HTMLDivElement;
    let root: Root;
 
-   const render = async (url: string) => {
+   const render = async (url: string | { pathname: string; state: unknown }) => {
       await act(async () => {
          root.render(
             createElement(
@@ -83,6 +84,72 @@ describe('/auth/verify-code', () => {
       sessionStorage.clear();
       localStorage.clear();
       vi.useRealTimers();
+   });
+
+   it('an old link: the real router hands over what start-up took out of the address', async () => {
+      window.history.replaceState(null, '', '/auth/verify-code?phone=%2B639170000000');
+      stashCodeTarget();
+      await act(async () => root.render(createElement(BrowserRouter, null, createElement(AuthVerifyCodePage))));
+      expect(window.location.search).toBe('');
+      expect(container.textContent).toContain('0917 000 0000');
+      window.history.replaceState(null, '', '/');
+   });
+
+   it('shows the number or email handed over by the page before, with a plain address', async () => {
+      await render({ pathname: '/auth/verify-code', state: { phone: '+639170000000' } });
+      expect(container.textContent).toContain('Check your texts');
+      expect(container.textContent).toContain('0917 000 0000');
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await render({ pathname: '/auth/verify-code', state: { email: 'ana@example.com' } });
+      expect(container.textContent).toContain('ana@example.com');
+   });
+
+   it('opened in another browser, nothing known: the empty box takes a number too, and the text code works', async () => {
+      await render('/auth/verify-code');
+      const box = () => container.querySelector('#verification-email') as HTMLInputElement;
+      const code = () => container.querySelector('#verification-code') as HTMLInputElement;
+      const type = async (value: string) => {
+         const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+         await act(async () => {
+            setValue?.call(box(), value);
+            box().dispatchEvent(new Event('input', { bubbles: true }));
+         });
+      };
+      expect(container.querySelector('label[for="verification-email"]')?.textContent).toBe('Email or mobile number');
+      const resend = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Resend code'));
+      await act(async () => resend?.click());
+      expect(container.textContent).toContain('Enter your email or number');
+      expect(auth.requestOtpCode).not.toHaveBeenCalled();
+
+      await type('0917 000 000');
+      expect([container.querySelector('h1')?.textContent, code().placeholder]).toEqual(['Check your email', '00000000']);
+      // the number is complete: the text version, and the box is still there
+      await type('0917 000 0000');
+      expect([container.querySelector('h1')?.textContent, code().placeholder]).toEqual(['Check your texts', '000000']);
+      expect(box().value).toBe('0917 000 0000');
+      // it was the start of an email
+      await type('09170000000@example.com');
+      expect([container.querySelector('h1')?.textContent, code().placeholder]).toEqual(['Check your email', '00000000']);
+
+      await type('0917 000 0000');
+      auth.unwrap.mockResolvedValue({ user: { id: 'u1', userRole: null }, isNewUser: false });
+      await typeCode('123456');
+      expect(auth.verifyOtpCode).toHaveBeenCalledTimes(1);
+      expect(auth.verifyOtpCode).toHaveBeenCalledWith({ channel: 'sms', phone: '+639170000000', token: '123456' });
+      expect(where()).toBe('/onboarding/role');
+   });
+
+   it('… and an email typed there still gets the 8-digit email code', async () => {
+      await render('/auth/verify-code');
+      const box = container.querySelector('#verification-email') as HTMLInputElement;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, 'Ana@example.com');
+         box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      auth.unwrap.mockResolvedValue({ user: { id: 'u1', userRole: null }, isNewUser: false });
+      await typeCode('12345678');
+      expect(auth.verifyOtpCode).toHaveBeenCalledWith({ channel: 'email', email: 'ana@example.com', token: '12345678' });
    });
 
    it('email: shows the address big with Change, and says the code or the button works', async () => {

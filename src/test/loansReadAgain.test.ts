@@ -92,4 +92,28 @@ describe('loans that could not be read', () => {
       expect(seen.active).toBe(1);
       expect(read.count).toBe(1);
    });
+
+   it('coming back to the page reads loans that are 30 seconds old, once, and leaves newer ones', async () => {
+      const back = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+      const clock = vi.spyOn(Date, 'now');
+      try {
+         const opened = 1_800_000_000_000;
+         clock.mockReturnValue(opened);
+         read.signal = true;
+         await open();
+         clock.mockReturnValue(opened + 20_000);
+         await back();
+         expect(read.count).toBe(1);
+         clock.mockReturnValue(opened + 31_000);
+         await back();
+         await back();
+         expect(read.count).toBe(2);
+         // Back from another window: the page was never hidden, so only focus tells.
+         clock.mockReturnValue(opened + 62_000);
+         await act(async () => void window.dispatchEvent(new Event('focus')));
+         expect(read.count).toBe(3);
+      } finally {
+         clock.mockRestore();
+      }
+   });
 });

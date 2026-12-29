@@ -118,5 +118,8 @@ export const filRepay: Record<string, string> = {
    'Ask us on WhatsApp': 'Magtanong sa amin sa WhatsApp',
    'paste address': 'i-paste ang address',
    'Paste wallet address': 'I-paste ang wallet address',
-   confirm: 'i-confirm'
+   confirm: 'i-confirm',
+   // The app did not open (OpenAppHelp)
+   "Didn't open?": 'Hindi bumukas?',
+   'Or use the website': 'O gamitin ang website'
 };

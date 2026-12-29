@@ -1,6 +1,6 @@
 import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
-import { BILL_OTHER } from './proofChecks.ts';
+import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
 
 // The AI's questions about what came in on a proof link (George, 2026-12-17: "Yes, add both"): at most 2, written once
 // per send after the AI read it, asked on the link's page and the home screen (migration 20261217190000). Saved in
@@ -12,7 +12,8 @@ type Answer = { text?: string; missing?: boolean };
 /** One question. `ready` = the words our own check wrote for it (proofChecks.ts ask). `item` = the paper it is about. */
 export type ProofQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file'; item?: string | null; ready?: boolean };
 export type ProofQuestionAnswer = { id: string; a?: string; files?: number; at: string };
-type Round = { for: number; at: string; failed?: boolean; list: ProofQuestion[]; answers?: ProofQuestionAnswer[]; done_at?: string };
+/** `last` = asked by the last check (lastCheck.ts), one round per link. */
+type Round = { for: number; at: string; failed?: boolean; last?: boolean; list: ProofQuestion[]; answers?: ProofQuestionAnswer[]; done_at?: string };
 /** `for` = the submit_count it was written for: one round per send. An empty list = read, nothing to ask; with `failed`
  * the AI could not read it, and the daily re-read (checkRefresh.ts) may still ask. */
 export type ProofAsk = Round & { past?: Round[] };
@@ -21,7 +22,7 @@ const SYSTEM = `A small lender asked a borrower for papers. The borrower sent th
 - at most 2 questions. Ask whenever their answer would settle something that is still open. Return an empty list only when nothing is open, or when they already explained exactly that point
 - "our_checks" with "open": true is something open: ask about it, unless they already answered it. If it says to ask them why, or to ask for a statement, do exactly that
 - these are open too: a bill in somebody else's name (who is that, and do they live together?), pay that nobody has seen arriving, a paper we could not open or read, days or pages that are missing
-- "ready_questions" were written by our own checks: use those first, shortened but with the same amounts, dates and names, and give their number in "ready"
+- "ready_questions" were written by our own checks: use those first, shortened but with the same amounts, dates and names, and give their number in "ready". When one names accounts (GCash, Maya or your bank), keep every name, in "local" too, and call it a history, never an "account statement"
 - then the other open points, the one that matters most for their income first. Only about THEIR OWN papers, and only what THEY can explain or send
 - when two numbers differ, just say both numbers and ask what the difference is, the way a friendly clerk would
 - never ask what they already answered or said they can't send, what the papers already show, or what only the team can check
@@ -106,7 +107,8 @@ export const writeProofQuestions = async (
                   cant_send: input.answers[i.id]?.missing ?? false
                })),
                read: input.read.lines,
-               our_checks: (input.read.checks ?? []).map((c) => ({ open: c.tone === 'warn', says: c.text })),
+               // Never the red ones: what we think of a paper is for the team, not for a question to the borrower.
+               our_checks: (input.read.checks ?? []).filter((c) => !c.red && c.text !== NOT_COMPARED.text).map((c) => ({ open: c.tone === 'warn', says: c.text })),
                ready_questions: ready.map((q, i) => ({ number: i + 1, question: q }))
             }),
             1200,
@@ -161,6 +163,9 @@ export const withQuestionAnswers = <R extends { items: unknown; answers: unknown
 /** The questions of the newest round and what they answered, for the team post. Pure. */
 export const questionLines = (ask: ProofAsk): string[] =>
    ask.list.map((q) => `❓ ${q.en}\n💬 ${saidIn((ask.answers ?? []).find((a) => a.id === q.id)) || '(no answer)'}`);
+
+/** Has the last check used its one round on this link? Pure. */
+export const lastRoundUsed = (ask: ProofAsk | null | undefined): boolean => rounds(ask).some((r) => r.last === true);
 
 /** The next round: the earlier ones are kept for the team. Pure. */
 export const nextRound = (before: ProofAsk | null, sendNo: number, list: ProofQuestion[], at: string): ProofAsk => {

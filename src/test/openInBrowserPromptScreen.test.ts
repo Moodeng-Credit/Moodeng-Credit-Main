@@ -1,5 +1,6 @@
 import { act, createElement } from 'react';
 
+import posthog from 'posthog-js';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ describe('OpenInBrowserPrompt', () => {
       expect(container.textContent).toContain('open Moodeng in Chrome');
       const links = Array.from(container.querySelectorAll('a'));
       const button = links.find((a) => a.textContent?.includes('Open in Chrome'));
-      const hippo = links.find((a) => a.querySelector('img[src="/hippos/hippo-chrome.png"]'));
+      const hippo = links.find((a) => a.querySelector('img[src="/hippos/hippo-chrome.webp"]'));
       expect(button?.getAttribute('href')).toMatch(/^intent:\/\/.*package=com\.android\.chrome/);
       expect(hippo?.getAttribute('href')).toBe(button?.getAttribute('href'));
       expect(new URL(window.location.href).searchParams.get('ia')).toBe('1');
@@ -67,7 +68,7 @@ describe('OpenInBrowserPrompt', () => {
    it('iPhone in Facebook: Safari hippo, Open in Safari points at ⋯, and "Continue here" closes it and is remembered', async () => {
       await render(FB_IOS);
       expect(container.textContent).toContain('open Moodeng in Safari');
-      expect(container.querySelector('img[src="/hippos/hippo-safari.png"]')).not.toBeNull();
+      expect(container.querySelector('img[src="/hippos/hippo-safari.webp"]')).not.toBeNull();
       // Just two buttons; the ⋯ steps appear when they tap Open in Safari.
       expect(container.textContent).not.toContain('Open in external browser');
       const openSafari = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Open in Safari');
@@ -130,6 +131,55 @@ describe('OpenInBrowserPrompt', () => {
       });
       expect(container.textContent).toContain('✓Link copiedIf Safari opens without Moodeng, paste it in the address bar.');
       expect(buttonNamed('📋Copy link')).toBeUndefined();
+   });
+
+   // "Tapped but never arrived" has two causes: the browser didn't open, or it did and they left there.
+   const openResults = () =>
+      vi
+         .mocked(posthog.capture)
+         .mock.calls.filter(([event]) => event === 'iab_prompt_open_result')
+         .map(([, properties]) => properties);
+   const tapOpenInChrome = async (pageStays: boolean) => {
+      vi.mocked(posthog.capture).mockClear();
+      setExecCopy(true);
+      await render(FB_ANDROID);
+      const open = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('Open in Chrome'));
+      open?.addEventListener('click', (event) => event.preventDefault());
+      vi.useFakeTimers();
+      Object.defineProperty(document, 'visibilityState', { value: pageStays ? 'visible' : 'hidden', configurable: true });
+      try {
+         await act(async () => {
+            open?.click();
+         });
+         expect(openResults()).toEqual([]);
+         await act(async () => {
+            vi.advanceTimersByTime(1500);
+         });
+      } finally {
+         vi.useRealTimers();
+         delete (document as unknown as { visibilityState?: string }).visibilityState;
+      }
+   };
+
+   it('Android: Chrome did not open, so the tap is recorded as "still here" and the ⋮ steps show', async () => {
+      await tapOpenInChrome(true);
+      expect(openResults()).toEqual([{ os: 'android', app: 'Facebook', via: 'button', result: 'still_here', link_copied: true }]);
+      expect(container.textContent).toContain('Chrome didn’t open?');
+   });
+
+   it('Android: Chrome took over, so the tap is recorded as "left the page"', async () => {
+      await tapOpenInChrome(false);
+      expect(openResults()).toEqual([{ os: 'android', app: 'Facebook', via: 'button', result: 'left_page', link_copied: true }]);
+   });
+
+   it('iPhone: the tap records that the menu steps showed, and whether the link was copied', async () => {
+      vi.mocked(posthog.capture).mockClear();
+      setExecCopy(false);
+      await render(FB_IOS);
+      await act(async () => {
+         buttonNamed('Open in Safari')?.click();
+      });
+      expect(openResults()).toEqual([{ os: 'ios', app: 'Facebook', via: 'safari_button', result: 'guide_shown', link_copied: false }]);
    });
 
    it('not shown when signed in (leaving would lose a guest)', async () => {

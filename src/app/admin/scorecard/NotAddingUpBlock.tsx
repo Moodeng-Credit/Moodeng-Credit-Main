@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
+import { FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { evidenceFileUrl } from '@/app/admin/user/evidenceApi';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -44,7 +46,7 @@ export function OpenFile({ file }: { file: DoubtFile }) {
 function Line({ d, narrow }: { d: Doubt; narrow: boolean }) {
    return (
       <li
-         className={`border-t border-[#2a1453] py-2.5 ${narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}`}
+         className={`border-t border-[#2a1453] py-2.5 first:border-t-0 last:pb-0 ${narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}`}
          data-doubt={d.key}
       >
          <p className="text-sm font-bold leading-snug text-white">{d.label}</p>
@@ -70,22 +72,62 @@ function Line({ d, narrow }: { d: Doubt; narrow: boolean }) {
 
 const listed = (topics: Doubts['clear']) => topics.map((t) => COMPARED_LABEL[t]).join(', ');
 
+const notRead = (unread: Doubts['unread']) =>
+   unread.length ? <p className="mt-1.5 text-[13px] text-[#cfc6dd]">Could not be read, so not compared: {listed(unread)}.</p> : null;
+
+/** No doubts: one line. What was compared, and what could not be, is one tap further; that something was not read is said at once. */
+function NothingFound({ clear, unread }: Pick<Doubts, 'clear' | 'unread'>) {
+   const [open, setOpen] = useState(false);
+   const id = useId();
+   return (
+      <>
+         <div className="flex flex-wrap items-baseline justify-between gap-x-1">
+            <h2 className="text-sm font-normal text-white">
+               {clear.length ? 'Nothing found that doesn’t add up.' : 'Nothing compared yet.'}
+               {clear.length && unread.length ? <span className="text-[#a89bb8]"> {unread.length} not read</span> : null}
+            </h2>
+            <FoldLink
+               aria-controls={open ? id : undefined}
+               aria-label="Details: what was compared"
+               data-testid="doubt-details"
+               onClick={() => setOpen((v) => !v)}
+               open={open}
+            >
+               Details
+            </FoldLink>
+         </div>
+         {open ? (
+            <div id={id}>
+               {clear.length ? <p className="mt-1 text-[13px] text-[#cfc6dd]">Compared: {listed(clear)}.</p> : null}
+               {notRead(unread)}
+            </div>
+         ) : null}
+      </>
+   );
+}
+
 export function NotAddingUpBlock({ doubts, narrow }: { doubts: Doubts; narrow: boolean }) {
    const { lines, clear, unread } = doubts;
    if (!lines.length && !clear.length && !unread.length) return null;
+   if (!lines.length)
+      return (
+         <div className="mb-1" data-testid="not-adding-up">
+            <NothingFound clear={clear} unread={unread} />
+         </div>
+      );
    return (
-      <div className="mb-5" data-testid="not-adding-up">
-         <h2 className="text-lg font-bold text-white">What doesn’t add up</h2>
-         {lines.length ? (
-            <ul className="mt-2 border-b border-[#2a1453]">
-               {lines.map((d) => (
-                  <Line d={d} key={d.key} narrow={narrow} />
-               ))}
-            </ul>
-         ) : clear.length ? (
-            <p className="mt-1 text-[13px] text-[#cfc6dd]">Nothing found. Compared: {listed(clear)}.</p>
-         ) : null}
-         {unread.length ? <p className="mt-1.5 text-[13px] text-[#cfc6dd]">Could not be read, so not compared: {listed(unread)}.</p> : null}
+      // Butter, like every "To ask" box, with this block's own heading.
+      <div className="ev-tile !mb-2" data-testid="not-adding-up" data-tone="butter">
+         <h2 className="text-lg font-bold text-white">
+            <BentoIcon inline name="ask" size={26} />
+            What doesn’t add up
+         </h2>
+         <ul>
+            {lines.map((d) => (
+               <Line d={d} key={d.key} narrow={narrow} />
+            ))}
+         </ul>
+         {notRead(unread)}
       </div>
    );
 }

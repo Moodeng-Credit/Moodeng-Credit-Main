@@ -1,5 +1,14 @@
 // Filipino for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const filPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28). FIL: native check
+   'We got your paper 💜': 'Natanggap na namin ang papel mo 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Magme-message kami sa iyo kapag may sagot na. Hindi na kailangang i-send ulit.',
+   'You can go back and send your request now.': 'Puwede ka nang bumalik at i-send ang request mo ngayon.',
+   'You can finish your loan request after we read it.': 'Matatapos mo ang loan request mo pagkatapos naming basahin ito.',
+   'You can close this page.': 'Puwede mo nang isara ang page na ito.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Kung may kailangan pa kami, magme-message kami sa iyo sa Messenger. Puwede mo nang isara ang page na ito.',
    'Uploading 1 of 3': 'Ina-upload ang 1 sa 3',
    'Your application is waiting, not rejected. One question from the team:':
       'Naghihintay ang application mo, hindi ito rejected. Isang tanong mula sa team:',
@@ -17,7 +26,6 @@ export const filPapers: Record<string, string> = {
    'Or let X use your photos': 'O payagan ang X na gamitin ang photos mo',
    'Or let Snapchat use your photos': 'O payagan ang Snapchat na gamitin ang photos mo',
    'Or let KakaoTalk use your photos': 'O payagan ang KakaoTalk na gamitin ang photos mo',
-   'Wrong password. 1 try left.': 'Mali ang password. 1 subok na lang ang natitira.',
    'Please type your name the same as on your ID.': 'Paki-type ang pangalan mo nang kapareho ng nasa ID mo.',
    'Every loan needs proof of income. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
       'Sa bawat loan, kailangan ng proof of income. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
@@ -54,5 +62,42 @@ export const filPapers: Record<string, string> = {
    'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
       'Sa loan na $60 pataas, kailangan ng dalawang buwan pataas na history. Mga 5 linggo ang nakikita sa huling na-send mo. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
    'We’re still reading the document you sent. Please try again in a minute.':
-      'Binabasa pa namin ang document na na-send mo. Subukan ulit pagkalipas ng isang minuto.'
+      'Binabasa pa namin ang document na na-send mo. Subukan ulit pagkalipas ng isang minuto.',
+   'But your sign-up is not finished yet.': 'Pero hindi pa tapos ang sign-up mo.',
+   'Finish your sign-up': 'Tapusin ang sign-up mo',
+   'There are still steps left for you.': 'May mga step ka pang kailangang gawin.',
+   'Our team can look at your papers when you finish them.': 'Matitingnan ng team ang mga papel mo kapag natapos mo ang mga ito.',
+   'Finish my sign-up': 'Tapusin ang sign-up ko',
+   'Receipts from your players': 'Mga resibo mula sa mga player mo',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'Pinili namin ang mga bayad na ito mula sa history mo. Sa bawat isa, i-send ang GCash receipt ng player na nagpadala sa iyo ng perang iyon.',
+   'Receipts for paying your players': 'Mga resibo ng ibinayad mo sa mga player mo',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'Dumating sa iyo ang perang ito mula sa site. I-send ang resibo na nagpapakitang ibinigay mo ito sa player.',
+   'Your agent page': 'Ang agent page mo',
+   'A screenshot that shows your name or number, and what you earned.':
+      'Screenshot na nakikita ang pangalan o number mo, at kung magkano ang kinita mo.',
+   'Your account on the site': 'Ang account mo sa site',
+   'A screenshot of the profile page, with the name or number on it.': 'Screenshot ng profile page, na may pangalan o number.',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'Sinabi mo sa amin na agent ka. Ipakita sa amin na para sa mga player mo ang perang ito. Mga 5 minuto lang ito.',
+   'GCash number or file password': 'GCash number o password ng file',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'Isang beses lang gagamitin para buksan ang file, hindi sine-save. Hindi kailanman ang MPIN o login mo.',
+   'Help us open it.': 'Tulungan kaming buksan ito.',
+   'Type your GCash number.': 'I-type ang GCash number mo.',
+   'From a bank or your job?': 'Galing sa bangko o trabaho mo?',
+   'Type the file’s password. It is often in the email that came with it.':
+      'I-type ang password ng file. Madalas nasa email ito na kasama ng file.',
+   'Help us open it, or send screenshots instead.': 'Tulungan kaming buksan ito, o mag-send ng screenshots.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'Receipts from the people you paid for': 'Mga resibo ng mga taong ipinagbayad mo',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Pinili namin ang mga bayad na ito mula sa history mo. Para sa bawat isa, i-send ang GCash receipt ng taong nagpadala sa iyo ng perang iyon.',
+   'Receipts for paying them out': 'Mga resibo ng ibinigay mo sa kanila',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Galing sa app o site ang perang ito. I-send ang resibong nagpapakita na ibinigay mo ito sa taong dapat makatanggap.',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'Ingat ka palagi.',
+   'Delete my account': 'I-delete ang account ko'
 };

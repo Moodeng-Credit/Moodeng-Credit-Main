@@ -100,7 +100,7 @@ export function FeeDiscountLine({ amount, total, discount }: { amount: number; t
          data-testid="fee-discount-line"
       >
          <div className="flex items-center gap-2">
-            <img src="/fee-discount/angel-bow.png" alt="" aria-hidden="true" className="h-10 w-10 shrink-0 select-none object-contain" draggable={false} />
+            <img src="/fee-discount/angel-bow.webp" alt="" aria-hidden="true" className="h-10 w-10 shrink-0 select-none object-contain" draggable={false} />
             <span className="text-md-b2 font-[590] text-md-heading">Fee</span>
             <span className="flex items-baseline gap-1.5">
                <s className="text-[14px] font-extrabold text-[#b34a3a] decoration-2">{shortDollars(line.fee)}</s>

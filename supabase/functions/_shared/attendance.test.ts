@@ -48,3 +48,18 @@ Deno.test('evidence: silence only means "never joined" when Zoom is wired up for
    assertEquals(describeAttendance({ video_call_starts_at: START, video_call_meeting_id: '81234567890' }, false), null);
    assertEquals(describeAttendance({ video_call_starts_at: START, video_call_meeting_id: null }, true), null);
 });
+
+Deno.test('evidence while the call is still on: "not yet", never "never"', () => {
+   const quiet = { video_call_starts_at: START, video_call_meeting_id: '81234567890' };
+   assertEquals(describeAttendance(quiet, true, false), '⏳ Zoom: not in the call yet.');
+   assertEquals(describeAttendance(quiet, true, true), '❌ Zoom: never joined.');
+   assertEquals(describeAttendance(quiet, false, false), null);
+   assertEquals(
+      describeAttendance({ ...quiet, video_call_arrived_at: '2026-09-25T02:59:00Z' }, true, false),
+      '🟡 Zoom: reached the waiting room at 9:59 AM, not in the call yet.'
+   );
+   assertEquals(
+      describeAttendance({ ...quiet, video_call_joined_at: '2026-09-25T03:00:30Z' }, true, false),
+      '✅ Zoom: joined 10:00 AM, still in the call.'
+   );
+});

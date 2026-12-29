@@ -29,6 +29,7 @@ George's rule (2026-12-22): **Gemini does every AI job in the product** (papers,
 - Gemini down = papers and sign-ups wait and are read later. Never fall back to DeepSeek.
 - The old DeepSeek code and the extra checks by other AIs stay in the repo, switched off (`telegram_bot_settings`: `main_ai`, `second_listener`, `messenger_second_look`, `gambling_backup_reader`). Only George turns them on.
 - Claude is still the backup for proof links only.
+- The daily Claude batch (George, 2026-12-27) is not product code: it runs on his own computer, next to Gemini, three times a day as a scheduled task of the Claude desktop app, or when he types `/claude-batch`. It only saves suggestions in `claude_reads` for a person to mark (Admin → All tools → Claude's answers). Never start it from a server, a script or a function. A new rule about papers or betting also goes in its rules file on his computer: `.claude/skills/claude-batch/RULES.md`.
 - `src/test/geminiOnly.test.ts` fails when new code calls another AI company.
 
 ## Environment

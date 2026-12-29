@@ -8,6 +8,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { othersPaper } from './notAddingUp.ts';
 import { idNameRows } from './notAddingUpLoad.ts';
+import type { PayLine } from './oneTimePay.ts';
 import { parseRepaymentSchedule } from './repaymentSchedule.ts';
 
 /** "Waiting for my salary" in the words borrowers use (English, Taglish, Bahasa). */
@@ -70,7 +71,7 @@ export const paydayGapLines = (i: PaydayGapInput): string[] => {
 };
 
 type DocRow = {
-   extracted: { doc_type?: string | null; currency?: string | null; payslip?: { net_pay?: number | null } | null } | null;
+   extracted: { doc_type?: string | null; currency?: string | null; payslip?: { net_pay?: number | null; one_time_pay?: PayLine[] } | null } | null;
    metrics: { net_pay?: number | null; months_covered?: number | null; regular_deposits?: Array<{ amount: number }> | null; pay?: { monthly?: number | null } | null; monthly_in?: number | null; income_in?: number | null } | null;
 };
 
@@ -82,7 +83,8 @@ export const perCutoffPhp = (row: DocRow | null): number | null => {
    if (!row?.extracted) return null;
    const e = row.extracted;
    const m = row.metrics ?? {};
-   const net = Number(m.net_pay ?? e.payslip?.net_pay ?? 0);
+   // The payslip's own number only without a 13th month on it: with one, the metrics hold the normal pay, or none (oneTimePay.ts).
+   const net = Number(m.net_pay ?? (e.payslip?.one_time_pay?.length ? null : e.payslip?.net_pay) ?? 0);
    const months = Number(m.months_covered ?? 0);
    if ((e.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    if (e.doc_type === 'payslip' && net > 0 && months > 0 && months <= 0.6) return Math.round(net);

@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+
 type AuthErrorAlertType = 'incorrect_credentials' | 'email_not_found' | 'new_user' | 'too_many_attempts' | 'provider_failed';
 
 interface AuthErrorAlertProps {
@@ -10,8 +12,6 @@ interface AuthErrorAlertProps {
    /** Which sign-in provider failed (e.g. "Google") — only used by `provider_failed`. */
    provider?: string;
 }
-
-const DOCS_URL = 'https://moodeng-credit.gitbook.io/moodeng-credit';
 
 export function AuthErrorAlert({
    type,
@@ -35,9 +35,7 @@ export function AuthErrorAlert({
                   </button>
                )}
                <a
-                  href={`${DOCS_URL}/contact`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  {...messengerSupportLinkProps('signin_provider_failed')}
                   className="text-sm font-semibold text-[#8336F0] hover:underline"
                >
                   Contact Support
@@ -58,9 +56,7 @@ export function AuthErrorAlert({
                   Reset password
                </Link>
                <a
-                  href={`${DOCS_URL}/contact`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  {...messengerSupportLinkProps('signin_wrong_password')}
                   className="text-sm font-semibold text-[#8336F0] hover:underline"
                >
                   Contact Support

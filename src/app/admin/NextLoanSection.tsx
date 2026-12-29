@@ -15,6 +15,7 @@ import {
    type NextStage,
    type NextUser
 } from '@/app/admin/outstandingModel';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -213,6 +214,7 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
       <section className="space-y-6">
          <div>
             <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="next-loans" />
                Repaid → next loan {rows ? <span className="text-[#a89bb8]">{rows.length}</span> : null}
             </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">

@@ -21,7 +21,8 @@ import {
 } from '@/lib/evidence/claims';
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
-import { findOf, linkBet } from '../../../../supabase/functions/_shared/betFind';
+import { findOf, linkBet, receiptBet } from '../../../../supabase/functions/_shared/betFind';
+import { savedWhose } from '../../../../supabase/functions/_shared/betWhose';
 import { othersPaper, othersScan } from '../../../../supabase/functions/_shared/notAddingUp';
 import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLanded';
 
@@ -232,6 +233,8 @@ export interface Scorecard {
    income: IncomePicture | null;
    /** Where their money goes, from one money history (moneyGoes.ts); null = no history with enough outgoing lines. */
    goes: MoneyGoes | null;
+   /** Whose betting it looks like (_shared/betWhose.ts); null = not looked at. Words only: no number here reads it. */
+   whoseBetting?: ReturnType<typeof savedWhose>;
    /** Who lives on their money and what pay leaves after basics (householdBudget.ts); null = nothing to say. */
    household: HouseholdBudget | null;
    /** The bill photos on file, shown on the evidence card whether or not a sum can be made (billPhoto.ts). */
@@ -352,11 +355,19 @@ const linkGambling = (links: EvidenceLoad['proofRequests']): Source[] =>
       return seen ? [{ score: seen.big ? 0 : 50, fact: seen.text, from: pathRef(seen.paths) }] : [];
    });
 
+/** Betting on a photo from Messenger that was not proof of income: always one for a person to look at. Pure. */
+const receiptGambling = (receipts: EvidenceLoad['receiptBets']): Source[] =>
+   (receipts ?? []).flatMap((r) => {
+      const seen = receiptBet(r);
+      return seen ? [{ score: 50, fact: seen.text, from: pathRef(seen.paths) }] : [];
+   });
+
 function gamblingCell(
    d: Dossier | null,
    claims: Claim[],
    docs: ScorecardIncomeDoc[] | null,
-   links: EvidenceLoad['proofRequests']
+   links: EvidenceLoad['proofRequests'],
+   receipts: EvidenceLoad['receiptBets']
 ): ScoreCell {
    const sources: Source[] = [];
    const betting = claimOf(claims, 'betting');
@@ -372,7 +383,7 @@ function gamblingCell(
    else if (betting?.status === 'shown' && !open) sources.push({ score: 75, fact: 'None found, but under a month of history read' });
    const doc = docGambling(docs);
    if (doc) sources.push(doc);
-   sources.push(...linkGambling(links));
+   sources.push(...linkGambling(links), ...receiptGambling(receipts));
    // Only the AI calls it betting: a question, as for the other 🎰 lines below.
    if (maybe) sources.push({ score: 50, fact: stripEmoji(maybe) });
    // The LOWEST source wins (the first one on a tie).
@@ -801,7 +812,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    // The host's "How long in this job?" tap: the open sheet's live one, else the newest saved sheet's.
    const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
    const musts = [
-      gamblingCell(d, claims, incomeDocs, evidence?.proofRequests ?? []),
+      gamblingCell(d, claims, incomeDocs, evidence?.proofRequests ?? [], evidence?.receiptBets),
       jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead, incomePicture),
       ambitionCell(d, input.ambitionOverride, input.aiRead)
    ];
@@ -849,6 +860,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       income: incomePicture,
       goes,
+      whoseBetting: savedWhose(evidence?.betWhose),
       household: buildHouseholdBudget({
          user: u,
          income: incomePicture,

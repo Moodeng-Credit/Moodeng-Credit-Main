@@ -80,7 +80,9 @@ describe('ContactsStep on iPhone', () => {
       expect(supa.rpc).toHaveBeenCalledWith('start_contact_verification', { p_channel: 'messenger' });
       const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('Connect Messenger'));
       expect(link?.getAttribute('href')).toContain('m.me/');
-      expect(link?.getAttribute('href')).toContain('MDNG-IOS123');
+      // The code is written in the message box: all that is left is Send.
+      expect(link?.getAttribute('href')).toContain('&text=MDNG-IOS123');
+      expect(link?.textContent).toContain('Just tap Send.');
       expect(link?.getAttribute('target')).toBeNull();
 
       await act(async () => {
@@ -90,9 +92,14 @@ describe('ContactsStep on iPhone', () => {
          await Promise.resolve();
       });
       expect(openSpy).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('Confirming on Messenger');
-      const again = Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'Open Messenger again');
-      expect(again?.getAttribute('href')).toContain('MDNG-IOS123');
+      // Back in Safari: the code is on the screen to paste, and the second tap is the same kind of link (#2713).
+      expect(container.textContent).toContain('MDNG-IOS123');
+      expect(container.textContent).toContain('Tap Send in our chat.');
+      expect(container.textContent).toContain('Is the box empty? Paste the code first.');
+      const again = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Open Messenger');
+      expect(again?.getAttribute('href')).toContain('m.me/');
+      expect(again?.getAttribute('href')).toContain('&text=MDNG-IOS123');
+      expect(again?.getAttribute('target')).toBeNull();
    });
 
    it.each([

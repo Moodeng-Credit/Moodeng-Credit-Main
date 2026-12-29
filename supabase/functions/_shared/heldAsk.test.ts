@@ -3,7 +3,7 @@ import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { startHeldAgain } from './heldAgain.ts';
 import { AI_CHECK_FAILED, FLAG_LABEL, heldDue, heldKind, heldPlan, heldWorries, MEDICAL_MIXED, medicalMixed, personAfter } from './heldAsk.ts';
-import { autoDecideOrAsk, autoDeclineDue, evaluateFollowup, heldPreview, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
+import { AI_STAMP_FLAG, autoDecideOrAsk, evaluateFollowup, heldPreview, PAPERS_NOT_COMPARED, papersMorningForTests, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags, warningsForLoan } from './preScreeningAsk.ts';
 import { loopNext } from './preScreenLoop.ts';
 
 // Made-up people.
@@ -61,15 +61,12 @@ Deno.test('the note under the card says who does what next', () => {
 });
 
 const mixed = [{ q: 'medical', text: 'My mother — Heart problem — medicine: yes, every month — more costs: no, done or already paid', choice: 'future' }];
-Deno.test('"no more costs" next to "for a cost coming up": never an automatic no', () => {
+Deno.test('"no more costs" next to "for a cost coming up": they are asked, then a person decides', () => {
    assertEquals(medicalMixed(mixed), true);
    assertEquals(medicalMixed([{ ...mixed[0], choice: 'paid' }]), false);
    assertEquals(medicalMixed([{ ...mixed[0], text: 'My mother — more costs: every month, about ₱5,000, paid by me' }]), false);
    assertEquals(medicalMixed(null), false);
    const high = { has_problem: true, who: 'mother', condition: 'Heart problem', loan_for: 'future' as const, chronic: true, size: 'medium' as const, severity: 'high' as const, consistent: true, note: '' };
-   const row = { status: 'graded', user_id: 'u1', graded_at: ago(180), medical: high };
-   assertEquals(autoDeclineDue(row, NOW), true); // the rule itself stays
-   assertEquals(autoDeclineDue({ ...row, answers: mixed }, NOW), false);
    const flags = rowRedFlags({ grade: { medical: high }, questions: [], answers: mixed } as never);
    assertEquals([flags.length, flags[0].endsWith(MEDICAL_MIXED), heldKind(flags[0])], [1, true, 'ask_person']);
 });
@@ -237,6 +234,130 @@ Deno.test('the answers must clear the worry: "not cleared" is never an automatic
    assertEquals(db.writes.some((w) => (w.values as { team_decision?: string }).team_decision), false);
 });
 
+// ── papers first (papersRule.ts, George 2026-12-25) ──
+const MISSING = ['One month of GCash or bank history'];
+const papersDb = (more: Record<string, unknown>, link: Record<string, unknown>[] = [], user: Record<string, unknown> = {}) =>
+   fakeSvc(
+      {
+         pre_screenings: [row({ auto_check: null, ...more })],
+         users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH', loan_access_status: 'none', ...user }],
+         telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }, { key: 'papers_rule', value: 'on' }, { key: 'prescreen_auto_reject', value: 'on' }],
+         proof_requests: link,
+         messenger_contact_events: []
+      },
+      {
+         gemini_api_key: 'test-key',
+         papers_look: { on: true, missing: MISSING, waiting: [], asked_before: false },
+         papers_for_prescreen: { on: true, missing: MISSING, asked: true, asked_before: false }
+      }
+   );
+const OPEN_LINK = [{ pre_screening_id: '00000000-0000-4000-8000-000000000001', status: 'open', created_at: ago(1), items: [{ id: 'papers_history', label: MISSING[0] }] }];
+const asksIn = (calls: Call[]) => calls.filter((c) => c.body.includes('Papers missing')).length;
+
+Deno.test('papers first: a held person is asked for them at once, and the chat never asks for them again', async () => {
+   const db = papersDb({}, OPEN_LINK);
+   const { asked, calls } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'debt_cycle', why: 'a lending app' }] } : { questions: [{ team: 'loan', en: 'How much is left on that loan?', local: null }] }),
+      () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NOW })
+   );
+   const line = calls.findIndex((c) => c.body.includes('Papers missing'));
+   const hold = calls.findIndex((c) => c.body.includes('red flag'));
+   assertEquals([asksIn(calls), line >= 0 && line < hold], [1, true]);
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals(draft?.input.papers_on_link, MISSING);
+   assertEquals(draft?.system.includes('Never ask for those papers'), true);
+});
+
+Deno.test('papers first: not on a second run, not when a person of the team asked them', async () => {
+   for (const [more, opts] of [
+      [{}, { again: true }],
+      [{ asks: { _loop: { stopped: 'you asked them on their page' } } }, {}]
+   ] as Array<[Record<string, unknown>, { again?: boolean }]>) {
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(papersDb(more) as never, row().id, { chat: 1, msg: 7 }, { ...opts, now: NOW }));
+      assertEquals(calls.filter((c) => c.body.includes('They got one link to send them. No automatic')).length, 0, JSON.stringify(more));
+   }
+});
+
+const SENT = 'They got one link to send them. No automatic';
+
+// High medical costs are a warning only (George, 2026-12-26): no "no" is coming, so they send their papers like anyone else.
+Deno.test('papers first: with high medical costs they are asked too, and nothing is decided', async () => {
+   const high = { has_problem: true, severity: 'high', consistent: true };
+   for (const score of [86, 45]) {
+      const db = papersDb({ score, grade: { summary: '', flags: [], answers: [], medical: high } });
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NOW }));
+      assertEquals([calls.filter((c) => c.body.includes(SENT)).length, db.rows.pre_screenings[0].team_decision], [1, null], String(score));
+   }
+});
+Deno.test('a low score: asked for papers only when no question went out, so nothing else is coming for them', async () => {
+   const run = async (more: Record<string, unknown>, user: Record<string, unknown> = {}, interview: Record<string, unknown>[] = []) => {
+      const db = papersDb({ score: 45, ...more }, [], user);
+      db.rows.intake_interviews = interview;
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NOW }));
+      return [calls.filter((c) => c.body.includes(SENT)).length, (db.rows.pre_screenings[0].asks as Record<string, unknown> | null)?._papers_morning ?? null];
+   };
+   assertEquals(await run({}, { messenger_psid: null }), [1, null]); // nobody could ask them
+   assertEquals(await run({}), [1, null]); // no question was written
+   assertEquals(await run({ followup_sent_at: ago(5) }), [0, null]); // questions are out: they can still end in a no
+   // The interview still asks: kept until it is done.
+   assertEquals(await run({}, {}, [{ pre_screening_id: row().id, messenger: { active: true } }]), [0, MISSING]);
+});
+
+Deno.test('night in Manila: nobody is messaged, the team is told, and the sweep sends the link in the morning', async () => {
+   const NIGHT = Date.parse('2026-12-25T20:26:00Z'); // 4:26 AM in Manila
+   for (const score of [86, 45]) {
+      const db = papersDb({ score }, [], { messenger_psid: null });
+      const rpcs: string[] = [];
+      const rpc = db.rpc;
+      db.rpc = (fn, args) => (rpcs.push(fn), rpc(fn, args));
+      const night = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NIGHT }));
+      assertEquals([rpcs.includes('papers_for_prescreen'), night.calls.filter((c) => c.body.includes('night in Manila')).length], [false, 1], String(score));
+      const person = db.rows.pre_screenings[0];
+      assertEquals([(person.asks as Record<string, unknown>)._papers_morning, person.team_decision], [MISSING, null]);
+      // The stand-in knows no JSON paths: the column the sweep filters on is put there by hand.
+      person['asks->_papers_morning'] = MISSING;
+      assertEquals(await papersMorningForTests(db as never, true), ['Test Person: ask']);
+      assertEquals(rpcs.includes('papers_for_prescreen'), false);
+      const morning = await play(() => ({}), () => papersMorningForTests(db as never, false));
+      assertEquals([rpcs.filter((f) => f === 'papers_for_prescreen').length, morning.calls.filter((c) => c.body.includes(SENT)).length], [1, 1]);
+      assertEquals('_papers_morning' in (person.asks as Record<string, unknown>), false);
+   }
+   const decided = papersDb({ team_decision: 'not_fit', asks: { _papers_morning: MISSING }, 'asks->_papers_morning': MISSING });
+   const { calls } = await play(() => ({}), async () => assertEquals(await papersMorningForTests(decided as never, false), ['Test Person: left out']));
+   assertEquals(calls.length, 0);
+});
+
+Deno.test('no link of ours: the chat asks as before', async () => {
+   const { asked } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'debt_cycle', why: 'a lending app' }] } : { questions: [{ team: 'loan', en: 'How much is left?', local: null }] }),
+      () => autoDecideOrAsk(papersDb({}) as never, row().id, { chat: 1, msg: 7 }, { now: NOW })
+   );
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals([draft?.input.papers_on_link, draft?.system.includes('papers_on_link')], [undefined, false]);
+});
+
+Deno.test('they sent the papers on the link but not a word in the chat: a person looks, never an automatic no', async () => {
+   const closing = async (status: string) => {
+      const db = papersDb(
+         {
+            score: 55,
+            created_at: ago(3000),
+            followup_sent_at: ago(300),
+            followup_card: { chat: 1, msg: 7 },
+            followup_questions: [{ team: 't', en: 'What is this loan for?', local: null }],
+            followup_answers: [],
+            asks: { _loop: { score: 52, failed: 1 }, _followups: [{ questions: ['x'], answers: [], read: 'no reply', score: 52, at: ago(600) }] }
+         },
+         [{ ...OPEN_LINK[0], status }],
+         { messenger_psid: null }
+      );
+      const { calls } = await play(() => ({ questions: [] }), () => evaluateFollowup(db as never, row().id, { closing: true, now: NOW }));
+      return [db.writes.some((w) => (w.values as { team_decision?: string }).team_decision === 'not_fit'), calls.some((c) => c.body.includes('look at them first'))];
+   };
+   assertEquals(await closing('submitted'), [false, true]);
+   assertEquals(await closing('open'), [true, false]); // as before
+});
+
 Deno.test('the dry run says what it would ask and changes nothing', async () => {
    const db = fakeSvc(
       { pre_screenings: [row({ auto_check: null })], users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH' }], telegram_bot_settings: [] },
@@ -305,4 +426,40 @@ Deno.test('a file the AI refuses never blocks what they wrote, and never ends in
    assertEquals([shut.sent.length, shut.sent[0].files.length, shut.sent[0].input.files_not_opened, shut.done, shut.good], [1, 0, 1, 'red_flag', false]);
    const refused = await go({ [path]: open }, true);
    assertEquals([refused.sent.length, refused.sent[1].files.length, refused.sent[1].input.files_not_opened, refused.done, refused.good], [2, 0, 1, 'red_flag', false]);
+});
+
+// ── papers that can't all be true (paperFindings.ts, George 2026-12-29); all made up ──
+const PAPER = (extracted: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
+   id: crypto.randomUUID(), user_id: 'u1', origin: 'statement', doc_type: 'bank_statement', readable: true, created_at: new Date().toISOString(), file_hashes: [],
+   extracted: { doc_type: 'bank_statement', institution: 'SunnyBank', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-30', ...extracted }, ...more
+});
+const T = (date: string, amount: number, balance: number) => ({ date: `2026-11-${date}`, amount, balance, description: 'x' });
+const TWO = [
+   PAPER({ opening_balance: 60.5, closing_balance: 7.25, transactions: [T('03', -50, 10.5), T('05', -3.25, 7.25)] }),
+   PAPER({ closing_balance: 120000, transactions: [T('10', -8000, 40000), T('12', 20000, 60000), T('28', 60000, 120000)] })
+];
+const flagsWith = async (rows: Record<string, unknown>[]) => {
+   let flags: string[] = [];
+   await play(() => ({ red_flags: [] }), async () => void (flags = await redFlagsForTests(fakeSvc({ document_scans: rows }, { gemini_api_key: 'test-key' }) as never, row() as never)));
+   return flags;
+};
+
+Deno.test('papers that can not all be true hold them for a person, first on the list; nobody is asked and nobody is turned down by it', async () => {
+   const flags = await flagsWith(TWO);
+   assertMatch(flags[0], /can't both be true for one account/);
+   assertEquals([heldKind(flags[0]), heldPlan(flags)], ['person', 'person']);
+   assertEquals(/carries an? .+ tag/i.test(flags[0]), false);
+   assertEquals(await flagsWith(TWO.slice(0, 1)), []);
+});
+
+Deno.test('an AI stamp on a paper our reader could not use is a warning at sign-up too', async () => {
+   const unread = PAPER({ readable: false }, { readable: false, doc_type: 'other', doc_checks: { hold: [], made_with: 'labelled as AI-made (Content Credentials)' } });
+   assertEquals(await flagsWith([unread]), [AI_STAMP_FLAG]);
+});
+
+Deno.test('the papers could not be compared: our own failure, looked at again by itself, and no loan offer meanwhile', async () => {
+   assertEquals([heldKind(PAPERS_NOT_COMPARED), heldPlan([PAPERS_NOT_COMPARED])], ['ours', 'again']);
+   const db = fakeSvc({ pre_screenings: [row()] });
+   assertEquals(await warningsForLoan(db as never, row().id, () => Promise.resolve([PAPERS_NOT_COMPARED])), null);
+   assertEquals(db.writes.length, 0);
 });

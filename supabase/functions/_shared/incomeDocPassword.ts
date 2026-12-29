@@ -10,7 +10,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { ackUnaskedProof, analyseIncomeDocument, readPdfInfo } from './incomeDocs.ts';
 import { refreshPayLandingAfterRead } from './payLanding.ts';
-import { opensWith } from './pdfUnlock.ts';
+import { loadPasswordAccount, opensWith } from './pdfUnlock.ts';
+import { typedMobile, typedTries } from './statementPasswords.ts';
 
 export const INCOME_DOC_PASSWORD_KINDS = new Set(['income_doc_password']);
 /** Wrong passwords allowed per document. */
@@ -37,6 +38,8 @@ export type PasswordDeps = {
    download: (path: string) => Promise<Uint8Array | null>;
    isLocked: (bytes: Uint8Array) => boolean;
    opens: (bytes: Uint8Array, password: string) => Promise<boolean>;
+   /** Their real names: a mobile number they typed is turned into GCash's password for that number (typedTries). */
+   names: (userId: string) => Promise<string[]>;
    /** One more wrong try, counted in the database. */
    countTry: (docId: string, tries: number) => Promise<void>;
    /** Back to "being read" (only while it still waits for the password). False when someone else already did. */
@@ -61,16 +64,19 @@ export async function tryIncomeDocPassword(deps: PasswordDeps, userId: string, b
       const doc = await deps.load(userId, docId);
       if (!waitsForPassword(doc)) return { ok: false, error: 'not_waiting' };
       if (doc.password_tries >= MAX_TRIES) return { ok: true, opened: false, left: 0 };
-      let opened = false;
+      const tries = typedTries(password, typedMobile(password) ? await deps.names(userId) : []);
+      let opened: string | null = null;
       let sawLocked = false;
       for (const f of doc.files) {
          const bytes = await deps.download(f.path);
          if (!bytes || !deps.isLocked(bytes)) continue;
          sawLocked = true;
-         if (await deps.opens(bytes, password)) {
-            opened = true;
+         for (const pw of tries) {
+            if (!(await deps.opens(bytes, pw))) continue;
+            opened = pw;
             break;
          }
+         if (opened) break;
       }
       // Nothing locked could be fetched: not a wrong password, no try used up.
       if (!sawLocked) return { ok: false, error: 'failed' };
@@ -79,7 +85,7 @@ export async function tryIncomeDocPassword(deps: PasswordDeps, userId: string, b
          await deps.countTry(doc.id, tries);
          return { ok: true, opened: false, left: Math.max(0, MAX_TRIES - tries) };
       }
-      if (await deps.reopen(doc.id)) deps.read(doc.id, password);
+      if (await deps.reopen(doc.id)) deps.read(doc.id, opened);
       return { ok: true, opened: true };
    } catch (err) {
       console.error('income doc password: try failed', err instanceof Error ? err.name : 'error');
@@ -107,6 +113,7 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
    },
    isLocked: (bytes) => String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-' && readPdfInfo(bytes).encrypted,
    opens: opensWith,
+   names: async (userId) => [...((await loadPasswordAccount(svc, userId))?.names ?? [])].filter((n): n is string => !!n),
    countTry: async (docId, tries) => {
       await svc.from('income_documents').update({ password_tries: tries }).eq('id', docId);
    },

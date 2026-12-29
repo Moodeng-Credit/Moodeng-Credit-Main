@@ -8,7 +8,8 @@
 //   failed  rounds that ended with questions not answered, dodged or answered badly
 //   desperate  the worst desperation the AI has seen so far
 //   evaluated_through  the `at` of the last reply that was read (so a reply is read once)
-//   stopped why the loop handed over to the team (team stepped in, send failed, out of rounds)
+//   stopped why the loop handed over to the team (send failed, out of rounds, a red flag)
+// A person on the team writing in the chat is not a stop: the loop waits TEAM_QUIET_MS and carries on (George, 2026-12-27).
 
 export type Desperation = 'none' | 'some' | 'clear';
 export type Quality = 'good' | 'weak' | 'bad' | 'none';
@@ -44,6 +45,8 @@ export const ROUND_WAIT_MS = 2.5 * HOUR;
 export const FAILED_ROUND_PENALTY = 10;
 /** At most this many rounds of questions; then it's the team's call (or ❌ when the score is low). */
 export const LOOP_MAX_ROUNDS = 4;
+/** A person on the team wrote in the chat: nothing automatic goes out or is decided until they have been quiet this long. */
+export const TEAM_QUIET_MS = 2 * HOUR;
 /** Read their replies once the chat has been quiet this long (photos come as separate messages). */
 export const QUIET_MS = 60_000;
 
@@ -100,12 +103,17 @@ export const loopOf = (asks: Record<string, unknown> | null | undefined, gradeSc
 /** A round failed: not everything answered, or the answers were bad / nothing came. Pure. */
 export const roundFailed = (r: RoundRead | null) => !r || !r.answered_all || r.quality === 'bad' || r.quality === 'none';
 
+/** From when a message of the team means "they are talking now": the last 2 hours, never before our question. Pure. */
+export const teamQuietSince = (sentAt: string, now: number): string => new Date(Math.max(Date.parse(sentAt), now - TEAM_QUIET_MS)).toISOString();
+
 /**
  * Close a round: good or weak-but-complete answers take the AI's new score; a failed round costs
- * FAILED_ROUND_PENALTY (and never goes up). Pure.
+ * FAILED_ROUND_PENALTY (and never goes up). teamWrote: a person on the team wrote with them during the round, so a
+ * silent or half answered one says nothing about them and costs nothing. Pure.
  */
-export const closeRound = (loop: LoopState, r: RoundRead | null): LoopState => {
+export const closeRound = (loop: LoopState, r: RoundRead | null, teamWrote = false): LoopState => {
    const failed = roundFailed(r);
+   if (failed && teamWrote) return { ...loop, desperate: worse(loop.desperate, r?.desperate) };
    const score = failed
       ? Math.min(loop.score - FAILED_ROUND_PENALTY, r?.score ?? Number.POSITIVE_INFINITY)
       : (r?.score ?? loop.score);

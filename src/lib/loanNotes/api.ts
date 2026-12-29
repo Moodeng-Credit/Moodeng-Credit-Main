@@ -210,6 +210,10 @@ export interface RiskCheck {
    title: string;
    status: 'ok' | 'watch' | 'stop' | 'none';
    lines: string[];
+   /** Alone enough for "be careful". */
+   careful?: boolean;
+   /** Shown, but not counted in the answer. */
+   uncounted?: boolean;
 }
 
 /** The one risk check for a borrower: every check 1 by 1, a rule verdict, and the AI's read (it may raise it). */
@@ -219,13 +223,18 @@ export interface RiskVerdict {
    rule_verdict: 'go' | 'careful' | 'stop';
    checks: RiskCheck[];
    ai: { verdict?: string | null; summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
+   /** Our own checks only: the AI's words come with the next call (the one without `quick`), which also saves the read. */
+   pending?: boolean;
    at: string;
 }
 
-/** The risk check saved under the request card (≤12 h), or a fresh one (fresh = "Run the check again"). Null = off / test account. */
-export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise<RiskVerdict | null> {
+/**
+ * The risk check saved under the request card (≤12 h), or a new one when our checks say something else by now. Null = off /
+ * test account. `quick` never waits for the AI (see RiskVerdict.pending); `fresh` = "Check again".
+ */
+export async function getLoanRiskVerdict(loanId: string, how: { quick?: boolean; fresh?: boolean } = {}): Promise<RiskVerdict | null> {
    const supabase = getSupabaseBrowserClient();
-   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_verdict', loanId, fresh } });
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_verdict', loanId, ...how } });
    if (error || !data || data.error) throw new Error(data?.error || error?.message || 'Could not run the risk check');
    return (data.verdict ?? null) as RiskVerdict | null;
 }

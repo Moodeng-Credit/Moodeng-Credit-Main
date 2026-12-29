@@ -151,6 +151,16 @@ verify_jwt = true
 [functions.admin-messenger]
 verify_jwt = true
 
+# Admin → Stuck people → "Send an update": shows the words, then sends them. Re-checks the caller is an active admin
+# inside the function. Its timers and our own functions come in with the internal secret or the service key.
+[functions.person-update]
+verify_jwt = true
+
+# Admin → Home → "Who is close to a loan": the list, "Let the AI do it", Ask. Auth is done inside the function: an active
+# admin's session, or X-Admin-Token for our own timers (no JWT on that path).
+[functions.close-people]
+verify_jwt = false
+
 # Admin → users email (write once, tick people, each gets it by name). Auth is done inside the
 # function: an active admin's session, or X-Admin-Token for server-side sends (no JWT on that path).
 [functions.admin-send-email]

@@ -18,6 +18,17 @@ export const needsPreKycGate = async (svc: SupabaseClient, userId: string): Prom
    return data === true;
 };
 
+// ID already checked, but the team said yes to a call only (migration 20261225235500_call_comes_first.sql).
+// An error reads as "no": the booking is then refused as it was before.
+export const callComesFirst = async (svc: SupabaseClient, userId: string): Promise<boolean> => {
+   const { data, error } = await svc.rpc('call_comes_first', { p_user_id: userId });
+   if (error) {
+      console.error('preKycGate: call_comes_first failed, reading it as no', error.message);
+      return false;
+   }
+   return data === true;
+};
+
 // Same identity check as src/lib/isUserVerified.ts — decides which copy a decision message uses.
 export const isKycVerified = (u: { is_didit?: string | null; is_world_id?: string | null; is_world_id_passport?: string | null }) =>
    u.is_didit === 'ACTIVE' || u.is_world_id === 'ACTIVE' || u.is_world_id_passport === 'ACTIVE';

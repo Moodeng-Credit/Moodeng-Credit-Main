@@ -6,7 +6,7 @@ import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
-const { chatPasswords, isLocked, openedPdf, openPathOf, openStoredPdfs, withoutPassword } = await import('./lockedPdfs.ts');
+const { asOpened, chatPasswords, howOpened, isLocked, openedPdf, openPathOf, openStoredPdfs, withoutPassword } = await import('./lockedPdfs.ts');
 const { askPdfPassword, tryChatPassword } = await import('./lockedPdfChat.ts');
 const { proofPasswordDeps, tryProofPdfPassword } = await import('./proofPdfPassword.ts');
 
@@ -61,6 +61,13 @@ const fake = (tables: Record<string, Any[]>, files: Record<string, Uint8Array>) 
       log,
       svc: {
          from,
+         // messenger_say_once: yes only the first time (tests that move an hour on empty the table).
+         rpc: (_name: string, a: Any) => {
+            const said = (tables.messenger_said ??= []);
+            if (said.some((r) => r.contact_id === a.p_contact && r.key === a.p_key)) return Promise.resolve({ data: false, error: null });
+            said.push({ contact_id: a.p_contact, key: a.p_key });
+            return Promise.resolve({ data: true, error: null });
+         },
          auth: { admin: { getUserById: () => Promise.resolve({ data: { user: { phone: '639170004567' } } }) } },
          storage: {
             from: (bucket: string) => ({
@@ -102,6 +109,22 @@ Deno.test('the copy has the same pages and needs no password; a wrong password g
    assert(text.includes('5,000.00'), text);
    assertEquals(await withoutPassword(locked, 'nope1234'), null);
    assertEquals(openPathOf('a/b/x.PDF'), 'a/b/x.open.pdf');
+});
+
+Deno.test('a file is read from its copy only when it is locked and the copy is open; else it comes back as it is', async () => {
+   const [locked, open] = [makeStatementPdf(LINES, PW), makeStatementPdf(LINES)];
+   const file = { name: 'history.pdf', mime: 'application/pdf', bytes: locked };
+   const read = (files: Record<string, Uint8Array>, f: Any = file) => asOpened(fake({}, files).svc, 'pre-screenings', 'tok/history.pdf', f);
+   const got = await read({ 'pre-screenings/tok/history.open.pdf': open });
+   assertEquals([got.name, got.mime, isLocked(got.bytes)], ['history.pdf', 'application/pdf', false]);
+   assertEquals(await read({}), file);
+   assertEquals(await read({ 'pre-screenings/tok/history.open.pdf': locked }), file);
+   // Not locked: the copy is not even looked for.
+   const plain = { ...file, bytes: open };
+   assert((await read({ 'pre-screenings/tok/history.open.pdf': locked }, plain)) === plain);
+   const how = (...hows: Array<string | null>) =>
+      howOpened(fake({ locked_pdfs: hows.map((opened_how, i) => ({ bucket: 'pre-screenings', path: `p${i}`, opened_how })) }, {}).svc, 'pre-screenings', ['p0', 'p1']);
+   assertEquals([await how('standard'), await how('standard', 'chat'), await how('typed'), await how(null), await how()], ['standard', 'typed', 'typed', null, null]);
 });
 
 Deno.test('a password sent in the chat BEFORE the file opens it; nothing stored holds the password', async () => {
@@ -204,4 +227,37 @@ Deno.test('only printing is locked: opens with no password, so nobody is asked f
    const { svc } = fake({ users: [person] }, {});
    const open = await openedPdf(svc, { bucket: 'proof-requests', path: PATH, userId: U, source: 'proof_request', sourceId: P, bytes });
    assert(open && !isLocked(open));
+});
+
+Deno.test('a proof link: sent to their own page, never "reply with the password"; a second locked file in the hour is quiet', async () => {
+   const token = 'd'.repeat(32);
+   const row = (path: string) => ({ bucket: 'proof-requests', path, user_id: U, source: 'proof_request', source_id: P, asked_at: null, opened_at: null, tries: 0, found_at: new Date().toISOString() });
+   for (const locale of ['en', 'fil', 'id']) {
+      const tables = { users: [{ ...person, preferred_locale: locale, market: locale === 'id' ? 'ID' : 'PH' }], proof_requests: [{ id: P, user_id: U, status: 'submitted', token }], locked_pdfs: [row('a.pdf'), row('b.pdf')] } as Record<string, Any[]>;
+      const { svc } = fake(tables, {});
+      const sent = await withFetch(async () => {
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['a.pdf'])).startsWith('We asked'));
+         // A read names every file that is still locked: the first one keeps its mark.
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['a.pdf', 'b.pdf'])).startsWith('We already'));
+      });
+      const chatOut = sent.filter((s) => s.includes('/proof/'));
+      assertEquals(chatOut.length, 1, sent.join('\n'));
+      assert(chatOut[0].includes(`https://moodeng.app/proof/${token}`));
+      assert(!/reply here|i-reply|balas di sini/i.test(chatOut[0]), chatOut[0]);
+      // The quiet one was not marked as asked, so the next read after the hour asks.
+      assertEquals(tables.locked_pdfs.map((r) => Boolean(r.asked_at)), [true, false]);
+      tables.messenger_said = [];
+      await withFetch(async () => {
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['b.pdf'])).startsWith('We asked'));
+      });
+   }
+});
+
+Deno.test('a pre-screening file has no page with a box: the chat still takes its password', async () => {
+   const tables = { users: [person], locked_pdfs: [{ bucket: 'pre-screenings', path: 'p.pdf', user_id: U, source: 'pre_screening', source_id: P, asked_at: null, opened_at: null, tries: 0, found_at: new Date().toISOString() }] } as Record<string, Any[]>;
+   const { svc } = fake(tables, {});
+   const sent = await withFetch(async () => {
+      assert((await askPdfPassword(svc, U, 'pre-screenings', ['p.pdf'])).startsWith('We asked'));
+   });
+   assert(sent.some((s) => s.includes('Reply here with the password')), sent.join('\n'));
 });

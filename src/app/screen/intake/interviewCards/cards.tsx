@@ -692,8 +692,8 @@ export function DropCard({
    );
 }
 
-/** Reading: three rows tick off while she reads (no button). */
-export function ReadingCard({ lang, step }: { lang: ILang; step: number }) {
+/** Reading: three rows tick off while she reads (no button). `wait`: the wait row, while files are really sent and read. */
+export function ReadingCard({ lang, step, wait }: { lang: ILang; step: number; wait?: ReactNode }) {
    const L = useL(lang);
    const st = (i: number) => (step > i ? '' : step === i ? 'now' : 'todo');
    return (
@@ -705,7 +705,7 @@ export function ReadingCard({ lang, step }: { lang: ILang; step: number }) {
                { label: L('readS3'), state: st(2) }
             ]}
          />
-         <p className="cap rise">{L('readCap')}</p>
+         {wait === undefined ? <p className="cap rise">{L('readCap')}</p> : wait}
       </Body>
    );
 }

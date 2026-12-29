@@ -32,7 +32,7 @@ const track = (event: string, properties: Record<string, unknown>) => {
    }
 };
 
-const HIPPO = { android: '/hippos/hippo-chrome.png', ios: '/hippos/hippo-safari.png' };
+const HIPPO = { android: '/hippos/hippo-chrome.webp', ios: '/hippos/hippo-safari.webp' };
 
 export default function OpenInBrowserPrompt() {
    const location = useLocation();
@@ -49,14 +49,16 @@ export default function OpenInBrowserPrompt() {
    // null until a button has tried. When it worked, the button says so for a moment.
    const [linkCopied, setLinkCopied] = useState<boolean | null>(null);
    const [copiedFlash, setCopiedFlash] = useState(false);
-   const copyLink = () => {
-      void copyTextFromTap(handoffAddress(window.location.href)).then((result) => {
+   // The same answer for the tracking, which runs from a timer and can't wait for the next render.
+   const linkCopiedRef = useRef<boolean | null>(null);
+   const copyLink = () =>
+      copyTextFromTap(handoffAddress(window.location.href)).then((result) => {
+         linkCopiedRef.current = result.ok;
          setLinkCopied(result.ok);
          if (!result.ok) return;
          setCopiedFlash(true);
          window.setTimeout(() => setCopiedFlash(false), 2000);
       });
-   };
    const shownTracked = useRef(false);
    const isAndroid = info.os === 'android';
    const browser = isAndroid ? 'Chrome' : 'Safari';
@@ -118,10 +120,20 @@ export default function OpenInBrowserPrompt() {
 
    const openChrome = (via: 'button' | 'hippo' = 'button') => {
       track('iab_prompt_open_tapped', { os: info.os, app: info.appName, via });
-      copyLink();
+      void copyLink();
       // Facebook's Android browser often ignores the hand-off; if we're still here, point at the ⋮ menu.
+      // The result is recorded so "tapped but never arrived" can be told apart: Chrome didn't open
+      // (still_here), or it did and they left there (left_page).
       window.setTimeout(() => {
-         if (document.visibilityState === 'visible') {
+         const stillHere = document.visibilityState === 'visible';
+         track('iab_prompt_open_result', {
+            os: info.os,
+            app: info.appName,
+            via,
+            result: stillHere ? 'still_here' : 'left_page',
+            link_copied: linkCopiedRef.current
+         });
+         if (stillHere) {
             setTriedChrome(true);
             setPointer(true);
          }
@@ -130,7 +142,17 @@ export default function OpenInBrowserPrompt() {
 
    const showPointer = () => {
       track('iab_prompt_open_tapped', { os: info.os, app: info.appName, via: 'safari_button' });
-      copyLink();
+      // iPhone: nothing opens by itself, the menu steps show. Whether the link got copied decides if
+      // they can still paste it in Safari.
+      void copyLink().then(() =>
+         track('iab_prompt_open_result', {
+            os: info.os,
+            app: info.appName,
+            via: 'safari_button',
+            result: 'guide_shown',
+            link_copied: linkCopiedRef.current
+         })
+      );
       setPointer(true);
    };
 

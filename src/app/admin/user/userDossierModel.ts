@@ -2,6 +2,7 @@ import { getLoanPastDueAt } from '@/utils/loanOverdue';
 
 import { approvedByBackfill, deciderText, nextPart, rejectedAt, rejectReasonText } from '@/app/admin/user/personFacts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { FACEBOOK_HOSTS, knownLink } from '@/lib/teamLinks';
 
 // One person's whole account for Admin → Users → click a name (UserDossierPage). The data comes from
 // admin_user_dossier() (one admin-only read) and Didit's photos from admin-messenger 'didit_media'.
@@ -603,7 +604,8 @@ export const usd = (n: number | null | undefined) =>
 // profile when we have it (rare), else their Messenger chat with our Page in SendPulse. Plus a Facebook
 // people search by their Facebook name when we don't have the profile. Pure.
 export const facebookLinks = (u: Pick<DossierUser, 'facebook_name' | 'facebook_profile_url' | 'messenger_psid'>) => {
-   const profile = u.facebook_profile_url?.trim() || null;
+   // They typed this address: only a real Facebook one is opened (else their chat, or the name search).
+   const profile = knownLink(u.facebook_profile_url, FACEBOOK_HOSTS);
    const psid = u.messenger_psid?.trim() || null;
    const name = u.facebook_name?.trim() || null;
    const chat = psid ? `https://login.sendpulse.com/chatbots/chats?contact_id=${encodeURIComponent(psid)}&channel=messenger` : null;

@@ -7,10 +7,12 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type CardStamp, formatDecidedAt, linkRows, stampCard } from './adminCards.ts';
+import { approveCleanForLoan, cleanForLoan, LOAN_STAMP, loanChoiceRows, loanConfirmRows } from './cleanLoan.ts';
 import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { callLockedLine, spendingState } from './spendingRule.ts';
 import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
 import { stampPreScreenPost } from './teamPostStamp.ts';
@@ -47,15 +49,21 @@ const nameOf = (from?: TgUser) =>
  * ps:<good|no|no_yes|back>:<id>, or ps:nr:<reason>:<id> (❌ with a reason; no_yes = older cards).
  * ❌ → ✍️ Other: ps:type (asks for the reason in a reply), then ps:oc (confirm) / ps:ox (cancel)
  * on the "confirm" message.
+ * Someone all clean (cleanLoan.ts): ps:loan → ps:loan_yes (told at once that they can borrow) / ps:loan_back, and ps:call =
+ * a yes for a call after all.
  */
 export const parsePreScreeningCallback = (data: string | undefined) => {
    const withReason = /^ps:nr:([a-z]+):([0-9a-f-]{36})$/i.exec(data ?? '');
    if (withReason) {
       return NOT_FIT_REASONS[withReason[1]] ? { step: 'no_yes' as const, id: withReason[2], reason: NOT_FIT_REASONS[withReason[1]] } : null;
    }
-   const m = /^ps:(good|no|no_yes|back|type|oc|ox):([0-9a-f-]{36})$/i.exec(data ?? '');
+   const m = /^ps:(good|call|loan|loan_yes|loan_back|no|no_yes|back|type|oc|ox):([0-9a-f-]{36})$/i.exec(data ?? '');
    return m
-      ? { step: m[1] as 'good' | 'no' | 'no_yes' | 'back' | 'type' | 'oc' | 'ox', id: m[2], reason: null as string | null }
+      ? {
+           step: m[1] as 'good' | 'call' | 'loan' | 'loan_yes' | 'loan_back' | 'no' | 'no_yes' | 'back' | 'type' | 'oc' | 'ox',
+           id: m[2],
+           reason: null as string | null
+        }
       : null;
 };
 
@@ -82,7 +90,7 @@ export const GAMBLING_NOT_FIT_BY = 'auto: gambling in their history';
 export async function applyPreScreeningDecision(
    svc: SupabaseClient,
    id: string,
-   opts: { strikeReason?: 'income_costs' | 'no_income' } = {}
+   opts: { strikeReason?: 'no_income' } = {}
 ): Promise<{ ok: boolean; summary: string }> {
    if (!UUID.test(id)) return { ok: false, summary: 'bad id' };
    const { data } = await svc
@@ -276,8 +284,37 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
       return true;
    }
 
-   const decision: Decision = parsed.step === 'good' ? 'good' : 'not_fit';
    const by = nameOf(query.from);
+   if (parsed.step === 'loan' || parsed.step === 'loan_back' || parsed.step === 'loan_yes') {
+      const undecided = async () => {
+         const { data: now } = await svc.from('pre_screenings').select('team_decision').eq('id', parsed.id).maybeSingle();
+         return (now as { team_decision?: Decision | null } | null)?.team_decision === null;
+      };
+      if (parsed.step !== 'loan_yes') {
+         await Promise.all([
+            answer(parsed.step === 'loan' ? 'They are told right away that they can borrow. Sure?' : ''),
+            setButtons(parsed.step === 'loan' ? loanConfirmRows(parsed.id) : loanChoiceRows(parsed.id, await undecided()))
+         ]);
+         return true;
+      }
+      const done = await approveCleanForLoan(svc, parsed.id, by);
+      if (!done.ok) {
+         // Something came up since the button was drawn: back to the usual ones, or none when they had their yes.
+         await Promise.all([answer(done.summary), setButtons((await undecided()) ? preScreeningDecisionRows(parsed.id) : [])]);
+         return true;
+      }
+      const stamp: CardStamp = { header: LOAN_STAMP, detail: done.summary, by };
+      const orig = card.reply_to_message;
+      await Promise.all([
+         answer(done.summary),
+         stampCard(card.chat.id, card.message_id, card.text ?? '', links, stamp),
+         // Pressed on the note: the card above it says so too.
+         orig?.text ? stampCard(card.chat.id, orig.message_id, orig.text, linkRows(orig.reply_markup?.inline_keyboard), stamp) : null
+      ]);
+      return true;
+   }
+
+   const decision: Decision = parsed.step === 'good' || parsed.step === 'call' ? 'good' : 'not_fit';
    const { data: prior } = await svc
       .from('pre_screenings')
       .select('user_id, team_decision, team_decided_by, team_decided_at')
@@ -303,6 +340,18 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
          ]);
          return true;
       }
+      // Everything is in and nothing is odd: no call needed, so ✅ asks which yes it is.
+      if (parsed.step === 'good' && p?.user_id && p.team_decision === null && (await cleanForLoan(svc, p.user_id)).clean) {
+         await Promise.all([answer('Everything is in and nothing looks odd, so no call is needed. Which one?'), setButtons(loanChoiceRows(parsed.id, true))]);
+         return true;
+      }
+      // The account they spend from was not seen yet: no yes for a call (spendingRule.ts, switch spending_first). The card
+      // keeps its buttons: an older one can still say "Approve for call anyway", so those go back to the usual ones.
+      const spending = await spendingState(svc, p?.user_id ?? null);
+      if (spending && spending.state !== 'seen') {
+         await Promise.all([answer(callLockedLine(spending)), parsed.step === 'call' ? setButtons(preScreeningDecisionRows(parsed.id)) : null]);
+         return true;
+      }
    }
    const result = await decide(svc, parsed.id, decision, by, parsed.reason);
    if (!result) {
@@ -325,8 +374,7 @@ async function decide(
    id: string,
    decision: Decision,
    by: string,
-   reason: string | null,
-   opts: { strikeReason?: 'income_costs' } = {}
+   reason: string | null
 ) {
    const { data: saved } = await svc
       .from('pre_screenings')
@@ -340,7 +388,7 @@ async function decide(
       .neq('status', 'open')
       .select('id')
       .maybeSingle();
-   return saved ? applyPreScreeningDecision(svc, id, opts) : null;
+   return saved ? applyPreScreeningDecision(svc, id) : null;
 }
 
 /** A reply to "✍️ why is X not a fit?": shows the reason back with ✅ Confirm / ↩️ Cancel. True when it was one. */
@@ -372,33 +420,6 @@ export const handlePreScreeningReasonReply = async (svc: SupabaseClient, message
    await callTelegramApi('deleteMessage', { chat_id: message.chat.id, message_id: prompt.message_id }).catch(() => undefined);
    return true;
 };
-
-/**
- * High medical costs still to come (vs their income) and no team decision 2 hours after grading:
- * declined automatically with the income message (George, 2026-11-21). The card gets a reply saying so;
- * the Reject card's buttons (for good / for now / approve after all) still let the team undo it.
- */
-export async function autoDeclineForCosts(
-   svc: SupabaseClient,
-   row: { id: string; name: string; team_card: { chat: number | string; msg: number } | null },
-   why: string
-): Promise<{ ok: boolean; summary: string }> {
-   const result = await decide(svc, row.id, 'not_fit', 'auto (2h, no team decision)', `Costs too high for income — ${why}`.slice(0, 200), {
-      strikeReason: 'income_costs'
-   });
-   if (!result) return { ok: false, summary: 'not found' };
-   if (row.team_card) {
-      await callTelegramApi('sendMessage', {
-         chat_id: row.team_card.chat,
-         reply_to_message_id: row.team_card.msg,
-         text: `❌ Auto-declined (no decision in 2 hours): ${row.name}
-Costs still to come are too high for their income — ${why}
-${result.summary}
-They were told it's because their costs are high compared with their income (no mention of health).`
-      }).catch(() => undefined);
-   }
-   return result;
-}
 
 /**
  * ❌ by the automation (preScreenLoop.ts: AI-made proof, or the Messenger follow-ups failed twice).

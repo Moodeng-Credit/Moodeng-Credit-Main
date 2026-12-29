@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import PayOnlyInApp from '@/components/PayOnlyInApp';
+
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { cleanWho, MAX_WHO, parkHouseholdPledge, saveHouseholdPledge } from '@/lib/householdPledge';
@@ -153,7 +155,7 @@ export default function HouseholdPledgeStep({
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             <div className="flex items-center justify-center gap-2">
-               <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.png" />
+               <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.webp" />
                <span className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Moodeng Credit</span>
             </div>
 
@@ -164,6 +166,7 @@ export default function HouseholdPledgeStep({
                   <PledgeLine>{copy.onlyMe}</PledgeLine>
                   <PledgeLine>{copy.household}</PledgeLine>
                </ul>
+               <PayOnlyInApp />
 
                <div className="flex flex-col gap-2">
                   <span className={label}>{copy.question}</span>

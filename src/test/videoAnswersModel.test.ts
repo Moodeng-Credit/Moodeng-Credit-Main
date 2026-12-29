@@ -135,7 +135,10 @@ describe('where borrowers meet it', () => {
          at('void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {\n               papersCheckingRef')
       );
       expect(gate).toBeGreaterThan(at('setIncomeGate(gate);'));
-      expect(gate).toBeLessThan(at('handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen'));
+      // The ID check comes after it, and only then does the request go out (George, 2026-12-27).
+      const idCheck = at('void verifyToSendAfterChecks({ contactsStepDone: true');
+      expect(gate).toBeLessThan(idCheck);
+      expect(idCheck).toBeLessThan(at('handleSubmit(event, bioDone ? borrowerContext : undefined)'));
       // The papers are checked once per send: coming back from the videos must not land on the papers step again.
       const done = form.slice(at('videoAnswersDoneRef.current = true;'), at('videoAnswersDoneRef.current = true;') + 500);
       expect(done).toContain('papersPassRef.current = true;');

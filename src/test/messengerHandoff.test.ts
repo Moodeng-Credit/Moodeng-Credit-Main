@@ -52,7 +52,15 @@ describe('MessengerHandoff', () => {
       await renderAt('/fb/MDNG-ABC123', IPHONE_UA);
       const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('Open Messenger'));
       expect(link?.getAttribute('href')).toContain('m.me/');
-      expect(link?.getAttribute('href')).toContain('mdng_code=MDNG-ABC123');
+      expect(link?.getAttribute('href')).toContain('mdng_code=MDNG-ABC123&text=MDNG-ABC123');
+      expect(container.textContent).toContain('Is the box empty? Paste the code first.');
+      await act(async () => {
+         link?.addEventListener('click', (e) => e.preventDefault(), { once: true });
+         link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+         await Promise.resolve();
+      });
+      // The tap time too: someone who only says hi is matched by it.
+      expect(rpc).toHaveBeenCalledWith('mark_messenger_chat_opened_by_code', { p_code: 'MDNG-ABC123' });
    });
 
    it('iPhone, switch messenger_no_sendpulse on: the link carries the code alone, no SendPulse flow id', async () => {
@@ -65,7 +73,7 @@ describe('MessengerHandoff', () => {
             await Promise.resolve();
          });
          const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('Open Messenger'));
-         expect(link?.getAttribute('href')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/);
+         expect(link?.getAttribute('href')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123&text=MDNG-ABC123$/);
       } finally {
          rpc.mockImplementation(async () => ({ data: null, error: null }));
          resetMessengerLinkStyle();

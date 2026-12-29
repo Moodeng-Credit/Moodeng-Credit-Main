@@ -202,14 +202,9 @@ export const filipinoCoverageDocuments: Record<string, string> = {
 
    // A locked PDF
    'Your PDF is locked 🔒': 'Naka-lock ang PDF mo 🔒',
-   'Type its password and we’ll open it.': 'I-type ang password nito at bubuksan namin.',
    'From GCash?': 'Galing sa GCash?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'Apelyido mo sa maliliit na letra + huling 4 na numero ng number mo. Halimbawa: delacruz1234',
-   'PDF password': 'Password ng PDF',
    'That didn’t open it. 1 try left.': 'Hindi ito nabuksan. 1 subok na lang.',
    'That didn’t open it. 4 tries left.': 'Hindi ito nabuksan. 4 na subok pa.',
-   'Used once to open this file. We never save it.': 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
    'Send screenshots instead': 'Screenshots na lang ang i-send',
 
    // The closed card (closedWords.ts): kind and final, never a reason
@@ -231,7 +226,10 @@ export const filipinoCoverageDocuments: Record<string, string> = {
       'Wala ka nang kailangang i-send na papel. Kung may loan ka sa amin, pakibayaran ito bago ang due date.',
    "We can't offer you a loan yet": 'Hindi ka pa namin mabibigyan ng loan',
    'Please repay your current loan by its due date.': 'Pakibayaran ang loan mo bago ang due date.',
-   "You don't need to send anything until then.": 'Wala ka munang kailangang i-send hanggang doon.'
+   "You don't need to send anything until then.": 'Wala ka munang kailangang i-send hanggang doon.',
+   "Your old loan is still to be repaid. You don't need to send us any more papers.":
+      'Babayaran mo pa ang dati mong loan. Wala ka nang kailangang i-send na papel.',
+   'Your old loan is still to be repaid.': 'Babayaran mo pa ang dati mong loan.'
 };
 
 // "You can ask again from January 23."

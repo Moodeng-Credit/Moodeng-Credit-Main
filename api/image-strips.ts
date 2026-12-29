@@ -20,6 +20,8 @@ export const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 export const MAX_RESPONSE_BYTES = 4_300_000;
 const QUALITY_STEPS = [BAND_JPEG_QUALITY, 85, 78, 70, 60];
 const MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// What the bytes really are (sharp's answer), whatever type the caller claimed.
+const FORMATS = new Set(['jpeg', 'png', 'webp']);
 const MAX_INPUT_PIXELS = 40_000_000;
 
 export type Strip = { mime: 'image/jpeg' | 'image/png'; data: string; top: number; height: number; width: number };
@@ -48,6 +50,7 @@ export const cutStrips = async (
 ): Promise<{ strips: Strip[]; ms: number }> => {
    const t0 = performance.now();
    const meta = await sharp(image, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+   if (!FORMATS.has(meta.format ?? '')) throw new Error('only JPEG, PNG or WebP pictures');
    if (!meta.width || !meta.height) throw new Error('can’t read the picture size');
    const scale = opts.scale ?? 1;
    const quality = opts.quality ?? BAND_JPEG_QUALITY;

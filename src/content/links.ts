@@ -21,6 +21,7 @@ export const STATIC_LANDING_PATHS: readonly string[] = [
    '/for-lenders',
    '/companies',
    '/gcrypto',
+   '/pdax',
    '/stocks',
    '/the-loan',
    '/payday-gap',
@@ -29,7 +30,8 @@ export const STATIC_LANDING_PATHS: readonly string[] = [
    '/funded',
    '/stories',
    '/loan-app-check',
-   '/sideline'
+   '/sideline',
+   '/how-we-use-ai'
 ];
 
 /** An internal href without its `#anchor`, `?query` and trailing slash: '/learn/x/#late' -> '/learn/x'. */

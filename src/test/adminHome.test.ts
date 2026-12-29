@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bareAdminTab, dailyCheckLines, dailyCheckResult, homeMoney } from '@/app/admin/adminHomeModel';
+import { bareAdminTab, bareAdminTarget, dailyCheckLines, dailyCheckResult, homeMoney } from '@/app/admin/adminHomeModel';
 
 describe('admin home', () => {
    it('adds up money still owed, the late part, and what was paid back, from the loans', () => {
@@ -84,5 +84,11 @@ describe('admin home', () => {
       // The Telegram "Open in admin" cards: /admin?q=name&user=id opens the directory on that person.
       expect(bareAdminTab('?q=someone&user=abc')).toBe('users');
       expect(bareAdminTab('?user=abc')).toBe('users');
+   });
+
+   it('forwards bare /admin to a real address, keeping what came after it', () => {
+      expect(bareAdminTarget('')).toBe('/admin/home');
+      expect(bareAdminTarget('?look=figma', '#late')).toBe('/admin/home?look=figma#late');
+      expect(bareAdminTarget('?q=someone&user=abc')).toBe('/admin/users?q=someone&user=abc');
    });
 });

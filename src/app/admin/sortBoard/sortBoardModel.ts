@@ -6,17 +6,28 @@ import type { Applicant } from '../../../../supabase/functions/_shared/newApplic
 // The sort board's words and sums, with no React and no network: which side a person is on, the moves Confirm sends,
 // and the day they applied in Bangkok time.
 
-/** wait = not moved (stays waiting), yes = Approve (good fit, book a call), no = Reject (not a fit), ask = one question. */
+/** wait = not moved (stays waiting), yes = Approve (for a call; for a loan when they are all clean), no = Reject (not a fit), ask = one question. */
 export type Side = 'wait' | 'yes' | 'no' | 'ask';
 export type Sides = Record<string, Exclude<Side, 'wait'>>;
 export type Reasons = Record<string, string>;
 
-export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve', no: 'Reject', ask: 'Ask them' };
+export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve for call', no: 'Reject', ask: 'Ask them' };
 /** Left to right, the same on a phone and on a computer. */
 export const SIDE_ORDER: readonly Side[] = ['no', 'wait', 'ask', 'yes'];
 
 export const YES_MEANS = 'They get a message to book their 15-minute call. This does not let them borrow yet.';
+/** Before Confirm, for people whose spending account we have not seen (spendingSeen.ts). `may` = this admin can make the exception. */
+export const notSeenWarning = (names: string[], may = false): string =>
+   `${names.length === 1 ? names[0] : `${names.length} people`}: we have not seen the account ${names.length === 1 ? 'they' : 'these people'} spend from. ${may ? 'A call before that is often for nothing. You can still confirm.' : `${names.length === 1 ? 'They stay' : 'They all stay'} on the list. Only George can make an exception.`}`;
+export const LOAN_MEANS = 'Everything is in and nothing looks odd, so no call. They are told now that they can borrow.';
 export const NO_MEANS = 'Their account is turned down and they get a kind message now. This is final: you cannot undo it from this board.';
+
+/** Everything is in and checked and nothing is odd: their yes is for a loan, without a call (public.admin_clean_for_loan). */
+export type Clean = ReadonlySet<string>;
+export const NOBODY: Clean = new Set();
+/** The yes list has one name for both kinds, and never a plain "Approve". */
+export const sideName = (side: Side, anyLoan: boolean): string =>
+   side === 'yes' && anyLoan ? 'Approve for call or loan' : SIDE_NAME[side];
 
 export const ASK_MEANS = 'They get this question now, with a link to answer. They stay waiting until you say yes or no.';
 
@@ -57,7 +68,7 @@ export const sideOf = (sides: Sides, userId: string): Side => sides[userId] ?? '
 export const canSort = (a: Applicant): boolean => Boolean(a.screenId);
 
 /** What Confirm sends: the approved first, then the questions, then the others, each in the order of the list. */
-export const movesOf = (people: Applicant[], sides: Sides, reasons: Reasons, boxes: AskBoxes = {}): SortMove[] => {
+export const movesOf = (people: Applicant[], sides: Sides, reasons: Reasons, boxes: AskBoxes = {}, clean: Clean = NOBODY): SortMove[] => {
    const moves: SortMove[] = [];
    for (const side of ['yes', 'ask', 'no'] as const) {
       for (const a of people) {
@@ -71,6 +82,7 @@ export const movesOf = (people: Applicant[], sides: Sides, reasons: Reasons, box
             name: a.name,
             side,
             reason: side === 'no' ? (reasons[a.userId] ?? null) : null,
+            ...(side === 'yes' && clean.has(a.userId) ? { loan: true as const } : {}),
             ...(side === 'ask' ? { ask: box?.state === 'ready' ? box.ask : null } : {})
          });
       }

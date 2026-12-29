@@ -16,13 +16,13 @@ export default function SettingsStylePreview() {
                <SettingsRow
                   title="Personal details"
                   summary="Jamie Cruz · jamie@example.com"
-                  icon={<img src="/icons/personal-details-card-3d.png" alt="" className="size-7 object-contain" />}
+                  icon={<img src="/icons/clay/id-card.webp" alt="" className="size-7 object-contain" />}
                   onClick={noop}
                />
                <SettingsRow
                   title="Security & verification"
                   summary="Identity verified"
-                  icon={<img src="/icons/security-lock-3d.webp" alt="" className="size-7 object-contain" />}
+                  icon={<img src="/icons/clay/lock.webp" alt="" className="size-7 object-contain" />}
                   onClick={noop}
                />
             </SettingsGroup>
@@ -43,7 +43,7 @@ export default function SettingsStylePreview() {
                <SettingsRow
                   title="Notifications"
                   summary="2 of 3 preferences enabled"
-                  icon={<img src="/icons/notification-bell-3d.webp" alt="" className="size-7 object-contain" />}
+                  icon={<img src="/icons/clay/bell.webp" alt="" className="size-7 object-contain" />}
                   onClick={noop}
                />
                {/* Both toggle states side by side so the Figma inverted-knob

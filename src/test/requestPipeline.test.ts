@@ -25,12 +25,12 @@ describe('pipelineRow', () => {
       const r = row('u-bea');
       expect(r.stage).toBe('our_check');
       expect(r.whose).toBe('us');
-      expect(r.since).toBe('2026-12-17T15:44:00Z');
+      expect(r.since).toBe('2026-12-17T13:52:00Z');
       expect(r.steps.find((s) => s.state === 'now')?.key).toBe('check');
       expect(r.approve?.label).toBe('Approve: put it on the board');
       expect(r.requestId).toBe('L-bea');
       expect(r.canClose).toBe(false);
-      expect(r.linkLines).toContain('Sent back Dec 17, 10:44 PM');
+      expect(r.linkLines).toContain('Sent back Dec 17, 8:52 PM');
    });
 
    it('asked again and sent again: waiting for us, not "looked at"', () => {
@@ -48,6 +48,29 @@ describe('pipelineRow', () => {
       // On the board the step does not say "Looked at" either.
       const board = of('2026-01-15T03:00:00Z', { ...bea.request, hold: null, hold_since: null });
       expect([board.stage, board.steps.find((x) => x.key === 'check')?.words]).toEqual(['board', 'Sent again Jan 15: nobody has looked']);
+   });
+
+   it('what the app did with the link by itself says so, and a person stays a person', () => {
+      const bea = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-bea');
+      if (!bea?.link || !bea.request) throw new Error('u-bea');
+      const linkBy = (reviewed_by: string, review = 'ok') =>
+         pipelineRow(
+            {
+               ...bea,
+               request: { ...bea.request, hold: null, hold_since: null },
+               link: { ...bea.link, submitted_at: '2026-01-13T03:00:00Z', review, reviewed_by, reviewed_at: '2026-01-14T02:00:00Z' }
+            } as typeof bea,
+            FIXTURE_NOW
+         );
+      const last = (...args: Parameters<typeof linkBy>) => linkBy(...args).linkLines.at(-1);
+      expect(last('Papers read clean')).toBe('Filled out correctly, closed by the app Jan 14, 9:00 AM');
+      expect(last('Papers ask again', 'ask_again')).toBe('Something missing, the app asked again Jan 14, 9:00 AM');
+      for (const by of ['Papers pass', 'Papers rule', 'Papers last check']) expect(last(by), by).toBe('Closed by the app Jan 14, 9:00 AM');
+      expect(last('Team member')).toBe('Looked at, good: Team member Jan 14, 9:00 AM');
+      const check = (by: string) => linkBy(by).steps.find((x) => x.key === 'check')?.words;
+      expect(check('Papers read clean')).toBe('Filled out correctly, closed by the app Jan 14');
+      expect(check('Papers rule')).toBe('Closed by the app Jan 14');
+      expect(check('Team member')).toBe('Looked at Jan 14');
    });
 
    it('a little betting: off the board, our move, the row says how much, Approve puts it on the board', () => {
@@ -68,7 +91,7 @@ describe('pipelineRow', () => {
       const r = row('u-cris');
       expect(r.stage).toBe('papers');
       expect(r.whose).toBe('borrower');
-      expect(r.headline).toContain('Asked Dec 17, 10:04 PM, not opened');
+      expect(r.headline).toContain('Asked Dec 17, 7:33 PM, not opened');
       expect(r.steps.find((s) => s.key === 'papers')?.words).toBe('To fix or answer: Payslips');
    });
 
@@ -157,6 +180,31 @@ describe('groupRows + currentStep', () => {
    it('not approved yet is ours to decide, so it is never folded away', () => {
       const draft = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
       expect(groupRows([pipelineRow({ ...draft, access: 'pending' }, FIXTURE_NOW)])[0]).toMatchObject({ key: 'us', folded: false });
+   });
+   it('a yes for a call is not "decide on their page": it waits for the call, and says so', () => {
+      const ana = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
+      const line = 'Good fit since Dec 17, told to book a call, none booked.';
+      const stuck = { stage: 'book_call', whose: 'them', blocker: 'call_not_booked', since: '2026-12-17T17:00:00Z', line };
+      const r = pipelineRow({ ...ana, access: 'none', stuck }, FIXTURE_NOW);
+      expect(r).toMatchObject({ stage: 'call', whose: 'borrower', since: stuck.since, headline: line, approve: null, canClose: false });
+      expect(currentStep(r)).toMatchObject({ key: 'check', state: 'now', words: 'No call booked yet' });
+      expect(rowWords(r)).toBe('No call booked yet');
+      expect(groupRows([r])[0].key).toBe('borrower');
+      // The call is over and nobody said yes or no: that one is ours.
+      const done = pipelineRow(
+         { ...ana, access: 'pending', stuck: { ...stuck, stage: 'call', whose: 'us', blocker: 'call_done_no_decision' } },
+         FIXTURE_NOW
+      );
+      expect(done.whose).toBe('us');
+      expect(rowWords(done)).toBe('Call done: yes or no?');
+      // No yes yet, a rejected account, or the read failed: as before.
+      const old = 'Not approved to borrow yet: decide on their page first.';
+      expect(
+         pipelineRow({ ...ana, access: 'none', stuck: { ...stuck, stage: 'decision', whose: 'us', blocker: 'team_decision' } }, FIXTURE_NOW)
+            .headline
+      ).toBe(old);
+      expect(pipelineRow({ ...ana, access: 'none', stuck: null }, FIXTURE_NOW).headline).toBe(old);
+      expect(pipelineRow({ ...ana, access: 'rejected', stuck }, FIXTURE_NOW).stage).toBe('blocked');
    });
    it('the step a row stands on: the stuck one, an exit first, none when funded', () => {
       expect(currentStep(row('u-ana'))?.words).toBe('Missing: Electric bill');

@@ -21,6 +21,7 @@ import {
 } from '@/app/admin/adminSupabase';
 import { loadLateBook } from '@/app/admin/collect/collectData';
 import { lateOnlyMarked } from '@/app/admin/collect/lateBook';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import WhatsAppPersonCard, { aboutLine, daysLate, LoanBadge, personName } from '@/app/admin/WhatsAppPersonCard';
@@ -258,7 +259,10 @@ export default function WhatsAppInboxSection() {
       <section className="space-y-6">
          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-               <h2 className="break-words text-2xl font-black sm:text-3xl">WhatsApp</h2>
+               <h2 className="break-words text-2xl font-black sm:text-3xl">
+                  <PageIcon tab="whatsapp" />
+                  WhatsApp
+               </h2>
                <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                   Chats on our business number <span className="font-black text-white">{BUSINESS_NUMBER}</span>. Read and reply here — no
                   WhatsApp Business app needed. Times are Bangkok time.

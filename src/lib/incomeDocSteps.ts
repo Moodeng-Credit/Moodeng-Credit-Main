@@ -38,7 +38,12 @@ export type IncomeDocFacts = {
 
 export type IncomeDocGate =
    | { ok: true; step: IncomeDocStep | null }
-   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading' | 'waiting' | 'unread'; haveMonths?: number };
+   | {
+        ok: false;
+        step: IncomeDocStep;
+        missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading' | 'waiting' | 'unread';
+        haveMonths?: number;
+     };
 
 export const FRESH_DAYS = 14;
 
@@ -99,6 +104,15 @@ export const incomeDocGate = (amount: number, facts: IncomeDocFacts, now = Date.
    return { ok: true, step };
 };
 
+/**
+ * They sent a paper and nobody has read it yet, so the loan form stops at its last check: our turn, and nothing on the
+ * page may tell them to send the request now. Pure.
+ */
+export const incomeDocUnread = (amount: number, facts: IncomeDocFacts, now = Date.now()): boolean => {
+   const gate = incomeDocGate(amount, facts, now);
+   return !gate.ok && (gate.missing === 'waiting' || gate.missing === 'reading');
+};
+
 /** What to send for a step, in the borrower's words. Pure. */
 export const stepAsk = (step: IncomeDocStep) =>
    step.months > 0
@@ -112,7 +126,7 @@ export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
    const loans = every ? 'Every loan needs' : `Loans of $${gate.step.min} or more need`;
    if (gate.missing === 'reading') return 'We’re still reading the document you sent. Please try again in a minute.';
    if (gate.missing === 'waiting')
-      return 'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.';
+      return 'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.';
    if (gate.missing === 'unread')
       return `Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: ${stepAsk(gate.step)}.`;
    if (gate.missing === 'weak')

@@ -27,6 +27,8 @@ import {
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
 import ProofAskGate, { useProofAsk } from '@/components/funding/ProofAskGate';
 import FundCheck from '@/components/funding/FundCheck';
+import { type FundChecks, takeFundChecks } from '@/components/funding/fundChecks';
+import LoanDealLine from '@/app/admin/LoanDealLine';
 import OldLoanContractNote from '@/components/funding/OldLoanContractNote';
 import SickAnswersPanel from '@/components/funding/SickAnswersPanel';
 import { useBorrowerRead } from '@/components/funding/useBorrowerRead';
@@ -98,43 +100,57 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    const [capReason, setCapReason] = useState('');
    const [capBusy, setCapBusy] = useState(false);
    const [capError, setCapError] = useState<string | null>(null);
-   const checkCap = () => {
+   const checkCap = (asked = getLoanCapStatus(target.loanId)) => {
       setCap('checking');
-      getLoanCapStatus(target.loanId)
-         .then(setCap)
-         .catch(() => setCap('error'));
+      asked.then(setCap).catch(() => setCap('error'));
    };
-   // eslint-disable-next-line react-hooks/exhaustive-deps
-   useEffect(checkCap, [target.loanId]);
    // Final check before funding: other accounts on the same WhatsApp / Facebook / phone / cash-out address
    // (mule case 2026-12-01). Any match needs a tick before the money moves.
    const [links, setLinks] = useState<FundingLink[] | 'checking' | 'error'>('checking');
    const [linksOk, setLinksOk] = useState(false);
-   const checkLinks = () => {
+   const checkLinks = (asked = getLoanFundingLinks(target.loanId)) => {
       setLinks('checking');
-      getLoanFundingLinks(target.loanId)
-         .then(setLinks)
-         .catch(() => setLinks('error'));
+      asked.then(setLinks).catch(() => setLinks('error'));
    };
-   useEffect(checkLinks, [target.loanId]);
    // The one risk check (every check 1 by 1 + the AI's read). Same read as under the team's request card. A 🔴 STOP
    // needs a tick before the money moves; anything else is shown and never blocks.
    const [risk, setRisk] = useState<RiskVerdict | null | 'checking' | 'error'>('checking');
    const [riskOk, setRiskOk] = useState(false);
    const [riskRerun, setRiskRerun] = useState(false);
-   const checkRisk = (fresh = false) => {
+   const riskRun = useRef(0);
+   // Our own checks are shown the moment they are in. The AI's words are read under "Everything we checked" only, so nobody
+   // waits for them; that call also saves the read.
+   const addAiWords = async (own: RiskVerdict, run: number) => {
+      const full = await getLoanRiskVerdict(target.loanId).catch(() => null);
+      if (run !== riskRun.current) return;
+      setRisk(full ?? { ...own, pending: false });
+      // A red line that came up in between was not on screen when they ticked.
+      if (full?.verdict === 'stop' && own.verdict !== 'stop') setRiskOk(false);
+   };
+   const checkRisk = (fresh = false, asked = getLoanRiskVerdict(target.loanId, fresh ? { fresh } : { quick: true })) => {
+      const run = ++riskRun.current;
       if (fresh) setRiskRerun(true);
       else setRisk('checking');
-      getLoanRiskVerdict(target.loanId, fresh)
+      asked
          .then((v) => {
+            if (run !== riskRun.current) return;
             setRisk(v);
             setRiskOk(false);
+            if (v?.pending) void addAiWords(v, run);
          })
-         .catch(() => setRisk((prev) => (fresh && prev && prev !== 'checking' ? prev : 'error')))
+         .catch(() => {
+            if (run === riskRun.current) setRisk((prev) => (fresh && prev && prev !== 'checking' ? prev : 'error'));
+         })
          .finally(() => setRiskRerun(false));
    };
-   // eslint-disable-next-line react-hooks/exhaustive-deps
-   useEffect(() => checkRisk(), [target.loanId]);
+   // All three were asked when the details of this request were opened (fundChecks.ts), or are asked now.
+   useEffect(() => {
+      const checks: FundChecks = takeFundChecks(target.loanId);
+      checkCap(checks.cap);
+      checkLinks(checks.links);
+      checkRisk(false, checks.risk);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [target.loanId]);
    // Their tier, their loans with us and the other AI read: shown together with the risk check, one line per issue.
    const borrowerRead = useBorrowerRead(target.borrowerUserId ?? null);
    // Info the team asked for that never came: funding stops here until it's sent or a reason is written.
@@ -482,7 +498,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
             One moment, still checking…
          </p>
       ) : links === 'error' && !linksOk ? (
-         failed('Couldn’t check for other accounts on the same WhatsApp or Facebook. Check this borrower in admin first.', checkLinks, () => setLinksOk(true))
+         failed('Couldn’t check for other accounts on the same WhatsApp or Facebook. Check this borrower in admin first.', () => checkLinks(), () => setLinksOk(true))
       ) : risk === 'error' && !riskOk ? (
          failed('Couldn’t run the risk check. Check this borrower in admin first.', () => checkRisk(), () => setRiskOk(true))
       ) : needsTick ? (
@@ -508,7 +524,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
       ) : cap === 'error' ? (
          <div className="space-y-md-2">
             <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">Couldn’t check this borrower’s cap.</p>
-            <button type="button" onClick={checkCap} className={primaryButton}>
+            <button type="button" onClick={() => checkCap()} className={primaryButton}>
                Try again
             </button>
          </div>
@@ -628,6 +644,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
 
             <SickAnswersPanel loanId={target.loanId} />
             <OldLoanContractNote userId={target.borrowerUserId ?? null} />
+            <LoanDealLine className="mb-3" loanId={target.loanId} userId={target.borrowerUserId ?? null} />
             <FundCheck
                risk={risk}
                links={linkList}

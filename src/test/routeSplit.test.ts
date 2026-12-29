@@ -72,7 +72,13 @@ describe('page stylesheets', () => {
       'src/views/tansan/handoff.css',
       'src/views/tansan/tansan.css',
       // New on 2026-12-23: the Fund window (admins only) loads it, with the admin's bento.css, on top of Tailwind.
-      'src/components/funding/fund.css'
+      'src/components/funding/fund.css',
+      // New on 2026-12-29: the follow-up page (team only). Every class starts with fu, so no other page changes.
+      'src/app/follow-up/followUp.css',
+      // New on 2026-12-29: the slide on cash out and repay. Every class starts with money-slide, so no other page changes.
+      'src/components/slide/slide.css',
+      // New on 2026-12-29: the race track on the home screen. Every class starts with at-, so no other page changes.
+      'src/components/track/track.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
@@ -89,8 +95,21 @@ describe('page stylesheets', () => {
    it('keep their order (later ones win ties; sorting them alphabetically changes how pages look)', () => {
       const names = [...read('src/styles/pageStyles.ts').matchAll(/^import '.*\/([^/]+)\.css';$/gm)].map((m) => m[1]);
       expect(names.join(' ')).toBe(
-         'BorrowerBenefits MoodengBlogs AcademyGuide CreditLevelingGuide papersGuide HowCreditLevelsWork PublicGuide WhyUsdc signup cards2 style LenderBenefits recordSeal requestStatus baseLessons withdraw-theme'
+         'BorrowerBenefits MoodengBlogs AcademyGuide CreditLevelingGuide papersGuide HowCreditLevelsWork PublicGuide WhyUsdc signup cards2 style LenderBenefits recordSeal requestStatus nextStep baseLessons withdraw-theme'
       );
+   });
+
+   it('the landing pages show before Google has sent the fonts, and still get them', () => {
+      for (const path of globSync('public/landing/*.css')) expect(read(path), path).not.toMatch(/@import\s+(url\()?['"]?https?:/);
+      for (const name of ['index', 'old-mobile', 'how-it-works', 'how-to-repay', 'how-to-cash-out', 'credit-levels', 'for-lenders', 'about', 'companies', 'book']) {
+         const html = read(`public/landing/${name}.html`).replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+         const fonts = html.match(/<link[^>]*fonts\.googleapis\.com\/css2[^>]*>/g) ?? [];
+         expect(fonts.length, name).toBe(1);
+         expect(fonts[0], name).toContain(`media="print" onload="this.media='all'"`);
+      }
+      // The sections that stay still while you scroll have a measured height: measured again once the fonts are there.
+      for (const path of ['public/landing/flow-section.js', 'public/landing/how-it-works.html'])
+         expect(read(path), path).toContain("document.fonts.addEventListener('loadingdone'");
    });
 
    it('no stylesheet waits for another server before the page can show', () => {
@@ -110,16 +129,38 @@ describe('vercel.json file caching', () => {
 
    it('a missing code file is a real 404, never the app page', () => {
       const first = routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/assets/gone-123.js'));
-      expect(first).toEqual({ src: '^/assets/.*$', status: 404 });
+      expect(first?.status).toBe(404);
+      const copy = routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/assets-br/gone-123.js'));
+      expect(copy?.status).toBe(404);
       expect(routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/dashboard'))?.dest).toBe('/index.html');
+   });
+
+   it('code and style files go out as our own brotli copy, only to a browser that takes brotli', () => {
+      const swap = routes.slice(0, files).filter((r) => r.dest === '/assets-br/$1') as (Route & { has?: { type: string; key: string; value: string }[] })[];
+      expect(swap).toHaveLength(1);
+      const [{ src, has }] = swap;
+      const takes = (path: string) => new RegExp(src ?? '').test(path);
+      expect(['/assets/index-a.js', '/assets/index-a.css', '/assets/deep/w.mjs'].every(takes)).toBe(true);
+      expect(['/assets/a.wasm', '/assets/a.woff2', '/assets/a.png', '/landing/site.js', '/sw.js'].some(takes)).toBe(false);
+      expect(has).toHaveLength(1);
+      expect([has?.[0].type, has?.[0].key]).toEqual(['header', 'accept-encoding']);
+      const br = new RegExp(`^${has?.[0].value}$`);
+      expect(br.test('gzip, deflate, br, zstd')).toBe(true);
+      expect(br.test('gzip, deflate')).toBe(false);
+      // vercel.json never looks back at the plain file, so the copies must be made last in the build.
+      expect((JSON.parse(read('vercel.json')) as { buildCommand: string }).buildCommand).toMatch(/&& node scripts\/precompress\.mjs$/);
    });
 
    it('the long cache is only given to files that were found', () => {
       expect(cacheOf('/assets/index-abc.js')).toBe('public, max-age=31536000, immutable');
+      expect(cacheOf('/assets-br/index-abc.js')).toBe('public, max-age=31536000, immutable');
       expect(cacheOf('/hippos/loadstory/frame-a.webp')).toBe('public, max-age=86400');
       expect(cacheOf('/landing/site.js')).toBeUndefined();
       expect(cacheOf('/index.html')).toBeUndefined();
       expect(routes.slice(0, hit).some((r) => r.headers?.['Cache-Control'])).toBe(false);
       expect(routes.slice(hit + 1).every((r) => r.continue && !r.dest && !r.status)).toBe(true);
+      // "This is brotli" is only said of a file that was found, and only of our own copies.
+      expect(routes.filter((r) => r.headers?.['Content-Encoding']).map((r) => r.src)).toEqual(['^/assets-br/.*$']);
+      expect(routes.slice(0, hit).some((r) => r.headers?.['Content-Encoding'])).toBe(false);
    });
 });

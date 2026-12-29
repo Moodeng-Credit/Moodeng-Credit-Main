@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 
+import PayOnlyInApp from '@/components/PayOnlyInApp';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
@@ -123,6 +124,7 @@ export default function PayBlock({
             >
                {copy.pay(amount)}
             </Link>
+            <PayOnlyInApp className="mt-2.5" short />
             {limitLine && !late ? (
                <p
                   className="mt-2.5 text-balance text-center text-[14px] font-medium leading-[19px] text-[#70617f] dark:text-[#a99cb8]"

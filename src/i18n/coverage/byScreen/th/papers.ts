@@ -1,5 +1,14 @@
 // Thai for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28).
+   'We got your paper 💜': 'เราได้รับเอกสารของคุณแล้ว 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ ไม่ต้องส่งอีก',
+   'You can go back and send your request now.': 'คุณกลับไปส่งคำขอของคุณได้เลยตอนนี้',
+   'You can finish your loan request after we read it.': 'คุณทำคำขอเงินกู้ให้เสร็จได้หลังจากเราอ่านเอกสารแล้ว',
+   'You can close this page.': 'คุณปิดหน้านี้ได้เลย',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'เราอ่านเอกสารใหม่วันละหลายครั้ง ถ้าเราต้องการอะไรเพิ่ม เราจะส่งข้อความหาคุณทาง Messenger คุณปิดหน้านี้ได้เลย',
    'That didn’t send. Try again.': 'ส่งไม่สำเร็จ ลองอีกครั้ง',
    'Too many sends today. Try again tomorrow.': 'วันนี้ส่งหลายครั้งเกินไป ลองอีกครั้งพรุ่งนี้',
    'That file is too big. Send one under 10 MB.': 'ไฟล์นั้นใหญ่เกินไป ส่งไฟล์ที่เล็กกว่า 10 MB',
@@ -12,12 +21,10 @@ export const thPapers: Record<string, string> = {
    'Anything to add? (optional)': 'มีอะไรเพิ่มเติมไหม? (ไม่บังคับ)',
    'Someone else': 'คนอื่น',
    'Before you send': 'ก่อนส่ง',
-   'PDF password': 'รหัสผ่าน PDF',
    'Open my PDF': 'เปิด PDF ของฉัน',
    'That didn’t open it. 4 tries left.': 'ยังเปิดไม่ได้ เหลืออีก 4 ครั้ง',
    'That didn’t open it. 1 try left.': 'ยังเปิดไม่ได้ เหลืออีก 1 ครั้ง',
    'We couldn’t check it. Please try again.': 'เราตรวจสอบไม่ได้ โปรดลองอีกครั้ง',
-   'Used once to open this file. We never save it.': 'ใช้ครั้งเดียวเพื่อเปิดไฟล์นี้ เราไม่บันทึกไว้',
    'Send screenshots instead': 'ส่งภาพหน้าจอแทน',
    'Thank you for repaying your loan 💜': 'ขอบคุณที่ชำระคืนเงินกู้ 💜',
    'Thank you for being with Moodeng 💜': 'ขอบคุณที่อยู่กับ Moodeng 💜',
@@ -103,6 +110,9 @@ export const thPapers: Record<string, string> = {
    'Too small to read': 'เล็กเกินไป อ่านไม่ได้',
    'Add a photo or PDF': 'เพิ่มรูปหรือ PDF',
    'Add photo or PDF': 'เพิ่มรูปหรือ PDF',
+   'Did we ask for one more paper?': 'เราขอเอกสารเพิ่มอีกหนึ่งอย่างใช่ไหม?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'ส่งไม่สำเร็จ ใช้รูปหรือ PDF ได้ไม่เกิน 6 ไฟล์ ไฟล์ละไม่เกิน 10 MB แล้วลองอีกครั้ง',
    'Add a new photo or PDF': 'เพิ่มรูปหรือ PDF ใหม่',
    'Can’t open your photos?': 'เปิดรูปของคุณไม่ได้?',
    'One photo is too small to read. Send the full screenshot, not a preview.':
@@ -153,12 +163,8 @@ export const thPapers: Record<string, string> = {
       'สลิปเงินเดือนล่าสุด หรือประวัติ GCash, Maya หรือธนาคาร ที่แสดงชื่อของคุณและเงินที่ได้รับ',
    'Send another document': 'ส่งเอกสารอื่น',
    'Thanks, we got it!': 'ขอบคุณ เราได้รับแล้ว!',
-   'Our reader isn’t working right now. We’ll read your paper later.':
-      'ระบบอ่านเอกสารของเราใช้งานไม่ได้ในขณะนี้ เราจะอ่านเอกสารของคุณภายหลัง',
    'The team is reviewing your document.': 'ทีมงานกำลังตรวจเอกสารของคุณ',
    'No need to send it again.': 'ไม่ต้องส่งอีก',
-   'Please come back later to finish your loan request.': 'โปรดกลับมาภายหลังเพื่อทำคำขอเงินกู้ให้เสร็จ',
-   'Please come back later.': 'โปรดกลับมาภายหลัง',
    'Next: send your loan request.': 'ต่อไป: ส่งคำขอเงินกู้ของคุณ',
    'The team can check your document while lenders see it.': 'ทีมงานตรวจเอกสารของคุณได้ระหว่างที่ผู้ให้กู้เห็นคำขอ',
    'This is taking longer than usual.': 'ใช้เวลานานกว่าปกติ',
@@ -175,11 +181,7 @@ export const thPapers: Record<string, string> = {
       'ช่วยให้คำขอเงินกู้ของคุณได้รับการปล่อยกู้ ชำระคืนตรงเวลาเพื่อให้วงเงินเพิ่มขึ้นต่อไป',
    'Your PDF is locked 🔒': 'PDF ของคุณล็อกอยู่ 🔒',
    '🔒 Your PDF is locked': '🔒 PDF ของคุณล็อกอยู่',
-   'Type its password and we’ll open it.': 'พิมพ์รหัสผ่านของไฟล์ แล้วเราจะเปิดให้',
-   'Type its password, or send screenshots instead.': 'พิมพ์รหัสผ่านของไฟล์ หรือส่งภาพหน้าจอแทน',
    'From GCash?': 'มาจาก GCash ใช่ไหม?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'คือนามสกุลของคุณเป็นตัวพิมพ์เล็ก + เลข 4 ตัวท้ายของเบอร์คุณ ตัวอย่าง: delacruz1234',
    'We can’t use this photo': 'เราใช้รูปนี้ไม่ได้',
    'Let’s try that again': 'มาลองกันอีกครั้ง',
    'Message us and we’ll help you continue.': 'ส่งข้อความหาเรา แล้วเราจะช่วยให้คุณไปต่อได้',
@@ -265,7 +267,6 @@ export const thPapers: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'ได้รับแล้ว! กำลังอ่านอยู่ 👀',
    'Stay here about 1 minute. I may have a question for you.': 'รออยู่หน้านี้ประมาณ 1 นาที ฉันอาจมีคำถามถามคุณ',
    'Got it, thank you! 💜': 'ได้รับแล้ว ขอบคุณ! 💜',
-   'You can close this page and go back.': 'คุณปิดหน้านี้แล้วกลับไปได้เลย',
    'I can’t read this one 🥺': 'ฉันอ่านอันนี้ไม่ออก 🥺',
    'Add a clearer photo, or a different paper.': 'เพิ่มรูปที่ชัดกว่านี้ หรือเอกสารอื่น',
    'This PDF has a password 🔒': 'PDF นี้มีรหัสผ่าน 🔒',
@@ -632,9 +633,6 @@ export const thPapers: Record<string, string> = {
    'Too many files at once. Send up to 20, then the rest.': 'ส่งไฟล์พร้อมกันมากเกินไป ส่งได้ครั้งละไม่เกิน 20 ไฟล์ แล้วค่อยส่งที่เหลือ',
    'A note for our team': 'หมายเหตุถึงทีมของเรา',
    'Example: My pay was late this month': 'ตัวอย่าง: เดือนนี้เงินเดือนฉันออกช้า',
-   'Wrong password. 2 tries left.': 'รหัสผ่านไม่ถูกต้อง เหลืออีก 2 ครั้ง',
-   'Wrong password. 1 try left.': 'รหัสผ่านไม่ถูกต้อง เหลืออีก 1 ครั้ง',
-   'Wrong password. Send a new file.': 'รหัสผ่านไม่ถูกต้อง ส่งไฟล์ใหม่',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'ได้เงินผ่าน Deel หรือ Upwork? ส่งรายการรับเงิน 2–3 เดือน',
    'Question 1 of 3': 'คำถามที่ 1 จาก 3',
    'One question': 'คำถามเดียว',
@@ -684,7 +682,6 @@ export const thPapers: Record<string, string> = {
    'We see 12 days so far. Send it from 23 Dec to today.': 'ตอนนี้เราเห็น 12 วัน ส่งตั้งแต่ 23 ธ.ค. ถึงวันนี้',
    'This is one half. Send the other payslip too.': 'นี่แค่ครึ่งเดือน ส่งสลิปอีกใบด้วย',
    'We need 2–3 months of payments. Send the older ones too.': 'เราต้องการรายการรับเงิน 2–3 เดือน ส่งรายการที่เก่ากว่ามาด้วย',
-   'This PDF is locked. Type its password.': 'PDF นี้ล็อกอยู่ พิมพ์รหัสผ่านของไฟล์',
    'No money comes in here. Send the account you use most.': 'ไม่มีเงินเข้าในบัญชีนี้ ส่งประวัติของบัญชีที่คุณใช้บ่อยที่สุด',
    'Your pay isn’t on this. Send the account it goes into.': 'ไม่มีเงินเดือนของคุณในนี้ ส่งประวัติของบัญชีที่เงินเดือนเข้า',
    'This isn’t a GCash or bank history. Send that.': 'นี่ไม่ใช่ประวัติ GCash หรือธนาคาร ส่งประวัตินั้นมา',
@@ -786,13 +783,70 @@ export const thPapers: Record<string, string> = {
    'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
       'เงินกู้ตั้งแต่ $60 ขึ้นไปต้องมีประวัติอย่างน้อยสองเดือน ฉบับล่าสุดของคุณแสดงประมาณ 5 สัปดาห์ โปรดส่งประวัติ GCash, Maya หรือธนาคาร 2–3 เดือนล่าสุดของคุณ (ใช้ภาพหน้าจอได้) หรือสลิปเงินเดือนล่าสุด',
    'We’re still reading the document you sent. Please try again in a minute.': 'เรากำลังอ่านเอกสารที่คุณส่ง โปรดลองอีกครั้งในหนึ่งนาที',
-   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
-      'เราได้รับเอกสารของคุณแล้ว แต่ระบบอ่านของเราใช้งานไม่ได้ในตอนนี้ ไม่ต้องส่งอีก โปรดกลับมาภายหลังเพื่อทำคำขอให้เสร็จ',
+   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
+      'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ เพื่อให้คุณทำคำขอให้เสร็จได้ ไม่ต้องส่งอีก',
    'This is under': 'บิลนี้เป็นชื่อของ',
    'Which one can’t you get?': 'อันไหนที่คุณหาไม่ได้?',
    'Why can’t you get it?': 'ทำไมถึงหาไม่ได้?',
    'Example: My boss doesn’t give payslips': 'ตัวอย่าง: นายจ้างไม่ออกสลิปเงินเดือน',
    'Tell the team': 'บอกทีมงาน',
    'Thank you. Our team can read this now.': 'ขอบคุณ ตอนนี้ทีมของเราอ่านได้แล้ว',
-   'If you get it later, you can still send it here.': 'ถ้าหาได้ภายหลัง คุณยังส่งที่นี่ได้'
+   'If you get it later, you can still send it here.': 'ถ้าหาได้ภายหลัง คุณยังส่งที่นี่ได้',
+   'But your sign-up is not finished yet.': 'แต่การสมัครของคุณยังไม่เสร็จ',
+   'Finish your sign-up': 'ทำการสมัครให้เสร็จ',
+   'There are still steps left for you.': 'คุณยังมีขั้นตอนที่ต้องทำ',
+   'Our team can look at your papers when you finish them.': 'ทีมของเราจะดูเอกสารของคุณได้เมื่อคุณทำครบทุกขั้นตอน',
+   'Finish my sign-up': 'ทำการสมัครของฉันให้เสร็จ',
+   'Receipts from your players': 'สลิปจากผู้เล่นของคุณ',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'เราเลือกรายการจ่ายเหล่านี้จากประวัติของคุณ สำหรับแต่ละรายการ ส่งสลิป GCash ของผู้เล่นที่ส่งเงินนั้นให้คุณ',
+   'Receipts for paying your players': 'สลิปที่คุณจ่ายให้ผู้เล่น',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'เงินนี้เข้ามาหาคุณจากเว็บไซต์นั้น ส่งสลิปที่แสดงว่าคุณส่งต่อให้ผู้เล่นแล้ว',
+   'Your agent page': 'หน้าเอเจนต์ของคุณ',
+   'A screenshot that shows your name or number, and what you earned.': 'ภาพหน้าจอที่เห็นชื่อหรือเบอร์ของคุณ และรายได้ที่คุณได้รับ',
+   'Your account on the site': 'บัญชีของคุณบนเว็บไซต์นั้น',
+   'A screenshot of the profile page, with the name or number on it.': 'ภาพหน้าจอของหน้าโปรไฟล์ที่เห็นชื่อหรือเบอร์',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'คุณบอกเราว่าคุณเป็นเอเจนต์ โปรดแสดงให้เราเห็นว่าเงินนี้เป็นของผู้เล่นของคุณ ใช้เวลาประมาณ 5 นาที',
+   'GCash number or file password': 'เบอร์ GCash หรือรหัสผ่านของไฟล์',
+   'GCash number or password': 'เบอร์ GCash หรือรหัสผ่าน',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'ใช้ครั้งเดียวเพื่อเปิดไฟล์นี้ ไม่มีการบันทึก ห้ามพิมพ์ MPIN หรือรหัสเข้าสู่ระบบ',
+   'Help us open it.': 'ช่วยเราเปิดไฟล์นี้',
+   'Type your GCash number.': 'พิมพ์เบอร์ GCash ของคุณ',
+   'From a bank or your job?': 'มาจากธนาคารหรือที่ทำงานใช่ไหม?',
+   'Type the file’s password. It is often in the email that came with it.': 'พิมพ์รหัสผ่านของไฟล์ มักอยู่ในอีเมลที่ส่งมาพร้อมไฟล์',
+   'Help us open it, or send screenshots instead.': 'ช่วยเราเปิดไฟล์นี้ หรือส่งภาพหน้าจอแทน',
+   'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'PDF นี้ล็อกอยู่ มาจาก GCash ใช่ไหม? พิมพ์เบอร์ GCash ของคุณ ถ้าไม่ใช่ พิมพ์รหัสผ่านของไฟล์',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'เกี่ยวกับการจ่ายเงินบางรายการในประวัติของคุณ',
+   'Where the money for these payments came from': 'เงินสำหรับรายการเหล่านี้มาจากไหน',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'ในประวัติของคุณมีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ บอกเราว่าจ่ายเพื่ออะไร และใครใช้บัญชีนี้บ้าง',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'ในประวัติของคุณมีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ แสดงให้เราเห็นว่าเงินนั้นมาจากไหน: สลิป หรือแชทของคุณกับคนที่ส่งเงินมา',
+   'Receipts from the people you paid for': 'สลิปจากคนที่คุณจ่ายเงินแทน',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'เราเลือกรายการเหล่านี้จากประวัติของคุณ สำหรับแต่ละรายการ ส่งสลิป GCash ของคนที่ส่งเงินนั้นให้คุณ',
+   'Receipts for paying them out': 'สลิปที่คุณจ่ายเงินคืนให้พวกเขา',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'เงินนี้มาจากแอปหรือเว็บนั้น ส่งสลิปที่แสดงว่าคุณส่งต่อให้คนที่เป็นเจ้าของเงิน',
+   // "I can't get this": something else, or the limit they have (2026-12-29)
+   'For example a service record, a work contract or a COE': 'เช่น ประวัติการทำงาน สัญญาจ้าง หรือหนังสือรับรองการทำงาน',
+   'For example a passbook page or a letter from your employer': 'เช่น หน้าสมุดบัญชี หรือจดหมายจากนายจ้าง',
+   'For example a receipt, or a photo of what you need to pay': 'เช่น ใบเสร็จ หรือรูปสิ่งที่คุณต้องจ่าย',
+   'For example your limit in another loan app': 'เช่น วงเงินของคุณในแอปเงินกู้อื่น',
+   'Example: Employment Service Record': 'ตัวอย่าง: ประวัติการทำงาน',
+   'Photos don’t open here. Take a photo instead': 'เปิดรูปที่นี่ไม่ได้ ถ่ายรูปแทนได้เลย',
+   'Send this instead': 'ส่งอันนี้แทน',
+   'Thank you! Our team will look at it.': 'ขอบคุณ! ทีมของเราจะตรวจดู',
+   'I have nothing else to send': 'ฉันไม่มีอย่างอื่นจะส่งแล้ว',
+   'Or keep the limit you have': 'หรือใช้วงเงินเดิมของคุณ',
+   'No more documents. Your limit stays the same.': 'ไม่ต้องส่งเอกสารเพิ่ม วงเงินของคุณเท่าเดิม',
+   'Keep my limit': 'ใช้วงเงินเดิม',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'ดูแลตัวเองด้วยนะ',
+   'Delete my account': 'ลบบัญชีของฉัน'
 };

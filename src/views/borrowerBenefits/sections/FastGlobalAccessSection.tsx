@@ -15,7 +15,8 @@ const accessItems = [
    },
    {
       title: 'Terms shown upfront',
-      description: 'You choose the request amount, repayment amount, due date, and reason before a moo-lender decides whether to fund it.',
+      description:
+         'You choose the amount, the date and the reason. The amount to pay back is filled in for you, and you see it before you send your request. Borrow $15, pay back $16.50.',
       icon: 'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/a917966497141c5f35849f89593562ca146cb3abb3421a6d00b4e1466e8edcb9?apiKey=e485b3dc4b924975b4554885e21242bb'
    }
 ];

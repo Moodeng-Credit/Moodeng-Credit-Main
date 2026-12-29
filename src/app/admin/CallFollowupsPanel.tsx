@@ -6,6 +6,8 @@ import { Check } from 'lucide-react';
 
 import { type CallFollowupSuggestion, createProofRequest, getCallFollowups, latestOpenProofLink } from '@/app/admin/adminSupabase';
 import { LinkBox } from '@/app/admin/ProofRequestComposer';
+import StillOwesNote from '@/app/admin/StillOwesNote';
+import { owesMoney, useStillOwes } from '@/app/admin/useStillOwes';
 import { type OpenProofLink, openProofLinkStatus } from '@/lib/proofRequests';
 
 // Call sheet Done → "Ask them for these?" The AI only ticks Emma's fixed menu (bank statement always;
@@ -48,6 +50,7 @@ export default function CallFollowupsPanel({
    const [unknownSkips, setUnknownSkips] = useState<string[]>([]);
    const [aiOk, setAiOk] = useState(true);
    const [existing, setExisting] = useState<OpenProofLink | null>(null);
+   const owes = useStillOwes(userId);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [made, setMade] = useState<{ token: string } | null>(null);
@@ -122,6 +125,9 @@ export default function CallFollowupsPanel({
                      Only these can be asked: the bank statement, whole-month payslips, GScore, the bill, and your own{' '}
                      <code className="rounded bg-[#f2f2f2] px-1">ask:</code> lines. Untick anything you don’t want.
                   </p>
+                  <div className="mt-3 empty:hidden">
+                     <StillOwesNote owes={owes} />
+                  </div>
                   {existing ? (
                      <p className="mt-2 rounded-md bg-[#fff6e5] p-2 text-[13px] text-[#8a5a00]">
                         They already have an open link ({openProofLinkStatus(existing)}). Sending makes a second one.
@@ -175,11 +181,11 @@ export default function CallFollowupsPanel({
                   <div className="mt-4 flex flex-wrap gap-2">
                      <button
                         className="flex-1 rounded-md bg-[#6d3cff] px-3 py-2 text-[14px] font-semibold text-white disabled:opacity-40"
-                        disabled={busy || !items.length || items.length > 10}
+                        disabled={busy || owes === undefined || !items.length || items.length > 10}
                         onClick={() => void send()}
                         type="button"
                      >
-                        {busy ? 'Sending…' : `Send to them (${items.length})`}
+                        {busy ? 'Sending…' : `Send to them${owesMoney(owes) ? ' anyway' : ''} (${items.length})`}
                      </button>
                      <button
                         className="rounded-md border border-[#d9d0f0] px-3 py-2 text-[14px] font-semibold text-[#37352f]"

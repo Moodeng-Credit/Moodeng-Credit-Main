@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AccountMergeGate } from '@/components/AccountMergeGate';
@@ -21,6 +21,7 @@ import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import Loading from '@/components/Loading';
 import { WalletLoadingOverlay } from '@/components/loading/WalletLoadingOverlay';
+import LoanFormLink from '@/components/LoanFormLink';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
 import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
 import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
@@ -47,11 +48,15 @@ import type { PhotoPreview } from '@/app/screen/LivePhoto';
 import type { ScreenStage } from '@/app/screen/page';
 import type { SmsTestStage } from '@/app/sms-test/page';
 import { saveParkedAboutYou } from '@/lib/aboutYou';
+import { adminFileFor } from '@/lib/adminStart';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
 import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
+import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
+import { isGoodbye, showsGoodbye } from '@/lib/goodbyeGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
+import { hasStoredSession } from '@/lib/inAppHandoff';
 import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
@@ -81,6 +86,7 @@ const CashoutFaceCheck = /* @__PURE__ */ lazyPage(() => import('@/views/withdraw
 const CongratulationsPage = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/congratulations/page'));
 const ConnectBeforeKycPage = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/connect/page'));
 const ConnectLinesPage = /* @__PURE__ */ lazyPage(() => import('@/app/connect/page'));
+const ClaimPage = /* @__PURE__ */ lazyPage(() => import('@/app/claim/page'));
 const ConnectLinesPreview = /* @__PURE__ */ lazyPage(() => import('@/app/connect/ConnectLinesPreview'));
 const ContinuePage = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/ContinuePage'));
 const CreatorApplyPage = /* @__PURE__ */ lazyPage(() => import('@/app/creator/page'));
@@ -100,6 +106,8 @@ const FollowUpPage = /* @__PURE__ */ lazyPage(() => import('@/app/follow-up/page
 const ForgotPassword = /* @__PURE__ */ lazyPage(() => import('@/app/forgot-password/page'));
 const FundWalletPreview = /* @__PURE__ */ lazyPage(() => import('@/views/fund/FundWalletPreview'));
 const Guide = /* @__PURE__ */ lazyPage(() => import('@/app/guide/page'));
+const GoodbyeScreen = /* @__PURE__ */ lazyPage(() => import('@/components/goodbye/GoodbyeScreen'));
+const GoodbyePreview = /* @__PURE__ */ lazyPage(() => import('@/components/goodbye/GoodbyePreview'));
 const HelpPage = /* @__PURE__ */ lazyPage(() => import('@/app/help/page'));
 const Home = /* @__PURE__ */ lazyPage(() => import('@/app/page'));
 const IdLanding = /* @__PURE__ */ lazyPage(() => import('@/views/indonesia/IdLanding'));
@@ -137,11 +145,13 @@ const PrivacyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy/page'))
 const PrivacyPolicyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy-policy/page'));
 const Profile = /* @__PURE__ */ lazyPage(() => import('@/app/profile/page'));
 const ProofPreview = /* @__PURE__ */ lazyPage(() => import('@/app/proof/ProofPreview'));
+const MyPapersPage = /* @__PURE__ */ lazyPage(() => import('@/app/papers/page'));
 const ProofRequestPage = /* @__PURE__ */ lazyPage(() => import('@/app/proof/page'));
 const PublicGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/learn/[slug]/page'));
 const ReachPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/ReachPreview'));
 const RepaidCreditLinePage = /* @__PURE__ */ lazyPage(() => import('@/views/creditline/RepaidCreditLinePage'));
 const Repay = /* @__PURE__ */ lazyPage(() => import('@/views/repay/Repay'));
+const NextStepPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/NextStepPreview'));
 const RepayRoute = /* @__PURE__ */ lazyPage(() => import('@/views/repay/RepayRoute'));
 const RequestBoard = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard/RequestBoard'));
 const RequestStatusPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/RequestStatusPreview'));
@@ -163,7 +173,6 @@ const SupportGuidesPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/g
 const SupportPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/page'));
 const SupportUpdateDetailPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/updates/[slug]/page'));
 const SupportUpdatesPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/updates/page'));
-const TeamPage = /* @__PURE__ */ lazyPage(() => import('@/app/team/page'));
 const TelegramCallback = /* @__PURE__ */ lazyPage(() => import('@/app/auth/telegram/callback/page'));
 const TermsPage = /* @__PURE__ */ lazyPage(() => import('@/app/terms/page'));
 const Test = /* @__PURE__ */ lazyPage(() => import('@/app/test/page'));
@@ -202,13 +211,20 @@ const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/Wait
 // statically from here or from borrower code. Keep this list the same as ADMIN_ROUTE_ROOTS in vite.config.ts
 // (it names their built files admin-*): src/test/bundleNoTiers.test.ts checks both, and
 // `pnpm run check:bundle` checks the built files.
-const AdminPanel = lazy(() => import('@/app/admin/page'));
-const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
+const loadAdminPanel = () => import('@/app/admin/page');
+const loadPersonPage = () => import('@/app/admin/user/UserDossierPage');
+const AdminPanel = lazy(loadAdminPanel);
+const UserDossierPage = lazy(loadPersonPage);
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+// Opened on an admin address: its file downloads while the sign-in is checked, not after it. The guard still decides who sees it.
+const adminFile = adminFileFor(typeof window === 'undefined' ? '' : window.location.pathname, hasStoredSession());
+if (adminFile === 'panel') void loadAdminPanel().catch(() => undefined);
+if (adminFile === 'person') void loadPersonPage().catch(() => undefined);
 const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
 const AgenciesPreview = lazy(() => import('@/views/dashboard-v2/AgenciesPreview'));
 const StuckPreview = lazy(() => import('@/views/dashboard-v2/StuckPreview'));
+const AdminHomePreview = lazy(() => import('@/views/dashboard-v2/AdminHomePreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -312,7 +328,10 @@ export default function App() {
    const posthogUserRef = useRef<string | null>(null);
    usePostLoginReturn();
    usePendingInviteRedemption();
-   const { user, username, isAuthChecked } = useSelector((state: RootState) => state.auth);
+   // One by one, never the whole slice: every profile read flips auth.isLoading twice, and each flip redrew every page.
+   const user = useSelector((state: RootState) => state.auth!.user);
+   const username = useSelector((state: RootState) => state.auth!.username);
+   const isAuthChecked = useSelector((state: RootState) => state.auth!.isAuthChecked);
    const queryClient = useQueryClient();
    // A new loan's due day is measured in the borrower's own time zone, so keep it current.
    useRecordDeviceTimezone(user?.id);
@@ -323,11 +342,24 @@ export default function App() {
    const userLoansFetchedAt = useSelector((state: RootState) => state.loans.userLoansFetchedAt);
    const isAuthenticated = Boolean(user?.id && username);
    const shouldCheckDefaultedBorrower = isAuthChecked && isAuthenticated;
-   const defaultedBorrower = useDefaultedBorrowerSupport(shouldCheckDefaultedBorrower ? user.id : null, userLoansFetchedAt);
+   const checkedUserId = shouldCheckDefaultedBorrower ? user.id : null;
+   const store = useStore<RootState>();
+   const readOverdueFromStore = useCallback(
+      () => (checkedUserId ? overdueFromMyLoans(store.getState().loans!, checkedUserId) : null),
+      [checkedUserId, store]
+   );
+   // That page makes its own check and sends them on to Home when nothing is late. With an older answer here, Home would
+   // send them straight back, over and over: so opening it asks the server here too (one read answers both).
+   const isOnRestrictedPage = location.pathname === '/account-restricted';
+   const defaultedBorrower = useDefaultedBorrowerSupport(
+      checkedUserId,
+      userLoansFetchedAt,
+      isOnRestrictedPage ? undefined : readOverdueFromStore
+   );
    // Registers this device for push and keeps the stored subscription current.
    // No-ops on every browser that can't do push, and while signed out.
    // Lenders skip the on-load prompt: they're asked right after funding instead (RepaidPushCard).
-   usePushNotifications(shouldCheckDefaultedBorrower ? user.id : null, { autoPrompt: user?.userRole === 'borrower' });
+   usePushNotifications(shouldCheckDefaultedBorrower ? user.id : null, { autoPrompt: user?.userRole === 'borrower' && !isGoodbye(user) });
    const isAccountRestricted = user?.accountStatus === 'blocked' || user?.accountStatus === 'banned';
    const isDefaultedBorrower = defaultedBorrower.support.overdueAmount > 0;
    const repayReturnTo = (location.state as { returnTo?: string } | null)?.returnTo === 'repay';
@@ -354,8 +386,9 @@ export default function App() {
    // Overdue / blocked borrowers on /repay get no tabs (each one led back to /account-restricted): see decideBottomNav.
    const bottomNavMode = decideBottomNav({
       onNavRoute: isBottomNavRoute,
-      restricted: shouldShowAccountSupport,
-      repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked,
+      // Turned down for good: every tab would lead back to the goodbye screen.
+      restricted: shouldShowAccountSupport || isGoodbye(user),
+      repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked || (isGoodbye(user) && isOnRepayRoute),
       overdueCheckPending: shouldCheckDefaultedBorrower && !defaultedBorrower.checked,
       owes: (defaultedBorrower.support.openAmount ?? 0) > 0,
       onRepay: location.pathname === '/repay'
@@ -460,6 +493,18 @@ export default function App() {
 
    if (shouldShowAccountSupport && !canRepayWhileDefaulted && !canRepayWhileBlocked && location.pathname !== '/account-restricted') {
       return <Navigate to="/account-restricted" replace />;
+   }
+
+   // Turned down for good: one kind goodbye instead of the app. Paying back, cashing out and asking us stay open.
+   if (showsGoodbye(user, location.pathname)) {
+      return (
+         <PageLoadBoundary address={location.pathname}>
+            <LandingSessionCookie />
+            <Suspense fallback={<Loading />}>
+               <GoodbyeScreen />
+            </Suspense>
+         </PageLoadBoundary>
+      );
    }
 
    if (mustConnectLines && MUST_CONNECT_ROUTES.includes(location.pathname)) {
@@ -596,6 +641,7 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
+            {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
             {showPreviewRoutes ? (
                <Route
                   path="/new-user-pause-preview"
@@ -620,6 +666,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/request-status-preview" element={<RequestStatusPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/next-step-preview" element={<NextStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/reach-preview" element={<ReachPreview />} /> : null}
             {import.meta.env.DEV ? (
@@ -648,6 +695,16 @@ export default function App() {
                   element={
                      <Suspense fallback={null}>
                         <StuckPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/dev/admin-home"
+                  element={
+                     <Suspense fallback={null}>
+                        <AdminHomePreview />
                      </Suspense>
                   }
                />
@@ -701,6 +758,28 @@ export default function App() {
                   <ProtectedRoute>
                      <RoleGuard>
                         <DashboardV2 />
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* "Send them" on the Home card when papers are missing: opens the one link that asks for them all. */}
+            <Route
+               path="/papers"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <MyPapersPage />
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The link to send someone whose raise waits: straight to the claim card. */}
+            <Route
+               path="/claim"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <ClaimPage />
                      </RoleGuard>
                   </ProtectedRoute>
                }
@@ -929,6 +1008,7 @@ export default function App() {
                            photo: (new URLSearchParams(window.location.search).get('photo') as PhotoPreview | null) ?? undefined,
                            coach: new URLSearchParams(window.location.search).get('coach') === '1',
                            med: new URLSearchParams(window.location.search).get('med') === '1',
+                           agent: new URLSearchParams(window.location.search).get('agent') === '1',
                            send: new URLSearchParams(window.location.search).get('send') === '1',
                            // fix=1: the "one thing to fix" note after a stopped send.
                            fix: new URLSearchParams(window.location.search).get('fix') === '1',
@@ -982,7 +1062,14 @@ export default function App() {
             <Route path="/dashboard-v2-preview/invite/:code" element={<DashboardV2InviteLanding />} />
             {/* Public: the friend-invite link people share (moodeng.app/invite/CODE). */}
             <Route path="/invite/:code" element={<DashboardV2InviteLanding />} />
-            <Route path="/request-board" element={<RequestBoard />} />
+            <Route
+               path="/request-board"
+               element={
+                  <LoanFormLink>
+                     <RequestBoard />
+                  </LoanFormLink>
+               }
+            />
             <Route
                path="/repay"
                element={
@@ -1006,6 +1093,7 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/withdraw-preview" element={<Withdraw />} /> : null}
+            {showPreviewRoutes ? <Route path="/withdraw/face-check-preview" element={<CashoutFaceCheck preview />} /> : null}
             <Route
                path="/withdraw/face-check"
                element={
@@ -1401,14 +1489,6 @@ export default function App() {
                element={
                   <MarketingPageShell>
                      <WhyLend />
-                  </MarketingPageShell>
-               }
-            />
-            <Route
-               path="/team"
-               element={
-                  <MarketingPageShell>
-                     <TeamPage />
                   </MarketingPageShell>
                }
             />

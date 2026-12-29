@@ -1,5 +1,14 @@
 // Vietnamese for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28).
+   'We got your paper 💜': 'Chúng tôi đã nhận được giấy tờ của bạn 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời. Bạn không cần gửi lại.',
+   'You can go back and send your request now.': 'Bạn có thể quay lại và gửi yêu cầu ngay bây giờ.',
+   'You can finish your loan request after we read it.': 'Bạn có thể hoàn tất yêu cầu vay sau khi chúng tôi đọc xong.',
+   'You can close this page.': 'Bạn có thể đóng trang này.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Nếu cần thêm gì, chúng tôi sẽ nhắn cho bạn qua Messenger. Bạn có thể đóng trang này.',
    'That didn’t send. Try again.': 'Chưa gửi được. Thử lại.',
    'Too many sends today. Try again tomorrow.': 'Hôm nay bạn đã gửi quá nhiều lần. Thử lại vào ngày mai.',
    'That file is too big. Send one under 10 MB.': 'Tệp đó quá lớn. Gửi tệp dưới 10 MB.',
@@ -13,12 +22,10 @@ export const viPapers: Record<string, string> = {
    'Anything to add? (optional)': 'Bạn muốn bổ sung gì không? (không bắt buộc)',
    'Someone else': 'Người khác',
    'Before you send': 'Trước khi gửi',
-   'PDF password': 'Mật khẩu PDF',
    'Open my PDF': 'Mở PDF của tôi',
    'That didn’t open it. 4 tries left.': 'Chưa mở được. Còn 4 lượt thử.',
    'That didn’t open it. 1 try left.': 'Chưa mở được. Còn 1 lượt thử.',
    'We couldn’t check it. Please try again.': 'Chúng tôi chưa kiểm tra được. Vui lòng thử lại.',
-   'Used once to open this file. We never save it.': 'Chỉ dùng một lần để mở tệp này. Chúng tôi không bao giờ lưu lại.',
    'Send screenshots instead': 'Hoặc gửi ảnh chụp màn hình',
    'Thank you for repaying your loan 💜': 'Cảm ơn bạn đã trả khoản vay 💜',
    'Thank you for being with Moodeng 💜': 'Cảm ơn bạn đã đồng hành cùng Moodeng 💜',
@@ -111,6 +118,9 @@ export const viPapers: Record<string, string> = {
    'Too small to read': 'Quá nhỏ, khó đọc',
    'Add a photo or PDF': 'Thêm ảnh hoặc PDF',
    'Add photo or PDF': 'Thêm ảnh hoặc PDF',
+   'Did we ask for one more paper?': 'Chúng tôi có xin thêm một giấy tờ nữa không?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'Chưa gửi được. Dùng tối đa 6 ảnh hoặc PDF, mỗi tệp 10 MB, rồi thử lại.',
    'Add a new photo or PDF': 'Thêm ảnh hoặc PDF mới',
    'Can’t open your photos?': 'Không mở được ảnh?',
    'One photo is too small to read. Send the full screenshot, not a preview.':
@@ -164,12 +174,8 @@ export const viPapers: Record<string, string> = {
       'Phiếu lương mới nhất, hoặc lịch sử GCash, Maya hay ngân hàng có tên của bạn và số tiền bạn nhận.',
    'Send another document': 'Gửi giấy tờ khác',
    'Thanks, we got it!': 'Cảm ơn, chúng tôi đã nhận được!',
-   'Our reader isn’t working right now. We’ll read your paper later.':
-      'Hệ thống đọc giấy tờ của chúng tôi đang không hoạt động. Chúng tôi sẽ đọc giấy tờ của bạn sau.',
    'The team is reviewing your document.': 'Đội ngũ đang xem giấy tờ của bạn.',
    'No need to send it again.': 'Bạn không cần gửi lại.',
-   'Please come back later to finish your loan request.': 'Vui lòng quay lại sau để hoàn tất yêu cầu vay.',
-   'Please come back later.': 'Vui lòng quay lại sau.',
    'Next: send your loan request.': 'Tiếp theo: gửi yêu cầu vay của bạn.',
    'The team can check your document while lenders see it.': 'Đội ngũ có thể kiểm tra giấy tờ của bạn trong lúc người cho vay xem yêu cầu.',
    'This is taking longer than usual.': 'Việc này lâu hơn bình thường.',
@@ -188,11 +194,7 @@ export const viPapers: Record<string, string> = {
       'Điều này giúp yêu cầu vay của bạn được cấp vốn. Trả nợ đúng hạn để hạn mức tiếp tục tăng.',
    'Your PDF is locked 🔒': 'PDF của bạn đang bị khóa 🔒',
    '🔒 Your PDF is locked': '🔒 PDF của bạn đang bị khóa',
-   'Type its password and we’ll open it.': 'Nhập mật khẩu của tệp và chúng tôi sẽ mở.',
-   'Type its password, or send screenshots instead.': 'Nhập mật khẩu của tệp, hoặc gửi ảnh chụp màn hình.',
    'From GCash?': 'Từ GCash?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'Là họ của bạn viết chữ thường + 4 số cuối của số điện thoại. Ví dụ: delacruz1234',
    'We can’t use this photo': 'Chúng tôi không dùng được ảnh này',
    'Let’s try that again': 'Mình thử lại nhé',
    'Message us and we’ll help you continue.': 'Nhắn tin cho chúng tôi, chúng tôi sẽ giúp bạn tiếp tục.',
@@ -282,7 +284,6 @@ export const viPapers: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'Nhận được rồi! Mình đang đọc đây 👀',
    'Stay here about 1 minute. I may have a question for you.': 'Hãy ở lại đây khoảng 1 phút. Có thể mình sẽ hỏi bạn một câu.',
    'Got it, thank you! 💜': 'Nhận được rồi, cảm ơn bạn! 💜',
-   'You can close this page and go back.': 'Bạn có thể đóng trang này và quay lại.',
    'I can’t read this one 🥺': 'Mình không đọc được cái này 🥺',
    'Add a clearer photo, or a different paper.': 'Thêm ảnh rõ hơn, hoặc giấy tờ khác.',
    'This PDF has a password 🔒': 'PDF này có mật khẩu 🔒',
@@ -673,9 +674,6 @@ export const viPapers: Record<string, string> = {
    'Too many files at once. Send up to 20, then the rest.': 'Quá nhiều tệp cùng lúc. Gửi tối đa 20 tệp, rồi gửi phần còn lại.',
    'A note for our team': 'Ghi chú cho đội ngũ của chúng tôi',
    'Example: My pay was late this month': 'Ví dụ: Tháng này lương của tôi về trễ',
-   'Wrong password. 2 tries left.': 'Sai mật khẩu. Còn 2 lượt thử.',
-   'Wrong password. 1 try left.': 'Sai mật khẩu. Còn 1 lượt thử.',
-   'Wrong password. Send a new file.': 'Sai mật khẩu. Gửi tệp mới.',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'Nhận tiền qua Deel hoặc Upwork? Gửi các khoản nhận trong 2–3 tháng.',
    'Question 1 of 3': 'Câu hỏi 1/3',
    'One question': 'Một câu hỏi',
@@ -739,7 +737,6 @@ export const viPapers: Record<string, string> = {
    'This is one half. Send the other payslip too.': 'Đây mới là một nửa. Hãy gửi cả phiếu lương còn lại.',
    'We need 2–3 months of payments. Send the older ones too.':
       'Chúng tôi cần các khoản nhận trong 2–3 tháng. Hãy gửi cả những khoản cũ hơn.',
-   'This PDF is locked. Type its password.': 'PDF này bị khóa. Nhập mật khẩu của tệp.',
    'No money comes in here. Send the account you use most.': 'Không có tiền vào ở đây. Hãy gửi tài khoản bạn dùng nhiều nhất.',
    'Your pay isn’t on this. Send the account it goes into.': 'Giấy này không có lương của bạn. Hãy gửi tài khoản nhận lương.',
    'This isn’t a GCash or bank history. Send that.': 'Đây không phải lịch sử GCash hay ngân hàng. Hãy gửi lịch sử đó.',
@@ -844,13 +841,72 @@ export const viPapers: Record<string, string> = {
       'Khoản vay từ $60 trở lên cần lịch sử ít nhất hai tháng. Bản gần nhất của bạn cho thấy khoảng 5 tuần. Vui lòng gửi lịch sử GCash, Maya hoặc ngân hàng 2–3 tháng gần nhất của bạn (ảnh chụp màn hình cũng được), hoặc phiếu lương mới nhất.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Chúng tôi vẫn đang đọc giấy tờ bạn gửi. Vui lòng thử lại sau một phút.',
-   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
-      'Chúng tôi đã có giấy tờ của bạn, nhưng hệ thống đọc đang không hoạt động. Không cần gửi lại. Vui lòng quay lại sau để hoàn tất yêu cầu.',
+   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
+      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời để bạn hoàn tất yêu cầu. Bạn không cần gửi lại.',
    'This is under': 'Hóa đơn này đứng tên',
    'Which one can’t you get?': 'Bạn không lấy được giấy tờ nào?',
    'Why can’t you get it?': 'Vì sao bạn không lấy được?',
    'Example: My boss doesn’t give payslips': 'Ví dụ: Sếp tôi không phát phiếu lương',
    'Tell the team': 'Báo cho đội ngũ',
    'Thank you. Our team can read this now.': 'Cảm ơn bạn. Đội ngũ của chúng tôi đã có thể đọc.',
-   'If you get it later, you can still send it here.': 'Nếu sau này lấy được, bạn vẫn có thể gửi ở đây.'
+   'If you get it later, you can still send it here.': 'Nếu sau này lấy được, bạn vẫn có thể gửi ở đây.',
+   'But your sign-up is not finished yet.': 'Nhưng bạn chưa hoàn tất đăng ký.',
+   'Finish your sign-up': 'Hoàn tất đăng ký của bạn',
+   'There are still steps left for you.': 'Bạn vẫn còn vài bước cần làm.',
+   'Our team can look at your papers when you finish them.': 'Đội ngũ của chúng tôi có thể xem giấy tờ của bạn khi bạn làm xong.',
+   'Finish my sign-up': 'Hoàn tất đăng ký của tôi',
+   'Receipts from your players': 'Biên lai từ người chơi của bạn',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'Chúng tôi chọn các khoản thanh toán này từ lịch sử của bạn. Với mỗi khoản, hãy gửi biên lai GCash của người chơi đã gửi số tiền đó cho bạn.',
+   'Receipts for paying your players': 'Biên lai bạn trả tiền cho người chơi',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'Số tiền này được chuyển cho bạn từ trang đó. Hãy gửi biên lai cho thấy bạn đã đưa tiền cho người chơi.',
+   'Your agent page': 'Trang đại lý của bạn',
+   'A screenshot that shows your name or number, and what you earned.':
+      'Ảnh chụp màn hình có tên hoặc số của bạn và số tiền bạn kiếm được.',
+   'Your account on the site': 'Tài khoản của bạn trên trang đó',
+   'A screenshot of the profile page, with the name or number on it.': 'Ảnh chụp màn hình trang hồ sơ, có tên hoặc số điện thoại.',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'Bạn đã cho chúng tôi biết bạn là đại lý. Hãy cho chúng tôi thấy số tiền này là của người chơi của bạn. Mất khoảng 5 phút.',
+   'GCash number or file password': 'Số GCash hoặc mật khẩu tệp',
+   'GCash number or password': 'Số GCash hoặc mật khẩu',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'Chỉ dùng một lần để mở tệp này, không bao giờ lưu. Đừng nhập MPIN hay thông tin đăng nhập.',
+   'Help us open it.': 'Giúp chúng tôi mở tệp này.',
+   'Type your GCash number.': 'Nhập số GCash của bạn.',
+   'From a bank or your job?': 'Từ ngân hàng hoặc chỗ làm?',
+   'Type the file’s password. It is often in the email that came with it.': 'Nhập mật khẩu của tệp. Thường có trong email gửi kèm tệp.',
+   'Help us open it, or send screenshots instead.': 'Giúp chúng tôi mở tệp, hoặc gửi ảnh chụp màn hình.',
+   'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'PDF này bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'Về một số khoản thanh toán trong lịch sử của bạn',
+   'Where the money for these payments came from': 'Tiền cho các khoản này đến từ đâu',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'Trong lịch sử của bạn có một số khoản chuyển đến các ứng dụng và trang web. Hãy cho chúng tôi biết các khoản đó để làm gì, và ai dùng tài khoản này.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'Trong lịch sử của bạn có một số khoản chuyển đến các ứng dụng và trang web. Hãy cho chúng tôi thấy số tiền đó đến từ đâu: biên lai, hoặc tin nhắn của bạn với người đã gửi tiền.',
+   'Receipts from the people you paid for': 'Biên lai từ những người bạn trả giúp',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Chúng tôi đã chọn các khoản này từ lịch sử của bạn. Với mỗi khoản, hãy gửi biên lai GCash của người đã gửi tiền đó cho bạn.',
+   'Receipts for paying them out': 'Biên lai bạn đã trả lại cho họ',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Số tiền này đến từ ứng dụng hoặc trang web. Hãy gửi biên lai cho thấy bạn đã đưa nó cho đúng người.',
+   // "I can't get this": something else, or the limit they have (2026-12-29)
+   'For example a service record, a work contract or a COE': 'Ví dụ: hồ sơ công tác, hợp đồng lao động hoặc giấy xác nhận việc làm',
+   'For example a passbook page or a letter from your employer': 'Ví dụ: một trang sổ ngân hàng hoặc thư từ công ty của bạn',
+   'For example a receipt, or a photo of what you need to pay': 'Ví dụ: hóa đơn, hoặc ảnh khoản bạn cần trả',
+   'For example your limit in another loan app': 'Ví dụ: hạn mức của bạn trong ứng dụng vay khác',
+   'Example: Employment Service Record': 'Ví dụ: Hồ sơ công tác',
+   'Photos don’t open here. Take a photo instead': 'Không mở được ảnh ở đây. Hãy chụp ảnh',
+   'Send this instead': 'Gửi cái này thay thế',
+   'Thank you! Our team will look at it.': 'Cảm ơn bạn! Đội ngũ của chúng tôi sẽ xem.',
+   'I have nothing else to send': 'Tôi không còn gì khác để gửi',
+   'Or keep the limit you have': 'Hoặc giữ hạn mức hiện tại',
+   'No more documents. Your limit stays the same.': 'Không cần thêm giấy tờ. Hạn mức của bạn giữ nguyên.',
+   'Keep my limit': 'Giữ hạn mức của tôi',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'Hãy giữ gìn sức khỏe nhé.',
+   'Delete my account': 'Xóa tài khoản của tôi',
+   'Sign out': 'Đăng xuất'
 };

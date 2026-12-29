@@ -6,6 +6,7 @@
 // a read can message the borrower. The files and "Proof of income from …" are not posted again, only the result.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { waitsForClaude, WAITS_WORDS } from './claudeLine.ts';
 import { incomeDocUrl } from './incomeDocCards.ts';
 import { analyseIncomeDocument, deepseekJson } from './incomeDocs.ts';
 import { DecidedMeanwhile, KILLED_AFTER_MS, MAX_READ_TRIES, PAPER_RETRY_KEY, paperRetryOn, settledError, WAIT_DAYS } from './paperWait.ts';
@@ -43,6 +44,23 @@ export const sortPapers = (due: WaitingPaper[], sends: Array<Pick<WaitingPaper, 
    }
    return out;
 };
+
+type LaterSend = Pick<WaitingPaper, 'id' | 'user_id' | 'created_at'> & { error?: string | null; read_retry_at?: string | null };
+/** A send of theirs, as retryPapers loads it. */
+type SendRow = Pick<WaitingPaper, 'id' | 'user_id' | 'file_hashes' | 'created_at'> & { error: string | null; read_retry_at: string | null };
+/**
+ * Is this read late: did they send another paper since, one we have already read and answered? Then this read is for
+ * the team only. Papers that wait for the same Claude batch are not late for each other: they are read one after the
+ * other, oldest first, and each is handled in full, as if it had been read the minute it came. Pure.
+ */
+export const lateRead = (p: Pick<WaitingPaper, 'id' | 'user_id' | 'created_at' | 'error'>, sends: LaterSend[]): boolean =>
+   sends.some(
+      (s) =>
+         s.id !== p.id &&
+         s.user_id === p.user_id &&
+         Date.parse(s.created_at) > Date.parse(p.created_at) &&
+         !(waitsForClaude(p.error) && s.read_retry_at && waitsForClaude(s.error))
+   );
 
 /** 07:00–22:00 in Manila (UTC+8). Pure. */
 export const awake = (now: number): boolean => {
@@ -101,9 +119,10 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    const users = [...new Set(due.map((p) => p.user_id))];
    const [closed, { data: sends }] = await Promise.all([
       closedUsers(svc, users),
-      svc.from('income_documents').select('id, user_id, file_hashes, created_at').in('user_id', users).gte('created_at', due[0].created_at).limit(500)
+      svc.from('income_documents').select('id, user_id, file_hashes, created_at, error, read_retry_at').in('user_id', users).gte('created_at', due[0].created_at).limit(500)
    ]);
-   const todo = sortPapers(due, (sends ?? []) as WaitingPaper[], closed, now);
+   const later = (sends ?? []) as SendRow[];
+   const todo = sortPapers(due, later, closed, now);
    const out: Record<string, unknown> = { waiting: due.length, dropped: todo.drop.map(short), gave_up: todo.giveUp.map(short) };
    if (opts.dry) return { ...out, would_read: todo.read.map(short) };
 
@@ -121,14 +140,18 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    for (const p of todo.giveUp) {
       const { data: done } = await settle(p, settledError(p.error));
       if (!done?.length || !chat) continue;
-      await sendTelegramMessage(chat, '📄 A proof of income is still not read: our AI could not do it. Please open it by hand.', {
+      await sendTelegramMessage(chat, '📄 Our move: our AI could not read a proof of income. Their page says our team will check it. Please open it by hand.', {
          inlineKeyboard: [[{ text: '👀 Open and decide', url: incomeDocUrl(p.id) }]]
       }).catch((err) => console.error('paper retry: post failed', p.id, err instanceof Error ? err.message : err));
    }
 
-   const next = todo.read[0];
-   if (!next) return out;
-   if (!(await deps.up(todo.read.some((p) => /photo reader/i.test(p.error ?? ''))))) return { ...out, down: true };
+   if (!todo.read.length) return out;
+   // A paper that waits for Claude's batch (claudeLine.ts) needs no AI of ours to be up: its answers are saved already.
+   // So an outage, or an AI we stopped paying for, never holds those back.
+   const others = todo.read.filter((p) => !waitsForClaude(p.error));
+   const up = !others.length || (await deps.up(others.some((p) => /photo reader/i.test(p.error ?? ''))));
+   const next = up ? todo.read[0] : todo.read.find((p) => waitsForClaude(p.error));
+   if (!next) return { ...out, down: true };
    // Counted before the read: one that gets killed still uses up a try, and is found again by the same column.
    const { data: claimed } = await svc
       .from('income_documents')
@@ -141,11 +164,12 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    if (!claimed?.length) return { ...out, taken: short(next) };
    let status = '';
    try {
-      const newer = ((sends ?? []) as WaitingPaper[]).some((s) => s.user_id === next.user_id && Date.parse(s.created_at) > Date.parse(next.created_at));
+      const newer = lateRead(next, later);
       await deps.read(next.id, next.read_tries + 1, newer);
-      const { data: after } = await svc.from('income_documents').select('status, read_retry_at').eq('id', next.id).maybeSingle();
-      const a = after as { status: string; read_retry_at: string | null } | null;
-      status = !a ? 'removed' : a.read_retry_at ? 'waits' : a.status;
+      const { data: after } = await svc.from('income_documents').select('status, read_retry_at, error').eq('id', next.id).maybeSingle();
+      const a = after as { status: string; read_retry_at: string | null; error: string | null } | null;
+      // Waiting for Claude's next batch is not a failed read: the others are still read now.
+      status = !a ? 'removed' : a.read_retry_at ? (waitsForClaude(a.error) ? 'waits for Claude' : 'waits') : a.status;
       if (status === 'done') void refreshPayLandingAfterRead(svc, 'income_documents', next.id);
    } catch (err) {
       if (!(err instanceof DecidedMeanwhile)) throw err;
@@ -155,4 +179,17 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    // Still waiting = it failed again: the next one can wait for the next sweep too.
    if (status !== 'waits' && todo.read.length > 1) deps.again();
    return { ...out, read: short(next), status };
+}
+
+/**
+ * {"claude_wake": true}: Claude's batch has answered (claudeLine.ts), so the papers that wait for it are read now, not at
+ * the 7-hour fallback. At night they stay due and the next sweep of the day reads them. `dry` only counts.
+ */
+export async function wakeClaudePapers(svc: SupabaseClient, opts: { dry?: boolean } = {}, deps: PaperRetryDeps = paperRetryDeps(svc)) {
+   const now = new Date(deps.now()).toISOString();
+   const waiting = svc.from('income_documents').select('id', { count: 'exact', head: true }).gt('read_retry_at', now).is('decision', null).ilike('error', `%${WAITS_WORDS}%`);
+   if (opts.dry) return { would_wake: (await waiting).count ?? 0 };
+   const { data, error } = await svc.from('income_documents').update({ read_retry_at: now }).gt('read_retry_at', now).is('decision', null).ilike('error', `%${WAITS_WORDS}%`).select('id');
+   if (error) return { error: error.message };
+   return { woke: (data ?? []).length, ...(await retryPapers(svc, {}, deps)) };
 }

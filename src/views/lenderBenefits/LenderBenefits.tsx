@@ -1,5 +1,7 @@
 import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 
+import { usePageSeo } from '@/hooks/usePageSeo';
+
 import CommunityHeroSection from '@/views/lenderBenefits/sections/CommunityHeroSection';
 import FeaturesSection from '@/views/lenderBenefits/sections/FeaturesSection';
 import HowWeVerifySection from '@/views/lenderBenefits/sections/HowWeVerifySection';
@@ -12,15 +14,13 @@ import VerifyIdentitySection from '@/views/lenderBenefits/sections/VerifyIdentit
 import Web3WalletSection from '@/views/lenderBenefits/sections/Web3WalletSection';
 import '@/views/lenderBenefits/styles/LenderBenefits.css';
 
-import { usePageSeo } from '@/hooks/usePageSeo';
-
 export default function LenderBenefits() {
    const [readingProgress, setReadingProgress] = useState(0);
 
    usePageSeo({
       title: 'Why Lend on Moodeng | Moodeng Credit',
       description:
-         'Why lend on Moodeng Credit: meet verified borrowers, see how we verify identity, and learn the incentives for funding small USDC loans.',
+         'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.',
       canonicalPath: '/whylend'
    });
 
@@ -56,19 +56,12 @@ export default function LenderBenefits() {
       };
    }, []);
 
-   const progressStyle = useMemo(
-      () => ({ '--why-lend-reading-progress': `${readingProgress}%` }) as CSSProperties,
-      [readingProgress]
-   );
+   const progressStyle = useMemo(() => ({ '--why-lend-reading-progress': `${readingProgress}%` }) as CSSProperties, [readingProgress]);
 
    return (
       <>
          <div id="why-lend" className="flex min-h-screen flex-col overflow-x-hidden bg-zinc-900">
-            <div
-               className="why-lend-reading-progress"
-               style={progressStyle}
-               aria-label={`Why Lend reading progress ${readingProgress}%`}
-            >
+            <div className="why-lend-reading-progress" style={progressStyle} aria-label={`Why Lend reading progress ${readingProgress}%`}>
                <span>{readingProgress}%</span>
             </div>
             <div className="flex flex-col items-center w-full min-h-full max-md:max-w-full">

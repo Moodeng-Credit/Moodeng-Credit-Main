@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
 import type { DoubtInput } from './notAddingUp.ts';
-import { askOnPayslip, payslipLoanQuestions, withoutSameAsk } from './payslipLoanAsk.ts';
+import { askOnPaper, payslipLoanQuestions, withoutSameAsk } from './payslipLoanAsk.ts';
 
 const NOW = Date.parse('2026-12-16T09:00:00+08:00');
 const paper = (over: Record<string, unknown> = {}, lines: Array<[string, number]> = [['SSS Contribution', 600], ['Demo Salary Loan', 1000]]) => ({
@@ -54,7 +54,7 @@ Deno.test('answered: never asked again. Left open on an older send: asked on the
 
 Deno.test('papers that could not be loaded, or a database that fails: nothing is asked, and nothing breaks', async () => {
    assertEquals(ids(input({ docs: null })), []);
-   assertEquals(await askOnPayslip({ from: () => { throw new Error('down'); } }, 'u', paper()), []);
+   assertEquals(await askOnPaper({ from: () => { throw new Error('down'); } }, 'u', paper()), []);
 });
 
 Deno.test('the AI asks the same thing in other words: left out; its other questions stay', () => {

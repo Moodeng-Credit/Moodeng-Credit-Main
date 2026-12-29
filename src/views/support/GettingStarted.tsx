@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
@@ -168,6 +168,8 @@ export default function GettingStarted() {
    const copy = GETTING_STARTED_COPY[locale] ?? GETTING_STARTED_COPY.en;
    const user = useSelector((state: RootState) => state.auth.user);
    const isLender = user?.userRole === 'lender';
+   const username = useSelector((state: RootState) => state.auth?.username);
+   const isSignedIn = Boolean(username && user?.id); // the same rule as ProtectedRoute
 
    usePageSeo({
       title: 'Getting Started | Moodeng Credit',
@@ -188,10 +190,12 @@ export default function GettingStarted() {
                : {
                     ...item,
                     title: copy.basics[BASICS.indexOf(item)].title,
-                    description: copy.basics[BASICS.indexOf(item)].description
+                    description: copy.basics[BASICS.indexOf(item)].description,
+                    // /support/guides needs a sign-in; the same guides are open to everyone on /learn.
+                    path: item.path === '/support/guides' && !isSignedIn ? '/learn' : item.path
                  }
          ),
-      [copy, isLender]
+      [copy, isLender, isSignedIn]
    );
 
    return (
@@ -203,10 +207,10 @@ export default function GettingStarted() {
                <div className="flex flex-col">
                   <h2 className="text-md-h4 font-semibold text-md-heading tracking-[-0.96px] pb-md-2">{copy.heading}</h2>
                   {basics.map((item, idx) => (
-                     <button
+                     // Real links, so search engines can follow them too.
+                     <Link
                         key={item.title}
-                        type="button"
-                        onClick={() => navigate(item.path)}
+                        to={item.path}
                         className={`flex items-center gap-md-2 py-md-2 text-left bg-transparent ${
                            idx < basics.length - 1 ? 'border-b border-md-neutral-600' : ''
                         }`}
@@ -226,7 +230,7 @@ export default function GettingStarted() {
                            <span className="text-md-b3 text-md-neutral-1200">{item.description}</span>
                         </div>
                         <ChevronRight />
-                     </button>
+                     </Link>
                   ))}
                </div>
 
@@ -241,7 +245,14 @@ export default function GettingStarted() {
                      onClick={() => navigate(`/request-board?tour=1&tourRun=${Date.now()}`)}
                      className="flex items-center gap-md-3 rounded-md-lg border border-md-primary-200 bg-md-primary-100 p-md-3 text-left transition-colors hover:bg-md-primary-200 active:scale-[0.99]"
                   >
-                     <img src="/hippos/welcome.webp" width={330} height={288} alt="" aria-hidden="true" className="h-14 w-14 shrink-0 object-contain" />
+                     <img
+                        src="/hippos/welcome.webp"
+                        width={330}
+                        height={288}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-14 w-14 shrink-0 object-contain"
+                     />
                      <div className="min-w-0 flex-1">
                         <p className="text-md-b1 font-semibold text-md-heading">Take the interactive tour</p>
                         <p className="mt-0.5 text-md-b3 font-medium text-md-neutral-1000">
@@ -252,7 +263,7 @@ export default function GettingStarted() {
                   </button>
                </div>
 
-               <NeedMoreHelp showTeamLink />
+               <NeedMoreHelp />
             </div>
          </div>
       </div>

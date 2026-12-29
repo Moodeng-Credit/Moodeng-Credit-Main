@@ -13,7 +13,7 @@ const creditSteps = [
    },
    {
       title: 'Unlock the next step',
-      description: 'Credit-building loans can raise your limit after full repayment, while smaller loans still help build trust.'
+      description: 'Repay on time and your limit can go up. It can go down after a late repayment.'
    }
 ];
 
@@ -27,7 +27,7 @@ export default function StartBuildingCreditSection(): JSX.Element {
             <div className="max-w-[760px]">
                <div className="text-md-b2 font-semibold uppercase tracking-[0.16em] text-md-primary-300">Borrower credit</div>
                <h2 className="mt-4 text-5xl font-semibold leading-tight text-neutral-100 max-md:text-4xl">
-                  Borrow, repay, and unlock more room over time
+                  Borrow, repay, and build your record
                </h2>
                <p className="mt-5 max-w-[680px] text-xl leading-8 text-violet-100 max-md:text-md-b1">
                   The point is not to look rich on day one. Moodeng gives borrowers a way to start with small direct loans, prove repayment,
@@ -85,9 +85,7 @@ export default function StartBuildingCreditSection(): JSX.Element {
                   Explore loans
                </Link>
                <a
-                  href="https://moodeng-credit.gitbook.io/moodeng-credit"
-                  target="_blank"
-                  rel="noreferrer"
+                  href="/how-it-works"
                   className="inline-flex h-14 min-w-[180px] items-center justify-center rounded-md-pill border border-md-primary-300/50 bg-transparent px-md-5 text-md-b1 font-semibold text-violet-100 max-md:w-full"
                >
                   Read the guide

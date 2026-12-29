@@ -95,7 +95,7 @@ export default function LenderFundLoanModal({ loanId, onClose }: Props) {
                <div className="py-8 text-center text-md-b2 text-md-neutral-700">This loan is no longer available.</div>
             ) : success ? (
                <div className="flex flex-col items-center gap-4 text-center">
-                  <img src="/icons/check-3d.png" alt="" className="size-[72px]" />
+                  <img src="/icons/clay/check.webp" alt="" className="size-[72px]" />
                   <div>
                      <h2 className="text-md-h5 font-semibold text-md-heading">Thank you for funding</h2>
                      <p className="mt-md-2 text-md-b2 text-[#6d6d6d]">

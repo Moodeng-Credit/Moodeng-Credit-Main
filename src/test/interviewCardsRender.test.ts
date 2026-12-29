@@ -485,7 +485,7 @@ describe('HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings', 
       await click($('[data-main]'));
       expect(stage.mock.calls.at(-1)?.[0]).toMatchObject({
          hip: 'app-approved',
-         lines: [{ text: 'It’s yours! Pay on time and it can grow.' }]
+         lines: [{ text: 'It’s yours!' }]
       });
    });
 });
@@ -639,7 +639,7 @@ describe('InterviewFlow', () => {
       await settle();
       await addFiles($('[data-testid=file-input]') as HTMLInputElement, [png('receipt.png')]);
       await settle();
-      expect(files.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'extra', expect.any(Array));
+      expect(files.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'extra', expect.any(Array), expect.any(Function));
       expect(api.saveStep).toHaveBeenCalledWith(
          TOKEN,
          expect.objectContaining({ seq: 102, qid: 'help:lending_app', kind: 'help', option: 'receipt' })

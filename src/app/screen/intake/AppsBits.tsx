@@ -5,9 +5,11 @@
 // follows the step (the screenshots' and the call's own lines are the speech bubble's, not repeated here).
 import { useRef, useState } from 'react';
 
-import { Loader2 } from 'lucide-react';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
-import { APPS, EVIDENCE, UI } from '@/app/screen/intake/copy';
+import { APPS, EVIDENCE } from '@/app/screen/intake/copy';
 import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, type AppsOs, type AppsStep } from '@/lib/intake/apps';
@@ -25,6 +27,7 @@ export function AppsCard({
    onStep,
    uploadState,
    uploadError,
+   uploadWait,
    onRecording,
    onShots,
    onCall,
@@ -36,6 +39,7 @@ export function AppsCard({
    onStep: (step: AppsStep) => void;
    uploadState: UploadState;
    uploadError: string | null;
+   uploadWait?: WaitInfo;
    /** The screen recording picked from the gallery. */
    onRecording: (files: File[]) => void;
    /** The screenshots (up to 8). */
@@ -49,16 +53,16 @@ export function AppsCard({
    const videoRef = useRef<HTMLInputElement>(null);
    const shotsRef = useRef<HTMLInputElement>(null);
    const busy = uploadState === 'uploading' || uploadState === 'checking';
+   usePreloadFilms(READING_FILMS, !busy);
    const error = uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null;
    const busyLine = (
-      <div
-         aria-live="polite"
-         className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
-         role="status"
-      >
-         <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
-         {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
-      </div>
+      <ReadingWait
+         lang={lang}
+         progress={uploadWait?.progress}
+         since={uploadWait?.since}
+         stage={uploadState === 'uploading' ? 'sending' : 'reading'}
+         video={step === 'record'}
+      />
    );
    return (
       <div className="flex flex-col gap-4" data-testid={`apps-${step}`}>

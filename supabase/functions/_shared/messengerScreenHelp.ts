@@ -41,6 +41,13 @@ export const photoLabels = (urls: string[]) => {
    const got = new Map<string, PhotoLabel>();
    let finish = () => {};
    const finished = new Promise<void>((resolve) => (finish = resolve));
+   let finishAll = () => {};
+   const allNamed = new Promise<void>((resolve) => (finishAll = resolve));
+   const orTimeout = async (what: Promise<void>, ms: number) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([what, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+      clearTimeout(timer);
+   };
    return {
       /** The archive calls this for every photo it names. */
       add: (url: string, category: string | null) => {
@@ -49,15 +56,23 @@ export const photoLabels = (urls: string[]) => {
          const label = category && !NO_WORD.has(category) ? category : null;
          got.set(sourceKey(url), label);
          // One paper settles it: a long history does not wait for its last page.
-         if (isPaper(label) || keys.every((k) => got.has(k))) finish();
+         const all = keys.every((k) => got.has(k));
+         if (isPaper(label) || all) finish();
+         if (all) finishAll();
       },
       /** The archive is done (or off, or failed): nothing more is coming. */
-      done: () => finish(),
+      done: () => {
+         finish();
+         finishAll();
+      },
       wait: async (ms = LABEL_WAIT_MS): Promise<PhotoLabel[]> => {
-         let timer: ReturnType<typeof setTimeout> | undefined;
-         await Promise.race([finished, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
-         clearTimeout(timer);
+         await orTimeout(finished, ms);
          return keys.map((k) => got.get(k) ?? null);
+      },
+      /** Waits for the word on every photo (not only the first paper), and gives it per photo. */
+      each: async (ms = LABEL_WAIT_MS): Promise<(url: string) => PhotoLabel> => {
+         await orTimeout(allNamed, ms);
+         return (url) => got.get(sourceKey(url)) ?? null;
       }
    };
 };

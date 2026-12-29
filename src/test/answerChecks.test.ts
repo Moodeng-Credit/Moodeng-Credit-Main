@@ -1,9 +1,10 @@
 // Answer checks on Emma's list: what the papers say about rent, side income and time in the job (team only, display
 // only). One rule above all: amber and green need strong evidence, any doubt is grey. The histories carry the numbers
 // the server's own metrics code works out (fixtures, pinned by answerCheckFixture.test.ts). Everyone here is made up.
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 
 import { readFileSync } from 'node:fs';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -26,6 +27,7 @@ import { papersAreTheirs, type ScorecardLoads } from '@/app/admin/scorecard/scor
 
 const NOW = Date.parse('2026-12-15T03:00:00Z');
 const ME = 'Carla Demo';
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const fixture = <T>(name: string) => JSON.parse(readFileSync(`src/test/fixtures/${name}`, 'utf8')) as T;
 const real = fixture<{
    extracted: Record<string, unknown> & { transactions: Array<Record<string, unknown>> };
@@ -739,6 +741,17 @@ describe('whose papers are on the screen', () => {
    });
 });
 
+/** The list with the answers that are fine unfolded too. */
+const unfolded = (checklist: ReturnType<typeof buildEmmaChecklist>): string => {
+   const host = document.createElement('div');
+   const root = createRoot(host);
+   act(() => root.render(createElement(EmmaChecklistBlock, { checklist })));
+   act(() => host.querySelector<HTMLButtonElement>('[data-testid="emma-more"]')?.click());
+   const html = host.innerHTML;
+   act(() => root.unmount());
+   return html;
+};
+
 describe("on Emma's list", () => {
    const answers = {
       work: 'job',
@@ -834,9 +847,7 @@ describe("on Emma's list", () => {
       expect(bare(buildEmmaChecklist(input({ docs: odd, now: NOW })))).toEqual(buildEmmaChecklist(input(undefined)));
    });
    it('shown in its own line and tone, apart from the paper note', () => {
-      const html = renderToStaticMarkup(
-         createElement(EmmaChecklistBlock, { checklist: buildEmmaChecklist(input({ docs: [history()], now: NOW })) })
-      );
+      const html = unfolded(buildEmmaChecklist(input({ docs: [history()], now: NOW })));
       expect(html).toContain('data-mark="seen" data-testid="emma-check"');
       expect(html).toContain('Rent ₱3,500 · Seen in history: ₱3,500 out on 2 Nov');
       expect(html).toMatch(/text-\[#a89bb8\]" data-mark="said"/);
@@ -845,7 +856,7 @@ describe("on Emma's list", () => {
          input({ docs: [history()], now: NOW }, { ...answers, side: { has: 'yes', from: ['ride'], amount: 20000 } })
       );
       // Side income never warns; the same row shown as "not seen" is amber.
-      expect(renderToStaticMarkup(createElement(EmmaChecklistBlock, { checklist: low }))).not.toContain('not_seen');
+      expect(unfolded(low)).not.toContain('not_seen');
       const amber = renderToStaticMarkup(
          createElement(EmmaChecklistBlock, {
             checklist: JSON.parse(JSON.stringify(low).replaceAll('"mark":"said"', '"mark":"not_seen"')) as typeof low

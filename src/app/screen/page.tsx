@@ -8,7 +8,6 @@ import { useParams } from 'react-router-dom';
 import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
-import InviteCodeStep from '@/components/invite/InviteCodeStep';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
@@ -16,7 +15,10 @@ import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
-import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
+import GamingPicker from '@/app/screen/GamingPicker';
+import MoneyPicker from '@/app/screen/MoneyPicker';
+import HippoStory from '@/app/screen/HippoStory';
+import { STORY_FILMS } from '@/app/screen/hippoStories';
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
@@ -25,16 +27,20 @@ import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import HeroFilm from '@/components/waiting/HeroFilm';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
+import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
+import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type GamingPick, passAnswerText, type PassPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { loadIntakePictures } from '@/lib/intake/pictures';
-import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
+import { markCodeStepDone } from '@/lib/inviteCodeStep';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
 import { loadMicFilterTest, micForRecording, type MicGroup, swapMicFilter } from '@/lib/micFilterTest';
 import {
@@ -78,8 +84,10 @@ import {
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { loadSoundTest, type SoundResult } from '@/lib/soundTest';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { forgetKept, keptUpload } from '@/lib/upload/keptUpload';
 import { EXCUSE_COPY, type ExcuseId, type ExcuseLang, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
+import { WAIT_COPY } from '@/lib/waiting/copy';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
 import type { RootState } from '@/store/store';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, StepTrail } from '@/views/dashboard/components/connectKit';
@@ -137,6 +145,8 @@ export type ScreenPreview = {
    photo?: PhotoPreview;
    coach?: boolean;
    med?: boolean;
+   /** The question about other people's money with a yes tapped. */
+   agent?: boolean;
    /** A video answer sending (the hippo send story). */
    send?: boolean;
    /** The "one thing to fix" note after a stopped send. */
@@ -257,14 +267,24 @@ const SAMPLE_V2: ScreenQuestion[] = [
       min: 3
    },
    {
-      id: 'freetime_money',
+      // Since 2026-12-27 in place of the question that named betting (George): tapped here (MoneyPicker). A sign-up that
+      // started with the older words keeps its own taps (GamingPicker).
+      id: GAMING_ID,
       kind: 'text',
-      text: 'Do you earn anything from that, or from online games or entertainment?',
-      hint: 'If yes, from what and about how much a month? If no, just type "No".',
+      text: 'Does money for other people pass through your GCash or bank?',
+      hint: 'If yes, for what, and about how much a month? If no, just type "No".',
       min: 1
    },
    { id: 'medical', kind: 'medical', text: 'Do you or your family have a medical problem?', hint: 'Type “no”, or what it is', min: 2 }
 ];
+// /screen-preview?stage=question&q=11&agent=1: somebody who says yes, with the questions after it.
+const SAMPLE_PASS: PassPick = {
+   picks: ['cash', 'app'],
+   jobs: ['I load accounts for people'],
+   name: 'Lucky Hippo Store',
+   earns: '3,000',
+   account: 'My own'
+};
 const SAMPLE_VIDEOS: ScreenVideo[] = [
    { id: 'G4hibvp-T9g', title: 'How to get started (6 simple steps)', tall: true },
    { id: 'SMasdjEpDkg', title: 'How to cash out your loan' },
@@ -380,6 +400,17 @@ export function AnswerRecorder({
 }) {
    const typeOnly = Boolean(unheard?.typeOnly);
    const [state, setState] = useState<RecorderState>(previewState ?? 'idle');
+   // The dark box opens from a short strip to the camera picture when they tap Record: bring the picture and the
+   // button under it onto the screen, so nobody records with half the picture (and Stop) below the fold.
+   const rootRef = useRef<HTMLDivElement>(null);
+   const lastState = useRef(state);
+   useEffect(() => {
+      const wasIdle = lastState.current === 'idle';
+      lastState.current = state;
+      if (!wasIdle || state === 'idle') return;
+      const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      rootRef.current?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+   }, [state]);
    const [clip, setClip] = useState<Clip | null>(null);
    const [left, setLeft] = useState(maxSeconds);
    const [error, setError] = useState<string | null>(null);
@@ -407,10 +438,9 @@ export function AnswerRecorder({
    const [readingClip, setReadingClip] = useState(false);
    const liveRef = useRef<HTMLVideoElement>(null);
    const reviewRef = useRef<HTMLVideoElement>(null);
-   useEffect(() => {
-      preloadHippoStory('camera');
-      preloadHippoStory('send');
-   }, []);
+   // Each film a moment before it is needed: the camera one while they read the question, the send one once they record.
+   usePreloadFilms(STORY_FILMS.camera, state === 'idle');
+   usePreloadFilms(STORY_FILMS.send, state === 'recording' || (state === 'review' && !busy));
    // The send story covers the clip: don't let it keep talking underneath.
    useEffect(() => {
       if (busy) reviewRef.current?.pause();
@@ -589,23 +619,29 @@ export function AnswerRecorder({
    };
 
    return (
-      <div className="flex flex-col gap-4">
+      <div className="flex scroll-mb-3 flex-col gap-4" ref={rootRef}>
+         {/* Before recording the dark box is a short strip, so "Record my answer" is on the screen without scrolling.
+             It opens to the full camera picture the moment they tap. */}
          <div
-            className={`relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
+            className={`relative mx-auto w-full overflow-hidden rounded-[18px] bg-[#1b1230] ${
+               // The picture also fits a short screen (never under 200 px wide), so "Say:" and Stop stay in sight.
+               state === 'idle' ? 'max-w-[300px]' : 'aspect-[3/4] max-w-[max(200px,min(300px,calc((100dvh_-_250px)_*_0.75)))]'
+            } ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
          >
             {state === 'review' && clip?.url ? (
                <video className="size-full object-cover" controls playsInline ref={reviewRef} src={clip.url} />
             ) : (
                <video
-                  className={`size-full -scale-x-100 object-cover ${state === 'recording' ? '' : 'opacity-0'}`}
+                  className={`size-full -scale-x-100 object-cover ${state === 'recording' ? '' : 'opacity-0'} ${state === 'idle' ? 'absolute inset-0' : ''}`}
                   muted
                   playsInline
                   ref={liveRef}
                />
             )}
             {state === 'idle' ? (
-               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#cfc6dd]">
-                  <span className="text-[44px]">🎥</span>
+               // In the normal flow, so larger text makes the strip taller and never cuts the words.
+               <div className="relative flex min-h-[52px] items-center justify-center gap-2.5 px-3 py-2 text-center text-[#cfc6dd]">
+                  <span className="text-[26px] leading-none">🎥</span>
                   <span className="text-[14px] font-semibold">Up to {maxSeconds} seconds</span>
                </div>
             ) : null}
@@ -825,6 +861,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       }
    };
    // v2 medical as the tap-the-hippo game; it writes the same plain answer into `typed`.
+   const [gamingPick, setGamingPick] = useState<GamingPick>(EMPTY_GAMING);
+   const [passPick, setPassPick] = useState<PassPick>(preview?.agent ? SAMPLE_PASS : EMPTY_PASS);
    const [medPick, setMedPick] = useState<MedicalPick>(
       preview?.med
          ? {
@@ -894,6 +932,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // back in to fix a stopped send.
    const { deal, done: dealDone } = useFirstLoanDeal(!preview && Boolean(token) && Boolean(intakeBoot));
    const dealDue = stage === 'intake' && Boolean(intakeBoot) && !needProof && !error && deal !== null;
+   // The same answer, earlier: one small line on "Before you record", so they know what the loan is before the first
+   // video. Only when it was asked at all. Dev preview: a sample rate (&amount=0 hides it, &amount=wait keeps the room).
+   const readyDeal: LoanLineAnswer = preview
+      ? previewLoanDeal(new URLSearchParams(window.location.search).get('amount'))
+      : intakeBoot
+        ? deal
+        : null;
 
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
    useEffect(() => {
@@ -968,18 +1013,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const isAuthChecked = useSelector((state: RootState) => state.auth.isAuthChecked);
    const queryClient = useQueryClient();
    const signedIn = Boolean(authUser?.id);
-   // "Who invited you?" first (src/lib/inviteCodeStep.ts), unless the link already has the code.
-   const [codeAnswered, setCodeAnswered] = useState(false);
+   // A link with a code already says who invited them: sign-up does not offer the code link again.
    useEffect(() => {
       if (ref && !preview) markCodeStepDone();
    }, [ref, preview]);
-   const askCode =
-      !preview &&
-      !ref &&
-      isAuthChecked &&
-      !codeAnswered &&
-      (signedIn ? shouldAskInviteCodeSignedIn(authUser) : shouldAskInviteCodeSignedOut());
-   // Then one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
+   // First, one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
    const [aboutAnswered, setAboutAnswered] = useState(false);
    const [aboutOnAccount, setAboutOnAccount] = useState<boolean | null>(null);
    useEffect(() => {
@@ -993,7 +1031,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          live = false;
       };
    }, [preview, signedIn]);
-   const askAbout = !preview && isAuthChecked && !askCode && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
+   const askAbout = !preview && isAuthChecked && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
    // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
    const [pledgeAnswered, setPledgeAnswered] = useState(false);
    const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
@@ -1011,7 +1049,6 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const askPledge =
       !preview &&
       isAuthChecked &&
-      !askCode &&
       !askAbout &&
       // Signed in: wait for "About you" to load so the two cards keep their order.
       !(signedIn && aboutOnAccount === null) &&
@@ -1290,6 +1327,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             return;
          }
          if (target === 'proof' || problem === 'bad_docs') {
+            // The server could not use the files it has: they go up fresh.
+            forgetKept(docs);
             setUploadedDocs(null);
             setFixNote({ q: 'proof', text });
             setFixing(true);
@@ -1347,15 +1386,19 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       }
       setBusy(true);
       setError(null);
-      const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
       const done: UploadedDoc[] = [];
       setUploadProgress({ done: 0, total: docs.length });
       for (const file of docs) {
          const ext =
             file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-         const path = `${token}/income-${crypto.randomUUID()}.${ext}`;
-         const { error: upError } = await storage.upload(path, file, { contentType: file.type, upsert: false });
-         if (!upError) done.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
+         // Sending again after a failure uploads only what is missing.
+         const path = await keptUpload(`${token}/income`, {
+            bucket: 'pre-screenings',
+            file,
+            makePath: () => `${token}/income-${crypto.randomUUID()}.${ext}`,
+            contentType: file.type
+         });
+         if (path) done.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
          setUploadProgress((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
       }
       setBusy(false);
@@ -1618,6 +1661,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       nextAfter(save({ ...blank(question.id), doc: tip.path, doc_mime: tip.mime }));
    };
 
+   // The clip whose video did not go up on a tap where its sound was up: only that is said once and then let go.
+   const videoNotSent = useRef<Blob | null>(null);
    const acceptClip = async (clip: Clip) => {
       const question = questions[index];
       if (preview) return nextAfter(uploaded);
@@ -1626,25 +1671,35 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (tipped && tipped.clip === clip) return nextAfter(save(tipped.answer));
       setBusy(true);
       setError(null);
-      const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
-      const stamp = crypto.randomUUID();
+      // Next again after a failure sends only the part that did not go up.
+      const upload = (file: Blob, type: string, ext: string) =>
+         keptUpload(`${token}/${question.id}`, {
+            bucket: 'pre-screenings',
+            file,
+            makePath: () => `${token}/${question.id}-${crypto.randomUUID()}.${ext}`,
+            contentType: type
+         });
       const answer: UploadedAnswer = { q: question.id, video: null, audio: null, seconds: Math.round(clip.seconds) };
-      if (clip.audio) {
-         const path = `${token}/${question.id}-${stamp}.wav`;
-         const { error: upError } = await storage.upload(path, clip.audio, { contentType: 'audio/wav', upsert: false });
-         if (!upError) answer.audio = path;
+      if (clip.audio) answer.audio = await upload(clip.audio, 'audio/wav', 'wav');
+      const video = clip.video && clip.video.size <= MAX_VIDEO_BYTES ? clip.video : null;
+      if (video) {
+         const type = baseType(video.type);
+         answer.video = await upload(video, type, extensionFor(type));
       }
-      if (clip.video && clip.video.size <= MAX_VIDEO_BYTES) {
-         const type = baseType(clip.video.type);
-         const path = `${token}/${question.id}-${stamp}.${extensionFor(type)}`;
-         const { error: upError } = await storage.upload(path, clip.video, { contentType: type, upsert: false });
-         if (!upError) answer.video = path;
+      // The sound went up and the video did not: said, and tried again on the next tap. A video that still will not go
+      // up must not hold them here for ever, so that tap goes on with the sound, as before.
+      const askAgain = Boolean(video && !answer.video && answer.audio && videoNotSent.current !== video);
+      if (video && !answer.video) {
+         if (answer.audio) videoNotSent.current = video;
+         trackPrescreenStep('video_not_sent', { q: question.id, sound: Boolean(answer.audio), went_on: Boolean(answer.audio) && !askAgain });
       }
-      if (!answer.audio && !answer.video) {
+      if ((!answer.audio && !answer.video) || askAgain) {
          setBusy(false);
          setError('Could not send. Check your connection and tap Next again.');
          return;
       }
+      // From here the answer holds the paths: a clip the server asks for again later goes up fresh.
+      forgetKept([clip.audio, clip.video].filter((part) => part !== null));
       // The choppy-audio test: which group this clip was recorded in, and where it is, to listen to both later.
       if (clip.mic) trackPrescreenStep('mic_test', { group: clip.mic, video: answer.video, audio: answer.audio, seconds: answer.seconds });
       // First take of this answer: the AI looks and listens once and, if it can't be used (face not
@@ -1720,6 +1775,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       <StepTrail current={step === 'end' ? trailSteps.length : Math.max(0, trailSteps.indexOf(step))} steps={trailSteps} />
    );
    const question = questions[index];
+   usePreloadFilms(STORY_FILMS.doc, !busy && (stage === 'proof' || (stage === 'question' && question?.kind === 'doc')));
    const unheardTimes = (question && unheard[question.id]?.times) || 0;
    // Typed intro, no selfie yet: read from the saved answers, so a reload comes back to this step.
    const selfieStep = preview
@@ -1728,6 +1784,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
            question,
            uploaded.find((a) => a.q === question?.id)
         );
+   // A video question (the "Before you record" card, then the recorder): the header above is smaller on both, so the
+   // main button is on the screen without scrolling and the header does not change size between the two.
+   const videoStep =
+      stage === 'question' && Boolean(question) && !['text', 'medical', 'job', 'photo', 'doc'].includes(question?.kind ?? '') && !selfieStep;
+   // The minutes line waits until the card and the first recorder screen are behind them.
+   const readyCardUp = videoStep && !readyToRecord;
+   const noMinutesLine = readyCardUp || (videoStep && index === 0);
+   // The longest this video may be: the card says it and the recorder keeps to it.
+   const videoSeconds = question?.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS;
    const video = videos[videoIndex];
    const nextVideo = () => {
       if (videoIndex + 1 < videos.length) setVideoIndex(videoIndex + 1);
@@ -1743,7 +1808,6 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          />
       );
    }
-   if (askCode) return <InviteCodeStep onDone={() => setCodeAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
 
@@ -1751,7 +1815,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             <div className="flex items-center justify-center gap-2">
-               <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.png" />
+               <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.webp" />
                <span className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Moodeng Credit</span>
             </div>
 
@@ -1894,6 +1958,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'question' && question ? (
                <div className={card} key={question.id}>
                   <ConnectHero
+                     // The "Before you record" card is open: she shows how easy it is, then the still hippo is back.
+                     film={videoStep && !selfieStep && !readyToRecord ? <HeroFilm film="nameTag" small /> : undefined}
                      image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
                         expired: Boolean(photoExpired[question.id])
                      })}
@@ -1904,12 +1970,12 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                              ? 'Take it now, or pick a photo from the last 2 months.'
                              : v2 && question.kind === 'medical'
                                ? `Question ${index + 1} of ${questions.length} · Just tap to answer`
-                               : question.hint && question.kind !== 'video' && question.kind
+                                : question.hint && question.kind !== 'video' && question.kind
                                  ? // Two pieces, so the count shows in their language whatever the hint is.
                                    [
                                       <span key="count">{`Question ${index + 1} of ${questions.length}`}</span>,
                                       ' · ',
-                                      <span key="hint">{question.hint}</span>
+                                      <span key="hint">{question.id === GAMING_ID ? 'Tap all that fit' : question.hint}</span>
                                    ]
                                  : `Question ${index + 1} of ${questions.length}`
                      }
@@ -1920,10 +1986,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                              ? question.alt
                              : question.text
                      }
+                     small={videoStep}
                      trail={trail(stepOf(question))}
                   />
                   {/* Not while the income part is still ahead: it is most of the time and is not in this count. */}
-                  {v2 && question.kind !== 'photo' && !selfieStep && !(intakeBoot && !intakeResult) ? (
+                  {v2 && question.kind !== 'photo' && !selfieStep && !noMinutesLine && !(intakeBoot && !intakeResult) ? (
                      <p className="-mt-1 text-center text-[13px] font-semibold text-[#8a7f99] dark:text-[#a89bb8]">
                         ⏱ About {minutesLeft(questions, index, askProof && !uploadedDocs)} min left
                      </p>
@@ -1939,6 +2006,22 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                                  setTyped((prev) => ({ ...prev, [question.id]: medicalAnswerText(next) }));
                               }}
                               value={medPick}
+                           />
+                        ) : asksMoney(question) ? (
+                           <MoneyPicker
+                              onChange={(next) => {
+                                 setPassPick(next);
+                                 setTyped((prev) => ({ ...prev, [question.id]: passAnswerText(next) }));
+                              }}
+                              value={passPick}
+                           />
+                        ) : question.id === GAMING_ID ? (
+                           <GamingPicker
+                              onChange={(next) => {
+                                 setGamingPick(next);
+                                 setTyped((prev) => ({ ...prev, [question.id]: gamingAnswerText(next) }));
+                              }}
+                              value={gamingPick}
                            />
                         ) : (
                            <textarea
@@ -2093,6 +2176,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         {busy ? (
                            <div className="rounded-[16px] bg-[#f4f1fb] px-4 py-4 dark:bg-[#221a31]">
                               <HippoStory kind="doc" tone="light" />
+                              <p className="mt-3 text-center text-[14px] font-medium text-[#594d65] dark:text-[#d9cfe8]">
+                                 {WAIT_COPY.again[locale === 'fil' ? 'fil' : 'en']}
+                              </p>
                            </div>
                         ) : null}
                         {docTip[question.id] && !coeFile ? (
@@ -2141,7 +2227,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         useAlt={false}
                      />
                   ) : !readyToRecord ? (
-                     <RecordReadyCard onReady={markReadyToRecord} />
+                     <RecordReadyCard firstLoan={{ answer: readyDeal }} maxSeconds={videoSeconds} onReady={markReadyToRecord} quiet={Boolean(preview)} />
                   ) : soundDue && question.id === 'intro' && (token || preview) && !unheardTimes && !clipTip[question.id] ? (
                      // Before the first video: say one line, and a speech AI has to write it back.
                      <SoundTest
@@ -2170,7 +2256,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            // A new recorder after each "I couldn't hear you": the old clip is gone, ready to record (or type).
                            key={unheardTimes}
                            busy={busy || !!preview?.send}
-                           maxSeconds={question.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS}
+                           maxSeconds={videoSeconds}
                            neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
                            onUse={(clip) => void acceptClip(clip)}
                            previewState={preview?.send || (preview?.coach && clipTip[question.id]) ? 'review' : undefined}
@@ -2270,6 +2356,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            kind="doc"
                            tone="light"
                         />
+                        <p className="mt-3 text-center text-[14px] font-medium text-[#594d65] dark:text-[#d9cfe8]">
+                           {WAIT_COPY.again[locale === 'fil' ? 'fil' : 'en']}
+                        </p>
                      </div>
                   ) : null}
                   <input

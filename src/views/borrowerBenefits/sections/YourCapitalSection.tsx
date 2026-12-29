@@ -2,7 +2,7 @@ import { type JSX } from 'react';
 
 import { Link } from 'react-router-dom';
 
-const benefits = ['Small loans', 'Gradual growth', 'No bank file'];
+const benefits = ['Small loans', 'Gradual growth', 'A record you can share'];
 
 export default function YourCapitalSection(): JSX.Element {
    return (
@@ -13,8 +13,8 @@ export default function YourCapitalSection(): JSX.Element {
                   Start Small. Grow by Repaying.
                </div>
                <p className="mx-auto mt-5 max-w-[680px] text-center text-xl leading-8 text-violet-100 max-md:text-left max-md:text-md-b1">
-                  Moodeng starts with manageable microloans. Repay clearly, unlock more room over time, and show future lenders a record
-                  built from real behavior instead of paperwork.
+                  Moodeng starts with small loans. Repay on time and your limit can go up. Every loan you pay back builds your credit
+                  record.
                </p>
                <div className="mx-auto grid max-w-[760px] grid-cols-3 gap-3 mt-9 w-full text-md-b1 leading-6 text-violet-100 max-md:grid-cols-1">
                   {benefits.map((benefit) => (
@@ -35,14 +35,12 @@ export default function YourCapitalSection(): JSX.Element {
             >
                Explore loans
             </Link>
-            <a
-               href="https://moodeng-credit.gitbook.io/moodeng-credit"
-               target="_blank"
-               rel="noreferrer"
+            <Link
+               to="/support/faq"
                className="inline-flex h-14 min-w-[180px] items-center justify-center rounded-md-pill border border-md-primary-1200 bg-white px-md-5 text-md-primary-1200 max-md:w-full"
             >
                Get help
-            </a>
+            </Link>
          </div>
       </div>
    );

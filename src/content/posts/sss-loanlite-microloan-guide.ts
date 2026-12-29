@@ -253,7 +253,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Looking at another lender too? Ask for the same two numbers, what you receive and what you pay back, and find [these seven lines](/learn/what-to-check-before-you-take-a-loan) before you accept. This is for learning. It is not financial or legal advice.'
+               text: 'Looking at another lender too? Ask for the same two numbers, what you receive and what you pay back, and find [these seven lines](/learn/what-to-check-before-you-take-a-loan) before you accept. For cash advances, sangla and other choices, see [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared). This is for learning. It is not financial or legal advice.'
             }
          ]
       }
@@ -314,6 +314,7 @@ export default defineArticle({
       '/blogs/sss-philhealth-pagibig-for-freelancers',
       '/learn/5-6-lending-explained',
       '/learn/what-to-check-before-you-take-a-loan',
-      '/learn/loan-processing-fee-scam'
+      '/learn/loan-processing-fee-scam',
+      '/blogs/where-to-borrow-5000-options-compared'
    ]
 });

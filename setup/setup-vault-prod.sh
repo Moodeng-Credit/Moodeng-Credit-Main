@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# This script decrypts the production environment variables and prints the SQL commands
-# to add PROJECT_URL and SUPABASE_SECRET_KEY to the Supabase Vault.
+# This script decrypts the production environment variables and writes PROJECT_URL and
+# SUPABASE_SECRET_KEY to the Supabase Vault with psql. It never prints the key.
 
 # Ensure dotenvx is installed
 if ! command -v dotenvx &> /dev/null; then
@@ -37,8 +37,15 @@ fi
 PROJECT_REF=$(echo "$SUPABASE_PROJECT_URL" | sed -E 's/https:\/\/([^.]+)\.supabase\.(co|net).*/\1/')
 
 echo "Project URL: $SUPABASE_PROJECT_URL"
-echo "Secret Key: $SUPABASE_SECRET_KEY"
+echo "Secret Key: found (not shown)"
 echo "Project Ref: $PROJECT_REF"
+echo ""
+printf 'This writes to the LIVE project %s. Type the project ref to continue: ' "$PROJECT_REF"
+read -r TYPED || TYPED=""
+if [ -z "$TYPED" ] || [ "$TYPED" != "$PROJECT_REF" ]; then
+    echo "Stopped. Nothing was changed."
+    exit 1
+fi
 echo ""
 echo "Updating Database Vault for project $PROJECT_REF..."
 
@@ -72,11 +79,10 @@ if command -v psql &> /dev/null; then
         export PGPASSWORD="$SUPABASE_DB_PASSWORD"
     fi
     # Session Pooler Link: postgresql://postgres.[PROJECT_REF]:[password]@aws-1-ap-south-1.pooler.supabase.com:5432/postgres
-    psql "postgresql://postgres.$PROJECT_REF@aws-1-ap-south-1.pooler.supabase.com:5432/postgres" -c "$SQL"
+    psql "postgresql://postgres.$PROJECT_REF@aws-1-ap-south-1.pooler.supabase.com:5432/postgres" -v VERBOSITY=terse -c "$SQL"
 else
-    echo "psql not found. Please run the following SQL manually in the Supabase Dashboard SQL Editor for project $PROJECT_REF:"
-    echo ""
-    echo "$SQL"
+    echo "psql not found. Install it and run this again. Nothing was changed."
+    exit 1
 fi
 
 if [ $? -eq 0 ]; then

@@ -268,6 +268,6 @@ export default defineArticle({
       '/learn/how-to-get-cic-credit-report',
       '/learn/how-to-read-your-credit-report',
       '/learn/cant-pay-online-loan-what-to-do',
-      '/learn/what-to-check-before-you-take-a-loan'
+      '/learn/real-cost-of-a-loan'
    ]
 });

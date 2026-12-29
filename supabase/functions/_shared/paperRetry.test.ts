@@ -8,7 +8,7 @@ import { unreadPapers } from './unreadPapers.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
 const { analyseIncomeDocument } = await import('./incomeDocs.ts');
-const { awake, retryPapers, sortPapers } = await import('./paperRetry.ts');
+const { awake, lateRead, retryPapers, sortPapers } = await import('./paperRetry.ts');
 
 const U = '00000000-0000-4000-8000-000000000001';
 const D1 = '00000000-0000-4000-8000-0000000000d1';
@@ -240,6 +240,37 @@ t('another paper waits too: it calls itself for it', async () => {
    const d = deps(svc);
    await withAi('up', () => retryPapers(svc, {}, d));
    assertEquals(d.calls.again, 1);
+});
+
+// Claude reads the papers in batches (claudeLine.ts): the error a waiting paper carries.
+const CLAUDE_WAIT = 'read failed, we will try again: photo reader: gemini 529: {"error":{"code":529,"message":"waits for Claude: it is read at the next batch"}}';
+
+t('papers that wait for Claude: an AI that is down never holds them back, and it goes on to the next one', async () => {
+   const at = new Date().toISOString();
+   const outage = send(D1, { status: 'failed', error: 'read failed, we will try again: DeepSeek 402: no credit', read_retry_at: at, created_at: new Date(Date.now() - 60 * MIN).toISOString(), file_hashes: ['x'] });
+   const claude = send(D2, { status: 'failed', error: CLAUDE_WAIT, read_retry_at: at, file_hashes: ['y'] });
+   const { svc } = setup({ docs: [outage, claude] });
+   const read: Array<[string, boolean]> = [];
+   const d = deps(svc, { up: () => Promise.resolve(false), read: (id: string, _tries: number, teamOnly: boolean) => (read.push([id, teamOnly]), Promise.resolve()) });
+   const out = (await retryPapers(svc, {}, d)) as Any;
+   // The paper our AI failed on still waits for it; Claude's paper is read, in full: the older one is not a paper we answered.
+   assertEquals([read, out.read, out.down ?? null, outage.read_tries, claude.read_tries, d.calls.again], [[[D2, false]], D2.slice(0, 8), null, 0, 1, 1]);
+   // Only papers that wait for our own AI, and it is down: nothing is touched.
+   const alone = setup({ docs: [send(D1, { status: 'failed', error: 'read failed, we will try again: DeepSeek 402: no credit', read_retry_at: at })] });
+   assertEquals(((await retryPapers(alone.svc, {}, deps(alone.svc, { up: () => Promise.resolve(false) }))) as Any).down, true);
+});
+
+t('papers of one Claude batch are not late for each other; a newer paper we already answered makes the older read team-only', () => {
+   const older = { id: D1, user_id: U, created_at: '2026-12-28T01:00:00Z', error: CLAUDE_WAIT };
+   const newer = { id: D2, user_id: U, created_at: '2026-12-28T02:00:00Z' };
+   assertEquals(lateRead(older, [older, { ...newer, error: CLAUDE_WAIT, read_retry_at: '2026-12-28T09:00:00Z' }]), false);
+   assertEquals(lateRead(older, [older, { ...newer, error: null, read_retry_at: null }]), true);
+   // Still marked from an earlier wait, but read since: it counts as answered.
+   assertEquals(lateRead(older, [older, { ...newer, error: CLAUDE_WAIT, read_retry_at: null }]), true);
+   // A paper our own AI failed on keeps the old rule: any newer paper makes it late.
+   assertEquals(lateRead({ ...older, error: 'read failed, we will try again: DeepSeek 402' }, [{ ...newer, error: CLAUDE_WAIT, read_retry_at: '2026-12-28T09:00:00Z' }]), true);
+   // Somebody else's paper, or an older one, never counts.
+   assertEquals(lateRead(older, [{ ...newer, user_id: 'other' }, { ...newer, created_at: '2026-12-27T02:00:00Z' }]), false);
 });
 
 t('words and times', () => {

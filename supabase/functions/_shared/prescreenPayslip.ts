@@ -17,8 +17,10 @@ import { otherHalfQuestion, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './
 import { photoReaderFor } from './photoReader.ts';
 import { refuseUnreadFor } from './unreadPhotos.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { asOpened } from './lockedPdfs.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
-import { halfAskOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
+import { normalPay } from './oneTimePay.ts';
+import { halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
 import { gapDocOf, manilaToday, proofGaps, sameName } from './proofGaps.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -57,15 +59,24 @@ export const payslipSwitchOn = async (svc: SupabaseClient) =>
 
 const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, b * 0.02);
 
-/** Does the list fit the one figure the grader read: one of the payslips, all of them, or the month? Pure. */
+/**
+ * Does the list fit the one figure the grader read: one of the payslips, all of them, or the month? The grader may give the
+ * pay as printed or without the 13th month (oneTimePay.ts), so the month counts both ways. Pure.
+ */
 export const fitsGrade = (slips: Slip[], month: PayMonth, graded: { net_pay?: unknown; gross_pay?: unknown }) => {
-   const check = (want: unknown, of: (s: Slip) => number | null, total: number | null) => {
+   const asPrinted = payMonth(slips.map(({ one_time_pay: _lines, ...s }) => s));
+   const normal = slips.map(normalPay);
+   const check = (want: unknown, of: (s: Slip) => number | null, totals: Array<number | null>) => {
       const n = Number(want);
       if (want == null || !Number.isFinite(n) || n <= 0) return null;
       const each = slips.map(of).filter((x): x is number => x != null);
-      return [...each, each.reduce((x, y) => x + y, 0), ...(total != null ? [total] : [])].some((x) => close(x, n));
+      return [...each, each.reduce((x, y) => x + y, 0), ...totals.filter((x): x is number => x != null)].some((x) => close(x, n));
    };
-   return check(graded.net_pay, (s) => s.net_pay, month.net) ?? check(graded.gross_pay, (s) => s.gross_pay, month.gross) ?? false;
+   return (
+      check(graded.net_pay, (s) => s.net_pay, [month.net, asPrinted.net, ...normal.map((p) => p.net)]) ??
+      check(graded.gross_pay, (s) => s.gross_pay, [month.gross, asPrinted.gross, ...normal.map((p) => p.gross)]) ??
+      false
+   );
 };
 
 /** The saved list plus a new read's payslips → what to save. Pure. */
@@ -75,12 +86,7 @@ export const addPayslips = (
    graded: { net_pay?: unknown; gross_pay?: unknown },
    at: string
 ): PrescreenPayslips => {
-   const all = [...(before?.slips ?? []), ...slips];
-   const keys = new Set<string>();
-   const unique = all.filter((s) => {
-      const k = `${s.period_start ?? ''}|${s.period_end ?? ''}|${s.net_pay ?? ''}|${s.gross_pay ?? ''}`;
-      return keys.has(k) ? false : (keys.add(k), true);
-   });
+   const unique = slipsOnce([...(before?.slips ?? []), ...slips], (s) => `${s.period_start ?? ''}|${s.period_end ?? ''}|${s.net_pay ?? ''}|${s.gross_pay ?? ''}`);
    const month = payMonth(unique);
    return {
       v: 1,
@@ -118,16 +124,16 @@ export async function readPrescreenPayslips(
       if (opts.photos?.length && (!photos.length || !row.payslip_month)) return { id, skipped: 'no first payslip saved to add these to' };
       if (!photos.length && row.files_removed_at) return { id, skipped: 'files removed' };
       const want = photos.length
-         ? photos.map((path) => ({ bucket: 'income-docs', path, name: path, mime: '' }))
+         ? photos.map((path) => ({ bucket: 'income-docs' as const, path, name: path, mime: '' }))
          : (row.income_files ?? [])
               .filter((f) => !f.kind || f.kind === 'history')
-              .map((f) => ({ bucket: 'pre-screenings', path: f.path, name: f.name || f.path, mime: f.mime ?? '' }));
+              .map((f) => ({ bucket: 'pre-screenings' as const, path: f.path, name: f.name || f.path, mime: f.mime ?? '' }));
       const files = (
          await Promise.all(
             want.map(async (f) => {
                const { data } = await svc.storage.from(f.bucket).download(f.path);
                if (!data) return null;
-               return { name: f.name, mime: f.mime || data.type || 'image/jpeg', bytes: new Uint8Array(await data.arrayBuffer()) };
+               return await asOpened(svc, f.bucket, f.path, { name: f.name, mime: f.mime || data.type || 'image/jpeg', bytes: new Uint8Array(await data.arrayBuffer()) });
             })
          )
       ).filter((f): f is { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> } => !!f);

@@ -127,11 +127,11 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
 };
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const emailHtml = (title: string, body: string, url: string) =>
+export const emailHtml = (title: string, body: string, url: string, button = BUTTON) =>
    `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#100733;font-size:15px;line-height:1.55;">` +
    `<p style="margin:0 0 16px;font-weight:700;font-size:18px;">${escapeHtml(title)}</p>` +
    `<p style="margin:0 0 20px;">${escapeHtml(body).replace(/\n/g, '<br>')}</p>` +
-   `<p style="margin:0 0 20px;"><a href="${url}" style="display:inline-block;background:#6010d2;color:#fff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:600;">${BUTTON}</a></p>` +
+   `<p style="margin:0 0 20px;"><a href="${url}" style="display:inline-block;background:#6010d2;color:#fff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:600;">${escapeHtml(button)}</a></p>` +
    `<p style="margin:0;">The Moodeng Credit team</p></div>`;
 
 type Borrower = {
@@ -239,25 +239,32 @@ export const runProofGuard = async (supabase: SupabaseClient, opts: { dry?: bool
 
 /** The team tapped "Looks good": the parked request is back on the board. */
 export const postBackOnBoard = async (supabase: SupabaseClient, id: string, out: Senders = senders) => {
-   const { data: row } = await supabase.from('proof_requests').select('id, user_id, reviewed_by, items').eq('id', id).maybeSingle();
+   const { data: row } = await supabase.from('proof_requests').select('id, user_id, reviewed_by, review_note, items').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
    const [{ data: user }, { data: loan }, { data: next }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
       supabase.from('loans').select('on_hold_since').eq('borrower_user_id', row.user_id).eq('loan_status', 'Requested').is('funded_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('proof_requests').select('items').eq('user_id', row.user_id).eq('status', 'open').eq('created_by', BETTING_RULE).order('created_at', { ascending: false }).limit(1).maybeSingle()
    ]);
+   const byItself = row.reviewed_by === 'Papers last check';
+   const bet = ((next?.items ?? []) as Array<{ id?: string; bet?: { php?: number | null } }>).find((i) => i.id === 'bet_explain');
    const signed = ((row.items ?? []) as Array<{ id?: string }>).some((i) => i.id === PROMISE_ITEM);
    const toSign = ((next?.items ?? []) as Array<{ id?: string }>).some((i) => i.id === PROMISE_ITEM);
    const what = signed
       ? `✍️ ${personOf(user, row.user_id)} signed the promise that they don't gamble.`
-      : `✅ ${personOf(user, row.user_id)}'s info is OK${row.reviewed_by ? ` (${row.reviewed_by})` : ''}.`;
+      : byItself
+        ? `✅ Last check: ${personOf(user, row.user_id)}'s papers are all in and read, and nothing is open.`
+        : `✅ ${personOf(user, row.user_id)}'s info is OK${row.reviewed_by ? ` (${row.reviewed_by})` : ''}.`;
    // It can be held again in the same moment: the promise comes after the proof, and a person looks at a little betting.
    const now = !loan?.on_hold_since
       ? 'Their loan request is back on the board.'
       : toSign
         ? 'Their loan request waits until they sign the promise that they don’t gamble. We sent it to them.'
-        : 'Their loan request still waits: see Admin → Requests.';
-   await tellTeam(supabase, `${what} ${now}`, out);
+        : byItself && bet
+          ? `The app now asks them about ₱${Number(bet.bet?.php ?? 0).toLocaleString('en-US')} of betting. Their request waits for that answer.`
+          : 'Their loan request still waits: see Admin → Requests.';
+   const known = byItself && row.review_note ? `\nGood to know: ${row.review_note}` : '';
+   await tellTeam(supabase, `${what} ${now}${known}`, out);
    return { ok: true };
 };
 

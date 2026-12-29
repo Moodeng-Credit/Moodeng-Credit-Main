@@ -434,50 +434,66 @@ export const thInterview: Record<string, string> = {
    'On 3 January, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 มกราคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 January, ₱8,000 left your account. What was it for?': 'วันที่ 3 มกราคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 January, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 มกราคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 January. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 มกราคม คุณนำไปใช้จ่ายอะไร?',
    'On 3 February, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 กุมภาพันธ์ มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 February, ₱8,000 left your account. What was it for?': 'วันที่ 3 กุมภาพันธ์ มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 February, ₱8,000 was sent out of your account. Where did it go?':
+      'วันที่ 3 กุมภาพันธ์ มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 February. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 กุมภาพันธ์ คุณนำไปใช้จ่ายอะไร?',
    'On 3 March, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 มีนาคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 March, ₱8,000 left your account. What was it for?': 'วันที่ 3 มีนาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 March, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 มีนาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 March. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 มีนาคม คุณนำไปใช้จ่ายอะไร?',
    'On 3 April, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 เมษายน มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 April, ₱8,000 left your account. What was it for?': 'วันที่ 3 เมษายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 April, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 เมษายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 April. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 เมษายน คุณนำไปใช้จ่ายอะไร?',
    'On 3 May, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 พฤษภาคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 May, ₱8,000 left your account. What was it for?': 'วันที่ 3 พฤษภาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 May, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 พฤษภาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 May. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 พฤษภาคม คุณนำไปใช้จ่ายอะไร?',
    'On 3 June, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 มิถุนายน มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 June, ₱8,000 left your account. What was it for?': 'วันที่ 3 มิถุนายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 June, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 มิถุนายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 June. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 มิถุนายน คุณนำไปใช้จ่ายอะไร?',
    'On 3 July, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 กรกฎาคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 July, ₱8,000 left your account. What was it for?': 'วันที่ 3 กรกฎาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 July, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 กรกฎาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 July. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 กรกฎาคม คุณนำไปใช้จ่ายอะไร?',
    'On 3 August, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 สิงหาคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 August, ₱8,000 left your account. What was it for?': 'วันที่ 3 สิงหาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 August, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 สิงหาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 August. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 สิงหาคม คุณนำไปใช้จ่ายอะไร?',
    'On 3 September, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 กันยายน มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 September, ₱8,000 left your account. What was it for?': 'วันที่ 3 กันยายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 September, ₱8,000 was sent out of your account. Where did it go?':
+      'วันที่ 3 กันยายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 September. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 กันยายน คุณนำไปใช้จ่ายอะไร?',
    'On 3 October, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 ตุลาคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 October, ₱8,000 left your account. What was it for?': 'วันที่ 3 ตุลาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 October, ₱8,000 was sent out of your account. Where did it go?': 'วันที่ 3 ตุลาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 October. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 ตุลาคม คุณนำไปใช้จ่ายอะไร?',
    'On 3 November, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 พฤศจิกายน มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 November, ₱8,000 left your account. What was it for?': 'วันที่ 3 พฤศจิกายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 November, ₱8,000 was sent out of your account. Where did it go?':
+      'วันที่ 3 พฤศจิกายน มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 November. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 พฤศจิกายน คุณนำไปใช้จ่ายอะไร?',
    'On 3 December, ₱8,000 came into your account. Who sent it, and what was it for?':
       'วันที่ 3 ธันวาคม มีเงิน ₱8,000 เข้าบัญชีของคุณ ใครส่งมา และเป็นเงินค่าอะไร?',
    'On 3 December, ₱8,000 left your account. What was it for?': 'วันที่ 3 ธันวาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เป็นค่าอะไร?',
+   'On 3 December, ₱8,000 was sent out of your account. Where did it go?':
+      'วันที่ 3 ธันวาคม มีเงิน ₱8,000 ออกจากบัญชีของคุณ เงินนั้นไปไหน?',
    'You got a $20 loan on 3 December. What did you spend it on?': 'คุณได้รับเงินกู้ $20 เมื่อวันที่ 3 ธันวาคม คุณนำไปใช้จ่ายอะไร?',
    'One of your payslips says ₱20,000 before deductions and ₱17,500 take-home. What was taken off, and why?':
       'สลิปเงินเดือนใบหนึ่งของคุณระบุ ₱20,000 ก่อนหักเงิน และรับจริง ₱17,500 ถูกหักค่าอะไรบ้าง และเพราะอะไร?',

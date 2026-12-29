@@ -131,5 +131,27 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
       [put]
    );
 
-   return { words, ready, type, save, keep, said };
+   /**
+    * Before something else writes on this paper's note: words that are not saved yet, or failed to, go (once more) first, so
+    * they stay in what the team reads. False = they are still not saved.
+    */
+   const settle = useCallback(
+      async (id: PaperId): Promise<boolean> => {
+         await notesSettled();
+         for (;;) {
+            const n = now.current[id];
+            const text = n?.draft?.trim();
+            if (!n || text === undefined || text === n.saved) return true;
+            const ok = await send(id, text);
+            put(id, (x) => ({ ...x, failed: !ok && x.draft !== null }));
+            if (!ok) return false;
+         }
+      },
+      [put, send]
+   );
+
+   /** What this paper's note says now, saved or not. */
+   const current = useCallback((id: PaperId): string => (now.current[id]?.draft ?? now.current[id]?.saved ?? '').trim(), []);
+
+   return { words, ready, type, save, keep, said, settle, current };
 }

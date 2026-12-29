@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { takeFocusRefresh } from '@/lib/focusRefresh';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { clearAuthCookieClient } from '@/lib/utils/cookieConfig';
-import { clearAuth, fetchUser, setAuthChecked, setPreviewAuth, verifyAuthUser } from '@/store/slices/authSlice';
+import { clearAuth, dropServerAuthAnswerOn, fetchUser, setAuthChecked, setPreviewAuth, verifyAuthUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 
 // Pages that run their own auth/session flow. A SIGNED_OUT event on these (e.g. the
@@ -82,6 +82,7 @@ export function AuthInitializer() {
       const {
          data: { subscription }
       } = supabase.auth.onAuthStateChange(async (event, session) => {
+         dropServerAuthAnswerOn(event, session);
          if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
             if (session?.user) {
                dispatch(fetchUser()).catch((err) => {

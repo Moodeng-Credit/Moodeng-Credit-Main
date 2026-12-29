@@ -11,12 +11,14 @@
 import { fromBase64, toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { aiCheckTurn } from './aiCheckTurn.ts';
 import { withToday } from './aiToday.ts';
 import { APPS_MAX_INLINE_BYTES, readVideoWithGemini } from './appsGemini.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Heard, hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { preScreeningChat } from './preScreening.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
+import { needsAuthenticatorCode } from './secondStep.ts';
 import { callTelegramApi } from './telegram.ts';
 import {
    fairFit,
@@ -88,6 +90,8 @@ export type VideoDeps = {
    /** The sound check (hearGate.ts) for these videos: is it on, and what the speech AI makes of one sound file. Missing = off. */
    hearOn?(): Promise<boolean>;
    hear?(wav: Uint8Array, seconds: number | null): Promise<Heard | null>;
+   /** Still under today's limit of sound checks (aiCheckTurn.ts)? Missing = yes. */
+   hearTurn?(userId: string): Promise<boolean>;
    readClip(row: AnswerRow, about: string): Promise<ClipRead>;
    person(userId: string): Promise<{
       name: string;
@@ -99,6 +103,8 @@ export type VideoDeps = {
    /** Sends (or, with msg, rewrites) the team card. Returns the message. */
    card(text: string, userId: string, msg: { chat: string; msg: number } | null): Promise<{ chat: string; msg: number } | null>;
    isAdmin(userId: string): Promise<boolean>;
+   /** This team member still has to enter their authenticator code. */
+   needsCode(): Promise<boolean>;
    background(work: Promise<unknown>): void;
    pause(ms: number): Promise<void>;
    now(): number;
@@ -207,7 +213,7 @@ export const teamCardText = (input: {
 
 // ── the four calls ─────────────────────────────────────────────────────────────────────────────────────
 
-type Reply = Record<string, unknown> & { ok: boolean };
+export type Reply = Record<string, unknown> & { ok: boolean };
 const no = (error: string): Reply => ({ ok: false, error });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EXT = /\.(mp4|webm|mov|m4v|3gp)$/;
@@ -259,7 +265,7 @@ export const HEAR_WAV_MAX = 2_800_000;
 /**
  * video_q_hear: the voice of the answer they are about to send (a sound file, never the video, and it is not
  * kept). 'none' = no words, 'hard' = words that can't be made out (why: few_words | not_speech), 'ok', or 'skip' = we can't say (off, no key,
- * the speech AI is down, a file we can't use): the phone then sends the video as before. Nothing is saved.
+ * the speech AI is down, over today's limit, a file we can't use): the phone then sends the video as before. Nothing is saved.
  */
 const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknown>): Promise<Reply> => {
    const s = await ownOpen(deps, userId, body.set);
@@ -271,6 +277,7 @@ const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknow
    const b64 = typeof body.wav === 'string' ? body.wav : '';
    if (!deps.hear || !deps.hearOn || b64.length < 100 || b64.length > HEAR_WAV_MAX) return skip;
    if (!(await deps.hearOn().catch(() => false))) return skip;
+   if (deps.hearTurn && !(await deps.hearTurn(userId))) return skip;
    let wav: Uint8Array;
    try {
       wav = fromBase64(b64);
@@ -401,6 +408,7 @@ const readAll = async (deps: VideoDeps, s: SetRow, card: SetRow['team_card']) =>
 
 const reread = async (deps: VideoDeps, userId: string, setId: unknown): Promise<Reply> => {
    if (!(await deps.isAdmin(userId))) return no('not_allowed');
+   if (await deps.needsCode()) return no('mfa_required');
    const s = typeof setId === 'string' && UUID.test(setId) ? await deps.set(setId) : null;
    if (!s || s.status !== 'sent') return no('not_sent');
    deps.background(readAll(deps, s, s.team_card));
@@ -437,7 +445,7 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => {
    return r.data;
 };
 
-export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
+export const videoDeps = (svc: SupabaseClient, token: string): VideoDeps => ({
    facts: async (userId) => {
       const [docs, pre, loan, scans] = await Promise.all([
          svc
@@ -522,6 +530,7 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
       const gate = realGateDeps(svc);
       return gate ? hearSound({ ...gate, sound: () => Promise.resolve(wav) }, 'answer.wav', seconds) : Promise.resolve(null);
    },
+   hearTurn: (userId) => aiCheckTurn(svc, userId, 'hear'),
    exists: async (path) => {
       const at = path.lastIndexOf('/');
       const { data } = await svc.storage.from(VIDEO_BUCKET).list(path.slice(0, at), { search: path.slice(at + 1), limit: 2 });
@@ -608,6 +617,11 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
    isAdmin: async (userId) => {
       const { data } = await svc.from('admin_users').select('user_id').eq('user_id', userId).eq('active', true).limit(1);
       return Boolean(data?.length);
+   },
+   needsCode: async () => {
+      const { data, error } = await svc.auth.getUser(token);
+      if (error || !data.user) throw new Error('session not read');
+      return needsAuthenticatorCode(token, data.user.factors);
    },
    background: (work) => {
       const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;

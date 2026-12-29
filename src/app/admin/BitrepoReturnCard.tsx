@@ -6,14 +6,17 @@ import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { useAccount } from 'wagmi';
 
 import { addLedgerEntry } from '@/app/admin/adminFinance';
+import { BentoState } from '@/app/admin/bento/Bento';
 import {
    type CreditFacility,
+   directReturnsToRecord,
    type FacilityLedgerRow,
    type FacilityLoan,
-   directReturnsToRecord,
    facilityReturnDue,
    splitReturn
 } from '@/app/admin/creditLineModel';
+import { LoanCode, MoneyNote } from '@/app/admin/moneyLook';
+import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 import { txExplorerUrl } from '@/lib/txExplorer';
 import { BITREPO_RETURN_ADDRESS, type BitrepoTransfer, listTransfersToBitrepo, sendUsdcToBitrepo } from '@/lib/web3/bitrepoReturn';
 
@@ -65,10 +68,19 @@ export default function BitrepoReturnCard({ facility, loans, ledger, onChanged }
          [
             ...onchain
                .filter((t) => !recorded.has(t.hash.toLowerCase()))
-               .map((t) => ({ key: t.hash, label: 'Sent from the lending wallet', amount: t.amount, at: t.at, tx: t.hash as string | null, loanId: null as string | null })),
+               .map((t) => ({
+                  key: t.hash,
+                  label: 'Sent from the lending wallet',
+                  code: null as string | null,
+                  amount: t.amount,
+                  at: t.at,
+                  tx: t.hash as string | null,
+                  loanId: null as string | null
+               })),
             ...directReturnsToRecord(loans, ledger, BITREPO_RETURN_ADDRESS).map((r) => ({
                key: r.loanId,
-               label: `Repaid straight to BitRepo · ${r.trackingId}`,
+               label: 'Repaid straight to BitRepo',
+               code: r.trackingId as string | null,
                amount: r.amount,
                at: r.at,
                tx: r.tx,
@@ -122,97 +134,123 @@ export default function BitrepoReturnCard({ facility, loans, ledger, onChanged }
    const wrongWallet = Boolean(address && lendingWallet && address.toLowerCase() !== lendingWallet.toLowerCase());
 
    return (
-      <div className="rounded-2xl border border-[#2a1453] bg-[#1a0838] p-4">
-         <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-lg font-bold text-white">Send back to BitRepo</h3>
-            <a
-               className="font-mono text-xs text-[#b99cff] underline"
-               href={`https://basescan.org/address/${BITREPO_RETURN_ADDRESS}`}
-               rel="noreferrer"
-               target="_blank"
-            >
-               {BITREPO_RETURN_ADDRESS}
-            </a>
-         </div>
-         <p className="mt-1 text-sm text-[#a89bb8]">
-            Older loans lent from the advance (not the vault). Their borrowers now repay BitRepo directly; record each repayment here, and send the rest yourself.
+      <>
+         <p className="money-dim max-w-[68ch]">
+            Older loans lent from the advance (not the vault). Their borrowers now repay BitRepo directly. Record each repayment here, and
+            send the rest yourself.
          </p>
 
-         <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div>
-               <p className="text-sm text-[#a89bb8]">To send now</p>
-               <p className={`text-2xl font-black ${due.total > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>{usd(due.total)}</p>
+         <div className="money-top">
+            <div className="bento-box money-hero" data-tone={due.total > 0 ? 'butter' : 'white'}>
+               <p className="money-hero-label">To send now</p>
+               <span className="money-num">{usd(due.total)}</span>
             </div>
-            <p className="text-sm text-[#a89bb8]">
-               Principal <span className="text-white">{usd(due.principalDue)}</span>
-               {' · '}Interest ({(facility.annual_rate * 100).toFixed(0)}%/yr) <span className="text-white">{usd(due.interestDue)}</span>
-               <br />
-               Already sent <span className="text-white">{usd(due.principalReturned + due.interestPaid)}</span>
-               {' · '}Still out with borrowers <span className="text-white">{usd(due.stillOut)}</span> ({due.openLoans} {due.openLoans === 1 ? 'loan' : 'loans'})
-            </p>
-            <div className="ml-auto">
+            <div className="bento-box money-pay" data-tone="white">
                {due.total <= 0 ? (
-                  <span className="text-sm text-emerald-300">Nothing to send ✓</span>
+                  <BentoState tone="good">Nothing to send</BentoState>
                ) : unrecorded.length ? (
-                  <span className="text-sm text-amber-300">Record the transfers below first</span>
+                  <BentoState tone="warn">Record the transfers below first</BentoState>
                ) : !address ? (
-                  <button className="rounded-lg bg-[#6d3cff] px-4 py-2 text-sm font-semibold text-white" onClick={() => openConnectModal?.()} type="button">
+                  <button className="bento-btn" data-kind="ink" onClick={() => openConnectModal?.()} type="button">
                      Connect wallet
                   </button>
                ) : wrongWallet ? (
-                  <span className="text-sm text-amber-300">Use the lending wallet {short(lendingWallet)}</span>
+                  <BentoState tone="warn">Use the lending wallet {short(lendingWallet)}</BentoState>
                ) : (
-                  <button
-                     className="rounded-lg bg-[#6d3cff] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                     disabled={busy}
-                     onClick={() => void send()}
-                     type="button"
-                  >
+                  <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void send()} type="button">
                      {busy ? 'Sending…' : `Send ${usd(due.total)} to BitRepo`}
                   </button>
                )}
+               <p className="money-dim">
+                  It goes to BitRepo’s wallet{' '}
+                  <a
+                     className="money-mono underline underline-offset-2"
+                     href={`https://basescan.org/address/${BITREPO_RETURN_ADDRESS}`}
+                     rel="noreferrer"
+                     target="_blank"
+                  >
+                     {BITREPO_RETURN_ADDRESS}
+                  </a>
+               </p>
             </div>
          </div>
 
-         {error ? <p className="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p> : null}
+         <StatGrid className="money-tiles-4">
+            <Stat label="Principal">{usd(due.principalDue)}</Stat>
+            <Stat label={`Interest (${(facility.annual_rate * 100).toFixed(0)}% a year)`}>{usd(due.interestDue)}</Stat>
+            <Stat label="Already sent">{usd(due.principalReturned + due.interestPaid)}</Stat>
+            <Stat label="Still out with borrowers" note={`${due.openLoans} ${due.openLoans === 1 ? 'loan' : 'loans'}`}>
+               {usd(due.stillOut)}
+            </Stat>
+         </StatGrid>
+
+         {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
          {sentTx ? (
-            <a className="mt-2 inline-block text-sm text-emerald-300 underline" href={txExplorerUrl(sentTx)} rel="noreferrer" target="_blank">
-               Sent ✓ see the transfer
-            </a>
+            <MoneyNote tone="good">
+               Sent.{' '}
+               <a className="bento-link" href={txExplorerUrl(sentTx)} rel="noreferrer" target="_blank">
+                  See the transfer
+               </a>
+            </MoneyNote>
          ) : null}
 
          {unrecorded.length ? (
-            <div className="mt-3 border-t border-[#2a1453] pt-3">
-               <p className="text-sm text-white">Paid to BitRepo, not recorded yet</p>
-               <ul className="mt-1 space-y-1 text-sm">
+            <section data-testid="bitrepo-unrecorded">
+               <div className="money-box-title">
+                  <h3>Paid to BitRepo, not recorded yet</h3>
+               </div>
+               <ul className="money-rows">
                   {unrecorded.map((t, i) => (
-                     <li className="flex flex-wrap items-center gap-3" key={t.key}>
-                        <span className="text-white">{usd(t.amount)}</span>
-                        <span className="text-[#a89bb8]">{t.label}</span>
-                        <span className="text-[#a89bb8]">
-                           {new Date(t.at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' })}
-                        </span>
-                        {t.tx ? (
-                           <a className="font-mono text-xs text-[#b99cff] underline" href={txExplorerUrl(t.tx)} rel="noreferrer" target="_blank">
-                              {short(t.tx)}
-                           </a>
-                        ) : null}
+                     <li className="money-row" data-tone={i === 0 ? 'ask' : 'quiet'} data-wide="" key={t.key}>
+                        <div className="money-row-who">
+                           <h3>{t.label}</h3>
+                           <p>
+                              {new Date(t.at).toLocaleString('en-GB', {
+                                 timeZone: 'Asia/Bangkok',
+                                 dateStyle: 'medium',
+                                 timeStyle: 'short'
+                              })}{' '}
+                              Bangkok
+                           </p>
+                           {t.tx ? (
+                              <p>
+                                 <a
+                                    className="money-mono underline underline-offset-2"
+                                    href={txExplorerUrl(t.tx)}
+                                    rel="noreferrer"
+                                    target="_blank"
+                                 >
+                                    {short(t.tx)}
+                                 </a>
+                              </p>
+                           ) : null}
+                           {t.code ? <LoanCode code={t.code} /> : null}
+                        </div>
+                        <div className="money-row-amount">
+                           <span className="money-num">{usd(t.amount)}</span>
+                        </div>
                         {/* Oldest first, so each one is split against what was due before the next. */}
                         {i === 0 ? (
-                           <button
-                              className="rounded-lg bg-[#6d3cff] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
-                              disabled={busy}
-                              onClick={() => void run(() => record(t.tx, t.amount, t.at, t.loanId), 'Could not save it. Try again.')}
-                              type="button"
-                           >
-                              Record
-                           </button>
+                           <div className="money-row-rest">
+                              <div className="money-row-acts">
+                                 <button
+                                    className="bento-btn"
+                                    data-kind="ink"
+                                    disabled={busy}
+                                    onClick={() => void run(() => record(t.tx, t.amount, t.at, t.loanId), 'Could not save it. Try again.')}
+                                    type="button"
+                                 >
+                                    Record
+                                 </button>
+                              </div>
+                           </div>
                         ) : null}
                      </li>
                   ))}
                </ul>
-            </div>
+               {unrecorded.length > 1 ? <p className="money-dim mt-2">Record them one by one, the oldest first.</p> : null}
+            </section>
          ) : null}
-      </div>
+      </>
    );
 }

@@ -6,6 +6,7 @@ import CallTodaySection from '@/app/admin/CallTodaySection';
 import ChaseView from '@/app/admin/collect/ChaseView';
 import { Tabs } from '@/app/admin/creditLineUi';
 import LoanExtensionSection from '@/app/admin/LoanExtensionSection';
+import { PageIcon } from '@/app/admin/PageIcon';
 import RefundSection from '@/app/admin/RefundSection';
 
 // Admin → Collect (/admin/collect): one page for everyone who owes money soon or is late. Four views in the address:
@@ -29,7 +30,10 @@ export default function CollectSection({ actorUserId }: { actorUserId: string | 
    return (
       <section className="ph-no-capture space-y-5" data-clarity-mask="true" data-testid="collect">
          <div>
-            <h2 className="text-3xl font-black text-white">Collect</h2>
+            <h2 className="text-3xl font-black text-white">
+               <PageIcon tab="collect" />
+               Collect
+            </h2>
             <p className="mt-1 text-sm text-[#a89bb8]">
                Everyone who has to pay soon or is late. What you send or save here shows as the last contact.
             </p>

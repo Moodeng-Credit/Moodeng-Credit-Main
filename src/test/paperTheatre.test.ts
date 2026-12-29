@@ -1,5 +1,5 @@
 // The big view of a paper: which papers a row of the evidence card opens, what its marks are, and the zoom. The card
-// itself with a click on "See the paper": nothing is read before the tap. Everyone and everything here is made up.
+// itself with a click on "See the paper" and then "Open big": nothing is read before the tap. Everyone and everything here is made up.
 import { act, createElement as h } from 'react';
 
 import { createRoot } from 'react-dom/client';
@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { mayHavePaper, useRowPapers } from '@/app/admin/scorecard/useRowPapers';
+import { freshLink } from '@/app/admin/user/files/filesApi';
 import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
 import FileViewer from '@/app/admin/user/files/FileViewer';
+import { PaperInline } from '@/app/admin/user/files/PaperInline';
 import {
    fitView,
    keepIn,
@@ -40,6 +42,7 @@ vi.mock('@/app/admin/user/files/filesApi', () => ({
    loadFiles: io.load,
    photoLinks: vi.fn(async () => ({ 'u1/slip.jpg': 'https://x.test/slip.jpg', 'u1/hist.jpg': 'https://x.test/hist.jpg' })),
    freshLink: vi.fn(async () => 'https://x.test/a'),
+   listLink: vi.fn(async (f: { path: string }) => `https://x.test/${f.path.slice(3)}`),
    saveLabelCheck: vi.fn()
 }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ functions: { invoke: io.invoke } }) }));
@@ -138,6 +141,16 @@ describe('"See the paper"', () => {
          'div',
          null,
          h('button', { onClick: () => rows.see(row), id: 'see' }, rows.say?.text ?? 'see'),
+         rows.openRow
+            ? h(PaperInline, {
+                 label: row.label,
+                 items: rows.items,
+                 urls: rows.urls,
+                 quoted: rows.quoted,
+                 onBig: rows.big,
+                 onClose: rows.close
+              })
+            : null,
          isOpen && about && files.open
             ? h(FileViewer, {
                  about,
@@ -160,6 +173,7 @@ describe('"See the paper"', () => {
       act(() => (host.querySelector(sel) as HTMLElement).click());
       await settle();
    };
+   const BIG = '[aria-label^="Open big"]';
    const input = {
       docs: [io.doc('slip', 'payslip'), io.doc('hist', 'gcash_history')],
       dossierDocs: [],
@@ -189,12 +203,17 @@ describe('"See the paper"', () => {
       host.remove();
    });
 
-   it('reads nothing before the tap, then opens the row’s paper with its marks first', async () => {
+   it('reads nothing before the tap, shows the row’s paper in the page, and big with its marks first', async () => {
       act(() => root.render(h(Card)));
       await settle();
       expect(io.load).not.toHaveBeenCalled();
       await tap('#see');
       expect(io.load).toHaveBeenCalledTimes(1);
+      // The paper drops down in the page first, and marks cost money: none are asked for there.
+      expect(host.querySelector('dialog')).toBeNull();
+      expect(host.querySelector('[data-testid="paper-inline"] img')?.getAttribute('src')).toBe('https://x.test/hist.jpg');
+      expect(io.invoke).not.toHaveBeenCalled();
+      await tap(BIG);
       expect(host.querySelector('dialog')?.getAttribute('aria-label')).toBe('Gambling: GCash history');
       const list = host.querySelector('[data-testid="paper-marks"]')?.textContent ?? '';
       expect(list.indexOf('Betting')).toBeGreaterThan(-1);
@@ -206,21 +225,68 @@ describe('"See the paper"', () => {
       expect(made).toEqual(['u1/hist.jpg']);
    });
 
-   it('closing it does not open it again; a second tap does, without reading the files again', async () => {
+   it('closing the big view goes back to the paper in the page; it opens again without reading the files again', async () => {
       act(() => root.render(h(Card)));
       await tap('#see');
+      await tap(BIG);
       act(() => host.querySelector('dialog')?.dispatchEvent(new Event('close')));
       await settle();
       expect(host.querySelector('dialog')).toBeNull();
-      await tap('#see');
+      expect(host.querySelector('[data-testid="paper-inline"]')).not.toBeNull();
+      await tap(BIG);
       expect(host.querySelector('dialog')).not.toBeNull();
       expect(io.load).toHaveBeenCalledTimes(1);
+   });
+
+   it('a chat video: one we saved plays, one we have no copy of says so and offers no button that cannot work', async () => {
+      const show = async (f: SentFile) => {
+         const video = {
+            ...item(f.path, 'other', { files: [f] }),
+            name: 'Video',
+            place: 'Messenger',
+            at: '2026-12-10T05:00:00.000Z',
+            how: 'Not read by an AI',
+            facts: [],
+            again: []
+         } as unknown as SentItem;
+         const none = () => undefined;
+         act(() =>
+            root.render(
+               h('div', { key: f.path }, [
+                  h(PaperInline, { key: 'in', label: 'x', items: [video], urls: {}, quoted: null, onBig: none, onClose: none }),
+                  h(FileViewer, {
+                     key: 'big',
+                     items: [video],
+                     onClose: none,
+                     onMark: async () => undefined,
+                     open: { key: f.path, file: 0 },
+                     order: [f.path],
+                     setOpen: none,
+                     urls: {},
+                     userId: 'u1'
+                  })
+               ])
+            )
+         );
+         await settle();
+      };
+      await show(file('u1/a.mp4', { kind: 'video', origin: null, url: 'https://x.test/a.mp4' }));
+      expect(host.querySelector('dialog video')).not.toBeNull();
+      expect(host.textContent).toContain('Open in a new tab');
+      vi.mocked(freshLink).mockClear();
+      await show(file('messenger:1', { kind: 'video', origin: null }));
+      expect(host.querySelector('dialog video')).toBeNull();
+      expect(host.querySelector('dialog')?.textContent).toContain('We have no copy of this video');
+      expect(host.querySelector('[data-testid="paper-inline"]')?.textContent).toContain('We have no copy of this video');
+      expect(host.querySelector('dialog a')?.textContent).toContain('Open the Page inbox');
+      expect(host.textContent).not.toMatch(/Open the file|Open in a new tab|New tab/);
+      expect(freshLink).not.toHaveBeenCalled();
    });
 
    it('no paper behind the row: it says so instead of opening an empty view', async () => {
       act(() => root.render(h(Card, { row: { ...LINE, key: 'bills', label: 'Rent and bills' } })));
       await tap('#see');
-      expect(host.querySelector('dialog')).toBeNull();
+      expect(host.querySelector('[data-testid="paper-inline"]')).toBeNull();
       expect(host.querySelector('#see')?.textContent).toMatch(/^No paper here/);
    });
 
@@ -228,6 +294,7 @@ describe('"See the paper"', () => {
       io.invoke.mockResolvedValue({ data: null, error: new Error('down') });
       act(() => root.render(h(Card)));
       await tap('#see');
+      await tap(BIG);
       expect(host.querySelector('dialog img')).not.toBeNull();
       expect(host.querySelector('[data-testid="paper-marks"]')?.textContent).toMatch(/could not mark this one.*Try again/);
    });
@@ -264,6 +331,7 @@ describe('"See the paper"', () => {
          answer({ [paths[0]]: '7,500.00', [paths[1]]: 'Net 8,000.00', 'u1/slip.jpg': '8,000.00' }, {});
          act(() => root.render(h(Card, { row: PAY })));
          await tap('#see');
+         await tap(BIG);
          expect(now()).toContain('2 of 3');
          expect(says()).toBe('');
       });
@@ -272,6 +340,7 @@ describe('"See the paper"', () => {
          answer({}, { [paths[0]]: '7,500.00', [paths[1]]: 'Net 8,000.00', 'u1/slip.jpg': '9,000.00' });
          act(() => root.render(h(Card, { row: PAY })));
          await tap('#see');
+         await tap(BIG);
          expect(now()).toContain('1 of 3');
          expect(says()).toBe('Go to the page with ₱8,000');
          await tap('[data-testid="quoted-amount"] button');
@@ -283,6 +352,7 @@ describe('"See the paper"', () => {
          answer({ [paths[0]]: '7,500.00', [paths[1]]: '7,600.00', 'u1/slip.jpg': '9,000.00' }, {});
          act(() => root.render(h(Card, { row: PAY })));
          await tap('#see');
+         await tap(BIG);
          expect(now()).toContain('1 of 3');
          expect(says()).toMatch(/^₱8,000 is not marked on any page here/);
       });

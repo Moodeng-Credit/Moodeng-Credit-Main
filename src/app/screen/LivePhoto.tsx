@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Loader2, SwitchCamera } from 'lucide-react';
 
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+
+import { STORY_FILMS } from '@/app/screen/hippoStories';
 import PhotoCheckStory from '@/app/screen/PhotoCheckStory';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { clock, docHint, GALLERY_MAX_AGE_MS, OLD_FILE_MS, PHOTO_SECONDS, shrinkFile, shrinkImage } from '@/lib/prescreenV2';
@@ -91,6 +94,7 @@ export default function LivePhoto({
    // The phone's own camera / photos didn't open either (Messenger blocks them for some).
    const picker = usePickerWatch();
    useEffect(() => onExpired?.(state === 'expired'), [state, onExpired]);
+   usePreloadFilms(STORY_FILMS.photo, state === 'ready' || state === 'starting' || state === 'live' || state === 'review');
    const videoRef = useRef<HTMLVideoElement>(null);
    const streamRef = useRef<MediaStream | null>(null);
    const fileRef = useRef<HTMLInputElement>(null);

@@ -1,4 +1,5 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 
 // moodeng.app/send/<token>: papers added with no sign-in, in any browser (George, 2026-12-16: papers go through the
 // website, never the Messenger chat). Migration 20261216190000_send_links.sql. A send becomes an income document like
@@ -7,7 +8,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 const rpc = (fn: string, args?: Record<string, unknown>) =>
    Promise.resolve(getSupabaseBrowserClient().rpc(fn as never, args as never)) as Promise<{
       data: unknown;
-      error: { message?: string } | null;
+      error: { message?: string; code?: string } | null;
    }>;
 
 export type SendStage = 'checking' | 'got' | 'unclear' | 'locked';
@@ -72,25 +73,29 @@ export const fetchSendLink = async (token: string): Promise<SendLink | null | 'e
 
 export type SendLinkResult = 'ok' | 'too_many' | 'closed' | 'failed';
 
-/** Upload into the link's own folder, then send them as one paper. `onFileDone` ticks once per file. */
+/** Upload into the link's own folder, then send them as one paper; again after a failure = only what is missing goes up. `onFileDone` ticks once per file. */
 export const sendThroughLink = async (token: string, folder: string, files: File[], onFileDone?: () => void): Promise<SendLinkResult> => {
    try {
       const sent: Array<{ path: string; name: string; mime: string; size: number }> = [];
       for (const file of files) {
          const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'file';
-         const path = `${folder}/${crypto.randomUUID()}-${safeName}`;
-         const { error } = await getSupabaseBrowserClient()
-            .storage.from('income-docs')
-            .upload(path, file, { contentType: file.type, upsert: false });
+         const path = await keptUpload(folder, {
+            bucket: 'income-docs',
+            file,
+            makePath: () => `${folder}/${crypto.randomUUID()}-${safeName}`,
+            contentType: file.type
+         });
          // All or nothing: half a history read as the whole one would be wrong.
-         if (error) return 'failed';
+         if (!path) return 'failed';
          sent.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
          onFileDone?.();
       }
       const { error } = await rpc('submit_send_link', { p_token: token, p_files: sent });
+      if (!error || !stillUsable(error)) forgetKept(files);
       if (!error) return 'ok';
       return /too many/i.test(error.message ?? '') ? 'too_many' : /closed/i.test(error.message ?? '') ? 'closed' : 'failed';
    } catch {
+      forgetKept(files);
       return 'failed';
    }
 };

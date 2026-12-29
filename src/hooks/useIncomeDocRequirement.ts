@@ -53,8 +53,9 @@ export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
  * `fresh` = read from the server since this screen mounted and not mid-refetch. The cached value can
  * be from before they sent a document, so anything that acts on its own (the auto-send after coming
  * back from /documents) waits for it; a tap can use the cached value as before.
+ * `known` = the server answered once since this screen mounted (or failed); stays true during a later refetch.
  */
-export function useIncomeDocFacts(enabled: boolean): IncomeDocFacts & { fresh: boolean } {
+export function useIncomeDocFacts(enabled: boolean): IncomeDocFacts & { fresh: boolean; known: boolean } {
    const { data, isFetchedAfterMount, isFetching } = useQuery({
       queryKey: ['income-doc-requirement'],
       queryFn: fetchIncomeDocFacts,
@@ -62,5 +63,5 @@ export function useIncomeDocFacts(enabled: boolean): IncomeDocFacts & { fresh: b
       staleTime: 0,
       refetchOnMount: 'always'
    });
-   return { ...(data ?? OFF), fresh: isFetchedAfterMount && !isFetching };
+   return { ...(data ?? OFF), fresh: isFetchedAfterMount && !isFetching, known: isFetchedAfterMount };
 }

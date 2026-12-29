@@ -57,21 +57,13 @@ export const INVITE_STRINGS = {
    claimed: { en: '+{n} Pandesal is yours 🥖', fil: 'Sa iyo na ang +{n} Pandesal 🥖' },
    notNow: { en: 'Your Pandesal is waiting. Try again later.', fil: 'Naghihintay ang Pandesal mo. Subukan ulit mamaya.' },
    failed: { en: 'That didn’t work. Try again.', fil: 'Hindi gumana. Subukan ulit.' },
-   // /affiliate hero, code ticket, friends list, add a friend (personal code only)
+   // /affiliate hero, code ticket, empty list (personal code only); the pill and hint lines are on the team's view
    heroBig: { en: 'EARN {n} PANDESAL', fil: '{n} PANDESAL PARA SA IYO' },
    heroSub: { en: 'for every friend who pays on time', fil: 'sa bawat kaibigang nagbayad on time' },
    stubUnit: { en: 'Pandesal per friend who pays on time', fil: 'Pandesal sa bawat kaibigang nagbayad on time' },
-   friendsHead: {
-      en: 'Signed up → Approved → Has a loan → Paid on time = {n} Pandesal for you',
-      fil: 'Nag-sign up → Approved → May loan → Nagbayad on time = {n} Pandesal para sa iyo'
-   },
    friendsEmpty: {
       en: 'Share your code to earn your first {n} Pandesal',
       fil: 'I-share ang code mo para makuha ang unang {n} Pandesal mo'
-   },
-   addFriendNote: {
-      en: 'We’ll find them. If they joined in the last 30 days, you get {n} Pandesal when they pay on time.',
-      fil: 'Hahanapin namin sila. Kung sumali sila sa nakaraang 30 araw, may {n} Pandesal ka kapag nagbayad sila on time.'
    },
    pill: { en: '+{n} Pandesal', fil: '+{n} Pandesal' },
    pillLocked: { en: '{n} Pandesal locked', fil: '{n} Pandesal naka-lock' },

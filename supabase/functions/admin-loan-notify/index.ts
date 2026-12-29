@@ -9,6 +9,8 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { nudgeText } from '../_shared/nudgeText.ts';
+import { payOnlyLine } from '../_shared/payOnlyInApp.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Usernames, names and admin-typed reasons go into the HTML email: escape them.
 const escapeHtml = (value: string) =>
@@ -76,6 +78,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    const body = await req.json().catch(() => ({}));
    const kind: 'extension' | 'nudge' | 'connect' = body.kind;
@@ -147,15 +150,16 @@ serve(async (req) => {
       }
 
       const helpLine = `If you're having any trouble repaying, please reach out — we're here to help. Email ${SUPPORT_EMAIL} or message us on Telegram at ${SUPPORT_TELEGRAM}.`;
-      emailText = `Hi ${name},\n\n${intro}\n\n${helpLine}\n\nRepay here: ${repayUrl}\n\n${signOff}`;
+      emailText = `Hi ${name},\n\n${intro}\n\n${payOnlyLine()}\n\n${helpLine}\n\nRepay here: ${repayUrl}\n\n${signOff}`;
       emailHtml =
          `<div style="font-family:system-ui,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a1a1a">` +
          `<p>Hi ${escapeHtml(name)},</p>` +
          `<p>${escapeHtml(intro).replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>')}</p>` +
          `<p><a href="${repayUrl}" style="display:inline-block;background:#8336f0;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:700">Repay now</a></p>` +
+         `<p>${escapeHtml(payOnlyLine())}</p>` +
          `<p>${helpLine.replace(SUPPORT_EMAIL, `<a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`).replace(SUPPORT_TELEGRAM, `<a href="${SUPPORT_TELEGRAM}">Telegram</a>`)}</p>` +
          `<p>${signOff}</p></div>`;
-      telegramText = `${subject}\n\n${intro}\n\n${helpLine}`;
+      telegramText = `${subject}\n\n${intro}\n\n${payOnlyLine()}\n\n${helpLine}`;
    }
 
    let borrowerEmailSent = false;

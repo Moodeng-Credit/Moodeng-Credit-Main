@@ -4,6 +4,8 @@
 // Interest follows the BitRepo pilot terms: simple, actual/365, on Deployed Principal only — a loan's principal
 // counts from its funding date until the day it is repaid (Manila calendar dates), split by calendar month.
 
+import { csvCell } from '@/lib/csvCell';
+
 export interface CreditFacility {
    id: string;
    name: string;
@@ -390,11 +392,7 @@ export function draftRationale(
    return parts.join(' ');
 }
 
-const csvCell = (value: unknown) => {
-   const text = value === null || value === undefined ? '' : String(value);
-   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
-export const toCsv = (rows: unknown[][]) => rows.map((row) => row.map(csvCell).join(',')).join('\n');
+export const toCsv = (rows: unknown[][]) => rows.map((row) => row.map((v) => csvCell(v)).join(',')).join('\n');
 
 // Loan-level rows for the lender (Schedule B). Private IDs only — no names, usernames or wallets.
 export function lenderLoanRows(loans: FacilityLoan[], asOf: string): unknown[][] {

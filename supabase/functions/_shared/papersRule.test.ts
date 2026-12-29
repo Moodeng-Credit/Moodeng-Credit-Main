@@ -1,6 +1,17 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { papersRuleOn, papersStopAutoGood, papersTeamLine } from './papersRule.ts';
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+import {
+   gapOnLink,
+   paperLinkOf,
+   papersFirst,
+   papersLook,
+   papersRuleOn,
+   papersStopAutoGood,
+   papersTeamLine,
+   papersToAsk,
+   proofAskOnLink
+} from './papersRule.ts';
 
 const card = { chat: -100, msg: 7 };
 const fake = (data: unknown, error: { message: string } | null = null) => {
@@ -82,4 +93,56 @@ Deno.test('on, papers sent and waiting for the team (review item 1): stopped, sa
    assertEquals(await papersStopAutoGood(fake({ on: true, missing: [] }).svc as never, 'ps', 'on', card, sender().send), false);
    // odd values are ignored, never an error
    assertEquals(papersTeamLine({ on: true, missing: [], waiting: 'x' as never }), null);
+});
+
+// ── papers first: right after the grade, before any hold (20261226000000) ────────────────────────────
+const both = (look: unknown, ask: unknown = null, error: { message: string } | null = null) => {
+   const calls: string[] = [];
+   return {
+      calls,
+      svc: { rpc: (fn: string) => (calls.push(fn), Promise.resolve({ data: fn === 'papers_look' ? look : ask, error: fn === 'papers_look' ? null : error })) } as never
+   };
+};
+
+Deno.test('papers first: looked at, asked once, one line that promises no yes', async () => {
+   const f = both({ on: true, missing: ['The bill'], waiting: [], asked_before: false }, { on: true, missing: ['The bill'], asked: true, asked_before: false });
+   const s = sender();
+   assertEquals(await papersFirst(f.svc, 'ps', 'on', card, s.send), true);
+   assertEquals(f.calls, ['papers_look', 'papers_for_prescreen']);
+   assertEquals(s.sent, ['📄 Papers missing: The bill. They got one link to send them. No automatic ✅ until they are here.']);
+});
+
+Deno.test('papers first: nothing missing, only waiting for us, asked before, or not for them = the look and nothing else', async () => {
+   for (const look of [
+      { on: true, missing: [] },
+      { on: true, missing: [], waiting: ['The bill'] },
+      { on: true, missing: ['The bill'], asked_before: true },
+      { on: true, missing: ['The bill'], skip: 'closed' },
+      { on: true, no_account: true, missing: [] },
+      { on: false },
+      null
+   ]) {
+      const f = both(look, { on: true, missing: ['The bill'], asked: true });
+      const s = sender();
+      assertEquals([await papersFirst(f.svc, 'ps', 'on', card, s.send), f.calls, s.sent.length], [false, ['papers_look'], 0]);
+   }
+   const off = both({ on: true, missing: ['The bill'] });
+   assertEquals([await papersFirst(off.svc, 'ps', 'off', card, sender().send), await papersLook(off.svc, 'ps', null), off.calls], [false, null, []]);
+});
+
+Deno.test('papers first: a failed ask says nothing and stops nothing (the look before the automatic ✅ still stands)', async () => {
+   const f = both({ on: true, missing: ['The bill'], asked_before: false }, null, { message: 'down' });
+   const s = sender();
+   assertEquals([await papersFirst(f.svc, 'ps', 'on', card, s.send), s.sent.length], [false, 0]);
+   assertEquals(papersToAsk(await papersLook({ rpc: () => Promise.reject(new Error('down')) } as never, 'ps', 'on')), []);
+});
+
+Deno.test('the link of this pre-screening: its papers, and whether it came back', async () => {
+   const db = (status: string) => fakeSvc({ proof_requests: [{ pre_screening_id: 'ps', status, created_at: '2026-12-01', items: [{ id: 'papers_history', label: 'History' }, null, { label: '' }] }] }) as never;
+   assertEquals(await paperLinkOf(db('open'), 'ps'), { ids: ['papers_history'], labels: ['History'], sent: false });
+   assertEquals((await paperLinkOf(db('submitted'), 'ps'))?.sent, true);
+   assertEquals([await paperLinkOf(db('open'), 'other'), await paperLinkOf(db('expired'), 'ps')], [null, null]);
+   const link = { ids: ['papers_history'], labels: ['History'], sent: false };
+   assertEquals(['history_dates', 'too_old', 'payslip_other_half', 'bank_source', 'not_their_name'].map((c) => gapOnLink(link, c)), [true, true, false, false, false]);
+   assertEquals([proofAskOnLink(link), proofAskOnLink(null), proofAskOnLink({ ids: ['papers_bill'], labels: ['The bill'], sent: false })], [true, false, false]);
 });

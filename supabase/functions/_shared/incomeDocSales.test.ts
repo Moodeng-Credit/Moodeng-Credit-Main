@@ -3,7 +3,7 @@
 // (2026-12-16). Nothing approves it by itself; a selfie or a cartoon is sent back as before. Made-up people and amounts.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { analyseIncomeDocument, type Extracted, normalizeExtracted, SALES_NOTE, salesRecordPatch, verdictOf } from './incomeDocs.ts';
+import { analyseIncomeDocument, type Extracted, INVOICE_ALONE_NOTE, invoicePatch, normalizeExtracted, SALES_NOTE, salesRecordPatch, verdictOf } from './incomeDocs.ts';
 import { setMainAi } from './mainAi.ts';
 
 // Another test file may have set SUPABASE_URL: the switch is never looked up here.
@@ -167,4 +167,42 @@ test('end to end: a selfie from a seller is sent back; so is the notebook of som
 
 Deno.test('the words for a sales record still refuse a selfie, a cartoon and a receipt for something bought', () => {
    for (const w of ['selfie', 'cartoon', 'receipt or bill for something they bought', 'Never guess']) assertStringIncludes(SALES_NOTE, w);
+});
+
+// ---- An invoice from someone with no payslip (2026-12-26) ----
+const field = (label: string, value: string) => ({ key: label.toLowerCase().replace(/\W+/g, '_'), label, value, page: 1, source_text: `${label} ${value}` });
+const invoice = {
+   readable: false,
+   doc_type: 'other',
+   currency: 'PHP',
+   unreadable_reason: 'Service invoice receipt, not proof of income',
+   transactions: [],
+   fields: [field('No.', '901'), field('Date', 'Nov 1, 2026'), field('TOTAL AMOUNT DUE', '12,500.00')]
+};
+
+Deno.test('an invoice with an amount waits for the team; nothing scored, approved or counted as income', () => {
+   const out = invoicePatch(doc(invoice));
+   assert(out);
+   assertEquals([out.status, out.verdict, out.doc_type, out.score, out.risk, out.questions], ['done', 'needs_review', 'other', null, null, null]);
+   assert(!('decision' in out) && !('resend_reason' in out));
+   assertEquals((out.extracted as Extracted).readable, true);
+   assertEquals((out.metrics as Record<string, unknown>).income_in, null);
+   assertStringIncludes(String(out.memo), INVOICE_ALONE_NOTE);
+   assertStringIncludes(String(out.memo), 'PHP 12,500 as written');
+   assertEquals(invoicePatch(doc(invoice), 1)?.risk, 'red');
+});
+
+Deno.test('no amount, no invoice, or a real history: as before', () => {
+   assertEquals(invoicePatch(doc({ ...invoice, fields: [field('No.', '901')] })), null);
+   assertEquals(invoicePatch(doc({ ...invoice, unreadable_reason: 'A store receipt' })), null);
+   assertEquals(invoicePatch(doc(selfie)), null);
+   assertEquals(invoicePatch(doc({ ...invoice, doc_type: 'gcash_history' })), null);
+});
+
+test('end to end, someone with a job: the invoice waits for the team, is not sent back and not approved', async () => {
+   const { last, saved } = await run([invoice], false);
+   assertEquals([last?.verdict, last?.status, last?.resend_reason], ['needs_review', 'done', undefined]);
+   assert(saved.every((p) => !('decision' in p)));
+   const copied = await run([invoice], false, { sameFile: 1 });
+   assertEquals([copied.last?.verdict, copied.last?.risk], ['needs_review', 'red']);
 });

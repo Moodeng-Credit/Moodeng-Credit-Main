@@ -14,15 +14,59 @@
  *   ok    = every line was read (false: the AI was down, the reply was empty, the file could not be read);
  *   names = names on the team's list, printed on the photo;
  *   ai    = names only the AI calls betting (not on the list): for the team to look at, never an automatic reject.
+ *   bets  = the betting rows on it (late reads only, lateBets.ts).
  * No mark on an image = a read from before this check, or a file nobody's AI read.
  */
-export type PhotoMark = { ok: boolean; names?: string[]; ai?: string[] };
-export type MarkedFile = { path?: string; mime?: string | null; problem?: string | null; gambling?: PhotoMark | null };
+export type PhotoMark = { ok: boolean; names?: string[]; ai?: string[]; bets?: PhotoBet[] };
+/** One betting row: the name on our list, the pesos (null = not read), money back from it, the time printed for it. */
+export type PhotoBet = { n: string; a: number | null; in?: true; w?: string };
+export type MarkedFile = {
+   path?: string;
+   mime?: string | null;
+   problem?: string | null;
+   gambling?: PhotoMark | null;
+   /** Another history of theirs contradicts this one (statementRead.ts, paperClash.ts): the words for the team. */
+   clash?: string | null;
+   /** The file says an AI made or redrew it (statementRead.ts). */
+   ai_stamp?: boolean;
+   /** A day or an address on it that can't be real (paperFake.ts). */
+   made_up?: string;
+};
+/** Two histories that can't both be true for one account: the words, or null. The money in is then not counted. Pure. */
+export const clashOf = (s: { files?: unknown }): string | null =>
+   (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).find((f) => typeof f?.clash === 'string' && f.clash.trim())?.clash ?? null;
+
+/** An AI stamp on one of its files, also one our reader could not use. Alone never a no: photo enhancers leave it too. Pure. */
+export const stampedFile = (s: { files?: unknown }): boolean => (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).some((f) => f?.ai_stamp === true);
+
+/** A day or an address on one of its files that can't be real (paperFake.ts): the words, or null. Pure. */
+export const madeUpOnFile = (s: { files?: unknown }): string | null =>
+   (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).find((f) => typeof f?.made_up === 'string' && f.made_up.trim())?.made_up ?? null;
 
 /** Files that are not part of the history (the same list as statement_save_read's files_count). */
 export const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unreadable']);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : []);
 const uniq = (v: string[]) => [...new Set(v)];
+
+/** Files whose rows never reach the statement's own sum: a photo we set aside. */
+const SET_ASIDE = new Set(['wrong_doc', 'unreadable']);
+type AsideFile = { problem?: string | null; gambling?: PhotoMark | null; bet?: { php?: number; open?: number; days?: Array<{ d: string; php: number }> } | null };
+/**
+ * Betting payments on photos that were set aside ("wrong document"): the name is on our list and an amount was read, so
+ * money was paid, whatever the page is called (until 2026-12-28 nobody counted it). A name alone still
+ * says nothing: that stays "please look". `byDay` = the days the rows already count, never counted twice; two photos of
+ * one day count once, the most seen. Pure.
+ */
+export const asideBets = (files: readonly AsideFile[] | null | undefined, byDay: ReadonlyArray<{ d: string; php: number }> = []): { names: string[]; php: number; days: Array<{ d: string; php: number }> } => {
+   const paid = (files ?? []).filter((f) => SET_ASIDE.has(f?.problem ?? '') && Number(f?.bet?.php) > 0 && list(f?.gambling?.names).length > 0);
+   const known = new Set(byDay.map((x) => x.d));
+   const most = new Map<string, number>();
+   for (const f of paid) for (const x of f.bet?.days ?? []) if (!known.has(x.d)) most.set(x.d, Math.max(most.get(x.d) ?? 0, x.php));
+   const days = [...most].sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, php]) => ({ d, php }));
+   // A photo whose day we could not read: the biggest of them, as two can be the same one.
+   const undated = Math.max(0, ...paid.filter((f) => !f.bet?.days?.length).map((f) => Number(f.bet?.php) || 0));
+   return { names: uniq(paid.flatMap((f) => list(f.gambling?.names))), php: undated + days.reduce((s, x) => s + x.php, 0), days };
+};
 
 /** A statement row (files with their marks), or the risk check's facts (counted in SQL: statement_facts). */
 export type BettingFacts = {

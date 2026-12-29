@@ -11,6 +11,7 @@ const setup = (rows: LockedRow[], keys: Record<string, string>, over: Partial<Pr
       waiting: async () => rows,
       download: async (r) => new TextEncoder().encode(r.path),
       opens: async (bytes, pw) => keys[new TextDecoder().decode(bytes)] === pw,
+      names: async () => ['Juan Dela Cruz'],
       claimTry: async (r) => (log.push(`try ${r.path}`), true),
       giveBack: async (r) => void log.push(`back ${r.path}`),
       saveOpen: async (r) => (log.push(`open ${r.path}`), 'saved'),
@@ -24,6 +25,12 @@ Deno.test('right password: saved open, read again, no try used', async () => {
    const t = setup([row('a')], { a: 'pw' });
    assertEquals(await t.go(' pw '), { ok: true, opened: true });
    assertEquals(t.log, ['try a', 'open a', 'reread r1']);
+});
+Deno.test('their GCash number: the copy is saved with the password made from it', async () => {
+   const used: string[] = [];
+   const t = setup([row('a')], { a: 'delacruz0134' }, { saveOpen: async (_r, _b, pw) => (used.push(pw), 'saved') });
+   assertEquals(await t.go('0917-555-0134'), { ok: true, opened: true });
+   assertEquals([used, t.log], [['delacruz0134'], ['try a', 'reread r1']]);
 });
 Deno.test('wrong password: one try, and how many are left', async () => {
    const t = setup([row('a', 3)], { a: 'pw' });

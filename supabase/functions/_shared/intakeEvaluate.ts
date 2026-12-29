@@ -254,7 +254,9 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       out.push(
          thin.why === 'short'
             ? `Statement covers only ${thin.days} day${thin.days === 1 ? '' : 's'} (${peso(thin.inPhp)} came in): not a month, not counted as income proof`
-            : `Statement ends ${thin.days} days before it was sent: too old, not counted as income proof`
+            : thin.why === 'person'
+              ? 'Statement not counted as income proof yet: a person looks at it first'
+              : `Statement ends ${thin.days} days before it was sent: too old, not counted as income proof`
       );
    else if (!shown) out.push('Proof could not be read');
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')
@@ -319,6 +321,8 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
    // UNNAMED NIGHT PAYMENTS (2026-12-13): a question only (never a flag or a hold): the lines carry no name.
    const night = readFor(a, reads, 'gcash')?.history?.night_pays ?? readFor(a, reads, 'proof')?.history?.night_pays;
    if (night) out.push(`Your history shows ${night.count} payments between midnight and 6 AM (${peso(night.total)}) — what are they for?`);
+   const [run] = readFor(a, reads, 'gcash')?.history?.unnamed_pays ?? readFor(a, reads, 'proof')?.history?.unnamed_pays ?? [];
+   if (run) out.push(`Your history shows ${run.n} QR payments of ${peso(run.php)} on one day (${run.d}) with no name on them — who did you pay?`);
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')
       out.push('You said no payment is late, but you’re late with the lending app — right?');
    if (isFamily(a) && a.famwho && a.famwhen) {
@@ -485,20 +489,4 @@ export const tier1Check = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode
    for (const h of holds) if (h !== 'remit' && h !== 'no_read') reasons.push(HOLD_LABEL[h]);
    for (const f of flags) if (f !== 'Proof could not be read') reasons.push(`Flag: ${f}`);
    return { pass: reasons.length === 0, reasons: [...new Set(reasons)].slice(0, 12) };
-};
-
-/**
- * The one line under the first loan on the result screen. The SAME words for everyone: no amounts, nothing
- * that could differ between people (a borrower is never told that others get different numbers).
- */
-const RESULT_WORDS = {
-   en: 'Pay it back on time and it can grow, little by little.',
-   fil: 'Bayaran ito on time at puwede itong lumaki, paunti-unti.'
-};
-export const RESULT_LINE: Record<GroupId, { en: string; fil: string }> = {
-   g1: RESULT_WORDS,
-   g2: RESULT_WORDS,
-   g3: RESULT_WORDS,
-   g4: RESULT_WORDS,
-   g5: RESULT_WORDS
 };

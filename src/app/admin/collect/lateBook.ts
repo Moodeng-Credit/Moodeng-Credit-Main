@@ -314,6 +314,12 @@ export function firstBand(book: LateBook): BandKey {
    return order.find((key) => rowsInBand(book, key).length > 0) ?? 'today';
 }
 
+/** The band "Not late" opens with: the nearest due day with anybody in it, never the late people. */
+export function firstOnTimeBand(book: LateBook): BandKey {
+   const order: BandKey[] = ['today', 'week', 'later'];
+   return order.find((key) => rowsInBand(book, key).length > 0) ?? 'today';
+}
+
 /** "due today" / "4 days late" / "due tomorrow" / "due in 5 days". */
 export function whenWords(daysLate: number | null): string {
    if (daysLate == null) return 'no due date';

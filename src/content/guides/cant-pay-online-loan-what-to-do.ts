@@ -103,7 +103,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'If the amount looks wrong, ask the lender to show how it was computed: the amount you borrowed, the interest, each fee and the penalty. The lender can say no to a new date. Still, the law on financial consumer protection says financial companies must have a free way to handle your concerns, so ask for the customer service or complaints team if a collector will not listen.'
+               text: 'If the amount looks wrong, use the message in our [interest cap lesson](/learn/interest-cap-small-loans-philippines) to ask how it was computed. The lender can say no to a new date. Still, the law on financial consumer protection says financial companies must have a free way to handle your concerns, so ask for the customer service or complaints team if a collector will not listen.'
             }
          ]
       },
@@ -121,7 +121,7 @@ export default defineArticle({
                rows: [
                   [
                      'Penalty',
-                     'Your contract sets it. For small, short loans from lending companies, the SEC also sets a limit. The rule is in the sources at the end of this page.'
+                     'Your contract sets it. For small, short loans from lending companies, the SEC also sets a limit. It is linked below.'
                   ],
                   ['Calls and messages', 'Collectors may remind you. They may not threaten or shame you.'],
                   [
@@ -133,7 +133,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Read more on [fixing a bad credit record](/learn/fix-bad-credit-record-philippines) and on [jail threats and court papers](/learn/makukulong-ba-sa-utang).'
+               text: 'Read more on [the interest and penalty limits](/learn/interest-cap-small-loans-philippines), on [fixing a bad credit record](/learn/fix-bad-credit-record-philippines) and on [jail threats and court papers](/learn/makukulong-ba-sa-utang).'
             }
          ]
       },
@@ -157,7 +157,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Protect yourself first, then deal with the money. Not sure the company is allowed to lend? The SEC is the office that gives lending companies their authority, so it is the one to ask.'
+               text: 'Protect yourself first, then deal with the money. Check whether the company has SEC authority using [this step-by-step check](/learn/check-lending-app-sec-registered).'
             },
             {
                type: 'ul',
@@ -260,7 +260,8 @@ export default defineArticle({
       '/learn/ola-harassment-what-to-do-where-to-report',
       '/learn/makukulong-ba-sa-utang',
       '/learn/delayed-salary-philippines-what-to-do',
-      '/learn/fix-bad-credit-record-philippines'
+      '/learn/fix-bad-credit-record-philippines',
+      '/learn/interest-cap-small-loans-philippines'
    ],
    image: '/hippos/thinking.png',
    imageAlt: 'Moodeng the hippo wearing glasses, one hand on her chin, thinking'

@@ -4,24 +4,39 @@ import { lazy, type ReactNode, Suspense } from 'react';
 
 import type { DailyCheckLine } from '@/app/admin/adminHomeModel';
 import type { AdminTab } from '@/app/admin/adminNav';
-import { Panel, Pill } from '@/app/admin/creditLineUi';
+import '@/app/admin/bento/home.css';
+import CloseHome from '@/app/admin/close/CloseHome';
+import { Panel } from '@/app/admin/creditLineUi';
+import HomeFold from '@/app/admin/home/HomeFold';
 import HomeWorklist from '@/app/admin/home/HomeWorklist';
 import type { HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
+import LatePeople from '@/app/admin/home/LatePeople';
 import RecentPeopleStrip from '@/app/admin/home/RecentPeopleStrip';
 import SinceLastLooked from '@/app/admin/home/SinceLastLooked';
 import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
-import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
+const AdsHomeCard = lazy(() => import('@/app/admin/ads/SpendHomeCard'));
 
-// Admin → Home: the first screen. "Are people paying us back?" on top, as George asked (four numbers, details fold out);
-// then who needs you now, each opening the exact place to deal with it, and who is stuck; then the money out and what it should bring
-// back; then charts, the people opened last, what changed since you last looked, and the daily data check.
+// Admin → Home: the first screen, for today's work. "Are people paying us back?" on top, as George asked; then the late
+// people to write to; then who is close to a loan, a card each; then what waits for our yes or no (this week only), as
+// numbers: the cards name the people; then what the Facebook ads cost. Money and charts,
+// and what changed since the last look, stay shut until somebody opens them, so the page is short and reads the database
+// only for what is on it. The daily data check is one line.
+
+export interface DailyCheck {
+   ran: boolean;
+   ok: boolean;
+   issues: number;
+   checkedAt: string;
+   lines: DailyCheckLine[];
+}
 
 interface AdminHomeProps {
    loaded: boolean;
-   dailyCheck: { ran: boolean; ok: boolean; issues: number; checkedAt: string; lines: DailyCheckLine[] };
+   dailyCheck: DailyCheck;
    onOpen: (tab: AdminTab) => void;
    /** The "owed, due today, late" card. */
    moneyToday?: ReactNode;
@@ -31,77 +46,145 @@ interface AdminHomeProps {
    extraGroups?: HomeWorkGroup[];
 }
 
-export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, charts, extraGroups }: AdminHomeProps) {
+/** The daily data check: loud only when it found something, one quiet line when it passed or never ran. */
+export function DailyCheckNote({ check, loaded, onOpen }: { check: DailyCheck; loaded: boolean; onOpen: (tab: AdminTab) => void }) {
+   if (!check.ran) return loaded ? <p className="home-check">The daily data check has not run yet.</p> : null;
+   if (check.ok) return <p className="home-check">Daily data check passed, {check.checkedAt}.</p>;
    return (
-      <section className="mx-auto max-w-5xl space-y-4">
-         <h2 className="sr-only">Home</h2>
-
-         <Suspense
-            fallback={
-               <Panel title="Are people paying us back?">
-                  <p className="text-sm text-[#a89bb8]">Loading…</p>
-               </Panel>
-            }
-         >
-            <RepaymentPanel />
-         </Suspense>
-
-         <HomeWorklist extraGroups={extraGroups} />
-
-         <StuckHomePanel onOpen={() => onOpen('stuck')} />
-
-         {moneyToday}
-
-         <MoneyForecastPanel onComingDue={() => onOpen('collect')} />
-
-         {charts}
-
-         <RecentPeopleStrip />
-
-         <SinceLastLooked />
-
-         <Panel
-            aside={
-               !dailyCheck.ran ? null : dailyCheck.ok ? (
-                  <Pill tone="good">Passed</Pill>
-               ) : (
-                  <Pill tone="warn">{dailyCheck.issues} to review</Pill>
-               )
-            }
-            title="Daily data check"
-         >
-            {!dailyCheck.ran ? (
-               <p className="text-sm text-[#a89bb8]">{loaded ? 'No check has run yet.' : 'Loading…'}</p>
-            ) : dailyCheck.ok ? (
-               <p className="text-sm font-bold text-emerald-300">Loans, requests and accounts line up.</p>
-            ) : dailyCheck.lines.length ? (
-               <ul>
-                  {dailyCheck.lines.map((line) => (
-                     <li
-                        className="flex items-center gap-3 border-t border-[#2a1453] py-2.5 text-sm first:border-t-0 first:pt-0 last:pb-0"
-                        key={line.code}
-                     >
-                        <span className="w-7 shrink-0 text-right font-black tabular-nums text-amber-300">{line.count}</span>
-                        <span className="min-w-0 flex-1 text-white">{line.label}</span>
-                        {line.tab ? (
-                           <button
-                              className="shrink-0 text-xs font-bold text-[#b99cff] underline"
-                              onClick={() => onOpen(line.tab as AdminTab)}
-                              type="button"
-                           >
-                              Open
-                           </button>
-                        ) : null}
-                     </li>
-                  ))}
-               </ul>
+      <p className="home-check" data-testid="home-check" data-tone="warn">
+         <span>
+            Daily data check: {check.issues} to review ({check.checkedAt}).
+         </span>
+         {check.lines.map((line) =>
+            line.tab ? (
+               <button key={line.code} onClick={() => onOpen(line.tab as AdminTab)} type="button">
+                  {line.count} {line.label}
+               </button>
             ) : (
-               <p className="text-sm text-amber-300">
-                  {dailyCheck.issues} item{dailyCheck.issues === 1 ? '' : 's'} to review.
-               </p>
-            )}
-            {dailyCheck.ran ? <p className="mt-3 text-xs text-[#a89bb8]">Last checked {dailyCheck.checkedAt}</p> : null}
-         </Panel>
+               <span key={line.code}>
+                  {line.count} {line.label}
+               </span>
+            )
+         )}
+      </p>
+   );
+}
+
+/** Where each part of Home goes. The parts come in ready, so the look check can fill them without the database. */
+export function AdminHomeLayout({
+   repayment,
+   late,
+   close,
+   work,
+   ads,
+   money,
+   charts,
+   changes,
+   recent,
+   check,
+   foldsOpen
+}: {
+   repayment: ReactNode;
+   late: ReactNode;
+   /** Who is close to a loan. */
+   close: ReactNode;
+   work: ReactNode;
+   /** What the Facebook ads cost, one small card. */
+   ads?: ReactNode;
+   /** Only put on the page once its fold is opened. */
+   money?: ReactNode;
+   charts?: ReactNode;
+   changes?: ReactNode;
+   recent?: ReactNode;
+   check?: ReactNode;
+   /** For the look check: every fold open (or shut), whatever was remembered. */
+   foldsOpen?: boolean;
+}) {
+   return (
+      <section className="home-page">
+         <h2 className="sr-only">Home</h2>
+         {repayment}
+         {late}
+         {close}
+         {work}
+         {ads}
+         {money || charts || changes ? (
+            <div className="home-folds">
+               {money ? (
+                  <HomeFold
+                     art="loan"
+                     hint="Owed, due today, late, coming back"
+                     id="money"
+                     startOpen={foldsOpen}
+                     title="Money with borrowers"
+                  >
+                     {money}
+                  </HomeFold>
+               ) : null}
+               {charts ? (
+                  <HomeFold art="bars" hint="Loans, approvals and sign-ups over time" id="charts" startOpen={foldsOpen} title="Charts">
+                     {charts}
+                  </HomeFold>
+               ) : null}
+               {changes ? (
+                  <HomeFold
+                     art="bell"
+                     hint="Approvals, loans, repayments since last look"
+                     id="changes"
+                     startOpen={foldsOpen}
+                     title="What changed"
+                  >
+                     {changes}
+                  </HomeFold>
+               ) : null}
+            </div>
+         ) : null}
+         {recent}
+         {check}
       </section>
+   );
+}
+
+export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, charts, extraGroups }: AdminHomeProps) {
+   const lateInMenu = extraGroups?.find((group) => group.key === 'late');
+   return (
+      <AdminHomeLayout
+         ads={
+            <Suspense fallback={null}>
+               <AdsHomeCard onOpen={() => onOpen('ads')} />
+            </Suspense>
+         }
+         changes={<SinceLastLooked />}
+         charts={charts}
+         check={<DailyCheckNote check={dailyCheck} loaded={loaded} onOpen={onOpen} />}
+         close={<CloseHome onOpenList={() => onOpen('stuck')} />}
+         late={<LatePeople menuFailed={lateInMenu?.state === 'failed'} onRetryMenu={lateInMenu?.retry} />}
+         money={
+            <>
+               {moneyToday}
+               <MoneyForecastPanel onComingDue={() => onOpen('collect')} />
+            </>
+         }
+         recent={<RecentPeopleStrip />}
+         repayment={
+            <Suspense
+               fallback={
+                  <Panel
+                     title={
+                        <>
+                           <BentoIcon inline name="piggy" size={24} />
+                           Are people paying us back?
+                        </>
+                     }
+                  >
+                     <p className="home-line">Loading…</p>
+                  </Panel>
+               }
+            >
+               <RepaymentPanel />
+            </Suspense>
+         }
+         work={<HomeWorklist decisionNames={false} extraGroups={extraGroups} />}
+      />
    );
 }

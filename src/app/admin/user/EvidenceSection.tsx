@@ -224,6 +224,7 @@ function ScanCopy({ s }: { s: ScanRow }) {
                            f.payslip.period_start && f.payslip.period_end ? `${f.payslip.period_start} to ${f.payslip.period_end}` : null,
                            f.payslip.gross_pay != null ? `gross ${pesos(f.payslip.gross_pay)}` : null,
                            f.payslip.net_pay != null ? `net ${pesos(f.payslip.net_pay)}` : null,
+                           ...f.payslip.one_time_pay.map((l) => `with ${l.label} ${pesos(l.amount)} (not a normal month)`),
                            f.payslip.hire_date ? `hired ${f.payslip.hire_date}` : null,
                            f.payslip.ytd_gross != null ? `year to date ${pesos(f.payslip.ytd_gross)}` : null
                         ]

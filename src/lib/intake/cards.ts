@@ -204,9 +204,9 @@ export type IntakeRead = {
     * STATEMENT STEP (2026-12-13): this statement is too thin to stand in for the income proof: 'short' = it covers
     * `days` days (under two weeks), 'old' = its last row is `days` days before the day it was read. It is still the
     * history (betting, lenders). Stamped when it is read (statementCoverage.thinStatement); absent = fine, or a read
-    * from before this rule (unchanged).
+    * from before this rule (unchanged). 'person' (2026-12-29): somebody of ours looks at it before it counts.
     */
-   thin?: { why: 'short' | 'old'; days: number };
+   thin?: { why: 'short' | 'old' | 'person'; days: number };
    /** Whole months between the document's last date and the day it was read (0 = this month). */
    age_months?: number | null;
    history?: {
@@ -235,6 +235,10 @@ export type IntakeRead = {
       };
       /** Round unnamed payments between midnight and 6 AM, when it is a habit: a question for the call only. */
       night_pays?: { count: number; total: number; nights: number };
+      /** The same round amount to QR codes with no name, 3 times or more a day: a question for the call only. */
+      unnamed_pays?: Array<{ d: string; php: number; n: number }>;
+      /** "Web Pay" payments with no name, 3 times or more a day: a line for the team only, never asked. */
+      web_pays?: Array<{ d: string; n: number; php: number }>;
    } | null;
    /**
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the
@@ -549,7 +553,7 @@ const thinKept = (a: IntakeAnswers, reads: IntakeReads): boolean => {
    return r?.statement === true && Boolean(r.thin);
 };
 /** For the team: the statement that was not used as the income proof because it is too thin, and why. */
-export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'short' | 'old'; days: number; inPhp: number } | null => {
+export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'short' | 'old' | 'person'; days: number; inPhp: number } | null => {
    if (withAmount(readFor(a, reads, 'proof'))) return null;
    const r = readFor(a, reads, 'gcash');
    return r?.statement === true && r.thin ? { ...r.thin, inPhp: r.history?.money_in ?? 0 } : null;

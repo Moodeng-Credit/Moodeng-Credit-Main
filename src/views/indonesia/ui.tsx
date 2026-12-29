@@ -109,7 +109,7 @@ export function IdPage({
          <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col">
             <div data-i18n-skip className="flex items-center justify-between gap-3 px-4 pt-3">
                <div className="flex min-w-0 items-center gap-2">
-                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.png" />
+                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.webp" />
                   <span className="truncate text-[15px] font-extrabold tracking-[-0.01em]">Moodeng Credit</span>
                </div>
                <LangToggle />
@@ -150,10 +150,29 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 }
 
 /** One step's heading: hippo + title (+ one short line). */
-export function StepHead({ image, title, subtitle }: { image: string; title: ReactNode; subtitle?: ReactNode }) {
+export function StepHead({
+   image,
+   art,
+   bigArt = false,
+   title,
+   subtitle
+}: {
+   image: string;
+   /** A moving picture in place of the still image (same spot, same size). */
+   art?: ReactNode;
+   /** A bigger moving picture, so a small movement can be seen. Nothing below it moves down. */
+   bigArt?: boolean;
+   title: ReactNode;
+   subtitle?: ReactNode;
+}) {
    return (
       <div className="flex items-center gap-3">
-         <img alt="" aria-hidden="true" className="h-[84px] w-[72px] shrink-0 select-none object-contain" draggable={false} src={image} />
+         {art ? (
+            // bigArt: the row keeps its height; the taller picture stands a little over the card's top edge.
+            <span className={`flex h-[84px] shrink-0 items-end justify-center ${bigArt ? 'w-[92px]' : 'w-[72px]'}`}>{art}</span>
+         ) : (
+            <img alt="" aria-hidden="true" className="h-[84px] w-[72px] shrink-0 select-none object-contain" draggable={false} src={image} />
+         )}
          <div className="min-w-0 flex-1">
             <h2 className="text-[22px] font-extrabold leading-[26px] tracking-[-0.01em]">{title}</h2>
             {subtitle ? <p className="mt-1 text-[15px] leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">{subtitle}</p> : null}

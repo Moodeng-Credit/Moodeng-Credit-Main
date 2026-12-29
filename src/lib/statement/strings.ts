@@ -117,6 +117,8 @@ export const STATEMENT_STRINGS = {
       fil: 'Nasa email o text na kasama ng file ang password.'
    },
    u_q: { en: 'Add your pages. I’ll check the dates as you go.', fil: 'Ilagay ang mga page mo. Titingnan ko ang mga petsa habang naglalagay ka.' },
+   // While their files are sent and read (the clock, "no need to send again" and the game are in ReadingWait).
+   u_wait: { en: 'Thank you! You can wait here while I read.', fil: 'Salamat! Puwede kang maghintay dito habang nagbabasa ako.' },
    u_checking: { en: 'Checking the dates…', fil: 'Tinitingnan ang mga petsa…' },
    u_see: { en: 'I can see **{a}** to **{b}**.', fil: 'Kita ko ang **{a}** hanggang **{b}**.' },
    u_see2: { en: 'I can see **{a}** to **{b}** and **{c}** to **{d}**.', fil: 'Kita ko ang **{a}**–**{b}** at **{c}**–**{d}**.' },
@@ -164,18 +166,23 @@ export const STATEMENT_STRINGS = {
    saw: { en: 'I see about **₱{in}** came in this month.', fil: 'Mga **₱{in}** ang pumasok ngayong buwan.' },
    saw_fb: { en: 'Thank you for showing me.', fil: 'Salamat sa pagpapakita.' },
    bt_q: {
-      en: 'I see about **₱{bet}** going to {shop} this month. Is that right?',
-      fil: 'Mga **₱{bet}** ang napunta sa {shop} ngayong buwan. Tama ba?'
+      en: 'I see about **₱{bet}** going out to apps and sites this month. Is that right?',
+      fil: 'Mga **₱{bet}** ang lumabas papunta sa mga app at site ngayong buwan. Tama ba?' // FIL: native check
    },
    bt_a: { en: 'Yes, about that', fil: 'Oo, mga ganyan' },
    bt_b: { en: 'No, it’s less', fil: 'Hindi, mas maliit' },
    bt_c: { en: 'No, it’s more', fil: 'Hindi, mas malaki' },
-   bt_d: { en: 'That wasn’t me', fil: 'Hindi ako ’yon' },
    bt_fb: { en: 'Thank you for telling me.', fil: 'Salamat sa pagsasabi.' },
+   us_q: { en: 'One last question: who uses this account?', fil: 'Huling tanong: sino ang gumagamit ng account na ito?' },
+   us_me: { en: 'Only me', fil: 'Ako lang' },
+   us_both: { en: 'Me and someone else', fil: 'Ako at may iba pa' },
+   us_other: { en: 'It is not my account', fil: 'Hindi ko account ito' },
    k_loan: { en: 'Before your new loan', fil: 'Bago ang bagong loan mo' },
    l_q: { en: 'Before your new loan, show me your last **30** days.', fil: 'Bago ang bagong loan mo, ipakita ang huling **30** araw.' },
    l_stale: { en: 'Your last one is from **{date}**.', fil: 'Ang huli mo ay noong **{date}** pa.' },
-   l_first: { en: 'I don’t have one from you yet.', fil: 'Wala pa akong ganito mula sa’yo.' },
+   // Names the paper (George, 2026-12-26): "I don't have one from you yet" alone on the screen said nothing.
+   l_first: { en: 'You haven’t sent me your GCash or bank history yet.', fil: 'Hindi mo pa nase-send sa akin ang GCash o bank history mo.' }, // FIL: native check
+   l_first_app: { en: 'You haven’t sent me your **{app}** history yet.', fil: 'Hindi mo pa nase-send sa akin ang **{app}** history mo.' }, // FIL: native check
    l_same: { en: '{app}, like last time', fil: '{app}, gaya ng dati' },
    l_change: { en: 'Change', fil: 'Palitan' },
    l_fresh: { en: 'I need a new one each time. It only takes a minute.', fil: 'Kailangan ko ng bago kada request. Isang minuto lang.' },
@@ -208,6 +215,20 @@ export const STATEMENT_STRINGS = {
    p_name_link: { en: 'It is mine. The name is different.', fil: 'Akin ito. Iba lang ang pangalan.' },
    u_unlock: { en: 'This file is locked. Let me open it…', fil: 'Naka-lock ang file. Bubuksan ko…' },
    p_lock: { en: 'This file is locked. What is its password?', fil: 'Naka-lock ang file na ito. Ano ang password nito?' },
+   // GCash locks its file with the surname + the last 4 digits of that GCash's number: the number is all we miss
+   // (George, 2026-12-26: asking for a "password" feels wrong). Never stored (statementPasswords.ts typedTries).
+   // FIL: native check
+   p_lock_num: {
+      en: 'This file is locked. Which number is your GCash under?',
+      fil: 'Naka-lock ang file na ito. Anong number ang gamit ng GCash mo?'
+   },
+   p_lock_num_ph: { en: 'Your GCash number', fil: 'GCash number mo' },
+   p_lock_why: {
+      en: 'GCash locks this file with your name and number. That is why I ask.',
+      fil: 'Nila-lock ng GCash ang file gamit ang pangalan at number mo. Kaya ako nagtatanong.'
+   },
+   p_lock_shots: { en: 'Send screenshots instead', fil: 'Screenshots na lang ang i-send' },
+   p_lock_pw: { en: 'I know the file’s password', fil: 'Alam ko ang password ng file' },
    p_lock_again: { en: 'That did not open it. Try once more?', fil: 'Hindi nabuksan. Subukan ulit?' },
    p_lock_ph: { en: 'File password', fil: 'Password ng file' },
    p_lock_btn: { en: 'Open it', fil: 'Buksan' },
@@ -308,6 +329,13 @@ export const STATEMENT_STRINGS = {
    q_add: { en: 'Add another account', fil: 'Magdagdag ng isa pang account' },
    q_only: { en: 'This is the only one I use', fil: 'Ito lang ang gamit ko' },
    q_which: { en: 'Which one do you use most?', fil: 'Alin ang pinakamadalas mong gamitin?' },
+   // NEW 2026-12-27 (Taglish needs the native check): the same card for an account in another currency (Wise, PayPal). It can
+   // be full of money, so never "I don't see much money": we ask for the account they spend from.
+   q_fx: { en: 'Thank you! This helps us.', fil: 'Salamat! Nakakatulong ito.' },
+   q_fx_ask: { en: 'Which account do you spend from? Show me that one too.', fil: 'Aling account ang ginagamit mo sa gastos? Ipakita rin iyon.' },
+   q_fx_n1: { en: 'GCash, Maya or your bank', fil: 'GCash, Maya o bangko mo' },
+   q_fx_n2: { en: 'Where you pay for food and bills', fil: 'Pambayad mo sa pagkain at bills' },
+   q_fx_which: { en: 'Which one do you spend from?', fil: 'Alin ang ginagamit mo sa gastos?' },
    d_all: { en: 'All set. Thank you!', fil: 'Ayos na. Salamat!' },
    d_part: { en: 'Thank you. A teammate may ask for the rest.', fil: 'Salamat. Baka hingin ng teammate ang kulang.' },
    d_person: { en: 'Thank you. A teammate will look at it.', fil: 'Salamat. Titingnan ito ng teammate.' },
@@ -393,11 +421,24 @@ export const STATEMENT_WHOLE: Partial<Record<StatementKey, Record<PageLang, stri
    u_send: { id: 'Kirim {n} halaman', th: 'ส่ง {n} หน้า', vi: 'Gửi {n} trang' },
    saw: { id: 'Aku lihat sekitar ₱{in} masuk bulan ini.', th: 'ฉันเห็นว่าเดือนนี้มีเงินเข้าประมาณ ₱{in}', vi: 'Mình thấy khoảng ₱{in} tiền vào trong tháng này.' },
    bt_q: {
-      id: 'Aku lihat sekitar ₱{bet} masuk ke {shop} bulan ini. Benar?',
-      th: 'ฉันเห็นว่าเดือนนี้มีเงินประมาณ ₱{bet} ไปที่ {shop} ใช่ไหม?',
-      vi: 'Mình thấy khoảng ₱{bet} chuyển đến {shop} tháng này. Đúng không?'
+      id: 'Aku lihat sekitar ₱{bet} keluar ke aplikasi dan situs bulan ini. Benar?',
+      th: 'ฉันเห็นว่าเดือนนี้มีเงินออกไปยังแอปและเว็บต่าง ๆ ประมาณ ₱{bet} ใช่ไหม?',
+      vi: 'Mình thấy khoảng ₱{bet} chuyển đến các ứng dụng và trang web tháng này. Đúng không?'
    },
+   us_q: {
+      id: 'Satu pertanyaan terakhir: siapa yang memakai rekening ini?',
+      th: 'คำถามสุดท้าย: ใครใช้บัญชีนี้บ้าง?',
+      vi: 'Câu hỏi cuối: ai dùng tài khoản này?'
+   },
+   us_me: { id: 'Hanya aku', th: 'ฉันคนเดียว', vi: 'Chỉ mình tôi' },
+   us_both: { id: 'Aku dan orang lain', th: 'ฉันกับคนอื่น', vi: 'Tôi và người khác' },
+   us_other: { id: 'Ini bukan rekeningku', th: 'ไม่ใช่บัญชีของฉัน', vi: 'Đây không phải tài khoản của tôi' },
    l_stale: { id: 'Yang terakhir darimu tanggal {date}.', th: 'อันล่าสุดของคุณเป็นของวันที่ {date}', vi: 'Bản gần nhất của bạn là ngày {date}.' },
+   l_first_app: {
+      id: 'Kamu belum mengirim riwayat {app} kamu.',
+      th: 'คุณยังไม่ได้ส่งประวัติ {app} ให้ฉัน',
+      vi: 'Bạn chưa gửi cho mình lịch sử {app}.'
+   },
    l_same: { id: '{app}, seperti sebelumnya', th: '{app} เหมือนครั้งก่อน', vi: '{app}, như lần trước' },
    p_cut_pdf: { id: 'Tunjukkan cara mendapatkan PDF {app}', th: 'แสดงวิธีรับ PDF ของ {app}', vi: 'Chỉ cho tôi cách lấy PDF của {app}' },
    ns_file: { id: 'Ambil file dari {app} saja', th: 'ใช้ไฟล์จาก {app} แทน', vi: 'Hoặc lấy tệp từ {app}' },

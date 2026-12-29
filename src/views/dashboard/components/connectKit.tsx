@@ -8,6 +8,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { playSuccess } from '@/lib/uiSounds';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectHippos';
+import { StepDoneFilm } from '@/views/dashboard/components/StepDoneFilm';
 
 // Visual kit for the Connect → Approve → Apply screens, taken from the Milestone_9.23 Figma
 // (verify_popup / milestones): a lavender-to-white hero with a 3D hippo, a short bold title, a
@@ -29,35 +30,48 @@ export function ConnectHero({
    title,
    subtitle,
    trail,
-   small = false
+   small = false,
+   below,
+   film,
+   scene
 }: {
    image: string;
+   /** A film in the place of `image`, in the same box: the hippo about 100 px high, 75 when `small`. */
+   film?: ReactNode;
    title: ReactNode;
    subtitle?: ReactNode;
    trail?: ReactNode;
    /** A long screen: a smaller hippo, so the first thing to tap is on the screen at once. */
    small?: boolean;
+   /** One short thing under the hippo that belongs to the hello, like the first loan line. */
+   below?: ReactNode;
+   /** A whole picture of its own, above the words, instead of `image` beside them. */
+   scene?: ReactNode;
 }) {
    // Duolingo-style: the step trail on top as the progress bar, then the hippo "saying" the step in
    // a speech bubble — one compact header, so the step's content and its button get the screen.
    return (
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
-         <div className="flex items-end gap-1">
-            <img
-               alt=""
-               aria-hidden="true"
-               className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
-               draggable={false}
-               src={image}
-            />
-            <div
-               className={`connect-bubble-in relative ${small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
-            >
-               <span
+         <div className={scene ? 'flex flex-col gap-3' : 'flex items-end gap-1'}>
+            {scene ?? film ?? (
+               <img
+                  alt=""
                   aria-hidden="true"
-                  className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
+                  className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
+                  draggable={false}
+                  src={image}
                />
+            )}
+            <div
+               className={`connect-bubble-in relative ${scene ? '' : small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
+            >
+               {scene ? null : (
+                  <span
+                     aria-hidden="true"
+                     className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
+                  />
+               )}
                <h3 className="relative text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {title}
                </h3>
@@ -66,6 +80,7 @@ export function ConnectHero({
                ) : null}
             </div>
          </div>
+         {below}
       </div>
    );
 }
@@ -461,6 +476,7 @@ export function ConfettiRain() {
 // pinned at the bottom — the borrower moves on when they're ready.
 export function StepCelebration({
    image,
+   art,
    title,
    subtitle,
    stats = NO_STATS,
@@ -472,6 +488,8 @@ export function StepCelebration({
    tone = 'purple'
 }: {
    image: string;
+   // A moving picture in place of the still image (same spot, same height).
+   art?: ReactNode;
    title: ReactNode;
    subtitle?: ReactNode;
    stats?: CelebrationStat[];
@@ -486,6 +504,8 @@ export function StepCelebration({
    tone?: 'purple' | 'gold';
 }) {
    const gold = tone === 'gold';
+   // The cheering hippo moves; any other picture stays the still it is.
+   const cheers = !art && image === CONNECT_HIPPOS.approved;
    // A little fanfare if they turned sounds on in the bio.
    useEffect(() => {
       playSuccess();
@@ -528,14 +548,28 @@ export function StepCelebration({
                      }
                   />
                ))}
-               <img
-                  alt=""
-                  aria-hidden="true"
-                  className="relative h-[180px] w-auto select-none object-contain drop-shadow-[0_12px_18px_rgba(89,77,101,0.22)]"
-                  draggable={false}
-                  src={image}
-               />
-               <span className="connect-celebrate-pop absolute -bottom-2 right-0 grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024]">
+               {art ? (
+                  <span className="relative flex min-h-[204px] min-w-[200px] items-end justify-center">{art}</span>
+               ) : cheers ? (
+                  // As high as the still was, so nothing under it moves; the jump uses the empty room above.
+                  <span className="relative block h-[180px] w-[200px]">
+                     <StepDoneFilm />
+                  </span>
+               ) : (
+                  <img
+                     alt=""
+                     aria-hidden="true"
+                     className="relative h-[180px] w-auto select-none object-contain drop-shadow-[0_12px_18px_rgba(89,77,101,0.22)]"
+                     draggable={false}
+                     src={image}
+                  />
+               )}
+               <span
+                  className={`connect-celebrate-pop absolute grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024] ${
+                     // Beside her in the jump film: her foot and the popper in her hand stay free.
+                     cheers ? '-bottom-3 -right-9' : '-bottom-2 right-0'
+                  }`}
+               >
                   <Check aria-hidden="true" className="size-8" strokeWidth={3} />
                </span>
             </span>

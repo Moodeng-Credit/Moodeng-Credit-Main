@@ -66,6 +66,7 @@ describe('what a proof link shows', () => {
       const ok = { review: 'ok', reviewed_at: '2026-12-22T11:00:00Z' };
       expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Mia' }))).toBe(true);
       expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Papers pass' }))).toBe(false);
+      expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Papers last check' }))).toBe(false);
       expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Mia', reviewed_at: '2026-12-22T09:00:00Z' }))).toBe(false);
       expect(passedByPerson(link())).toBe(false);
    });
@@ -88,6 +89,26 @@ describe('the other two places', () => {
       });
       expect(paperSeen({ flags, decision: 'approved', decided_by: 'Mia' })).toBeNull();
       expect(paperSeen({ flags, decision: 'approved', decided_by: 'auto' })).not.toBeNull();
+   });
+   it('a name only the AI calls betting is a question, in every place the finds are shown', () => {
+      const maybe = (detail: string) => [{ code: 'gambling_maybe', severity: 'orange', detail }];
+      const flags = maybe('🎰 May be betting, not on our list: Perya Go. Please look at the photos.');
+      const seen = paperSeen({ flags, files: [{ path: 'u/1.jpg' }] });
+      expect(seen).toMatchObject({
+         big: false,
+         unsure: true,
+         paths: ['u/1.jpg'],
+         text: 'May be betting, not on our list: Perya Go, in the proof of income they sent'
+      });
+      expect(paperSeen({ flags: maybe('🎰 Our backup reader saw Perya Go on the photos. It can misread a word: please open them and look.') })?.text).toBe(
+         'Our backup reader saw Perya Go on the photos, in the proof of income they sent'
+      );
+      expect(
+         paperSeen({ flags: maybe('🎰 They told us a betting site themselves: Perya Go. They wrote “I play there”. Please ask how much and how often.') })?.text
+      ).toBe('They told us a betting site themselves: Perya Go. They wrote “I play there”');
+      // A name from the list says it all; a person who approved the paper has looked.
+      expect(paperSeen({ flags: [...flags, { code: 'gambling', severity: 'red', detail: 'Gambling in the history: 1 line (TestPlay 1).' }] })).toMatchObject({ big: true, unsure: false });
+      expect(paperSeen({ flags, decision: 'approved', decided_by: 'Mia' })).toBeNull();
    });
    it('a part that did not load is never "nothing found"', () => {
       expect(betsSeen({ links: null, statements: [], papers: [] })).toBeNull();

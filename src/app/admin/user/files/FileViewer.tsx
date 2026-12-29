@@ -4,14 +4,17 @@ import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from
 
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { hasAmount, type Quote } from '@/app/admin/scorecard/paperRef';
+import { FileCheckLines, useFileChecks } from '@/app/admin/user/files/FileCheckLines';
 import { freshLink } from '@/app/admin/user/files/filesApi';
-import type { SentItem } from '@/app/admin/user/files/filesModel';
+import { notSaved, notSavedText, type SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
 import { PaperStage, type StageMark } from '@/app/admin/user/files/PaperStage';
 import '@/app/admin/user/files/paperTheatre.css';
-import { openPdf, type PdfPages } from '@/app/admin/user/files/pdfPages';
+import { pdfOf } from '@/app/admin/user/files/pdfOpen';
+import type { PdfPages } from '@/app/admin/user/files/pdfPages';
 import { MARK_LOOK, quotedAmount, quotedItem, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
 import { useMarks } from '@/app/admin/user/files/useMarks';
+import { MESSENGER_INBOX_URL } from '@/lib/callQueue';
 
 // A paper on the big screen: the page on a dark stage as large as the window, with the useful parts circled by the AI,
 // and beside it the list of those parts and the paper's label. Opened from "Files they sent", a loan request, or a row of
@@ -22,6 +25,16 @@ const BTN =
    'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3d1f6e] px-3 text-[13px] font-semibold text-white hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] disabled:opacity-40';
 const LINK =
    'inline-flex items-center gap-1 rounded text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
+
+/** Runs it once the browser has nothing else to do. Gives back how to call it off. */
+const whenIdle = (run: () => void): (() => void) => {
+   if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run);
+      return () => window.cancelIdleCallback(id);
+   }
+   const id = window.setTimeout(run, 200);
+   return () => window.clearTimeout(id);
+};
 
 export type About = { row: EvidenceKey; label: string; fact: string; quote?: Quote };
 
@@ -79,6 +92,7 @@ export default function FileViewer({
    const file = item?.files[open.file];
    const pages = keys.flatMap((key) => (items.find((i) => i.key === key)?.files ?? []).map((f, n) => ({ key, file: n, sent: f })));
    const at = pages.findIndex((p) => p.key === open.key && p.file === open.file);
+   const checks = useFileChecks(pages.map((p) => p.sent));
    const found = useMarks(
       userId,
       pages.map((p) => p.sent),
@@ -97,27 +111,20 @@ export default function FileViewer({
    // A PDF is drawn page by page, so it zooms and carries marks like a photo.
    const [pdf, setPdf] = useState<{ path: string; pages: PdfPages } | 'failed' | null>(null);
    const [pdfPage, setPdfPage] = useState(open.page ?? 1);
-   const [shown, setShown] = useState<{ path: string; page: number; src: string } | null>(null);
+   const [shown, setShown] = useState<{ pages: PdfPages; page: number; src: string } | null>(null);
    const pdfFile = file?.kind === 'pdf' ? file : null;
    const pdfPath = pdfFile?.path;
    useEffect(() => {
       setPdf(null);
       if (!pdfFile) return undefined;
       let live = true;
-      let mine: PdfPages | null = null;
-      void freshLink(pdfFile)
-         .then((link) => fetch(link))
-         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-         .then(openPdf)
-         .then((p) => {
-            mine = p;
-            if (live) setPdf({ path: pdfFile.path, pages: p });
-            else p.close();
-         })
-         .catch(() => live && setPdf('failed'));
+      // Never closed here: it stays open for the next look (pdfKeep.ts).
+      void pdfOf(pdfFile, urls[pdfFile.path]).then(
+         (p) => live && setPdf({ path: pdfFile.path, pages: p }),
+         () => live && setPdf('failed')
+      );
       return () => {
          live = false;
-         mine?.close();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [pdfPath]);
@@ -131,7 +138,7 @@ export default function FileViewer({
       if (!pdfNow || !pdfPath || pdfPage > pdfNow.count) return undefined;
       let live = true;
       void pdfNow.page(pdfPage).then(
-         (src) => live && setShown({ path: pdfPath, page: pdfPage, src }),
+         (src) => live && setShown({ pages: pdfNow, page: pdfPage, src }),
          () => live && setPdf('failed')
       );
       return () => {
@@ -139,8 +146,25 @@ export default function FileViewer({
       };
    }, [pdfNow, pdfPage, pdfPath]);
 
+   // Once the page is there, the one after it and the next file get ready, so the arrows do not wait.
+   const drawn = pdfNow !== null && shown?.pages === pdfNow && shown.page === pdfPage;
+   const after = pages[at + 1]?.sent;
+   const nextPdf = after?.kind === 'pdf' ? after : null;
+   const nextPath = nextPdf?.path;
+   /** Did not open ahead of time (still locked, gone): not asked again on every page, only when somebody goes there. */
+   const shut = useRef(new Set<string>());
+   useEffect(() => {
+      if (!drawn || !pdfNow) return undefined;
+      return whenIdle(() => {
+         if (document.hidden) return;
+         if (pdfPage < pdfNow.count) pdfNow.page(pdfPage + 1).catch(() => undefined);
+         if (nextPdf && !shut.current.has(nextPdf.path)) pdfOf(nextPdf, urls[nextPdf.path]).catch(() => shut.current.add(nextPdf.path));
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [drawn, pdfNow, pdfPage, nextPath]);
+
    // Their screen recordings play right here.
-   const videoFile = file?.kind === 'video' ? file : null;
+   const videoFile = file?.kind === 'video' && !notSaved(file) ? file : null;
    const videoPath = videoFile?.path;
    const [video, setVideo] = useState<{ path: string; src: string } | null>(null);
    useEffect(() => {
@@ -195,8 +219,7 @@ export default function FileViewer({
       if (file.kind === 'pdf' && page + step >= 1 && page + step <= count) to(open, page + step);
       else to(pages[at + step]);
    };
-   const src =
-      file.kind === 'photo' ? urls[file.path] : shown && shown.path === file.path && shown.page === page && pdfNow ? shown.src : undefined;
+   const src = file.kind === 'photo' ? urls[file.path] : drawn ? shown?.src : undefined;
 
    const marks = found.of(file);
    const row = about ? ROW_LOOK[about.row] : null;
@@ -279,7 +302,18 @@ export default function FileViewer({
                   <X aria-hidden="true" />
                </button>
             </div>
-            {src ? (
+            <FileCheckLines className="fc-dark" file={file} load={checks} />
+            {notSaved(file) ? (
+               <div className="pt-stage">
+                  <div className="pt-word">
+                     <Tile className="mx-auto h-32 w-24" file={file} url={undefined} />
+                     <p>{notSavedText(file)}</p>
+                     <a className="pt-button" href={MESSENGER_INBOX_URL} rel="noopener noreferrer" target="_blank">
+                        <ExternalLink aria-hidden="true" /> Open the Page inbox
+                     </a>
+                  </div>
+               </div>
+            ) : src ? (
                <PaperStage
                   alt={`${item.name}, as they sent it`}
                   key={`${file.path}:${page}`}
@@ -420,9 +454,11 @@ export default function FileViewer({
             </section>
             <LabelAsk item={item} key={item.key} onMark={onMark} />
             {file.name ? <p className="break-all text-[13px] text-[#a89bb8]">File name: {file.name}</p> : null}
-            <button className={`${BTN} self-start`} onClick={openTab} type="button">
-               <ExternalLink aria-hidden="true" className="size-4" /> Open in a new tab
-            </button>
+            {notSaved(file) ? null : (
+               <button className={`${BTN} self-start`} onClick={openTab} type="button">
+                  <ExternalLink aria-hidden="true" className="size-4" /> Open in a new tab
+               </button>
+            )}
             {failed ? (
                <p className="text-[13px] font-semibold text-red-300" role="alert">
                   Could not open it. Try again.

@@ -12,18 +12,22 @@ import {
    useState
 } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import posthog from 'posthog-js';
 import { AlertTriangle, FileText, HelpCircle, LoaderCircle, Menu, Search, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
+import LimitChoiceStep from '@/components/aboutYou/LimitChoiceStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
 import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ReachStep, { useReachCard } from '@/components/aboutYou/ReachStep';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
+import NextStepCard from '@/components/NextStepCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
@@ -36,13 +40,16 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useHasInviter } from '@/hooks/useFriendReferrals';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
+import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import { useLoanFlow } from '@/hooks/useLoanFlow';
 import { useWalletLast } from '@/hooks/useWalletLast';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useLoanDeal } from '@/hooks/useLoanDeal';
 import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
 import { usePagination } from '@/hooks/usePagination';
 import { usePace } from '@/hooks/usePace';
@@ -65,6 +72,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { openLoanFirst } from '@/lib/openLoanFirst';
+import { requestAlreadyIn } from '@/lib/requestAlreadyIn';
 import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
 import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
@@ -78,8 +86,10 @@ import {
 import { ID_PATHS } from '@/lib/idTrack';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
+import { isCallStep } from '@/lib/nextStepModel';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
+import { chooseLimit, type LimitChoice } from '@/lib/limitChoice';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
@@ -89,8 +99,10 @@ import {
    clearKeptLoanTerms,
    clearLoanRequestDraft,
    draftIsResumable,
+   draftShowsAStep,
    loadKeptLoanTerms,
    loadLoanRequestDraft,
+   type LoanRequestStepsDone,
    saveKeptLoanTerms,
    saveLoanRequestDraft
 } from '@/lib/loanRequestDraft';
@@ -119,10 +131,16 @@ import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, was
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
+import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
+import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
+import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
+import { CurrentLimitProvider } from '@/views/dashboard-v2/currentLimit';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
+import { amountAfterClaim, useClaimFirst } from '@/views/dashboard/useClaimFirst';
+import { useLimitChoice } from '@/views/dashboard/useLimitChoice';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
@@ -638,6 +656,7 @@ function RequestBoard$() {
    useVerificationStatusSync();
    const storeIsBorrower = useIsBorrower();
    const isBorrower = isLenderTourPreview ? false : isReferralTestMode || storeIsBorrower;
+   const queryClient = useQueryClient();
    const { data: lenderPointsData } = useQuery({
       queryKey: ['request-board-user-points', effectiveUser?.id],
       queryFn: async () => {
@@ -714,7 +733,8 @@ function RequestBoard$() {
    const [loanRequestResume, setLoanRequestResume] = useState<LoanRequestResume | null>(null);
    const [loanRequestFlowState, setLoanRequestFlowState] = useState<LoanRequestResume | null>(null);
    const didAttemptLoanRequestResumeRef = useRef(false);
-   // Back from "Verify ID & send request" and now verified: the modal sends the saved request itself.
+   // Back from the ID check and now verified, back from proof of income, or "Send my request" on their card: the
+   // modal sends the saved request itself.
    const [autoSendLoanRequest, setAutoSendLoanRequest] = useState(false);
    const handleLoanRequestFlowStateChange = useCallback((state: LoanRequestResume) => {
       setLoanRequestFlowState(state);
@@ -754,38 +774,93 @@ function RequestBoard$() {
    // still to pay instead of a form with $0 to borrow. Not while a request is being sent (it uses the limit itself),
    // in the tours, or for Indonesia (its own form). `formOpen` is the form really being on screen: the question cards
    // before it, the saved request and the team's copy all follow it.
-   const payFirst = useMemo(
-      () =>
+   const isLimitUsedUp =
+      isAuthenticated &&
+      isBorrower &&
+      !isIndo &&
+      !isReferralTestMode &&
+      !isLenderTourPreview &&
+      !shouldShowBorrowerTour &&
+      !isSubmitting &&
+      effectiveCreditLimit > 0 &&
+      availableCreditLimit <= 0;
+   const payFirst = useMemo(() => (isLimitUsedUp ? openLoanFirst(borrowerCreditLoans) : null), [borrowerCreditLoans, isLimitUsedUp]);
+   // The same with nothing to pay yet: a request that waits uses the whole limit, so say it is already in.
+   const requestIn = useMemo(
+      () => (isLimitUsedUp && payFirst === null ? requestAlreadyIn(borrowerCreditLoans) : null),
+      [borrowerCreditLoans, isLimitUsedUp, payFirst]
+   );
+   const cardsV2 = useCardsV2Enabled();
+   // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
+   const oldLoan = useOldLoanPlan(isAuthenticated && isBorrower && !isIndo && showModal);
+   // Started, but the agreement is not signed: that first, then the form (the server refuses the request without it).
+   const signFirst = payFirst === null && !isSubmitting && oldLoan?.status === 'active' && oldLoan.contract !== null;
+   // A small extra they agreed to on their next loan (src/lib/loanDeal.ts): the same, its own agreement first.
+   const loanDeal = useLoanDeal(isAuthenticated && isBorrower && !isIndo && showModal);
+   const signDealFirst = payFirst === null && !isSubmitting && !signFirst && Boolean(loanDeal?.contract);
+   // A raise that waits is claimed before the form opens (src/views/dashboard/useClaimFirst.ts), so they never ask for
+   // a loan at their old limit without knowing. Not when the request sends itself: they are done with the form then.
+   const claimFirst = useClaimFirst({
+      on:
          isAuthenticated &&
          isBorrower &&
          !isIndo &&
          !isReferralTestMode &&
          !isLenderTourPreview &&
          !shouldShowBorrowerTour &&
-         !isSubmitting &&
-         effectiveCreditLimit > 0 &&
-         availableCreditLimit <= 0
-            ? openLoanFirst(borrowerCreditLoans)
-            : null,
-      [
-         availableCreditLimit,
-         borrowerCreditLoans,
-         effectiveCreditLimit,
-         isAuthenticated,
-         isBorrower,
-         isIndo,
-         isLenderTourPreview,
-         isReferralTestMode,
-         isSubmitting,
-         shouldShowBorrowerTour
-      ]
-   );
-   // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
-   const oldLoan = useOldLoanPlan(isAuthenticated && isBorrower && !isIndo && showModal);
-   // Started, but the agreement is not signed: that first, then the form (the server refuses the request without it).
-   const signFirst = payFirst === null && !isSubmitting && oldLoan?.status === 'active' && oldLoan.contract !== null;
-   const formOpen = showModal && payFirst === null && !signFirst;
-   const oldLoanExtra = oldLoan?.extra ?? 0;
+         !autoSendLoanRequest,
+      opened: showModal && payFirst === null && !signFirst && !signDealFirst,
+      ready: hasLoadedRequestBoardLoans
+   });
+   // A raise they claim there can free part of the limit: only after it, "your request is already in".
+   const formWanted = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
+   // Good repeat borrowers choose first: the same limit again without papers, or a new one (src/lib/limitChoice.ts).
+   const limitChoice = useLimitChoice({
+      on:
+         isAuthenticated &&
+         isBorrower &&
+         !isIndo &&
+         !isReferralTestMode &&
+         !isLenderTourPreview &&
+         !shouldShowBorrowerTour &&
+         !autoSendLoanRequest,
+      opened: formWanted && requestIn === null,
+      skip: Boolean(loanRequestResume)
+   });
+   const formOpen = formWanted && requestIn === null && limitChoice.step === 'form';
+   const handleLimitChoice = async (choice: LimitChoice): Promise<boolean> => {
+      const { usd, kept } = limitChoice.choice;
+      // "New" is the form as it always was: only a "keep" from before has to be taken back.
+      if ((choice === 'keep' || kept) && !(await chooseLimit(choice))) return false;
+      posthog.capture('limit_choice', { choice, usd });
+      // What the form needs from them has changed with it.
+      await queryClient.invalidateQueries({ queryKey: ['income-doc-requirement'] });
+      if (choice === 'keep' && usd !== null) setLoanAmount(String(Math.min(usd, availableCreditLimit)));
+      limitChoice.done();
+      return true;
+   };
+   const handleClaimedFirst = (newLimit: number) => {
+      claimFirst.onClaimed();
+      const amount = amountAfterClaim(loanAmount, availableCreditLimit, newLimit - usedCreditAmount);
+      if (amount === null) return;
+      setLoanAmount(amount);
+      // A saved request opens on the step they left, past the amount: back to the amount, so they see the new one.
+      setLoanRequestResume((resume) =>
+         resume
+            ? {
+                 ...resume,
+                 flow: {
+                    ...resume.flow,
+                    showPapersStep: false,
+                    showBorrowerContextStep: false,
+                    showContactsStep: false,
+                    showVideoCallStep: false
+                 }
+              }
+            : resume
+      );
+   };
+   const oldLoanExtra = oldLoan?.extra || loanDeal?.extra || 0;
    // Their list comes first, then the form's file; asked for sooner if the form opens (or the tour is about to open it).
    // Once wanted it stays, so a refresh of the list never takes the form away with what they typed.
    const [loanFormWanted, setLoanFormWanted] = useState(false);
@@ -851,6 +926,8 @@ function RequestBoard$() {
          (isUserVerified(effectiveUser) || isApplyingBeforeIdCheck) &&
          effectiveCreditLimit <= STARTING_CREDIT_LIMIT &&
          borrowerCreditLoans.length === 0);
+   // "Who invited you?" is asked here, before the first request (not at sign-up any more), only without a code.
+   const hasInviter = useHasInviter(Boolean(effectiveUser?.hasReferral), formOpen, canUseReferralBoost && !isReferralTestMode);
    const hasBorrowerBaseWallet = !IS_BORROWER_BASE_WALLET_GATE_ENABLED || hasWalletAddressOnAccount(effectiveUser);
    // Wallet last (src/hooks/useWalletLast.ts): no wallet needed to open the loan form — it's made as the
    // very last step of sending (WalletLastStep), after the ID check. Not Indonesia (Walt, its own step).
@@ -973,11 +1050,13 @@ function RequestBoard$() {
    const canMirrorTeamDraft = Boolean(user?.id) && effectiveUser?.id === user?.id && isBorrower;
    // "Your request" (switch request_status_card): where their request is and what is missing. Off = nothing below changes.
    const myRequest = useRequestStatus(canMirrorTeamDraft && !shouldShowBorrowerTour ? user?.id : null);
+   // Their next step in the words home uses, in place of the apply card.
+   const boardNext = useNextStepInstead(user, journey, canMirrorTeamDraft && !shouldShowBorrowerTour && !isIndo);
    const refreshMyRequestRef = useRef(myRequest.refresh);
    refreshMyRequestRef.current = myRequest.refresh;
    const cardLanguage = locale === 'fil' ? 'fil' : 'en';
    const [dismissedRequest, setDismissedRequest] = useState(dismissedRequestCard);
-   const draftInMotion = !formOpen && !payFirst && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
+   const draftInMotion = !formOpen && !payFirst && !requestIn && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
    const myDraft = draftInMotion && requestCardId(draftInMotion) !== dismissedRequest ? draftInMotion : null;
    const pendingTeamDraftRef = useRef<LoanRequestDraftRow | null>(null);
    const teamDraftTimerRef = useRef<number | null>(null);
@@ -1019,9 +1098,9 @@ function RequestBoard$() {
    useEffect(() => flushTeamDraft, [flushTeamDraft]);
    useEffect(() => {
       // The loans can load a moment after the form opened: with nothing left to borrow, what it had is not a request.
-      if (payFirst) cancelTeamDraft();
+      if (payFirst || requestIn) cancelTeamDraft();
       else if (!formOpen) flushTeamDraft();
-   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst]);
+   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst, requestIn]);
    const writeTeamDraftNow = useCallback(
       (step: LoanRequestStopStep) => {
          if (!canMirrorTeamDraft) return;
@@ -1032,31 +1111,55 @@ function RequestBoard$() {
       [canMirrorTeamDraft, days, flushTeamDraft, loanAmount, reason, totalRepaymentAmount]
    );
 
-   // "Verify ID & send request" leaves for /verify and Didit, which unmounts this page and the form.
-   // Save the terms now (the regular snapshot skips the terms screen) and mark them to be sent once
-   // the borrower is back verified — the form promises "What you typed is kept".
-   const handleVerifyToSend = useCallback(() => {
+   // The ID check leaves for /verify and Didit, which unmounts this page and the form. Save the terms now (the
+   // regular snapshot skips the terms screen) and mark them to be sent once the borrower is back verified — the
+   // form promises "What you typed is kept". `done`: the ID check was the last step, so every step before it is
+   // finished; without it ("Continue verification"), only what they finished in this open.
+   const handleVerifyToSend = useCallback((done?: LoanRequestStepsDone) => {
       // Nothing typed yet (e.g. "View status" on an empty form): nothing to keep or send.
       if (!effectiveUser?.id || (!loanAmount && !reason)) return;
       writeTeamDraftNow('left_for_id_check');
+      const flow = done ?? loanRequestFlowState?.flow;
+      // Their "About you" answers go on the account now, not with the request: the ID check often ends in another
+      // browser (from inside Messenger to Chrome), where this draft isn't, and they'd answer it all again.
+      const about = loanRequestFlowState?.borrowerContext;
+      if (!effectiveUser.incomeType && about?.incomeSetup && about.paydayWindow && about.cashGaps.length > 0) {
+         const mapped = mapBorrowerContextForSave(about);
+         // Saving an empty job would wipe the one on the account.
+         void dispatch(updateBorrowerContext({ ...mapped, profession: mapped.profession ?? effectiveUser.profession ?? undefined }));
+      }
       saveLoanRequestDraft(effectiveUser.id, {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
          referral: loanRequestFlowState?.referral ?? appliedReferral,
-         flow: loanRequestFlowState?.flow ?? {
+         // No step on screen when they come back: the request goes out by itself, and a step it still needs opens then.
+         flow: {
             showReferralStep: false,
             showBorrowerContextStep: false,
             bioPage: 1,
             showContactsStep: false,
             showVideoCallStep: false,
-            contactsStepDone: false,
-            videoCallStepDone: false,
-            borrowerContextPromptSeen: false
+            contactsStepDone: flow?.contactsStepDone ?? false,
+            videoCallStepDone: flow?.videoCallStepDone ?? false,
+            borrowerContextPromptSeen: flow?.borrowerContextPromptSeen ?? false
          },
          borrowerContext: loanRequestFlowState?.borrowerContext ?? { incomeSetup: '', paydayWindow: '', cashGaps: [] },
          profileName: loanRequestFlowState?.profileName ?? '',
          sendAfterVerify: true
       });
-   }, [appliedReferral, days, effectiveUser?.id, loanAmount, loanRequestFlowState, payInParts, reason, totalRepaymentAmount, writeTeamDraftNow]);
+   }, [
+      appliedReferral,
+      days,
+      dispatch,
+      effectiveUser?.id,
+      effectiveUser?.incomeType,
+      effectiveUser?.profession,
+      loanAmount,
+      loanRequestFlowState,
+      payInParts,
+      reason,
+      totalRepaymentAmount,
+      writeTeamDraftNow
+   ]);
 
    // "Send proof of income" ($40+) leaves for /documents. It's the LAST step (2026-11-15): Messenger,
    // WhatsApp, job, bio and the call are all done by now, so keep the request and send it by itself
@@ -1100,6 +1203,9 @@ function RequestBoard$() {
    // screen (draftIsResumable) — there's nothing worth reopening the whole modal for otherwise.
    useEffect(() => {
       if (!formOpen || !effectiveUser?.id || !loanRequestFlowState) return;
+      // Handed off (ID check, proof of income): a last re-render of the terms underneath must not wipe "send it once
+      // they're back". A step on screen again means they are still here: that is worth keeping.
+      if (teamDraftHandedOffRef.current && !draftShowsAStep(loanRequestFlowState.flow)) return;
       const draft = {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
          referral: loanRequestFlowState.referral,
@@ -1233,7 +1339,9 @@ function RequestBoard$() {
             return;
          }
 
+         // Not ID-checked yet: that is the last step of sending, so the request they started opens filled in here too.
          if (!isWorldIdVerified) {
+            beforeOpen?.();
             setShowModal(true);
             return;
          }
@@ -1243,7 +1351,7 @@ function RequestBoard$() {
             return;
          }
 
-         if (freshAvailable <= 0 && payFirst) {
+         if (freshAvailable <= 0 && (payFirst || requestIn)) {
             setShowModal(true);
             return;
          }
@@ -1674,7 +1782,7 @@ function RequestBoard$() {
               {
                  target: '[data-tour-target="loan-repayment-amount"]',
                  title: 'Your repayment is set for you',
-                 body: 'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).',
+                 body: 'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 31 days).',
                  durationMs: 6400
               },
               {
@@ -2488,6 +2596,16 @@ function RequestBoard$() {
       setPendingSubmittedRequestId(null);
    }, [pendingSubmittedRequestId]);
 
+   // From the "your request is already in" card: to that request on the board, like after sending it.
+   const handleSeeMyRequest = () => {
+      handleCloseModal();
+      if (!requestIn) return;
+      setSearchLoan('');
+      setCustomAmount('');
+      setFilters(getDefaultRequestFilters());
+      setHighlightedRequestId(requestIn.loanId);
+   };
+
    const firstName = user?.displayName?.split(' ')[0] || user?.username?.split(' ')[0] || user?.username || 'there';
    const displayFirstName =
       effectiveUser?.displayName?.split(' ')[0] || effectiveUser?.username?.split(' ')[0] || effectiveUser?.username || firstName;
@@ -2631,10 +2749,12 @@ function RequestBoard$() {
                                              </span>
                                              <span className="whitespace-nowrap text-md-b3 font-semibold text-md-red-800">Not Verified</span>
                                           </span>
-                                          {/* Narrow phones: the journey card right below has the same action as a big button. */}
-                                          <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
-                                             <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
-                                          </span>
+                                          {/* The card right below has the same action as a big button (always, once it is their next step). */}
+                                          {boardNext.card || boardNext.soon ? null : (
+                                             <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
+                                                <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
+                                             </span>
+                                          )}
                                        </button>
                                     )
                                  ) : (
@@ -2738,7 +2858,7 @@ function RequestBoard$() {
                            </Link>
                         </div>
                         <img
-                           src="/hippos/sitting-down-pointing-hippo.png"
+                           src="/hippos/sitting-down-pointing-hippo.webp"
                            alt=""
                            className="pointer-events-none absolute bottom-[-6px] right-1 h-[132px] w-[132px] object-contain max-[374px]:bottom-[-4px] max-[374px]:right-0 max-[374px]:h-[116px] max-[374px]:w-[116px]"
                            aria-hidden="true"
@@ -2747,11 +2867,12 @@ function RequestBoard$() {
                   ) : null}
 
                   {/* Missing Messenger or WhatsApp: say so before they fill in a request. */}
-                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode ? <ContactLinesCard next="loan" /> : null}
+                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode && !boardNext.card ? <ContactLinesCard next="loan" /> : null}
 
                   {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public. An unsent request takes its
-                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. */}
-                  {myDraft && myRequest.card ? (
+                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. Not while the call
+                      comes first. */}
+                  {myDraft && myRequest.card && !isCallStep(boardNext.card) ? (
                      <RequestStatusCard
                         busy={isOpeningLoanRequest}
                         card={myRequest.card}
@@ -2760,6 +2881,12 @@ function RequestBoard$() {
                         onDismiss={() => setDismissedRequest(dismissRequestCard(myDraft))}
                         request={myDraft}
                      />
+                  ) : boardNext.card ? (
+                     <div data-tour-target="request-apply-card">
+                        <NextStepCard card={boardNext.card} language={cardLanguage} where="board" />
+                     </div>
+                  ) : boardNext.soon ? (
+                     <div aria-hidden="true" className="h-[196px] rounded-md-lg border border-[#f0f0f0] bg-md-primary-100" />
                   ) : isAuthenticated && isBorrower && hasSelectedRole ? (
                      <div
                         className={`bg-md-primary-100 border rounded-md-lg p-4 relative overflow-hidden max-[374px]:p-3 ${
@@ -3124,6 +3251,31 @@ function RequestBoard$() {
                <OldLoanCard locale={locale} onStarted={() => {}} plan={oldLoan} />
             </OldLoanFirst>
          ) : null}
+         {showModal && signDealFirst && loanDeal ? (
+            <OldLoanFirst onClose={handleCloseModal}>
+               <LoanDealCard deal={loanDeal} locale={locale} />
+            </OldLoanFirst>
+         ) : null}
+         {formWanted && requestIn ? (
+            <RequestAlreadyInCard onSee={handleSeeMyRequest} request={requestIn} status={sentRequestCard(myRequest.read, requestIn.loanId)} />
+         ) : null}
+         {showModal && claimFirst.step === 'wait' && payFirst === null && !signFirst && !signDealFirst ? <LoanFormLoading /> : null}
+         {formWanted && requestIn === null && limitChoice.step === 'wait' ? <LoanFormLoading /> : null}
+         {limitChoice.step === 'ask' && limitChoice.choice.usd !== null ? (
+            <LimitChoiceStep
+               initial={limitChoice.choice.kept ? 'keep' : null}
+               limit={limitChoice.choice.usd}
+               onChoose={handleLimitChoice}
+               onClose={handleCloseModal}
+            />
+         ) : null}
+         {claimFirst.step === 'claim' ? (
+            <OldLoanFirst onClose={claimFirst.claimed && cardsV2 ? null : claimFirst.done} testId="claim-first">
+               <CurrentLimitProvider value={effectiveCreditLimit > 0 ? effectiveCreditLimit : null}>
+                  <LimitClaimCard inForm onClaimed={handleClaimedFirst} onClosed={claimFirst.done} />
+               </CurrentLimitProvider>
+            </OldLoanFirst>
+         ) : null}
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
@@ -3179,6 +3331,7 @@ function RequestBoard$() {
                         onReferralRedeemed={handleReferralRedeemed}
                         isSubmitting={isSubmitting || isCheckingReason}
                         availableCreditLimit={availableCreditLimit}
+                        extraAgreed={!oldLoan?.extra}
                         oldLoanExtra={oldLoanExtra}
                         creditInUse={usedCreditAmount > 0}
                         whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}
@@ -3189,7 +3342,7 @@ function RequestBoard$() {
                         }
                         canUseReferralBoost={canUseReferralBoost && !isIndo}
                         loanFlow={loanFlow}
-                        startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo}
+                        startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo && !hasInviter}
                         resume={loanRequestResume}
                         onFlowStateChange={handleLoanRequestFlowStateChange}
                         onVerifyToSend={handleVerifyToSend}

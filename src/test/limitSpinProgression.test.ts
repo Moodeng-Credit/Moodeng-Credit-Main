@@ -92,6 +92,8 @@ type Db = Tables & GraceTables & {
     * here the test case says what it is. Default: LOSE.
     */
    roll?: number | (() => number);
+   /** The loan's lender is the borrower or an account linked to them (migration 20261225210300). */
+   linkedLender?: boolean;
    /** Spec 6p switch (telegram_bot_settings limit_claims). Default here: OFF = every raise goes straight onto users.cs. */
    claimsOn?: boolean;
 };
@@ -547,6 +549,15 @@ const applyLoanProgressionCore = (db: Db, tx: Tables & GraceTables, args: Row): 
       growth && (rule === 'tier' || now >= SQL_LADDER5_FROM) ? Math.floor(growth.budget - budgetUsed(tx, user.id, now, null, true)) : null;
    const room = Math.min(ceiling, 135) - at;
 
+   // Linked lender (migration 20261225210300): asked only when the loan would grow, so too_early and late (above
+   // it in the SQL, inside each rule below here) keep their own answers. A loan the team checked goes through.
+   const countsFrom = funded >= SQL_SECOND_HALF_FROM ? rewardFrom : funded + 48 * 3_600_000;
+   const nothingAnyway =
+      rule === 'tier' ? tierCase === 'too_early' || tierCase === 'late' : (rule === 'step' && repaid < countsFrom) || (!lateGrows && !onTime);
+   if (db.linkedLender && !nothingAnyway && loan.is_test !== true && !db.holds.some((h) => h.loan === pLoan && h.reason === 'team_checked')) {
+      return { status: 'skip', reason: 'lender_linked' };
+   }
+
    let kind: string = pKind;
    let drawn = 0;
    let bonus = 0;
@@ -635,7 +646,6 @@ const applyLoanProgressionCore = (db: Db, tx: Tables & GraceTables, args: Row): 
    } else if (pKind === 'step') {
       // The database decides the timing of a step too: a loan funded before 2026-11-27 counts from 48 hours
       // after funding; later ones from the start of their second half.
-      const countsFrom = funded >= SQL_SECOND_HALF_FROM ? rewardFrom : funded + 48 * 3_600_000;
       if (repaid < countsFrom) return { status: 'none', reason: 'too_early', counts_from: new Date(countsFrom).toISOString() };
       // On time is required for everyone who joined from 2026-09-01; legacy joiners and Indonesia keep today's rule.
       if (!lateGrows && !onTime) {
@@ -904,6 +914,8 @@ type Case = {
    rpcError?: { code?: string; message: string };
    /** false = the loan was repaid before the new functions took over. */
    gateAllowed?: boolean;
+   /** The lender is linked to the borrower. */
+   linkedLender?: boolean;
    /** true = "functions deployed at" is not set yet. */
    notDeployed?: boolean;
    beforeProgression?: Db['beforeProgression'];
@@ -997,6 +1009,7 @@ const run = async (c: Case) => {
       spinInsertError: c.spinInsertError ?? null,
       rpcError: c.rpcError ?? null,
       gateAllowed: c.gateAllowed,
+      linkedLender: c.linkedLender,
       notDeployed: c.notDeployed,
       beforeProgression: c.beforeProgression,
       progressionCalls: 0,
@@ -3284,6 +3297,47 @@ describe('review fixes S1-S5', () => {
       expect(held.alerts[0]).toContain('admin_allow_loan_growth');
       expect(held.db.users[0].cs).toBe(15);
       expect(held.db.limit_sure_events).toHaveLength(0);
+   });
+
+   it('linked lender (2026-12-25): the step is held, the team is told once, nothing is written; after team_checked the re-run applies it once', async () => {
+      const held = await run(
+         t4({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, linkedLender: true, expect: { cs: 15, levelUp: null } })
+      );
+      expect(held.result.outcome).toBe('held');
+      expect(held.result.levelUp).toBeNull();
+      expect(held.alerts).toHaveLength(1);
+      expect(held.alerts[0]).toContain('lender_linked');
+      expect(held.alerts[0]).toContain('admin_allow_loan_growth');
+      // The borrower's browser gets `errors`: it must not say that we linked the lender.
+      expect(held.result.errors).toEqual([{ type: 'credit_progression', message: 'level-up held' }]);
+      expect(held.db.holds).toHaveLength(1);
+      expect(held.db.loan_progressions).toHaveLength(0);
+      expect(held.db.limit_sure_events).toHaveLength(0);
+      expect(held.db.users[0].cs).toBe(15);
+
+      Object.assign(held.db.loans[0], paidLoan(SECOND5));
+      const again = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
+      expect(again.outcome).toBe('held');
+      expect(again.summary).toContain('admin_allow_loan_growth');
+      expect(held.db.users[0].cs).toBe(15);
+
+      // public.admin_allow_loan_growth: one hold row per loan, its reason becomes team_checked.
+      held.db.holds[0].reason = 'team_checked';
+      const allowed = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
+      expect(allowed.outcome).toBe('applied');
+      expect(held.db.users[0].cs).toBe(25);
+      const twice = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
+      expect(twice.outcome).toBe('already');
+      expect(held.db.users[0].cs).toBe(25);
+   });
+
+   it('linked lender: a loan repaid late would earn nothing anyway, so it stays quiet (no hold, no alert)', async () => {
+      const late = await run(
+         t4({ name: 'x', paidAt: LATE5, loan: { limit_when_requested: 15 }, linkedLender: true, expect: { cs: 15, levelUp: null } })
+      );
+      expect(late.result.outcome).toBe('none');
+      expect(late.alerts).toHaveLength(0);
+      expect(late.db.holds).toEqual([]);
    });
 
    it('fix round 2026-11-30 (review s8): with the ladder gate CLOSED staging\'s growth code runs, exactly: the step is applied (15 -> 25), nothing is held or recorded by the ladder', async () => {

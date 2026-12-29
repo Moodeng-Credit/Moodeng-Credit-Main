@@ -156,7 +156,7 @@ export default defineArticle({
                type: 'callout',
                tone: 'tip',
                title: 'Before you file with the SEC or the NPC',
-               text: 'Look in your loan agreement for the company behind the app, and put both names in your complaint. For the NPC, first write to the company about what happened and keep proof that you sent it. As reported by the law office Respicio & Co., the NPC normally takes a complaint only if the company did not fix the problem, or did not answer within 15 calendar days after getting your message. It can skip this step for a good reason, so explain it if the harm is serious. The complaint must also be notarized. If you were threatened with harm, go straight to the police.'
+               text: '[Find the company behind the app](/learn/check-lending-app-sec-registered) and put both names in your complaint. For the NPC, first write to the company about what happened and keep proof that you sent it. As reported by the law office Respicio & Co., the NPC normally takes a complaint only if the company did not fix the problem, or did not answer within 15 calendar days after getting your message. It can skip this step for a good reason, so explain it if the harm is serious. The complaint must also be notarized. If you were threatened with harm, go straight to the police.'
             }
          ]
       },
@@ -214,7 +214,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'The loan is still there. Next, use our plan for [when you cannot pay an online loan](/learn/cant-pay-online-loan-what-to-do). It also says what to do if the charges look wrong.'
+               text: 'The loan is still there. Next, use our plan for [when you cannot pay an online loan](/learn/cant-pay-online-loan-what-to-do). Then check whether the charges are above the [interest cap for small loans](/learn/interest-cap-small-loans-philippines).'
             },
             {
                type: 'p',
@@ -312,8 +312,9 @@ export default defineArticle({
       '/learn/cant-pay-online-loan-what-to-do',
       '/learn/makukulong-ba-sa-utang',
       '/learn/loan-processing-fee-scam',
-      '/learn/what-to-check-before-you-take-a-loan',
-      '/blogs/contact-list-collateral-and-the-shame-tax'
+      '/learn/interest-cap-small-loans-philippines',
+      '/blogs/contact-list-collateral-and-the-shame-tax',
+      '/learn/check-lending-app-sec-registered'
    ],
    image: '/landing/assets/about/harassment-phone.png',
    imageAlt: 'A phone surrounded by red megaphones and red message bubbles'

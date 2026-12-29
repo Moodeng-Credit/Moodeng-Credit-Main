@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import AudienceSection from '@/app/admin/AudienceSection';
 import BorrowerProfileSection from '@/app/admin/BorrowerProfileSection';
 import { Tabs } from '@/app/admin/creditLineUi';
+import { PageIcon } from '@/app/admin/PageIcon';
 import SignupSourcesSection from '@/app/admin/SignupSourcesSection';
 
 // Admin → Audience: who our borrowers are, in three views. The view is in the address
@@ -37,7 +38,10 @@ export default function AudienceHub() {
          {view === 'sources' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Sign-up sources</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="audience" />
+                     Sign-up sources
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      Where new accounts came from, which browser or app they signed up in, how, and how far they got.
                   </p>
@@ -48,7 +52,10 @@ export default function AudienceHub() {
          {view === 'repay' ? (
             <section className="space-y-6">
                <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Borrower profile</h2>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="audience" />
+                     Borrower profile
+                  </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      Who our users are — age, gender, where they live, income — and which groups repay best, to decide who to target next.
                   </p>

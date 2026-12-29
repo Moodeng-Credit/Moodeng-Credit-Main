@@ -1,0 +1,588 @@
+/* The small boxes of the evidence card, in the admin's bento look (bento.css): rice-cream boxes with a soft top edge,
+   one deep purple box for the figure that matters, butter where there is something to ask, blush where something is
+   wrong. A name in quiet type, the figure in the title font, at most one short line under it. Plain classes, so the
+   generated stylesheet (adminFigmaLook.css) leaves them alone. */
+@import '../bento/bento.css';
+
+.ev-title {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   margin: 0 0 6px 2px;
+   font: 800 15px/1.2 var(--bento-title);
+   letter-spacing: -0.01em;
+   color: var(--bento-ink);
+}
+.ev-title[data-group] {
+   font-size: 16px;
+}
+.ev-tiles {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 6px;
+}
+.ev-tiles[data-three] {
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ev-tiles[data-four] {
+   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ev-tile {
+   position: relative;
+   min-width: 0;
+   margin: 0;
+   padding: 9px 11px 10px;
+   border-radius: 16px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 3px 0 var(--bento-rice-edge);
+   color: var(--bento-ink);
+   font: 500 13px/1.3 var(--bento-body);
+}
+.ev-tile[data-wide] {
+   grid-column: 1 / -1;
+}
+.ev-tile[data-small] {
+   padding: 7px 10px 8px;
+   border-radius: 13px;
+}
+.ev-tile[data-tone='nori'] {
+   background: var(--bento-nori);
+   box-shadow: inset 0 4px 0 var(--bento-nori-edge);
+   color: #fff;
+}
+.ev-tile[data-tone='butter'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 3px 0 var(--bento-butter-edge);
+}
+.ev-tile[data-tone='blush'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 3px 0 var(--bento-blush-edge);
+}
+.ev-tile[data-tone='white'] {
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+}
+.ev-name {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   min-height: 1.3em;
+   margin: 0;
+   font-weight: 600;
+   color: var(--bento-ink2);
+}
+.ev-tile[data-tone='nori'] :is(.ev-name, .ev-note) {
+   color: #d9c9ff;
+}
+.ev-tile:is([data-tone='butter'], [data-tone='blush']) :is(.ev-name, .ev-note, .ev-share) {
+   color: #4a3a12;
+}
+.ev-fig-row {
+   display: flex;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 8px;
+   margin: 4px 0 0;
+}
+.ev-fig {
+   min-width: 0;
+   font: 800 19px/1.1 var(--bento-title);
+   letter-spacing: -0.01em;
+   font-variant-numeric: tabular-nums;
+}
+.ev-fig::first-letter {
+   text-transform: uppercase;
+}
+.ev-tile[data-big] .ev-fig {
+   font-size: 28px;
+}
+.ev-tile[data-small] .ev-fig {
+   font-size: 16px;
+}
+/* Words where a figure would be: smaller, so two or three fit on a line. */
+.ev-tile[data-words] .ev-fig {
+   font-size: 16px;
+   line-height: 1.2;
+}
+.ev-share {
+   flex: none;
+   font-weight: 700;
+   color: var(--bento-ink2);
+   font-variant-numeric: tabular-nums;
+}
+.ev-note {
+   margin: 3px 0 0;
+   color: var(--bento-ink2);
+}
+/* A little sticker before the name: a white disc, or the colour of its part of the bar. */
+.ev-ico {
+   display: grid;
+   flex: none;
+   place-items: center;
+   width: 24px;
+   height: 24px;
+   border-radius: 9px;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+   color: var(--bento-purple);
+}
+.ev-ico:not([data-fill]) {
+   background: #fff;
+}
+.ev-ico svg {
+   width: 14px;
+   height: 14px;
+}
+.ev-ico[data-fill] {
+   color: #fff;
+}
+.ev-tile[data-tone='nori'] .ev-ico {
+   background: rgb(255 255 255 / 0.16);
+   box-shadow: none;
+   color: #fff;
+}
+.ev-tile[data-tone='butter'] .ev-ico {
+   color: var(--bento-warn);
+}
+/* A picture in the top right corner of a box: next to the name, over the end of the figure's line, so it costs no height. */
+.ev-art {
+   align-self: flex-start;
+   width: 30px;
+   height: 30px;
+   margin: -4px -5px -10px auto;
+}
+.ev-tile[data-small] .ev-art {
+   width: 26px;
+   height: 26px;
+}
+/* The colour of its part of the bar, as in a chart's legend. */
+.ev-key {
+   flex: none;
+   width: 12px;
+   height: 12px;
+   border-radius: 4px;
+}
+/* A box with a title and words in it, not one figure. */
+.ev-box {
+   font-size: 14px;
+}
+.ev-box-title {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   margin: 0 0 4px;
+   font: 800 14px/1.2 var(--bento-title);
+   color: var(--bento-ink);
+}
+.ev-box :is(p, li) {
+   margin: 0;
+   color: var(--bento-ink);
+}
+.ev-box .ev-quiet {
+   color: var(--bento-ink2);
+}
+.ev-tile[data-tone='butter'] .ev-quiet {
+   color: #4a3a12;
+}
+/* The bar the boxes under it explain. */
+.ev-bar {
+   display: flex;
+   gap: 2px;
+   height: 16px;
+   overflow: hidden;
+   border-radius: 8px;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+}
+
+/* Where the money went: many small boxes under each other, so flat ones. A name has its whole line, and the picture is at
+   the end of the figure's line. */
+.ev-goes {
+   gap: 5px;
+}
+.ev-goes .ev-tile {
+   padding: 6px 9px 7px;
+}
+.ev-goes .ev-name {
+   gap: 5px;
+   letter-spacing: -0.01em;
+}
+.ev-goes :is(.ev-fig-row, .ev-note) {
+   margin-top: 2px;
+}
+.ev-goes .ev-share {
+   display: flex;
+   align-items: center;
+   gap: 5px;
+}
+.ev-goes .ev-share img {
+   width: 24px;
+   height: 24px;
+   margin: -8px -3px -6px 0;
+}
+/* Who got it: only they can say, or what they said. */
+.ev-goes-ask,
+.ev-goes-said {
+   display: flex;
+   align-items: center;
+   gap: 4px;
+   margin-top: 2px;
+   font-weight: 700;
+   color: var(--bento-warn);
+}
+.ev-goes-said {
+   color: var(--bento-ok);
+}
+
+/* A box that is one button: the figures on top of the call sheet. */
+button.ev-tile {
+   display: flex;
+   flex-direction: column;
+   align-items: stretch;
+   justify-content: flex-start;
+   text-align: left;
+}
+.ev-tiles[data-glance] .ev-tile {
+   padding: 7px 11px 8px;
+}
+.ev-tiles[data-glance] :is(.ev-fig-row, .ev-note) {
+   margin-top: 2px;
+}
+button.ev-tile:hover {
+   filter: brightness(0.97);
+}
+button.ev-tile[data-tone='nori']:hover {
+   filter: brightness(1.25);
+}
+button.ev-tile:focus-visible {
+   outline: 3px solid var(--bento-purple);
+   outline-offset: 1px;
+}
+.ev-tile .ev-wait {
+   display: inline-block;
+   border-radius: 5px;
+   background: rgb(4 0 51 / 0.1);
+}
+
+/* One row of the evidence card. Its colour says its state before it is read: butter, ask about it; blush, found;
+   rice, we have something; no colour, nothing there yet. */
+.ev-rows {
+   display: grid;
+   gap: 5px;
+}
+.ev-row {
+   min-width: 0;
+   padding: 7px 10px 7px 8px;
+   border-radius: 16px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 3px 0 var(--bento-rice-edge);
+   color: var(--bento-ink);
+   font: 500 14px/1.35 var(--bento-body);
+}
+.ev-row[data-tone='butter'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 3px 0 var(--bento-butter-edge);
+}
+.ev-row[data-tone='blush'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 3px 0 var(--bento-blush-edge);
+}
+.ev-row[data-tone='white'] {
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+}
+.ev-row[data-thin] {
+   padding: 5px 10px 5px 9px;
+   border-radius: 13px;
+}
+.ev-label {
+   font: 800 15px/1.3 var(--bento-title);
+   letter-spacing: -0.005em;
+}
+.ev-dim {
+   color: var(--bento-ink2);
+}
+.ev-row:is([data-tone='butter'], [data-tone='blush']) .ev-dim {
+   color: #4a3a12;
+}
+/* The picture of a row in a white frame, as the people on the Users page have. */
+.ev-pic {
+   display: grid;
+   flex: none;
+   place-items: center;
+   width: 34px;
+   height: 34px;
+   border-radius: 11px;
+   background: #fff;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+}
+.ev-row[data-thin] .ev-pic {
+   width: 26px;
+   height: 26px;
+   margin: -2px 0 -2px -3px;
+   border-radius: 9px;
+}
+/* The state of a row: its sign and its word on a white pill. */
+.ev-state {
+   display: inline-flex;
+   align-items: center;
+   gap: 4px;
+   padding: 1px 8px 1px 5px;
+   border-radius: 11px;
+   background: #fff;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+   color: var(--bento-ink2);
+   font: 700 13px/19px var(--bento-body);
+   white-space: nowrap;
+}
+.ev-state svg {
+   flex: none;
+   width: 14px;
+   height: 14px;
+}
+.ev-state[data-tone='good'] {
+   color: var(--bento-ok);
+}
+.ev-state[data-tone='warn'] {
+   color: var(--bento-warn);
+}
+.ev-state[data-tone='bad'] {
+   color: var(--bento-bad);
+}
+.ev-state[data-sign] {
+   padding: 3px;
+}
+/* What opens under a row lies on white, so the boxes in it keep their edges. */
+.ev-in {
+   margin: 8px -2px 1px 0;
+   padding: 9px;
+   border-radius: 13px;
+   background: #fff;
+}
+/* Answers that are still missing: small tags next to each other, not a line each. */
+.ev-tags {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 5px;
+}
+.ev-tag {
+   display: flex;
+   align-items: flex-start;
+   gap: 5px;
+   max-width: 100%;
+   padding: 3px 9px 3px 7px;
+   border-radius: 11px;
+   flex: 1 1 auto;
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+   color: var(--bento-ink);
+   font: 500 14px/1.35 var(--bento-body);
+}
+.ev-tag[data-full] {
+   flex-basis: 100%;
+}
+.ev-tag[data-tone='butter'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 0 0 2px var(--bento-butter-edge);
+}
+.ev-tag[data-tone='butter'] span {
+   color: #4a3a12;
+}
+/* The chips of the bar over the left side. An end of the row with more chips behind it fades out. */
+.ev-chips {
+   --fade-left: 0px;
+   --fade-right: 0px;
+   isolation: isolate;
+   scroll-padding-inline: 24px;
+   scrollbar-width: none;
+   mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+.ev-chips[data-more-left] {
+   --fade-left: 20px;
+}
+.ev-chips[data-more-right] {
+   --fade-right: 20px;
+}
+/* The dark chip that lies on the marked one, with its own white word. */
+.ev-pill {
+   position: absolute;
+   z-index: 1;
+   top: 2px;
+   left: 0;
+   overflow: hidden;
+   width: 0;
+   height: 30px;
+   border-radius: 12px;
+   background: var(--bento-nori);
+   box-shadow: 0 2px 0 var(--bento-nori-edge);
+   color: #fff;
+   pointer-events: none;
+}
+.ev-pill:not([data-placed]) {
+   visibility: hidden;
+}
+/* How far down the left side they are. In the gap under the bar, so it takes no height. */
+.ev-progress {
+   position: absolute;
+   right: 0;
+   bottom: -4px;
+   left: 0;
+   height: 2px;
+   container-type: inline-size;
+   background: var(--bento-taro);
+   pointer-events: none;
+}
+.ev-progress-fill {
+   display: block;
+   height: 100%;
+   background: var(--bento-nori);
+   transform: scaleX(var(--at, 0));
+   transform-origin: left;
+}
+/* The hippo on the end of the line. It stands over the edge of the chips, under their words, and walks only while the side
+   moves (data-walk); the strip has eight steps next to each other. */
+.ev-walker {
+   position: absolute;
+   bottom: -3px;
+   left: 0;
+   width: 18px;
+   height: 18px;
+   background: url('/icons/bento/move-walk.webp') 0 0 / 144px 18px no-repeat;
+   translate: calc(var(--at, 0) * (100cqw - 18px));
+}
+.ev-progress[data-walk='back'] .ev-walker {
+   transform: scaleX(-1);
+}
+.ev-chip,
+.ev-pill-face {
+   display: inline-flex;
+   flex: none;
+   align-items: center;
+   gap: 3px;
+   height: 30px;
+   padding: 0 7px 0 5px;
+   font: 600 13px/1 var(--bento-body);
+   white-space: nowrap;
+}
+.ev-chip {
+   border-radius: 12px;
+   background: #fff;
+   box-shadow: 0 2px 0 var(--bento-rim);
+   color: var(--bento-ink);
+}
+.ev-chip:hover {
+   background: #faf6ff;
+}
+.ev-chip:focus-visible {
+   outline: 2px solid var(--bento-purple);
+   outline-offset: 1px;
+}
+
+/* Movement: where they are and what just changed. Each one runs once, but for two that go on only as long as
+   what they are about: the walk while they scroll, the waiting hippo while the figures load. They play whatever the
+   computer's motion setting says: the owner asked for that on the admin (29 Dec 2026), and each one is small and short. */
+.ev-pill[data-placed] {
+   transition:
+      transform 180ms ease-out,
+      width 180ms ease-out;
+}
+.ev-pill-face {
+   animation: ev-came 120ms ease-out;
+}
+/* Only for a press. While they scroll the line and the hippo stay with the hand. */
+.ev-progress[data-glide] .ev-progress-fill {
+   transition: transform 180ms ease-out;
+}
+.ev-progress[data-glide] .ev-walker {
+   transition: translate 180ms ease-out;
+}
+.ev-landed {
+   position: relative;
+   border-radius: 8px;
+   animation: ev-landed 900ms ease-in;
+}
+.ev-landed:is(.ev-row, summary) {
+   border-radius: 16px;
+   animation-name: ev-landed-box;
+}
+.ev-landed::after {
+   content: '';
+   position: absolute;
+   top: -8px;
+   right: -4px;
+   width: 22px;
+   height: 22px;
+   background: url('/icons/bento/move-spark.webp') center / contain no-repeat;
+   opacity: 0;
+   pointer-events: none;
+   animation: ev-spark 600ms ease-out;
+}
+.ev-progress[data-walk] .ev-walker {
+   animation: ev-walk 700ms steps(8) infinite;
+}
+.ev-hold {
+   animation: ev-hold 700ms ease-in-out infinite alternate;
+}
+.ev-open {
+   animation: ev-open 160ms ease-out;
+}
+.ev-came > * {
+   animation: ev-came 120ms ease-out;
+}
+.ev-dot {
+   animation: ev-dot 200ms ease-out;
+}
+/* A heading has no room around its words: the spread gives it some without moving anything. */
+@keyframes ev-landed {
+   from {
+      background-color: var(--bento-taro);
+      box-shadow: 0 0 0 6px var(--bento-taro);
+   }
+   to {
+      background-color: transparent;
+      box-shadow: 0 0 0 6px transparent;
+   }
+}
+@keyframes ev-landed-box {
+   from {
+      background-color: var(--bento-taro);
+   }
+}
+@keyframes ev-spark {
+   from {
+      opacity: 0;
+      transform: scale(0.2) rotate(-40deg);
+   }
+   35% {
+      opacity: 1;
+      transform: scale(1);
+   }
+   to {
+      opacity: 0;
+      transform: scale(0.7) rotate(20deg);
+   }
+}
+@keyframes ev-walk {
+   to {
+      background-position-x: -144px;
+   }
+}
+@keyframes ev-hold {
+   to {
+      transform: translateY(-3px);
+   }
+}
+@keyframes ev-open {
+   from {
+      opacity: 0;
+      transform: translateY(-4px);
+   }
+}
+@keyframes ev-came {
+   from {
+      opacity: 0;
+   }
+}
+@keyframes ev-dot {
+   from {
+      transform: scale(0);
+   }
+}

@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest, whyAgain } from './proofRequests.ts';
+import { addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, WEB_PAY_CHECK, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -28,6 +28,21 @@ Deno.test('the papers rule: waiting, not rejected, and what to send', () => {
    });
 });
 
+Deno.test('one Web Pay payment: no call is thanked for, no request is said to wait, betting is not named', () => {
+   const web = [{ id: 'web_pay_screen', kind: 'proof' as const, label: 'Screenshot of one Web Pay payment' }];
+   const said = sendMessage(web, null, WEB_PAY_CHECK);
+   assertEquals(said, {
+      title: 'One more thing for your loan 📎',
+      body: 'We looked at the GCash history you sent. Some online payments in it do not show who got the money. Please send a screenshot of one of them. Tap below to see which ones. It takes about 2 minutes, no sign-in needed.'
+   });
+   assert(!/gambl|casino|\bbets?\b|betting|sabong|bingo|slot|lotto|games?|gaming/i.test(`${said.title} ${said.body}`));
+   // The note of an "Ask again" wins.
+   assertEquals(sendMessage(web, 'Please send a clear photo.', WEB_PAY_CHECK), {
+      title: 'We need a bit more from you',
+      body: 'Please send a clear photo. Tap below to add it — it only takes a minute.'
+   });
+});
+
 Deno.test('a history they already sent is asked for again with the reason (2026-12-24)', () => {
    const seen = [{ id: 'papers_history', state: 'not_enough', code: 'short_history', days: 18 }];
    assertEquals(whyAgain(items, seen), 'The history you sent shows only 18 days, so please send the rest.');
@@ -44,6 +59,32 @@ Deno.test('a history they already sent is asked for again with the reason (2026-
    assertEquals(whyAgain(items, null), null);
    // The team's own note stays as they wrote it.
    assertEquals(sendMessage(items, 'Send the other payslip.', PAPERS_RULE, 'x').body.includes(' x '), false);
+});
+
+Deno.test('a short history from the sign-up: the message says where it stops', async () => {
+   const st = { days_covered: 14, date_to: '2026-11-14', files: [{ printed: { to: '2026-11-30' } }, {}] };
+   assertEquals(signupShort(st), { days: 14, cutFrom: '2026-11-15' });
+   assertEquals(signupShort({ ...st, files: [{}] }), { days: 14, cutFrom: null });
+   assertEquals([signupShort({ ...st, days_covered: 30 }), signupShort({ ...st, days_covered: null }), signupShort(null)], [null, null, null]);
+
+   const realFetch = globalThis.fetch;
+   const bodies: string[] = [];
+   globalThis.fetch = ((_url: string, init?: RequestInit) => (bodies.push(String(init?.body ?? '')), Promise.resolve(new Response(JSON.stringify({ ok: true, result: {} }))))) as typeof fetch;
+   const token = Deno.env.get('TELEGRAM_BOT_TOKEN');
+   Deno.env.set('TELEGRAM_BOT_TOKEN', 'test');
+   try {
+      const svc = fakeSvc({
+         proof_requests: [{ id: 'p1', token: 't', user_id: 'u1', items, status: 'open', review: null, review_note: null, created_by: PAPERS_RULE, sent_at: null, papers: [{ id: 'papers_history', state: 'missing' }] }],
+         users: [{ id: 'u1', chat_id: 5, notif_account_activity: true, messenger_psid: null }],
+         borrower_statements: [{ user_id: 'u1', status: 'complete', submitted_at: new Date().toISOString(), ...st }]
+      });
+      await sendProofRequest(svc as never, 'p1');
+      assert(bodies.some((b) => b.includes('Payslips for the whole month. The history you sent stops on Nov 14, so please send all its pages. It takes about 2 minutes')), bodies.join());
+   } finally {
+      globalThis.fetch = realFetch;
+      if (token == null) Deno.env.delete('TELEGRAM_BOT_TOKEN');
+      else Deno.env.set('TELEGRAM_BOT_TOKEN', token);
+   }
 });
 
 Deno.test('a paper added to a link that is already out: only that paper is named, on a team link too', async () => {
@@ -130,7 +171,7 @@ Deno.test('the real send looks up where their statement stops; a failed look-up 
    }
 });
 
-Deno.test('betting we accepted before: the ask says it waits and names what we saw; the promise is its own message', () => {
+Deno.test('betting we accepted before: the ask says it waits, and never what we saw; the promise is its own message', () => {
    const ask = sendMessage(
       [
          {
@@ -143,8 +184,52 @@ Deno.test('betting we accepted before: the ask says it waits and names what we s
       null,
       BETTING_RULE
    );
-   assert(ask.body.startsWith('Your request is waiting, not rejected. We saw payments to Play Zone in your history. It takes'));
+   assert(ask.body.startsWith('Your request is waiting, not rejected. We need one more thing about your money history. It takes'));
    const sign = sendMessage([{ id: 'bet_promise', kind: 'promise', label: 'Sign your promise' }], null, BETTING_RULE);
    assert(sign.title.includes('we accept your proof') && sign.body.includes('type your full name'));
    assert(!/call/i.test(ask.body + sign.body));
+});
+
+Deno.test('a statement from sign-up or the pre-screening is on file for the payday check too', async () => {
+   const now = new Date().toISOString();
+   const read = (institution: string, doc_type = 'bank_statement') => ({
+      doc_type, institution, currency: 'PHP', readable: true, period_start: '2026-11-16', period_end: '2026-12-18',
+      transactions: [{ date: '2026-11-19', amount: 17000, description: 'PAYROLL' }]
+   });
+   const scan = (id: string, origin: string, extracted: ReturnType<typeof read>) => ({ id, user_id: 'u1', origin, pre_screening_id: null, slot: null, doc_type: extracted.doc_type, extracted, created_at: now });
+   const svc = fakeSvc({
+      income_documents: [{ id: 'd1', user_id: 'u1', status: 'done', doc_type: 'gcash_history', decision: null, extracted: read('GCash', 'gcash_history'), created_at: now }],
+      document_scans: [scan('s1', 'prescreen_grade', read('UnionBank')), scan('s2', 'proof_request', read('Acme', 'payslip')), { ...scan('s3', 'statement', read('BPI')), user_id: 'u2' }],
+      pre_screenings: []
+   });
+   assertEquals((await historiesOnFile(svc as never, 'u1')).map((h) => [h.institution, h.money_in[0].amount]), [['GCash', 17000], ['UnionBank', 17000]]);
+});
+
+Deno.test('an agent: what to show and why, and nothing about how the application stands', () => {
+   const items = [
+      { id: 'bet_business', kind: 'proof' as const, label: 'Receipts from the people you paid for' },
+      { id: 'agent_page', kind: 'proof' as const, label: 'Your agent page' }
+   ];
+   for (const by of ['Agent check', 'George']) {
+      const said = sendMessage(items, null, by);
+      assert(said.title.includes('the work you do') && said.body.includes('were for them'));
+      assert(!/reject|approved|waiting|the call/i.test(said.title + said.body));
+   }
+   // Asked again: the team's own words, as on any link.
+   assert(sendMessage(items, 'Please send the receipt for ₱500.', 'Agent check').body.includes('Please send the receipt for ₱500.'));
+});
+
+Deno.test('no message about a betting link says betting: it shows on a locked phone, and people hide what we name', () => {
+   const named = /\b(bet|bets|betting|gambl\w*|casino|sabong|player\w*|play zone)\b/i;
+   const hint = 'We saw payments to Play Zone in your history. Betting, or for a player?';
+   for (const by of [BETTING_RULE, 'Agent check', 'George'])
+      for (const items of [
+         [{ id: 'bet_explain', kind: 'question' as const, label: 'Who made the betting payments?', hint }],
+         [{ id: 'bet_business', kind: 'proof' as const, label: 'Proof', hint }],
+         [{ id: 'bet_promise', kind: 'promise' as const, label: 'Sign your promise', terms: 'limit' }],
+         [{ id: 'bet_business', kind: 'proof' as const, label: 'x', hint }, { id: 'agent_page', kind: 'proof' as const, label: 'y' }]
+      ]) {
+         const said = sendMessage(items as Parameters<typeof sendMessage>[0], null, by);
+         assert(!named.test(`${said.title} ${said.body}`), `${by}: ${said.title} ${said.body}`);
+      }
 });

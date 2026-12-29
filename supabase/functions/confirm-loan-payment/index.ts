@@ -10,7 +10,8 @@ import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } fr
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
-import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
+import { repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
+import { findVaultRepay, getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
 // Server-side proof-of-payment gate for loan funding/repayment.
@@ -61,19 +62,6 @@ const describeBrowser = (ua: string | null): { label: string; isInApp: boolean }
    if (/CriOS|Chrome\//i.test(ua)) return { label: 'Chrome', isInApp: false };
    if (/Safari\//i.test(ua)) return { label: 'Safari', isInApp: false };
    return { label: 'Other', isInApp: false };
-};
-
-// Best-effort block timestamp (ms) for the freshness check. Fail-open: any RPC/parse problem returns
-// null so the caller skips the check rather than false-rejecting a legitimate payment.
-const getBlockTimestampMs = async (blockNumber?: string): Promise<number | null> => {
-   if (!blockNumber) return null;
-   try {
-      const block = await rpcCall(RPC_URL, 'eth_getBlockByNumber', [blockNumber, false]);
-      if (!block?.timestamp) return null;
-      return Number(BigInt(block.timestamp)) * 1000;
-   } catch {
-      return null;
-   }
 };
 
 // deno-lint-ignore no-explicit-any
@@ -357,15 +345,20 @@ serve(async (req) => {
    // A vault loan repaid straight into BitRepo's vault (Instant Wallet → vault.repay): the vault's
    // Repaid event for this loan id is the proof, and the vault is the recipient instead of lender_wallet.
    // An RPC failure reading it is "not confirmed yet" (retry), never a rejection of a real payment.
+   // Only our real vault's event counts, whatever address the loan row carries (_shared/repaySender.ts).
+   const vault = action === 'repay' && method === 'wallet' ? trustedVault(loan.vault_address) : null;
+   let viaVault = false;
    let transfer: VerifiedTransfer;
    try {
-      const vaultRepay =
-         action === 'repay' && loan.vault_address && method === 'wallet'
-            ? await findVaultRepay(hash, loan.vault_address, loan.id, [loan.lender_wallet, VAULT_OPERATOR]).catch(() => {
-                 throw new PaymentNotConfirmedError();
-              })
-            : null;
-      if (vaultRepay) expectedRecipient = String(loan.vault_address);
+      const vaultRepay = vault
+         ? await findVaultRepay(hash, vault, loan.id, [loan.lender_wallet, VAULT_OPERATOR]).catch(() => {
+              throw new PaymentNotConfirmedError();
+           })
+         : null;
+      if (vaultRepay) {
+         viaVault = true;
+         expectedRecipient = vault as string;
+      }
       transfer = vaultRepay ?? (await verifyPayment(method, hash, expectedRecipient));
    } catch (err) {
       if (err instanceof PaymentNotConfirmedError) {
@@ -397,6 +390,13 @@ serve(async (req) => {
    }
 
    const recordHash = (transfer.txHash ?? hash).toLowerCase();
+   // Everything this payment spends (see VerifiedTransfer.spendHashes). One of them already spent = this
+   // transfer is on a loan already, under this hash or another one that points to it.
+   const spendHashes = [...new Set([normalizedHash, ...transfer.spendHashes])];
+   const { data: alreadySpent } = await admin.from('used_payment_hashes').select('hash').in('hash', spendHashes).limit(1);
+   if (alreadySpent?.length) {
+      return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
+   }
    const adminLine = loan.borrower_user_id ? `\n${OPEN_IN_ADMIN_TEXT}: <${adminUserUrl(loan.borrower_user_id)}>` : '';
    const alertUnrecorded = async (what: string) => {
       console.error(`confirm-loan-payment: ${loan.tracking_id} unrecorded payment ${recordHash} from ${transfer.from}: ${what}`);
@@ -415,7 +415,7 @@ serve(async (req) => {
       // refund; and spending them means a retry of a genuinely late payment alerts only once.
       const { error: spendError } = await admin
          .from('used_payment_hashes')
-         .insert([...new Set([normalizedHash, ...transfer.spendHashes])].map((spent) => ({ hash: spent, loan_id: loanId })));
+         .insert(spendHashes.map((spent) => ({ hash: spent, loan_id: loanId })));
       if (spendError) {
          return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
       }
@@ -426,27 +426,43 @@ serve(async (req) => {
    // Claim check (security review 2026-11-16). A repayment counts from ANY sender, and some lender
    // wallets (BitRepo, the team's lender wallets) receive repayments from many borrowers, so a borrower
    // could paste the hash of SOMEONE ELSE's payment to that wallet (or a team top-up) and close their
-   // own loan. When the sender isn't one of this borrower's wallets AND (the lender wallet is shared OR
-   // the sender is another Moodeng user's wallet), hold it for the team instead of recording it. The
+   // own loan. When the payment isn't proven to be this borrower's (_shared/repaySender.ts: it came from the
+   // wallet this loan was paid out to, or the vault's event names this loan) AND (the lender wallet is shared OR
+   // the sender is another Moodeng user's wallet), hold it for the team instead of recording it. The other
+   // wallets on file (senderIsKnown) don't lift the hold: the borrower types those in. The
    // hash stays unspent, so the real payer can still confirm it, and the team can record it via the
    // admin replay (X-Admin-Token) once they've checked it. Exchange payments to a lender wallet only
    // this borrower uses still record as before.
    const senderIsKnown = action === 'repay' ? await isKnownBorrowerWallet(admin, loan.borrower_user_id, transfer.from) : true;
-   if (action === 'repay' && !presentedAdminToken && !senderIsKnown) {
-      const [shared, otherUsersWallet] = await Promise.all([
-         isSharedLenderWallet(admin, expectedRecipient, callerId),
-         walletBelongsToAnotherUser(admin, transfer.from, callerId)
-      ]);
-      if (shared || otherUsersWallet) {
+   const senderIsProven = action !== 'repay' || repaySenderIsProven({ viaVault, from: transfer.from, payoutWallet: loan.borrower_wallet });
+   // Two more payments wait for the team: one whose transfer isn't tied to the account that made it
+   // (transfer.unproven), and a transaction this loan already lists but whose transfer isn't marked spent
+   // (recorded before transfers had their own key).
+   const alreadyListed = ((loan.hash ?? []) as (string | null)[]).some((h) => h?.toLowerCase() === recordHash);
+   const isUnclear = alreadyListed || (transfer.unproven === true && !senderIsProven);
+   if (action === 'repay' && !presentedAdminToken && (isUnclear || !senderIsProven)) {
+      const [shared, otherUsersWallet] = senderIsProven
+         ? [false, false]
+         : await Promise.all([isSharedLenderWallet(admin, expectedRecipient, callerId), walletBelongsToAnotherUser(admin, transfer.from, callerId)]);
+      if (isUnclear || shared || otherUsersWallet) {
          // One alert per payment, however often it's resubmitted.
          const { error: firstTime } = await admin.from('orphan_payment_alerts').insert({ tx_hash: `held:${recordHash}` });
          if (!firstTime) {
-            const why = otherUsersWallet ? "it came from ANOTHER Moodeng user's wallet" : 'it came from a wallet not on file, sent to a lender wallet several borrowers repay to';
+            const why = alreadyListed
+               ? 'this transaction is already on the loan'
+               : isUnclear
+                 ? 'the transfer could not be tied to the account that paid'
+                 : otherUsersWallet
+                   ? "it came from ANOTHER Moodeng user's wallet"
+                   : 'it came from a different wallet than the one this loan was paid out to, and several borrowers repay to that lender wallet';
             await postDiscord(
                {
                   content:
                      `🛑 ${loan.tracking_id}: repayment HELD, not recorded. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${method}) from ${transfer.from}: ${why}.\n` +
-                     `Someone may be claiming another person's payment. Check on Basescan that this borrower really sent it; if so, record it (admin replay) or mark the loan settled in Admin.${adminLine}`
+                     (alreadyListed
+                        ? 'It is probably counted already: do NOT record it again unless Basescan shows a second transfer from this borrower in it.'
+                        : "Someone may be claiming another person's payment. Check on Basescan that this borrower really sent it; if so, record it (admin replay) or mark the loan settled in Admin.") +
+                     adminLine
                },
                { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
             );
@@ -455,7 +471,7 @@ serve(async (req) => {
             {
                held: true,
                error:
-                  "We got your payment, don't pay again. It came from a wallet that isn't on your account, so our team will check it and mark your loan paid, usually within a few hours."
+                  "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours."
             },
             409
          );
@@ -470,7 +486,7 @@ serve(async (req) => {
       p_loan_id: loanId,
       p_action: action,
       p_caller: callerId,
-      p_spend_hashes: [...new Set([normalizedHash, ...transfer.spendHashes])],
+      p_spend_hashes: spendHashes,
       p_record_hash: recordHash,
       p_amount_micros: Number(transfer.micros),
       p_from: transfer.from
@@ -485,7 +501,7 @@ serve(async (req) => {
       }
       const { error: spendLateError } = await admin
          .from('used_payment_hashes')
-         .insert([...new Set([normalizedHash, ...transfer.spendHashes])].map((spent) => ({ hash: spent, loan_id: loanId })));
+         .insert(spendHashes.map((spent) => ({ hash: spent, loan_id: loanId })));
       if (spendLateError) {
          return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
       }
@@ -499,6 +515,14 @@ serve(async (req) => {
               : `the loan couldn't take it (${recordedError})`;
       await alertUnrecorded(why);
       return jsonResponse({ error: `This payment couldn't be applied because ${why}. Contact support for a refund.` }, 409);
+   }
+   if (action !== 'repay' && transfer.unproven) {
+      await postDiscord(
+         {
+            content: `⚠️ ${loan.tracking_id}: check this payment on Basescan. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${action}) from ${transfer.from} was recorded, but the transfer could not be tied to the account that made the payment.${adminLine}`
+         },
+         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+      );
    }
    // A repayment from a wallet we don't know for this borrower is still recorded (borrowers often pay
    // from an exchange), but the team should check it really came from them.
@@ -577,7 +601,7 @@ serve(async (req) => {
          method,
          from: transfer.from,
          senderIsKnown,
-         viaVault: Boolean(loan.vault_address) && expectedRecipient === String(loan.vault_address),
+         viaVault,
          closedLoan: (updatedLoan as { repayment_status?: string }).repayment_status === 'Paid'
       });
       // Guarded on action, not just status: a return-interest call also leaves the loan 'Paid', and

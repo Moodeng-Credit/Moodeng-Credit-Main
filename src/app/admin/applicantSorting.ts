@@ -1,3 +1,5 @@
+import { approveCleanForLoan } from '@/app/admin/adminSupabase';
+import { CALL_LOCKED, isSpendingLocked } from '@/app/admin/spendingSeen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import type { AskDraft, AskQuestion, AskSent } from '../../../supabase/functions/_shared/applicantAskWords';
@@ -7,6 +9,7 @@ import type { Applicant, ApplicantsPage } from '../../../supabase/functions/_sha
 // or Reject.
 // Nothing happens while names are moved. Confirm runs the same decision as the pre-screening card's buttons
 // (decide_pre_screening): yes = told to book their call (not a loan yet), no = the account is turned down with a message.
+// Yes for someone who sent everything and has nothing odd = they can borrow now, no call (approveCleanForLoan).
 // Ask them = one question on their own page (_shared/applicantAsk.ts); they stay on the board, undecided.
 
 export type SortSide = 'yes' | 'no' | 'ask';
@@ -16,6 +19,8 @@ export type SortMove = {
    name: string;
    side: SortSide;
    reason: string | null;
+   /** Yes only: all clean, so this yes is for a loan, without a call. */
+   loan?: true;
    /** Ask them only: the question; null = the one they never answered, once more. */
    ask?: AskQuestion | null;
 };
@@ -65,6 +70,17 @@ const sendAsk = async (move: SortMove): Promise<SortResult> => {
    }
 };
 
+const approveLoan = async (move: SortMove): Promise<SortResult> => {
+   const { userId } = move;
+   try {
+      const got = await approveCleanForLoan(move.screenId);
+      return { userId, ok: got.ok, text: got.summary };
+   } catch {
+      // The answer got lost, not always the yes: never say that nothing went out.
+      return { userId, ok: false, text: 'No answer came back. Open the person and check before you try again.' };
+   }
+};
+
 type Now = {
    id: string;
    status: string;
@@ -77,7 +93,7 @@ type Now = {
 export const alreadyDecided = (now: Now | undefined): string | null => {
    if (!now) return 'Not found any more: reload the list.';
    const by = now.team_decided_by ? ` by ${now.team_decided_by}` : '';
-   if (now.team_decision) return `Already ${now.team_decision === 'good' ? 'approved' : 'turned down'}${by}. Nothing changed.`;
+   if (now.team_decision) return `Already ${now.team_decision === 'good' ? 'approved for call' : 'turned down'}${by}. Nothing changed.`;
    if (now.user?.loan_access_status === 'rejected') return 'Already turned down. Nothing changed.';
    if (now.user?.loan_access_status === 'approved') return 'Already approved to borrow. Nothing changed.';
    return null;
@@ -113,6 +129,7 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
       let result: SortResult;
       if (taken) result = { userId: move.userId, ok: false, text: taken };
       else if (move.side === 'ask') result = await sendAsk(move);
+      else if (move.side === 'yes' && move.loan) result = await approveLoan(move);
       else {
          const { error } = await getSupabaseBrowserClient().rpc('decide_pre_screening', {
             p_id: move.screenId,
@@ -120,8 +137,18 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
             p_reason: move.side === 'no' ? move.reason : null
          });
          result = error
-            ? { userId: move.userId, ok: false, text: 'That did not save. Try again.' }
-            : { userId: move.userId, ok: true, text: move.side === 'yes' ? 'Approved: told to book their call' : 'Turned down' };
+            ? {
+                 userId: move.userId,
+                 ok: false,
+                 text: isSpendingLocked(error)
+                    ? `We have not seen the account they spend from. ${CALL_LOCKED}`
+                    : 'That did not save. Try again.'
+              }
+            : {
+                 userId: move.userId,
+                 ok: true,
+                 text: move.side === 'yes' ? 'Approved for call. The message to book it is on its way.' : 'Turned down'
+              };
       }
       results.push(result);
       onResult?.(result);

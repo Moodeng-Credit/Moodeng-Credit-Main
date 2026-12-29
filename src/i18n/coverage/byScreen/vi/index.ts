@@ -19,6 +19,7 @@ import { viRepay } from '@/i18n/coverage/byScreen/vi/repay';
 import { viScreen } from '@/i18n/coverage/byScreen/vi/screen';
 import { viSignup } from '@/i18n/coverage/byScreen/vi/signup';
 import { viStatement } from '@/i18n/coverage/byScreen/vi/statement';
+import { viWaiting } from '@/i18n/coverage/byScreen/vi/waiting';
 import { viWithdraw } from '@/i18n/coverage/byScreen/vi/withdraw';
 
 export const vietnameseByScreen: Record<string, string> = {
@@ -42,5 +43,6 @@ export const vietnameseByScreen: Record<string, string> = {
    ...viScreen,
    ...viSignup,
    ...viStatement,
+   ...viWaiting,
    ...viWithdraw
 };

@@ -56,6 +56,7 @@
       if (params.get('ia') === '1') {
          if (!app) track('iab_prompt_arrived', {});
          params.delete('ia');
+         params.delete('rf');
          var q = params.toString();
          window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
       }
@@ -67,18 +68,26 @@
       } catch (e) {}
 
       // Chrome / Safari opens straight on sign-up (they've chosen to start; no second home page),
-      // keeping the Facebook post's ?src= tag: Chrome can't see this browser's saved first visit.
-      var src = params.get('src') || params.get('utm_source');
-      if (!src) {
-         try {
-            src = (JSON.parse(localStorage.getItem('md_first_touch') || 'null') || {}).src || null;
-         } catch (e) {}
-      }
+      // keeping where they came from (the post's ?src=, the ad's utm_ tags, the app itself): Chrome can't see
+      // this browser's saved first visit. Same rule as carryTouch() in src/lib/openInBrowserPrompt.ts.
+      var carried = {};
+      try {
+         var first = JSON.parse(localStorage.getItem('md_first_touch') || 'null') || {};
+         if (first.src) carried.src = first.src;
+         if (first.campaign) carried.utm_campaign = first.campaign;
+         if (first.referrer) carried.rf = first.referrer;
+      } catch (e) {}
+      ['src', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (name) {
+         if (params.get(name)) carried[name] = params.get(name);
+      });
+      if (!carried.rf) carried.rf = app.toLowerCase() + '.com';
       var originalAddress = window.location.pathname + window.location.search + window.location.hash;
       var tagged = function () {
          var u = new URL('/sign-up', window.location.origin);
          u.searchParams.set('ia', '1');
-         if (src) u.searchParams.set('src', src);
+         Object.keys(carried).forEach(function (name) {
+            u.searchParams.set(name, carried[name]);
+         });
          return u.toString();
       };
 
@@ -155,8 +164,8 @@
             '<div style="width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">' +
             // The hippo does what the main action does: people tap the picture instead of the button.
             (isAndroid
-               ? '<a data-iab-open data-via="hippo" aria-label="Open in Chrome" href="' + intent() + '"><img alt="" src="/hippos/hippo-chrome.png" style="height:144px;width:auto;display:block"></a>'
-               : '<button data-iab-hippo type="button" aria-label="Open in Safari" style="padding:0;border:0;background:none"><img alt="" src="/hippos/hippo-safari.png" style="height:144px;width:auto;display:block"></button>') +
+               ? '<a data-iab-open data-via="hippo" aria-label="Open in Chrome" href="' + intent() + '"><img alt="" src="/hippos/hippo-chrome.webp" style="height:144px;width:auto;display:block"></a>'
+               : '<button data-iab-hippo type="button" aria-label="Open in Safari" style="padding:0;border:0;background:none"><img alt="" src="/hippos/hippo-safari.webp" style="height:144px;width:auto;display:block"></button>') +
             '<h1 style="margin:0;font-size:26px;line-height:32px;font-weight:800">For the best experience, open Moodeng in ' + browser + '</h1>' +
             '<p style="margin:0;font-size:16px;line-height:22px;color:#594d65">Signing up and connecting Facebook work more smoothly there. It takes two taps.</p>' +
             (isAndroid
@@ -237,7 +246,7 @@
                '<div style="display:flex;width:100%;max-width:380px;align-items:flex-end;justify-content:space-between;gap:8px">' +
                '<p style="margin:0;padding-bottom:8px;font-size:22px;line-height:28px;font-weight:800">' +
                (chromeFailed ? 'Chrome didn’t open? ' : '') + 'Open Moodeng in ' + browser + '</p>' +
-               '<img alt="" src="/hippos/hippo-point-menu.png" style="height:128px;width:auto;flex:none;margin-right:48px;pointer-events:none"></div>' +
+               '<img alt="" src="/hippos/hippo-point-menu.webp" style="height:128px;width:auto;flex:none;margin-right:48px;pointer-events:none"></div>' +
                '<div style="margin-top:12px;display:flex;width:100%;max-width:380px;flex-direction:column;gap:16px">' +
                (hasCopyStep ? '<div data-iab-copystep role="status" style="display:flex;flex-direction:column;gap:8px">' + copyStep(linkCopied) + '</div>' : '') +
                '<div style="border:2px dashed rgba(255,255,255,.25);border-radius:16px;padding:12px 16px">' +
@@ -286,17 +295,26 @@
          };
          Array.prototype.forEach.call(wrap.querySelectorAll('[data-iab-open]'), function (open) {
             open.addEventListener('click', function () {
-               track('iab_prompt_open_tapped', { via: open.getAttribute('data-via') || 'button' });
+               var via = open.getAttribute('data-via') || 'button';
+               track('iab_prompt_open_tapped', { via: via });
                copyLink(open.hasAttribute('data-via') ? null : open);
                setTimeout(function () {
-                  if (document.visibilityState === 'visible') showPointer(true);
+                  // Did Chrome take over? Recorded so "tapped but never arrived" can be told apart: Chrome
+                  // didn't open (still_here), or it did and they left there (left_page).
+                  var stillHere = document.visibilityState === 'visible';
+                  track('iab_prompt_open_result', { via: via, result: stillHere ? 'still_here' : 'left_page', link_copied: linkCopied });
+                  if (stillHere) showPointer(true);
                }, 1500);
             });
          });
          Array.prototype.forEach.call(wrap.querySelectorAll('[data-iab-safari], [data-iab-hippo]'), function (el) {
             el.addEventListener('click', function () {
-               track('iab_prompt_open_tapped', { via: el.hasAttribute('data-iab-hippo') ? 'hippo' : 'safari_button' });
+               var via = el.hasAttribute('data-iab-hippo') ? 'hippo' : 'safari_button';
+               track('iab_prompt_open_tapped', { via: via });
                copyLink(el.hasAttribute('data-iab-hippo') ? null : el).then(function () {
+                  // iPhone: nothing opens by itself, the menu steps show. Whether the link got copied is
+                  // what decides if they can still paste it in Safari.
+                  track('iab_prompt_open_result', { via: via, result: 'guide_shown', link_copied: linkCopied });
                   showPointer(false);
                });
             });

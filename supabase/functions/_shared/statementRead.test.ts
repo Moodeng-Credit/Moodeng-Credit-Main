@@ -1,8 +1,9 @@
 // deno test --no-lock supabase/functions/_shared/statementRead.test.ts
 // The statement read (check-loan-input kind statement_read) with invented statements: no DeepSeek, no
 // database. Locked PDFs are made in the test and opened by the real pdf library (unpdf / pdf.js).
-import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { toPhp } from './foreignPay.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -166,6 +167,72 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
    assertEquals(state.saved[1].summary.income_in_php, 17 * 400 + 5 * 300 + 8 * 100);
 });
 
+// Two histories of one bank that can't both be true (paperClash.ts). All made up.
+const POOR = doc({ doc_type: 'bank_statement', institution: 'SunnyBank', period_start: '2026-11-01', period_end: '2026-11-30', opening_balance: 60.5, closing_balance: 7.25, transactions: [{ ...tx('2026-11-03', -50, 'Fee'), balance: 10.5 }, { ...tx('2026-11-05', -3.25, 'Fee'), balance: 7.25 }] });
+const RICH = doc({ doc_type: 'bank_statement', institution: 'SunnyBank', holder_name: null, period_start: '2026-11-01', period_end: '2026-11-30', closing_balance: 120000, transactions: [{ ...tx('2026-11-10', -8000, 'Sent'), balance: 40000 }, { ...tx('2026-11-12', 20000, 'Received'), balance: 60000 }, { ...tx('2026-11-28', 60000, 'Salary Credit'), balance: 120000 }] });
+const clashIn = (files: unknown) => (files as Array<{ clash?: string }>).filter((f) => f.clash);
+
+Deno.test('two histories of one bank that contradict each other: the money in is not counted, the team gets both numbers, the phone hears nothing', async () => {
+   const { deps, state } = world({ files: { [P('a.png')]: img('POOR'), [P('b.png')]: img('RICH') }, reads: { POOR, RICH } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, 0);
+   const [one, ...more] = clashIn(state.saved[0].files);
+   assertEquals(more, []);
+   assertStringIncludes(one.clash!, 'money in ₱0 on one, ₱80,000 on the other; ₱7.25 left on one, ₱120,000 on the other');
+   assertEquals(/clash|both be true|not counted/.test(JSON.stringify(r)), false);
+   assertEquals(r.problem, null);
+   // A later file that fits: still not counted while the other two are there.
+   const later = world({ files: { [P('c.png')]: img('MORE') }, reads: { MORE: doc({ transactions: [tx('2026-11-29', 500, 'Cash in')] }) }, row: { files: state.row.files } });
+   const r2 = await readStatementFiles(later.deps, UID, { statement_id: SID, paths: [P('c.png')] });
+   assert(r2.ok);
+   assertEquals([later.state.saved[0].summary.income_in_php, clashIn(later.state.saved[0].files).length], [0, 0]);
+});
+
+Deno.test('the other history came on another day or another way: the same; when it can not be loaded the read goes on', async () => {
+   const { historySeen } = await import('./paperFindings.ts');
+   const run = async (earlier: StatementDeps['earlier']) => {
+      const { deps, state } = world({ files: { [P('b.png')]: img('RICH') }, reads: { RICH } });
+      const r = await readStatementFiles({ ...deps, earlier }, UID, { statement_id: SID, paths: [P('b.png')] });
+      assert(r.ok);
+      return [state.saved[0].summary.income_in_php, clashIn(state.saved[0].files).length];
+   };
+   assertEquals(await run(() => Promise.resolve([historySeen('bank_statement', POOR)!])), [0, 1]);
+   // Its own copy, saved a moment before.
+   assertEquals(await run(() => Promise.resolve([historySeen('bank_statement', RICH)!])), [80000, 0]);
+   assertEquals(await run(() => Promise.reject(new Error('down'))), [80000, 0]);
+   assertEquals(await run(undefined), [80000, 0]);
+});
+
+Deno.test('a payment on a day still to come: on the row for the team, the money in stays, the phone hears nothing', async () => {
+   const late = { ...tx('2026-12-20', 700, 'Cash in'), source_text: '20 Dec 2026 Cash in 700.00' };
+   const { deps, state } = world({ files: { [P('a.png')]: img('LATE') }, reads: { LATE: doc({ transactions: [tx('2026-11-12', 500, 'Cash in'), late] }) } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r.ok);
+   assertStringIncludes((state.saved[0].files as Array<{ made_up?: string }>)[0].made_up ?? '', 'A payment on it is dated 20 Dec 2026');
+   assertEquals(/made_up|A payment on it/.test(JSON.stringify(r)), false);
+   assert(Number(state.saved[0].summary.income_in_php) > 0);
+});
+
+Deno.test('an AI stamp in a file of the history, also one our reader could not use: on the row for the team, never in the reply', async () => {
+   const stamped = img('trainedAlgorithmicMedia Created by Google Generative AI NOTREAD');
+   const { deps, state } = world({ files: { [P('a.png')]: stamped, [P('b.png')]: img('RICH') }, reads: { NOTREAD: doc({ readable: false, transactions: [] }), RICH } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+   assert(r.ok);
+   const files = state.saved[0].files as Array<{ ai_stamp?: true; problem?: string | null }>;
+   assertEquals([files[0].ai_stamp, files[0].problem == null, files[1].ai_stamp], [true, false, undefined]);
+   assertEquals(/ai_stamp|AI-made/.test(JSON.stringify(r)), false);
+   assertEquals(state.saved[0].summary.income_in_php, 80000);
+});
+
+Deno.test('at sign-up such a history never stands in for the proof of income, and the flag does not say why', async () => {
+   const [a, b] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const { deps, state } = world({ files: { [a]: img('POOR'), [b]: img('RICH') }, reads: { POOR, RICH }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [a, b] });
+   assert(r.ok);
+   assertEquals((state.intake[0].read as { thin?: { why: string } }).thin?.why, 'person');
+});
+
 Deno.test('registration: a photo from last year next to a new one is not a year of history', async () => {
    const [old, recent] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
    const { deps, state } = world({
@@ -176,6 +243,33 @@ Deno.test('registration: a photo from last year next to a new one is not a year 
    assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [old, recent] })).ok);
    const read = state.intake[state.intake.length - 1].read as { shown_days?: number };
    assertEquals([state.saved[0].summary.days_covered, read.shown_days], [7, 7]);
+});
+
+Deno.test('page 1 prints the whole month but the last pages were not sent: counted to the last row, and the rest is asked for', async () => {
+   const at = (date: string, amount: number, balance: number): Tx => ({ ...tx(date, amount, 'Transfer'), balance });
+   const page1 = doc({ doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-11-30', opening_balance: 450, closing_balance: 3, transactions: [at('2026-11-01', 100, 550), at('2026-11-07', -50, 500)] });
+   const page2 = doc({ doc_type: 'bank_statement', transactions: [at('2026-11-08', 300, 800), at('2026-11-14', -200, 600)] });
+   const page3 = doc({ doc_type: 'bank_statement', transactions: [at('2026-11-15', -100, 500), at('2026-11-22', -497, 3)] });
+   const { deps, state } = world({ files: { [P('1.png')]: img('ONE'), [P('2.png')]: img('TWO'), [P('3.png')]: img('THREE') }, reads: { ONE: page1, TWO: page2, THREE: page3 } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals([r.coverage.days, r.coverage.complete, r.coverage.need], [14, false, [{ from: '2026-11-15', to: '2026-11-30' }]]);
+   assertEquals([state.saved[0].summary.days_covered, state.saved[0].summary.date_to], [14, '2026-11-14']);
+   assert(!JSON.stringify(r).includes('printed'));
+   // The last page comes in a later send: it ends on the printed balance, so the quiet days after it count again.
+   const all = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('3.png')] });
+   assert(all.ok);
+   assertEquals([all.coverage.days, all.coverage.complete], [30, true]);
+});
+
+Deno.test('a quiet account on one page, and rows without balances: the printed month still counts whole', async () => {
+   const page = (balance: number | null, close: number) => doc({ doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-11-30', opening_balance: 450, closing_balance: close, transactions: [{ ...tx('2026-11-05', 100, 'Transfer'), balance }] });
+   for (const d of [page(550, 550), page(null, 900)]) {
+      const { deps } = world({ files: { [P('1.png')]: img('ONE') }, reads: { ONE: d } });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+      assert(r.ok);
+      assertEquals([r.coverage.days, r.coverage.complete], [30, true]);
+   }
 });
 
 Deno.test('overlapping screenshots: the same rows are counted once', async () => {
@@ -270,6 +364,34 @@ Deno.test('a locked PDF in another surname falls to the ask; the typed password 
    assertEquals(state.saved[2].summary.unlock, 'typed');
    assertEquals(state.saved[2].summary.unlock_surname_match, false);
    assert(!JSON.stringify(state.saved).includes(pw));
+});
+
+Deno.test('a GCash PDF under another number: the number they type opens it (their surname + its last 4 digits); neither is kept', async () => {
+   const pw = 'delacruz0134';
+   const pdf = makeStatementPdf(LOCKED_LINES, pw);
+   const logs: string[] = [];
+   const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+   for (const k of ['log', 'warn', 'error', 'info'] as const) console[k] = (...a: unknown[]) => void logs.push(a.map(String).join(' '));
+   try {
+      const { deps, state } = world({ files: { [P('s.pdf')]: pdf }, reads: { 'GCash Transaction History': doc({ transactions: days(1, 30, (d) => [tx(d, 400, 'Received')]) }) }, row: { source_app: 'gcash' } });
+      const noted: Array<{ password: string | null; typed: boolean }> = [];
+      deps.locked = (n: { password: string | null; typed: boolean }) => void noted.push({ password: n.password, typed: n.typed });
+      const first = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+      assert(first.ok && first.problem === 'locked', 'our own numbers do not open it');
+      const wrong = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')], password: '0917 555 9999' });
+      assert(wrong.ok && wrong.problem === 'locked');
+      const ok = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')], password: '+63 917 555 0134' });
+      assert(ok.ok);
+      assertEquals(ok.problem, null);
+      assertEquals(state.passwordsSeen, [pw]);
+      assertEquals(state.saved[2].summary.unlock, 'typed');
+      assertEquals(state.saved[2].summary.unlock_surname_match, true);
+      assertEquals(noted[2], { password: pw, typed: true });
+      const everything = JSON.stringify({ ok, saved: state.saved, draft: state.draft, row: state.row, logs });
+      for (const secret of [pw, '0134', '5550134']) assert(!everything.includes(secret), 'the number or the password shows up somewhere it must not');
+   } finally {
+      Object.assign(console, orig);
+   }
 });
 
 Deno.test('the real reader opens a locked PDF with the password and sends only its text to the AI (fetch stubbed)', async () => {
@@ -786,6 +908,22 @@ Deno.test('a long PDF: a listed gambling name past the page limit is still found
    assertEquals(state.saved[1].summary.bet_names, ['BingoPlus']);
 });
 
+Deno.test('a long PDF whose text cannot be searched: said on the row for the team, never in the reply', async () => {
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const lines = Array.from({ length: 104 }, (_, i) => (i === 0 ? 'LONGPDF Received from employer 500.00' : `Purchased Sari Store ${i} -20.00`));
+   const { deps, state } = world({ files: { [P('long.pdf')]: manyPagePdf(lines) }, reads: { LONGPDF: doc({ transactions: clean }) } });
+   for (const search of [async () => null, async () => Promise.reject(new Error('cannot open'))]) {
+      deps.gamblingNames = search;
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] });
+      assert(r.ok);
+      assertEquals(state.saved.at(-1)!.files.at(-1)!.names_unchecked, true);
+      assertEquals('names_unchecked' in r.files[0], false);
+   }
+   deps.gamblingNames = async () => [];
+   assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] })).ok);
+   assertEquals(state.saved.at(-1)!.files.at(-1)!.names_unchecked, undefined);
+});
+
 Deno.test('a short PDF is not scanned a second time; no dep = as before', async () => {
    let calls = 0;
    const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
@@ -856,6 +994,21 @@ Deno.test('a long scanned PDF: every page photo is read for listed names; unread
    assertEquals(w.state.saved[0].summary.page_capped, false);
    assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('t.pdf')] })).ok);
    assertEquals(calls, 1);
+   // Long, no scan, and its text can't be searched (a broken text layer): the photo check looks at it. When that one could
+   // not read it all the team is told, and nobody is asked for the same file again.
+   w = make();
+   w.deps.scanNames = async () => null;
+   w.deps.photoGambling = async () => ({ files: 1, ok: false, lines: 3, listed: [], ai: [], error: 'not every page of a scan was read' });
+   const drawn = await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(drawn.ok);
+   assertEquals(drawn.files[0].problem, null);
+   assertEquals((w.state.saved[0].files as Array<{ gambling?: { ok: boolean } }>)[0].gambling?.ok, false);
+   // A real long scan is read once, by its own check.
+   w = make();
+   w.deps.scanNames = async () => ({ names: [], unread: false });
+   w.deps.photoGambling = () => Promise.reject(new Error('read twice'));
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] })).ok);
+   assertEquals((w.state.saved[0].files as Array<{ gambling?: { ok: boolean } }>)[0].gambling?.ok, true);
 });
 
 // Some bank apps: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
@@ -938,4 +1091,141 @@ Deno.test('photo betting read: a name found in the first upload is still there a
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('2.png')] });
    assertEquals(state.saved.map((x) => x.summary.bet_names), [['ArionPlay'], ['ArionPlay']]);
+});
+
+// A foreign wallet (2026-12-27). Made-up people and amounts; the rate comes from foreignPay.ts.
+const AUD = (n: number) => Math.round((toPhp(n, 'AUD') as number) * 100) / 100;
+const wise = (over: Partial<Extracted>) => doc({ doc_type: 'bank_statement', institution: 'Wise', currency: 'AUD', ...over });
+
+Deno.test('a Wise history in Australian dollars: money in is in pesos, never the bare number', async () => {
+   const { deps, state } = world({
+      files: { [P('1.png')]: img('WISE') },
+      reads: { WISE: wise({ transactions: [...days(1, 30, (d) => [tx(d, -10, 'Coffee')]), tx('2026-11-14', 1_000, 'Received money from ACME PTY'), tx('2026-11-28', 1_000, 'Received money from ACME PTY')] }) }
+   });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, 2 * AUD(1_000));
+   assertEquals(r.seen?.money_in, Math.round(2 * AUD(1_000)));
+   // Plenty of money, but it is where pay lands: the phone still asks for the account they spend from.
+   assert((r.seen?.money_in ?? 0) > 5_000);
+   assertEquals(r.seen?.foreign, true);
+});
+
+Deno.test('a foreign account sent in two goes stays foreign; once a peso account is in, the usual rule', async () => {
+   const half = (from: number, to: number) => wise({ transactions: days(from, to, (d) => [tx(d, 100, 'Received money from ACME PTY')]) });
+   const { deps } = world({
+      files: { [P('1.png')]: img('WISE-A'), [P('2.png')]: img('WISE-B'), [P('3.png')]: img('BANK') },
+      reads: { 'WISE-A': half(1, 15), 'WISE-B': half(16, 30), BANK: doc({ doc_type: 'bank_statement', institution: 'Sample Bank', transactions: days(1, 30, (d) => [tx(d, 50, 'Small deposits')]) }) }
+   });
+   const seen = [];
+   for (const p of ['1.png', '2.png', '3.png']) {
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P(p)] });
+      assert(r.ok);
+      seen.push(r.seen);
+   }
+   assertEquals(seen.map((x) => x?.foreign), [true, true, undefined]);
+   assertEquals(seen.map((x) => x?.rows), [15, 30, 60]);
+   assertEquals('foreign' in (seen[2] ?? {}), false);
+});
+
+Deno.test('a payment that came back is not money in: not in the total, not as pay on a payday, not taken off twice', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 500, 'Received from Sari Store')]), tx('2026-11-15', -9_000, 'Instapay transfer Ref 000001'), tx('2026-11-15', 9_000, 'Reversal of 000001'), tx('2026-11-20', -300, 'Payment to BingoPlus')];
+   const go = async (transactions: Tx[]) => {
+      const { deps, state } = world({ files: { [path]: img('BANK') }, reads: { BANK: doc({ doc_type: 'bank_statement', institution: 'Sample Bank', transactions }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] });
+      assert(r.ok);
+      const read = state.intake[0].read as { monthly_php: number; clean_php?: number; payday_php?: unknown; pay_rows?: unknown[]; history: { money_in: number; largest_in: Array<{ php: number }> } };
+      return { sum: state.saved[0].summary, seen: r.seen, read };
+   };
+   const got = await go(rows);
+   assertEquals([got.sum.income_in_php, got.seen?.money_in, got.read.history.money_in], [15_000, 15_000, 15_000]);
+   assertEquals(got.read.history.largest_in.map((x) => x.php), [500, 500, 500]);
+   assertEquals([got.read.pay_rows, got.read.monthly_php, got.read.clean_php ?? 15_000], [[], 15_000, 15_000]);
+   // The same as if the transfer had never been tried; the bet counts as before.
+   const never = await go(rows.filter((t) => Math.abs(t.amount) !== 9_000));
+   assertEquals([got.sum.income_in_php, got.sum.bet_total_php, got.read.payday_php], [never.sum.income_in_php, never.sum.bet_total_php, never.read.payday_php]);
+   assertEquals(got.sum.bet_total_php, 300);
+});
+
+Deno.test('sign-up: a loan that landed on a payday is not their pay, also when it came in another photo', async () => {
+   const [one, two] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const small = days(1, 30, (d) => [tx(d, 500, 'Received from Sari Store')]);
+   const go = async (loans: Tx[]) => {
+      const { deps, state } = world({ files: { [one]: img('ONE'), [two]: img('TWO') }, reads: { ONE: doc({ transactions: [...small.slice(0, 15), ...loans.slice(0, 1)] }), TWO: doc({ transactions: [...small.slice(15), ...loans.slice(1)] }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+      assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [one] })).ok);
+      assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [two] })).ok);
+      return state.intake[1].read as { payday_php?: unknown; pay_rows?: unknown[] };
+   };
+   const got = await go([tx('2026-11-15', 6_000, 'GLoan Disbursement'), tx('2026-11-29', 6_000, 'GLoan Disbursement')]);
+   assertEquals([got.payday_php, got.pay_rows], [{}, []]);
+   const without = await go([]);
+   assertEquals([got.payday_php, got.pay_rows], [without.payday_php, without.pay_rows]);
+});
+
+Deno.test('sign-up, no pay found: the loan is not in their income figure; what came in on the statement stays as printed', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const small = days(1, 30, (d) => [tx(d, 500, 'Received from Sari Store')]);
+   const go = async (transactions: Tx[]) => {
+      const { deps, state } = world({ files: { [path]: img('ONE') }, reads: { ONE: doc({ transactions }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+      assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] })).ok);
+      return { inPhp: state.saved[0].summary.income_in_php, read: state.intake[0].read as { monthly_php: number | null; clean_php?: number; payday_php?: unknown; history: { money_in: number } } };
+   };
+   const got = await go([...small, tx('2026-11-15', 12_000, 'GLoan Disbursement')]);
+   assertEquals([got.read.payday_php, got.read.monthly_php, got.read.clean_php], [{}, 15_000, undefined]);
+   assertEquals([got.inPhp, got.read.history.money_in], [27_000, 27_000]);
+   assertEquals((await go(small)).read.monthly_php, 15_000);
+   // A loan known only by the payment back to the lender was out already: not taken off a second time.
+   const request = await go([...small, tx('2026-11-15', 8_000, 'Outgoing transfer for request ID 100000001'), tx('2026-11-28', -3_000, 'Xendit - ACSLIV00000000000001')]);
+   assertEquals([request.read.monthly_php, request.read.clean_php, request.inPhp], [15_000, undefined, 15_000]);
+});
+
+Deno.test('the same pay on Wise and on the peso bank it is sent to: one of the two, never the sum; bets on both count', async () => {
+   const { deps, state } = world({
+      files: { [P('1.png')]: img('WISE'), [P('2.png')]: img('BANK') },
+      reads: {
+         WISE: wise({ transactions: [tx('2026-11-14', 1_000, 'Received money from ACME PTY'), tx('2026-11-14', -1_000, 'Sent money to Juan Dela Cruz')] }),
+         BANK: doc({ doc_type: 'bank_statement', institution: 'Sample Bank', transactions: [...days(1, 30, (d) => [tx(d, 50, 'Interest and small deposits')]), tx('2026-11-14', 36_000, 'Credit from Wise'), tx('2026-11-15', -900, 'Payment to BingoPlus')] })
+      }
+   });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, 36_000 + 30 * 50);
+   assertEquals(state.saved[0].summary.bet_total_php, 900);
+});
+
+Deno.test('a currency we have no rate for: nothing is said about how much came in, and it is foreign all the same', async () => {
+   const { deps, state } = world({ files: { [P('1.png')]: img('ODD') }, reads: { ODD: wise({ currency: 'XTS', transactions: days(1, 30, (d) => [tx(d, 40, 'Received money')]) }) } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, null);
+   assertEquals(r.seen?.foreign, true);
+});
+
+Deno.test('a long PDF: not every row was read, so nothing is said, but a foreign one is still foreign', async () => {
+   const lines = Array.from({ length: 104 }, (_, i) => (i === 0 ? 'LONGPDF Received 500.00' : `Coffee ${i} -20.00`));
+   const go = async (over: Partial<Extracted>) => {
+      const { deps } = world({ files: { [P('long.pdf')]: manyPagePdf(lines) }, reads: { LONGPDF: doc({ transactions: days(1, 30, (d) => [tx(d, 500, 'Received money')]), ...over }) } });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] });
+      assert(r.ok);
+      return r.seen?.foreign ?? r.seen;
+   };
+   assertEquals([await go({}), await go({ institution: 'Wise', currency: 'AUD' })], [undefined, true]);
+});
+
+Deno.test('the transactions list of Wise in their own name is a history; an earnings page or another name is not', () => {
+   const rows = [tx('2026-11-14', 1_000, 'ACME PTY'), tx('2026-11-15', -400, 'Juan Dela Cruz')];
+   const list = (over: Partial<Extracted>) => classifyRead(readOf(wise({ doc_type: 'freelance_earnings', transactions: rows, ...over })), { accountNames: ['Juan Dela Cruz'] });
+   assertEquals([list({}).problem, list({}).rows.length], [null, 2]);
+   assertEquals(list({ holder_name: null }).problem, 'wrong_doc');
+   assertEquals(list({ holder_name: 'Pedro Santos' }).problem, 'wrong_doc');
+   assertEquals(list({ transactions: rows.slice(0, 1) }).problem, 'wrong_doc');
+});
+
+Deno.test('sign-up: the saved read of a Wise history is in pesos', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const { deps, state } = world({ files: { [path]: img('WISE') }, reads: { WISE: wise({ transactions: days(1, 30, (d) => [tx(d, 100, 'Received money from ACME PTY')]) }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+   await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] });
+   const read = state.intake[0].read as { currency: string; history?: { money_in: number } };
+   assertEquals([read.currency, Math.round(read.history?.money_in ?? 0)], ['PHP', Math.round(30 * AUD(100))]);
 });

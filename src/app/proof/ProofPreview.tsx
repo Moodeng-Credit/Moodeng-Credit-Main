@@ -2,6 +2,7 @@ import { Navigate, useParams } from 'react-router-dom';
 
 import ProofRequestPage, { type ProofPagePreview } from '@/app/proof/page';
 import {
+   PROOF_PAGE_AGENT_SAMPLE,
    PROOF_PAGE_ASKED_AGAIN_SAMPLE,
    PROOF_PAGE_BETTING_SAMPLE,
    PROOF_PAGE_LINK_LOCKED_SAMPLE,
@@ -12,10 +13,12 @@ import {
    PROOF_PAGE_PROMISE_SAMPLE,
    PROOF_PAGE_QUESTIONS_SAMPLE,
    PROOF_PAGE_SAMPLE,
+   PROOF_PAGE_SENT_SAMPLE,
    PROOF_PAGE_TWO_MONTHS_SAMPLE
 } from '@/app/proof/sample';
 
 const SAMPLES: Record<string, ProofPagePreview> = {
+   agent: PROOF_PAGE_AGENT_SAMPLE,
    'asked-again': PROOF_PAGE_ASKED_AGAIN_SAMPLE,
    betting: PROOF_PAGE_BETTING_SAMPLE,
    'link-locked': PROOF_PAGE_LINK_LOCKED_SAMPLE,
@@ -25,6 +28,7 @@ const SAMPLES: Record<string, ProofPagePreview> = {
    'papers-ready': PROOF_PAGE_PAPERS_READY_SAMPLE,
    promise: PROOF_PAGE_PROMISE_SAMPLE,
    questions: PROOF_PAGE_QUESTIONS_SAMPLE,
+   sent: PROOF_PAGE_SENT_SAMPLE,
    'two-months': PROOF_PAGE_TWO_MONTHS_SAMPLE
 };
 

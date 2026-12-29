@@ -1,4 +1,5 @@
-// Who got a "no papers" message from us (signupNoPapers.ts) on this Manila day: the other sign-up nudges skip them,
+// Who got a "no papers" message (signupNoPapers.ts) or a "not finished yet" one (unfinishedSignup.ts) from us on this
+// Manila day: the other sign-up nudges skip them,
 // so nobody gets two of our messages in one day. A failed lookup skips nobody (the old nudges keep working).
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -12,16 +13,19 @@ export const manilaDayStart = (now: number): string => {
 
 export const noPapersToday = async (svc: SupabaseClient, userIds: string[], now = Date.now()): Promise<Set<string>> => {
    if (!userIds.length) return new Set();
-   try {
-      const { data, error } = await svc
-         .from('signup_no_papers_steps')
-         .select('user_id')
-         .in('user_id', userIds)
-         .neq('step', 'team') // a team-only listing ("reminded twice") is not a message to them
-         .gte('claimed_at', manilaDayStart(now));
-      if (error) return new Set();
-      return new Set(((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id));
-   } catch {
-      return new Set();
-   }
+   const ids = async (read: () => PromiseLike<{ data: unknown; error: unknown }>): Promise<string[]> => {
+      try {
+         const { data, error } = await read();
+         return error ? [] : ((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
+      } catch {
+         return [];
+      }
+   };
+   const today = manilaDayStart(now);
+   const [noPapers, unfinished] = await Promise.all([
+      // 'team' = a team-only listing ("reminded twice"), not a message to them
+      ids(() => svc.from('signup_no_papers_steps').select('user_id').in('user_id', userIds).neq('step', 'team').gte('claimed_at', today)),
+      ids(() => svc.from('unfinished_signup_nudges').select('user_id').in('user_id', userIds).gte('claimed_at', today))
+   ]);
+   return new Set([...noPapers, ...unfinished]);
 };

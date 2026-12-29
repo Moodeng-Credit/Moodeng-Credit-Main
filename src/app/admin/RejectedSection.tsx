@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { buildRejectionEvent, buildUserEvents } from '@/app/admin/adminLiveData';
 import { type AdminCallApprovalRow, approveAdminUser } from '@/app/admin/adminSupabase';
 import CallSheet from '@/app/admin/CallSheet';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -157,7 +158,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
    const forNowCount = (rows ?? []).filter((r) => r.retryAt).length;
 
    const approve = async (row: RejectedRow) => {
-      if (!window.confirm(`Approve ${row.name} after all? They'll get the "You're approved" message.`)) return;
+      if (!window.confirm(`Approve ${row.name} for a LOAN after all?\n\nThey're told now that they can borrow.`)) return;
       setBusyId(row.userId);
       setNotice(null);
       try {
@@ -186,6 +187,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
          {sheetRow ? <CallSheet onClose={() => setSheetRow(null)} row={sheetRow} /> : null}
          <div>
             <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="rejected" />
                Rejected {rows ? <span className="text-[#a89bb8]">{rows.length}</span> : null}
             </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
@@ -263,7 +265,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
                                  onClick={() => approve(row)}
                                  className="rounded-xl border border-emerald-700 px-4 py-2 text-sm font-black text-emerald-300 hover:bg-emerald-950 disabled:opacity-50"
                               >
-                                 ✅ Approve after all
+                                 ✅ Approve for loan after all
                               </button>
                            </div>
                         </div>

@@ -1289,8 +1289,8 @@ export const indonesianCoverageB: Record<string, string> = {
       'Peminjam baru menyiapkan akun, melakukan panggilan singkat dengan tim, lalu mengisi permintaan. Cek ID singkat adalah langkah terakhir saat mengirimnya.',
    // VideoCallStep / ConnectStep: confirm the call 1 hour before
    'Confirm 1 hour before your call': 'Konfirmasi 1 jam sebelum panggilanmu',
-   "Tap “I'll be there” here or on Messenger — or it's cancelled.":
-      "Ketuk “Aku akan hadir” di sini atau “I'll be there” di Messenger — kalau tidak, panggilannya dibatalkan.",
+   "We'll message you 1 hour before. Tap “I'll be there” then, or the call is cancelled.":
+      'Kami akan mengirimimu pesan 1 jam sebelumnya. Saat itu ketuk “Aku akan hadir”, kalau tidak, panggilannya dibatalkan.',
    'Your call is in under an hour — tap “I’ll be there” now to keep it.':
       'Panggilanmu kurang dari satu jam lagi — ketuk “Aku akan hadir” sekarang agar tidak dibatalkan.',
    'You’re booked! You can apply right after the call.': 'Panggilanmu sudah terjadwal! Kamu bisa mengajukan tepat setelah panggilan.',

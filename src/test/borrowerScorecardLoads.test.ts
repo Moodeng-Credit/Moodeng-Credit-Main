@@ -137,8 +137,12 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       expect(count('rpc:admin_paper_notes')).toBe(1);
       // Their surprise video answers, for "What doesn't add up", once.
       expect(count('rpc:admin_video_answers')).toBe(1);
+      // Betting on Messenger photos that were not proof (receiptBets.ts), for the Gambling row, once.
+      expect(count('table:receipt_bets')).toBe(1);
+      // Whose betting it looks like (betWhose.ts), for the Gambling row, once.
+      expect(count('table:bet_whose')).toBe(1);
       // Nothing else is read.
-      expect(spy.reads.length).toBe(13);
+      expect(spy.reads.length).toBe(15);
    });
 
    it('a request that only says "Emergency": what they tapped is read once; any other reason reads nothing more', async () => {
@@ -209,7 +213,8 @@ describe('call sheet: the risk check fails on first load', () => {
          expect(host.querySelector('[data-testid="truth-funnel"]')?.innerHTML).toBe(funnelBefore);
          await tick(30_000);
          expect(count('fn:admin-call-approvals/risk_checks')).toBe(2);
-         expect(count('rpc:admin_user_dossier')).toBe(1);
+         // The card's own, and the files list it reads ahead of the first tap (with "Files they sent" on the page: that one's).
+         expect(count('rpc:admin_user_dossier')).toBe(2);
       } finally {
          vi.useRealTimers();
       }

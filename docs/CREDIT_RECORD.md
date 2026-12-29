@@ -107,7 +107,7 @@ Each cut part of the home page comes back when its piece is built:
 8. For `/agencies` and the companies section: the confirm step (works here + payday), the payday list,
    the worker's consent up front, taking the repayment from pay, automatic when paid in USDC, and where
    "Talk to us" goes.
-9. A due date that moves when the real payday moves. Today the date is fixed (7 to 40 days), and the
+9. A due date that moves when the real payday moves. Today the date is fixed (7 to 31 days), and the
    home page says so: "Late pay does not move your date."
 10. A log of late paydays per employer: how many days late, and whether the pay landed.
 
@@ -160,6 +160,8 @@ carried the for-sale flag could be read by anyone (one loan). After it, nobody o
 day it was paid from the database. Tests: `supabase/tests/loans_public_read.sh`.
 
 Since 22 December 2026 that listing rule is for people with an account only: see the next paragraph.
+With `20261225212010_held_requests_and_team_rows.sql` a request on hold is not part of the listing: its
+borrower, the lender on the loan and the team read it. Tests: `supabase/tests/held_requests_and_team_rows.test.sql`.
 
 **Visitors with no account get no names and no wallets (22 December 2026).** The record prints the first
 name and last initial from the checked ID. Until 22 December a visitor could read every username and
@@ -193,7 +195,8 @@ Not changed, on purpose:
   is a door with a sign-in on it, not a wall. Closing it further means deciding what a lender may see
   before funding.
 - Limits: `get_public_credit_limit` answers signed-in people only, for any user id.
-- The home page's "Just funded" list: initials, amount and time of the last six funded loans.
+- The home page's "Just funded" list: amount, group, day and rounded wait of the last six funded loans (no
+  initials and no clock time since 28 December 2026).
 
 ## Open decisions (George)
 

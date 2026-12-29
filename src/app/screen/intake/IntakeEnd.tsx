@@ -1,4 +1,4 @@
-// Income questions: the three end screens. "You're set" (first loan + the growth line), "a person will look at
+// Income questions: the three end screens. "You're set" (their first loan, and nothing about how a limit grows), "a person will look at
 // this" (never a reason), and "Not yet" (kind, no amounts, no invite or earn offer: spec 6g).
 // The end is worked out on the SERVER from the saved answers (fetchIntakeEnd → check-loan-input
 // prescreen_intake_end): the phone never holds a band → tier map, a start amount by tier or a team note
@@ -7,9 +7,13 @@
 import { useEffect, useState } from 'react';
 
 import { langOf, UI } from '@/app/screen/intake/copy';
+import '@/components/nextStep.css';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { fetchIntakeEnd, type IntakeEndView, type IntakeFinish, requestIntakeReminder } from '@/lib/intake/api';
+import { nextStepWords } from '@/lib/nextStepCopy';
+import { nextStepJustSent } from '@/lib/nextStepModel';
 import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import { RequestHelp } from '@/views/dashboard/components/RequestStatusCard';
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const INTAKE_ART = {
@@ -20,11 +24,6 @@ const INTAKE_ART = {
 } as const;
 /** The free money lessons (public page). */
 const LESSONS_URL = '/academy/money';
-/** The growth line under the first limit (the same words for everyone: a borrower only sees their own rule). */
-const RESULT_LINE = {
-   en: 'Pay it back on time and it can grow, little by little.',
-   fil: 'Bayaran ito on time at puwede itong lumaki, paunti-unti.'
-};
 
 export default function IntakeEnd({
    finish,
@@ -101,10 +100,14 @@ export default function IntakeEnd({
       );
    }
    if (result.outcome === 'held' || !result.start) {
+      // The same words as the screen that follows and the card on home (nextStepCopy): with us, nothing to do. No
+      // reason, and no "within a day" here: the next screen says how long it usually takes, as measured.
+      const waiting = nextStepWords(nextStepJustSent(), lang);
       return (
-         <div className={card}>
-            <ConnectHero image={INTAKE_ART.person} subtitle={UI.heldSub[lang]} title={UI.heldTitle[lang]} />
+         <div className={`ns-scope ${card}`}>
+            <ConnectHero image={INTAKE_ART.person} subtitle={waiting.line} title={waiting.title} />
             <PrimaryButton onClick={onDone}>{UI.ok[lang]}</PrimaryButton>
+            <RequestHelp language={lang} source="intake_end_held" />
          </div>
       );
    }
@@ -118,7 +121,6 @@ export default function IntakeEnd({
          <div className="flex flex-col items-center gap-1 rounded-[18px] bg-[#f4f1fb] px-4 py-5 text-center dark:bg-[#221a31]">
             <span className="text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{UI.firstLoan[lang]}</span>
             <span className="text-[44px] font-black leading-none text-[#3b2f4a] dark:text-[#f5f0ff]">${result.start}</span>
-            <span className="text-[15px] leading-snug text-[#594d65] dark:text-[#d9cfe8]">{RESULT_LINE[lang]}</span>
          </div>
          <PrimaryButton className="!bg-[#e7a614] !shadow-[0_4px_0_#b07c06]" onClick={onDone}>
             {UI.continue[lang]}

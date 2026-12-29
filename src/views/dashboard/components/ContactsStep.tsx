@@ -9,6 +9,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 
 import {
    buildMessengerIntentLink,
+   buildMessengerHandoffLink,
    buildMessengerVerifyLink,
    buildWhatsAppVerifyLink,
    isAndroidBrowser,
@@ -23,7 +24,7 @@ import {
 } from '@/config/contactVerification';
 import MenuGuide from '@/components/MenuGuide';
 import MessengerSwitchGuide from '@/components/MessengerSwitchGuide';
-import { detectInAppBrowser, metaIosHost, setInAppNoticeHidden } from '@/lib/inAppBrowser';
+import { buildChromeUrl, detectInAppBrowser, isFacebookInApp, metaIosHost, setInAppNoticeHidden, watchForFailedHandOff } from '@/lib/inAppBrowser';
 import { buildArmedUrl, copyTextFromTap, stripFbCode } from '@/lib/inAppHandoff';
 import { loadMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getLastPushFailure, type PushFailure } from '@/lib/push/webPushClient';
@@ -31,7 +32,10 @@ import { reportSignupStuck } from '@/lib/signupStuck';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
 import { useReplayClass } from '@/components/motion/TapDelight';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, LockedStepCard, OptionCard, PrimaryButton, StepLabel } from '@/views/dashboard/components/connectKit';
+import CopyCodeButton from '@/views/dashboard/components/CopyCodeButton';
 import DesktopMessengerCard from '@/views/dashboard/components/DesktopMessengerCard';
 import NotificationsUnblockGuide from '@/views/dashboard/components/NotificationsUnblockGuide';
 import TelegramRemindersCard from '@/views/dashboard/components/TelegramRemindersCard';
@@ -56,6 +60,13 @@ import WhatsAppRemindersCard from '@/views/dashboard/components/WhatsAppReminder
 // Both stamp the verified-at column plus an id we can message them on. This component polls those
 // columns rather than trusting anything the client says — the point is a line we can prove works.
 type Channel = 'whatsapp' | 'messenger';
+
+/**
+ * Moodeng listens for their message: her place on the "Confirming" card, and in a line of text. On the card she is
+ * smaller on a narrow phone, so its words break where they always did and the card does not get taller.
+ */
+const LISTEN = { width: 'clamp(44px, calc(100vw - 313px), 64px)' };
+const LISTEN_SMALL = { width: 48 };
 
 // Inside TikTok's browser the Messenger button may not switch apps at all, so the paste card also
 // spells out doing it by hand. The code is already copied; the card turns green once it's sent.
@@ -95,6 +106,27 @@ function DidntOpenCard({ code, onPageLink }: { code: string; onPageLink: () => v
          </a>
          <p className="text-[13px] leading-[17px] text-[#594d65]">This page turns green by itself when we get your code.</p>
       </div>
+   );
+}
+
+/**
+ * Android, before anything went wrong: the same other way in, as one quiet line under the blue button. About half
+ * of the taps on it never open Messenger (30 days to 2026-12-25), and until now this showed only after a failed try.
+ */
+function PageLinkLine({ onPageLink }: { onPageLink: () => void }) {
+   return (
+      <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[14px] leading-[19px] text-[#594d65]" data-testid="messenger-page-link">
+         <span>Messenger didn&apos;t open?</span>
+         <a
+            href={MOODENG_FACEBOOK_PAGE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onPageLink}
+            className="inline-flex min-h-[44px] items-center font-bold text-[#0866FF] underline underline-offset-2"
+         >
+            Open our Facebook page
+         </a>
+      </p>
    );
 }
 
@@ -251,11 +283,16 @@ export default function ContactsStep({
    // poll below picks it up exactly like the link path.
    const [messengerCode, setMessengerCode] = useState<string | null>(null);
    const [showTypedCode, setShowTypedCode] = useState(false);
-   const [codeCopied, setCodeCopied] = useState(false);
+   // The code that is on their phone now. It stays, so "Copied" stays too; a new code starts at "Copy" again.
+   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+   const codeCopied = copiedCode !== null && copiedCode === messengerCode;
    // The copy was refused (nothing copied): say so, and show how to copy it by hand.
    const [copyFailed, setCopyFailed] = useState(false);
    // iPhone in Facebook's browser: the "⋯ → Open in external browser" steps are showing.
    const [externalHowTo, setExternalHowTo] = useState(false);
+   // Android: Facebook ignored "Or open in Chrome", so its own menu is the way. The code stays on the address after the
+   // steps close too: people read them, tap "Got it", and only then open the menu.
+   const [menuArmed, setMenuArmed] = useState(false);
    // Android: the app link did nothing (no Messenger app, or Messenger stuck) — say what to do instead.
    const [messengerDidntOpen, setMessengerDidntOpen] = useState(false);
    // Android: code first, then a direct tap on "Copy code & open Messenger" (see the comment at the top).
@@ -287,6 +324,10 @@ export default function ContactsStep({
    const countryOverride = useMemo(() => readCountryOverride(), []);
    const indoCountry = (countryOverride ?? geo.countryCode) === 'ID';
    const noMessengerFallback = androidMessenger && !androidInApp && indoCountry;
+   // Android inside Facebook's / Messenger's browser: the same step in Chrome, where Messenger opens far more often
+   // (45 days to 2026-12-25: 158 of 236 taps in Chrome ended connected, 41 of 120 in Facebook's browser). It opens the
+   // code's own page (/fb/<code>, no sign-in needed), and this page turns green by itself. Indonesia keeps its own steps.
+   const chromeWayOut = androidMessenger && !indoCountry && isFacebookInApp(inAppInfo);
    // Indonesia: the bot may already have sent a Facebook code on WhatsApp, and a new code would cancel
    // it, so reuse it (start_or_reuse_messenger_code). Everyone else: a fresh code, as before.
    const requestMessengerCode = () =>
@@ -308,6 +349,11 @@ export default function ContactsStep({
    const [pasteCountdown, setPasteCountdown] = useState<number | null>(null);
    const [autoOpenStuck, setAutoOpenStuck] = useState(false);
    const iosMessenger = !androidMessenger && !iosInAppMessenger && isIOSBrowser();
+   // iPhone in Safari / Chrome: the m.me link opens our chat, but since our own Meta app took over (2026-12-14) the
+   // code in it rarely reaches the bot, and they got connected far less often than Android. So the one tap now also
+   // copies the code and notes the time, like Android: the bot connects them when they say anything within the
+   // minute, and whoever comes back unconnected finds the paste card already open.
+   const pasteShown = (androidInApp && pasteCard) || iosMessenger;
    const iosInAppCardShown = iosInAppMessenger && Boolean(messengerLink) && !messengerVerified && Boolean(messengerCode);
    // The card explains the in-app browser and offers Safari itself, so the global banner would only
    // cover it (it hid the Safari button and the steps in the 2026-10-14 preview).
@@ -320,11 +366,13 @@ export default function ContactsStep({
    // Facebook's menu opens whatever address the page shows, and Safari, which can't see this browser's
    // sign-in, then lands on the code's own page instead of the home page (src/main.tsx).
    useEffect(() => {
-      if (!iosInAppCardShown || !externalHowTo || !messengerCode) return;
+      if (!(externalHowTo || menuArmed) || !messengerCode || messengerVerified) return;
       window.history.replaceState(window.history.state, '', buildArmedUrl(window.location.href, messengerCode));
-      track('contact_verify_external_howto_shown', { source, channel: 'messenger', app: inAppInfo.appName });
       return () => window.history.replaceState(window.history.state, '', stripFbCode(window.location.href));
-   }, [iosInAppCardShown, externalHowTo, messengerCode, source, inAppInfo.appName]);
+   }, [externalHowTo, menuArmed, messengerCode, messengerVerified]);
+   useEffect(() => {
+      if (externalHowTo) track('contact_verify_external_howto_shown', { source, channel: 'messenger', app: inAppInfo.appName });
+   }, [externalHowTo, source, inAppInfo.appName]);
    // Computers: a QR for the phone plus copy-and-paste here (see isDesktopBrowser, DesktopMessengerCard).
    const desktopMessenger = !androidMessenger && !iosMessenger && isDesktopBrowser();
    // iOS: a code + m.me link ready before the tap (see isIOSBrowser above).
@@ -853,16 +901,26 @@ export default function ContactsStep({
       if (!iosMessenger) openVerifyLink(messengerLink);
    };
 
-   const copyMessengerCode = async (via: 'copy_button' | 'open_chat') => {
-      if (!messengerCode) return;
+   // The tap time lets the bot connect them by timing (sendpulse-events) when they open the chat without sending the
+   // code. Best-effort: the code still works if this never lands.
+   const stampChatOpened = () => {
+      void getSupabaseBrowserClient()
+         .rpc('mark_messenger_chat_opened')
+         .then(({ error }) => {
+            if (error) console.error('mark_messenger_chat_opened failed', error.message);
+         });
+   };
+
+   // `code`: only for the iPhone tap, where the code is not in the state yet.
+   const copyMessengerCode = async (via: 'copy_button' | 'open_chat' | 'page_link' | 'link_tap', code = messengerCode) => {
+      if (!code) return;
       // Straight from the tap: Facebook's iPhone browser refuses the modern copy call (Emma, 2026-10-17),
       // so copyTextFromTap tries the old one first, and tells us whether anything was copied.
-      const result = await copyTextFromTap(messengerCode);
+      const result = await copyTextFromTap(code);
       track('contact_verify_code_copied', { source, channel: 'messenger', attempts: attemptsRef.current, via, ok: result.ok, method: result.method });
       setCopyFailed(!result.ok);
       if (result.ok) {
-         setCodeCopied(true);
-         window.setTimeout(() => setCodeCopied(false), 2000);
+         setCopiedCode(code);
       }
    };
 
@@ -885,21 +943,40 @@ export default function ContactsStep({
          setPasteCountdown(null);
          void copyMessengerCode('open_chat');
       }
-      // The tap time lets the bot connect them by timing (sendpulse-events) when they open the chat
-      // without sending the code. Best-effort: the code still works if this never lands.
-      void getSupabaseBrowserClient()
-         .rpc('mark_messenger_chat_opened')
-         .then(({ error }) => {
-            if (error) console.error('mark_messenger_chat_opened failed', error.message);
-         });
+      stampChatOpened();
       leftAtRef.current = null;
       awaitingMessengerRef.current = true;
       writePending({ userId, code: messengerCode, link, at: Date.now() });
       armNotOpenedCheck();
    };
 
-   const didntOpenPageTapped = () =>
-      track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current, didnt_open: true });
+   // The code goes with them: on our Facebook page all that is left is Message, paste, send.
+   const pageLinkTapped = () => {
+      track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current, didnt_open: messengerDidntOpen });
+      // iPhone inside Facebook's / Instagram's browser: only counted, as before.
+      if (!messengerCode || !(androidMessenger || iosMessenger)) return;
+      // They chose the page: Messenger must not open on top of it when the countdown ends.
+      setPasteCountdown(null);
+      void copyMessengerCode('page_link');
+      // Same as the blue button: the tap time lets the bot connect them when they only say hi, and the saved attempt
+      // brings the code back if the phone dropped this page while they were away.
+      stampChatOpened();
+      awaitingMessengerRef.current = true;
+      writePending({ userId, code: messengerCode, link: messengerLink ?? MESSENGER_APP_CHAT_LINK, at: Date.now() });
+   };
+
+   // Android in Facebook's browser → Chrome. Facebook sometimes drops the link without a word: then show its own menu
+   // ("Open in external browser"), which opens this address with the code on it (see the ?fbcode effect above).
+   const chromeWayOutTapped = () => {
+      track('contact_verify_open_in_chrome_tapped', { source, channel: 'messenger', app: inAppInfo.appName });
+      setPasteCountdown(null);
+      awaitingMessengerRef.current = true;
+      watchForFailedHandOff(() => {
+         track('contact_verify_open_in_chrome_ignored', { source, channel: 'messenger', app: inAppInfo.appName });
+         setMenuArmed(true);
+         setExternalHowTo(true);
+      });
+   };
 
    // Android in Facebook's browser: the first tap copies the code and shows the paste card; Messenger
    // opens on its own when the countdown ends.
@@ -920,11 +997,7 @@ export default function ContactsStep({
       void copyMessengerCode('copy_button');
       if (!pasteCard) {
          track('contact_verify_paste_card_shown', { source, channel: 'messenger', attempts: attemptsRef.current, ios_host: 'facebook' });
-         void getSupabaseBrowserClient()
-            .rpc('mark_messenger_chat_opened')
-            .then(({ error }) => {
-               if (error) console.error('mark_messenger_chat_opened failed', error.message);
-            });
+         stampChatOpened();
       }
       awaitingMessengerRef.current = true;
       // Where Messenger's browser opens our chat after the tap, this shows how to get there.
@@ -987,6 +1060,10 @@ export default function ContactsStep({
       clarityEvent('tapped_connect_messenger');
       setVerifyError('');
       beginMessengerWait(preparedMessenger.code, preparedMessenger.link, 'link_tap');
+      // Still inside the tap, before the browser follows the link: copying needs it.
+      void copyMessengerCode('link_tap', preparedMessenger.code);
+      stampChatOpened();
+      track('contact_verify_paste_card_shown', { source, channel: 'messenger', attempts: attemptsRef.current, ios_browser: true });
       setPreparedMessenger(null);
       setTapAgain(false);
    };
@@ -1232,7 +1309,7 @@ export default function ContactsStep({
                   />
                ) : null}
 
-               {messengerLink && !messengerVerified && codeFirstMessenger && messengerCode ? (
+               {messengerLink && !messengerVerified && (codeFirstMessenger || iosMessenger) && messengerCode ? (
                   <div
                      aria-live="polite"
                      className="flex w-full flex-col gap-3 rounded-[18px] border-2 border-[#c9bdf5] bg-[#f6f2ff] px-4 py-4 text-left"
@@ -1360,7 +1437,7 @@ export default function ContactsStep({
                                  Copy didn&apos;t work here. Press and hold the code above, then tap Copy.
                               </p>
                            ) : null}
-                           {messengerDidntOpen ? <DidntOpenCard code={messengerCode} onPageLink={didntOpenPageTapped} /> : null}
+                           {messengerDidntOpen ? <DidntOpenCard code={messengerCode} onPageLink={pageLinkTapped} /> : null}
                            {externalHowTo ? (
                               <MenuGuide onClose={() => setExternalHowTo(false)} os="ios" />
                            ) : (
@@ -1378,32 +1455,38 @@ export default function ContactsStep({
                         </>
                      ) : (
                         <>
-                           <div className={androidInApp && pasteCard ? 'hidden' : 'flex items-center gap-2'}>
+                           <div className={pasteShown ? 'hidden' : 'flex items-center gap-2'}>
                               <code className="flex-1 rounded-lg bg-white px-3 py-2 text-center text-[20px] font-bold tracking-wide text-md-heading">
                                  {messengerCode}
                               </code>
-                              <button
-                                 type="button"
-                                 onClick={() => void copyMessengerCode('copy_button')}
-                                 className="rounded-lg border border-[#c9bdf5] bg-white px-3 py-2 text-[13px] font-bold text-[#6b55f7]"
-                              >
-                                 {codeCopied ? 'Copied' : 'Copy'}
-                              </button>
+                              <CopyCodeButton
+                                 className="border-[#c9bdf5] bg-white text-[#6b55f7]"
+                                 copied={codeCopied}
+                                 onCopy={() => void copyMessengerCode('copy_button')}
+                              />
                            </div>
                            {/* A plain link the borrower taps, as in the Android test: opened from script after the
                                code request, or as m.me, Messenger never comes up. */}
-                           {androidInApp && pasteCard ? (
+                           {pasteShown ? (
                               <div className="flex flex-col gap-3 rounded-2xl border-2 border-[#0866FF] bg-white px-4 py-4">
                                  <p className="text-[18px] font-extrabold leading-[23px] text-[#26143f]">
                                     {copyFailed ? 'Press and hold to copy: ' : '📋 Code copied: '}
                                     <span className="whitespace-nowrap">{messengerCode}</span>
                                  </p>
-                                 <p className="text-[16px] font-semibold leading-[22px] text-[#26143f]">
-                                    <b>Paste</b> it in our chat, then <b>Send</b>.
-                                 </p>
+                                 {/* iPhone: the link writes the code in the message box (buildMessengerVerifyLink). */}
+                                 {iosMessenger ? (
+                                    <div className="flex flex-col gap-1 text-[#26143f]">
+                                       <p className="text-[18px] font-extrabold leading-[23px]">Tap Send in our chat.</p>
+                                       <p className="text-[15px] font-semibold leading-[20px]">Is the box empty? Paste the code first.</p>
+                                    </div>
+                                 ) : (
+                                    <p className="text-[16px] font-semibold leading-[22px] text-[#26143f]">
+                                       <b>Paste</b> it in our chat, then <b>Send</b>.
+                                    </p>
+                                 )}
                                  <a
-                                    href={MESSENGER_APP_CHAT_LINK}
-                                    onClick={(event) => openMessengerChat(event)}
+                                    href={iosMessenger ? messengerLink : MESSENGER_APP_CHAT_LINK}
+                                    onClick={(event) => openMessengerChat(event, iosMessenger ? messengerLink : MESSENGER_APP_CHAT_LINK)}
                                     className="flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[16px] font-bold text-white"
                                  >
                                     <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />
@@ -1434,6 +1517,19 @@ export default function ContactsStep({
                                  Copy code & open Messenger
                               </a>
                            )}
+                           {chromeWayOut && messengerCode ? (
+                              externalHowTo ? (
+                                 <MenuGuide onClose={() => setExternalHowTo(false)} os="android" />
+                              ) : (
+                                 <a
+                                    href={buildChromeUrl(`${buildMessengerHandoffLink(messengerCode)}?from=fb`, inAppInfo) ?? undefined}
+                                    onClick={chromeWayOutTapped}
+                                    className="flex min-h-[44px] items-center justify-center text-[15px] font-bold text-[#0866FF] underline underline-offset-2"
+                                 >
+                                    Or open in Chrome
+                                 </a>
+                              )
+                           ) : null}
                            {noMessengerApp ? (
                               <div className="flex flex-col gap-2 rounded-2xl border-2 border-[#f0b44c] bg-[#fff8ec] px-4 py-3">
                                  <p className="text-[16px] font-extrabold leading-[21px] text-[#26143f]">
@@ -1469,9 +1565,12 @@ export default function ContactsStep({
                                  </p>
                               </div>
                            ) : messengerDidntOpen ? (
-                              <DidntOpenCard code={messengerCode} onPageLink={didntOpenPageTapped} />
-                           ) : null}
-                           {androidInApp ? null : (
+                              <DidntOpenCard code={messengerCode} onPageLink={pageLinkTapped} />
+                           ) : chromeWayOut || indoCountry || (pasteCard && inAppInfo.appName === 'TikTok') ? null : (
+                              // TikTok's paste card already asks "Messenger didn't open?" with its own steps.
+                              <PageLinkLine onPageLink={pageLinkTapped} />
+                           )}
+                           {androidInApp || iosMessenger ? null : (
                               <ol className="flex flex-col gap-1.5 text-[14px] leading-[19px] text-[#594d65]">
                                  <li className="flex gap-2">
                                     <b>1.</b>
@@ -1490,15 +1589,17 @@ export default function ContactsStep({
                         </>
                      )}
                      <div className="flex items-center gap-2 text-[14px] leading-[18px] text-[#6b5b86]">
-                        <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
+                        <MoodengFilm box={LISTEN_SMALL} scene={WAIT_FILMS.listen} />
                         <span>{inAppCard ? 'Waiting for your code…' : 'Waiting for your message. This turns green on its own.'}</span>
                      </div>
                      {/* Inside Facebook's browser: as little reading as possible (George, 18 Oct). */}
                      {inAppCard ? null : (
                         <>
-                           <p className="text-[13px] leading-[17px] text-[#877897]">
-                              No Messenger app? Open Facebook, search Moodeng Credit, tap Message, and send the code there.
-                           </p>
+                           {indoCountry ? (
+                              <p className="text-[13px] leading-[17px] text-[#877897]">
+                                 No Messenger app? Open Facebook, search Moodeng Credit, tap Message, and send the code there.
+                              </p>
+                           ) : null}
                            <p className="text-[13px] leading-[17px] text-[#877897]">
                               Still stuck? We&apos;ll email you, and our team will help you finish.
                            </p>
@@ -1523,16 +1624,15 @@ export default function ContactsStep({
                         aria-live="polite"
                         className="flex min-h-[88px] w-full items-center gap-3 rounded-[18px] border-2 border-[#c9bdf5] bg-[#f6f2ff] px-4 py-3"
                      >
-                        <span className="grid size-11 shrink-0 place-items-center">
-                           <Loader2 aria-hidden="true" className="size-7 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
-                        </span>
+                        <MoodengFilm box={LISTEN} scene={WAIT_FILMS.listen} />
                         <div className="flex min-w-0 flex-col gap-0.5 text-left">
                            <span className="text-[18px] font-bold leading-[22px] text-[#4c239f]">Confirming on Messenger…</span>
                            <span className="text-[14px] leading-[18px] text-[#6b5b86]">
                               Keep this screen open — it turns green on its own. Tap <b data-i18n-skip>Get Started</b> in Messenger if it asks.
                            </span>
                            <ReopenMessengerLink
-                              className="mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4"
+                              // The words are one line high; the place to tap is 44 px.
+                              className="relative mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
                               href={iosMessenger ? messengerLink : undefined}
                               onClick={() => reopenMessenger('card')}
                            />
@@ -1559,13 +1659,11 @@ export default function ContactsStep({
                               <code className="flex-1 rounded-lg bg-white px-3 py-2 text-center text-[16px] font-bold tracking-wide text-md-heading">
                                  {messengerCode}
                               </code>
-                              <button
-                                 type="button"
-                                 onClick={() => void copyMessengerCode('copy_button')}
-                                 className="rounded-lg bg-[#6b55f7] px-3 py-2 text-[13px] font-bold text-white"
-                              >
-                                 {codeCopied ? 'Copied' : 'Copy'}
-                              </button>
+                              <CopyCodeButton
+                                 className="border-[#6b55f7] bg-[#6b55f7] text-white"
+                                 copied={codeCopied}
+                                 onCopy={() => void copyMessengerCode('copy_button')}
+                              />
                            </div>
                            <a
                               href={MOODENG_FACEBOOK_PAGE_URL}
@@ -1574,7 +1672,12 @@ export default function ContactsStep({
                               onClick={() =>
                                  track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current })
                               }
-                              className="mt-2 inline-block font-semibold text-md-primary-1200 underline underline-offset-4"
+                              // Copied: the next move is our page, so it becomes the clear button.
+                              className={
+                                 codeCopied
+                                    ? 'mt-3 flex min-h-[48px] items-center justify-center rounded-full bg-[#0866FF] px-4 text-[15px] font-bold text-white'
+                                    : 'mt-2 inline-block font-semibold text-md-primary-1200 underline underline-offset-4'
+                              }
                            >
                               Open our Facebook page
                            </a>
@@ -1603,6 +1706,8 @@ export default function ContactsStep({
                               : 'Opening Messenger…'
                            : androidInApp || iosInAppMessenger
                              ? 'Copy your code and send it to us on Messenger.'
+                             : iosMessenger
+                             ? 'Opens our chat with your code in it. Just tap Send.'
                              : codeFirstMessenger
                              ? 'Opens our chat. Say hi and you’re connected.'
                              : desktopMessenger

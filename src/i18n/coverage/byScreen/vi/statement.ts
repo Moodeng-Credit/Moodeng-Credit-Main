@@ -83,7 +83,7 @@ export const viStatement: Record<string, string> = {
    'No, it’s more': 'Không, nhiều hơn',
    'Before your new loan': 'Trước khoản vay mới của bạn',
    'Before your new loan, show me your last 30 days.': 'Trước khoản vay mới, cho mình xem 30 ngày gần nhất của bạn.',
-   'I don’t have one from you yet.': 'Mình chưa có bản nào từ bạn.',
+   'You haven’t sent me your GCash or bank history yet.': 'Bạn chưa gửi cho mình lịch sử GCash hoặc ngân hàng.',
    'I need a new one each time. It only takes a minute.': 'Mỗi lần mình cần một bản mới. Chỉ mất một phút.',
    'Continue to your request': 'Tiếp tục đến yêu cầu của bạn',
    'One small thing': 'Một việc nhỏ thôi',
@@ -164,6 +164,11 @@ export const viStatement: Record<string, string> = {
    'Add another account': 'Thêm tài khoản khác',
    'This is the only one I use': 'Tôi chỉ dùng cái này',
    'Which one do you use most?': 'Bạn dùng cái nào nhiều nhất?',
+   'Thank you! This helps us.': 'Cảm ơn bạn! Cái này giúp được chúng tôi.',
+   'Which account do you spend from? Show me that one too.': 'Bạn chi tiêu từ tài khoản nào? Cho mình xem thêm cái đó nhé.',
+   'GCash, Maya or your bank': 'GCash, Maya hoặc ngân hàng của bạn',
+   'Where you pay for food and bills': 'Nơi bạn trả tiền ăn và hóa đơn',
+   'Which one do you spend from?': 'Bạn chi tiêu từ cái nào?',
    'All set. Thank you!': 'Xong rồi. Cảm ơn bạn!',
    'Thank you. A teammate may ask for the rest.': 'Cảm ơn bạn. Đội ngũ có thể nhờ bạn gửi thêm phần còn lại.',
    'Thank you. A teammate will look at it.': 'Cảm ơn bạn. Một người trong đội ngũ sẽ xem.',
@@ -199,5 +204,9 @@ export const viStatement: Record<string, string> = {
    'For UnionBank: The password is in the email or text that came with the file.':
       'Với UnionBank: Mật khẩu nằm trong email hoặc tin nhắn gửi kèm tệp.',
    'For Landbank: The password is in the email or text that came with the file.':
-      'Với Landbank: Mật khẩu nằm trong email hoặc tin nhắn gửi kèm tệp.'
+      'Với Landbank: Mật khẩu nằm trong email hoặc tin nhắn gửi kèm tệp.',
+   'This file is locked. Which number is your GCash under?': 'Tệp này bị khóa. GCash của bạn dùng số nào?',
+   'Your GCash number': 'Số GCash của bạn',
+   'GCash locks this file with your name and number. That is why I ask.': 'GCash khóa tệp này bằng tên và số của bạn. Vì vậy mình mới hỏi.',
+   'I know the file’s password': 'Tôi biết mật khẩu của tệp',
 };

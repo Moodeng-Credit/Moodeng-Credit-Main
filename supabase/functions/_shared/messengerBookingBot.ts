@@ -34,10 +34,11 @@ import * as Bot from './bookingBot.ts';
 import { BOOKING_BOT_SETTING, type BookingBotMode, bookingBotAnswers, readBookingBotMode } from './bookingBotSwitch.ts';
 import { bookCall, listCallSlots } from './callBooking.ts';
 import { cancelUpcomingCall } from './callCancel.ts';
+import { confirmCall } from './callConfirm.ts';
 import { openInAdminButton } from './adminCards.ts';
 import { lastPageInboxTypedAt, sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import { buildChangeTimeUrl, buildWaitGameUrl, formatCallTime } from './videoCall.ts';
+import { buildChangeTimeUrl, buildWaitGameUrl, formatCallTime, sendTapToConfirmMessenger } from './videoCall.ts';
 import { holdTextOf } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -257,9 +258,28 @@ export const KEEP_SPOT_REPLY = /^\s*(ok(ay)?|oki|okie|k|yes|yup|yep|oo|opo|sige|
 // "when they reply with this say something relevant"). A 👍 like arrives as '👍' (sendpulseEvents isLike).
 const CONFIRM_PHRASE =
    /^\s*(?:(?:ok(?:ay)?|oki|okie|yes|yup|yep|sure|oo|opo|sige|noted|copy|alright)[\s,.!]*(?:po)?[\s,.!]*)?(?:i'?ll be there|i will be there|will be there|i'?ll join|i will join|will join|see you(?: later| soon)?|ready|thank(?:s| you)(?: po)?|salamat(?: po)?)\s*(?:po)?[\s.!👍🙏😊✅]*$/iu;
-export const isCallConfirmReply = (text: string) => KEEP_SPOT_REPLY.test(text) || CONFIRM_PHRASE.test(text);
+export const isCallConfirmReply = (text: string) => KEEP_SPOT_REPLY.test(text) || CONFIRM_PHRASE.test(text) || isClearYes(text);
+// A clear "I'm coming": ✅, "yes po", "I'll be there". It counts like a tap on the button (George 2026-12-28: a
+// borrower typed ✅ and the call was still about to be cancelled). "ok", 👍 and "thank you" can answer anything
+// else in the chat, so they get the button once more instead.
+const CLEAR_YES =
+   /^\s*(?:✅[\s✅]*|(?:✅\s*)?(?:(?:ok(?:ay)?|yes|yup|yep|sure|oo|opo|sige)[\s,.!]*(?:po)?[\s,.!]*)?(?:i'?ll be there|i will be there|will be there|i'?ll join|i will join|will join|i'?m ready|ready|darating ako|see you(?: later| soon)?)|(?:yes|yup|yep|oo|opo))\s*(?:po)?[\s.!👍🙏😊✅]*$/iu;
+// iPhones type a curly apostrophe: "I’ll be there".
+export const isClearYes = (text: string) => CLEAR_YES.test(text.replace(/’/g, "'"));
 const KEEP_SPOT_WITHIN_MS = 36 * 60 * 60 * 1000;
 const SOON_MS = 30 * 60 * 1000;
+// The ✅ ask goes out 60 (at most 65) minutes before. An older stamp is from the time before they moved the call.
+const ASK_WITHIN_MS = 70 * 60 * 1000;
+
+/** The ✅ button for this very call is in their chat and not tapped yet. Pure. */
+export const waitsForConfirm = (u: {
+   video_call_starts_at: string | null;
+   video_call_confirmed_at?: string | null;
+   video_call_keep_spot_asked_at?: string | null;
+}): boolean => {
+   if (!u.video_call_starts_at || u.video_call_confirmed_at || !u.video_call_keep_spot_asked_at) return false;
+   return Date.parse(u.video_call_keep_spot_asked_at) >= Date.parse(u.video_call_starts_at) - ASK_WITHIN_MS;
+};
 
 /**
  * A short yes ("ok", 👍, "Yes I'll be there") to an upcoming call's reminders → one relevant line back, with
@@ -320,7 +340,7 @@ export const handleKeepSpotReply = async (svc: Svc, userId: string, contactId: s
       if (!isCallConfirmReply(text)) return false;
       const { data: user } = await svc
          .from('users')
-         .select('video_call_booking_uid, video_call_starts_at, video_call_timezone, video_call_join_url, video_call_keep_spot_ok_at, loan_access_status')
+         .select('id, username, display_name, email, video_call_booking_uid, video_call_starts_at, video_call_timezone, video_call_join_url, video_call_confirm_token, video_call_confirmed_at, video_call_keep_spot_asked_at, video_call_keep_spot_ok_at, loan_access_status')
          .eq('id', userId)
          .maybeSingle();
       if (!user?.video_call_booking_uid || !user.video_call_starts_at || user.loan_access_status === 'rejected') return false;
@@ -329,6 +349,14 @@ export const handleKeepSpotReply = async (svc: Svc, userId: string, contactId: s
       // Up to 10 minutes in: they may still be on their way.
       if (until <= -10 * 60_000 || until > KEEP_SPOT_WITHIN_MS) return false;
       const soon = until <= SOON_MS;
+      // The button is out and not tapped: a clear yes counts as the tap (it answers "your spot is saved").
+      const waits = waitsForConfirm(user);
+      if (waits && isClearYes(text)) {
+         const result = await confirmCall(svc, { ...user, messenger_psid: contactId });
+         console.log('messenger-booking-bot: typed yes for the call of', userId, result);
+         if (result !== 'failed') return true;
+      }
+      const nudge = waits && !soon;
       // Claimed atomically so two messages arriving together can't both send it. In the last 30 minutes an
       // earlier "ok" (from the day-before reminder) doesn't block one more, relevant, reply.
       const soonFrom = new Date(startsAt - SOON_MS).toISOString();
@@ -337,10 +365,19 @@ export const handleKeepSpotReply = async (svc: Svc, userId: string, contactId: s
          .update({ video_call_keep_spot_ok_at: new Date().toISOString() })
          .eq('id', userId)
          .eq('video_call_booking_uid', user.video_call_booking_uid)
-         .or(soon ? `video_call_keep_spot_ok_at.is.null,video_call_keep_spot_ok_at.lt.${soonFrom}` : 'video_call_keep_spot_ok_at.is.null')
+         .or(
+            soon
+               ? `video_call_keep_spot_ok_at.is.null,video_call_keep_spot_ok_at.lt.${soonFrom}`
+               : nudge
+                 ? // Their "ok" to the day-before reminder doesn't block this one.
+                   `video_call_keep_spot_ok_at.is.null,video_call_keep_spot_ok_at.lt.${new Date(user.video_call_keep_spot_asked_at).toISOString()}`
+                 : 'video_call_keep_spot_ok_at.is.null'
+         )
          .select('id');
       if (!claimed?.length) return false;
-      const res = await sendMessengerMessage(contactId, { text: keepSpotText(user, until, Date.now()) });
+      const res = nudge
+         ? await sendTapToConfirmMessenger({ ...user, messenger_psid: contactId })
+         : await sendMessengerMessage(contactId, { text: keepSpotText(user, until, Date.now()) });
       if (!res.ok) console.error('messenger-booking-bot: keep-spot reply failed', res.reason);
       console.log('messenger-booking-bot: keep-spot reply to', userId, soon ? 'soon' : 'early');
       return true;
@@ -352,7 +389,7 @@ export const handleKeepSpotReply = async (svc: Svc, userId: string, contactId: s
 
 /** The reply to their yes: how long until the call (+ Join when it's close) and the wait game, one line. Pure. */
 export const keepSpotText = (
-   u: { video_call_starts_at: string; video_call_timezone?: string | null; video_call_join_url?: string | null },
+   u: { video_call_starts_at: string; video_call_timezone?: string | null; video_call_join_url?: string | null; video_call_confirmed_at?: string | null },
    untilMs: number,
    _now: number
 ): string => {
@@ -364,7 +401,9 @@ export const keepSpotText = (
       return `🙌 See you in ${mins} minute${mins === 1 ? '' : 's'}! ${join}${mins >= 5 ? `\n\n${game}` : ''}`;
    }
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
-   return `👍 Got it! See you ${when}.\n⏰ 1 hour before, we'll send ✅ here. Tap it to keep your spot.\n\n${game}`;
+   // The ✅ line only while the button is still to come.
+   const tap = u.video_call_confirmed_at || untilMs <= 60 * 60_000 ? '' : "\n⏰ 1 hour before, we'll send ✅ here. Tap it to keep your spot.";
+   return `👍 Got it! See you ${when}.${tap}\n\n${game}`;
 };
 
 const ENDED_TEXT: Record<Bot.Lang, string> = {

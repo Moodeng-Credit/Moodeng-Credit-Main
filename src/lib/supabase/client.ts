@@ -52,6 +52,18 @@ export function createSupabaseBrowserClient() {
    });
 }
 
+/** A second client that stores nothing and leaves the signed-in session alone: to see whose session a link gives. */
+export function createThrowawayAuthClient() {
+   if (!isSupabaseBrowserConfigured()) {
+      throw new Error(supabaseBrowserConfigErrorMessage());
+   }
+   const { url, key } = readSupabaseBrowserEnv();
+   return createBrowserClient(url, key, {
+      isSingleton: false,
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'moodeng-throwaway' }
+   });
+}
+
 // Singleton instance for client components
 let browserClient: ReturnType<typeof createBrowserClient> | null = null;
 

@@ -9,11 +9,13 @@ import {
    countingDeepseek,
    DEFAULT_PRICES,
    liveReadOptions,
+   readerTestGate,
    runArm,
    statementReaderTest,
    type TestFile
 } from './statementPhotoRead.ts';
 import { setMainAi } from './mainAi.ts';
+import { MFA_REQUIRED } from './secondStep.ts';
 
 // Another test file may have set SUPABASE_URL: the switch is never looked up here.
 setMainAi({ gemini: false, key: null });
@@ -375,6 +377,20 @@ Deno.test('gate: no session, a bad session, a borrower and a wrong admin token a
    assertEquals((await statementReaderTest(await formReq({ 'X-Admin-Token': 'guess' }), svc, {})).status, 401);
    assertEquals(calls.length, 0);
    assertEquals(svc.writes, []);
+});
+
+Deno.test('gate: an admin with an authenticator app has to pass the code; the server token does not', async () => {
+   const session = (aal: string) => `x.${btoa(JSON.stringify({ aal })).replace(/=+$/, '')}.x`;
+   const factors = [{ factor_type: 'totp', status: 'verified' }];
+   const svc = Object.assign(svcWith(), {
+      auth: { getUser: () => Promise.resolve({ data: { user: { id: 'u-admin', factors } }, error: null }) }
+   });
+   const ask = (headers: Record<string, string>) => readerTestGate(new Request('https://example.test', { headers }), svc, 'real-token');
+   assertEquals(await ask({ Authorization: `Bearer ${session('aal1')}` }), { status: 403, ...MFA_REQUIRED });
+   assertEquals(await ask({ Authorization: `Bearer ${session('aal2')}` }), null);
+   assertEquals(await ask({ 'X-Admin-Token': 'real-token' }), null);
+   const out = await statementReaderTest(await formReq({ Authorization: `Bearer ${session('aal1')}` }), svc);
+   assertEquals(out, { status: 403, body: { ...MFA_REQUIRED } });
 });
 
 Deno.test('request: an admin runs an arm; prices come from the settings table; nothing is written', async () => {

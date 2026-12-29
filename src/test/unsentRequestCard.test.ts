@@ -9,8 +9,9 @@ import type { UnsentWhy } from '@/app/admin/unsentWhy';
 
 const adminUnsentWhy = vi.fn();
 const giveRequestPass = vi.fn();
+const adminPaperChecks = vi.fn();
 vi.mock('@/app/admin/adminSupabase', () => ({
-   adminPaperChecks: vi.fn(),
+   adminPaperChecks: (...args: unknown[]) => adminPaperChecks(...args),
    adminUnsentWhy: (...args: unknown[]) => adminUnsentWhy(...args),
    giveRequestPass: (...args: unknown[]) => giveRequestPass(...args),
    listUnsentLoanRequestDrafts: vi.fn().mockResolvedValue([]),
@@ -50,6 +51,7 @@ beforeEach(() => {
    document.body.append(host);
    root = createRoot(host);
    giveRequestPass.mockReset().mockResolvedValue(undefined);
+   adminPaperChecks.mockReset().mockResolvedValue({ people: {}, not_checked: {}, at: '2026-01-22T03:00:00Z' });
 });
 afterEach(() => {
    act(() => root.unmount());
@@ -58,6 +60,7 @@ afterEach(() => {
 
 describe('the request card on a person’s page', () => {
    it('says which photos nobody checked, says it again before the yes, and still lets the team approve', async () => {
+      adminPaperChecks.mockResolvedValue({ people: {}, not_checked: { 'u-ana': not_checked }, at: '2026-01-22T03:00:00Z' });
       await show({ ...why, not_checked });
       expect(host.textContent).toContain('What our checks found');
       expect(host.textContent).toContain(
@@ -72,7 +75,25 @@ describe('the request card on a person’s page', () => {
          input.dispatchEvent(new Event('input', { bubbles: true }));
       });
       await act(async () => button('Approve').click());
-      expect(giveRequestPass).toHaveBeenCalledWith('u-ana', 'looked at all seven');
+      expect(giveRequestPass).toHaveBeenCalledWith('u-ana', 'looked at all seven', '2026-01-22T03:00:00Z');
+   });
+
+   it('no yes before the warnings are read again; a read that failed says so, lets them go on, and sends no time', async () => {
+      let answer: (v: unknown) => void = () => undefined;
+      adminPaperChecks.mockReturnValue(new Promise((done) => (answer = done)));
+      await show(why);
+      await act(async () => button('Approve').click());
+      const input = host.querySelector('input')!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'looked at all seven');
+         input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(host.textContent).toContain('Checking what nobody looked at…');
+      expect(button('Approve').disabled).toBe(true);
+      await act(async () => answer({ people: {}, not_checked: {}, failed: true }));
+      expect(host.textContent).toContain('Our checks: could not be loadedApprove anyway?');
+      await act(async () => button('Approve').click());
+      expect(giveRequestPass).toHaveBeenCalledWith('u-ana', 'looked at all seven', null);
    });
 
    it('everything checked: Approve asks nothing more', async () => {

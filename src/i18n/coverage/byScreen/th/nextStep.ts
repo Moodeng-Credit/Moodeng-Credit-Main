@@ -23,12 +23,15 @@ export const thNextStep: Record<string, string> = {
    'Your phone’s time. Join here when it is time.': 'ตามเวลาในโทรศัพท์ของคุณ เข้าร่วมที่นี่เมื่อถึงเวลา',
    'See my call': 'ดูคอลของฉัน',
    'Thanks for joining the call. Our team is deciding.': 'ขอบคุณที่เข้าร่วมคอล ทีมของเรากำลังตัดสินใจ',
+   'Your call time was not confirmed': 'เวลาคอลของคุณยังไม่ได้ยืนยัน',
    'The time of your call has passed': 'เลยเวลาคอลของคุณแล้ว',
    'You can request now': 'คุณส่งคำขอได้แล้ว',
    'You started a request but did not send it': 'คุณเริ่มทำคำขอไว้แต่ยังไม่ได้ส่ง',
    'Have these ready. Then open the form and send your request.': 'เตรียมสิ่งเหล่านี้ให้พร้อม แล้วเปิดแบบฟอร์มและส่งคำขอของคุณ',
    'Open the form and send it.': 'เปิดแบบฟอร์มแล้วส่ง',
    'Open the form': 'เปิดแบบฟอร์ม',
+   'Have these ready. Then send your request.': 'เตรียมสิ่งเหล่านี้ให้พร้อม แล้วส่งคำขอของคุณ',
+   'Reloan now': 'ยืมอีกครั้งตอนนี้',
    'Your request needs your papers': 'คำขอของคุณยังต้องใช้เอกสาร',
    'Send papers': 'ส่งเอกสาร',
    'We are checking your papers': 'เรากำลังตรวจสอบเอกสารของคุณ',
@@ -51,5 +54,10 @@ export const thNextStep: Record<string, string> = {
    "Your old loan is still to be repaid. You don't need to send us any more papers.":
       'เงินกู้เดิมของคุณยังต้องชำระคืน ไม่ต้องส่งเอกสารให้เราเพิ่มแล้ว',
    'Your old loan is still to be repaid.': 'เงินกู้เดิมของคุณยังต้องชำระคืน',
-   'It’s yours!': 'เป็นของคุณแล้ว!'
+   'It’s yours!': 'เป็นของคุณแล้ว!',
+   'This page did not open': 'หน้านี้เปิดไม่ได้',
+   'Check your connection and try again.': 'ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+   Sent: 'ส่งแล้ว',
+   Reading: 'กำลังอ่าน',
+   Deciding: 'กำลังตัดสินใจ'
 };

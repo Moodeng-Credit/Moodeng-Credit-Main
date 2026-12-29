@@ -21,6 +21,7 @@ import type {
 } from '../_shared/trustPointRewards.ts';
 
 import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { billingLines, type DeepSeekBalance, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
 import { getSendPulseBalance } from '../_shared/sendpulse.ts';
@@ -42,7 +43,7 @@ import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 import { runUploadLearn } from '../_shared/uploadLessons.ts';
 import { geminiOnly } from '../_shared/mainAi.ts';
 import { type AskLink, ASK_LINK_FIELDS } from '../_shared/applicantAskWords.ts';
-import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, isWaiting, postParts, rankApplicants, SORT_URL, withAsks } from '../_shared/newApplicants.ts';
+import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, type BettingRow, isWaiting, postParts, rankApplicants, SORT_URL, withAsks, withBetting } from '../_shared/newApplicants.ts';
 import type { Applicant } from '../_shared/newApplicantsList.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
@@ -313,9 +314,14 @@ const waitingApplicants = async (caller: SupabaseClient, today: ApplicantsDay) =
 const addAsks = async (caller: SupabaseClient, list: Applicant[]): Promise<Applicant[]> => {
    const ids = list.filter((a) => a.group === 'good' || a.group === 'ask').map((a) => a.userId);
    if (!ids.length) return list;
-   const { data, error } = await caller.from('proof_requests').select(ASK_LINK_FIELDS).in('user_id', ids).limit(1000);
+   const [{ data, error }, betting] = await Promise.all([
+      caller.from('proof_requests').select(ASK_LINK_FIELDS).in('user_id', ids).limit(1000),
+      caller.from('betting_goals').select('user_id, matter, state, goals, asked_at, ended_at').in('user_id', ids).order('created_at', { ascending: false })
+   ]);
    if (error) console.error('new_applicants: links not read', error.message);
-   return withAsks(list, (data ?? []) as unknown as AskLink[], Date.now());
+   if (betting.error) console.error('new_applicants: betting questions not read', betting.error.message);
+   const links = (data ?? []) as unknown as AskLink[];
+   return withBetting(withAsks(list, links, Date.now()), (betting.data ?? []) as unknown as BettingRow[], links, Date.now());
 };
 
 // { event: 'new_applicants', view: true, ask: 'draft' | 'send', id, question? }: "Ask them" on the sorting board. This only
@@ -335,6 +341,7 @@ const askApplicant = async (req: Request, body: Record<string, unknown>): Promis
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!admin) return { status: 403, value: { error: 'Admins only' } };
+   if (needsAuthenticatorCode(token, who?.user?.factors)) return { status: 403, value: MFA_REQUIRED };
    if ((body.ask !== 'draft' && body.ask !== 'send') || typeof body.id !== 'string') return { status: 400, value: { error: 'bad ask' } };
    const { data: user } = await svc.from('users').select('display_name, username').eq('id', adminId).maybeSingle();
    const res = await fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/kyc-cross-check`, {

@@ -4,7 +4,7 @@ import { ID_ONBOARDING_QUERY_KEY } from '@/hooks/useIdOnboarding';
 import { ID_PATHS } from '@/lib/idTrack';
 import { setLastUsedAuth } from '@/lib/lastUsedAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { fetchUser } from '@/store/slices/authSlice';
+import { clearPreviousAccountData, fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import { fetchIdTrackPath, reportIdStep } from '@/views/indonesia/idFlow';
 
@@ -34,8 +34,11 @@ export const completeTelegramSignIn = async ({
    next?: string | null;
 }): Promise<{ path: string } | { error: string }> => {
    const supabase = getSupabaseBrowserClient();
-   const { error: sessionError } = await supabase.auth.setSession(session);
+   const { data: before } = await supabase.auth.getSession();
+   const { data: stored, error: sessionError } = await supabase.auth.setSession(session);
    if (sessionError) return { error: sessionError.message };
+   // Moved here from another account: its saved profile and wallet login must not stay behind.
+   if (before.session && before.session.user.id !== stored.user?.id) clearPreviousAccountData();
 
    setLastUsedAuth('telegram');
 

@@ -11,6 +11,7 @@ import { type AskLink, askedWhen, isApplicantAsk, linkAnswer, linkAskedAt, linkI
 import type { GoalCheck, GoalCheckFailed } from './goalCheck.ts';
 import { isCheckFlag } from './goalCheck.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead } from './intakeCards.ts';
+import { isMore } from './moreQuestions.ts';
 import { type Applicant, countLine, type Group, GROUPS } from './newApplicantsList.ts';
 import { preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
 import { dateRange, money, short } from './teamCard.ts';
@@ -67,7 +68,8 @@ const REASONS: Record<string, string> = {
    too_many_reschedules: 'moved their call too often',
    linked_account: 'linked to an account we turned down',
    income_costs: 'health costs too high for their income',
-   no_papers: 'sent no papers'
+   no_papers: 'sent no papers',
+   sample_paper: 'sent a made-up paper'
 };
 
 const isHistory = (type: string | null | undefined) => /_(history|statement)$/.test(type ?? '');
@@ -287,6 +289,33 @@ export const withAsks = (list: Applicant[], links: AskLink[], now: number): Appl
       return a;
    });
 };
+
+/** public.betting_goals: the questions our AI asks on Messenger until all are answered (bettingGoal.ts, moreQuestions.ts). */
+export type BettingRow = {
+   user_id: string;
+   matter: string;
+   state: 'open' | 'asked' | 'done' | 'person';
+   goals: Array<{ key?: string; label: string; state: string }> | null;
+   asked_at: string | null;
+   ended_at: string | null;
+};
+/** Never "your yes or no" alone while a betting question is open. A newer question of the team goes first. Pure. */
+export const withBetting = (list: Applicant[], rows: BettingRow[], links: AskLink[], now: number): Applicant[] =>
+   list.map((a) => {
+      const r = rows.find((x) => x.user_id === a.userId && x.matter !== 'link' && x.matter !== 'none');
+      const left = (r?.goals ?? []).filter((g) => g.state === 'open').map((g) => g.label).join(', ');
+      if (!r || !left || (a.group !== 'good' && a.group !== 'ask')) return a;
+      const last = Date.parse(r.ended_at ?? r.asked_at ?? '') || 0;
+      if (r.state !== 'open' && links.some((l) => l.user_id === a.userId && linkIsOpen(l, now) && Date.parse(linkAskedAt(l)) > last)) return a;
+      const what = (r.goals ?? []).some((g) => isMore(g.key ?? '')) ? 'Questions' : 'Betting questions';
+      const text = {
+         open: `${what} still open: ${left}. Our AI asks them on Messenger next`,
+         asked: `Asked on Messenger ${r.asked_at ? askedWhen(r.asked_at, now) : ''}, no answer yet. ${what} still open: ${left}`,
+         person: `${what} not answered: ${left}. Your yes or no`,
+         done: ''
+      }[r.state];
+      return text ? { ...a, standing: { tone: r.state === 'person' ? ('warn' as const) : ('plain' as const), text } } : a;
+   });
 
 const earnsOf = (i: IntakeAnswers | null | undefined) => (i?.band && BANDS[i.band as BandId] ? `says ${BANDS[i.band as BandId].short} a month` : null);
 

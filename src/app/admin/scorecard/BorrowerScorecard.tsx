@@ -1,10 +1,17 @@
 'use client';
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { createPortal } from 'react-dom';
+
+import { markLanding } from '@/app/admin/call/motion';
+import { jumpTo } from '@/app/admin/call/sectionMap';
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
+import { buildEvidenceCard, type EvidenceKey, type EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
+import { glanceTiles, needsAttention } from '@/app/admin/scorecard/glance';
+import { GlanceTiles } from '@/app/admin/scorecard/GlanceTiles';
 import { MissedByChecks } from '@/app/admin/scorecard/MissedByChecks';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
@@ -24,12 +31,15 @@ import {
 import { useRowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import { type PaperOpen, useRoomAtSide } from '@/app/admin/user/files/paperRoom';
+import { PaperWindow } from '@/app/admin/user/files/PaperWindow';
 import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 import { isVagueReason } from '@/lib/sickReason';
 import { getLoanSickInfo } from '@/lib/sickReasonApi';
+import { trackPageLoad } from '@/lib/staleChunkReload';
 
 import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supabase/functions/_shared/notAddingUp';
 
@@ -43,7 +53,11 @@ import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supa
 /** Below this width (the call sheet's left column) each row stacks: the facts go under the name. */
 const NARROW_PX = 520;
 // The big view brings its own styles and is opened by few: not part of the card's own download.
-const FileViewer = lazy(() => import('@/app/admin/user/files/FileViewer'));
+const loadViewer = () => import('@/app/admin/user/files/FileViewer');
+const FileViewer = lazy(loadViewer);
+/** Ahead of the tap. trackPageLoad: a file gone after an update must not reload the page because the pointer passed by; the
+ *  tap still does. */
+const warmViewer = () => void trackPageLoad(loadViewer).catch(() => undefined);
 
 function Skeleton() {
    return (
@@ -66,7 +80,10 @@ export default function BorrowerScorecard({
    dossier,
    evidenceLoad,
    ambitionOverride,
-   jobTimeOverride
+   jobTimeOverride,
+   onPaperOpen,
+   paperSlot,
+   glanceSlot
 }: {
    userId: string;
    dossier?: Dossier | null;
@@ -76,6 +93,12 @@ export default function BorrowerScorecard({
    ambitionOverride?: number | null;
    /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
    jobTimeOverride?: JobStartBand | null;
+   /** The window with a row's papers opened, changed its width or shows another row's; null = closed. The page makes room. */
+   onPaperOpen?: (open: PaperOpen | null) => void;
+   /** Where the page wants that window (null = that place is not drawn yet). Left out, it stands at the right of the screen. */
+   paperSlot?: HTMLElement | null;
+   /** Where the page wants the four main figures (GlanceTiles.tsx). Left out, they are not drawn. */
+   glanceSlot?: HTMLElement | null;
 }) {
    const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
    /** The last row this card saved (as JSON): the same numbers again are not written twice. */
@@ -227,9 +250,75 @@ export default function BorrowerScorecard({
 
    const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
-   const { rows, about, order, files, isOpen } = useRowPapers(userId);
+   const { rows, about, order, files, isOpen } = useRowPapers(userId, { cardReady: loaded?.userId === userId, evidenceLoad });
+   const inWindow = useRoomAtSide();
+   const [wide, setWide] = useState(false);
+   const byKey = useRef(false);
+   const rowEl = (key: EvidenceKey | null) => ref.current?.querySelector<HTMLElement>(`[data-cell="${key}"]`) ?? null;
+   const windowRow = inWindow ? rows.openRow : null;
+   const closePaper = useRef(rows.close);
+   closePaper.current = rows.close;
+   // Before the screen is drawn: the window and the room for it come in one step.
+   const told = useRef(false);
+   useLayoutEffect(() => {
+      if (!windowRow && !told.current) return;
+      told.current = Boolean(windowRow);
+      onPaperOpen?.(windowRow ? { wide, row: rowEl(windowRow), close: () => closePaper.current() } : null);
+   }, [windowRow, wide, onPaperOpen]);
+   useEffect(
+      () => () => {
+         if (told.current) onPaperOpen?.(null);
+         told.current = false;
+      },
+      [onPaperOpen]
+   );
+   const [backTo, setBackTo] = useState<HTMLElement | null>(null);
+   /** `back` = the focus was in the window, which is gone now: back to the button that opened it, where it is on the page. */
+   const putAway = (back: boolean) => {
+      const row = rowEl(windowRow);
+      rows.close();
+      if (back) setBackTo(row);
+   };
+   useEffect(() => {
+      if (!backTo) return;
+      backTo.querySelector<HTMLElement>('[data-testid="see-paper"]')?.focus({ preventScroll: true });
+      setBackTo(null);
+   }, [backTo]);
+   const papers = {
+      ...rows,
+      inWindow,
+      see: (r: EvidenceRow, key = false) => {
+         byKey.current = key;
+         rows.see(r);
+      },
+      warm: () => {
+         rows.warm?.();
+         warmViewer();
+      }
+   };
 
    const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
+
+   // The rows as the card draws them, for the figures on top and the mark on the page's bar.
+   const evidence = useMemo(
+      () =>
+         card && card !== 'failed'
+            ? buildEvidenceCard(card, checklist, loaded?.dossier?.user, landed, payslipNotTheirs(doubts)).rows
+            : null,
+      [card, checklist, loaded, landed, doubts]
+   );
+   const shownRow = evidence?.find((r) => r.key === windowRow);
+   const windowPlace = paperSlot === undefined ? document.body : paperSlot;
+   const tiles = useMemo(() => (card && card !== 'failed' && evidence ? glanceTiles(card, evidence) : null), [card, evidence]);
+   const goToRow = (key: EvidenceKey) => {
+      const row = rowEl(key);
+      if (!row) return;
+      const details = row.querySelector<HTMLElement>('[data-testid="row-details"]');
+      if (details?.getAttribute('aria-expanded') === 'false') details.click();
+      details?.focus({ preventScroll: true });
+      jumpTo(row);
+      markLanding(row);
+   };
 
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
    // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
@@ -249,35 +338,60 @@ export default function BorrowerScorecard({
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
-         {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
-         {doubts ? <MissedByChecks key={`missed-${userId}`} userId={userId} /> : null}
-         {!card ? (
-            <>
-               <p className="text-lg font-bold">What is covered</p>
-               <Skeleton />
-            </>
-         ) : card === 'failed' ? (
-            <>
-               <p className="text-lg font-bold">What is covered</p>
-               <p className="mt-1 text-[13px] text-[#cfc6dd]" data-testid="scorecard-failed">
-                  Could not work this out for this person. Everything else on the page is unchanged.
-               </p>
-            </>
-         ) : (
-            <EvidenceCardBody
-               card={card}
-               checklist={checklist}
-               landed={landed}
-               narrow={narrow}
-               notes={paperNotes}
-               papers={rows}
-               payslipInOtherName={payslipNotTheirs(doubts)}
-               said={said}
-               user={loaded?.dossier?.user}
-            />
-         )}
-         {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
-         <PapersPassBlock key={userId} userId={userId} />
+         {glanceSlot && card !== 'failed' ? createPortal(<GlanceTiles onGo={goToRow} tiles={tiles} />, glanceSlot) : null}
+         <div data-attention={evidence ? needsAttention(evidence) : undefined} data-part="evidence" id="part-evidence">
+            {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
+            {doubts ? <MissedByChecks key={`missed-${userId}`} userId={userId} /> : null}
+            <div data-part-head="">
+               {!card ? (
+                  <>
+                     <p className="text-lg font-bold">What is covered</p>
+                     <Skeleton />
+                  </>
+               ) : card === 'failed' ? (
+                  <>
+                     <p className="text-lg font-bold">What is covered</p>
+                     <p className="mt-1 text-[13px] text-[#cfc6dd]" data-testid="scorecard-failed">
+                        Could not work this out for this person. Everything else on the page is unchanged.
+                     </p>
+                  </>
+               ) : (
+                  <EvidenceCardBody
+                     card={card}
+                     checklist={checklist}
+                     landed={landed}
+                     narrow={narrow}
+                     notes={paperNotes}
+                     papers={papers}
+                     payslipInOtherName={payslipNotTheirs(doubts)}
+                     said={said}
+                     user={loaded?.dossier?.user}
+                  />
+               )}
+            </div>
+         </div>
+         <div data-part={checklist ? 'told' : undefined} id="part-told">
+            {checklist ? <EmmaChecklistBlock checklist={checklist} /> : null}
+            <PapersPassBlock key={userId} userId={userId} />
+         </div>
+         {shownRow && windowPlace
+            ? createPortal(
+                 <PaperWindow
+                    byKey={byKey.current}
+                    items={rows.items}
+                    key={shownRow.key}
+                    onBig={rows.big}
+                    onClose={putAway}
+                    onWide={() => setWide((w) => !w)}
+                    place={paperSlot === undefined ? 'side' : 'column'}
+                    quoted={rows.quoted}
+                    row={shownRow}
+                    urls={rows.urls}
+                    wide={wide}
+                 />,
+                 windowPlace
+              )
+            : null}
          {isOpen && about && files.open ? (
             <Suspense fallback={null}>
                <FileViewer

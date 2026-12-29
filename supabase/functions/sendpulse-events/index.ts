@@ -13,7 +13,7 @@ import { handleBookingMessage, handleKeepSpotReply, handleMoveAsk, handleReminde
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
-import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
+import { download as downloadMessengerPhoto, handleProofKeyword, intakeExpectedPhotos, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
 import { isHelpScreen, photoLabels } from '../_shared/messengerScreenHelp.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
@@ -46,6 +46,7 @@ import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseE
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
 import { metaTaps, quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
+import { handleStillInterested } from '../_shared/stillInterestedCall.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
 
@@ -131,6 +132,18 @@ const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string |
    }
 };
 
+// Is this code ours to answer (switch messenger_no_sendpulse)? 'on': every code. 'test': only one that belongs to a
+// test account, since SendPulse's flow still answers everyone else. 'off': none.
+const codeIsOurs = async (svc: Svc, code: string): Promise<boolean> => {
+   const mode = await currentNoSendPulseMode();
+   if (mode !== 'test') return mode === 'on';
+   const { data: rows } = await svc.from('contact_verification_codes').select('user_id').eq('code', code).eq('channel', 'messenger').limit(1);
+   const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
+   if (!userId) return false;
+   const { data: owner } = await svc.from('users').select('is_test').eq('id', userId).maybeSingle();
+   return (owner as { is_test?: boolean | null } | null)?.is_test === true;
+};
+
 // Messenger with no SendPulse (switch messenger_no_sendpulse, _shared/messengerOwnOnly.ts): nobody else tells a
 // person "that code didn't work", so our own confirm call does. 'test': only for a code that belongs to a test
 // account, since SendPulse's flow still answers everyone else. One post reaches two of our handlers (the link
@@ -140,17 +153,7 @@ const answeredAloud = new Map<string, number>();
 const ALOUD_ONCE_MS = 30_000;
 const confirmOwnCode = async (svc: Svc, code: string, metaPsid: string, name: string | null): Promise<VerifyResult> => {
    const key = `${metaPsid}:${code}`;
-   let aloud = false;
-   if (Date.now() - (answeredAloud.get(key) ?? 0) > ALOUD_ONCE_MS) {
-      const mode = await currentNoSendPulseMode();
-      if (mode === 'on') aloud = true;
-      else if (mode === 'test') {
-         const { data: rows } = await svc.from('contact_verification_codes').select('user_id').eq('code', code).eq('channel', 'messenger').limit(1);
-         const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
-         const { data: owner } = userId ? await svc.from('users').select('is_test').eq('id', userId).maybeSingle() : { data: null };
-         aloud = (owner as { is_test?: boolean | null } | null)?.is_test === true;
-      }
-   }
+   const aloud = Date.now() - (answeredAloud.get(key) ?? 0) > ALOUD_ONCE_MS && (await codeIsOurs(svc, code));
    if (aloud) {
       if (answeredAloud.size > 500) answeredAloud.clear();
       answeredAloud.set(key, Date.now());
@@ -433,6 +436,8 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          await answerMenuTap(svc, menuAction, contactId);
          return;
       }
+      // A tap under "Are you still interested?" (_shared/stillInterestedCall.ts). First: only our own two buttons match.
+      if (typed && (await handleStillInterested(svc, contactId, typed, 'tap'))) return;
       // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
       // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no
       // loan of theirs due within 3 days or late → it goes on below as before.
@@ -473,6 +478,8 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       if (typed) await handleMoveAsk(svc, known!.userId, contactId, typed);
       // "ok here in messenger only" to the text-reminder ask: the AI reads it, we confirm Messenger reminders.
       if (typed && (await handleReminderChannelReply(svc, known!.userId, contactId, typed))) return;
+      // A short yes or no by hand to the same question, when nothing above was waiting for it.
+      if (typed && (await handleStillInterested(svc, contactId, typed, 'typed'))) return;
       // "When do I pay back?" / "how do I repay?" / "I want to repay now" / "can I borrow again?": term, pay in the
       // last week before the due date, no fast borrow-repay loops (flags possible limit-gaming to the team).
       // Answers, then still falls through to the ticket below.
@@ -491,7 +498,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          const reason = expected && (await isHelpScreen(svc, { contactId, userId: known.userId, reason: expected, labels })) ? null : expected;
          const taken =
             reason &&
-            (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {
+            (await intakeExpectedPhotos(svc, known.userId, contactId, event.imageUrls, reason, labels).catch((err) => {
                console.error('sendpulse-events: photo intake failed', err instanceof Error ? err.message : err);
                return false;
             }));
@@ -509,8 +516,8 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
          const taken =
             reason &&
-            reason !== 'payslip_screenshot' &&
-            (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason).catch((err) => {
+            // A PDF is never the screenshot of a chat: a statement or the payslip itself, read like any paper.
+            (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason === 'payslip_screenshot' ? 'docs' : reason).catch((err) => {
                console.error('sendpulse-events: file intake failed', err instanceof Error ? err.message : err);
                return false;
             }));
@@ -744,7 +751,7 @@ serve(async (req) => {
       for (const line of summarizeMetaWebhook(metaBody)) console.log(`[meta-webhook] ${line}`);
       try {
          const metaSvc = createClient(SUPABASE_URL, SERVICE_KEY);
-         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, (code, psid, name) => confirmOwnCode(metaSvc, code, psid, name)));
+         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, (code, psid, name) => confirmOwnCode(metaSvc, code, psid, name), (code) => codeIsOurs(metaSvc, code)));
          if (outcome.mode !== 'off' && (outcome.events || outcome.notes.length)) {
             console.log(`[meta-link] mode=${outcome.mode} signature=${outcome.signature} events=${outcome.events} linked=${outcome.linked} | ${outcome.notes.join(' | ')}`);
          }

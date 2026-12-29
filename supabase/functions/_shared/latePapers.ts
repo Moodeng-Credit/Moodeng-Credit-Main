@@ -5,7 +5,7 @@
 // What it may never do (George: "you and Emma still decide"):
 //   - turn anyone down or approve anyone. Gambling on these papers is kept apart from grade.gambling, which can turn
 //     somebody down on its own (preScreeningAsk.gamblingNotFit): here it is a 🎰 line for the team and no automatic ✅.
-//   - start the 2-hour medical clock again, or start one: graded_at and the medical read stay as they were.
+//   - change the medical read or when they were first graded (graded_at).
 //   - move the points of their answers: only what the papers show is graded again.
 //   - touch the score while questions are out on Messenger (two rounds without good answers and a low score is an
 //     automatic ❌): only the gambling check runs then, and the score waits until that is over.
@@ -135,8 +135,6 @@ export const lateWork = (r: LateRow, o: { asking: boolean; mainDue: boolean; now
    return o.asking ? 'check' : 'score';
 };
 
-/** 15:04, Bangkok. Pure. */
-const clock = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(11, 16);
 export type LatePost = {
    name: string;
    /** New papers this time, and how many of them are PDFs with a password we could not open. */
@@ -148,8 +146,6 @@ export type LatePost = {
    why?: 'asking' | 'failed' | 'locked';
    income?: { before: number | null; after: number | null; note: string | null; edited: string | null } | null;
    late: LatePapers | null;
-   /** When the medical rule turns them down on its own, if it does: the first grade's clock, which did not move. */
-   declinesAt: number | null;
 };
 /** The one post under their card. Pure. */
 export const latePostText = (p: LatePost): string => {
@@ -173,7 +169,6 @@ export const latePostText = (p: LatePost): string => {
       ...(income?.edited ? [`⚠️ ${income.edited}`] : []),
       ...(p.locked ? [`🔒 ${p.locked === 1 ? 'One is a PDF' : `${p.locked} are PDFs`} with a password we could not open.`] : []),
       ...(p.late?.files.length ? [flag ?? '🎰 No gambling found on them.'] : []),
-      ...(p.declinesAt ? [`🏥 High medical costs: turned down by itself at ${clock(p.declinesAt)} unless you decide first. The new papers did not change that time.`] : []),
       'Nothing was decided. Your call: ✅ or ❌ on the card.'
    ].join('\n');
 };

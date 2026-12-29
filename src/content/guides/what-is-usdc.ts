@@ -90,6 +90,10 @@ export default defineArticle({
                text: '**Its value can slip.** Circle itself says it does not guarantee that one USDC will equal one dollar on every platform. Over one weekend in March 2023, USDC traded below a dollar because part of its reserves was stuck in a US bank that had failed. It recovered that Monday. It was designed to hold steady, and that is not a guarantee.'
             },
             {
+               type: 'p',
+               text: 'Want to know what the central bank says? We went through its papers in [is USDC legal in the Philippines](/learn/is-usdc-legal-philippines).'
+            },
+            {
                type: 'callout',
                tone: 'warning',
                title: 'USDC is not made to grow',
@@ -243,6 +247,7 @@ export default defineArticle({
       '/learn/usdc-to-gcash',
       '/learn/how-to-buy-usdc-gcash',
       '/learn/usdc-base-ethereum-solana-which-network',
-      '/blogs/get-paid-in-usdc-freelancer-philippines'
+      '/blogs/get-paid-in-usdc-freelancer-philippines',
+      '/learn/is-usdc-legal-philippines'
    ]
 });

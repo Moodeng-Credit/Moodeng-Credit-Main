@@ -1,11 +1,13 @@
-import type { BorrowerAiReview } from '@/lib/borrowerTier/api';
 import type { FundingLink, RiskCheck, RiskVerdict } from '@/lib/loanNotes/api';
 
 import { saysNotLanded } from '../../../supabase/functions/_shared/payLanded';
+import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
 
-// One line per issue for the Fund window (George, 2026-12-23: "it's quite long … not repeating itself"). The 12 checks,
-// the AI's worries about them and the other AI read of the same borrower often say one thing three times. Here every
-// line gets a topic and each topic is shown once; the other wordings stay one tap away. Rules that never bend:
+// One line per issue for the Fund window (George, 2026-12-23: "it's quite long … not repeating itself"). Every line gets a
+// topic and each topic is shown once; the other wordings stay one tap away. Rules that never bend:
+//  - only our own checks can warn here (George, 2026-12-29: "they change every single time I open up the thing"). An AI
+//    writes other sentences on every read, and once named a check we had marked clear. What the AIs wrote is under
+//    "Everything we checked", as an opinion;
 //  - a line from a red check is always shown in full, never shortened or folded away;
 //  - every check that is red or yellow leaves at least one line.
 // Pure: no I/O, no clock.
@@ -52,6 +54,8 @@ export interface FundRead {
    signals: FundSignal[];
    /** The payslip's pay was found in a history: said as good news, with what is known of the sender. */
    payLanded: string | null;
+   /** The team let them borrow without papers, and there are none. */
+   noPapersNeeded: boolean;
 }
 
 interface Raw {
@@ -124,7 +128,7 @@ const TITLE: Record<SignalTopic, string> = {
 /** An AI stamp is never proof by itself (George, 2026-12-22), whatever an AI wrote about it. */
 const AI_PHOTO_LINE = 'Not proof of a fake: a photo enhancer like Remini leaves it too. Ask for the original.';
 
-// An AI's free sentence → its topic. The first that fits wins, so the narrow ones come first.
+// A free sentence → its topic. The first that fits wins, so the narrow ones come first.
 const AI_TOPICS: Array<[SignalTopic, RegExp]> = [
    ['ai_photo', /\bAI[- ](?:label|stamp|generat|made|flag)/i],
    ['call', /\bcall notes?\b/i],
@@ -211,6 +215,10 @@ const incomeRaws = (line: string): Raw[] => {
    if (line.startsWith('weak signs')) return [at('papers', capital(line))];
    if (line.startsWith('not read by any AI yet: ')) return [at('unread', capital(line.slice('not read by any AI yet: '.length)))];
    if (/^a (?:payslip|paper) is in another person/.test(line)) return [at('name', capital(line))];
+   if (line.startsWith('our check: ')) {
+      const text = line.slice('our check: '.length);
+      return [at(topicOf(text), text)];
+   }
    if (line.startsWith('no proof of income')) return [at('pay', 'No proof of income anywhere yet')];
    if (line.startsWith('doesn’t fit: '))
       return line
@@ -249,7 +257,6 @@ const CHECK_TOPIC: Record<string, SignalTopic> = {
    call: 'call',
    loans: 'loans',
    prescreen: 'prescreen',
-   ai_review: 'other',
    income: 'papers'
 };
 
@@ -341,42 +348,35 @@ const usd = (n: unknown) =>
 export const linkLine = (l: FundingLink): string =>
    `${l.status ?? 'none'}, ${l.loans} loan${l.loans === 1 ? '' : 's'}${Number(l.owed) > 0 ? `, owes ${usd(l.owed)}` : ''} (${l.via.join(', ')})`;
 
+/** Every check but the one that repeats an AI's opinion. */
+const ownChecks = (risk: RiskVerdict | null): RiskCheck[] => (risk?.checks ?? []).filter((c) => c.key !== 'ai_review');
+/**
+ * The answer of our own checks: an AI can't make it better or worse. One yellow check is enough for "be careful" here
+ * (the risk check itself asks for two): with one, it was the AI that said careful, 7 times out of 11 (2026-12-29).
+ */
+export const ownAnswer = (risk: RiskVerdict): RiskVerdict['verdict'] => {
+   const checks = ownChecks(risk);
+   if (checks.some((c) => c.status === 'stop')) return 'stop';
+   return checks.some((c) => c.careful || (c.status === 'watch' && !c.uncounted)) ? 'careful' : 'go';
+};
+
 /**
  * Everything found about this borrower, one entry per issue, the most serious first. `links` are shown by the window itself
  * (with a way to open each account), so a line about one of those accounts is not said again here.
  */
-export const fundSignals = (risk: RiskVerdict | null, review: BorrowerAiReview | null, links: FundingLink[] = []): FundRead => {
+export const fundSignals = (risk: RiskVerdict | null, links: FundingLink[] = []): FundRead => {
    const raws: Raw[] = [];
-   const flagged = (risk?.checks ?? []).filter((c) => c.status === 'stop' || c.status === 'watch');
-   const landedLine = (risk?.checks ?? []).flatMap((c) => c.lines).find((l) => l.startsWith('pay seen landing: ')) ?? null;
+   const checks = ownChecks(risk);
+   const flagged = checks.filter((c) => c.status === 'stop' || c.status === 'watch');
+   const landedLine = checks.flatMap((c) => c.lines).find((l) => l.startsWith('pay seen landing: ')) ?? null;
    const ownName = Boolean(landedLine && /under their own name/.test(landedLine));
    const linked = links.map((l) => l.username).filter((u): u is string => Boolean(u));
    const isLinked = (text: string) =>
       linked.some((u) => new RegExp(`@${u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`, 'i').test(text));
 
-   for (const check of flagged) {
-      // The other AI read is shown from its newest copy below; the one saved in the check only stands in for it.
-      if (check.key === 'ai_review') {
-         if (!review) for (const text of check.lines.slice(1)) raws.push({ topic: topicOf(text), text, red: false });
-         if (!review && check.lines.length < 2)
-            raws.push({ topic: 'other', text: `The AI’s read of this borrower says ${check.lines[0] ?? 'careful'}`, red: false });
-         continue;
-      }
-      raws.push(...checkRaws(check).filter((r) => !(r.topic === 'same_person' && isLinked(r.text))));
-   }
-   const ai = [...(risk?.ai?.worries ?? []), ...(review?.flags ?? [])].filter((t) => t.trim());
-   for (const text of ai) {
-      // Our own look found that pay: the AI's "not seen landing" is older or about one paper alone.
-      if (landedLine && !ownName && saysNotLanded(text)) continue;
-      raws.push({ topic: topicOf(text), text, red: false });
-   }
+   for (const check of flagged) raws.push(...checkRaws(check).filter((r) => !(r.topic === 'same_person' && isLinked(r.text))));
    if (ownName)
       raws.push({ topic: 'pay', text: 'The payslip’s pay came in, but under their own name. Ask which account it came from', red: false });
-   if (review?.verdict === 'hold' && !review.flags?.length)
-      raws.push({ topic: 'other', text: review.summary || 'The AI’s read of this borrower is a warning', red: false });
-   // Raised by the AI with no worry written down: its summary is the reason.
-   if (risk && risk.verdict !== 'go' && !raws.length && !links.length)
-      raws.push({ topic: 'other', text: risk.ai?.summary || 'The check says careful, without a reason', red: risk.verdict === 'stop' });
 
    const said = raws.some((r) => !r.filler && PAPER_TOPICS.has(r.topic)) ? raws.filter((r) => !r.filler) : raws;
    const groups: Array<{ topic: SignalTopic; raws: Raw[] }> = [];
@@ -389,7 +389,7 @@ export const fundSignals = (risk: RiskVerdict | null, review: BorrowerAiReview |
       else groups.push({ topic: raw.topic, raws: [raw] });
    }
 
-   // With the accounts themselves on screen, an AI sentence about them adds nothing.
+   // With the accounts themselves on screen, a softer sentence about them adds nothing.
    const shown = groups.filter((g) => !(g.topic === 'same_person' && links.length && g.raws.every((r) => !r.red)));
    const signals = shown.map(({ topic, raws: all }, i): FundSignal => {
       const red = all.filter((r) => r.red);
@@ -420,6 +420,14 @@ export const fundSignals = (risk: RiskVerdict | null, review: BorrowerAiReview |
       payLanded:
          landedLine && !ownName
             ? capital(landedLine.replace('pay seen landing: the payslip’s ', '').replace(/ \(one paper[^)]*\)/, ''))
-            : null
+            : null,
+      noPapersNeeded: checks.some((c) => c.key === 'income' && c.lines.includes('no papers needed for this loan'))
    };
+};
+
+/** users.monthly_income as a line: what they tapped at sign-up, or the band we placed them in, said as ours (saidPay.ts). */
+export const payBandLine = (code: string | undefined): string | null => {
+   const band = claimedIncome(code);
+   if (!band) return null;
+   return `${isPlacedBand(code) ? 'Pay band we placed them in' : 'Sign-up answer'}: ${band.label} a month`;
 };

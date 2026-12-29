@@ -1,5 +1,6 @@
 // Thai for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thSignup: Record<string, string> = {
+   'Have an invite code?': 'มีโค้ดเชิญไหม?',
    'Check your email address and try again.': 'ตรวจสอบอีเมลของคุณแล้วลองอีกครั้ง',
    'Check your mobile number and try again.': 'ตรวจสอบเบอร์มือถือของคุณแล้วลองอีกครั้ง',
    'Something went wrong. Try again in a moment.': 'เกิดข้อผิดพลาด ลองอีกครั้งในอีกสักครู่',
@@ -441,7 +442,10 @@ export const thSignup: Record<string, string> = {
       'ผ่านไปหนึ่งนาทีแล้วยังไม่เป็นสีเขียวใช่ไหม? วางรหัสนี้ในแชท (เราคัดลอกให้แล้ว) แล้วกดส่ง:',
    'No Messenger app? Open Facebook, search': 'ไม่มีแอป Messenger ใช่ไหม? เปิด Facebook ค้นหา',
    ', tap Message, and send the code there.': ' แตะส่งข้อความ แล้วส่งรหัสที่นั่น',
-   'Tap the button. Messenger opens and connects you — tap': 'แตะปุ่ม Messenger จะเปิดและเชื่อมต่อให้คุณ — แตะ',
+   'Opens our chat with your code in it. Just tap Send.': 'เปิดแชทของเราพร้อมรหัสของคุณ แค่แตะส่ง',
+   'Tap Send in our chat.': 'แตะส่งในแชทของเรา',
+   'Is the box empty? Paste the code first.': 'ช่องข้อความว่างใช่ไหม? วางรหัสก่อน',
+   'Tap the button. Our chat opens with your code in it. Tap Send.': 'แตะปุ่ม แชทของเราจะเปิดพร้อมรหัสของคุณ แล้วแตะส่ง',
    'if it asks.': 'หากมีข้อความถาม',
    "Didn't work? Send this code to": 'ไม่ได้ผลใช่ไหม? ส่งรหัสนี้ไปที่',
    'on Messenger:': 'ทาง Messenger:',
@@ -496,5 +500,6 @@ export const thSignup: Record<string, string> = {
    'No password needed.': 'ไม่ต้องใช้รหัสผ่าน',
    "Works right here in Facebook: we'll email you an 8-digit code.": 'ใช้ได้เลยใน Facebook: เราจะส่งรหัส 8 หลักไปที่อีเมลของคุณ',
    "Works right here in Messenger: we'll email you an 8-digit code.": 'ใช้ได้เลยใน Messenger: เราจะส่งรหัส 8 หลักไปที่อีเมลของคุณ',
-   'Pick a password, then enter the 8-digit code we email you.': 'ตั้งรหัสผ่าน แล้วกรอกรหัส 8 หลักที่เราส่งทางอีเมล'
+   'Pick a password, then enter the 8-digit code we email you.': 'ตั้งรหัสผ่าน แล้วกรอกรหัส 8 หลักที่เราส่งทางอีเมล',
+   'Or open in Chrome': 'หรือเปิดใน Chrome'
 };

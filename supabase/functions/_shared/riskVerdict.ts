@@ -23,9 +23,11 @@ import {
 } from './incomeDefinitions.ts';
 import { countedRiskFacts } from './linkedRead.ts';
 import { withOthersPapers, withSender } from './notAddingUpLoad.ts';
+import { withoutOwnFace } from './ownFace.ts';
 import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView, unusedPhotoNotes } from './photoGambling.ts';
+import { loadProofPapers } from './proofPapers.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { loadUnreadPapers } from './unreadPapers.ts';
 
@@ -66,6 +68,8 @@ export interface RiskVerdict {
    checks: RiskCheck[];
    ai: RiskAi | null;
    ai_error?: string;
+   /** Our own checks only: the AI has not read it yet and nothing is saved (runRiskVerdict quick). */
+   pending?: true;
    at: string;
 }
 
@@ -95,6 +99,10 @@ const WEAK_DOC_FLAGS: Record<string, string> = {
 // The AI stamp alone: a photo enhancer like Remini leaves it too (George, 2026-12-22), so it is "careful" by itself, never a
 // STOP and never a "go": the original photo is asked for. Cleared when the team approves that paper.
 const AI_STAMP_LINE = 'AI stamp on a photo, not proof of a fake: a photo enhancer like Remini leaves it too. Ask for the original';
+// A test name, a day still to come, an example address (paperFake.ts, George 2026-12-29): careful, a person looks. Never a STOP by itself.
+const MADE_UP_LINE = 'a name, a date or an address on a paper can’t be real: a person must look at that paper first';
+/** Said in place of "no proof of income" when the team let them borrow without papers. fundSignals.ts reads it. */
+export const NO_PAPERS_NEEDED = 'no papers needed for this loan';
 const STORY_DOC_FLAGS = new Set([
    'name_mismatch',
    'name_mismatch_after_id',
@@ -346,10 +354,18 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
       if (!docs.length && !reads.length && !stmts.length) {
          // Proof sent inside pre-screening counts (check 9 shows it); nothing anywhere = 🟡.
          const psProof = f.pre_screening?.income_proof?.type;
-         status = psProof ? 'none' : 'watch';
-         lines.push(psProof ? `no separate proof; pre-screening had a ${psProof}` : 'no proof of income anywhere yet');
+         // Let through without papers (papers_pass): nothing is missing, so it is no worry.
+         status = psProof || f.papers_pass === true ? 'none' : 'watch';
+         lines.push(
+            psProof
+               ? `no separate proof; pre-screening had a ${psProof}`
+               : f.papers_pass === true
+                 ? NO_PAPERS_NEEDED
+                 : 'no proof of income anywhere yet'
+         );
       }
       let stamped = false;
+      let madeUp = false;
       if (docs.length) {
          const flags = docs.flatMap((d) => strs(d.flags));
          const fake = [...new Set(flags.filter((x) => FAKE_DOC_FLAGS.has(x)))];
@@ -391,6 +407,11 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             if (status === 'ok') status = 'watch';
             lines.push(AI_STAMP_LINE);
          }
+         madeUp = docs.some((d) => d.team_decision !== 'approved' && strs(d.flags).includes('made_up_paper'));
+         if (madeUp) {
+            if (status === 'ok') status = 'watch';
+            lines.push(MADE_UP_LINE);
+         }
          if (weak.length) {
             if (status === 'ok') status = 'watch';
             lines.push(`weak signs, not proof of a fake: ${weak.map((x) => WEAK_DOC_FLAGS[x]).join(', ')}`);
@@ -428,18 +449,31 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const decides = stmts.find((s) => s.status === 'complete' || s.status === 'partial') ?? stmts[0];
          if (statementProofStatus(decides) === 'watch' && status === 'ok') status = 'watch';
       }
-      // Sent, but our read failed (unreadPapers.ts): said first. Alone it shows 🟡 without changing the answer.
+      // Betting in a paper or on a proof link counts like betting in a statement: it is our own count (betting_size), so it
+      // is said here and not left to the AI. Once: a statement or a proof link may have said it already.
+      const bet = { php: Number(f.betting?.php) || 0, open: Number(f.betting?.open) || 0 };
+      if ((bet.php > 0 || bet.open > 0) && ![...lines, ...strs(f.proof_warnings)].some((l) => /betting ₱[1-9]|🎰|gambling in/i.test(l))) {
+         if (status === 'ok' || status === 'none') status = 'watch';
+         lines.push(`our check: Betting ${bet.php > 0 ? peso(bet.php) : '(amount not read)'} in the papers they sent`);
+      }
+      // Sent, but our read failed (unreadPapers.ts): said first. Alone, it and the next one show 🟡 without changing the answer.
       const unread = strs(f.unread_papers);
-      const onlyUnread = unread.length > 0 && (status === 'ok' || status === 'none');
+      // What our own code found in the papers of a proof link (proofPapers.ts), word for word.
+      // Not when our own look found that very pay in another of their papers (proofChecks.ts words it as "The ₱9,000.00 pay …").
+      const came = payLandedOf(f.pay_landing);
+      const samePay = (x: string) => Number(/^The \D{1,4}([\d,]+(?:\.\d+)?) pay\b/.exec(x)?.[1].replace(/,/g, '')) === came?.net;
+      const found = strs(f.proof_warnings).filter((x) => !(came && (saysNotLanded(x) || samePay(x))));
+      lines.push(...found.map((x) => `our check: ${x}`));
+      const onlyShown = (unread.length > 0 || found.length > 0) && (status === 'ok' || status === 'none');
       if (unread.length) lines.unshift(`not read by any AI yet: ${unread.join(', ')}. Please open it by hand`);
-      if (onlyUnread) status = 'watch';
+      if (onlyShown) status = 'watch';
       out.push({
          key: 'income',
          title: 'Proof of income (AI history)',
          status,
          lines,
-         ...(others.length || stamped ? { careful: true as const } : {}),
-         ...(onlyUnread ? { uncounted: true as const } : {})
+         ...(others.length || stamped || madeUp ? { careful: true as const } : {}),
+         ...(onlyShown ? { uncounted: true as const } : {})
       });
    }
 
@@ -693,12 +727,37 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 };
 
+/** papers_pass: the team let them borrow this time without papers. Not known = as if there is none. */
+const withPass = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
+   // Only asked when it can change something: with papers on file they are read as always.
+   if (arr(facts.income_documents).length || arr(facts.proof_reads).length || arr(facts.statements).length) return facts;
+   const { data, error } = await svc.rpc('papers_pass_for', { p_user: userId });
+   if (error) console.warn('pass not checked', error.message);
+   return data === true ? { ...facts, papers_pass: true } : facts;
+};
+
+/** betting: what our own count found in all their papers (betting_size leaves out the ones a person said ok to). */
+const withBetting = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
+   const { data, error } = await svc.rpc('betting_size', { p_user: userId });
+   if (error) console.warn('betting not checked', error.message);
+   return data && (Number(data.php) > 0 || Number(data.open) > 0) ? { ...facts, betting: data } : facts;
+};
+
 /**
  * The facts that say something about this person: no links to a different person in their home turned down for sending no
- * papers (linkedRead.ts countedRiskFacts), and no pay from a paper in somebody else's name (notAddingUpLoad.ts).
+ * papers (linkedRead.ts countedRiskFacts), no pay from a paper in somebody else's name (notAddingUpLoad.ts), and no
+ * "duplicated face" that is their own (ownFace.ts).
  */
 export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
-   await withOthersPapers(svc, userId, arr(facts.linked_bad).length ? await countedRiskFacts(svc, userId, facts) : facts);
+   await withPass(
+      svc,
+      userId,
+      await withoutOwnFace(
+         svc,
+         userId,
+         await withOthersPapers(svc, userId, arr(facts.linked_bad).length ? await countedRiskFacts(svc, userId, facts) : facts)
+      )
+   );
 
 /**
  * The payslip's own pay, looked for in all their histories (payLanding.ts), and whether it came in under their own name.
@@ -714,28 +773,72 @@ export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Pr
    return facts;
 };
 
+/** Do two runs of the checks say the same? Our own checks only: a new AI read is no news. Pure. */
+export const sameChecks = (a: unknown, b: unknown): boolean => {
+   const said = (checks: unknown) =>
+      JSON.stringify(
+         arr(checks)
+            .filter((c) => c.key !== 'ai_review')
+            .map((c) => [c.key, c.status, strs(c.lines), Boolean(c.careful), Boolean(c.uncounted)])
+      );
+   return said(a) === said(b);
+};
+
+/** What is known about one borrower right now, and what our own checks say about it. */
+export interface RiskRead {
+   facts: Facts;
+   checks: RiskCheck[];
+}
+/** Everything the checks need, asked for at the same time: somebody waits for it in the Fund window. Null = not found, a test account. */
+export const readRisk = async (svc: Svc, userId: string): Promise<RiskRead | null> => {
+   const [input, unread, papers, betting, landing] = await Promise.all([
+      svc.rpc('risk_check_input_for', { p_user: userId }),
+      loadUnreadPapers(svc, userId),
+      loadProofPapers(svc, userId),
+      withBetting(svc, userId, {}),
+      withPayLanding(svc, userId, {})
+   ]);
+   if (input.error) throw new Error(`risk_check_input_for: ${input.error.message}`);
+   if (!input.data || (input.data as Facts).account?.is_test) return null;
+   const found = papers.flatMap((p) => p.warnings).slice(0, 4);
+   const facts: Facts = {
+      ...(await countedFacts(svc, userId, input.data as Facts)),
+      ...(unread.length ? { unread_papers: unread } : {}),
+      ...(found.length ? { proof_warnings: found } : {}),
+      ...landing
+   };
+   return { facts, checks: riskChecks({ ...facts, ...betting }) };
+};
+
 export const runRiskVerdict = async (
    svc: Svc,
    userId: string,
-   opts: { stage: RiskStage; loanId?: string | null; createdBy?: string | null; dry?: boolean; mode?: RiskMode }
+   opts: {
+      stage: RiskStage;
+      loanId?: string | null;
+      createdBy?: string | null;
+      dry?: boolean;
+      mode?: RiskMode;
+      /** readRisk's answer, when the caller has it already. */
+      read?: RiskRead | null;
+      /** Our own checks only, straight away: no AI, nothing saved, marked `pending`. The same call without it does both. */
+      quick?: boolean;
+   }
 ): Promise<RiskVerdict | null> => {
    // The switch and income_definitions in one query (a given mode: the definitions alone, from the cached read).
-   const settings = opts.mode ? { mode: opts.mode, definitions: await loadIncomeDefinitions(svc) } : await riskSettings(svc);
+   const [settings, read] = await Promise.all([
+      opts.mode ? loadIncomeDefinitions(svc).then((definitions) => ({ mode: opts.mode as RiskMode, definitions })) : riskSettings(svc),
+      opts.read ?? readRisk(svc, userId)
+   ]);
    const mode = settings.mode;
-   if (mode === 'off') return null;
-   const { data: raw, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
-   if (error) throw new Error(`risk_check_input_for: ${error.message}`);
-   const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
-   if (!facts || (facts as Facts).account?.is_test) return null;
-   const unread = await loadUnreadPapers(svc, userId);
-   if (unread.length) (facts as Facts).unread_papers = unread;
-   const checks = riskChecks(await withPayLanding(svc, userId, facts as Facts));
+   if (mode === 'off' || !read) return null;
+   const { facts, checks } = read;
    const rule = ruleVerdict(checks);
    let ai: RiskAi | null = null;
    let aiError: string | undefined;
-   if (mode === 'on') {
+   if (mode === 'on' && !opts.quick) {
       try {
-         ai = await askGemini(svc, aiInput(checks, facts as Facts, await nameWords(svc, userId)), settings.definitions);
+         ai = await askGemini(svc, aiInput(checks, facts, await nameWords(svc, userId)), settings.definitions);
       } catch (err) {
          aiError = err instanceof Error ? err.message : 'ai_failed';
       }
@@ -749,9 +852,10 @@ export const runRiskVerdict = async (
       checks,
       ai,
       ...(aiError ? { ai_error: aiError } : {}),
+      ...(opts.quick ? { pending: true as const } : {}),
       at: new Date().toISOString()
    };
-   if (!opts.dry) {
+   if (!opts.dry && !opts.quick) {
       const { error: saveError } = await svc.from('risk_verdicts').insert({
          user_id: userId,
          stage: opts.stage,

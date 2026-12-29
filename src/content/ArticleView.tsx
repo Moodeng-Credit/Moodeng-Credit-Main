@@ -8,6 +8,7 @@ import { articleBreadcrumb, articleJsonLd } from '@/content/articleSeo';
 import '@/content/ArticleView.css';
 import { formatIsoDate, sectionAnchors } from '@/content/format';
 import { normalizeInternalPath } from '@/content/links';
+import { pagePicture } from '@/content/pagePicture';
 import { articlePath, resolveInternalLink } from '@/content/registry';
 import { RichText, SmartLink } from '@/content/RichText';
 import type { Article, Block } from '@/content/types';
@@ -221,7 +222,7 @@ export default function ArticleView({ article }: { article: Article }): JSX.Elem
                </p>
                {article.image ? (
                   <div className="mc-art">
-                     <img src={article.image} alt={article.imageAlt ?? ''} decoding="async" />
+                     <img src={pagePicture(article.image)} alt={article.imageAlt ?? ''} decoding="async" />
                   </div>
                ) : null}
             </header>

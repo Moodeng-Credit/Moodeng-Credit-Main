@@ -2,10 +2,15 @@
 // and "What doesn't add up" (George, 2026-12-22: it was found, and none of them said so). Pure: no I/O, no clock.
 import { type BetSize, betWords, isSmallBetting, statementBet } from './betSize.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
+import { asideBets } from './photoGambling.ts';
+import { isWebPayFind } from './webPays.ts';
 
 /** proof_requests.bet_find, written by proofBets.ts. `counts` = the rule applies to it (app_private.betting_finds reads it). */
 export type BetFind = {
+   /** When this find was first seen: the same find on a later read keeps it. */
    at: string;
+   /** When the files were last read: what they sent after it was not. Absent = saved before 2026-12-25. */
+   read_at?: string;
    /** Names on the team's list, most lines first. */
    names: Array<{ name: string; count: number }>;
    /** Names only the AI calls betting, and general words alone: the team looks. */
@@ -23,6 +28,8 @@ export type BetFind = {
    days?: Array<{ d: string; php: number }>;
    /** A file nobody could check: "none found" is then not an all-clear. */
    unread?: string;
+   /** What the AI that read the whole link said about betting, when no line could be counted. For the post. */
+   said?: string;
    /** The history carries another person's name. */
    other_name?: true;
    counts: boolean;
@@ -57,7 +64,7 @@ export const daysWords = (f: Pick<BetFind, 'from' | 'to'>): string | null =>
 
 /** One place we saw betting in what they sent. */
 export type BetSeen = {
-   from: 'link' | 'statement' | 'paper';
+   from: 'link' | 'statement' | 'paper' | 'receipt';
    /** The whole find in one line. */
    text: string;
    /** ₱1,000 or more on names from our list, in their own history. */
@@ -87,12 +94,12 @@ export const findOf = (raw: unknown): BetFind | null => {
 
 /**
  * A person pressed "Looks good" after it was found: the rule leaves it alone, like a paper a person approved
- * (app_private.betting_finds has the same line). "Papers pass" is nobody looking at the file. Pure.
+ * (app_private.betting_finds has the same line). "Papers pass", "Papers rule" and "Papers last check" are nobody looking at the file. Pure.
  */
 export const passedByPerson = (r: LinkRow): boolean => {
    const f = findOf(r.bet_find);
    return (
-      !!f && r.review === 'ok' && (str(r.reviewed_by) ?? '') !== 'Papers pass' && Date.parse(str(r.reviewed_at) ?? '') > Date.parse(f.at)
+      !!f && r.review === 'ok' && !(str(r.reviewed_by) ?? '').startsWith('Papers ') && Date.parse(str(r.reviewed_at) ?? '') > Date.parse(f.at)
    );
 };
 
@@ -125,9 +132,11 @@ export const linkBet = (r: LinkRow): BetSeen | null => {
 type StatementRow = { bet_names?: unknown; bet_total_php?: unknown; page_capped?: unknown; files?: unknown; holder_match?: unknown; status?: unknown };
 /** The same for a 30-day money history. Pure. */
 export const statementSeen = (s: StatementRow): BetSeen | null => {
-   const names = list(s.bet_names).filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
-   if (!names.length || s.status === 'open') return null;
    const files = list(s.files).map(obj);
+   const kept = list(s.bet_names).filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
+   // A row from before 2026-12-28 left out what was paid on a photo that was set aside.
+   const names = kept.length ? kept : asideBets(files).names;
+   if (!names.length || s.status === 'open') return null;
    const size = statementBet({
       bet_total_php: num(s.bet_total_php),
       page_capped: s.page_capped === true,
@@ -146,37 +155,75 @@ export const statementSeen = (s: StatementRow): BetSeen | null => {
 };
 
 type PaperRow = { flags?: unknown; files?: unknown; decision?: unknown; decided_by?: unknown };
-/** The same for proof of income: its flag has the words already. One a person approved was looked at. Pure. */
+/** incomeDocPhotos.SAID_BET: their own answer names a betting site. That is not on the paper. */
+const SAID_BET = 'They told us a betting site themselves';
+/** What the team is asked to do with a "may be betting" flag: the box and the post say that themselves. */
+const TEAM_ASK = /\.\s+(?:Please|It can misread)\b.*$/s;
+/**
+ * The same for proof of income: its flag has the words already. One a person approved was looked at. A name only the AI
+ * calls betting ("may be betting, not on our list") is said too, as a question (2026-12-26: it was only on the paper's own
+ * page, so a loan request could go up without a word about it). Pure.
+ */
 export const paperSeen = (d: PaperRow): BetSeen | null => {
-   const flag = list(d.flags)
-      .map(obj)
-      .find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
+   const flags = list(d.flags).map(obj);
+   const sure = flags.find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
+   // A name comes before “Web Pay” paid again and again (webPays.ts): that one names nobody.
+   const maybe = flags.filter((f) => f.code === 'gambling_maybe');
+   const flag = sure ?? maybe.find((f) => !isWebPayFind(f)) ?? maybe[0];
    if (!flag) return null;
    const by = str(d.decided_by);
    if (d.decision === 'approved' && by && !/^(?:auto|AI)/.test(by)) return null;
-   const words = (str(flag.detail) ?? 'Betting lines').replace(/^[^\p{L}\p{N}₱]+/u, '').replace(/[\s.]+$/, '');
+   const detail = str(flag.detail) ?? 'Betting lines';
+   const words = (sure ? detail : detail.replace(TEAM_ASK, '')).replace(/^[^\p{L}\p{N}₱]+/u, '').replace(/[\s.]+$/, '');
    return {
       from: 'paper',
-      text: `${words}, in the proof of income they sent`,
+      text: words.startsWith(SAID_BET) ? words : `${words}, in the proof of income they sent`,
       big: flag.severity === 'red',
-      unsure: false,
+      unsure: !sure,
       paths: list(d.files).flatMap((f) => str(obj(f).path) ?? []),
       origin: null
    };
 };
 
-/** Every place we saw it, the big ones first. Null when one of the three could not be loaded and nothing was seen. Pure. */
+/**
+ * The same for a photo from Messenger that was not proof of income: one receipt (public.receipt_bets, receiptBets.ts).
+ * Never the big one: one receipt does not say whose account paid, so a person looks. Pure.
+ */
+export const receiptBet = (r: { bet_find?: unknown }): BetSeen | null => {
+   const f = findOf(r.bet_find);
+   if (!f || (!f.names.length && !f.maybe?.length)) return null;
+   const days = daysWords(f);
+   const what = f.names.length
+      ? `${f.names
+           .slice(0, 5)
+           .map((n) => n.name)
+           .join(', ')}, ${sizeWords({ php: f.php, open: f.open })}`
+      : `May be betting: ${(f.maybe ?? []).join(', ')}`;
+   return {
+      from: 'receipt',
+      text: `${what}${days ? ` (${days})` : ''}, on a photo they sent on Messenger`,
+      big: false,
+      unsure: true,
+      paths: f.paths,
+      origin: null
+   };
+};
+
+/** Every place we saw it, the big ones first. Null when one of them could not be loaded and nothing was seen. Pure. */
 export const betsSeen = (from: {
    links: readonly LinkRow[] | null;
    statements: readonly StatementRow[] | null;
    papers: readonly PaperRow[] | null;
+   /** Not given = a caller that does not know this place; null = could not be loaded. */
+   receipts?: ReadonlyArray<{ bet_find?: unknown }> | null;
 }): BetSeen[] | null => {
    const seen = [
       ...(from.links ?? []).filter((r) => !passedByPerson(r)).map(linkBet),
       ...(from.statements ?? []).map(statementSeen),
-      ...(from.papers ?? []).map(paperSeen)
+      ...(from.papers ?? []).map(paperSeen),
+      ...(from.receipts ?? []).map(receiptBet)
    ].filter((b): b is BetSeen => !!b);
-   if (!seen.length && (!from.links || !from.statements || !from.papers)) return null;
+   if (!seen.length && (!from.links || !from.statements || !from.papers || from.receipts === null)) return null;
    const rank = (b: BetSeen) => (b.big ? 0 : b.unsure ? 2 : 1);
    return seen.sort((a, b) => rank(a) - rank(b));
 };

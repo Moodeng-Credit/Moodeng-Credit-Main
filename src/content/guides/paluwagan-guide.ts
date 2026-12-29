@@ -167,7 +167,11 @@ export default defineArticle({
                rows: [
                   ['Save for a date you know', 'Paluwagan with people you trust', 'The group pushes you to pay'],
                   ['Keep money for emergencies', 'Savings account', 'You can take it out any day'],
-                  ['Pay a bill due this week', 'Neither may be fast enough', 'Your turn may be weeks away, and new savings take time']
+                  [
+                     'Pay a bill due this week',
+                     'Neither may be fast enough',
+                     'See [how to get to payday](/learn/petsa-de-peligro-short-on-cash-before-payday)'
+                  ]
                ]
             },
             {
@@ -263,6 +267,7 @@ export default defineArticle({
       '/learn/first-savings-account-what-to-check',
       '/learn/emergency-fund-small-income',
       '/learn/budget-sweldo-15th-30th',
-      '/learn/loan-processing-fee-scam'
+      '/learn/loan-processing-fee-scam',
+      '/learn/petsa-de-peligro-short-on-cash-before-payday'
    ]
 });

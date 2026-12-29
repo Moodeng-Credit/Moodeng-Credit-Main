@@ -190,7 +190,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'For more on privacy, see [how your phone stays yours](/safe). To see how fake lenders ask for money first, read about the [fee-before-release trick](/learn/loan-processing-fee-scam).'
+               text: 'For more on privacy, see [how your phone stays yours](/safe). For other lenders, use the [signs of an illegal OLA](/learn/signs-of-illegal-ola) and read how the [fee-before-release trick](/learn/loan-processing-fee-scam) works.'
             }
          ]
       }
@@ -223,5 +223,12 @@ export default defineArticle({
       { label: 'Moodeng Credit, Privacy policy', href: 'https://moodeng.app/privacy-policy' },
       { label: 'Moodeng Credit, Terms of service', href: 'https://moodeng.app/terms' }
    ],
-   related: ['/how-it-works', '/safe', '/learn/otp-sim-phishing-scams', '/learn/loan-processing-fee-scam', '/how-to-repay']
+   related: [
+      '/how-it-works',
+      '/safe',
+      '/learn/otp-sim-phishing-scams',
+      '/learn/loan-processing-fee-scam',
+      '/how-to-repay',
+      '/learn/signs-of-illegal-ola'
+   ]
 });

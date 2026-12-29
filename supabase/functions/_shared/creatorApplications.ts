@@ -96,7 +96,7 @@ export const creatorApprovedEmail = (
    const code = app.referral_code ?? '';
    return {
       subject: `You're approved — welcome to Moodeng creators (${app.app_number ?? ''})`,
-      text: `Hi ${firstName(app.full_name)},\n\nGood news: your creator application ${app.app_number ?? ''} is approved!\n\nYour code: ${code}\n\nSet up your partner account here (this link works once, only for you):\n${link}\n\nAfter that, your dashboard shows your friends and what you earn.\n\nMoodeng`,
+      text: `Hi ${firstName(app.full_name)},\n\nGood news: your creator application ${app.app_number ?? ''} is approved!\n\nYour code: ${code}\n\nSet up your partner account here (this link works once, only for you):\n${link}\n\nAfter that, your dashboard shows what you earn, with a transaction ID for each reward. To keep people safe, it never shows who your friends are.\n\nMoodeng`,
       html: shell(
          'Approved',
          '#dcf7e6',
@@ -104,7 +104,7 @@ export const creatorApprovedEmail = (
          p(`Hi ${esc(firstName(app.full_name))}, your creator application <strong>${esc(app.app_number ?? '')}</strong> is approved.`) +
             bigBox('Your code', code) +
             button(link, 'Set up my partner account →') +
-            p('This link works once, only for you. After you sign up, your dashboard shows your friends and what you earn.')
+            p('This link works once, only for you. After you sign up, your dashboard shows what you earn, with a transaction ID for each reward. To keep people safe, it never shows who your friends are.')
       )
    };
 };

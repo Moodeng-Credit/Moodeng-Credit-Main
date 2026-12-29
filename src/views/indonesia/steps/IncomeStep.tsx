@@ -109,8 +109,8 @@ const COPY = {
 // What to fix, by the reason code the automatic checks return (documents page: RESEND_FIX).
 const RESEND_FIX: Record<string, { id: string; en: string }> = {
    password_protected: {
-      id: 'PDF dikunci kata sandi. Buka kuncinya gratis di ilovepdf.com/unlock_pdf lalu kirim lagi, atau kirim screenshot saja.',
-      en: 'Your PDF is password-locked. Unlock it for free at ilovepdf.com/unlock_pdf and send it again, or send screenshots instead.'
+      id: 'PDF ini terkunci. Kirim screenshot setiap halamannya saja.',
+      en: 'This PDF is locked. Send a screenshot of every page instead.'
    },
    scanned_pdf: { id: 'PDF tidak terbaca. Kirim screenshot saja.', en: 'We couldn’t read the PDF. Send screenshots instead.' },
    unsupported_file: { id: 'Jenis foto tidak didukung. Kirim JPG/PNG.', en: 'That photo type isn’t supported. Send a JPG/PNG.' },

@@ -10,6 +10,7 @@ import {
    infoNeededCount,
    type InfoNeededLanguage,
    type InfoNeededState,
+   isWorkPaper,
    type LockedLink,
    type PaperTitle,
    sendLinkScreenshots
@@ -117,6 +118,8 @@ export function LockedPdfBox({
    const [left, setLeft] = useState(locked.triesLeft);
    const link = 'token' in locked ? locked : null;
    const file = locked.files.length === 1 ? locked.files[0] : null;
+   const work = isWorkPaper(file);
+   const fieldName = work ? copy.workPlaceholder : copy.placeholder;
    const [sending, setSending] = useState(false);
    const [shotsFailed, setShotsFailed] = useState(false);
    const sendShots = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -191,10 +194,10 @@ export function LockedPdfBox({
             <p className={`break-words ${labelClass}`}>
                🔒 <PaperTitleText title={copy.locked(file ? paperText(file, language) : null)} />
             </p>
-            <p className={hintClass}>{copy.lockedHint}</p>
+            <p className={hintClass}>{work ? copy.workHint : copy.lockedHint}</p>
          </div>
          <input
-            aria-label={copy.placeholder}
+            aria-label={fieldName}
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
@@ -202,7 +205,7 @@ export function LockedPdfBox({
             data-lpignore="true"
             name="income-file-code"
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={copy.placeholder}
+            placeholder={fieldName}
             spellCheck={false}
             type="text"
             value={password}
@@ -230,12 +233,18 @@ export function InfoNeededRows({
    info,
    language = 'en',
    onDone,
-   onOpened
+   onOpened,
+   gold = false,
+   onSend
 }: {
    info: InfoNeeded;
    language?: InfoNeededLanguage;
    onDone?: () => void;
    onOpened?: (which: 'doc' | 'link') => void;
+   /** The one main button of the screen (after the interview): gold, like the "next step" card's. */
+   gold?: boolean;
+   /** They tapped Send / Answer. */
+   onSend?: () => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    const locale = useOptionalLocalization()?.locale;
@@ -251,9 +260,17 @@ export function InfoNeededRows({
                      {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
                   </div>
                ))}
-               <a className={buttonClass} href={`/proof/${info.token}`}>
+               {/* A button, not a link: Clarity records where every link on the page goes, and this one is the key to their page. */}
+               <button
+                  className={gold ? 'ns-btn' : buttonClass}
+                  onClick={() => {
+                     onSend?.();
+                     window.location.assign(`/proof/${info.token}`);
+                  }}
+                  type="button"
+               >
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
-               </a>
+               </button>
             </div>
          ) : null}
          {info.locked ? (

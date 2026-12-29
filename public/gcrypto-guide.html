@@ -154,16 +154,25 @@
                byId('buy').removeAttribute('data-fil');
                byId('buy').textContent = buy;
                byId('copy').hidden = false;
-               // No live rate = no peso line: a stale rate would tell them to top up too little.
-               fetch('https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=php')
-                  .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
-                  .then(function (d) {
-                     var rate = d && d['usd-coin'] && d['usd-coin'].php;
-                     if (!(rate > 0)) return;
-                     byId('pesos-php').textContent = '₱' + (Math.ceil((Number(buy) * rate * 1.02) / 10) * 10).toLocaleString('en-PH');
-                     byId('pesos').hidden = false;
-                  })
-                  .catch(function () {});
+               var showPesos = function (rate) {
+                  byId('pesos-php').textContent = '₱' + (Math.ceil((Number(buy) * rate * 1.02) / 10) * 10).toLocaleString('en-PH');
+                  byId('pesos').hidden = false;
+               };
+               // The rate the app got from us in the last few days (PHP_RATE_KEY in src/lib/useUsdcRate.ts), else the live
+               // market rate. Neither = no peso line: an old rate would tell them to top up too little.
+               var kept = null;
+               try { kept = JSON.parse(localStorage.getItem('moodeng.phpRate')); } catch (e) { kept = null; }
+               if (kept && kept.rate >= 40 && kept.rate <= 90 && Date.now() - Date.parse(kept.rateOn) < 4 * 86400000) {
+                  showPesos(kept.rate);
+               } else {
+                  fetch('https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=php')
+                     .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+                     .then(function (d) {
+                        var rate = d && d['usd-coin'] && d['usd-coin'].php;
+                        if (rate > 0) showPesos(rate);
+                     })
+                     .catch(function () {});
+               }
             }
 
             var lines = Array.prototype.map.call(document.querySelectorAll('[data-fil]'), function (el) {

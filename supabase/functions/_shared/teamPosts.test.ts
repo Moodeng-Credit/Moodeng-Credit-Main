@@ -1,3 +1,4 @@
+import { LYING_NOTE } from './geminiPreScreen.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { buttonsAsLinks, discordWebhookUrl, editDiscordMessage, linkButtonRow, postDiscord, renderDiscordStamped } from './discord.ts';
 import { saidIncome } from './incomeLadder.ts';
@@ -56,6 +57,12 @@ Deno.test('pre-screening: pay lines are quoted from the paper, the money is for 
    assertEquals(factOf(card, 'Also'), 'Pay seen on it: ₱14,000 on Nov 15 (“PAYROLL CREDIT”)');
    assertEquals(factOf(card, 'Job'), 'Cashier · “At a bakery in Iloilo”');
    assertEquals(card.tone, 'good');
+});
+
+Deno.test('pre-screening: lying down in the video is a line to know, never a red card', () => {
+   const card = preScreenCard(input({ grade: { overall: 80, graded_by: 'gemini-x', flags: [LYING_NOTE], lying_down: true } }));
+   assertEquals(card.checks, ['Lying down in the video: can be a sign of how serious they are. Only a note, no points off.']);
+   assertEquals([card.tone, card.aiNotes ?? []], ['check', []]);
 });
 
 Deno.test('pre-screening: two reads that disagree are called out', () => {

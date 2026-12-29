@@ -1,4 +1,5 @@
 import type { AdminIncomeDocument, AdminProofRequest } from '@/app/admin/adminSupabase';
+import { paperWaitsForClaude, WAITS_FOR_CLAUDE } from '@/app/admin/incomeDocModel';
 import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import {
    docTitle,
@@ -160,6 +161,10 @@ export type SentFile = {
    origin: string | null;
    url: string | null;
 };
+/** Not here: the chat says they sent it, but no copy was saved (path `messenger:<id>`). There is nothing to open. Pure. */
+export const notSaved = (f: Pick<SentFile, 'path'>): boolean => f.path.startsWith('messenger:');
+export const notSavedText = (f: Pick<SentFile, 'kind'>): string =>
+   `We have no copy of this ${f.kind === 'video' ? 'video' : f.kind === 'photo' ? 'photo' : 'file'}. Look for it in their chat in the Page inbox.`;
 export type LabelCheck = { path: string; shown: string; verdict: 'right' | 'wrong'; correct: string | null; by: string | null; at: string };
 /** Why a label needs a person. */
 export type CheckWhy = 'differs' | 'unread' | 'unknown' | 'not_checked';
@@ -227,6 +232,8 @@ type Draft = Omit<
    readAs: string | null;
    by: string | null;
    state: 'read' | 'reading' | 'failed' | 'not_read';
+   /** In the line for Claude's next batch: not read yet, and nothing for the team to check. */
+   waits?: boolean;
    /** What the second AI called a chat picture, when both looked. */
    second?: string | null;
    how?: string;
@@ -237,14 +244,15 @@ type Draft = Omit<
 };
 
 function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
-   const { readAs, by, state, second, ...rest } = d;
+   const { readAs, by, state, second, waits, ...rest } = d;
    const sentFamily = d.sentAs ? (FAMILY[d.sentAs] ?? null) : null;
    // The reader's "other" for a bill, an ID or a GScore: it has no word for those, so the label is what they sent it as.
    const named = (!readAs || readAs === 'other') && d.sentAs && sentFamily && NO_WORD.includes(sentFamily) ? d.sentAs : null;
    const label = d.label ?? named ?? readAs ?? (state === 'reading' ? null : (d.sentAs ?? null));
    let why: CheckWhy | null = null;
    let whyText: string | null = null;
-   if (state === 'reading') whyText = 'The AI is still reading this';
+   if (waits) whyText = WAITS_FOR_CLAUDE;
+   else if (state === 'reading') whyText = 'The AI is still reading this';
    else if (second && d.label && chatKind(second) !== chatKind(d.label)) {
       why = 'differs';
       whyText = `The two AIs disagree: ${inner(labelName(d.label))} or ${inner(labelName(second))}`;
@@ -411,6 +419,7 @@ export function filesTheySent(input: FilesInput): FilesView {
       const scan = scanOf(files[0].path);
       const slot = input.sentFor[doc.id];
       const typed = Boolean(doc.doc_type && doc.doc_type !== 'other');
+      const waits = doc.status === 'failed' && paperWaitsForClaude(doc);
       const failed = doc.status === 'failed' || doc.status === 'skipped' || (doc.verdict === 'resend' && !typed);
       const reading = !failed && (doc.status === 'pending' || doc.status === 'processing');
       // A certificate sent alone is typed "other" by the reader; its own title says what it is.
@@ -431,7 +440,8 @@ export function filesTheySent(input: FilesInput): FilesView {
          label: coe ? 'coe' : typed ? doc.doc_type : null,
          readAs: coe ? null : (scan?.doc_type ?? doc.doc_type),
          by: scan?.model ?? null,
-         state: reading ? 'reading' : failed ? 'failed' : 'read',
+         state: waits ? 'not_read' : reading ? 'reading' : failed ? 'failed' : 'read',
+         waits,
          facts: [
             ...factsOf(doc, m),
             ...(help.level === 'unusable'

@@ -12,6 +12,7 @@ import {
    planFor
 } from '../_shared/campaignDelivery.ts';
 import { AUTOMATION_ID, CAP_DAYS, loadJourney, planComeback, STEP_WINDOW_DAYS } from '../_shared/comebackJourney.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
 // Admin → Campaigns: one re-engagement message to a ready-made audience, each person reached on the
@@ -338,6 +339,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(jwt, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
    try {

@@ -100,8 +100,8 @@ export const RULES: Rule[] = [
       group: 'video',
       name: 'Lying down',
       when: 'They are lying down in the video.',
-      effect: 'score',
-      then: 'Score is 49 at most, and a person decides.',
+      effect: 'note',
+      then: 'The team sees a line: it can be a sign of how serious they are. No points come off and nobody waits for it.',
       mark: /lying down in the video/
    },
    {
@@ -136,8 +136,8 @@ export const RULES: Rule[] = [
       group: 'answers',
       name: 'Health cost too high',
       when: 'A health cost that goes on, about 30% of their income or more, or a serious long illness.',
-      effect: 'no',
-      then: 'A person has 2 hours. After that the answer is no by itself, if the cost is high and the story fits together. “No more costs” next to “for a cost coming up” does not fit: they are asked which is right, and a person decides.',
+      effect: 'hold',
+      then: 'A warning only: never a no by itself. No automatic yes, and a person decides. “No more costs” next to “for a cost coming up” does not fit: they are asked which is right first.',
       mark: /medical:|medical (costs|emergency)|costs too high for income|ongoing medical|sick family|loan for a sick/
    },
    {
@@ -162,7 +162,7 @@ export const RULES: Rule[] = [
       id: 'betsay',
       group: 'answers',
       name: 'Betting in their answers',
-      when: 'They talk about betting or game money.',
+      when: 'They talk about betting or game money, or money for other people passes through for a site on our betting list.',
       effect: 'hold',
       then: HELD,
       mark: /betting \/ game money/
@@ -368,7 +368,33 @@ export const RULES: Rule[] = [
       effect: 'no',
       then: 'The answer is no by itself. If a person approved their betting before, they are asked for proof instead (see When they ask for a loan).',
       mark: /gambling in their (statement|history)/,
-      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '')
+      on: (s) =>
+         !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') &&
+         json(s.request_decline).gambling_ask_first !== true &&
+         json(s.request_decline).gambling_unless_agent !== true
+   },
+   {
+      id: 'betagent',
+      group: 'gambling',
+      name: 'Betting, ₱1,000 or more: no, unless they look like an agent',
+      when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
+      effect: 'no',
+      then: `The answer is no by itself. Only who looks like an agent of a betting site is held: a lot of money comes in from other people, and nothing comes back from the sites or most of it is from one person. If they say they are an agent, one of these is enough. Also held: we can't read enough to tell. They are asked who it was for. Who says they are an agent then shows their agent page and receipts, and a person decides.`,
+      mark: /gambling in their (statement|history)/,
+      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_unless_agent === true
+   },
+   {
+      id: 'betask',
+      group: 'gambling',
+      name: 'Betting, ₱1,000 or more: asked first',
+      when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
+      effect: 'hold',
+      then: `${HELD} We ask on Messenger, at most twice: was it for them, for other people or both, and what do they add for each ₱50. The team gets one post with their words, how much it was and their pay. A person decides.`,
+      mark: /gambling in their (statement|history)/,
+      on: (s) =>
+         !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') &&
+         json(s.request_decline).gambling_ask_first === true &&
+         json(s.request_decline).gambling_unless_agent !== true
    },
    {
       id: 'betsmall',
@@ -387,6 +413,30 @@ export const RULES: Rule[] = [
       effect: 'hold',
       then: `${HELD} The AI alone never says no.`,
       mark: /may be betting|gambling on|backup reader saw|gambl|gaming/
+   },
+   {
+      id: 'betreceipt',
+      group: 'gambling',
+      name: 'Betting on a photo from Messenger',
+      when: 'They send one receipt or a screenshot on Messenger. It is not proof of income, but it shows betting.',
+      effect: 'note',
+      then: 'The team gets a post with the photo. Nothing is automatic: it may be another person’s account.'
+   },
+   {
+      id: 'betunnamed',
+      group: 'gambling',
+      name: 'Payments with no name',
+      when: 'Three or more QR payments of the same round amount (₱500 or more) on one day, and the paper does not say who got the money. Payments that came back do not count.',
+      effect: 'ask',
+      then: 'They are asked who they paid, and the team sees the days and amounts. It is not called betting and never a yes or no by itself. If they answer with a betting site, the team decides.'
+   },
+   {
+      id: 'betsaid',
+      group: 'gambling',
+      name: 'They name a betting site themselves',
+      when: 'We ask about a paper, and their answer names a site on our betting list.',
+      effect: 'hold',
+      then: 'The team gets a 🎰 line with their words, and the paper is never approved by itself. Never an automatic no.'
    },
    {
       id: 'betblind',
@@ -524,14 +574,14 @@ export const RULES: Rule[] = [
       id: 'call',
       group: 'may',
       name: 'First video call',
-      when: 'Their call is not done, or they missed it.',
+      when: 'Their call is not done, they missed it, or they came and we have not said yes or no.',
       effect: 'hold',
-      then: 'Lenders do not see the request until the call is done.'
+      then: 'Lenders do not see the request until we approve them for a loan.'
    },
    ...(
       [
          ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
-         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
+         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
          ['papers_gscore', 'GScore', 'They use lending apps, or we see one in their history.'],
@@ -543,7 +593,7 @@ export const RULES: Rule[] = [
       name,
       when,
       effect: 'ask',
-      then: 'The form asks for it. The request waits, and lenders do not see it.',
+      then: 'New people get one link for all of it right after the AI score, before any hold. With a low score the questions come first, and the link goes out when no question does. At night in Manila it waits until 8 AM. The form asks for it too. The request waits, and lenders do not see it.',
       on: id === 'papers_electric' ? (s) => isOn('papers_rule')(s) && Boolean(s.electric_bill_always) : isOn('papers_rule')
    })),
    {
@@ -593,9 +643,9 @@ export const RULES: Rule[] = [
       id: 'f_edit',
       group: 'fit',
       name: 'Edited, or used before',
-      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account.',
+      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, the same file from another account (their own second account does not count, when it is proven theirs and never borrowed), a payment dated after the day they sent it, a test name (“Testing 3”), or an address that is only an example (“123 Business Avenue”).',
       effect: 'hold',
-      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL.',
+      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL. A name, date or address that can’t be real is red and stops every automatic yes, but nobody is turned down for it.',
       on: isOn('paper_checks')
    },
    {
@@ -606,6 +656,15 @@ export const RULES: Rule[] = [
       effect: 'ask',
       then: 'The paper is refused and we ask them to message us. The next paper goes to a person. At sign-up: no automatic yes.',
       on: isOn('garbled_words')
+   },
+   {
+      id: 'f_sample',
+      group: 'fit',
+      name: 'The paper says it is not real',
+      when: 'Printed on it: an unofficial mockup, made for layout purposes, an AI-generated payslip, or “sample payslip” together with “not an official payroll document” or “do not use as proof of income”. On a photo, two reads must both see it. “Not an official receipt” or “no signature required” is normal and does not count. The same for a photo whose file says it was made with ChatGPT.',
+      effect: 'no',
+      then: 'Rejected automatically, with the printed words in a team note on their file. Someone approved, or with a funded loan, gets no new loans; the open loan stays. They are told it is closed, not why. Only one soft sign, like “sample payslip” alone: a person looks.',
+      on: (s) => s.sample_papers === 'reject'
    },
    {
       id: 'f_sum',
@@ -684,13 +743,30 @@ export const RULES: Rule[] = [
       then: 'The team sees the most likely reason and one question.'
    },
    {
+      id: 'i_noname',
+      group: 'inside',
+      name: 'Money leaves with no name on it',
+      when: 'In a bank history, 60% or more of the money out goes in transfers that name nobody (8 or more, ₱5,000 or more), and no other account of theirs shows those days.',
+      effect: 'ask',
+      then: 'We ask for the account the money goes to. No automatic yes until it is here. Never a no by itself.'
+   },
+   {
       id: 'd_bet',
       group: 'decline',
       name: 'Betting, ₱1,000 or more',
       when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'no',
       then: 'This request is turned down with kind words. We never say why.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first !== true
+   },
+   {
+      id: 'd_betask',
+      group: 'decline',
+      name: 'Betting, ₱1,000 or more: asked first',
+      when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
+      effect: 'hold',
+      then: 'The request waits off the board. We ask on Messenger who the betting was for, once for a person, and a person decides.',
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first === true
    },
    {
       id: 'd_betsmall',
@@ -742,9 +818,9 @@ export const RULES: Rule[] = [
       group: 'decline',
       name: 'Cash pay that never lands',
       when: 'They say they are paid in cash, and it never shows in GCash or the bank.',
-      effect: 'no',
-      then: 'This request is turned down and we say what to send next time.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).cash_not_landed === true
+      effect: 'ask',
+      then: 'Their request is not removed. If they told us a bank, GCash or Maya before, the form asks for one screenshot of it showing that pay. Still not there, or they only ever said cash: a person decides.',
+      on: isOn('papers_rule')
    },
    {
       id: 'l_cap',
@@ -790,6 +866,15 @@ export const RULES: Rule[] = [
       effect: 'no',
       then: 'The request is taken down. They can ask again.',
       on: (s) => json(s.proof_guard).on === true
+   },
+   {
+      id: 'w_last',
+      group: 'wait',
+      name: 'Last check by itself',
+      when: 'Someone we approved asked for a loan, and their papers came back and are read.',
+      effect: 'note',
+      then: 'All in and nothing open: the request goes up by itself, and a person still funds. Betting under ₱1,000: the app asks them about it first. Something only they can answer: the app asks once more. Anything else: the team is told once, with exactly what is open. It never says no.',
+      on: isOn('last_check')
    },
    {
       id: 'w_pass',

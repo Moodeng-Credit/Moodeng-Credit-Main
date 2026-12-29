@@ -1,8 +1,9 @@
-import { ArrowLeft, ExternalLink, PlayCircle, ShieldCheck } from 'lucide-react';
-import { Navigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, BookOpen, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Link, Navigate, useParams } from 'react-router-dom';
 
 import { useGoBack } from '@/hooks/useGoBack';
 import { usePageSeo } from '@/hooks/usePageSeo';
+
 import { getMoneyGuideTopic } from '@/views/academy/moneyGuideTopics';
 
 export default function MoneyGuideTopic() {
@@ -18,7 +19,7 @@ export default function MoneyGuideTopic() {
 
    if (!topic) return <Navigate to="/academy/money" replace />;
 
-   const { Icon, iconWrap, iconColor, title, subtitle, intro, steps, options, video, callout } = topic;
+   const { Icon, iconWrap, iconColor, title, subtitle, intro, steps, options, callout, guide } = topic;
 
    return (
       <div className="min-h-screen bg-md-neutral-200">
@@ -48,22 +49,6 @@ export default function MoneyGuideTopic() {
             <div className="flex flex-col gap-md-3 px-md-4 py-md-4 md:px-md-5 md:py-md-5">
                {/* Intro */}
                <p className="text-md-b2 font-normal leading-[1.55] text-md-neutral-1200">{intro}</p>
-
-               {/* Video walkthrough */}
-               {video ? (
-                  <a
-                     href={video.href}
-                     target="_blank"
-                     rel="noopener noreferrer"
-                     className="flex items-center gap-3 rounded-md-lg border border-md-neutral-400 bg-md-neutral-100 p-md-3 shadow-md-card"
-                  >
-                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md-md bg-md-red-100 text-md-red-600">
-                        <PlayCircle className="h-6 w-6" strokeWidth={2} />
-                     </span>
-                     <span className="min-w-0 flex-1 text-md-b2 font-semibold text-md-heading">{video.label}</span>
-                     <ExternalLink className="h-4 w-4 shrink-0 text-md-neutral-800" />
-                  </a>
-               ) : null}
 
                {/* Steps */}
                {steps ? (
@@ -125,6 +110,23 @@ export default function MoneyGuideTopic() {
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-md-primary-1200" strokeWidth={2.2} />
                   <p className="text-md-b2 font-medium leading-[1.5] text-md-primary-1500">{callout}</p>
                </div>
+
+               {/* The longer article on the same subject */}
+               {guide ? (
+                  <Link
+                     to={`/learn/${guide.slug}`}
+                     className="flex items-center gap-3 rounded-md-lg border border-md-neutral-400 bg-md-neutral-100 p-md-3 shadow-md-card"
+                  >
+                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md-md bg-md-primary-100 text-md-primary-1200">
+                        <BookOpen className="h-6 w-6" strokeWidth={2} />
+                     </span>
+                     <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-md-b3 font-semibold text-md-primary-1200">Read the full guide</span>
+                        <span className="mt-0.5 text-md-b2 font-semibold leading-[1.4] text-md-heading">{guide.title}</span>
+                     </span>
+                     <ArrowRight className="h-4 w-4 shrink-0 text-md-primary-1200" strokeWidth={2.4} />
+                  </Link>
+               ) : null}
             </div>
          </div>
       </div>

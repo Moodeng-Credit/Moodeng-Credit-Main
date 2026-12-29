@@ -15,6 +15,8 @@ export interface HomeWorkItem {
    waitingSince?: string | null;
    /** Nobody is held up by it: under the others, however long it waits. */
    later?: boolean;
+   /** One yes finishes it: above the others, however short it waits. */
+   first?: boolean;
    /** The exact place to deal with it. */
    href: string;
 }
@@ -24,8 +26,12 @@ export interface HomeWorkGroup {
    /** "Loan requests to decide". */
    title: string;
    items: HomeWorkItem[];
-   /** All of them, when `items` is only the first few. */
+   /** All of them, when `items` is only the first few. Only what came in this week: the rest is in `older`. */
    total: number;
+   /** Still undecided, but it came in more than a week ago (splitByAge in freshRequest.ts): one line, never in a count. */
+   older?: HomeWorkItem[];
+   /** All of the older ones (papers, where `older` is people). Left out = none. */
+   olderTotal?: number;
    seeAllHref: string;
    state: 'ready' | 'loading' | 'failed';
    /** How pressing: money and time-critical first. 'plain' = when there is a minute: one quiet line, never counted. */
@@ -52,6 +58,7 @@ const ORDER = [
    'income-docs',
    'proof-requests',
    'bills',
+   'services',
    'interest-refunds'
 ];
 const TONE_RANK = { now: 0, soon: 1, plain: 2 } as const;
@@ -61,20 +68,22 @@ const placeOf = (group: HomeWorkGroup) => {
    return place < 0 ? ORDER.length : place;
 };
 
-/** Longest waiting first, with what holds nobody up (`later`) under it. Items without a time keep their order, after the others. Pure. */
+/** What one yes finishes (`first`) on top, then longest waiting first, with what holds nobody up (`later`) under it. Items without a time keep their order, after the others. Pure. */
 export function oldestFirst(items: readonly HomeWorkItem[]): HomeWorkItem[] {
    const at = (item: HomeWorkItem) => {
       const ms = Date.parse(item.waitingSince ?? '');
       return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms;
    };
-   return [...items].sort((a, b) => Number(a.later ?? false) - Number(b.later ?? false) || at(a) - at(b));
+   return [...items].sort(
+      (a, b) => Number(b.first ?? false) - Number(a.first ?? false) || Number(a.later ?? false) - Number(b.later ?? false) || at(a) - at(b)
+   );
 }
 
 /** Every group in one list, most pressing first. A group given twice (same key) counts once: the later one wins. Pure. */
 export function orderGroups(groups: readonly HomeWorkGroup[]): HomeWorkGroup[] {
    const byKey = new Map(groups.map((group) => [group.key, group]));
    return [...byKey.values()]
-      .map((group) => ({ ...group, items: oldestFirst(group.items) }))
+      .map((group) => ({ ...group, items: oldestFirst(group.items), ...(group.older ? { older: oldestFirst(group.older) } : {}) }))
       .sort((a, b) => TONE_RANK[toneOf(a)] - TONE_RANK[toneOf(b)] || placeOf(a) - placeOf(b));
 }
 
@@ -121,18 +130,38 @@ const ALSO: Record<string, string> = {
    'proof-requests': 'a proof'
 };
 
-/** Says on each line what else of the same person waits on this list: one look at them can settle it all. Pure. */
+/** A first and last name, to compare: "@username" and one-word names say too little. */
+const fullName = (title: string) => {
+   const name = title.trim().toLowerCase().replace(/\s+/g, ' ');
+   return name.includes(' ') && !name.startsWith('@') ? name : null;
+};
+
+/**
+ * Says on each line what else of the same person waits on this list (one look at them can settle it all), and when
+ * another account here has the same name. Pure.
+ */
 export function withAlso(groups: readonly HomeWorkGroup[]): HomeWorkGroup[] {
    const where = new Map<string, Set<string>>();
+   const accounts = new Map<string, Set<string>>();
    const counted = (group: HomeWorkGroup) => group.key in ALSO && !isQuiet(group) && !group.planned;
    for (const group of groups.filter(counted))
-      for (const { userId } of group.items) if (userId) where.set(userId, (where.get(userId) ?? new Set<string>()).add(group.key));
+      for (const { userId, title } of group.items) {
+         if (!userId) continue;
+         where.set(userId, (where.get(userId) ?? new Set<string>()).add(group.key));
+         const name = fullName(title);
+         if (name) accounts.set(name, (accounts.get(name) ?? new Set<string>()).add(userId));
+      }
    return groups.map((group) => {
       if (!counted(group)) return group;
       const items = group.items.map((item) => {
          const others = [...(where.get(item.userId ?? '') ?? [])].filter((key) => key !== group.key).map((key) => ALSO[key]);
-         if (!others.length) return item;
-         return { ...item, detail: [item.detail, `also here with: ${others.join(', ')}`].filter(Boolean).join(' · ') };
+         const twin = item.userId && (accounts.get(fullName(item.title) ?? '')?.size ?? 0) > 1;
+         if (!others.length && !twin) return item;
+         const more = [
+            others.length ? `also here with: ${others.join(', ')}` : null,
+            twin ? 'another account here has the same name' : null
+         ];
+         return { ...item, detail: [item.detail, ...more].filter(Boolean).join(' · ') };
       });
       return { ...group, items };
    });
@@ -146,12 +175,12 @@ export interface PersonWork {
    href: string;
 }
 
-/** What waits for the team about one person, most pressing first: only what Home counts. Pure. */
+/** What waits for the team about one person, most pressing first, older than a week too: on their own page it is not old news. Pure. */
 export const waitingFor = (groups: readonly HomeWorkGroup[], userId: string, now: number = Date.now()): PersonWork[] =>
    orderGroups(groups)
       .filter((group) => !isQuiet(group) && !group.planned)
       .flatMap((group) => {
-         const item = group.items.find((entry) => entry.userId === userId);
+         const item = [...group.items, ...(group.older ?? [])].find((entry) => entry.userId === userId);
          if (!item) return [];
          return {
             key: group.key,
@@ -172,8 +201,29 @@ export function workStatus(groups: readonly HomeWorkGroup[]): WorkStatus {
    if (groups.some((group) => group.total > 0 && !isQuiet(group))) return 'work';
    if (!groups.length || groups.some((group) => group.state === 'loading')) return 'loading';
    if (groups.some((group) => group.state === 'failed')) return 'unsure';
-   return groups.some((group) => group.total > 0) ? 'quiet-only' : 'empty';
+   return groups.some((group) => group.total > 0 || group.olderTotal) ? 'quiet-only' : 'empty';
 }
+
+export interface OlderWork {
+   key: string;
+   /** "Pre-screenings", "Income papers". */
+   label: string;
+   total: number;
+   items: HomeWorkItem[];
+   href: string;
+}
+
+/** What came in more than a week ago and nobody decided yet, by kind, in the same order as the rest. Pure. */
+export const olderWork = (groups: readonly HomeWorkGroup[]): OlderWork[] =>
+   orderGroups(groups)
+      .filter((group) => (group.olderTotal ?? 0) > 0)
+      .map((group) => ({
+         key: group.key,
+         label: group.short ?? group.title,
+         total: group.olderTotal ?? 0,
+         items: group.older ?? [],
+         href: group.seeAllHref
+      }));
 
 export interface HomeChipCounts {
    /** Ready for AdminShell's `decisions`. */

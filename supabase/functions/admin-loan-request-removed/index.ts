@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { sendEmail } from '../_shared/email.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
 const corsHeaders = {
@@ -173,6 +174,7 @@ serve(async (req) => {
          .in('role', ['owner', 'admin', 'support'])
          .maybeSingle();
       if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+      if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
       actorUserId = callerId;
    }

@@ -9,6 +9,7 @@
 //
 // This file must stay a leaf (it only imports telegram.ts): loanAccess.ts, callBooking.ts,
 // borrowerNotificationDelivery.ts and others import it.
+import { payOnlyLine } from './payOnlyInApp.ts';
 import { sendTelegramMessage, type TelegramButton, type TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -267,7 +268,18 @@ const nextButton = (next: IdNext | null | undefined, locale: IdLocale) => {
 };
 
 /** The message for one event, in their language. Pure. */
+// Money is out or due: say where to pay, and never to a person (payOnlyInApp.ts). In English the bot is named too: they
+// can pay from Walt right here.
+const PAY_ONLY_EVENTS: IdEvent[] = ['loan_funded', 'loan_funded_walt', 'due_soon', 'due_tomorrow', 'due_today', 'overdue'];
+
 export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventData = {}): IdMessage => {
+   const msg = idMessage(event, locale, data);
+   if (!PAY_ONLY_EVENTS.includes(event)) return msg;
+   const payOnly = say(locale, payOnlyLine('id'), payOnlyLine('en').replace('at moodeng.app', 'at moodeng.app or in this bot'));
+   return { ...msg, text: `${msg.text}\n\n${payOnly}` };
+};
+
+const idMessage = (event: IdEvent, locale: IdLocale, data: IdEventData): IdMessage => {
    const next = data.next ?? null;
    const nextLine = next ? `\n\n👉 ${say(locale, 'Langkah berikutnya', 'Next')}: ${NEXT_LINE[locale][next]}` : '';
    const amount = money(data.amount);

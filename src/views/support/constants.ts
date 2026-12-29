@@ -10,7 +10,7 @@ export const LOAN_REQUEST_EXPIRED_SUPPORT_MESSAGE =
    'Hi Moodeng, my loan request expired before it was funded. I need help connecting with a moo-lender or deciding whether to post again.';
 export const LOAN_REQUEST_EXPIRED_SUPPORT_URL = `${TELEGRAM_URL}?text=${encodeURIComponent(LOAN_REQUEST_EXPIRED_SUPPORT_MESSAGE)}`;
 export const X_URL = 'https://x.com/moodengcredit';
-export const GITBOOK_URL = 'https://moodeng.gitbook.io/credit';
+export const GITBOOK_URL = 'https://moodeng-credit.gitbook.io/moodeng-credit';
 
 export const DEMO_VIDEO_ID = 'Bqc2u3utbwc';
 

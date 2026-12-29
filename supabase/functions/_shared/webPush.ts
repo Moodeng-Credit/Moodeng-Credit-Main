@@ -10,6 +10,11 @@
 // Pure transport — no Supabase, no message copy. See pushDelivery.ts for the
 // fan-out and pruning, and pushMessages.ts for the notification text.
 
+import { refusedPushEndpoint } from './pushEndpoint.ts';
+
+// Declared here so the app's type check (src/test loads this file) knows it too.
+declare const Deno: { env: { get(name: string): string | undefined } };
+
 export type PushSubscriptionKeys = {
    endpoint: string;
    /** base64url client public key from PushSubscription.getKey('p256dh') */
@@ -32,6 +37,8 @@ const encoder = new TextEncoder();
 // service accepts; the plaintext plus its 1-byte delimiter and 16-byte GCM tag
 // must fit inside it.
 const RECORD_SIZE = 4096;
+// Callers send one person at a time and wait: a push service that never answers must not hold up everyone after them.
+const PUSH_TIMEOUT_MS = 10_000;
 const MAX_PAYLOAD_BYTES = RECORD_SIZE - 17;
 const VAPID_TOKEN_TTL_SECONDS = 12 * 60 * 60;
 
@@ -250,7 +257,7 @@ const buildVapidAuthorization = async (endpoint: string, keys: VapidKeys): Promi
 
 // RFC 8291 §3.4: derive the content key from an ephemeral ECDH with the client's
 // public key, then emit a single aes128gcm record (RFC 8188 §2).
-const encryptPayload = async (subscription: PushSubscriptionKeys, payload: string): Promise<Uint8Array> => {
+const encryptPayload = async (subscription: PushSubscriptionKeys, payload: string): Promise<Bytes> => {
    const plaintext = encoder.encode(payload);
    if (plaintext.length > MAX_PAYLOAD_BYTES) {
       throw new Error(`Push payload is ${plaintext.length} bytes; the aes128gcm record holds at most ${MAX_PAYLOAD_BYTES}.`);
@@ -316,10 +323,18 @@ export const sendWebPush = async (
       throw new Error('VAPID keys are not configured (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY).');
    }
 
+   const refused = refusedPushEndpoint(subscription.endpoint);
+   if (refused) {
+      console.warn(`webPush: endpoint refused, ${refused}`);
+      // Not "expired": that would delete the row, and a push service we forgot must only cost a push, not the device.
+      return { ok: false, status: 0, expired: false, error: `endpoint refused: ${refused}` };
+   }
+
    const authorization = await buildVapidAuthorization(subscription.endpoint, keys);
-   const body = await encryptPayload(subscription, payload);
 
    try {
+      // Inside the try: the device's keys come from the user too, and a malformed one must only cost that device.
+      const body = await encryptPayload(subscription, payload);
       const response = await fetch(subscription.endpoint, {
          method: 'POST',
          headers: {
@@ -329,7 +344,10 @@ export const sendWebPush = async (
             TTL: String(ttlSeconds),
             Urgency: urgency
          },
-         body
+         body,
+         // Push services never redirect; a device's address must not send us somewhere else.
+         redirect: 'manual',
+         signal: AbortSignal.timeout(PUSH_TIMEOUT_MS)
       });
 
       if (response.ok) {

@@ -62,6 +62,7 @@ import {
    helpTeamLines,
    whatWouldHelp
 } from './intakeInterviewHelp.ts';
+import { teamQuietSince } from './preScreenLoop.ts';
 
 type Ask = Extract<Question, { done: false }>;
 export type StepRow = {
@@ -429,7 +430,8 @@ const lookAt = async (
          facts: explainFacts(l.ps.answers, l.ps.reads, r.state, r.ev, l.ps.job ?? null),
          left: turnsLeft(r.state, q),
          lang,
-         betting: q.contra === 'betting_seen'
+         // Our own question no longer names it (2026-12-27), so the AI's next one may not either.
+         betting: false
       });
       if (!got.out) return { explain: NO_EXPLAIN, extra: { ...row, fail: got.error ?? 'empty' } };
       const fix = payFix(l.ps.answers, l.ps.reads, r.ev, got.out.paydays);
@@ -944,8 +946,8 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
       if (!l || !m?.active || !m.asked_at || l.ps.team_decision) return false;
       const now = deps.now();
       if (now - Date.parse(m.started_at) > FOLLOWUP_OPEN_MS) return false;
-      // The team took over the chat: their conversation now.
-      if (await deps.teamStepIn(contactId, m.asked_at)) return false;
+      // A person on the team is talking with them: their conversation until they have been quiet for 2 hours.
+      if (await deps.teamStepIn(contactId, teamQuietSince(m.asked_at, now))) return false;
       const r = replay(l);
       const cur = askNext(r.state, r.ev, m.lang);
       if (cur.done) {

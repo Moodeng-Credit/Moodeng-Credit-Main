@@ -1,5 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import {
+   daySigns,
+   oncePerRow,
    aiLineHits,
    benchScore,
    checkPhotosForGambling,
@@ -124,7 +126,7 @@ Deno.test('a cut-off or broken AI reply still gives the lines it has', () => {
    assertEquals(salvageLines('nonsense'), []);
 });
 
-Deno.test('screenshots go in groups of two', () => {
+Deno.test('groups of screenshots, in order', () => {
    assertEquals(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
    assertEquals(chunk([], 2), []);
 });
@@ -194,12 +196,12 @@ Deno.test('a scanned PDF: its page photos are read for gambling, not counted as 
    const calls = await withGemini(['Payment to Puregold', 'Payment to BINGO PLUS'], async () => {
       found = await scanForGambling({ files: [file], geminiKey: 'k', merchants: GAMBLING_SEED });
    });
-   // 3 page photos, two per read.
-   assertEquals(calls, 2);
+   // 3 page photos, one per read, each with one betting line.
+   assertEquals(calls, 3);
    const g = found as unknown as NonNullable<Awaited<ReturnType<typeof scanForGambling>>>;
    assertEquals(g.checked.images, 3);
-   assertEquals(g.count, 2);
-   assert(gamblingRedFlag(g)?.includes('×2'));
+   assertEquals(g.count, 3);
+   assert(gamblingRedFlag(g)?.includes('×3'));
 });
 
 Deno.test('a scanned PDF whose pages cannot be taken out: the team is told, and auto ✅ is blocked', async () => {
@@ -215,7 +217,7 @@ Deno.test('scannedPdfNames: listed names from every page photo; a PDF with text 
    const calls = await withGemini(['Cash In via BingoPlus', 'Payment to Jollibee'], async () => {
       r = await scannedPdfNames({ bytes: scannedPdf(9), geminiKey: 'k', merchants: GAMBLING_SEED });
    });
-   assertEquals(calls, 5);
+   assertEquals(calls, 9);
    const got = r as unknown as NonNullable<Awaited<ReturnType<typeof scannedPdfNames>>>;
    assertEquals(got.pages, 9);
    assertEquals(got.unread, false);
@@ -276,12 +278,46 @@ Deno.test('photo check: one of two reads failing keeps what the other found, and
    assertEquals([c?.ok, c?.listed.map((l) => l.name)], [false, ['ArionPlay']]);
 });
 
+Deno.test('photo check: a pair that is too much is read again one by one, and a reply that was cut off is not "checked"', async () => {
+   const sizes: number[] = [];
+   const real = globalThis.fetch;
+   const run = async (answer: (images: number) => Response, count: number) => {
+      sizes.length = 0;
+      globalThis.fetch = ((_u: string, init: { body: string }) => {
+         const body = JSON.parse(init.body);
+         assertEquals(body.generationConfig.thinkingConfig.thinkingLevel, 'low');
+         const images = body.contents[0].parts.filter((p: { inlineData?: unknown }) => p.inlineData).length;
+         sizes.push(images);
+         return Promise.resolve(answer(images));
+      }) as typeof fetch;
+      try {
+         return await checkPhotosForGambling({ ...photoOpts, files: Array.from({ length: count }, (_, i) => shot(`${i}.jpg`)) });
+      } finally {
+         globalThis.fetch = real;
+      }
+   };
+   const line = copied(['Payment to ArionPlay', 'ArionPlay']);
+   const few = await run(line, 6);
+   assertEquals([few?.ok, few?.listed[0].count, sizes], [true, 6, [1, 1, 1, 1, 1, 1]]);
+   const many = await run((n) => (n > 1 ? new Response('too slow', { status: 504 }) : line()), 14);
+   assertEquals([many?.ok, many?.listed[0].count, sizes.filter((n) => n === 2).length, sizes.filter((n) => n === 1).length], [true, 14, 7, 14]);
+   const cut = await run(
+      () => new Response(JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"lines":[{"text":"Payment to ArionPlay","betting":true,"name":"ArionPlay"},{"te' }] } }] }), { status: 200 }),
+      1
+   );
+   assertEquals([cut?.ok, cut?.listed.map((n) => n.name), cut?.unread?.names], [false, ['ArionPlay'], ['0.jpg']]);
+});
+
+Deno.test('winnings from the company behind BingoPlus are betting', () => {
+   assertEquals(gamblingInLines(['Received GCash from AB Leisure Exponent Inc 2'], GAMBLING_SEED).map((h) => h.name), ['AB Leisure']);
+});
+
 Deno.test('photo check: a scanned PDF is photos; a send with no photos is not read at all', async () => {
    let c: Awaited<ReturnType<typeof checkPhotosForGambling>> = null;
    const calls = await withGemini(['Payment to BINGO PLUS'], async () => {
       c = await checkPhotosForGambling({ ...photoOpts, files: [{ name: 'scan.pdf', mime: 'application/pdf', bytes: scannedPdf(2) as Uint8Array<ArrayBuffer> }] });
    });
-   assertEquals([calls, (c as unknown as { listed: Array<{ name: string }> }).listed.map((l) => l.name)], [1, ['BingoPlus']]);
+   assertEquals([calls, (c as unknown as { listed: Array<{ name: string }> }).listed.map((l) => l.name)], [2, ['BingoPlus']]);
    assertEquals(await checkPhotosForGambling({ ...photoOpts, files: [{ name: 'x.csv', mime: 'text/csv', bytes: new Uint8Array([1]) as Uint8Array<ArrayBuffer> }] }), null);
 });
 
@@ -291,4 +327,69 @@ Deno.test('the example answer shows a betting line with its amount, and an amoun
    assertEquals(Object.keys(bet), ['text', 'betting', 'name', 'amount', 'dir', 'when']);
    assertEquals([1200, '1,200.00', '₱50', '-10.00', 'PHP 9,420.5'].map(toPesos), [1200, 1200, 50, 10, 9420.5]);
    assertEquals([null, '', 'n/a', '12/06', '1.200.00', NaN].map(toPesos), [null, null, null, null, null, null]);
+});
+
+Deno.test('dates without a year or in numbers: different days are different bets, the same day on two screenshots is one', () => {
+   const count = (...when: string[]) => oncePerRow(when.map((w, page) => ({ name: 'B', line: 'Payment to B', from: 'ai_read' as const, amount: 500, page, when: w })), (h) => ({ ...daySigns(h.when), clock: null })).length;
+   assertEquals(count('12/03/2026', '12/10/2026', '12/17/2026'), 3);
+   assertEquals(count('Dec 3', 'Dec 4', '5 Dec'), 3);
+   assertEquals([count('12/03/2026', '12/3'), count('Dec 3', 'Dec 3, 2026'), count('2026-12-03', 'December 3'), count('Dec 3', '')], [1, 1, 1, 1]);
+   assertEquals(daySigns('no date 9:10 PM'), { day: null, monthDay: null, numbers: null });
+});
+
+Deno.test('a slow read goes on while the second one starts, and the first full answer counts', async () => {
+   const real = globalThis.fetch;
+   const run = async (ms: number[], timeoutMs: number) => {
+      let calls = 0;
+      globalThis.fetch = ((_u: string, init: RequestInit) => {
+         const wait = ms[calls++] ?? 0;
+         return new Promise((ok, no) => {
+            const t = setTimeout(() => ok(copied(['Payment to ArionPlay', 'ArionPlay'])()), wait);
+            init.signal?.addEventListener('abort', () => (clearTimeout(t), no(new Error('Signal timed out.'))));
+         });
+      }) as typeof fetch;
+      const g = await scanForGambling({ files: [shot('a.jpg')], geminiKey: 'k', merchants: GAMBLING_SEED, timeoutMs });
+      return [g?.count, calls, !!g?.error];
+   };
+   try {
+      // In time; slow but ends before the limit; stuck, and the second one answers; both stuck.
+      assertEquals(await run([5], 100), [1, 1, false]);
+      assertEquals(await run([130, 900], 100), [1, 2, false]);
+      assertEquals(await run([900, 5], 100), [1, 2, false]);
+      assertEquals(await run([900, 900], 100), [0, 2, true]);
+      await new Promise((r) => setTimeout(r, 200));
+   } finally {
+      globalThis.fetch = real;
+   }
+});
+
+Deno.test('a late first answer that is cut off or empty never beats a full second one, nor the other way round', async () => {
+   const real = globalThis.fetch;
+   const line = { text: 'Payment to ArionPlay', betting: true, name: 'ArionPlay' };
+   const answer = (n: number, cut = false) =>
+      new Response(JSON.stringify({ candidates: [{ finishReason: cut ? 'MAX_TOKENS' : 'STOP', content: { parts: [{ text: JSON.stringify({ lines: Array.from({ length: n }, () => line) }) }] } }] }));
+   const run = async (...plan: Array<[number, number, boolean?]>) => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+         const [wait, n, cut] = plan[calls++];
+         return new Promise((ok) => setTimeout(() => ok(answer(n, cut)), wait));
+      }) as typeof fetch;
+      const g = await scanForGambling({ files: [shot('a.jpg')], geminiKey: 'k', merchants: GAMBLING_SEED, timeoutMs: 100 });
+      return [g?.count, g?.blank ?? [], Boolean(g?.error)];
+   };
+   try {
+      assertEquals(await run([120, 0], [40, 5]), [5, [], false]);
+      assertEquals(await run([120, 1, true], [40, 5]), [5, [], false]);
+      assertEquals(await run([140, 5], [10, 0]), [5, [], false]);
+      // Neither is full: what the better one copied stays, and the screenshot is not "read".
+      assertEquals(await run([120, 3, true], [40, 1, true]), [3, [], true]);
+      assertEquals(await run([120, 0], [40, 0]), [0, ['a.jpg'], false]);
+   } finally {
+      globalThis.fetch = real;
+   }
+});
+
+Deno.test('betting found while some screenshots were not read: the line says it can be more', () => {
+   const g = summarizeGambling(gamblingInLines(GCASH, GAMBLING_SEED), { pdfs: 1, images: 3, lines: 7, skipped: 0 }, '2 of 3 screenshot(s) not read: timeout');
+   assertEquals(gamblingRedFlag(g), '🎰 Gambling in their statement: GameZone ×2, ArionPlay, BingoPlus (4 lines, ₱1,231). Not every screenshot was read, so it can be more');
 });

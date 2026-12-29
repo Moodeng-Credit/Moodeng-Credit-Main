@@ -244,6 +244,28 @@ describe('on screen', () => {
       expect(box.textContent).toBe('Old loan: $12.50 left$1 of it is paid with each new loan.');
    });
 
+   it('borrower we can’t lend to: only what is left, nothing about a next loan and nothing to say yes to or sign', async () => {
+      for (const id of ['offered', 'active', 'sign'] as const) {
+         await act(async () =>
+            root.render(
+               createElement(
+                  QueryClientProvider,
+                  { client: new QueryClient() },
+                  createElement(OldLoanCard, {
+                     plan: oldLoanSample(id),
+                     locale: 'en' as LocaleCode,
+                     canBorrow: true,
+                     closed: true,
+                     onStarted: vi.fn()
+                  })
+               )
+            )
+         );
+         expect(box.textContent, id).toMatch(/^Old loan: \$[\d.]+ left$/);
+         expect(box.querySelector('button'), id).toBeNull();
+      }
+   });
+
    // `plan`: without a contract unless the test gives one (the switch is off, or it is signed).
    const card = (onStarted: () => void, plan = { ...oldLoanSample('offered'), contract: null } as OldLoanPlan) =>
       createElement(

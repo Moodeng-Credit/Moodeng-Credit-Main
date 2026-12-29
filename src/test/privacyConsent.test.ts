@@ -160,11 +160,11 @@ describe('the card', () => {
 });
 
 describe('the gate on /sign-up (switch on)', () => {
-   it('asked: the card comes BEFORE "Who invited you?"; the tick is recorded (where signup, this browser’s token) and the flow goes on', async () => {
+   it('asked: the card comes BEFORE the first question; the tick is recorded (where signup, this browser’s token) and the flow goes on', async () => {
       rpc.answers = { privacy_consent_state: NEEDED, privacy_consent_accept: { ok: true, version: '2026-12-01' } };
       await mount(createElement(SignUpPage));
       expect($('privacy-consent')).not.toBeNull();
-      expect(host.textContent).not.toContain('Who invited you?');
+      expect(host.textContent).not.toContain('About you');
       rpc.answers.privacy_consent_state = { ...NEEDED, needed: false };
       await click($('privacy-tick'));
       await click($('privacy-start'));
@@ -172,7 +172,9 @@ describe('the gate on /sign-up (switch on)', () => {
       expect(accept?.args).toMatchObject({ p_version: '2026-12-01', p_where: 'signup', p_locale: 'en' });
       expect((accept?.args as { p_token: string }).p_token).toBe(window.localStorage.getItem('moodeng_privacy_token'));
       expect($('privacy-consent')).toBeNull();
-      expect(host.textContent).toContain('Who invited you?');
+      // The first question is "About you": "Who invited you?" is not asked at the start any more (2026-12-28).
+      expect(host.textContent).toContain('About you');
+      expect(host.textContent).not.toContain('Who invited you?');
    });
    it('already ticked (needed false), switch off, or an odd answer: never the card', () => {
       expect(readConsentState({ ok: true, on: true, version: 'v', needed: false }).needed).toBe(false);
@@ -198,6 +200,8 @@ describe('the full notice', () => {
       expect(text).toContain('National Privacy Commission');
       expect(text).toContain('support@moodeng.app');
       expect(text).toContain('Didit');
+      // the daily Claude batch reads borrowers' papers (claude_reads)
+      expect(text).toContain('DeepSeek, Google Gemini and Claude (made by Anthropic) read your income proof');
       // the owner's answers are in; nothing a visitor sees is a blank
       expect(text).not.toContain('TO CONFIRM');
       expect(text).toContain('Our Data Protection Officer is our founder.');
@@ -207,6 +211,12 @@ describe('the full notice', () => {
       expect(text).toContain('standard data processing terms');
       expect(text).toContain('We reply within 15 working days.');
       expect(text).not.toMatch(/NPC registration/);
+      // Some approvals and some refusals are automatic (loan_flow open, the auto decline): never promise a person decides.
+      expect(text).toContain('Some decisions, both yes and no, are made automatically, without a person looking first.');
+      expect(text).toContain('Some decisions about your account, both yes and no, are made automatically');
+      expect(text).toContain('ask for a person to review it');
+      expect(text).not.toMatch(/reviews account approvals|makes the decisions about your account/);
+      expect(text).toContain('Last updated: December 27, 2026');
    });
    it('the source carries the DRAFT banner; its version is the server’s default', () => {
       const src = readFileSync('src/views/legal/privacyNoticePh.ts', 'utf8');

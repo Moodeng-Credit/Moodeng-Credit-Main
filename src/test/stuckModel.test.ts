@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import { isAdminTab } from '@/app/admin/adminNav';
 import { STAGES as REQUEST_STAGES } from '@/app/admin/requestPipeline';
-import { STUCK_FIXTURES, STUCK_NOW } from '@/app/admin/stuck/stuckFixtures';
+import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import {
    blockerWords,
+   checklistAnswer,
    detailFacts,
-   homeSummary,
+   isChecklistMissing,
    isListMissing,
+   isPathsMissing,
+   LIST_DAYS,
+   onList,
+   parseChecklist,
+   quietRows,
    reachView,
    rowLinks,
    seenWords,
+   type SortKey,
    stageWords,
    type StuckFacts,
    stuckRow,
@@ -18,12 +25,14 @@ import {
    stuckView,
    tabCounts,
    toldWords,
+   updateSeen,
    whereNow
 } from '@/app/admin/stuck/stuckModel';
 
 const NOW = STUCK_NOW;
-const rows = stuckRows(STUCK_FIXTURES, NOW);
-const row = (id: string) => rows.find((r) => r.userId === id)!;
+const rows = stuckRows(STUCK_FIXTURES, NOW, STUCK_PATHS);
+// One person's row, also for someone the list no longer keeps.
+const row = (id: string) => stuckRow(STUCK_FIXTURES.find((f) => f.user_id === id)!, NOW);
 const person = (over: Partial<StuckFacts>): StuckFacts => ({
    user_id: 'u-x',
    username: 'borrower-x',
@@ -271,7 +280,7 @@ describe('stuck people: values the list may start to send', () => {
       const bare = { user_id: 'u-bare', username: null, name: null, stage: null, since: null, whose: null } as unknown as StuckFacts;
       const all = stuckView(stuckRows([bare, person({ stage: 'brand_new_step', blocker: 'brand_new_reason' })], NOW), { tab: 'all' });
       expect(all.shown).toBe(2);
-      expect(all.stages.map((s) => s.words).sort()).toEqual(['brand new step', 'not known']);
+      expect(all.groups.flatMap((g) => g.rows.map((r) => r.stageWords)).sort()).toEqual(['Not known', 'brand new step']);
       expect(stuckRow(person({ risk: { group: 'a', label: 'A', evidence: 'one line' as unknown as string[] } }), NOW).risk).toEqual({
          label: 'A',
          evidence: []
@@ -281,65 +290,120 @@ describe('stuck people: values the list may start to send', () => {
 
 describe('stuck people: the lists', () => {
    it('counts who needs us, who we wait for, and what our own system holds', () => {
-      expect(tabCounts(rows)).toEqual({ us: 3, them: 9, system: 1, all: 13 });
+      expect(tabCounts(rows)).toEqual({ us: 3, them: 7, system: 1, all: 11 });
    });
 
-   it('each list has the longest waiting on top', () => {
+   it('someone who stopped over 7 days ago is not on it, whoever has the next move; no date stays', () => {
+      expect(LIST_DAYS).toBe(7);
+      expect(rows.map((r) => r.userId)).not.toContain('u-ivy');
+      expect(rows.map((r) => r.userId)).not.toContain('u-kara');
+      const at = (ms: number) => ({ since: new Date(NOW - ms).toISOString() });
+      const week = 7 * 24 * 3600 * 1000;
+      expect(onList(at(week), NOW)).toBe(true);
+      expect(onList(at(week + 1), NOW)).toBe(false);
+      expect(onList({ since: null }, NOW)).toBe(true);
+      for (const whose of ['us', 'them', 'system']) expect(stuckRows([person({ whose, ...at(week + 1) })], NOW)).toEqual([]);
+      // Graded and without our yes or no: stays, however long.
+      const undecided = { ...at(5 * week), stage: 'decision', blocker: 'team_decision', whose: 'us' };
+      expect(stuckRows([person(undecided)], NOW)).toHaveLength(1);
+      expect(stuckRows([person({ ...undecided, blocker: 'answer_not_read' })], NOW)).toEqual([]);
+      // By when they stopped, not by when they joined.
+      expect(row('u-bea').joined).toBe('2026-11-28T06:00:00Z');
+   });
+
+   it('ranked by who is closest to a loan; the same number of dots left: who waits longest', () => {
       const us = stuckView(rows, { tab: 'us' });
       expect(us.groups).toHaveLength(1);
       expect(us.groups[0].title).toBe('Needs you');
-      expect(us.groups[0].rows.map((r) => r.name)).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
-      const them = stuckView(rows, { tab: 'them' }).groups[0].rows.map((r) => r.name);
-      expect(them[0]).toBe('Ivy Navarro');
-      expect(them[them.length - 1]).toBe('Leo Garcia');
+      expect(us.groups[0].rows.map((r) => `${r.name} ${r.path?.left}`)).toEqual(['Bea Cruz 3', 'Carlo Mendoza 5', 'Ana Reyes 7']);
+      const them = stuckView(rows, { tab: 'them' }).groups[0].rows.map((r) => `${r.name} ${r.path?.left ?? '?'}`);
+      expect(them).toEqual([
+         'Faye Villanueva 4',
+         'Elmer Dela Cruz 5',
+         'Jun Bautista 7',
+         'Gino Ramos 9',
+         'Leo Garcia 9',
+         '@borrower-h 10',
+         // Nobody can say how far: after the ones we know.
+         'Mara Lim ?'
+      ]);
       expect(stuckView(rows, { tab: 'system' }).groups[0].rows.map((r) => r.name)).toEqual(['Dina Santos']);
+   });
+
+   it('or by who waits longest, or by who stopped most lately', () => {
+      const order = (sort: SortKey) => stuckView(rows, { tab: 'us', sort }).groups[0].rows.map((r) => r.name);
+      expect(order('longest')).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
+      expect(order('newest')).toEqual(['Carlo Mendoza', 'Ana Reyes', 'Bea Cruz']);
+      // Without the dots the list still has an order.
+      expect(stuckView(stuckRows(STUCK_FIXTURES, NOW), { tab: 'us' }).groups[0].rows.map((r) => r.name)).toEqual([
+         'Bea Cruz',
+         'Ana Reyes',
+         'Carlo Mendoza'
+      ]);
    });
 
    it('"All" keeps the lists apart, ours first', () => {
       const all = stuckView(rows, { tab: 'all' });
       expect(all.groups.map((g) => [g.title, g.rows.length])).toEqual([
          ['Needs you', 3],
-         ['Waiting on them', 9],
+         ['Waiting on them', 7],
          ['Our system', 1]
       ]);
-      expect(all.shown).toBe(13);
+      expect(all.shown).toBe(11);
    });
 
    it('someone with no date goes last, and whose move we cannot read is only in "All"', () => {
       const odd = stuckRows([...STUCK_FIXTURES, person({ user_id: 'u-odd', name: 'Odd One', whose: 'nobody', since: null })], NOW);
-      expect(tabCounts(odd)).toEqual({ us: 3, them: 9, system: 1, all: 14 });
+      expect(tabCounts(odd)).toEqual({ us: 3, them: 7, system: 1, all: 12 });
       const all = stuckView(odd, { tab: 'all' });
       expect(all.groups.map((g) => g.title)).toEqual(['Needs you', 'Waiting on them', 'Our system', 'Nobody’s move']);
       const noDate = stuckRows([person({ user_id: 'a', name: 'Aa', since: null }), person({ user_id: 'b', name: 'Bb' })], NOW);
       expect(noDate.map((r) => r.name)).toEqual(['Bb', 'Aa']);
    });
 
-   it('counts each step in the order a person moves; a tap on a step shows that many', () => {
-      const them = stuckView(rows, { tab: 'them' });
-      expect(them.stages.map((s) => `${s.words} ${s.count}`)).toEqual([
-         'Only signed up 1',
-         'Not connected yet 1',
-         'Interview not started 1',
-         'Started, not finished 1',
-         'We asked them 1',
-         'Waiting to book 1',
-         'Can borrow, no request 1',
-         'Papers missing 1',
-         'wallet setup 1'
-      ]);
-      const papers = stuckView(rows, { tab: 'them', stage: 'papers' });
-      expect(papers.shown).toBe(1);
-      expect(papers.groups[0].rows[0].name).toBe('Faye Villanueva');
-      // The steps stay on screen while one is picked.
-      expect(papers.stages).toHaveLength(9);
-      const us = stuckView(rows, { tab: 'us' });
-      expect(us.stages.map((s) => s.words)).toEqual(['Your yes or no', 'Call', 'Our check']);
+   const standing = (steps: Record<string, number> | null) =>
+      Object.entries(steps ?? {})
+         .filter(([, n]) => n)
+         .map(([key, n]) => `${key} ${n}`)
+         .join(', ');
+   it('counts who stands on each dot, everybody once; a tap on a dot shows that many', () => {
+      const all = stuckView(rows, { tab: 'all' });
+      expect(standing(all.steps)).toBe('messenger 1, interview 3, payslip 1, history 1, yes 1, call 2, request 1, other 1');
+      const payslip = stuckView(rows, { tab: 'all', step: 'payslip' });
+      expect(payslip.groups.flatMap((g) => g.rows.map((r) => r.name))).toEqual(['Faye Villanueva']);
+      // The numbers stay on screen while a dot is picked.
+      expect(payslip.steps).toEqual(all.steps);
+      expect(standing(stuckView(rows, { tab: 'us' }).steps)).toBe('yes 1, call 1, request 1');
+      expect(stuckView(rows, { tab: 'all', step: 'other' }).groups[0].rows[0].name).toBe('Mara Lim');
    });
 
-   it('a step picked on another list that nobody here stands at shows everyone, not an empty page', () => {
-      const us = stuckView(rows, { tab: 'us', stage: 'papers' });
-      expect(us.stage).toBeNull();
+   it('a dot picked on another list that nobody here stands on shows everyone, not an empty page', () => {
+      const us = stuckView(rows, { tab: 'us', step: 'payslip' });
+      expect(us.step).toBeNull();
       expect(us.shown).toBe(3);
+   });
+
+   it('no dots at all: no numbers, never a row of zeros', () => {
+      expect(stuckView(stuckRows(STUCK_FIXTURES, NOW), { tab: 'all' }).steps).toBeNull();
+      expect(standing(stuckView([], { tab: 'all' }).steps)).toBe('');
+   });
+
+   it('what the team told them last with the button; 12 hours later the next one may go', () => {
+      expect(rows.find((r) => r.userId === 'u-elmer')?.update).toEqual({ words: 'Update sent 3 h ago by Rosa', fresh: true });
+      const at = '2026-12-24T12:00:00Z';
+      expect(updateSeen({ at, by: null, ways: ['email'] }, NOW)).toEqual({ words: 'Update sent 17 h ago', fresh: false });
+      expect(updateSeen({ at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: [] }, NOW)).toEqual({
+         words: 'Update sent 3 h ago, it reached nobody',
+         fresh: false
+      });
+      expect(updateSeen(null, NOW)).toBeNull();
+   });
+
+   it('the dots’ function not there yet is told apart from a real fault', () => {
+      expect(isPathsMissing({ code: 'PGRST202', message: 'Could not find the function' })).toBe(true);
+      expect(isPathsMissing({ code: '42883', message: 'function public.admin_people_paths(uuid[]) does not exist' })).toBe(true);
+      expect(isPathsMissing({ code: '42883', message: 'function app_private.person_stage(uuid) does not exist' })).toBe(false);
+      expect(isPathsMissing({ code: 'P0001', message: 'Admins only' })).toBe(false);
    });
 
    it('finds a person by name or username', () => {
@@ -350,24 +414,13 @@ describe('stuck people: the lists', () => {
       expect(stuckView(rows, { tab: 'us', search: 'faye' }).shown).toBe(0);
    });
 
-   it('"Joined this week" leaves out the old sign-ups; "Newest first" turns the order', () => {
+   it('"Joined this week" leaves out the old sign-ups', () => {
       const week = stuckView(rows, { tab: 'them', joinedDays: 7, now: NOW });
-      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Gino Ramos', 'Mara Lim', '@borrower-h', 'Jun Bautista', 'Leo Garcia']);
-      const newest = stuckView(rows, { tab: 'them', newest: true }).groups[0].rows.map((r) => r.name);
-      expect(newest[0]).toBe('Leo Garcia');
-      expect(newest[newest.length - 1]).toBe('Ivy Navarro');
+      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Jun Bautista', 'Gino Ramos', 'Leo Garcia', '@borrower-h', 'Mara Lim']);
    });
 });
 
-describe('stuck people: Home, the person page, and where a row leads', () => {
-   it('Home: the three numbers and the three who wait for us the longest', () => {
-      const home = homeSummary(rows);
-      expect(home.line).toBe('3 need you · 9 waiting on them · 1 our system');
-      expect(home.oldest.map((r) => `${r.name} ${r.waiting}`)).toEqual(['Bea Cruz 5 days', 'Ana Reyes 2 days', 'Carlo Mendoza 22 h']);
-      expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW)).line).toBe('1 needs you · 0 waiting on them · 0 our system');
-      expect(homeSummary([]).oldest).toEqual([]);
-   });
-
+describe('stuck people: the person page, and where a row leads', () => {
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {
       expect(whereNow(STUCK_FIXTURES, 'u-gino', NOW)?.words).toBe(
          `Started, not finished · ${STUCK_FIXTURES.find((f) => f.user_id === 'u-gino')?.team_line}`
@@ -431,5 +484,64 @@ describe('stuck people: the made-up people', () => {
       ])
          expect(stages.has(stage), stage).toBe(true);
       for (const f of STUCK_FIXTURES) expect(f.username).toMatch(/^borrower-[a-z]$/);
+   });
+});
+
+describe('the one checklist', () => {
+   it('reads the database’s answer; what this page does not know is left out, never guessed', () => {
+      const c = parseChecklist({
+         answer: 'us',
+         line: 'Nobody decided yet.',
+         lines: [
+            { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+            { key: 'x', label: 'New', state: 'odd', text: '' },
+            null,
+            { key: 'pay', label: 'Pay', state: 'person' }
+         ]
+      });
+      expect(c?.lines).toEqual([
+         { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+         { key: 'pay', label: 'Pay', state: 'person', text: '' }
+      ]);
+      expect(checklistAnswer(c)).toBe('Needs you');
+      for (const raw of [null, undefined, 'x', {}, { answer: 'maybe' }]) expect(parseChecklist(raw)).toBeNull();
+      expect(checklistAnswer(null)).toBe('');
+      expect(checklistAnswer(parseChecklist({ answer: 'no' }))).toBe('');
+   });
+   it('not there yet is not a fault; something missing inside it is', () => {
+      expect(isChecklistMissing({ code: 'PGRST202' })).toBe(true);
+      expect(isChecklistMissing({ code: '42883', message: 'function public.admin_person_checklist(uuid) does not exist' })).toBe(true);
+      expect(isChecklistMissing({ code: '42883', message: 'function app_private.paper_tone(jsonb) does not exist' })).toBe(false);
+      expect(isChecklistMissing(null)).toBe(false);
+   });
+});
+
+describe('the bottom of the ranking', () => {
+   const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
+   const low = (id: string, hours: number | null, over: Partial<StuckFacts> = {}) =>
+      person({ user_id: id, name: id, stage: 'interview_open', since: ago(60), check_in_at: hours === null ? null : ago(hours), ...over });
+   const all = [
+      low('Quiet', 30),
+      low('Longer', 50),
+      low('Asked today', 5),
+      low('Never asked', null),
+      low('Further', 30, { stage: 'papers' })
+   ];
+
+   it('no answer for a day after we checked in = off the ranking and the counts', () => {
+      expect(
+         stuckRows(all, NOW)
+            .map((r) => r.name)
+            .sort()
+      ).toEqual(['Asked today', 'Further', 'Never asked']);
+      expect(tabCounts(stuckRows(all, NOW)).all).toBe(3);
+   });
+
+   it('they are named apart, the last asked first; a no and somebody old are not', () => {
+      expect(quietRows(all, NOW).map((r) => `${r.name}: ${r.line}`)).toEqual([
+         'Quiet: Started, not finished, we asked 30 h ago',
+         'Longer: Started, not finished, we asked 2 days ago'
+      ]);
+      expect(quietRows([low('Old', 100, { since: ago(24 * 9) })], NOW)).toEqual([]);
    });
 });

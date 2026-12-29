@@ -84,7 +84,7 @@ export const idStatement: Record<string, string> = {
    'No, it’s more': 'Tidak, lebih banyak',
    'Before your new loan': 'Sebelum pinjaman barumu',
    'Before your new loan, show me your last 30 days.': 'Sebelum pinjaman barumu, tunjukkan 30 hari terakhirmu.',
-   'I don’t have one from you yet.': 'Aku belum punya satu pun darimu.',
+   'You haven’t sent me your GCash or bank history yet.': 'Kamu belum mengirim riwayat GCash atau bank kamu.',
    'I need a new one each time. It only takes a minute.': 'Aku butuh yang baru setiap kali. Cuma sebentar.',
    'Continue to your request': 'Lanjut ke permintaanmu',
    'One small thing': 'Satu hal kecil',
@@ -166,6 +166,11 @@ export const idStatement: Record<string, string> = {
    'Add another account': 'Tambah akun lain',
    'This is the only one I use': 'Hanya ini yang aku pakai',
    'Which one do you use most?': 'Mana yang paling sering kamu pakai?',
+   'Thank you! This helps us.': 'Terima kasih! Ini membantu kami.',
+   'Which account do you spend from? Show me that one too.': 'Akun mana yang kamu pakai untuk belanja? Tunjukkan juga yang itu.',
+   'GCash, Maya or your bank': 'GCash, Maya, atau bankmu',
+   'Where you pay for food and bills': 'Yang kamu pakai untuk bayar makan dan tagihan',
+   'Which one do you spend from?': 'Mana yang kamu pakai untuk belanja?',
    'All set. Thank you!': 'Beres. Terima kasih!',
    'Thank you. A teammate may ask for the rest.': 'Terima kasih. Tim kami mungkin akan meminta sisanya.',
    'Thank you. A teammate will look at it.': 'Terima kasih. Tim kami akan memeriksanya.',
@@ -203,5 +208,10 @@ export const idStatement: Record<string, string> = {
    'For UnionBank: The password is in the email or text that came with the file.':
       'Untuk UnionBank: Kata sandinya ada di email atau SMS yang datang bersama file.',
    'For Landbank: The password is in the email or text that came with the file.':
-      'Untuk Landbank: Kata sandinya ada di email atau SMS yang datang bersama file.'
+      'Untuk Landbank: Kata sandinya ada di email atau SMS yang datang bersama file.',
+   'This file is locked. Which number is your GCash under?': 'File ini terkunci. GCash-mu pakai nomor yang mana?',
+   'Your GCash number': 'Nomor GCash-mu',
+   'GCash locks this file with your name and number. That is why I ask.':
+      'GCash mengunci file ini dengan nama dan nomormu. Itu sebabnya aku bertanya.',
+   'I know the file’s password': 'Aku tahu kata sandi file-nya',
 };

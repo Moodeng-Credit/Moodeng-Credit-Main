@@ -1,4 +1,3 @@
-import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { matchGambling, matchLender } from '@/lib/intake/interviewSignals';
 
@@ -351,6 +350,5 @@ export function buildMoneyGoes(input: GoesInput): MoneyGoes | null {
    };
 }
 
-/** "₱6,500 in 4 payments" */
-export const goesAmount = (r: Pick<GoesRecipient, 'php' | 'times'>, currency: string) =>
-   `${moneyText(currency, r.php)} in ${r.times} payment${r.times === 1 ? '' : 's'}`;
+/** "in 4 payments" */
+export const goesTimes = (r: Pick<GoesRecipient, 'times'>) => `in ${r.times} payment${r.times === 1 ? '' : 's'}`;

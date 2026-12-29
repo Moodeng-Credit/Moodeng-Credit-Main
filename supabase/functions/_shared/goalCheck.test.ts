@@ -525,6 +525,19 @@ Deno.test('switch off (or anything but "on"): the usual three reads, the same re
    assertEquals(new Set(bodies).size, 1);
 });
 
+Deno.test('lying down in the video: the same score as sitting, and one line for the team', async () => {
+   const grade = async (posture: string) => {
+      const db = dbWith(person(), 'off');
+      const answers = (usual.usual as { answers: Array<Record<string, unknown>> }).answers.map((a) => ({ ...a, score: 9, ...(a.seen ? { seen: { ...seenOk, posture } } : {}) }));
+      await world(() => gradePreScreening(db.svc, ID, undefined, { quiet: true }), { usual: { ...(usual.usual as object), answers, income: { score: 9, note: 'x', read: slip() } } });
+      return gradeOf(db.row);
+   };
+   const [sitting, lying] = [await grade('sitting'), await grade('lying')];
+   assert(sitting.overall != null && sitting.overall > 49, `${sitting.overall}`);
+   assertEquals([lying.overall, lying.verdict, lying.lying_down], [sitting.overall, sitting.verdict, true]);
+   assertEquals(lying.flags.filter((f) => !sitting.flags.includes(f)), ['🛌 Lying down in the video: can be a sign of how serious they are. Only a note, no points off']);
+});
+
 Deno.test('switch on: graded by goals, saved with what it found, and said on the team card', async () => {
    const db = dbWith(person(), 'on');
    const { of } = await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), {
@@ -716,6 +729,20 @@ Deno.test('no rule the judge is pointed to is missing, and no two rules fight', 
       // The same line, ₱1,000 in all, in both places (George 2026-12-22): less is a warning.
       assert(judge.includes('₱1,000 or more put into gambling in all') && judge.includes('₱1,000 or more went into gambling in all') && !judge.includes('any gambling in their history') && !judge.includes('much of their money goes to gambling'));
    }
+});
+
+// George 2026-12-28: proven pay, but a much smaller last payday, a loan they had not named and unseen spending were never said.
+Deno.test('the whole situation: every grader says it in the summary once, and it moves no score or flag', async () => {
+   const { backupGradeSystem } = await import('./preScreening.ts');
+   const { SITUATION_PROMPT } = await import('./prescreenV2.ts');
+   for (const p of [gradeSystem(false), judgePrompt(gradeSystem(true)), backupGradeSystem(false)]) assert(p.split(SITUATION_PROMPT).length === 2);
+   assert(SITUATION_PROMPT.includes('adds no flag and changes no score and no "repay_chance"'));
+   // A payslip alone was called a gap in one of two runs, and a gap stops the automatic yes: here it is only said.
+   assert(SITUATION_PROMPT.includes('deductions on a payslip still count as proof for the goal "spending"'));
+   // Three sentences left no room for these points.
+   for (const p of [gradeSystem(false), judgePrompt(gradeSystem(true)), backupGradeSystem(false)]) assert(p.includes('two to five short plain-English sentences'));
+   // The witnesses only write down what they see.
+   for (const w of [clipWitnessPrompt(gradeSystem(false)), paperWitnessPrompt(gradeSystem(false))]) assert(!w.includes(SITUATION_PROMPT));
 });
 
 Deno.test('a slow answer is asked for once more, a quick one or a refusal is not', async () => {

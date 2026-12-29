@@ -100,6 +100,10 @@ export const LIMIT_WRITE_ATTEMPTS = 3;
 export const RERUN_HINT =
    'Re-run growth for this loan in admin (their user page → Limit growth → Re-run growth); do not raise the limit by hand.';
 
+/** A loan funded by an account linked to the borrower. For the team only: never in `errors`, the borrower's browser gets those. */
+const LINKED_LENDER_HELD =
+   "the lender looks like the borrower's own other account, or the links could not be read (lender_linked)";
+
 type SpinRow = { loan_id: string | null; unlocks_at: string | null; applied_at: string | null; from_limit: number; to_limit: number };
 
 /** What public.apply_loan_progression (and loan_progression_done) answers. */
@@ -167,7 +171,7 @@ export const applyCreditProgression = async (
    admin: Admin,
    loan: Record<string, unknown>,
    deps: CreditProgressionDeps = {}
-): Promise<{ errors: SideEffectError[]; levelUp: CreditLevelUp | null; outcome: ProgressionOutcome }> => {
+): Promise<{ errors: SideEffectError[]; levelUp: CreditLevelUp | null; outcome: ProgressionOutcome; teamDetail?: string }> => {
    const now = deps.now ?? Date.now;
    const rng = deps.rng ?? Math.random;
    const alert = async (content: string) => {
@@ -187,21 +191,21 @@ export const applyCreditProgression = async (
    if (!loanId) return end('not_eligible');
    const fundedAt = (loan.funded_at as string | null | undefined) ?? null;
    const tag = loan.tracking_id ?? loanId;
-   /** Growth was due but is not applied: record it, tell the team what to do. */
-   const hold = async (outcome: ProgressionOutcome, message: string, said: string, record = true) => {
+   /** Growth was due but is not applied: record it, tell the team what to do. `teamDetail`: the reason, when `message` must not say it. */
+   const hold = async (outcome: ProgressionOutcome, message: string, said: string, record = true, teamDetail?: string) => {
       errors.push({ type: 'credit_progression', message });
       // The hold is recorded on the loan (public.loan_growth_holds), so the admin re-run can tell a loan whose
       // growth was really held from one the old code may already have grown. The database refuses to record
       // one for a loan repaid before the new functions took over. Best effort: never breaks the repayment.
       if (record) {
          try {
-            await admin.rpc('record_loan_growth_hold', { p_loan: loanId, p_reason: outcome, p_detail: message.slice(0, 500) });
+            await admin.rpc('record_loan_growth_hold', { p_loan: loanId, p_reason: outcome, p_detail: (teamDetail ?? message).slice(0, 500) });
          } catch {
             // The alert below still tells the team.
          }
       }
       await alert(said);
-      return end(outcome);
+      return { ...end(outcome), ...(teamDetail ? { teamDetail } : {}) };
    };
 
    // Ask the database FIRST whether this loan already had its growth step. A repeated follow-up (a retry, the
@@ -491,6 +495,16 @@ export const applyCreditProgression = async (
                   false
                );
             }
+            if (answer.reason === 'lender_linked') {
+               // Funded by the borrower's own other account. A re-run alone answers the same again: a person checks first.
+               return hold(
+                  'held',
+                  'level-up held',
+                  `⚠️ ${tag}: a full-limit loan was repaid but the level-up was HELD: ${LINKED_LENDER_HELD}. A re-run alone will hold it again. Check who the lender is. Only if they are two different people: allow the loan (admin_allow_loan_growth, with a note), then: ${RERUN_HINT}`,
+                  true,
+                  LINKED_LENDER_HELD
+               );
+            }
             // The tier rule sends every fully repaid loan; one smaller than the limit is an ordinary answer
             // (it was still counted for the sure path), not a problem.
             if (tierRule && answer.reason === 'not_full_limit') return end('not_eligible');
@@ -577,7 +591,9 @@ export const rerunLoanGrowth = async (
       not_eligible: 'This loan does not grow the limit (not verified, smaller than their limit, or paid too early). Nothing changed.',
       paused: 'Growth is paused for this borrower. Unpause it first, then run this again. Nothing changed.',
       not_approved: 'The borrower is not approved right now, so the step was not applied. Nothing changed.',
-      held: `Not applied: ${last ?? 'held'}. Nothing changed.`,
+      held: result.teamDetail
+         ? `Not applied: ${result.teamDetail}. Check who the lender is; if they are two different people, allow the loan first (admin_allow_loan_growth, with a note), then run this again. Nothing changed.`
+         : `Not applied: ${last ?? 'held'}. Nothing changed.`,
       failed: `Failed: ${last ?? 'error'}. Nothing changed.`
    };
    return {

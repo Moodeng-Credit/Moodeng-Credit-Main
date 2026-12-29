@@ -202,7 +202,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Try not to borrow against money that has no release date. If a bill cannot wait, read [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan), and plan to repay from your normal sweldo. This is for learning. It is not financial or legal advice.'
+               text: 'Try not to borrow against money that has no release date. If a bill cannot wait, compare [the choices for ₱5,000](/blogs/where-to-borrow-5000-options-compared) and plan to repay from your normal sweldo. This is for learning. It is not financial or legal advice.'
             }
          ]
       }

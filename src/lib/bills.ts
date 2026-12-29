@@ -72,6 +72,8 @@ export interface Bill {
    to: string;
    /** Why it can't be paid here (no wallet, money paid ahead): shown, never ticked. */
    blocked?: string;
+   /** A vault loan only, for the page: they repaid us and it is past due, they repaid us early, or they have not paid. */
+   vault?: 'repaid' | 'early' | 'unpaid';
    ref: { loanId?: string; affiliate?: BillsAffiliate; cover?: BillsLenderCover };
 }
 
@@ -120,6 +122,7 @@ export function buildBills(data: BillsDue, onchain: Record<string, VaultLoan | u
                : `Borrower repaid early, not due to the vault until ${row.due_date.slice(0, 10)}`,
             amount: passOn,
             due: v.pastDue,
+            vault: v.pastDue ? 'repaid' : 'early',
             to: row.id,
             ref: { loanId: row.id }
          });
@@ -131,6 +134,7 @@ export function buildBills(data: BillsDue, onchain: Record<string, VaultLoan | u
             detail: `Borrower hasn’t paid yet (due ${row.due_date.slice(0, 10)}). Paying covers it from our money.`,
             amount: v.payoff,
             due: false,
+            vault: 'unpaid',
             to: row.id,
             ref: { loanId: row.id }
          });

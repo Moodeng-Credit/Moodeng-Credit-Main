@@ -27,10 +27,13 @@ import { type BetDay, type BetSize, statementBet } from './betSize.ts';
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { rejectForGambling } from './incomeDocGambling.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
-import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from './photoGambling.ts';
+import { bettingFound, bettingView, clashOf, madeUpOnFile, type MarkedFile, notCheckedWords, stampedFile } from './photoGambling.ts';
+import { AI_STAMP_WORDS, isAiStamp } from './paperChecks.ts';
 import { monthOnlyEnd } from './statementTeam.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
+import { mostRuns, runsWords, savedRuns, type UnnamedRun } from './unnamedPays.ts';
+import { mostWebRuns, savedWebRuns, type WebRun, webRunsWords } from './webPays.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -60,7 +63,7 @@ export type CardStatement = {
    unlock_surname_match?: boolean | null;
    page_capped?: boolean | null;
    problems?: string[] | null;
-   /** Little money in this account, so we asked for a second one: the app they added, or 'none' = "the only one I use". */
+   /** Little money in this account, or one in another currency (Wise), so we asked for a second one: the app they added, or 'none' = "the only one I use". */
    second_account?: string | null;
    pre_screening_id?: string | null;
    submitted_at?: string | null;
@@ -93,16 +96,26 @@ const PROBLEM_WORDS: Record<string, string> = {
 };
 const names = (list: string[] | null | undefined) => (list?.length ? ` (${list.slice(0, 3).join(', ')})` : '');
 
+/** Under this the phone calls an account quiet (machine.QUIET_IN_PHP). */
+const LITTLE_MONEY_PHP = 5000;
+
 /** The card's text. Pure (statementCard.test.ts). */
-export const statementCardText = (s: CardStatement, o: { who?: string | null; tier?: CardTier; limitUsd?: number | null } = {}): string => {
+export const statementCardText = (s: CardStatement, o: { who?: string | null; tier?: CardTier; limitUsd?: number | null; unnamed?: readonly UnnamedRun[]; web?: readonly WebRun[]; stamped?: boolean; madeUp?: string | null } = {}): string => {
    const pages = statementPages(s.files);
    const where = s.context === 'registration' ? 'with pre-screening' : 'with a loan request';
    const head = `🧾 Statement uploaded ${where} (${pages} page${pages === 1 ? '' : 's'}) — result`;
-   const worries = statementWorries(s);
-   const summary = worries.length ? `🟡 Look at: ${worries.join(', ')}` : '✅ Nothing to worry about';
+   const unnamed = o.unnamed ?? [];
+   const web = o.web ?? [];
+   const known = statementWorries(s);
+   const clash = clashOf(s);
+   const stamped = o.stamped || stampedFile(s);
+   const madeUp = madeUpOnFile(s) ?? o.madeUp ?? null;
+   const worries = [...known, ...(madeUp ? ['a name, date or address that can’t be real'] : []), ...(stamped ? ['an AI stamp on a file'] : []), ...(web.length && !known.includes('maybe betting') ? ['maybe betting'] : []), ...(unnamed.length ? ['payments with no name'] : [])];
+   const summary = worries.length ? `${clash || madeUp || stamped ? '🔴' : '🟡'} Look at: ${worries.join(', ')}` : '✅ Nothing to worry about';
    const top = [head, o.who ? `👤 ${o.who}` : null, summary].filter(Boolean).join('\n');
 
-   const body: string[] = [];
+   // The strongest first (George 2026-12-29). An AI stamp is also said for a file our reader could not use.
+   const body: string[] = [...(clash ? [`🔴 ${clash}`] : []), ...(madeUp ? [`🔴 ${madeUp}`] : []), ...(stamped ? [`🔴 On one of the files: ${AI_STAMP_WORDS}`] : [])];
    if (s.status === 'no_statement' || s.status === 'alternative') {
       if (Array.isArray(s.problems) && s.problems.includes('read_failed')) body.push('🔴 Could not check the files — a person looks');
       else body.push(`📎 No statement — ${ALT_WORDS[s.alternative ?? ''] ?? 'none'}`);
@@ -115,18 +128,21 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       if (s.status === 'open') body.push('🟠 Not finished');
       const ends = monthOnlyEnd(s);
       if (ends) body.push(`🟠 Last month’s statement: nothing shown after ${shortDate(ends)}`);
-      body.push(`💰 Money in: ${peso(s.income_in_php)}`);
-      if (s.second_account === 'none') body.push('🟠 Little money here — they say it is the only account they use');
-      else if (s.second_account) body.push(`➕ Little money in the first account — they added ${statementApp(s.second_account)} too`);
+      body.push(clash ? '🔴 Money in: not counted, see above' : `💰 Money in: ${peso(s.income_in_php)}`);
+      if (s.second_account === 'none') body.push(`🟠 ${Number(s.income_in_php) < LITTLE_MONEY_PHP ? 'Little money here — they' : 'We asked for the account they spend from — they'} say it is the only account they use`);
+      else if (s.second_account) body.push(`➕ We asked for a second account — they added ${statementApp(s.second_account)} too`);
       // "✅ ₱0" only when nothing was found AND every photo was read line by line (photoGambling.ts).
       const seen = bettingView(s);
       const bet = seen.total;
       const open = notCheckedWords(seen);
       if (bet > 0) body.push(`🔴 Betting: ${peso(bet)}${Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${names(seen.names)}`);
       else if (seen.names.length) body.push(`🔴 Betting: found${names(seen.names)}, amount not read`);
-      else if (!open) body.push(`✅ Betting: ${peso(0)}`);
+      // Nothing by name, next to payments that carry no name: that is not a clean ✅.
+      else if (!open) body.push(unnamed.length || web.length ? '⚪ Betting: no name seen' : `✅ Betting: ${peso(0)}`);
       if (open) body.push(bettingFound(seen) ? `⚪ ${open}` : `⚪ Betting: ${open}. Please look at ${seen.unchecked > 1 ? 'them' : 'it'}`);
       if (seen.maybe.length) body.push(`🎰 May be betting, please look: ${seen.maybe.slice(0, 3).join(', ')}`);
+      if (web.length) body.push(`🎰 May be betting, please look: “Web Pay” payments with no name, ${webRunsWords(web)}`);
+      if (unnamed.length) body.push(`🟡 QR payments with no name: ${runsWords(unnamed)}. Please ask who got the money`);
       const lend = Number(s.lender_out_php) || 0;
       body.push(`${lend > 0 ? '🟠' : '✅'} Other lenders: ${peso(lend)}${lend > 0 ? names(s.lender_names) : ''}`);
    }
@@ -177,6 +193,20 @@ const COLS =
 export type StatementCardResult =
    | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }
    | { ok: false; error: string };
+
+/** Runs of payments with no name, the AI stamp and what can't be real on this statement's files (document_scans). Not loaded = none said, the card still goes. */
+const unnamedOn = async (svc: Svc, s: CardStatement): Promise<{ unnamed: UnnamedRun[]; web: WebRun[]; stamped: boolean; madeUp: string | null }> => {
+   const paths = new Set((s.files ?? []).map((f) => (f as { path?: string | null }).path).filter(Boolean));
+   const { data, error } = await svc.from('document_scans').select('paths, facts, doc_checks').eq('user_id', s.user_id).eq('origin', 'statement').order('created_at', { ascending: false }).limit(40);
+   if (error) console.error('statement card: payments with no name not read', error.message);
+   const mine = ((data ?? []) as Array<{ paths?: string[] | null; facts?: { unnamed_pays?: unknown; web_pays?: unknown } | null; doc_checks?: { made_with?: string | null; made_up?: string[] | null } | null }>).filter((r) => (r.paths ?? []).some((p) => paths.has(p)));
+   return {
+      unnamed: mostRuns(mine.map((r) => savedRuns(r.facts?.unnamed_pays))),
+      web: mostWebRuns(mine.map((r) => savedWebRuns(r.facts?.web_pays))),
+      stamped: mine.some((r) => isAiStamp(r.doc_checks?.made_with ?? null)),
+      madeUp: mine.flatMap((r) => r.doc_checks?.made_up ?? [])[0] ?? null
+   };
+};
 
 /**
  * Post the card for one finished statement, once. Never throws. kyc-cross-check {"statement_card": id}.
@@ -254,7 +284,8 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
       const cardText = statementCardText(s, {
          who: u.username && u.display_name ? `${who} (@${u.username})` : who,
          tier,
-         limitUsd: u.cs ?? null
+         limitUsd: u.cs ?? null,
+         ...(await unnamedOn(svc, s).catch(() => ({})))
       });
       const text = gamblingLine ? `${cardText}\n\n${gamblingLine}`.slice(0, 3900) : cardText;
       const card = (ps?.data as { team_card?: { chat?: number | string; msg?: number } | null } | null)?.team_card;

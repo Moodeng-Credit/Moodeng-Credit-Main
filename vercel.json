@@ -1,8 +1,22 @@
 {
   "git": { "deploymentEnabled": { "*": false, "**": false, "staging": true } },
   "functions": { "api/image-strips.ts": { "maxDuration": 30 } },
-  "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs",
+  "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs && node scripts/precompress.mjs",
   "routes": [
+    {
+      "src": "^/.*$",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(?!r/).*$",
+      "headers": { "Referrer-Policy": "strict-origin-when-cross-origin" },
+      "continue": true
+    },
     { "src": "^/(?:invite|screen)/(?:[^/]*[Mm][Aa][Hh][Jj][^/]*|[Mm][Mm][Yy][Mm][Tt][Nn]27537|[Ff][Hh][Ss][Uu][Ww][Uu]03816)/?$", "dest": "/scam-warning.html" },
     { "src": "^/scam-warning/?$", "dest": "/scam-warning.html" },
     { "src": "^/$", "dest": "/landing/index.html" },
@@ -10,6 +24,8 @@
     { "src": "^/how-to-cash-out/?$", "dest": "/landing/how-to-cash-out.html" },
     { "src": "^/how-to-repay/?$", "dest": "/landing/how-to-repay.html" },
     { "src": "^/gcrypto(?:/[0-9.]+)?/?$", "dest": "/gcrypto-guide.html" },
+    { "src": "^/pdax(?:/[0-9.]+)?/?$", "dest": "/pdax-guide.html" },
+    { "src": "^/watch/(?:gcrypto|pdax)(?:/(?:fil|en))?/?$", "dest": "/cash-out-video.html" },
     { "src": "^/credit-levels/?$", "dest": "/landing/credit-levels.html" },
     { "src": "^/stocks/?$", "dest": "/landing/stocks.html" },
     { "src": "^/about/?$", "dest": "/landing/about.html" },
@@ -23,14 +39,15 @@
     { "src": "^/stories/?$", "dest": "/landing/stories.html" },
     { "src": "^/loan-app-check/?$", "dest": "/landing/loan-app-check.html" },
     { "src": "^/sideline/?$", "dest": "/landing/sideline.html" },
+    { "src": "^/how-we-use-ai/?$", "dest": "/landing/how-we-use-ai.html" },
     { "src": "^/demo/?$", "dest": "/demo/index.html" },
     { "src": "^/token2049/?$", "dest": "/landing/token2049.html" },
     { "src": "^/book/?$", "dest": "/landing/book.html" },
     { "src": "^/investor-relations/?$", "dest": "/landing/investor-relations.html" },
     { "src": "^/investors/?$", "dest": "/landing/investor-relations.html" },
 
-    { "src": "^/v/([0-9a-fA-F-]{36})/?$", "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/voucher-claim-telegram-notification?go=$1" },
-    { "src": "^/t/([A-Za-z0-9_-]{16,40})/?$", "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/sendpulse-messenger-verify?go=$1" },
+    { "src": "^/v/([0-9a-fA-F-]{36})/?$", "methods": ["GET", "HEAD"], "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/voucher-claim-telegram-notification?go=$1" },
+    { "src": "^/t/([A-Za-z0-9_-]{16,40})/?$", "methods": ["GET", "HEAD"], "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/sendpulse-messenger-verify?go=$1" },
 
     { "src": "^/b2b-demo/?$", "dest": "/demo-b2b/platform.html" },
 
@@ -38,7 +55,6 @@
     { "src": "^/b2c-dashboard-mockup-assets/?$", "dest": "/demo-b2c/assets.html" },
 
     { "src": "^/repay-design-brief/?$", "dest": "/design/repay-brief/index.html" },
-    { "src": "^/repay-design-brief-2/?$", "dest": "/design/repay-round2/index.html" },
     { "src": "^/new-login-screens/?$", "dest": "/design/new-login/index.html" },
     { "src": "^/bitrepo/?$", "dest": "/design/bitrepo-journey/index.html" },
     { "src": "^/booking-bot-test/?$", "dest": "/design/booking-bot-test/index.html" },
@@ -55,7 +71,7 @@
     { "src": "^/support/getting-started/?$", "dest": "/support/getting-started/index.html" },
     { "src": "^/benefits/?$", "dest": "/benefits/index.html" },
     { "src": "^/whylend/?$", "dest": "/whylend/index.html" },
-    { "src": "^/team/?$", "dest": "/team/index.html" },
+    { "src": "^/team/?$", "status": 301, "headers": { "Location": "/about" } },
     { "src": "^/credit-leveling-guide/?$", "dest": "/credit-leveling-guide/index.html" },
     { "src": "^/privacy/?$", "dest": "/privacy/index.html" },
     { "src": "^/privacy-policy/?$", "dest": "/privacy-policy/index.html" },
@@ -77,10 +93,20 @@
       "headers": { "X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy": "no-referrer" },
       "continue": true
     },
+    {
+      "src": "^/assets/(.+\\.(?:js|mjs|css))$",
+      "has": [{ "type": "header", "key": "accept-encoding", "value": ".*\\bbr\\b.*" }],
+      "dest": "/assets-br/$1"
+    },
     { "handle": "filesystem" },
-    { "src": "^/assets/.*$", "status": 404 },
+    { "src": "^/assets(?:-br)?/.*$", "status": 404 },
     { "src": "^/.*$", "dest": "/index.html" },
     { "handle": "hit" },
+    {
+      "src": "^/assets-br/.*$",
+      "headers": { "Content-Encoding": "br", "Vary": "Accept-Encoding", "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
+    },
     {
       "src": "^/assets/.*$",
       "headers": { "Cache-Control": "public, max-age=31536000, immutable" },

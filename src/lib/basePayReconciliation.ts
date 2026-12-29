@@ -16,6 +16,7 @@ import type { PaymentStatus } from '@base-org/account';
  */
 
 const STORAGE_KEY = 'moodeng.pendingBasePayments.v1';
+export const PENDING_PAYMENTS_STORAGE_KEY = STORAGE_KEY;
 
 // Don't reconcile an entry until it's older than this: a just-submitted payment is still being
 // polled by the live payUsdc call, and we must not race it into a double DB write.

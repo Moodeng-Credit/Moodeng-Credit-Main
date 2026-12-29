@@ -25,6 +25,12 @@ describe('sentences built in code, for Bahasa, Thai and Vietnamese', () => {
    });
 
    it('the paper hints with a name inside', () => {
+      const shot = 'A screenshot of your Example Bank showing your pay for 30 Apr';
+      expect(paperText(shot, 'en')).toBe(shot);
+      expect(paperText(shot, 'fil')).toBe('Screenshot ng Example Bank mo, kita ang sahod mo para sa 30 Apr');
+      expect(paperText(shot, 'en', 'id')).toBe('Screenshot Example Bank kamu yang menunjukkan gajimu untuk 30 Apr');
+      expect(paperText(shot, 'en', 'th')).toBe('ภาพหน้าจอ Example Bank ของคุณที่เห็นเงินเดือนของวันที่ 30 เม.ย.');
+      expect(paperText(shot, 'en', 'vi')).toBe('Ảnh chụp màn hình Example Bank của bạn cho thấy lương ngày 30 tháng Tư');
       const bank = 'The history of your Example Bank, from 30 Apr to today';
       expect(paperText(bank, 'en', 'id')).toBe('Riwayat Example Bank kamu, dari 30 Apr sampai hari ini');
       expect(paperText(bank, 'en', 'th')).toBe('ประวัติ Example Bank ของคุณ ตั้งแต่ 30 เม.ย. ถึงวันนี้');

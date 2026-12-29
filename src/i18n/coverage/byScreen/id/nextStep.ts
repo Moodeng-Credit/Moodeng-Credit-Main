@@ -23,12 +23,15 @@ export const idNextStep: Record<string, string> = {
    'Your phone’s time. Join here when it is time.': 'Sesuai jam di HP-mu. Gabung di sini saat waktunya tiba.',
    'See my call': 'Lihat panggilanku',
    'Thanks for joining the call. Our team is deciding.': 'Terima kasih sudah ikut panggilan. Tim kami sedang memutuskan.',
+   'Your call time was not confirmed': 'Waktu panggilanmu belum dikonfirmasi',
    'The time of your call has passed': 'Waktu panggilanmu sudah lewat',
    'You can request now': 'Kamu bisa mengajukan sekarang',
    'You started a request but did not send it': 'Kamu mulai membuat permintaan tapi belum mengirimnya',
    'Have these ready. Then open the form and send your request.': 'Siapkan ini. Lalu buka formulir dan kirim permintaanmu.',
    'Open the form and send it.': 'Buka formulir dan kirim.',
    'Open the form': 'Buka formulir',
+   'Have these ready. Then send your request.': 'Siapkan ini. Lalu kirim permintaanmu.',
+   'Reloan now': 'Pinjam lagi sekarang',
    'Your request needs your papers': 'Permintaanmu perlu dokumenmu',
    'Send papers': 'Kirim dokumen',
    'We are checking your papers': 'Kami sedang mengecek dokumenmu',
@@ -54,5 +57,10 @@ export const idNextStep: Record<string, string> = {
    "Your old loan is still to be repaid. You don't need to send us any more papers.":
       'Pinjaman lamamu masih harus dibayar. Kamu tidak perlu mengirim dokumen lagi.',
    'Your old loan is still to be repaid.': 'Pinjaman lamamu masih harus dibayar.',
-   'It’s yours!': 'Ini milikmu!'
+   'It’s yours!': 'Ini milikmu!',
+   'This page did not open': 'Halaman ini tidak terbuka',
+   'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.',
+   Sent: 'Terkirim',
+   Reading: 'Membaca',
+   Deciding: 'Memutuskan'
 };

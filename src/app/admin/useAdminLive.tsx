@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { getUsername } from '@/app/admin/adminLiveData';
 import { ADMIN_STATUS_META, deriveAccessRequestStatus, deriveBorrowerStatus, deriveLoanStatus } from '@/app/admin/adminStatus';
+import { watchForNewVersion } from '@/app/admin/newVersion';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 // Live admin panel: one Supabase Realtime channel for the whole page (tables added to the
@@ -103,9 +104,9 @@ function describeChange(table: AdminLiveTable, row: Row): { ids: string[]; label
       case 'admin_audit_logs':
          return {
             ids: [str(row.target_id), str(row.target_user_id)].filter(Boolean) as string[],
-            // One action sets and clears the mark; `after` is empty when the loan counts again.
+            // One action sets and clears these marks; `after` is empty when it was taken off.
             label:
-               row.action === 'loan_not_counted' && !(row.metadata as { after?: unknown } | null)?.after
+               /^(loan_not_counted|borrower_scammed)$/.test(String(row.action)) && !(row.metadata as { after?: unknown } | null)?.after
                   ? 'Counted again'
                   : String(row.action ?? 'Updated').replace(/_/g, ' '),
             actorId: str(row.actor_user_id)
@@ -128,6 +129,8 @@ export function AdminLiveProvider({ enabled = true, children }: { enabled?: bool
    const pending = useRef(new Set<AdminLiveTable>());
    const timer = useRef<number | null>(null);
    const names = useRef(new Map<string, string | null>());
+
+   useEffect(() => (enabled ? watchForNewVersion() : undefined), [enabled]);
 
    // Run the queued reloads. While the tab is hidden, keep them queued: the visibilitychange
    // listener below flushes them once the admin comes back, so a background tab costs no queries.
@@ -337,7 +340,9 @@ export function useAdminLiveReload(tables: AdminLiveTable[], reload: () => unkno
             result = undefined;
          }
          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
-            void Promise.resolve(result).catch(() => undefined).finally(done);
+            void Promise.resolve(result)
+               .catch(() => undefined)
+               .finally(done);
          } else {
             done();
          }

@@ -43,14 +43,55 @@ export const payoutSelect =
 
 export const buildPayoutCard = (p: PayoutRow) =>
    [
-      `💸 ${name(p.owner)} needs money now — someone they referred took a loan and repaid it`,
+      `💸 ${name(p.owner)} earned a referral reward — someone they referred took a loan and repaid it`,
       '',
       `Code: ${p.code}`,
       `Owner: ${name(p.owner)}${p.owner?.username ? ` (@${p.owner.username})` : ''}${p.owner?.email ? ` · ${p.owner.email}` : ''}`,
       `Referred: ${name(p.referred)}${p.referred?.username ? ` (@${p.referred.username})` : ''}`,
       '',
-      'Pay their referral reward, then tap ✅ Paid.'
+      'It is paid on the next payday (15th or 30th), with the rest of what they earned. If you pay it today, tap ✅ Paid.'
    ].join('\n');
+
+/** One partner with money due on a payday (rpc affiliate_payday_due, 20261226040000). */
+export type PaydayPartner = {
+   id: string;
+   username: string | null;
+   display_name: string | null;
+   email: string | null;
+   wallet_address: string | null;
+   owed: number | string;
+   ahead: number | string;
+   amount: number | string;
+   items: { id?: string; amount: number | string; label: string }[] | null;
+   rules_missing: boolean | null;
+};
+
+const usd = (value: number | string) => `$${Number(value).toFixed(2)}`;
+
+/** The ID the partner sees for this reward (app_private.affiliate_tx_id). */
+export const payoutTxId = (rewardId: string): string => rewardId.slice(0, 8).toUpperCase();
+
+/**
+ * "💸 Payday Dec 30: pay Ana $15.00 USDC": the wallet, each line, money sent ahead, and unsigned rules. Pure.
+ * It goes to the partner payday group, so each line is a transaction ID. Never i.label: it names the borrower.
+ */
+export const paydayCard = (p: PaydayPartner, dayName: string, prefix = ''): string => {
+   const items = Array.isArray(p.items) ? p.items : [];
+   return [
+      `${prefix}💸 Payday ${dayName}: pay ${name(p)} ${usd(p.amount)} USDC`,
+      '',
+      ...(p.rules_missing ? ['⚠️ They have not signed the partner rules yet. Ask them to open moodeng.app/affiliate and sign before you pay.', ''] : []),
+      `To (USDC on Base): ${p.wallet_address || 'NO WALLET ON FILE — message them first'}`,
+      `Who: ${name(p)}${p.username ? ` (@${p.username})` : ''}${p.email ? ` · ${p.email}` : ''}`,
+      '',
+      ...items.slice(0, 30).map((i) => `• ${usd(i.amount)} — ${i.id ? `ID ${payoutTxId(i.id)}` : 'reward'}`),
+      ...(items.length > 30 ? [`• …and ${items.length - 30} more`] : []),
+      ...(Number(p.ahead) > 0 ? [`Already paid ahead: −${usd(p.ahead)} (total owed ${usd(p.owed)})`] : []),
+      '',
+      'Pay it in Admin → Affiliate payouts (one tap sends USDC and marks every line paid).',
+      'Who each ID is: only in Admin. Never tell a partner.'
+   ].join('\n');
+};
 
 export const payoutStampHeader = (p: { owner?: Person }) => `✅ PAID — ${name(p.owner ?? null)} got their referral payout`;
 

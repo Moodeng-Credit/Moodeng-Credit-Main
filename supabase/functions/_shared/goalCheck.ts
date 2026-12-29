@@ -193,8 +193,10 @@ export const paperDifferences = (a: IncomeProofRead | null, b: IncomeProofRead |
    const number = (what: string, x: number | null | undefined, y: number | null | undefined, by: number) => {
       if (x != null && y != null && Math.max(x, y) > 0 && !near(x, y, by)) add(what, money(x), money(y));
    };
-   number('take-home pay', a.net_pay, b.net_pay, 0.02);
-   number('pay before deductions', a.gross_pay, b.gross_pay, 0.02);
+   // As printed: one of the two reads may have seen the 13th month and left it out of the pay (oneTimePay.ts).
+   const printed = (r: IncomeProofRead, pay: number | null | undefined) => (pay == null ? pay : pay + (r.one_time_pay ?? 0));
+   number('take-home pay', printed(a, a.net_pay), printed(b, b.net_pay), 0.02);
+   number('pay before deductions', printed(a, a.gross_pay), printed(b, b.gross_pay), 0.02);
    // Each read works a month out in its own way: only a big gap is a misread.
    if (a.doc_type !== 'payslip') number('money in per month', a.monthly_in, b.monthly_in, 0.25);
    const DAY = 86_400_000;
@@ -284,6 +286,8 @@ export const goalResults = (problems: RuledProblem[], judged: unknown, missing: 
 export const notProof = (goals: GoalResult[], goal: Goal[], because: string): GoalResult[] =>
    goals.map((g) => (g.result === 'proven' && goal.includes(g.goal) ? { goal: g.goal, result: 'missing', because } : g));
 export const PASSES_THROUGH = 'A lot of money passes through the account, so their own pay is not clear.';
+/** "Shows regular fund transfers out" was called proof of where the money goes, for lines that name nobody (2026-12-28). */
+export const NO_NAME_OUT = 'Most of the money leaves in transfers with no name on them, so the paper does not show where it goes.';
 export const BET_AWAY = 'Their history has betting in it, so what is left for a loan is not clear.';
 
 const AI_NAMES: Record<GoalCheck['challenger'], string> = { gemini: 'Gemini', deepseek: 'DeepSeek' };

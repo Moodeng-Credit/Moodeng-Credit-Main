@@ -1,7 +1,8 @@
 // How much was bet, and is it a little or a lot (George 2026-12-22: "users with some betting, under a total of 1000
 // pesos: it should warn us... create a loan hold instead of an outright rejection").
 //
-//   ₱1,000 or more in all  → as before (incomeDocGambling.ts, request_decline: turned down automatically)
+//   ₱1,000 or more in all  → held too, and asked first who it was for (George 2026-12-27, incomeDocGambling.ts); turned down
+//                            automatically, as before that day, when gambling_ask_first is off
 //   under ₱1,000 in all    → nobody is turned down: the team is warned and the loan waits for a person
 //   amount not read        → the same as under: we don't turn someone down on an amount we never saw
 //
@@ -65,6 +66,19 @@ export const smallBetsUnder = (setting: string | null | undefined): number => {
       return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : SMALL_BETS_UNDER;
    } catch {
       return SMALL_BETS_UNDER;
+   }
+};
+
+/** The same setting: betting over the line is held and asked about before anybody says no. Only a clear true is on. Pure. */
+export const askFirst = (setting: string | null | undefined): boolean => isOn(setting, 'gambling_ask_first');
+/** The same setting: over the line is a no again, unless they look like an agent of a betting site (agentLook.ts, George
+ *  2026-12-27). Goes before askFirst. Only a clear true is on. Pure. */
+export const unlessAgent = (setting: string | null | undefined): boolean => isOn(setting, 'gambling_unless_agent');
+const isOn = (setting: string | null | undefined, key: string): boolean => {
+   try {
+      return (JSON.parse(setting ?? '') as Record<string, unknown> | null)?.[key] === true;
+   } catch {
+      return false;
    }
 };
 

@@ -1,0 +1,620 @@
+/* Admin → Income papers and Proof requests: one card per send. Who and how long, the answer in one line, what is wrong
+   in small boxes, the pictures, the decision, and the long texts shut until tapped. The shared look is bento.css. */
+.papers-list-note {
+   margin: -6px 0 12px;
+   color: var(--bento-ink2);
+}
+.papers-card {
+   display: grid;
+   min-width: 0;
+   gap: 10px;
+   padding: 12px;
+   border-radius: 26px;
+   background: #fff;
+   box-shadow:
+      0 5px 0 var(--bento-rim),
+      0 18px 30px -18px rgb(54 16 128 / 0.28);
+   scroll-margin-top: 16px;
+}
+@media (min-width: 640px) {
+   .papers-card {
+      padding: 16px;
+   }
+}
+.papers-card[data-focused] {
+   outline: 4px solid var(--bento-butter-edge);
+   outline-offset: 2px;
+}
+
+/* Who, and how long they wait. */
+.papers-head {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 12px;
+   padding: 0 4px;
+}
+.papers-who {
+   display: flex;
+   min-width: 0;
+   flex: 1 1 220px;
+   flex-wrap: wrap;
+   align-items: baseline;
+   gap: 0 10px;
+}
+.papers-name {
+   min-width: 0;
+   font-size: 22px;
+   overflow-wrap: anywhere;
+}
+.papers-name a {
+   display: inline-flex;
+   min-height: 44px;
+   align-items: center;
+   color: inherit;
+   text-decoration: underline;
+   text-decoration-color: var(--bento-taro-edge);
+   text-decoration-thickness: 2px;
+   text-underline-offset: 4px;
+}
+.papers-name a:hover {
+   text-decoration-color: var(--bento-purple);
+}
+.papers-handle {
+   min-width: 0;
+   color: var(--bento-ink2);
+   font-size: 15px;
+   overflow-wrap: anywhere;
+}
+.papers-side {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 14px;
+}
+.papers-pill {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   min-height: 30px;
+   padding: 3px 12px;
+   border-radius: 15px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+   font-size: 15px;
+   font-weight: 800;
+   white-space: nowrap;
+}
+.papers-pill svg {
+   width: 16px;
+   height: 16px;
+   flex: none;
+}
+.papers-pill[data-tone='wait'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 0 0 2px var(--bento-butter-edge);
+}
+.papers-pill[data-tone='new'] {
+   background: var(--bento-nori);
+   box-shadow: none;
+   color: #fff;
+}
+
+/* The answer: one strip. Butter when it needs one of us, blush when something is wrong. */
+.papers-answer {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px 12px;
+   padding: 10px 14px;
+}
+.papers-answer-words {
+   min-width: 0;
+   flex: 1 1 240px;
+   font-weight: 700;
+   overflow-wrap: anywhere;
+}
+.papers-answer-why {
+   color: var(--bento-ink2);
+   font-size: 15px;
+   font-weight: 600;
+}
+.papers-raw {
+   width: 100%;
+   color: var(--bento-ink2);
+   font-size: 14px;
+   overflow-wrap: anywhere;
+}
+.papers-tags {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 6px;
+   padding: 0 4px;
+}
+.papers-tag {
+   padding: 3px 10px;
+   border-radius: 10px;
+   background: #f4eeff;
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 600;
+   overflow-wrap: anywhere;
+}
+.papers-tag b {
+   color: var(--bento-ink);
+   font-weight: 800;
+}
+
+/* A warning that stays in sight. */
+.papers-warn {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 6px 12px;
+   padding: 10px 14px;
+   border-radius: 18px;
+   background: var(--bento-butter);
+   font-weight: 700;
+   overflow-wrap: anywhere;
+}
+.papers-warn[data-tone='bad'] {
+   background: var(--bento-blush);
+}
+.papers-warn > :first-child {
+   min-width: 0;
+   flex: 1 1 220px;
+}
+.papers-warn .bento-state {
+   align-items: flex-start;
+}
+.papers-warn .bento-state svg {
+   margin-top: 2px;
+}
+
+/* The pictures next to what the checks say. */
+.papers-body {
+   display: grid;
+   min-width: 0;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 10px;
+}
+@media (min-width: 760px) {
+   .papers-body {
+      grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+      align-items: start;
+   }
+   .papers-body > .papers-shots {
+      max-width: 416px;
+   }
+}
+.papers-shots {
+   display: flex;
+   min-width: 0;
+   gap: 8px;
+   padding: 2px 2px 6px;
+   overflow-x: auto;
+}
+.papers-shot {
+   display: flex;
+   width: 128px;
+   flex: none;
+   flex-direction: column;
+   overflow: hidden;
+   border-radius: 16px;
+   background: var(--bento-rice);
+   box-shadow:
+      inset 0 0 0 2px var(--bento-rice-edge),
+      0 3px 0 rgb(4 0 51 / 0.12);
+   text-align: left;
+}
+.papers-shot:hover {
+   filter: brightness(0.97);
+}
+.papers-shot > :first-child {
+   width: 100%;
+   height: 164px;
+}
+.papers-shot img {
+   object-fit: cover;
+   object-position: top;
+}
+.papers-shot-file {
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   justify-content: center;
+   gap: 6px;
+   padding: 0 8px;
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 700;
+   text-align: center;
+}
+.papers-shot-file svg {
+   width: 30px;
+   height: 30px;
+   color: var(--bento-purple);
+}
+.papers-shot-file span {
+   display: -webkit-box;
+   overflow: hidden;
+   overflow-wrap: anywhere;
+   -webkit-box-orient: vertical;
+   -webkit-line-clamp: 3;
+}
+.papers-shot-tag {
+   padding: 4px 8px 5px;
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 700;
+   white-space: nowrap;
+}
+.papers-shots[data-small] .papers-shot {
+   width: 66px;
+   border-radius: 12px;
+}
+.papers-shots[data-small] .papers-shot > :first-child {
+   height: 84px;
+}
+.papers-shots[data-small] .papers-shot-file span,
+.papers-shots[data-small] .papers-shot-tag {
+   display: none;
+}
+
+/* What the checks say: the ones to look at each in a box, the good ones together. */
+.papers-checks {
+   display: grid;
+   min-width: 0;
+   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+   align-content: start;
+   gap: 8px;
+}
+.papers-checks > .bento-fold {
+   grid-column: 1 / -1;
+}
+.papers-check {
+   min-width: 0;
+   padding: 10px 12px;
+   border-radius: 16px;
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+   overflow-wrap: anywhere;
+}
+.papers-check[data-tone='warn'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 3px 0 var(--bento-butter-edge);
+}
+.papers-check[data-tone='bad'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 3px 0 var(--bento-blush-edge);
+}
+.papers-check[data-tone='plain'] {
+   box-shadow: none;
+   outline: 2px dashed var(--bento-taro-edge);
+   outline-offset: -2px;
+}
+.papers-check .bento-state {
+   color: var(--bento-ink);
+   font-weight: 800;
+}
+.papers-check[data-tone='warn'] .bento-state svg {
+   color: var(--bento-warn);
+}
+.papers-check[data-tone='bad'] .bento-state svg {
+   color: var(--bento-bad);
+}
+.papers-check p {
+   margin-top: 3px;
+   font-size: 15px;
+   line-height: 1.3;
+}
+.papers-fine {
+   display: grid;
+   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+   gap: 4px 14px;
+}
+.papers-fine small {
+   display: block;
+   padding-left: 25px;
+   color: var(--bento-ink2);
+   font-size: 14px;
+}
+
+/* Yes, no, ask again. */
+.papers-act {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px 10px;
+   padding: 0 2px;
+}
+.papers-act .bento-btn {
+   padding: 0 12px;
+}
+.papers-act .bento-btn[data-kind='go'] {
+   min-height: 48px;
+   padding: 0 12px;
+   font-size: 16px;
+   white-space: nowrap;
+}
+@media (min-width: 640px) {
+   .papers-act .bento-btn {
+      padding: 0 16px;
+   }
+   .papers-act .bento-btn[data-kind='go'] {
+      padding: 0 20px;
+      font-size: 17px;
+   }
+}
+.papers-act-note {
+   width: 100%;
+   color: var(--bento-ink2);
+   font-size: 14px;
+}
+.papers-quiet {
+   min-height: 44px;
+   color: var(--bento-ink2);
+   font-weight: 700;
+   text-decoration: underline;
+   text-underline-offset: 4px;
+}
+.papers-form {
+   display: grid;
+   gap: 8px;
+   padding: 12px;
+   border-radius: 18px;
+   background: var(--bento-rice);
+}
+.papers-form .bento-chip {
+   min-height: 44px;
+   max-width: 100%;
+   flex: 0 1 auto;
+   padding: 6px 15px;
+   text-align: left;
+   white-space: normal;
+}
+.papers-form-chips {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 6px;
+}
+.papers-form-send {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+.papers-form-send .bento-field {
+   min-width: 0;
+   flex: 1 1 260px;
+}
+.papers-form textarea.bento-field {
+   padding: 10px 14px;
+}
+.papers-told {
+   padding: 0 4px;
+   color: var(--bento-bad);
+   font-weight: 600;
+   overflow-wrap: anywhere;
+}
+
+/* The long texts, shut. Side by side where there is room; an open one takes the row. */
+.papers-folds {
+   display: grid;
+   min-width: 0;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 8px;
+}
+@media (min-width: 760px) {
+   .papers-folds {
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      align-items: start;
+   }
+   .papers-folds > .bento-fold[data-open] {
+      grid-column: 1 / -1;
+      order: 1;
+   }
+}
+@media (min-width: 1180px) {
+   .papers-folds:has(> :nth-child(4)) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+   }
+   .papers-folds:has(> :nth-child(4)) .bento-fold-hint {
+      display: none;
+   }
+}
+.papers-folds .bento-fold-head {
+   min-height: 48px;
+}
+.papers-folds .bento-fold-title {
+   font-size: 16px;
+}
+.papers-memo {
+   max-width: 76ch;
+   line-height: 1.5;
+   white-space: pre-line;
+}
+.papers-note {
+   display: flex;
+   max-width: 76ch;
+   gap: 10px;
+   align-items: flex-start;
+   margin-top: 10px;
+   padding: 10px 12px;
+   border-radius: 14px;
+   background: #f4eeff;
+}
+.papers-note > :first-child {
+   flex: none;
+}
+.papers-qa {
+   display: grid;
+   max-width: 76ch;
+   gap: 10px;
+}
+.papers-qa dt {
+   color: var(--bento-ink2);
+}
+.papers-qa dd {
+   font-weight: 700;
+}
+.papers-qa dd[data-none] {
+   color: var(--bento-ink2);
+   font-weight: 500;
+}
+.papers-facts {
+   display: grid;
+   gap: 4px;
+}
+.papers-rows {
+   overflow-x: auto;
+}
+.papers-rows table {
+   width: 100%;
+   min-width: 560px;
+   font-size: 14px;
+   text-align: left;
+}
+.papers-rows th {
+   white-space: nowrap;
+   padding: 4px 8px 4px 0;
+   color: var(--bento-ink2);
+   font-weight: 700;
+}
+.papers-rows td {
+   padding: 5px 8px 5px 0;
+   border-top: 1px solid var(--bento-rice-edge);
+   vertical-align: top;
+}
+.papers-rows :is(td, th)[data-num] {
+   font-variant-numeric: tabular-nums;
+   text-align: right;
+   white-space: nowrap;
+}
+.papers-rows td[data-in] {
+   color: var(--bento-ok);
+   font-weight: 800;
+}
+.papers-rows td[data-from] {
+   color: var(--bento-ink2);
+}
+.papers-rows h4 {
+   margin: 12px 0 4px;
+   font-size: 16px;
+}
+
+/* What we asked for on a proof link: the ones to look at in boxes, the rest in short rows. */
+.papers-items {
+   display: grid;
+   min-width: 0;
+   align-items: start;
+   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+   gap: 8px;
+}
+.papers-item {
+   display: grid;
+   min-width: 0;
+   align-content: start;
+   gap: 6px;
+   padding: 12px;
+}
+.papers-item-name {
+   display: flex;
+   align-items: flex-start;
+   gap: 7px;
+   font-weight: 800;
+   overflow-wrap: anywhere;
+}
+.papers-item-name svg {
+   width: 18px;
+   height: 18px;
+   flex: none;
+   margin-top: 2px;
+   color: var(--bento-purple);
+}
+.papers-item-state {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 10px;
+}
+.papers-item-state > span:last-child:not(.bento-state) {
+   min-width: 0;
+   font-size: 15px;
+   overflow-wrap: anywhere;
+}
+.papers-item-said {
+   overflow-wrap: anywhere;
+   white-space: pre-wrap;
+}
+.papers-item-none {
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.papers-item-rows {
+   display: grid;
+   grid-column: 1 / -1;
+   gap: 0;
+   padding: 4px 12px;
+}
+.papers-item-row {
+   display: grid;
+   min-width: 0;
+   gap: 4px 14px;
+   padding: 8px 0;
+}
+.papers-item-row + .papers-item-row {
+   border-top: 2px solid var(--bento-rice-edge);
+}
+@media (min-width: 760px) {
+   .papers-item-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+   }
+}
+
+/* A place that is still loading, the list with nothing in it, a read that failed. */
+.papers-wait {
+   height: 190px;
+   border-radius: 26px;
+   background: #fff;
+   opacity: 0.7;
+   animation: papers-breathe 1.4s ease-in-out infinite;
+}
+@keyframes papers-breathe {
+   50% {
+      opacity: 0.35;
+   }
+}
+.papers-empty {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   max-width: 560px;
+   padding: 16px 18px;
+   font-weight: 700;
+}
+.papers-error {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px 14px;
+   margin-bottom: 12px;
+   padding: 12px 16px;
+   border-radius: 18px;
+   background: var(--bento-blush);
+}
+.papers-own-head {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 4px 12px;
+   margin-bottom: 8px;
+}
+.papers-own-head h3 {
+   font-size: 18px;
+}
+.papers-older h3 {
+   font-size: 20px;
+}

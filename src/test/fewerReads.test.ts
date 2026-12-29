@@ -10,9 +10,10 @@ import { useMissingContactLines } from '@/components/ContactLinesCard';
 
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
 
+import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
 import { resetFocusRefresh, takeFocusRefresh } from '@/lib/focusRefresh';
 import { KEEP_EQUAL_MS, keepRecentEqual } from '@/store/keepRecentEqual';
-import loanReducer, { getUserLoans } from '@/store/slices/loanSlice';
+import loanReducer, { getUserLoans, mapSupabaseLoanToLoan } from '@/store/slices/loanSlice';
 import type { Loan } from '@/types/loanTypes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -101,6 +102,148 @@ describe('overdue check: one read for everyone asking at the same moment', () =>
          ['later', 'u1', 1]
       ]);
       expect(db.loanReads).toHaveLength(2);
+   });
+});
+
+describe('overdue check: a loans read that brings nothing new asks nothing', () => {
+   type Row = Record<string, unknown>;
+   const row = (over: Row = {}): Row => ({
+      id: 'l1',
+      borrower_user_id: 'u1',
+      loan_status: 'Lent',
+      repayment_status: 'Unpaid',
+      repaid_amount: 5,
+      total_repayment_amount: 22,
+      due_date: '2026-06-10T00:00:00Z',
+      due_timezone: 'Asia/Manila',
+      ...over
+   });
+   const late = row({ due_date: '2026-05-01T00:00:00Z' });
+   let state: ReturnType<typeof loanReducer>;
+   let seen: ReturnType<typeof useDefaultedBorrowerSupport>;
+   let draws = 0;
+   const readStore = () => overdueFromMyLoans(state, 'u1');
+   const Ask = ({ refreshKey, userId = 'u1' }: { refreshKey: number | null; userId?: string | null }) => {
+      draws += 1;
+      seen = useDefaultedBorrowerSupport(userId, refreshKey, readStore);
+      return null;
+   };
+   const draw = () => act(async () => root.render(createElement(Ask, { refreshKey: state.userLoansFetchedAt })));
+   const loansRead = async (rows: Row[], userId = 'u1') => {
+      vi.advanceTimersByTime(6_000);
+      state = loanReducer(
+         state,
+         getUserLoans.fulfilled(
+            rows.map((r) => mapSupabaseLoanToLoan(r as never)),
+            'r',
+            { userId }
+         )
+      );
+      await draw();
+   };
+   const answer = (rows: Row[] | null) =>
+      act(async () => db.loanReads[db.loanReads.length - 1]({ data: rows, error: rows ? null : { message: 'offline' } }));
+   /** The page is open and the first check has answered with these loans. */
+   const start = async (rows: Row[] | null) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime('2026-06-10T04:00:00Z');
+      state = loanReducer(undefined, { type: 'start' });
+      await draw();
+      await answer(rows);
+      expect(db.loanReads).toHaveLength(1);
+   };
+
+   it.each([
+      ['no loan', []],
+      ['a loan due today', [row()]],
+      ['a late loan', [late]],
+      ['a loan with a discount', [row({ fee_discount_amount: 2, fee_discount_state: 'attached' })]],
+      ['two loans in another order', [row({ id: 'l2', total_repayment_amount: '33.10' }), late, row({ total_repayment_amount: 10.2 })]]
+   ])('%s: the answer stays, without a "checking" in between', async (_label, rows) => {
+      await start([...rows].reverse());
+      const before = seen;
+      const drawsBefore = draws;
+      for (let reads = 0; reads < 3; reads++) await loansRead([...rows, { ...late, id: 'lent-by-me', borrower_user_id: 'u2' }]);
+      expect(db.loanReads).toHaveLength(1);
+      expect(seen).toEqual(before);
+      expect(draws).toBe(drawsBefore + 3);
+   });
+
+   it.each([
+      ['paid in full', [late], [{ ...late, repayment_status: 'Paid', repaid_amount: 22 }]],
+      ['paid in part', [late], [{ ...late, repayment_status: 'Partial', repaid_amount: 10 }]],
+      ['a new due day', [late], [{ ...late, due_date: '2026-07-01T00:00:00Z' }]],
+      [
+         'another time zone, where the day is over',
+         [row()],
+         [row({ due_timezone: 'Pacific/Kiritimati', due_date: '2026-06-09T00:00:00Z' })]
+      ],
+      ['a discount that came or went', [late], [{ ...late, fee_discount_amount: 2, fee_discount_state: 'attached' }]],
+      ['another total', [late], [{ ...late, total_repayment_amount: 24 }]],
+      ['just funded', [], [row()]]
+   ])('%s: asked at once', async (_label, before, after) => {
+      await start(before);
+      await loansRead(after);
+      expect(db.loanReads).toHaveLength(2);
+      await answer(after);
+      await loansRead(after);
+      expect(db.loanReads).toHaveLength(2);
+   });
+
+   it('the due day ends while the page is open: asked with the next loans read', async () => {
+      await start([row()]);
+      await loansRead([row()]);
+      expect(db.loanReads).toHaveLength(1);
+      vi.setSystemTime('2026-06-10T16:00:01Z');
+      await loansRead([row()]);
+      expect(db.loanReads).toHaveLength(2);
+      await answer([row()]);
+      expect(seen.support).toMatchObject({ count: 1, overdueAmount: 17 });
+   });
+
+   it('a check that failed, or has not answered yet, is asked again with every loans read', async () => {
+      await start(null);
+      expect(seen.error).toBe('offline');
+      await loansRead([]);
+      expect(db.loanReads).toHaveLength(2);
+      await loansRead([]);
+      expect(db.loanReads).toHaveLength(3);
+   });
+
+   it.each([
+      ['the same person signing in again', 'u1'],
+      ['another person on this phone', 'u2']
+   ])('signed out, then %s: asked anew, and nothing is known until it answers', async (_label, next) => {
+      await start([late]);
+      await loansRead([late]);
+      const drawAs = (userId: string | null) =>
+         act(async () => root.render(createElement(Ask, { refreshKey: state.userLoansFetchedAt, userId })));
+      await drawAs(null);
+      expect(seen).toMatchObject({ checked: false, support: { count: 0, overdueAmount: 0 } });
+      await drawAs(next);
+      expect(db.loanReads).toHaveLength(2);
+      expect(seen).toMatchObject({ checked: false, support: { count: 0, overdueAmount: 0 } });
+      await answer([late]);
+      expect(seen).toMatchObject({ checked: true, support: { count: 1, overdueAmount: 17 } });
+   });
+
+   it('straight from one person to another who owes the same: asked anew', async () => {
+      await start([late]);
+      await loansRead([late]);
+      await act(async () => root.render(createElement(Ask, { refreshKey: state.userLoansFetchedAt, userId: 'u2' })));
+      expect(db.loanReads).toHaveLength(2);
+      expect(seen.checked).toBe(false);
+   });
+
+   it('after a payment it is always asked; loans of another person are never compared', async () => {
+      await start([late]);
+      await loansRead([late]);
+      state = { ...state, userLoansFetchedAt: null };
+      await draw();
+      expect(db.loanReads).toHaveLength(2);
+      await answer([late]);
+      await loansRead([late], 'u2');
+      expect(db.loanReads).toHaveLength(3);
    });
 });
 

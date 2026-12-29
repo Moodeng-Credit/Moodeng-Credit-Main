@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Building2, RefreshCw, UserRoundCheck, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { BaseMark, BinanceTile, CoinsPhTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
+import { BaseMark, CoinsPhTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
 import { SUPPORTED_DIDIT_COUNTRIES } from '@/components/verification/CountryFlags';
 
 import { useGoBack } from '@/hooks/useGoBack';
@@ -43,7 +43,7 @@ export default function MoneyGuide() {
    const goBack = useGoBack('/academy');
    usePageSeo({
       title: 'Money & getting started — Moodeng Academy',
-      description: 'How to verify, add USDC to your wallet, withdraw to your bank, and repay your loan on Moodeng.',
+      description: 'How to verify your ID, add USDC to your wallet, cash out to pesos, and repay your loan on Moodeng Credit.',
       canonicalPath: '/academy/money'
    });
 
@@ -55,7 +55,7 @@ export default function MoneyGuide() {
          iconColor: 'text-md-primary-1200',
          title: 'Verify your identity',
          subtitle: 'One-time · about 3 minutes',
-         body: 'A quick national ID photo and selfie check confirms you’re a real, unique person. Most checks finish within minutes.',
+         body: 'A photo of your ID and a quick selfie. You do it one time. Most checks finish in a few minutes.',
          chips: (
             <>
                <TextChip label="ID photo" />
@@ -79,15 +79,12 @@ export default function MoneyGuide() {
          iconColor: 'text-md-blue-800',
          title: 'Add funds to your wallet',
          subtitle: 'USDC on the Base network',
-         body: 'Buy USDC on an exchange or with a card, then send it to your wallet — always on Base. Or bridge it from another chain.',
+         body: 'Buy USDC in GCrypto (inside GCash) or PDAX, then send it to your own Moodeng wallet. Always pick USDC on Base.',
          chips: (
             <>
-               <LogoChip logo={<BinanceTile className="h-4 w-4" />} label="Binance P2P" />
-               {COINS_PH_SUSPENDED ? (
-                  <LogoChip logo={<PdaxTile className="h-4 w-4" />} label="PDAX" />
-               ) : (
-                  <LogoChip logo={<CoinsPhTile className="h-4 w-4" />} label="Coins.ph" />
-               )}
+               <LogoChip logo={<GCashTile className="h-4 w-4" />} label="GCrypto" />
+               <LogoChip logo={<PdaxTile className="h-4 w-4" />} label="PDAX" />
+               {!COINS_PH_SUSPENDED && <LogoChip logo={<CoinsPhTile className="h-4 w-4" />} label="Coins.ph" />}
                <LogoChip logo={<UsdcMark className="h-4 w-4" />} label="USDC" />
                <LogoChip logo={<BaseMark className="h-4 w-4" />} label="Base" />
             </>
@@ -99,15 +96,14 @@ export default function MoneyGuide() {
          Icon: Building2,
          iconWrap: 'bg-md-green-100',
          iconColor: 'text-md-green-900',
-         title: 'Withdraw to your bank',
-         subtitle: 'Cash out to bank or e-wallet',
-         body: 'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash. The full guide has a video walkthrough.',
+         title: 'Cash out to pesos',
+         subtitle: 'To GCash, or to a bank through PDAX',
+         body: 'Turn your USDC into pesos. Use GCrypto to get pesos in your GCash, or PDAX to send pesos to a bank, GCash or Maya.',
          chips: (
             <>
-               <LogoChip logo={<BinanceTile className="h-4 w-4" />} label="Binance P2P" />
+               <LogoChip logo={<GCashTile className="h-4 w-4" />} label="GCrypto" />
                <LogoChip logo={<PdaxTile className="h-4 w-4" />} label="PDAX" />
                {!COINS_PH_SUSPENDED && <LogoChip logo={<CoinsPhTile className="h-4 w-4" />} label="Coins.ph" />}
-               <LogoChip logo={<GCashTile className="h-4 w-4" />} label="GCrypto" />
             </>
          ),
          topicPath: '/academy/money/withdraw'
@@ -119,11 +115,11 @@ export default function MoneyGuide() {
          iconColor: 'text-[#a2481f]',
          title: 'Repay your loan',
          subtitle: 'On-time repayment builds trust',
-         body: 'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time earns Pandesal points, and after a full-limit loan repaid on time, your credit limit will probably go up.',
+         body: 'Buy USDC in GCrypto or PDAX, send it to your own Moodeng wallet, then pay your loan on the Repay screen.',
          chips: (
             <>
-               <LogoChip logo={<UsdcMark className="h-4 w-4" />} label="From a wallet" />
-               <LogoChip logo={<BinanceTile className="h-4 w-4" />} label="From an exchange" />
+               <LogoChip logo={<GCashTile className="h-4 w-4" />} label="GCrypto" />
+               <LogoChip logo={<PdaxTile className="h-4 w-4" />} label="PDAX" />
                <LogoChip logo={<BaseMark className="h-4 w-4" />} label="Base network" />
             </>
          ),

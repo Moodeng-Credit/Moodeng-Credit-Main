@@ -1,21 +1,21 @@
-import { draftApplicantAsk, sendApplicantAsk } from '../_shared/applicantAsk.ts';
-import { readAsk } from '../_shared/applicantAskWords.ts';
-import { emailPapersDeps, emailPapersDry, processEmailPapers } from '../_shared/emailPapers.ts';
-import { checkBetAnswer } from '../_shared/betExplain.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { draftApplicantAsk, sendApplicantAsk } from '../_shared/applicantAsk.ts';
+import { readAsk } from '../_shared/applicantAskWords.ts';
+import { askMissing } from '../_shared/askMissing.ts';
+import { checkBetAnswer } from '../_shared/betExplain.ts';
 import { tryMissing } from '../_shared/borrowerPapers.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
+import { emailPapersDeps, emailPapersDry, processEmailPapers } from '../_shared/emailPapers.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
-import { runHeldAgain } from '../_shared/heldAgain.ts';
-import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
+import { runHeldAgain } from '../_shared/heldAgain.ts';
 import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import {
@@ -27,25 +27,31 @@ import {
    payslipAskDry,
    payslipMonthDry,
    recheckIncomeNamesAfterId,
+   recheckIncomeNamesFor,
    reviewWithAnswers
 } from '../_shared/incomeDocs.ts';
+import { tryInterview } from '../_shared/intakeInterviewTry.ts';
+import { runLastCheck, startLastChecks } from '../_shared/lastCheck.ts';
+import { latePaperDeps, readLatePaper, startLatePaperPhotos, startOneLatePaper } from '../_shared/latePaperPhotos.ts';
 import { readLatePapers } from '../_shared/latePapersRead.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
+import { runLoanOffer } from '../_shared/loanOffer.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
 import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
-import { checkPapersOnFile } from '../_shared/paperChecksRun.ts';
-import { retryPapers } from '../_shared/paperRetry.ts';
-import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
+import { checkPapersOnFile, trySamplePapers } from '../_shared/paperChecksRun.ts';
+import { runPaperNudge } from '../_shared/paperNudge.ts';
+import { retryPapers, wakeClaudePapers } from '../_shared/paperRetry.ts';
+import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '../_shared/payLanding.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
+import { checkProofBets } from '../_shared/proofBets.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
-import { checkProofBets } from '../_shared/proofBets.ts';
 import {
    pingProofRequest,
    readProofAnswers,
@@ -55,14 +61,18 @@ import {
    tryProofQuestions
 } from '../_shared/proofRequests.ts';
 import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
+import { trySettled } from '../_shared/settledInChat.ts';
+import { tryReceiptBets } from '../_shared/receiptBets.ts';
 import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
 import { recheckDeps, recheckStatementPhotos, startOneRecheck, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
+import { runStuckChats } from '../_shared/stuckChats.ts';
 import { postStuckPeople } from '../_shared/stuckPeople.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
+import { webPayAskRun } from '../_shared/webPayAskRun.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -399,6 +409,8 @@ serve(async (req) => {
       income_answers?: string;
       income_questions?: string;
       income_whose_paper?: string;
+      income_names?: unknown;
+      sample_papers?: { ids?: unknown };
       paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
@@ -416,11 +428,23 @@ serve(async (req) => {
       proof_questions_try?: string;
       asks?: unknown;
       proof_guard?: boolean;
+      /** A loan id: the last check of a request that waits on papers they sent back (lastCheck.ts). */
+      last_check?: string;
+      paper_nudge?: boolean;
       paper_questions_tell?: boolean;
+      settled_try?: string[];
       more_asks_try?: number;
       proof_recheck?: string;
+      /** A proof link with something still missing: the app asks again by itself (askMissing.ts). "dry": true = the words only. */
+      proof_ask_missing?: string;
+      /** A link that asks for a screenshot of one "Web Pay" payment (webPayAskRun.ts). "dry": true = who and the words only. */
+      web_pay_ask?: boolean;
+      /** People whose newest history was not looked at for "the account they spend from" (payLanding.ts spendingSweep). "ids" = only these, "dry": true = only shows it. */
+      spending_sweep?: boolean;
       /** Betting in a proof link's files, again (proofBets.ts); only shows it unless "dry": false. */
       proof_bets?: string;
+      /** A photo in income-docs: the betting look a Messenger receipt gets (receiptBets.ts). Saves and sends nothing. */
+      receipt_bets_try?: string;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
       refresh_checks?: boolean;
@@ -436,6 +460,7 @@ serve(async (req) => {
       prescreen_sweep?: boolean;
       video_retry?: boolean;
       paper_retry?: boolean;
+      claude_wake?: boolean;
       /** 'run', or one pre-screening id. */
       second_listen?: string;
       goal_check?: string;
@@ -450,11 +475,14 @@ serve(async (req) => {
       prescreen_gambling_retry?: string;
       /** 'run', or one borrower_statements id: its history photos nobody checked for betting (statementPhotoRecheck.ts). */
       statement_photo_recheck?: string;
-      /** With statement_photo_recheck: the next photos of a history a run just read some of. */
+      /** 'run', or one income_documents or proof_requests id: the same for its photos (latePaperPhotos.ts). */
+      late_paper_photos?: unknown;
+      /** With one of these two: the next photos of a paper a run just read some of. */
       again?: boolean;
-      /** With statement_photo_recheck and an id: start it and answer at once. */
+      /** With one of these two and an id: start it and answer at once. */
       start?: boolean;
       prescreen_held?: string;
+      clean_for_loan?: string;
       /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
       backup_reader?: boolean;
       proof_gaps?: string;
@@ -496,7 +524,20 @@ serve(async (req) => {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
       if (typeof body.reader === 'string')
          return jsonResponse(await gamblingBenchText(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.reader, ids));
-      return jsonResponse(await gamblingBench(svc, ids));
+      // In the log one line per case as it ends, so a run that is stopped half way keeps what it has.
+      const bench = gamblingBench(svc, ids, ({ bet, ...r }) =>
+         console.log(`[gamblingBench] ${JSON.stringify({ ...r, php: bet?.php ?? null })}`)
+      );
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(
+            bench.then(
+               (r) => console.log(`[gamblingBench] score ${JSON.stringify('score' in r ? r.score : r)}`),
+               (err) => console.error('[gamblingBench] failed', err instanceof Error ? err.message : err)
+            )
+         );
+         return jsonResponse({ ok: true, started: true });
+      }
+      return jsonResponse(await bench);
    }
    if (body.prescreen_weekly === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
@@ -525,8 +566,21 @@ serve(async (req) => {
    // 09:10 Bangkok (cron stuck-people-daily): who is stuck, on what and whose move, to the team's Telegram group
    // (_shared/stuckPeople.ts, docs/STUCK_PEOPLE.md). {"dry": true} = return the text, send nothing. Messages no borrower.
    if (body.stuck_people !== undefined) {
-      if (body.stuck_people !== 'post') return jsonResponse({ error: 'stuck_people must be "post"' }, 400);
+      if (body.stuck_people !== 'post' && body.stuck_people !== 'read')
+         return jsonResponse({ error: 'stuck_people must be "post" or "read"' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      // Every 10 minutes (cron stuck-chats-10min): read the chats with something new, say what is missing (stuckChats.ts).
+      if (body.stuck_people === 'read') {
+         const ids = Array.isArray(body.ids)
+            ? body.ids.filter((x: unknown): x is string => typeof x === 'string' && UUID_RE.test(x))
+            : undefined;
+         const run = runStuckChats(svc, { dry: body.dry === true, ids });
+         if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+            EdgeRuntime.waitUntil(run.then((r) => console.log(`[stuck chats] ${JSON.stringify({ ...r, people: undefined })}`)));
+            return jsonResponse({ ok: true, started: true });
+         }
+         return jsonResponse(await run);
+      }
       return jsonResponse(await postStuckPeople(svc, { dry: body.dry === true, daily: body.daily === true }));
    }
    // ~75 s after a follow-up reply on Messenger (sendpulse-events): read the round (preScreenLoop.ts).
@@ -596,6 +650,11 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await retryPapers(svc, { dry: body.dry === true }));
    }
+   // Claude's batch has answered the papers that waited for it (_shared/claudeLine.ts): read them now. {"dry": true} = only count.
+   if (body.claude_wake === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await wakeClaudePapers(svc, { dry: body.dry === true }));
+   }
    if (typeof body.prescreen_main_retry === 'string') {
       if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
@@ -646,6 +705,13 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await runHeldAgain(svc, body.prescreen_held, { dry: body.dry === true }));
    }
+   // Everything is in and nothing is odd: the team is told once, with "Approve for loan" (_shared/loanOffer.ts; the sweep
+   // starts it). {"dry": true} = what the rule says about them; nothing is checked, saved or posted.
+   if (typeof body.clean_for_loan === 'string') {
+      if (!UUID_RE.test(body.clean_for_loan)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runLoanOffer(svc, body.clean_for_loan, { dry: body.dry === true }));
+   }
    // "Ask them" on New applicants → Approve or reject (_shared/applicantAsk.ts). loan-weekly-digest checked who is asking.
    // {"applicant_ask": "draft", "id"} = the question we would ask; saves and sends nothing.
    // {"applicant_ask": "send", "id", "ask": {en, local, kind} | null, "by"} = saves it and sends their link.
@@ -679,7 +745,21 @@ serve(async (req) => {
       if (body.statement_photo_recheck === 'run') return jsonResponse({ started: await startStatementRecheck(svc, { dry }) });
       if (!UUID_RE.test(body.statement_photo_recheck)) return jsonResponse({ error: 'bad id' }, 400);
       if (body.start === true && !dry) return jsonResponse(await startOneRecheck(recheckDeps(svc), body.statement_photo_recheck));
-      return jsonResponse(await recheckStatementPhotos(recheckDeps(svc), body.statement_photo_recheck, { dry, again: body.again === true }));
+      return jsonResponse(
+         await recheckStatementPhotos(recheckDeps(svc), body.statement_photo_recheck, { dry, again: body.again === true })
+      );
+   }
+   // Photos on proof of income and proof links nobody checked for betting, checked now (_shared/latePaperPhotos.ts; the
+   // sweep starts it). Nobody is turned down, held or messaged and the paper itself is not changed. "run", "dry" and
+   // "start" as above. Anything else under this name is refused here: further down the call would run the ID cross-check.
+   if (body.late_paper_photos !== undefined) {
+      const id = body.late_paper_photos;
+      if (typeof id !== 'string' || (id !== 'run' && !UUID_RE.test(id))) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      if (id === 'run') return jsonResponse({ started: await startLatePaperPhotos(svc, { dry }) });
+      if (body.start === true && !dry) return jsonResponse(await startOneLatePaper(latePaperDeps(svc), id));
+      return jsonResponse(await readLatePaper(latePaperDeps(svc), id, { dry, again: body.again === true }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
@@ -760,7 +840,12 @@ serve(async (req) => {
    }
    if (typeof body.email_papers_dry === 'string') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await emailPapersDry(svc, body.email_papers_dry).catch((err) => ({ ok: false, error: err instanceof Error ? err.message : String(err) })));
+      return jsonResponse(
+         await emailPapersDry(svc, body.email_papers_dry).catch((err) => ({
+            ok: false,
+            error: err instanceof Error ? err.message : String(err)
+         }))
+      );
    }
    // Proof requests ride here too: {"proof_request": id} = tell the team it came in,
    // {"proof_request_send": id} = send the link to the applicant. See _shared/proofRequests.ts.
@@ -773,7 +858,11 @@ serve(async (req) => {
    // Quiet: {"bet_explain_try": "<an answer>"} = what the AI makes of an answer about betting payments. Saves and sends nothing.
    if (typeof body.bet_explain_try === 'string') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      const row = { id: 'try', items: [{ id: 'bet_explain', bet: { php: 300, open: 0, names: ['Play Zone'] } }], answers: { bet_explain: { text: body.bet_explain_try.slice(0, 1000) } } };
+      const row = {
+         id: 'try',
+         items: [{ id: 'bet_explain', bet: { php: 300, open: 0, names: ['Play Zone'] } }],
+         answers: { bet_explain: { text: body.bet_explain_try.slice(0, 1000) } }
+      };
       return jsonResponse(await checkBetAnswer(svc, row, 'Test', { dry: true }));
    }
    // Every 15 min: remind the borrower and the team about info that was asked for and never came, then remove the
@@ -792,6 +881,26 @@ serve(async (req) => {
          await tryProofQuestions(svc, body.proof_questions_try, Array.isArray(body.asks) ? body.asks.map(String).slice(0, 4) : [])
       );
    }
+   // {"proof_ask_missing": id}: something on this link is still missing after the read: the app opens it again and sends
+   // the "Ask again" message in fixed words (askMissing.ts). {"dry": true} = only the words, nothing saved or sent.
+   if (typeof body.proof_ask_missing === 'string') {
+      if (!UUID_RE.test(body.proof_ask_missing)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await askMissing(svc, body.proof_ask_missing, { dry: body.dry === true }));
+   }
+   // Every 30 min (cron web-pay-ask-30min): many "Web Pay" payments on one day, so a link asks for a screenshot of one, once,
+   // in fixed words (webPayAskRun.ts, switch web_pay_ask, no row = off). {"dry": true} = who and the words, nothing saved or sent.
+   if (body.web_pay_ask === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await webPayAskRun(svc, { dry: body.dry === true }));
+   }
+   // Every 15 min, only when somebody is due (cron spending-sweep-15min): which account they spend from, and did we see a month
+   // of it (spendingAccount.ts). Reads what is saved already, saves one row a person, tells nobody anything.
+   if (body.spending_sweep === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const users = Array.isArray(body.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string' && UUID_RE.test(x)) : undefined;
+      return jsonResponse(await spendingSweep(svc, { dry: body.dry === true, users, limit: typeof body.limit === 'number' ? body.limit : undefined }));
+   }
    // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
    // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.
    if (typeof body.proof_recheck === 'string') {
@@ -800,11 +909,28 @@ serve(async (req) => {
       return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false, backupOnly: body.backup === true }));
    }
    // {"proof_bets": id}: the betting check of a proof link's files again (proofBets.ts). Dry unless "dry": false: then it is
-   // saved, the team is told (once for the same find) and the automatic rule runs.
+   // saved, the team is told (once for the same find) and the automatic rule runs. "start": true answers at once and works
+   // on: a dry check then says what it found in the log only (a call that waits holds up the database's other calls).
    if (typeof body.proof_bets === 'string') {
       if (!UUID_RE.test(body.proof_bets)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await checkProofBets(svc, body.proof_bets, { dry: body.dry !== false, waitMs: 0 }));
+      const check = checkProofBets(svc, body.proof_bets, { dry: body.dry !== false, waitMs: 0 });
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(check);
+         return jsonResponse({ ok: true, started: true });
+      }
+      return jsonResponse(await check);
+   }
+   // {"receipt_bets_try": "<path in income-docs>"}: what the betting look at a Messenger receipt says (receiptBets.ts). Saves
+   // and sends nothing. "start": true answers at once, and what it found is in the log.
+   if (typeof body.receipt_bets_try === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const look = tryReceiptBets(svc, body.receipt_bets_try);
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(look);
+         return jsonResponse({ ok: true, started: true });
+      }
+      return jsonResponse(await look);
    }
    if (body.refresh_checks === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
@@ -814,9 +940,41 @@ serve(async (req) => {
    if (body.proof_guard === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const guard = await runProofGuard(svc, { dry: body.dry === true });
-      // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
-      const questions = body.dry === true ? undefined : await tellAboutQuestions(svc);
-      return jsonResponse({ ...guard, questions });
+      if (body.dry === true) return jsonResponse(guard);
+      const rest = (async () => {
+         // Same job: requests that wait on papers they sent back, when no call of their own came (lastCheck.ts, switch last_check).
+         const lastChecks = await startLastChecks(svc);
+         // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
+         const questions = await tellAboutQuestions(svc);
+         // Same job: papers asked for with no request held for them (paperNudge.ts, switch paper_nudge off = nothing).
+         const papers = await runPaperNudge(svc, { dry: false });
+         return { questions, papers, lastChecks };
+      })();
+      // It reads chats, and the database's own calls wait only 30 seconds: answer now and work on.
+      if (typeof EdgeRuntime === 'undefined') return jsonResponse({ ...guard, ...(await rest) });
+      EdgeRuntime.waitUntil(
+         rest
+            .then((r) => console.log('[after proof guard]', JSON.stringify(r).slice(0, 1500)))
+            .catch((err) => console.error('after proof guard failed', err instanceof Error ? err.message : err))
+      );
+      return jsonResponse({ ...guard, started: true });
+   }
+   // {"last_check": loan id}: is anything still open on this request? ({"dry": true} only shows it.) It answers at once and
+   // works on: the database's own calls wait only 30 seconds.
+   if (typeof body.last_check === 'string') {
+      if (!UUID_RE.test(body.last_check)) return jsonResponse({ error: 'bad loan id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const work = runLastCheck(svc, body.last_check, { dry: body.dry === true })
+         .then((r) => (console.log('[lastCheck]', JSON.stringify(r).slice(0, 1500)), r))
+         .catch((err) => (console.error('last check failed', err instanceof Error ? err.message : err), { ok: false }));
+      if (body.dry === true && body.start !== true) return jsonResponse(await work);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      return jsonResponse({ ok: true, started: true });
+   }
+   // {"paper_nudge": true} = who would get a paper reminder now, with the words. Dry unless "dry": false.
+   if (body.paper_nudge === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runPaperNudge(svc, { dry: body.dry !== false }));
    }
    // {"more_asks_try": 30} = who with a paper from the last 30 days is missing their other wallet or part of their pay. Reads only.
    if (typeof body.more_asks_try === 'number') {
@@ -827,6 +985,11 @@ serve(async (req) => {
    if (body.paper_questions_tell === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await tellAboutQuestions(svc, { dry: true }));
+   }
+   // {"settled_try": [paper ids]} = which questions on these papers the Messenger chat settles already. Sends and saves nothing.
+   if (Array.isArray(body.settled_try)) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await trySettled(svc, body.settled_try.filter((x) => typeof x === 'string' && UUID_RE.test(x))));
    }
    if (body.proof_fund_anyway || body.proof_back_on_board) {
       const id = body.proof_fund_anyway ?? body.proof_back_on_board ?? '';
@@ -861,6 +1024,16 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await askWhosePaper(svc, body.income_whose_paper, body.dry !== false));
    }
+   // Names on papers sent before their ID was checked: {"income_names": [user ids, max 20], "dry": false} compares and saves
+   // them (dry by default). Only the team is told, and only about a name that differs.
+   if (body.income_names) {
+      const ids = Array.isArray(body.income_names)
+         ? body.income_names.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x))
+         : [];
+      if (!ids.length || ids.length > 20) return jsonResponse({ error: 'bad income_names' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await recheckIncomeNamesFor(svc, [...new Set(ids)], body.dry !== false));
+   }
    // The paper checks (_shared/paperChecks.ts) for papers already on file: {"paper_checks": {"user": id}, "dry": false} saves
    // them (dry by default; a second look at a name is paid for either way). Nobody is messaged.
    if (body.paper_checks && typeof body.paper_checks === 'object') {
@@ -876,6 +1049,15 @@ serve(async (req) => {
             dry: body.dry !== false
          })
       );
+   }
+   // Saved papers looked at for "this is a sample" (_shared/samplePaper.ts): {"sample_papers": {"ids": [document_scans ids]}}.
+   // Only shows what it finds: nothing is saved, nobody is messaged or turned down.
+   if (body.sample_papers && typeof body.sample_papers === 'object') {
+      const ids = Array.isArray(body.sample_papers.ids)
+         ? body.sample_papers.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x))
+         : [];
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse({ ok: true, dry: true, papers: await trySamplePapers(svc, ids) });
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
@@ -992,6 +1174,8 @@ serve(async (req) => {
          await checkPapersOnFile(supabase, { userId: uid, dry: false, ms: 35_000 }).catch((err) =>
             console.error('paper checks after the ID failed', err instanceof Error ? err.message : err)
          );
+         // An ID that was turned down can be another person's or misread, and a name is compared only once: wait for the good one.
+         if (f.session_status !== 'Approved') continue;
          await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) =>
             console.error('income name recheck failed', err instanceof Error ? err.message : err)
          );

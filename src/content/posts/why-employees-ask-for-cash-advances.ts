@@ -147,7 +147,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'So your vale sits beside a 5-6 lender and a loan app in the same decision. An advance with no interest is often the cheapest of the three. You can still say no. Say it the same day, so there is time to compare, and share a plain page on [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan).'
+               text: 'So your vale sits beside a 5-6 lender and a loan app in the same decision. An advance with no interest is often the cheapest of the three. You can still say no. Say it the same day, so there is time to compare, and share a plain page on [what each way out costs before payday](/learn/petsa-de-peligro-short-on-cash-before-payday).'
             }
          ]
       },

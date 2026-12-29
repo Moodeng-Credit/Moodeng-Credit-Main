@@ -28,12 +28,19 @@ export const savePreScreening = (token: string, done: boolean) => {
 /**
  * Call once on page load. The pre-screening's "Sign up" button carries ?ps=<token>, so the result
  * still reaches the account when the sign-up happens in another browser than the one that recorded
- * (a link copied out of Facebook's or Messenger's browser).
+ * (the button's link copied out of Facebook's or Messenger's browser). Runs before Clarity and the pixels look: the token is a
+ * key, so once saved it leaves the address (not saved = it stays, and they stay away). The cost: someone who opens the sign-up
+ * page here first and only then moves to another browser no longer takes it along.
  */
 export const capturePreScreeningToken = () => {
    try {
-      const token = new URLSearchParams(window.location.search).get('ps');
-      if (token && /^[0-9a-f]{32}$/.test(token) && readPreScreening()?.token !== token) savePreScreening(token, true);
+      const url = new URL(window.location.href);
+      const token = url.searchParams.get('ps');
+      if (!token || !/^[0-9a-f]{32}$/.test(token)) return;
+      if (readPreScreening()?.token !== token) savePreScreening(token, true);
+      if (readPreScreening()?.token !== token) return;
+      url.searchParams.delete('ps');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
    } catch {
       // Storage blocked: skip.
    }

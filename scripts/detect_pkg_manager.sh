@@ -1,6 +1,12 @@
 #!/bin/bash
 
 detect_package_manager() {
+    # This repo uses pnpm. Checked first: pnpm also sets npm_execpath, which the npm check below reads.
+    if [ -f "pnpm-lock.yaml" ]; then
+        echo "pnpm"
+        return
+    fi
+
     # Check if yarn is available and the project uses yarn
     if command -v yarn >/dev/null 2>&1 && [ -f "yarn.lock" ]; then
         echo "yarn"

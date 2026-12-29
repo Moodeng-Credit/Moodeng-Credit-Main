@@ -1,15 +1,15 @@
+import { LYING_NOTE } from './geminiPreScreen.ts';
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 // ---- The papers rule inside the auto ✅ (migration 20261215220000_papers_rule) --------------------------------------
 import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { heldKind } from './heldAsk.ts';
 import {
    autoAskThreshold,
-   autoDeclineDue,
    autoGoodBar,
    bangkokHour,
    borrowerDaytime,
    cleanQuestions,
-   costsWhy,
    draftText,
    earlierRounds,
    gradeWarnings,
@@ -152,29 +152,14 @@ Deno.test('red flags: plain ones and the AI list', () => {
    ]);
 });
 
-Deno.test('auto-decline: high medical costs, AI-graded, answers add up, 2h after grading, no team decision', () => {
-   const now = Date.parse('2026-11-21T12:00:00Z');
-   const high = {
-      has_problem: true,
-      who: 'mother',
-      condition: 'dialysis',
-      loan_for: 'ongoing' as const,
-      chronic: true,
-      size: 'large' as const,
-      severity: 'high' as const,
-      future_php_month: 10000,
-      income_share: 0.67,
-      note: ''
-   };
-   const row = { status: 'graded', user_id: 'u1', graded_at: '2026-11-21T09:30:00Z', medical: high };
-   assertEquals(autoDeclineDue(row, now), true);
-   assertEquals(autoDeclineDue({ ...row, graded_at: '2026-11-21T10:30:00Z' }, now), false); // only 1.5h
-   assertEquals(autoDeclineDue({ ...row, medical: { ...high, severity: 'medium' as const } }, now), false);
-   assertEquals(autoDeclineDue({ ...row, medical: { ...high, ungraded: true } }, now), false); // AI never read it
-   assertEquals(autoDeclineDue({ ...row, medical: { ...high, consistent: false } }, now), false); // random taps
-   assertEquals(autoDeclineDue({ ...row, user_id: null }, now), false);
-   assertEquals(autoDeclineDue({ ...row, status: 'failed' }, now), false);
-   assertEquals(costsWhy(high), 'mother, dialysis, ≈ ₱10,000/mo still to pay, 67% of income');
+// George, 2026-12-26: high medical costs are a warning. Nobody is turned down for them, and nobody gets an automatic yes.
+Deno.test('high medical costs: the sweep turns nobody down, and a person decides', async () => {
+   const medical = { has_problem: true, who: 'mother', condition: 'made-up', loan_for: 'ongoing', chronic: true, size: 'large', severity: 'high', consistent: true, note: '' };
+   const flags = plainRedFlags({ medical } as never);
+   assertEquals([flags.length, flags[0].startsWith('medical:'), heldKind(flags[0])], [1, true, 'person']);
+   const source = await Deno.readTextFile(new URL('./preScreeningAsk.ts', import.meta.url));
+   const decision = await Deno.readTextFile(new URL('./preScreeningDecision.ts', import.meta.url));
+   assertEquals(/autoDecline|income_costs/.test(source + decision), false);
 });
 
 Deno.test('warnings: auto ✅ after replies only when they cleared every ⚠️', () => {
@@ -191,6 +176,10 @@ Deno.test('gradeWarnings: strings only, trimmed, deduped', () => {
    assertEquals(gradeWarnings(null), []);
    // 👪 sign-up card notes are team-only: never hold an auto ✅ or get asked about.
    assertEquals(gradeWarnings({ flags: ['👪 said 0 kids at sign-up, 3 kids later', 'b'] }), ['b']);
+   // 🛌 lying down in the video is only a note (George 2026-12-27), also on a grade saved with the old words.
+   const lying = [LYING_NOTE, '🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'];
+   assertEquals(gradeWarnings({ flags: [...lying, 'b'] }), ['b']);
+   assertEquals(shouldAutoGood({ read: 'x', answered_all: true, score: 80 }, 70, gradeWarnings({ flags: lying })), true);
 });
 
 Deno.test('70 bar + 2nd round', () => {
@@ -267,13 +256,13 @@ const papersCase = (switchValue: string | null, decided: string | null, papers: 
 const row = { id: PS, user_id: 'u1' } as never;
 const card = { chat: -1, msg: 9 };
 
-Deno.test('papers rule off (missing / off / odd): no papers call, the ✅ step runs exactly as before', async () => {
+Deno.test('papers rule off (missing / off / odd): no papers call, only the look at "all clean", then the ✅ step as before', async () => {
    for (const value of [null, 'off', 'yes']) {
       // Someone already decided, so the ✅ step stops at its own "only if nobody decided first" write, as today.
       const c = papersCase(value, 'good', { on: true, missing: ['The bill'], asked: true });
       const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
       c.restore();
-      assertEquals([r, c.rpcs, c.sent.length], [false, [], 0]);
+      assertEquals([r, c.rpcs, c.sent.length], [false, ['clean_for_loan', 'spending_states'], 0]);
       assertEquals(
          c.svc.writes.map((w) => `${w.table}:${w.op}`),
          ['pre_screenings:update']
@@ -281,9 +270,11 @@ Deno.test('papers rule off (missing / off / odd): no papers call, the ✅ step r
    }
 });
 
+// 1 PM in Manila: at night the link waits (heldAsk.test.ts).
+const DAY = Date.parse('2026-11-19T05:00:00Z');
 Deno.test('papers rule on, papers missing: no ✅ written, nothing to the borrower from here, one team line', async () => {
    const c = papersCase('on', null, { on: true, missing: ['The bill'], asked: true, asked_before: false });
-   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
    c.restore();
    assertEquals([r, c.rpcs, c.svc.writes.length], ['papers', ['papers_for_prescreen'], 0]);
    assertEquals(c.sent.length, 1);
@@ -293,13 +284,26 @@ Deno.test('papers rule on, papers missing: no ✅ written, nothing to the borrow
 
 Deno.test('papers rule on, nothing missing: the ✅ step goes on to its write', async () => {
    const c = papersCase('on', 'good', { on: true, missing: [] });
-   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
    c.restore();
-   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen'], 0]);
+   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen', 'clean_for_loan', 'spending_states'], 0]);
    assertEquals(
       c.svc.writes.map((w) => `${w.table}:${w.op}`),
       ['pre_screenings:update']
    );
+});
+
+Deno.test('the account they spend from not seen: no ✅ by itself, one team line, nothing to the borrower', async () => {
+   for (const state of ['missing', 'checking']) {
+      const c = papersCase('on', null, { on: true, missing: [] });
+      const papers = c.svc.rpc;
+      c.svc.rpc = (fn: string) =>
+         fn === 'spending_states' ? Promise.resolve({ data: [{ user_id: 'u1', state, words: 'only 9 days of GCash seen, not a whole month' }], error: null }) : papers(fn);
+      const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
+      c.restore();
+      assertEquals([r, c.svc.writes.length, c.sent.length], ['papers', 0, 1]);
+      assertEquals(c.sent[0].includes('No call yet') && c.sent[0].includes('"reply_to_message_id":9'), true);
+   }
 });
 
 // ---- The follow-up nudge skips anyone who got a "no papers" message today (signupNoPapers.ts, noPapersToday.ts) -------

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { money } from '@/app/affiliate/format';
+import { parsePayPerFriend } from '@/lib/affiliateInvite';
 import {
    type AdminCreatorApplication,
    type CreatorAi,
@@ -9,9 +11,9 @@ import {
    decideCreatorApplication,
    fetchAdminCreatorApplications,
    regradeCreatorApplication,
-   safeHttpUrl,
    suggestCreatorCode
 } from '@/lib/creatorApplication';
+import { knownLink, SOCIAL_HOSTS } from '@/lib/teamLinks';
 
 /** Admin → Affiliates: applications from moodeng.app/creator. Approve = code + one-time /partner link emailed. */
 export default function CreatorApplicationsSection() {
@@ -51,8 +53,9 @@ export default function CreatorApplicationsSection() {
                <a href="https://moodeng.app/creator" target="_blank" rel="noreferrer" className="underline">
                   moodeng.app/creator
                </a>
-               . AI reads each one (video, TikTok reach, answers) and sorts the best first; 🔴 ones are folded away. Approve gives them a
-               code and emails a one-time partner sign-up link ($5 per friend; change it in Referral codes). Reject sends a polite no.
+               . AI reads each one (video, TikTok reach, answers) and sorts the best first; 🔴 ones are folded away. Agree the pay per
+               friend with them first, then type it and approve: they get a code and an email with a one-time partner sign-up link. Reject
+               sends a polite no.
             </p>
          </div>
          {loading ? <p className="text-[#a89bb8]">Loading…</p> : null}
@@ -111,15 +114,22 @@ export default function CreatorApplicationsSection() {
 
 function ApplicationCard({ app, onDone }: { app: AdminCreatorApplication; onDone: () => void }) {
    const [code, setCode] = useState(() => suggestCreatorCode(app.full_name));
+   const [pay, setPay] = useState('');
+   const payout = parsePayPerFriend(pay);
    const [busy, setBusy] = useState<'approved' | 'rejected' | null>(null);
    const [msg, setMsg] = useState<string | null>(null);
 
    const decide = async (decision: 'approved' | 'rejected') => {
       if (decision === 'rejected' && !window.confirm(`Reject ${app.full_name}? They get an email.`)) return;
+      if (decision === 'approved' && payout === null) return;
       setBusy(decision);
       setMsg(null);
       try {
-         await decideCreatorApplication(app.id, decision, decision === 'approved' ? code : undefined);
+         await decideCreatorApplication(
+            app.id,
+            decision,
+            decision === 'approved' && payout !== null ? { code, payout, label: app.full_name } : undefined
+         );
          onDone();
       } catch (err) {
          setMsg((err as Error)?.message || 'Failed.');
@@ -158,7 +168,7 @@ function ApplicationCard({ app, onDone }: { app: AdminCreatorApplication; onDone
          <div className="flex flex-wrap gap-2 text-sm">
             {links.length ? (
                links.map(([label, url]) => {
-                  const href = safeHttpUrl(url);
+                  const href = knownLink(url, SOCIAL_HOSTS);
                   return href ? (
                      <a key={label} href={href} target="_blank" rel="noreferrer" className="rounded-full bg-white/10 px-3 py-1 underline">
                         {label}
@@ -194,9 +204,20 @@ function ApplicationCard({ app, onDone }: { app: AdminCreatorApplication; onDone
                aria-label="Their code"
                className="w-36 rounded-xl bg-[#100d17] px-3 py-2 font-bold tracking-wider text-white"
             />
+            <label className="flex items-center gap-1 rounded-xl bg-[#100d17] px-3 py-2 font-bold text-white">
+               $
+               <input
+                  value={pay}
+                  onChange={(e) => setPay(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="per friend"
+                  aria-label="Pay per friend in dollars"
+                  className="w-24 bg-transparent text-white placeholder:font-medium placeholder:text-[#8f82a3] focus:outline-none"
+               />
+            </label>
             <button
                type="button"
-               disabled={Boolean(busy) || code.length < 3}
+               disabled={Boolean(busy) || code.length < 3 || payout === null}
                onClick={() => decide('approved')}
                className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-white disabled:opacity-50"
             >
@@ -211,6 +232,13 @@ function ApplicationCard({ app, onDone }: { app: AdminCreatorApplication; onDone
                {busy === 'rejected' ? 'Rejecting…' : 'Reject'}
             </button>
          </div>
+         <p className="text-sm text-[#a89bb8]">
+            {payout === null
+               ? pay.trim()
+                  ? 'Pay per friend must be above $0 and up to $100, like 7 or 7.50.'
+                  : 'Type the pay per friend you agreed, then you can approve.'
+               : `They earn ${money(payout)} for each friend who repays, and see it before they sign up.`}
+         </p>
          {msg ? <p className="text-sm text-red-300">{msg}</p> : null}
       </div>
    );

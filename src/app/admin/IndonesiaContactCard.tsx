@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappChatUrl } from '@/app/admin/indonesiaAdmin';
+import { FACEBOOK_HOSTS, knownLink } from '@/lib/teamLinks';
 
 const short = (addr: string) => `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 
@@ -48,6 +49,7 @@ export default function IndonesiaContactCard({ profile: given, userId }: { profi
 
    const wa = whatsappChatUrl(profile.whatsappNumber);
    const tg = telegramUrl(profile.telegramUsername);
+   const facebook = knownLink(profile.facebookProfileUrl, FACEBOOK_HOSTS);
    const linkClass = 'font-semibold text-[#2f6fdc] underline underline-offset-2';
    return (
       <div className="flex flex-col gap-1.5 rounded-lg border border-[#ce1126]/25 border-t-[3px] border-t-[#ce1126] bg-[#fff8f8] px-3 py-2 text-[13px] text-[#37352f]">
@@ -81,12 +83,12 @@ export default function IndonesiaContactCard({ profile: given, userId }: { profi
             </span>
             <span>
                <b>Facebook:</b>{' '}
-               {profile.facebookProfileUrl && /^https:\/\//i.test(profile.facebookProfileUrl) ? (
-                  <a className={linkClass} href={profile.facebookProfileUrl} rel="noopener noreferrer" target="_blank">
+               {facebook ? (
+                  <a className={linkClass} href={facebook} rel="noopener noreferrer" target="_blank">
                      Profile
                   </a>
                ) : (
-                  '—'
+                  profile.facebookProfileUrl || '—'
                )}
             </span>
             <span>

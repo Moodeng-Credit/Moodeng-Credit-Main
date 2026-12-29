@@ -11,12 +11,13 @@ import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
 import { runSignupEmailNudges } from '../_shared/signupEmailNudge.ts';
 import { runSignupNoPapers } from '../_shared/signupNoPapers.ts';
+import { runUnfinishedSignup } from '../_shared/unfinishedSignup.ts';
 import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
 import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
 import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
 import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
-import { needsPreKycGate } from '../_shared/preKycGate.ts';
+import { callComesFirst, needsPreKycGate } from '../_shared/preKycGate.ts';
 import { isIdStep, loadIdStatus, notifyIdNextStep, sendIdTelegram } from '../_shared/idTrack.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
@@ -160,9 +161,11 @@ const submit = async (req: Request, svc: any, body: Record<string, unknown>) => 
    const preKyc = await needsPreKycGate(svc, userId);
    const { data: flowData } = await svc.rpc('get_loan_flow');
    const flow = typeof flowData === 'string' ? flowData : 'open';
-   if (flow === 'open' && !preKyc && !idTrack) return json({ ok: false, error: 'gate_off' }, 409);
+   // ID already checked, but the team said yes to a call only: that call is booked here too.
+   const callFirst = !preKyc && (await callComesFirst(svc, userId));
+   if (flow === 'open' && !preKyc && !callFirst && !idTrack) return json({ ok: false, error: 'gate_off' }, 409);
    // Referred → Emma's setup call, even in the approval flow.
-   const isCallRequest = idTrack || preKyc || flow === 'call' || Boolean(borrower.redeemed_referral_code_id);
+   const isCallRequest = idTrack || preKyc || callFirst || flow === 'call' || Boolean(borrower.redeemed_referral_code_id);
 
    // Journey v2 (migration 20261117200000): proof of income + the 3 videos come before the call.
    if (!idTrack) {
@@ -497,6 +500,11 @@ serve(async (req) => {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
          return json(await runSignupNoPapers(svc, { dry: body.dry === true }));
       }
+      // Stopped in the middle of sign-up after sending something (_shared/unfinishedSignup.ts, every 10 minutes).
+      if (body.unfinished_signup === true) {
+         if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         return json(await runUnfinishedSignup(svc, { dry: body.dry === true }));
+      }
       if (body.action === 'id_step') return await idStep(req, svc, body);
       if (body.action === 'cancel_rejected_calls') return await cancelRejectedCalls(req, svc);
       if (body.action === 'rebook_call') {
@@ -531,9 +539,10 @@ serve(async (req) => {
          const { data: status } = await svc.from('users').select('loan_access_status').eq('id', body.user_id).maybeSingle();
          // Never rejected (e.g. passed the pre-screen, no call yet): the admin panel's approve.
          if ((status as { loan_access_status?: string | null } | null)?.loan_access_status !== 'rejected') {
-            return json(await approveUser(svc, body.user_id, by));
+            // Server only, on George's word: he is the one who may say yes before we saw the account they spend from.
+            return json(await approveUser(svc, body.user_id, by, { skipSpending: true }));
          }
-         const result = await decideRejectFollowUp(svc, body.user_id, 'approve', by);
+         const result = await decideRejectFollowUp(svc, body.user_id, 'approve', by, new Date(), { skipSpending: true });
          if (result.ok) {
             await svc
                .from('users')

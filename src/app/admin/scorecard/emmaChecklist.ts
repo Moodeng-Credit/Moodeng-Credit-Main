@@ -291,13 +291,15 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
         ? ok(
              'pay',
              'Monthly pay',
-             slip.month
-                ? `${php(slip.month.net)} after deductions a month${slip.month.count > 1 ? ` (${slip.month.count} payslips added up)` : ''}`
-                : perMonth === 1
-                  ? `${php(slip.net)} after deductions`
-                  : perMonth != null
-                    ? `${php(slip.net)} after deductions per payslip (${slip.periodDays} days)`
-                    : `${php(slip.net)} after deductions on one payslip`,
+             `${
+                slip.month
+                   ? `${php(slip.month.net)} after deductions a month${slip.month.count > 1 ? ` (${slip.month.count} payslips added up)` : ''}`
+                   : perMonth === 1
+                     ? `${php(slip.net)} after deductions`
+                     : perMonth != null
+                       ? `${php(slip.net)} after deductions per payslip (${slip.periodDays} days)`
+                       : `${php(slip.net)} after deductions on one payslip`
+             }${!slip.month && slip.oneTime ? `, ${php(slip.oneTime.php)} of it 13th-month or bonus pay` : ''}`,
              'payslip'
           )
         : band && BANDS[band]

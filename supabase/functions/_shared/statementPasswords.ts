@@ -71,6 +71,26 @@ export const candidatePasswords = (
    return [...new Set(out)].slice(0, MAX_CANDIDATES);
 };
 
+/** A Philippine mobile number they typed (0917 123 4567, +63917…, 917…), digits only; null when it is anything else. Pure. */
+export const typedMobile = (typed: string | null | undefined): string | null => {
+   const t = String(typed ?? '').trim();
+   const digits = t.replace(/\D/g, '');
+   return /^[+\d][\d\s().-]*$/.test(t) && /^(?:0?63|0)?9\d{9}$/.test(digits) ? digits : null;
+};
+
+/**
+ * What to try for the text they typed, most likely first: the text itself and, when it is a mobile number, GCash's
+ * published password for that number (their surname + its last 4 digits). George, 2026-12-26: asking for a "password"
+ * feels wrong to people. Every GCash file we had to ask about was under another number than the ones we hold, so the
+ * screens ask for the GCash number instead. The number is used like a password: in memory, never kept. Pure.
+ */
+export const typedTries = (typed: string | null | undefined, names: ReadonlyArray<string | null | undefined>): string[] => {
+   const t = String(typed ?? '').trim();
+   if (!t) return [];
+   const mobile = typedMobile(t);
+   return [...new Set([t, ...(mobile ? candidatePasswords('gcash_surname_last4', { names, phones: [mobile] }) : [])])];
+};
+
 /** Does a typed password that opened the file start with one of the account's surname forms? (store only the boolean). Pure. */
 export const typedMatchesSurname = (typed: string, names: ReadonlyArray<string | null | undefined>) => {
    const t = squash(typed);

@@ -33,16 +33,26 @@ fi
 
 echo "🚀 Production Project Ref: $PROJECT_REF"
 
-# Decrypt to a temporary file
+printf 'This writes to the LIVE project %s. Type the project ref to continue: ' "$PROJECT_REF"
+read -r TYPED || TYPED=""
+if [ -z "$TYPED" ] || [ "$TYPED" != "$PROJECT_REF" ]; then
+    echo "Stopped. Nothing was changed."
+    exit 1
+fi
+
+# Decrypt to a temporary file, removed however the script ends
 TEMP_ENV=$(mktemp)
+trap 'rm -f "$TEMP_ENV"' EXIT
+trap 'exit 130' INT TERM HUP
 npx dotenvx decrypt -f "$ENV_FILE" --stdout > "$TEMP_ENV"
 
 # Sync to Supabase
 echo "📤 Syncing secrets to Supabase..."
 
 echo "--------------------------------------------------"
-echo "Printing variables to be synced:"
-cat "$TEMP_ENV"
+echo "Names to be synced (values are not shown):"
+# From the locked file: a line of a decrypted multi-line value could look like a name.
+grep -oE '^[A-Z][A-Z0-9_]*=' "$ENV_FILE" | tr -d '='
 echo "--------------------------------------------------"
 
 npx supabase secrets set --project-ref "$PROJECT_REF" --env-file "$TEMP_ENV"
@@ -51,9 +61,7 @@ if [ $? -eq 0 ]; then
     echo "✅ Secrets synced successfully."
 else
     echo "❌ Failed to sync secrets."
-    rm "$TEMP_ENV"
     exit 1
 fi
 
-rm "$TEMP_ENV"
 echo "Done."

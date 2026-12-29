@@ -18,5 +18,6 @@ import 'react-day-picker/dist/style.css';
 import '@/views/lenderBenefits/styles/LenderBenefits.css';
 import '@/components/creditRecord/recordSeal.css';
 import '@/views/dashboard/components/requestStatus.css';
+import '@/components/nextStep.css';
 import '@/views/baseLessons/baseLessons.css';
 import '@/views/withdraw/withdraw-theme.css';

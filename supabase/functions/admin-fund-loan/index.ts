@@ -4,28 +4,31 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { postLoanFundedToTeam } from '../_shared/teamLoanFeed.ts'
 import { alertFundedOverCapWithoutOverride, capBlock, capStatus, overrideCap } from '../_shared/loanCap.ts'
 import { fundingLinkLine, loadFundingLinks } from '../_shared/fundingLinks.ts'
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts'
 import { sendTelegramMessage } from '../_shared/telegram.ts'
 import { checkNow, markSent, payNow, payoutStatus, recordByTxid, releasePayout } from '../_shared/idManualFunding.ts'
 import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWallet.ts'
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
-import { decodeUsdcTransfers, RPC_URL, rpcCall } from '../_shared/usdcTransfer.ts'
+import { decodeUsdcTransfers, RPC_URL, rpcCall, transferSpendKey } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
-import { runRiskVerdict } from '../_shared/riskVerdict.ts'
+import { readRisk, runRiskVerdict, sameChecks } from '../_shared/riskVerdict.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
 const BITREPO_VAULT_ADDRESS = (Deno.env.get('BITREPO_VAULT_ADDRESS') || '0x1a59968e6B5E1c458B2Df429d2c111ed21E01443').toLowerCase()
 
 // The draw tx must have succeeded and moved exactly `amountBase` USDC from the vault to the borrower.
-async function verifyVaultDraw(txHash: string, borrowerWallet: string, amountBase: bigint): Promise<string | null> {
-  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return 'Invalid txHash'
+// `spendKey` is that transfer's key in used_payment_hashes (the same one confirm-loan-payment spends).
+async function verifyVaultDraw(txHash: string, borrowerWallet: string, amountBase: bigint): Promise<{ spendKey: string } | { problem: string }> {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return { problem: 'Invalid txHash' }
   const receipt = await rpcCall(RPC_URL, 'eth_getTransactionReceipt', [txHash]).catch(() => null)
-  if (!receipt) return 'Draw transaction not found on Base yet'
-  if (receipt.status !== '0x1') return 'Draw transaction failed on-chain'
-  const paid = decodeUsdcTransfers(receipt.logs).some(
+  if (!receipt) return { problem: 'Draw transaction not found on Base yet' }
+  if (receipt.status !== '0x1') return { problem: 'Draw transaction failed on-chain' }
+  const paid = decodeUsdcTransfers(receipt.logs).find(
     (t) => t.from === BITREPO_VAULT_ADDRESS && t.to === borrowerWallet.toLowerCase() && t.value === amountBase,
   )
-  return paid ? null : 'That transaction is not a vault draw of this amount to this borrower'
+  if (!paid) return { problem: 'That transaction is not a vault draw of this amount to this borrower' }
+  return { spendKey: await transferSpendKey(receipt.transactionHash ?? txHash, paid.position) }
 }
 
 // Records a loan funded by a Moodeng admin (direct transfer OR smart-contract /
@@ -37,6 +40,8 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // The browser asks "may I?" once in 2 hours, not before every call: that question alone took 1 to 6 seconds (2026-12-29).
+  'Access-Control-Max-Age': '7200',
 }
 
 const json = (body: unknown, status = 200) =>
@@ -117,6 +122,30 @@ const alertFundedDespiteRisk = async (supabase: any, loanId: string, borrowerId:
   }
 }
 
+// The last read saved for this loan (12 hours), when it can be shown again.
+// deno-lint-ignore no-explicit-any
+const savedVerdict = async (supabase: any, userId: string, loanId: string) => {
+  const { data: saved } = await supabase
+    .from('risk_verdicts')
+    .select('stage, verdict, rule_verdict, checks, ai, created_at')
+    .eq('user_id', userId)
+    .eq('loan_id', loanId)
+    .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (!saved || (saved.ai as { error?: string } | null)?.error) return null
+  // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
+  // after photo_check_at): it does not know what they say, so a fresh one is made.
+  const { data: later } = await supabase
+    .from('borrower_statements')
+    .select('id')
+    .eq('user_id', userId)
+    .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
+    .limit(1)
+  return later?.length ? null : saved
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -144,6 +173,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin'])
       .maybeSingle()
     if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403)
+    if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403)
 
     const body = await req.json()
 
@@ -168,36 +198,22 @@ serve(async (req) => {
     }
     // The one risk check (_shared/riskVerdict.ts): the Fund window shows the read saved under the request card
     // (stage pre_fund, last 12 hours) or makes a fresh one ({fresh:true} = "Run the check again"). A 🔴 asks for a tick.
+    // {quick:true} = never wait for the AI: our own checks come back at once, marked `pending`, and the window asks once more
+    // without it for the AI's words. That second call also saves the read.
     if (body?.action === 'risk_verdict') {
       const loanId = typeof body.loanId === 'string' ? body.loanId : ''
       if (!loanId) return json({ error: 'Missing loanId' }, 400)
       const { data: loanRow } = await supabase.from('loans').select('borrower_user_id').eq('id', loanId).maybeSingle()
       const userId = (loanRow as { borrower_user_id?: string | null } | null)?.borrower_user_id
       if (!userId) return json({ verdict: null })
-      if (!body.fresh) {
-        const { data: saved } = await supabase
-          .from('risk_verdicts')
-          .select('stage, verdict, rule_verdict, checks, ai, created_at')
-          .eq('user_id', userId)
-          .eq('loan_id', loanId)
-          .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
-        // after photo_check_at): it does not know what they say, so a fresh one is made.
-        const { data: later } = saved
-          ? await supabase
-              .from('borrower_statements')
-              .select('id')
-              .eq('user_id', userId)
-              .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
-              .limit(1)
-          : { data: null }
-        if (saved && !later?.length && !(saved.ai as { error?: string } | null)?.error) return json({ verdict: { ...saved, at: saved.created_at } })
-      }
       try {
-        const v = await runRiskVerdict(supabase, userId, { stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId })
+        const [saved, read] = await Promise.all([body.fresh ? null : savedVerdict(supabase, userId, loanId), readRisk(supabase, userId)])
+        // Our own checks run every time. They say the same: the saved read is shown as it was, so the window does not
+        // change between two openings. Something is new: a fresh one is made.
+        if (saved && read && sameChecks(read.checks, saved.checks)) return json({ verdict: { ...saved, at: saved.created_at } })
+        const v = read && await runRiskVerdict(supabase, userId, {
+          stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId, read, quick: body.quick === true && !body.fresh,
+        })
         return json({ verdict: v })
       } catch (err) {
         return json({ error: (err as Error).message }, 500)
@@ -299,13 +315,23 @@ serve(async (req) => {
 
     const isSmart = fundingMethod === 'smart_contract'
     const isVault = fundingMethod === 'credit_line'
+    let drawKey: string | null = null
     if (isVault) {
       if (!txHash || !borrowerWallet || !funderWallet || principal == null) {
         return json({ error: 'A vault draw needs txHash, borrowerWallet, funderWallet and principal' }, 400)
       }
       const amountBase = BigInt(Math.round(Number(principal) * 1e6))
-      const problem = await verifyVaultDraw(String(txHash), String(borrowerWallet), amountBase)
-      if (problem) return json({ error: problem }, 422)
+      const draw = await verifyVaultDraw(String(txHash), String(borrowerWallet), amountBase)
+      if ('problem' in draw) return json({ error: draw.problem }, 422)
+      drawKey = draw.spendKey
+      // One draw funds one loan. (A retry for this same loan was already answered above.)
+      const { data: drawUsed, error: drawUsedError } = await supabase
+        .from('used_payment_hashes')
+        .select('loan_id')
+        .eq('hash', drawKey)
+        .maybeSingle()
+      if (drawUsedError) return json({ error: 'Failed to check the draw', details: drawUsedError.message }, 500)
+      if (drawUsed && drawUsed.loan_id !== loanId) return json({ error: 'This transaction has already been used to update a loan' }, 409)
     }
 
     const updates: Record<string, unknown> = {
@@ -370,6 +396,12 @@ serve(async (req) => {
 
     if (error) return json({ error: 'Failed to record funding', details: error.message }, 500)
     if (!data) return json({ error: 'This loan was funded by someone else a moment ago' }, 409)
+    if (drawKey) {
+      // This draw is this loan's: it can't be recorded for another one. The money has moved and the loan is saved,
+      // so a failure here is only logged.
+      const { error: spendError } = await supabase.from('used_payment_hashes').insert({ hash: drawKey, loan_id: loanId })
+      if (spendError) console.error(`admin-fund-loan: draw key not saved for ${loanId}: ${spendError.message}`)
+    }
 
     // Reply as soon as the loan is saved. The follow-ups took up to 20 seconds, and an admin whose tab
     // dropped the request in that window saw no success message and a request still on the board.

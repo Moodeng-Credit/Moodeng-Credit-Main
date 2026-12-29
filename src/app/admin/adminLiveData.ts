@@ -50,6 +50,7 @@ const AUDIT_LABEL: Record<string, string> = {
    account_banned: 'Account banned',
    account_blocked: 'Account blocked',
    admin_email_sent: 'Email sent to them',
+   borrower_scammed: 'Marked as scammed by someone',
    credit_level_shift: 'Credit level changed',
    credit_limit_raised_manual: 'Limit raised by hand',
    fund_without_proof: 'Funded without the proof',
@@ -174,9 +175,9 @@ export function buildLoanEvents(loans: Row[]): AdminHistoryEvent[] {
 
 const auditName = (a: Row) =>
    /^(insert|update|delete)$/.test(String(a.action ?? '')) ? `${a.action} ${a.target_table}` : String(a.action ?? '');
-/** The log has one action for setting and clearing a "not counted" mark; `after` is empty when the loan counts again. */
-const auditLabel = (a: Row): string | undefined =>
-   a.action === 'loan_not_counted' && !a.after ? 'Loan counted again' : AUDIT_LABEL[auditName(a)];
+/** The log has one action for setting and clearing these two marks; `after` is empty when it was taken off. */
+const MARK_OFF: Record<string, string> = { loan_not_counted: 'Loan counted again', borrower_scammed: 'No longer marked as scammed' };
+const auditLabel = (a: Row): string | undefined => (a.after ? undefined : MARK_OFF[String(a.action ?? '')]) ?? AUDIT_LABEL[auditName(a)];
 
 export function buildAuditEvents(adminLogs: Row[], statusLogs: Row[]): AdminHistoryEvent[] {
    const fromAdmin = adminLogs
@@ -216,7 +217,8 @@ const REJECT_REASON: Record<string, string> = {
    gambling: 'gambling',
    too_many_reschedules: 'moved the call too many times',
    income_costs: 'income and costs',
-   no_papers: 'sent no papers in 7 days'
+   no_papers: 'sent no papers in 7 days',
+   sample_paper: 'sent a made-up paper'
 };
 
 /**

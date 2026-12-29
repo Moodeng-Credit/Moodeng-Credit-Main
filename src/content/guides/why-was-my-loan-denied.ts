@@ -201,7 +201,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Read about the [loan processing fee scam](/learn/loan-processing-fee-scam) and [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan) before you install anything. Never edit a payslip or an ID to get past a check. That turns a money problem into a legal one.'
+               text: 'Read about the [loan processing fee scam](/learn/loan-processing-fee-scam) and the [signs of an illegal OLA](/learn/signs-of-illegal-ola) before you install anything. Never edit a payslip or an ID to get past a check. That turns a money problem into a legal one.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]

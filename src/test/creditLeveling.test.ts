@@ -422,7 +422,9 @@ describe('LoanRequestModal borrowing gate', () => {
       );
 
       expect(markup).toContain('Last step: verify your ID');
-      expect(markup).toContain('Verify ID &amp; send request');
+      // The papers and the video questions come before it, so the form's own button does not promise the ID check yet.
+      expect(markup).toContain('Make Your Request');
+      expect(markup).toContain('When you send this, you&#x27;ll verify your ID');
       expect(markup).not.toContain('inert=""');
    });
 

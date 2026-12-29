@@ -1,5 +1,6 @@
 // Filipino for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const filSignup: Record<string, string> = {
+   'Have an invite code?': 'May invite code ka ba?',
    'Check your email address and try again.': 'I-check ang email address mo at subukan ulit.',
    'Check your mobile number and try again.': 'I-check ang mobile number mo at subukan ulit.',
    'Something went wrong. Try again in a moment.': 'May nangyaring mali. Subukan ulit maya-maya.',
@@ -246,5 +247,11 @@ export const filSignup: Record<string, string> = {
    'Moodeng needs to confirm the saved wallet before you borrow or repay.':
       'Kailangang i-confirm ng Moodeng ang naka-save na wallet bago ka humiram o magbayad.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':
-      'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa phone o email.'
+      'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa phone o email.',
+   'Or open in Chrome': 'O buksan sa Chrome',
+   // iPhone: our link writes the code in the message box
+   'Opens our chat with your code in it. Just tap Send.': 'Bubuksan ang chat namin, nandoon na ang code mo. I-tap lang ang Send.',
+   'Tap Send in our chat.': 'I-tap ang Send sa chat namin.',
+   'Is the box empty? Paste the code first.': 'Walang laman ang box? I-paste muna ang code.',
+   'Tap the button. Our chat opens with your code in it. Tap Send.': 'I-tap ang button. Bubukas ang chat namin, nandoon na ang code mo. I-tap ang Send.'
 };

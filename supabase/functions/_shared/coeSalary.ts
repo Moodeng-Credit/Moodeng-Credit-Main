@@ -17,6 +17,7 @@ import { loadIncomeDefinitions, readerKeepsItsPrompt } from './incomeDefinitions
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
+import { asOpened } from './lockedPdfs.ts';
 
 const BUCKET = 'pre-screenings';
 const COE_READS = 3;
@@ -303,7 +304,7 @@ export async function readCoeFor(
       const definitions = opts.definitions !== undefined ? Promise.resolve(opts.definitions) : loadIncomeDefinitions(svc);
       const f = await svc.storage.from(BUCKET).download(coe.doc);
       if (f.error || !f.data) return { id, error: 'download failed' };
-      const file = { mime: coe.mime || f.data.type || 'image/jpeg', bytes: new Uint8Array(await f.data.arrayBuffer()) };
+      const file = await asOpened(svc, BUCKET, coe.doc, { mime: coe.mime || f.data.type || 'image/jpeg', bytes: new Uint8Array(await f.data.arrayBuffer()) });
       let read: CoeRead;
       const meta = { v: 2 as const, doc: coe.doc, model: GEMINI_MODEL };
       if (file.bytes.length > MAX_BYTES || isLockedPdf({ name: coe.doc, mime: file.mime, bytes: file.bytes })) {

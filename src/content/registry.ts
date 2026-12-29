@@ -116,6 +116,7 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/for-lenders': 'Moodeng for lenders',
    '/companies': 'Moodeng Credit for companies',
    '/gcrypto': 'Pay your Moodeng loan with GCash',
+   '/pdax': 'Pay your Moodeng loan with PDAX',
    '/academy': 'Moodeng Academy',
    '/academy/money': 'Money and getting started',
    '/learn': 'Guides and money lessons',
@@ -123,7 +124,6 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/support/faq': 'Frequently asked questions',
    '/benefits': 'Borrower benefits',
    '/whylend': 'Why lend on Moodeng',
-   '/team': 'Our team',
    '/credit-leveling-guide': 'Credit leveling guide',
    '/learn/why-we-use-usdc': 'Why Moodeng uses USDC',
    '/learn/how-credit-levels-work': 'How Credit Levels work',
@@ -135,6 +135,7 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/funded': 'Funded on Moodeng',
    '/stories': 'Moo-borrower stories',
    '/loan-app-check': 'Five questions for any loan app',
+   '/how-we-use-ai': 'How we use AI',
    '/sideline': 'Add a sideline'
 };
 

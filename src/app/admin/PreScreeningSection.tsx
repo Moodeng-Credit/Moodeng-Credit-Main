@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { approveCleanForLoan } from '@/app/admin/adminSupabase';
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
+import PaperCards from '@/app/admin/approvals/PaperCards';
+import { firstOlder, paperQueue, queueWords } from '@/app/admin/approvals/paperQueue';
 import {
    ANSWER_DAYS,
    isOurs,
@@ -19,10 +22,15 @@ import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperL
 import { type GoalCheck, goalCheckView } from '@/app/admin/goalCheck';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
+import { savedFlag } from '@/app/admin/savedFlag';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
+import { CALL_LOCKED, isSpendingLocked, useMaySkipSpending, useNotSeen } from '@/app/admin/spendingSeen';
 import PersonLink from '@/app/admin/trail/PersonLink';
+import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
+import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -106,6 +114,9 @@ type PreScreening = {
    videos_watched: number | null;
    questions: Question[];
    answers: Answer[];
+   /** Saved so far by someone who has not pressed Send (unfinishedAnswers.ts). */
+   draft_answers?: Record<string, Partial<Answer> | null> | null;
+   draft_at?: string | null;
    income_files: IncomeFile[] | null;
    grade: {
       summary?: string;
@@ -139,7 +150,7 @@ type PreScreening = {
    user: (PaperPerson & { username: string | null; email: string | null }) | null;
 };
 
-const SELECT = `id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email, ${PAPER_PERSON_COLUMNS})`;
+const SELECT = `id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, draft_answers, draft_at, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email, ${PAPER_PERSON_COLUMNS})`;
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -150,7 +161,10 @@ const VERDICT: Record<string, { label: string; className: string }> = {
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+const errorMessage = (err: unknown) => {
+   const words = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
+   return /statement timeout/i.test(words) ? 'The database was busy and stopped. Press Refresh to try again.' : words;
+};
 
 const pill = 'rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]';
 const pillOn = 'rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-[#1a0f2e]';
@@ -274,9 +288,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
       [load]
    );
 
-   // ✅ Good fit / ❌ Not a fit — same as the Telegram card's buttons (❌ turns their account down).
+   // ✅ Approve for call / ❌ Not a fit — same as the Telegram card's buttons (❌ turns their account down).
    // ❌ asks why first (the reason teaches the AI, same list as the Telegram card).
    const [askingReason, setAskingReason] = useState<string | null>(null);
+   const notSeen = useNotSeen(rows.flatMap((r) => (r.user_id && r.status !== 'open' && !r.team_decision ? [r.user_id] : [])));
+   const maySkip = useMaySkipSpending(notSeen.size > 0);
    const decide = useCallback(
       async (row: PreScreening, decision: 'good' | 'not_fit', reason?: string) => {
          if (
@@ -286,6 +302,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             )
          )
             return;
+         const missing = decision === 'good' && row.user_id ? notSeen.get(row.user_id) : undefined;
+         if (missing && !window.confirm(`${missing}.\n\nApprove ${row.name} for a call anyway?`)) return;
          setAskingReason(null);
          setBusy(row.id);
          const { error: rpcError } = await getSupabaseBrowserClient().rpc('decide_pre_screening', {
@@ -293,12 +311,51 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             p_decision: decision,
             p_reason: reason ?? null
          });
-         if (rpcError) setError(rpcError.message);
+         if (rpcError)
+            setError(
+               isSpendingLocked(rpcError) ? `${row.name}: we have not seen the account they spend from. ${CALL_LOCKED}` : rpcError.message
+            );
          else {
             homeWorkDone('pre-screening');
             await load();
          }
          setBusy(null);
+      },
+      [load, notSeen]
+   );
+
+   const { ordered, recent, older } = paperQueue(queue);
+   // Everything is in and nothing looks odd: no call needed, they can borrow now (George, 2026-12-27). Only on their newest one.
+   const openRows = rows.filter(
+      (r, i) =>
+         r.user_id &&
+         r.status !== 'open' &&
+         r.team_decision !== 'not_fit' &&
+         r.user?.loan_access_status !== 'approved' &&
+         r.user?.loan_access_status !== 'rejected' &&
+         rows.findIndex((x) => x.user_id === r.user_id && x.status !== 'open') === i
+   );
+   const clean = useCleanForLoan(openRows.map((r) => r.user_id as string));
+   const loanIds = new Set(openRows.filter((r) => clean.has(r.user_id as string)).map((r) => r.id));
+   const approveLoan = useCallback(
+      async (row: PreScreening) => {
+         if (
+            !window.confirm(
+               `Approve for loan, no call: ${row.name}. Everything is in and nothing looks odd. They are told now that they can borrow. Continue?`
+            )
+         )
+            return;
+         setBusy(row.id);
+         try {
+            const got = await approveCleanForLoan(row.id);
+            if (got.ok) homeWorkDone('pre-screening');
+            await load();
+            setError(got.ok ? null : got.summary);
+         } catch {
+            setError('No answer came back. Open the person and check before you try again.');
+         } finally {
+            setBusy(null);
+         }
       },
       [load]
    );
@@ -306,8 +363,16 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    const focused = rows.find((r) => r.id === focusId);
    const shown = [
       ...(focused ? [focused] : []),
-      ...(userId || everything ? rows : rowsInQueue(rows, queue ?? [])).filter((r) => r !== focused && (!onlySignedUp || r.user_id))
+      ...(userId || everything ? rows : rowsInQueue(rows, ordered)).filter((r) => r !== focused && (!onlySignedUp || r.user_id))
    ];
+   const olderAt =
+      userId || everything
+         ? -1
+         : firstOlder(
+              shown.map((r) => r.id),
+              older,
+              focused?.id
+           );
    const trail = userId ? undefined : { label: 'Pre-screenings', ids: shown.map((r) => r.user_id) };
    const waits = new Map((queue ?? []).map((paper) => [paper.id, paper.waitingSince]));
    const mapPeople = useMemo(() => newPeople(rows), [rows]);
@@ -320,8 +385,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             <div className="flex flex-wrap items-end justify-between gap-3">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="pre-screening" />
                      Pre-screenings{' '}
-                     {queue ? <span className="text-base font-bold text-[#a89bb8]">({queue.length} need a decision)</span> : null}
+                     {queue ? (
+                        <span className="text-base font-bold text-[#a89bb8]">({queueWords(recent.length, older.length)})</span>
+                     ) : null}
                   </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      People who did moodeng.app/screen before signing up. The AI hears each answer and scores what was said — it does not
@@ -331,7 +399,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                </div>
                <div className="flex flex-wrap gap-2">
                   <button aria-pressed={!everything} className={everything ? pill : pillOn} onClick={() => setShow(null)} type="button">
-                     Needs a decision{queue ? ` (${queue.length})` : ''}
+                     Needs a decision{queue ? ` (${recent.length})` : ''}
                   </button>
                   <button aria-pressed={everything} className={everything ? pillOn : pill} onClick={() => setShow('all')} type="button">
                      Everything
@@ -359,9 +427,10 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             </p>
          ) : null}
 
-         <ul className="space-y-3">
+         <PaperCards olderAt={olderAt}>
             {shown.map((row) => {
                const verdict = row.verdict ? VERDICT[row.verdict] : null;
+               const given = answersToShow<Answer>(row);
                return (
                   <li
                      className={`rounded-2xl border-2 p-4 transition-opacity ${row.id === focusId ? 'border-[#7661f9] bg-[#1d1233]' : 'border-[#2b1d45] bg-[#150c26]'} ${row.team_decision && row.id !== focusId && !userId ? 'opacity-50 hover:opacity-100' : ''}`}
@@ -423,15 +492,19 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      <p className="mt-1 text-sm text-[#a89bb8]">
                         {bkk(row.created_at)} · {row.ref_code ? `affiliate ${row.ref_code}` : 'no affiliate code'}
                         {row.videos_watched === 0 && row.video_watched ? '' : ' · '}
-                        {row.videos_watched === 0 && row.video_watched
-                           ? null
-                           : row.videos_watched != null
-                             ? row.video_watched
-                                ? `watched all ${row.videos_watched} videos`
-                                : `⚠️ watched ${row.videos_watched} video${row.videos_watched === 1 ? '' : 's'} to the end`
-                             : row.video_watched
-                               ? 'watched the video'
-                               : '⚠️ did not finish the video'}
+                        {row.status === 'open'
+                           ? row.draft_at
+                              ? `last answer saved ${bkk(row.draft_at)}`
+                              : 'no answer saved yet'
+                           : row.videos_watched === 0 && row.video_watched
+                             ? null
+                             : row.videos_watched != null
+                               ? row.video_watched
+                                  ? `watched all ${row.videos_watched} videos`
+                                  : `⚠️ watched ${row.videos_watched} video${row.videos_watched === 1 ? '' : 's'} to the end`
+                               : row.video_watched
+                                 ? 'watched the video'
+                                 : '⚠️ did not finish the video'}
                         {row.browser ? ` · ${row.browser}` : ''}
                      </p>
                      {row.grade?.summary ? <p className="mt-2 text-base font-bold text-[#e6def5]">{row.grade.summary}</p> : null}
@@ -443,7 +516,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      ) : null}
                      {row.grade?.flags?.length ? (
                         <ul className="mt-2 space-y-1">
-                           {row.grade.flags.map((f) => (
+                           {row.grade.flags.map(savedFlag).map((f) => (
                               <li className="text-sm font-bold text-amber-300" key={f}>
                                  ⚠️ {f}
                               </li>
@@ -454,12 +527,13 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 
                      <ol className="mt-3 space-y-3">
                         {row.questions.map((q, i) => {
-                           const answer = row.answers.find((a) => a.q === q.id);
+                           const answer = given.find((a) => a.q === q.id);
                            const graded = row.grade?.answers?.find((a) => a.q === q.id);
                            const path = answer?.video ?? answer?.audio ?? answer?.photo ?? answer?.doc ?? null;
                            const isFile = Boolean(answer?.photo || answer?.doc);
                            const second = secondListenView(row.second_listen, q.id, answer?.audio);
                            const sound = hearCheckView(row.hear_checks, q.id, answer?.audio);
+                           const words = unsentWords(row, answer?.audio);
                            return (
                               <li className="rounded-xl bg-[#1b1030] p-3" key={q.id}>
                                  <p className="text-sm font-black text-[#cfc6dd]">
@@ -482,6 +556,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                        </>
                                     ) : graded?.transcript ? (
                                        `“${graded.transcript}”`
+                                    ) : words ? (
+                                       `“${words}”`
                                     ) : answer?.photo ? (
                                        <span className="text-[#cfc6dd]">📸 {photoTiming(answer)}</span>
                                     ) : answer?.skip ? (
@@ -491,7 +567,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                     ) : answer?.doc ? (
                                        <span className="text-[#cfc6dd]">📄 Sent</span>
                                     ) : (
-                                       <span className="text-[#a89bb8]">Not heard.</span>
+                                       <span className="text-[#a89bb8]">
+                                          {row.status === 'open' && !path ? 'Not answered yet.' : 'Not heard.'}
+                                       </span>
                                     )}
                                  </p>
                                  {second ? (
@@ -563,7 +641,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                           ? 'Clip removed (older than 30 days, never signed up).'
                                           : answer?.text
                                             ? 'Typed answer.'
-                                            : 'No clip for this answer.'}
+                                            : row.status === 'open'
+                                              ? null
+                                              : 'No clip for this answer.'}
                                     </p>
                                  )}
                               </li>
@@ -573,19 +653,37 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      <Followups clips={clips} onOpen={play} row={row} />
                      <IncomeProof clips={clips} onOpen={play} row={row} />
                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        {loanIds.has(row.id) ? (
+                           <button className={pillOn} disabled={busy === row.id} onClick={() => void approveLoan(row)} type="button">
+                              ✅ Approve for loan (all papers in, nothing odd, no call needed)
+                           </button>
+                        ) : null}
                         {row.team_decision ? (
                            <span
                               className={`rounded-full px-3 py-1 text-sm font-black ${row.team_decision === 'good' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}
                            >
-                              {row.team_decision === 'good' ? '✅ Good fit (pre-screen only)' : '❌ Not a fit'}
+                              {row.team_decision === 'good' ? '✅ Approved for call' : '❌ Not a fit'}
                               {row.team_reason ? ` — ${row.team_reason}` : ''}
                               {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
                            </span>
                         ) : row.status === 'open' ? null : (
                            <>
-                              <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
-                                 ✅ Good fit
-                              </button>
+                              {row.user_id && notSeen.has(row.user_id) ? (
+                                 <span className="w-full text-sm font-semibold text-red-300">
+                                    {maySkip ? notSeen.get(row.user_id) : `${notSeen.get(row.user_id)}. ${CALL_LOCKED}`}
+                                 </span>
+                              ) : null}
+                              {/* A rejected account cannot book, and an approved one is past the call: the message would be wrong. */}
+                              {row.user?.loan_access_status === 'rejected' || row.user?.loan_access_status === 'approved' ? null : (
+                                 <button
+                                    className={pill}
+                                    disabled={busy === row.id || (!maySkip && !!row.user_id && notSeen.has(row.user_id))}
+                                    onClick={() => void decide(row, 'good')}
+                                    type="button"
+                                 >
+                                    ✅ Approve for call
+                                 </button>
+                              )}
                               {askingReason === row.id ? (
                                  NOT_FIT_REASONS.map((reason) => (
                                     <button
@@ -615,7 +713,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                   </li>
                );
             })}
-         </ul>
+         </PaperCards>
       </section>
    );
 }

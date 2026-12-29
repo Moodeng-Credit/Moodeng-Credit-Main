@@ -39,24 +39,24 @@ const REASONS: { Icon: ComponentType<{ className?: string; strokeWidth?: number 
    {
       Icon: Lock,
       title: 'Access',
-      body: 'Finishing verification is what unlocks loan requests, and it is the point where you start earning Pandesal points.'
+      body: 'You need this check before you can borrow. It is not the only step. Moodeng also asks for proof of income and a short video call, and not everyone is approved.'
    },
    {
       Icon: Users,
       title: 'Trust',
-      body: 'Moo-lenders are funding real people, not anonymous accounts. That confidence is what gets requests on the board funded.'
+      body: 'Moo-lenders are funding real people, not anonymous accounts. They can see that your ID is verified. They never see the ID itself.'
    }
 ];
 
 const STEPS: string[] = [
-   'Tap "Verify Yourself" in the app and choose "Verify Your ID".',
-   'Have your physical national ID ready and find good, even lighting.',
-   'Complete the quick ID photo + selfie check — it takes about 3 minutes.',
+   'Tap "Verify Yourself" in the app, then tap "Continue with my ID".',
+   'Have your ID ready and find good, even light.',
+   'Take a photo of your ID and a quick selfie. It takes a few minutes.',
    'Most checks finish in minutes. If yours needs a human review, we will notify you as soon as it is done — usually within a few hours, at most 1 business day.'
 ];
 
 const NEED: { Icon: ComponentType<{ className?: string; strokeWidth?: number }>; label: string; hint: string }[] = [
-   { Icon: IdCard, label: 'Your physical national ID', hint: 'The real card in hand, not a photocopy or a picture on another screen.' },
+   { Icon: IdCard, label: 'A valid ID', hint: 'The real card in hand, not a photocopy or a picture on another screen.' },
    { Icon: Camera, label: 'Good, even lighting', hint: 'Avoid glare and hard shadows across the card or your face.' },
    { Icon: Smartphone, label: 'Chrome or Safari', hint: 'Not the browser inside Facebook or Messenger — those can stall the check.' }
 ];
@@ -74,8 +74,12 @@ const FAQS: { q: string; a: string }[] = [
       a: 'The check itself takes about 3 minutes. Most results come back within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, and at most 1 business day.'
    },
    {
+      q: 'Which IDs can I use?',
+      a: 'In the Philippines you can use PhilSys or ePhilID, UMID, a driver’s license, a passport, a voter’s ID or a senior citizen ID. If yours is not on the list, tap "My ID isn’t listed" in the app.'
+   },
+   {
       q: 'Does Moodeng store a copy of my ID?',
-      a: 'No. Your ID is checked by our secure verification partner and is never stored by Moodeng.'
+      a: 'Yes. Our verification partner runs the check and sends Moodeng the result, your ID details, and the ID and selfie images. We keep these records for up to 5 years after your account closes, or longer if the law requires.'
    },
    {
       q: 'Do I have to verify again for every loan?',
@@ -83,17 +87,17 @@ const FAQS: { q: string; a: string }[] = [
    },
    {
       q: 'Which countries are supported?',
-      a: `National ID verification is currently supported for ${SUPPORTED_DIDIT_COUNTRIES.map((country) => country.name).join(', ')}.`
+      a: `The ID check is available for ${SUPPORTED_DIDIT_COUNTRIES.map((country) => country.name).join(', ')}.`
    },
    {
       q: 'I already use World App — can I use that instead?',
-      a: 'Yes. If you are already verified in World App, either in person at an Orb or with a biometric passport, you can choose "Verify with World ID" and confirm through the World App instead of doing the ID check.'
+      a: 'Yes. If you are already verified in World App, in person at an Orb or with a biometric passport, tap "Use World ID instead" and confirm in the World App. For everyone else, it is the ID photo and selfie.'
    }
 ];
 
 const RELATED: { to: string; title: string; blurb: string }[] = [
    { to: '/academy/money/add-funds', title: 'Add funds to your wallet', blurb: 'Buy USDC and send it to your wallet on Base.' },
-   { to: '/academy/money/withdraw', title: 'Withdraw to your bank', blurb: 'Cash out USDC to your bank or e-wallet.' },
+   { to: '/academy/money/withdraw', title: 'Cash out to pesos', blurb: 'Get pesos in GCash, or in a bank through PDAX.' },
    { to: '/academy/money/repay', title: 'Repay your loan', blurb: 'Repay on time to earn Pandesal points.' }
 ];
 
@@ -258,7 +262,7 @@ export default function VerifyGuide() {
                {/* Supported countries */}
                <SectionCard title="Supported countries">
                   <p className="-mt-1 mb-3 text-md-b2 font-normal leading-[1.5] text-md-neutral-1200">
-                     National ID verification is available for these countries.
+                     The ID check is available for these countries.
                   </p>
                   <ul className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 md:grid-cols-4">
                      {SUPPORTED_DIDIT_COUNTRIES.map(({ code, name, Flag }) => (
@@ -291,9 +295,8 @@ export default function VerifyGuide() {
                {/* World ID alternative */}
                <SectionCard title="Already use World App?">
                   <p className="text-md-b2 font-normal leading-[1.5] text-md-neutral-1200">
-                     If you are already verified in World App — in person at an Orb, or with a biometric passport — you can choose
-                     <strong className="font-semibold text-md-heading"> Verify with World ID</strong> instead and confirm through the World
-                     App, rather than doing the ID photo check.
+                     If you are already verified in World App, in person at an Orb or with a biometric passport, you can tap &ldquo;Use
+                     World ID instead&rdquo; and skip the ID photo.
                   </p>
                </SectionCard>
 
@@ -301,10 +304,11 @@ export default function VerifyGuide() {
                <div className="flex items-start gap-3 rounded-md-lg border border-md-primary-300 bg-md-primary-100 p-md-3 md:p-md-4">
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-md-primary-1200" strokeWidth={2.2} />
                   <div>
-                     <p className="text-md-b2 font-semibold text-md-primary-1500">Your ID is never stored by Moodeng</p>
+                     <p className="text-md-b2 font-semibold text-md-primary-1500">What happens to your ID</p>
                      <p className="mt-1 text-md-b2 font-medium leading-[1.5] text-md-primary-1500">
-                        The check is run by our secure verification partner. Moodeng receives the result — whether you passed — not a copy
-                        of your document.
+                        Our verification partner runs the check. Moodeng receives the result, your name, date of birth, ID details, and the
+                        ID and selfie images. We keep these records for up to 5 years after your account closes, or longer if the law
+                        requires. Moo-lenders never see your ID.
                      </p>
                   </div>
                </div>

@@ -136,6 +136,21 @@ Deno.test('logMessengerContact: a stranger stays a stranger, and a SendPulse id 
    assertEquals(users[0].messenger_psid, 'sp-contact-old');
 });
 
+Deno.test('logMessengerContact: two accounts on one chat, the approved one gets the photos, unless the other has a call coming up', async () => {
+   const { logMessengerContact } = await import('./messengerContactLog.ts');
+   const now = Date.now();
+   // The database gives the newest first: here an empty second account.
+   const empty = { id: 'user-empty', messenger_psid: 'sp-shared', facebook_name: null, video_call_starts_at: null as string | null, loan_access_status: 'none' };
+   const real = { id: 'user-with-loans', messenger_psid: 'sp-shared', facebook_name: null, video_call_starts_at: null, loan_access_status: 'approved' };
+   const { svc, events } = fakeUsersDb([empty, real]);
+   assertEquals((await logMessengerContact(svc, 'sp-shared', 'message', now))?.userId, 'user-with-loans');
+   assertEquals(events[0].user_id, 'user-with-loans');
+   empty.video_call_starts_at = new Date(now + 3600_000).toISOString();
+   assertEquals((await logMessengerContact(svc, 'sp-shared', 'message', now))?.userId, 'user-empty');
+   // Nobody approved: still the newest.
+   assertEquals((await logMessengerContact(fakeUsersDb([{ ...empty, video_call_starts_at: null }, { ...real, loan_access_status: 'rejected' }]).svc, 'sp-shared', 'message', now))?.userId, 'user-empty');
+});
+
 // ---- claiming a chat's rows, and what it does to "last seen" (our own stop flag depends on it) ----
 // A stand-in that keeps what was written to messenger_contacts.
 const fakeClaimDb = () => {

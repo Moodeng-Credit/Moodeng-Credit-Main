@@ -15,8 +15,8 @@ export default function HowWeVerifySection(): JSX.Element {
                   Verified humans, clearer lending signals.
                </h2>
                <p className="mt-5 max-w-[760px] text-2xl leading-snug text-zinc-800 max-md:text-xl">
-                  Borrowers complete a quick ID + selfie check, or verify with World ID, before they can request loans. That gives
-                  moo-lenders a real-person signal, and the ID is checked by our verification partner, never stored by Moodeng.
+                  Borrowers send a photo of their ID and a selfie before they can borrow. Our verification partner does the check. Moodeng
+                  receives and keeps the result, the ID details and the photos. Moo-lenders do not see the ID.
                </p>
 
                <div className="mt-7 grid gap-3 sm:grid-cols-3">
@@ -38,7 +38,7 @@ export default function HowWeVerifySection(): JSX.Element {
             <div className="lender-world-verify__badge" aria-label="World ID">
                <img src="/brand/world-full-logo.svg" alt="World" className="lender-world-verify__logo" />
                <div>
-                  <div className="text-sm font-semibold uppercase tracking-[0.16em] text-zinc-500">Verified with</div>
+                  <div className="text-sm font-semibold uppercase tracking-[0.16em] text-zinc-500">Another way to verify</div>
                   <div className="text-4xl font-semibold leading-none">World ID</div>
                   <div className="mt-3 text-base leading-6 text-zinc-600">
                      Borrowers who already use World App can verify with World ID instead of the ID + selfie check.

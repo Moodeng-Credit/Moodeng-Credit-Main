@@ -212,7 +212,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Start paying before you need any of these loans. Twelve months cannot be bought in one day.'
+               text: 'Costs and choices are in [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared). Start paying before you need any of these loans. Twelve months cannot be bought in one day.'
             }
          ]
       },
@@ -329,6 +329,7 @@ export default defineArticle({
       '/blogs/sss-loanlite-microloan-guide',
       '/learn/irregular-income-budget-freelancer',
       '/blogs/13th-month-pay-resigned-prorated-freelancer',
-      '/learn/proof-of-income-without-payslip'
+      '/learn/proof-of-income-without-payslip',
+      '/blogs/where-to-borrow-5000-options-compared'
    ]
 });

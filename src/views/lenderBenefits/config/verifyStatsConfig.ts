@@ -15,16 +15,16 @@ export const VerifyStatsCardConfig: VerifyStatsCardProps[] = [
       title: 'Identity verified',
       titleColor: 'text-sky-600',
       subtitle: 'Real-person signal',
-      description: 'Borrowers pass a quick ID + selfie check, or verify with World ID, before they can request funding.',
+      description: 'Borrowers pass an ID and selfie check before they can borrow.',
       icon: BadgeCheck,
       accentColor: '#0ea5e9',
       accentSoftColor: '#e0f2fe'
    },
    {
-      title: 'Worker hubs first',
+      title: 'Philippines first',
       titleColor: 'text-indigo-600',
-      subtitle: 'SEA worker corridors',
-      description: 'We start with overseas worker hubs, including South Korea, Taiwan, Japan, Singapore, and nearby cities.',
+      subtitle: 'Working people',
+      description: 'Borrowers need a job or steady income, and a valid ID.',
       icon: Globe2,
       accentColor: '#6366f1',
       accentSoftColor: '#eef2ff'

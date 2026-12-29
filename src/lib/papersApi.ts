@@ -127,6 +127,20 @@ export async function sayNoElectricBill(how: string): Promise<boolean> {
    }
 }
 
+/**
+ * "I can't get this": the paper and why (say_cant_get_paper). A note for the team, it changes no paper. Gives back the note as
+ * saved (what they wrote there earlier today stays in it), null when it was not saved. Never throws.
+ */
+export async function sayCantGetPaper(id: PaperId, why: string): Promise<string | null> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('say_cant_get_paper' as never, { p_paper: id, p_why: why } as never);
+      const said = data as { ok?: boolean; note?: string } | null;
+      return !error && said?.ok === true ? (said.note ?? `Can't get this: ${why}`) : null;
+   } catch {
+      return null;
+   }
+}
+
 /** Who the name on a bill is to them (say_bill_name): true when saved. Never throws. */
 export async function sayBillName(key: string, answer: BillNameAnswer): Promise<boolean> {
    try {

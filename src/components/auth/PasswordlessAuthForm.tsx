@@ -9,13 +9,7 @@ import { PhFlag } from '@/components/auth/PhFlag';
 
 import { useResendCooldown } from '@/hooks/useResendCooldown';
 
-import {
-   buildEmailConfirmationPath,
-   buildPhoneCodePath,
-   PENDING_VERIFICATION_EMAIL_KEY,
-   SIGNUP_RESEND_STORAGE_KEY,
-   SMS_RESEND_STORAGE_KEY
-} from '@/lib/authPaths';
+import { codePage, PENDING_VERIFICATION_EMAIL_KEY, SIGNUP_RESEND_STORAGE_KEY, SMS_RESEND_STORAGE_KEY } from '@/lib/authPaths';
 import { isFacebookPrimaryHere } from '@/lib/facebookAuth';
 import { buildAndroidIntentUrl, type InAppBrowserInfo, isFacebookInApp, openInSafari, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
@@ -249,7 +243,8 @@ export function PasswordlessAuthForm({
             smsCooldown.startCooldown();
             savePendingCode({ channel: 'sms', target: check.e164, mode: requestMode });
             trackRequested('sms', check.e164);
-            navigate(buildPhoneCodePath(check.e164));
+            const page = codePage({ phone: check.e164 });
+            navigate(page.to, { state: page.state });
          } catch (err) {
             const view = describeOtpError(err, 'sms');
             if (view.nonPh) redirectNonPh('hook');
@@ -303,7 +298,8 @@ export function PasswordlessAuthForm({
          sessionStorage.setItem(PENDING_VERIFICATION_EMAIL_KEY, email);
          savePendingCode({ channel: 'email', target: email, mode: requestMode });
          trackRequested('email', email);
-         navigate(buildEmailConfirmationPath(email));
+         const page = codePage({ email });
+         navigate(page.to, { state: page.state });
       } catch (err) {
          const view = describeOtpError(err, 'email');
          setNoAccount(Boolean(view.noAccount));

@@ -2,6 +2,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
+import { type Claimant, claimantOf, plainName } from './claimant.ts';
+import { postTurn } from './postTurn.ts';
 
 // moodeng.app/stocks prize-wheel claim.
 //
@@ -12,8 +14,9 @@ import { postDiscord } from '../_shared/discord.ts';
 // only sanity-checked against what the wheel can actually produce, never trusted for a payout.
 //
 // Who is claiming: a logged-in Moodeng account (Authorization: Bearer <user JWT> — TikTok, LINE, email, any
-// sign-in) is a VERIFIED claim tied to that user. Without it, a typed TikTok @handle is accepted as an
-// UNVERIFIED fallback, so the team knows which rows to double-check.
+// sign-in) is a VERIFIED claim tied to that user. A guest session is saved with its user but marked 'guest' and
+// UNVERIFIED. Without a session, a typed TikTok @handle is accepted as an UNVERIFIED fallback, so the team knows
+// which rows to double-check.
 //
 // Storage first: every valid claim is saved in public.stocks_prize_claims (one row per handle,
 // case-insensitive), so a claim is never lost. That row is the source of truth; the Discord ping is
@@ -78,24 +81,17 @@ serve(async (req) => {
 
    // A bearer token, if sent, must be a valid user session — a bad one is rejected, not silently downgraded.
    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
-   let account: { id: string; provider: string; name: string } | null = null;
+   let account: Claimant | null = null;
    if (jwt) {
       const { data, error: authError } = await supabase.auth.getUser(jwt);
       if (authError || !data.user) return json({ error: 'not_logged_in' }, 401);
-      const u = data.user;
-      const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
-      const appMeta = (u.app_metadata ?? {}) as Record<string, unknown>;
-      account = {
-         id: u.id,
-         provider: appMeta.tiktok_open_id ? 'tiktok' : String(meta.provider ?? appMeta.provider ?? 'email').slice(0, 20),
-         name: String(meta.name ?? meta.full_name ?? meta.display_name ?? '').slice(0, 100)
-      };
+      account = claimantOf(data.user);
    }
 
    const claim = parseClaim(body, { requireHandle: !account });
    if (!claim) return json({ error: 'invalid_claim' }, 400);
 
-   const { error } = await supabase.from('stocks_prize_claims').insert({
+   const { data: saved, error } = await supabase.from('stocks_prize_claims').insert({
       tiktok_handle: claim.handle,
       user_id: account?.id ?? null,
       provider: account?.provider ?? null,
@@ -104,12 +100,38 @@ serve(async (req) => {
       points: claim.points,
       tickets: claim.tickets,
       lang: claim.lang
-   });
+   }).select('created_at').single();
    if (error) {
       // 23505 = this handle already claimed. Say OK so the page shows "claimed" and nothing is re-sent.
       if (error.code === '23505') return json({ ok: true, duplicate: true });
       console.error('[stocks-claim] insert failed:', error.code, error.message);
       return json({ error: 'store_failed' }, 500);
+   }
+
+   let recent: number | null = null;
+   if (!account || account.guest) {
+      const { count, error: countError } = await supabase
+         .from('stocks_prize_claims')
+         .select('id', { count: 'exact', head: true })
+         .or('user_id.is.null,provider.eq.guest')
+         .gt('created_at', new Date(Date.parse(saved.created_at) - 3_600_000).toISOString())
+         .lte('created_at', saved.created_at);
+      if (countError) console.error('[stocks-claim] count failed:', countError.code, countError.message);
+      else recent = count;
+   }
+   const turn = postTurn(recent);
+   if (turn !== 'post') {
+      console.warn('[stocks-claim] post skipped, claim saved');
+      if (turn === 'notice') {
+         await postDiscord(
+            {
+               content:
+                  'Many prize wheel claims are coming in. They are all saved in stocks_prize_claims; posts for typed handles and guests pause until it is quieter.'
+            },
+            { prefer: ['DISCORD_PRIZES_WEBHOOK_URL'] }
+         );
+      }
+      return json({ ok: true });
    }
 
    const grab = claim.tickets >= TICKETS_NEEDED;
@@ -121,7 +143,11 @@ serve(async (req) => {
                color: grab ? 0x1aa45b : 0x8336f0,
                fields: [
                   account
-                     ? { name: 'Account (verified)', value: `${account.name || 'no name'} via ${account.provider}`, inline: true }
+                     ? {
+                          name: account.guest ? 'Guest account (unverified)' : 'Account (verified)',
+                          value: `${plainName(account.name) || 'no name'} via ${account.provider}`,
+                          inline: true
+                       }
                      : { name: 'TikTok (typed, unverified)', value: `[@${claim.handle}](https://www.tiktok.com/@${claim.handle})`, inline: true },
                   { name: 'Pandesal points', value: String(claim.points), inline: true },
                   { name: 'Golden tickets', value: `${claim.tickets}/${TICKETS_NEEDED}${grab ? ' (Grab draw)' : ''}`, inline: true },

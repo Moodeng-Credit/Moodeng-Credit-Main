@@ -69,7 +69,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'For any other loan, start with two numbers: the money that really reaches you and the total you pay back. Here are [the seven lines where a lender must be clear](/learn/what-to-check-before-you-take-a-loan).'
+               text: 'For any other loan, start with two numbers: the money that really reaches you and the total you pay back. Here is [how to work out the real cost](/learn/real-cost-of-a-loan). For a list of places to borrow, see [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared).'
             }
          ]
       },
@@ -280,6 +280,8 @@ export default defineArticle({
       '/learn/which-debt-to-pay-first',
       '/learn/paluwagan-guide',
       '/blogs/sss-loanlite-microloan-guide',
-      '/learn/what-to-check-before-you-take-a-loan'
+      '/learn/what-to-check-before-you-take-a-loan',
+      '/learn/real-cost-of-a-loan',
+      '/blogs/where-to-borrow-5000-options-compared'
    ]
 });

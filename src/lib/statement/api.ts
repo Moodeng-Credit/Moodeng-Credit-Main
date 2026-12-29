@@ -5,6 +5,7 @@
 import { uploadIntakeFiles } from '@/lib/intake/api';
 import { parseStatementState, type ProofStatus, type ReadReply, type StatementState } from '@/lib/statement/machine';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { uploadTwice } from '@/lib/upload/keptUpload';
 
 export const STATE_TIMEOUT_MS = 6000;
 // Was 90 s until 2026-12-24: a read that was stopped by the server is started again by itself within this time.
@@ -34,7 +35,7 @@ export const openStatement = async (context: 'registration' | 'loan_request', so
    }
 };
 
-/** One thing they did (problem / route / app / second_account / how-to / that_is_all / holder_mine / alternative / no_statement / followup). Fire and forget. */
+/** One thing they did (problem / route / app / second_account / how-to / that_is_all / holder_mine / alternative / no_statement / followup / used_by). Fire and forget. */
 export const markStatement = (id: string | null, what: string, value: string | null = null) => {
    if (!id) return Promise.resolve(false);
    return rpc('statement_mark', { p_id: id, p_what: what, p_value: value })
@@ -60,14 +61,16 @@ export const submitStatement = async (id: string): Promise<SubmitReply | null> =
 
 /**
  * Upload: at registration into the pre-screening's own folder (the income questions' GCash card path, so the
- * same files count as that answer); before a loan into their own income-docs folder. Paths, or null.
+ * same files count as that answer); before a loan into their own income-docs folder. A file that fails is tried once more.
+ * Paths, or null.
  */
 export const uploadStatementFiles = async (
    where: { context: 'registration'; token: string } | { context: 'loan_request'; statementId: string },
-   files: File[]
+   files: File[],
+   onFileDone?: () => void
 ): Promise<string[] | null> => {
    if (where.context === 'registration') {
-      const sent = await uploadIntakeFiles(where.token, 'gcash', files);
+      const sent = await uploadIntakeFiles(where.token, 'gcash', files, onFileDone);
       return sent ? sent.map((f) => f.path) : null;
    }
    try {
@@ -77,10 +80,15 @@ export const uploadStatementFiles = async (
       const out: string[] = [];
       for (const f of files) {
          const ext = f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : 'jpg';
-         const path = `${uid}/statement-${where.statementId.slice(0, 8)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-         const { error } = await sb().storage.from('income-docs').upload(path, f, { contentType: f.type, upsert: false });
-         if (error) return null;
+         const path = await uploadTwice({
+            bucket: 'income-docs',
+            file: f,
+            makePath: () => `${uid}/statement-${where.statementId.slice(0, 8)}-${crypto.randomUUID().slice(0, 8)}.${ext}`,
+            contentType: f.type
+         });
+         if (!path) return null;
          out.push(path);
+         onFileDone?.();
       }
       return out;
    } catch {
@@ -118,13 +126,15 @@ const sendForRead = async (body: Record<string, unknown>): Promise<Sent> => {
 /**
  * The read of the files just added. The password (when they typed one) goes only in this request's body. Null = it could
  * not be checked: the server said so, no connection, or no answer after READ_TIMEOUT_MS.
+ * `tryId`: the caller's own name for this try (it keeps it for a reload); `resume`: that try is already running, so its
+ * answer is looked up first and the files go again only when the database says the read was lost or never began.
  */
 export const readStatement = async (
    id: string,
    paths: string[],
-   opts: { password?: string | null; attach?: boolean } = {}
+   opts: { password?: string | null; attach?: boolean; tryId?: string; resume?: boolean } = {}
 ): Promise<ReadReply | null> => {
-   const tryId = crypto.randomUUID();
+   const tryId = opts.tryId ?? crypto.randomUUID();
    const typed = Boolean(opts.password);
    const body = {
       kind: 'statement_read',
@@ -153,7 +163,7 @@ export const readStatement = async (
    };
 
    const same = `${id}|${paths.join('|')}`;
-   const again = !typed && askedBefore.has(same);
+   const again = !typed && (opts.resume === true || askedBefore.has(same));
    askedBefore.add(same);
 
    return new Promise<ReadReply | null>((resolve) => {

@@ -1,13 +1,7 @@
-import { Link } from 'react-router-dom';
-
 import { isSupportChatEnabled, openSupportChat } from '@/lib/support/liveChat';
 import { ICON_MASK_BASE, TELEGRAM_SUPPORT_URL } from '@/views/support/constants';
 
-interface NeedMoreHelpProps {
-   showTeamLink?: boolean;
-}
-
-export default function NeedMoreHelp({ showTeamLink = false }: NeedMoreHelpProps) {
+export default function NeedMoreHelp() {
    // "Get In Touch" is the primary support CTA on the /support hub. It now opens
    // the live chat — the same conversation the /help page starts — so the team is
    // reached the same way from both. It falls back to Telegram only when live
@@ -46,27 +40,6 @@ export default function NeedMoreHelp({ showTeamLink = false }: NeedMoreHelpProps
                </button>
             </div>
          </div>
-
-         {showTeamLink ? (
-            <Link
-               to="/team"
-               className="flex w-full items-center justify-between rounded-md-input border border-md-primary-500 bg-md-neutral-100 px-md-3 py-md-2 text-left shadow-md-card transition-all duration-150 hover:border-md-primary-900 hover:bg-md-primary-100/60 active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-1200"
-            >
-               <span className="flex min-w-0 flex-col">
-                  <span className="text-md-b1 font-semibold text-md-heading">Meet the Moodeng Credit Team</span>
-                  <span className="text-md-b3 font-medium text-md-neutral-1200">See the people building borrower trust.</span>
-               </span>
-               <span
-                  className="ml-md-2 h-6 w-6 shrink-0 bg-md-primary-1200"
-                  aria-hidden="true"
-                  style={{
-                     ...ICON_MASK_BASE,
-                     WebkitMaskImage: "url('/icons/chevron-right.svg')",
-                     maskImage: "url('/icons/chevron-right.svg')"
-                  }}
-               />
-            </Link>
-         ) : null}
       </div>
    );
 }

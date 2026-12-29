@@ -212,6 +212,10 @@ export const paperOffersNone = (p: Pick<Paper, 'id' | 'state' | 'none'>): boolea
    p.id === 'papers_electric' && p.none === 'offer' && (p.state === 'missing' || p.state === 'not_enough');
 /** Shorter than this says nothing (public.say_no_electric_bill keeps the same). */
 export const NO_BILL_MIN = 3;
+/** The longest reason with "I can't get this" (public.say_cant_get_paper keeps the same). */
+export const PAPER_WHY_MAX = 240;
+/** Their "I can't get this" is saved for the team in English ("Can't get this: why"). This is what follows it, null = another note. Pure. */
+export const afterCantGet = (note: string): string | null => /^Can't get this(?=: | · |$)([^]*)$/.exec(note)?.[1] ?? null;
 
 /** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something, and the database takes it. Pure. */
 export const paperOffersCash = (p: Pick<Paper, 'id' | 'state' | 'cash'>): boolean =>
@@ -239,7 +243,32 @@ export const PAPERS_COPY = {
       uploadAgain: 'Send a new one',
       uploading: 'Sending…',
       send: 'Send request',
+      sendVerify: 'Verify ID & send request',
       cantGet: 'I can’t get this',
+      cantGetWhich: 'Which one can’t you get?',
+      cantGetWhy: 'Why can’t you get it?',
+      cantGetExample: 'Example: My boss doesn’t give payslips',
+      cantGetSend: 'Tell the team',
+      cantGetSaved: 'Thank you. Our team can read this now.',
+      cantGetStill: 'If you get it later, you can still send it here.',
+      cantGetFacebook: 'Message us on Facebook',
+      otherTitle: 'Send something else',
+      otherHint: {
+         papers_payslips: 'For example a service record, a work contract or a COE',
+         papers_pay_lands: 'For example a passbook page or a letter from your employer',
+         papers_bill: 'For example a receipt, or a photo of what you need to pay',
+         papers_gscore: 'For example your limit in another loan app'
+      },
+      otherWhat: 'What is it?',
+      otherExample: 'Example: Employment Service Record',
+      otherAdd: 'Add photo or PDF',
+      otherCamera: 'Photos don’t open here. Take a photo instead',
+      otherSend: 'Send this instead',
+      otherSaved: 'Thank you! Our team will look at it.',
+      otherNothing: 'I have nothing else to send',
+      keepOr: 'Or keep the limit you have',
+      keepLine: 'No more documents. Your limit stays the same.',
+      keepButton: 'Keep my limit',
       paidCash: 'I’m paid in cash',
       noBill: 'I don’t have one',
       lastBillAsk: 'Last month’s bill is fine too.',
@@ -254,7 +283,7 @@ export const PAPERS_COPY = {
       tooManyFiles: 'Too many files at once. Send up to 20, then the rest.',
       uploadingOf: (n: number, total: number) => `Sending ${n} of ${total}…`,
       tooBig: 'That file is too big. Send one under 10 MB.',
-      password: 'PDF password',
+      password: 'GCash number or password',
       openPdf: 'Open',
       addNote: 'Add a note',
       editNote: 'Change',
@@ -262,7 +291,7 @@ export const PAPERS_COPY = {
       noteLabel: 'A note for our team',
       noteExample: 'Example: My pay was late this month',
       wrongPassword: (left: number) =>
-         left > 0 ? `Wrong password. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong password. Send a new file.',
+         left > 0 ? `That didn’t open it. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That didn’t open it. Send screenshots instead.',
       platformPay: 'Paid on Deel or Upwork? Send 2–3 months of payments.',
       questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
       answerLabel: 'Your answer',
@@ -285,7 +314,33 @@ export const PAPERS_COPY = {
       uploadAgain: 'Mag-send ng bago',
       uploading: 'Sine-send…',
       send: 'I-send ang request',
+      sendVerify: 'I-verify ang ID at ipadala',
       cantGet: 'Wala akong ganito',
+      cantGetWhich: 'Alin ang hindi mo makuha?',
+      cantGetWhy: 'Bakit hindi mo ito makuha?',
+      cantGetExample: 'Halimbawa: Hindi nagbibigay ng payslip ang boss ko',
+      cantGetSend: 'Sabihin sa team',
+      cantGetSaved: 'Salamat. Mababasa na ito ng team namin.',
+      cantGetStill: 'Kung makuha mo ito mamaya, pwede mo pa rin itong i-send dito.',
+      cantGetFacebook: 'I-message kami sa Facebook',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK
+      otherTitle: 'Mag-send ng iba',
+      otherHint: {
+         papers_payslips: 'Halimbawa: service record, kontrata sa trabaho o COE',
+         papers_pay_lands: 'Halimbawa: page ng passbook o sulat mula sa employer mo',
+         papers_bill: 'Halimbawa: resibo, o photo ng kailangan mong bayaran',
+         papers_gscore: 'Halimbawa: ang limit mo sa ibang loan app'
+      },
+      otherWhat: 'Ano ito?',
+      otherExample: 'Halimbawa: Employment Service Record',
+      otherAdd: 'Mag-add ng photo o PDF',
+      otherCamera: 'Hindi mabuksan ang photos dito. Mag-picture na lang',
+      otherSend: 'Ito ang i-send',
+      otherSaved: 'Salamat! Titingnan ito ng team namin.',
+      otherNothing: 'Wala akong ibang mase-send',
+      keepOr: 'O panatilihin ang limit mo ngayon',
+      keepLine: 'Wala nang documents. Hindi magbabago ang limit mo.',
+      keepButton: 'Panatilihin ang limit ko',
       paidCash: 'Cash ang sahod ko',
       noBill: 'Wala akong electric bill',
       lastBillAsk: 'Okay lang din ang bill noong nakaraang buwan.',
@@ -300,7 +355,7 @@ export const PAPERS_COPY = {
       tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 20, tapos ang natitira.',
       uploadingOf: (n: number, total: number) => `Sine-send ang ${n} sa ${total}…`,
       tooBig: 'Masyadong malaki ang file. Mag-send ng mas maliit sa 10 MB.',
-      password: 'Password ng PDF',
+      password: 'GCash number o password',
       openPdf: 'Buksan',
       addNote: 'Mag-add ng note',
       editNote: 'Baguhin',
@@ -308,7 +363,7 @@ export const PAPERS_COPY = {
       noteLabel: 'Note para sa team namin',
       noteExample: 'Halimbawa: Na-late ang sahod ko ngayong buwan',
       wrongPassword: (left: number) =>
-         left > 0 ? `Mali ang password. ${left} subok na lang ang natitira.` : 'Mali ang password. Mag-send ng bagong file.',
+         left > 0 ? `Hindi nabuksan. ${left} na subok pa.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
       platformPay: 'Sa Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
       questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} sa ${total}` : 'Isang tanong'),
       answerLabel: 'Sagot mo',
@@ -354,9 +409,15 @@ const FIL_TEXT: Record<string, string> = {
    'The history of the account your pay goes into, showing your last payday. Paid in cash? Tap “I don’t have this” and tell us':
       'History ng account kung saan pumapasok ang sahod mo, kita ang huling sahod. Cash ang sahod? I-tap ang “Wala ako nito” at sabihin sa amin',
    'Who made the betting payments?': 'Sino ang gumawa ng mga bayad sa betting?',
+   'About some payments in your history': 'Tungkol sa ilang bayad sa history mo',
+   'Where the money for these payments came from': 'Kung saan galing ang pera para sa mga bayad na ito',
    'Sign your promise': 'Pirmahan ang pangako mo',
    'Read it, then type your full name.': 'Basahin ito, tapos i-type ang buong pangalan mo.',
    'Read and sign your agreement': 'Basahin at pirmahan ang kasunduan mo',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'May ilang bayad sa history mo na napunta sa mga app at site. Sabihin sa amin kung para saan ang mga iyon, at kung sino ang gumagamit ng account na ito.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'May ilang bayad sa history mo na napunta sa mga app at site. Ipakita sa amin kung saan galing ang perang iyon: mga resibo, o chat mo sa mga taong nagpadala.',
    'It is about betting. Read it, then type your full name.': 'Tungkol ito sa betting. Basahin ito, tapos i-type ang buong pangalan mo.',
    'One more thing for our team': 'Isa pang bagay para sa team namin'
 };
@@ -367,6 +428,10 @@ const PAY_FROM =
 // The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
 // FIL: native check
 const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// They tapped "I'm paid in cash" but had named a bank before (app_private.cash_screenshot_ask): "A screenshot of your BDO showing
+// your pay for 30 Nov".
+// FIL: native check
+const PAY_SCREENSHOT = /^A screenshot of your (.{2,40}) showing your pay for (\d{1,2} [A-Z][a-z]{2})$/;
 // Over $20 the history is two months. Signed a betting limit: from the same app as last time.
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
@@ -385,10 +450,16 @@ export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string
 // "betting sites", so those (and every other text) go out in English and are swapped there.
 const NAMED_TEXT: Record<
    OtherLanguage,
-   { account: (name: string, from: string) => string; betsSeen: (names: string) => string; betsWho: (names: string) => string }
+   {
+      account: (name: string, from: string) => string;
+      screenshot: (name: string, payday: string) => string;
+      betsSeen: (names: string) => string;
+      betsWho: (names: string) => string;
+   }
 > = {
    id: {
       account: (name, from) => `Riwayat ${name} kamu, dari ${from} sampai hari ini`,
+      screenshot: (name, payday) => `Screenshot ${name} kamu yang menunjukkan gajimu untuk ${payday}`,
       betsSeen: (names) =>
          `Kami melihat pembayaran ke ${names} di riwayatmu. Kalau itu untuk pelangganmu, tunjukkan bahwa mereka yang mengirimimu uangnya: struk GCash atau chat kamu dengan mereka.`,
       betsWho: (names) =>
@@ -396,6 +467,7 @@ const NAMED_TEXT: Record<
    },
    th: {
       account: (name, from) => `ประวัติ ${name} ของคุณ ตั้งแต่ ${from} ถึงวันนี้`,
+      screenshot: (name, payday) => `ภาพหน้าจอ ${name} ของคุณที่เห็นเงินเดือนของวันที่ ${payday}`,
       betsSeen: (names) =>
          `เราเห็นการจ่ายเงินให้ ${names} ในประวัติของคุณ ถ้าเป็นการจ่ายแทนลูกค้า แสดงให้เราเห็นว่าลูกค้าส่งเงินให้คุณ: ใบเสร็จ GCash หรือแชทของคุณกับลูกค้า`,
       betsWho: (names) =>
@@ -403,6 +475,7 @@ const NAMED_TEXT: Record<
    },
    vi: {
       account: (name, from) => `Lịch sử ${name} của bạn, từ ${from} đến hôm nay`,
+      screenshot: (name, payday) => `Ảnh chụp màn hình ${name} của bạn cho thấy lương ngày ${payday}`,
       betsSeen: (names) =>
          `Chúng tôi thấy các khoản thanh toán cho ${names} trong lịch sử của bạn. Nếu là trả giúp khách hàng, hãy cho chúng tôi thấy họ đã gửi tiền cho bạn: biên lai GCash hoặc tin nhắn của bạn với họ.`,
       betsWho: (names) =>
@@ -412,6 +485,8 @@ const NAMED_TEXT: Record<
 const namedText = (text: string, lang: OtherLanguage): string => {
    const yours = YOUR_PAY_FROM.exec(text);
    if (yours) return NAMED_TEXT[lang].account(yours[1], dayMonthWords(yours[2], lang));
+   const shot = PAY_SCREENSHOT.exec(text);
+   if (shot) return NAMED_TEXT[lang].screenshot(shot[1], dayMonthWords(shot[2], lang));
    const bets = BETS_SEEN.exec(text) ?? BETS_WHO.exec(text);
    if (!bets || bets[1] === 'betting sites') return text;
    return BETS_SEEN.test(text) ? NAMED_TEXT[lang].betsSeen(bets[1]) : NAMED_TEXT[lang].betsWho(bets[1]);
@@ -423,6 +498,8 @@ export const paperText = (text: string, lang: PapersLanguage, locale?: string | 
    if (lang !== 'fil') return text;
    const yours = YOUR_PAY_FROM.exec(text);
    if (yours) return `History ng ${yours[1]} mo, mula ${yours[2]} hanggang ngayon`;
+   const shot = PAY_SCREENSHOT.exec(text);
+   if (shot) return `Screenshot ng ${shot[1]} mo, kita ang sahod mo para sa ${shot[2]}`;
    const from = PAY_FROM.exec(text);
    if (from) {
       const cash = from[2] ? '. Cash ang sahod? I-tap ang “Wala ako nito” at sabihin sa amin' : '';
@@ -529,7 +606,9 @@ export function paperFixLine(
             ? 'Kailangan namin ng 2–3 buwan ng payments. I-send din ang mas luma.'
             : 'We need 2–3 months of payments. Send the older ones too.';
       case 'locked_pdf':
-         return fil ? 'Naka-lock ang PDF. I-type ang password nito.' : 'This PDF is locked. Type its password.';
+         return fil
+            ? 'Naka-lock ang PDF. Galing sa GCash? I-type ang GCash number mo. Kung hindi, ang password ng file.'
+            : 'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.';
       case 'no_money':
          return fil
             ? 'Walang pumapasok na pera dito. I-send ang account na mas ginagamit mo.'

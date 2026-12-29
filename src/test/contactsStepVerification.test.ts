@@ -539,6 +539,206 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       }
    });
 
+   const ANDROID_CHROME = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36';
+   const ANDROID_FACEBOOK =
+      'Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/540.0.0.0;]';
+   const linkByText = (text: string) => Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.trim() === text);
+   const tapLink = async (text: string) => {
+      const link = linkByText(text);
+      // jsdom can't navigate; on a phone the link opens by itself.
+      link?.addEventListener('click', (e) => e.preventDefault());
+      await act(async () => {
+         link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+         await Promise.resolve();
+      });
+   };
+
+   it('Android: our Facebook page is there before anything fails, and tapping it takes the code along', async () => {
+      Object.defineProperty(navigator, 'userAgent', { value: ANDROID_CHROME, configurable: true });
+      const writeText = vi.fn(async () => undefined);
+      vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+      await render();
+      await tapMessengerCard();
+      expect(container.querySelector('[data-testid="messenger-didnt-open"]')).toBeNull();
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeTruthy();
+      // Chrome already: nothing to offer about opening Chrome.
+      expect(linkByText('Or open in Chrome')).toBeUndefined();
+
+      await tapLink('Open our Facebook page');
+      expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
+      expect(supa.rpc).toHaveBeenCalledWith('mark_messenger_chat_opened');
+      expect(JSON.parse(window.sessionStorage.getItem('moodeng.messengerVerifyPending') ?? '{}')).toMatchObject({ code: 'MDNG-ABC123' });
+   });
+
+   describe('iPhone in Safari: one tap opens Messenger, copies the code and notes the time', () => {
+      const IPHONE_SAFARI =
+         'Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1';
+      const messengerLinkCard = () =>
+         Array.from(container.querySelectorAll('a')).find((a) => (a.textContent ?? '').trim().startsWith('Messenger'));
+      const renderOnIPhone = async () => {
+         Object.defineProperty(navigator, 'userAgent', { value: IPHONE_SAFARI, configurable: true });
+         const writeText = vi.fn(async () => undefined);
+         vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+         await render();
+         // The code is asked for as soon as the card shows.
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         return writeText;
+      };
+      const tapCard = async () => {
+         const card = messengerLinkCard();
+         expect(card).toBeTruthy();
+         card?.addEventListener('click', (e) => e.preventDefault());
+         await act(async () => {
+            card?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+         });
+      };
+
+      it('the card is the coded link itself, and nothing is noted before the tap', async () => {
+         await renderOnIPhone();
+         expect(messengerLinkCard()?.getAttribute('href')).toContain('m.me');
+         expect(messengerLinkCard()?.getAttribute('href')).toContain('MDNG-ABC123');
+         expect(supa.rpc).not.toHaveBeenCalledWith('mark_messenger_chat_opened');
+      });
+
+      it('the tap copies the code, notes the time, and leaves the paste card open for when they come back', async () => {
+         const writeText = await renderOnIPhone();
+         await tapCard();
+         expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
+         expect(supa.rpc).toHaveBeenCalledWith('mark_messenger_chat_opened');
+         expect(container.textContent).toContain('📋 Code copied: MDNG-ABC123');
+         expect(container.textContent).toContain('Tap Send in our chat.');
+         // Opening it again uses the same coded link, not the Android app link.
+         const again = linkByText('Open Messenger');
+         expect(again?.getAttribute('href')).toContain('m.me');
+         expect(again?.getAttribute('href')).toContain('MDNG-ABC123');
+         // One card, not the old spinner with the code hidden behind a wait.
+         expect(container.textContent).not.toContain('Not confirmed yet?');
+         expect(container.textContent).not.toContain('Confirming on Messenger');
+      });
+
+      it('our Facebook page is offered too, and takes the code along', async () => {
+         const writeText = await renderOnIPhone();
+         await tapCard();
+         writeText.mockClear();
+         supa.rpc.mockClear();
+         await tapLink('Open our Facebook page');
+         expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
+         expect(supa.rpc).toHaveBeenCalledWith('mark_messenger_chat_opened');
+      });
+
+      it('says so when the code could not be copied', async () => {
+         Object.defineProperty(navigator, 'userAgent', { value: IPHONE_SAFARI, configurable: true });
+         vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: vi.fn(async () => Promise.reject(new Error('NotAllowedError'))) } }));
+         await render();
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         await tapCard();
+         expect(container.textContent).toContain('Press and hold to copy: MDNG-ABC123');
+      });
+
+      it('back on the page after Safari dropped it: the same code and the paste card are there', async () => {
+         await renderOnIPhone();
+         await tapCard();
+         act(() => root.unmount());
+         root = createRoot(container);
+         await render();
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         expect(container.textContent).toContain('MDNG-ABC123');
+         expect(linkByText('Open Messenger')?.getAttribute('href')).toContain('MDNG-ABC123');
+      });
+   });
+
+   it('Android: after a failed try only the big "didn\'t open" card shows, not the small line too', async () => {
+      Object.defineProperty(navigator, 'userAgent', { value: ANDROID_CHROME, configurable: true });
+      await render();
+      await tapMessengerCard();
+      await tapLink('Copy code & open Messenger');
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(3_100);
+      });
+      expect(container.querySelector('[data-testid="messenger-didnt-open"]')).toBeTruthy();
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeNull();
+   });
+
+   it('Android in TikTok: one "didn\'t open" question at a time, and choosing our page stops the countdown', async () => {
+      const inApp = (app: string) =>
+         `Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.0.0 Mobile Safari/537.36 ${app}`;
+      Object.defineProperty(navigator, 'userAgent', { value: inApp('musical_ly_2023 BytedanceWebview'), configurable: true });
+      await render();
+      await tapMessengerCard();
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeTruthy();
+      await act(async () => {
+         buttonByText(container, 'Copy code & open Messenger')?.click();
+      });
+      expect(container.textContent).toContain('Leave TikTok and open');
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeNull();
+
+      act(() => root.unmount());
+      root = createRoot(container);
+      window.sessionStorage.clear();
+      Object.defineProperty(navigator, 'userAgent', { value: inApp('Instagram 350.0.0.0'), configurable: true });
+      await render();
+      await tapMessengerCard();
+      await act(async () => {
+         buttonByText(container, 'Copy code & open Messenger')?.click();
+      });
+      expect(container.textContent).toContain('Open Messenger (3)');
+      await tapLink('Open our Facebook page');
+      expect(container.textContent).not.toMatch(/Open Messenger \(\d\)/);
+      supa.rpc.mockClear();
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(4_000);
+      });
+      expect(supa.rpc).not.toHaveBeenCalledWith('mark_messenger_chat_opened');
+   });
+
+   it('Android in Indonesia keeps its own steps: no page link, no Chrome link, the old hint stays', async () => {
+      window.sessionStorage.setItem('moodeng.msgrCountry', 'ID');
+      Object.defineProperty(navigator, 'userAgent', { value: ANDROID_CHROME, configurable: true });
+      await render();
+      await tapMessengerCard();
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeNull();
+      expect(container.textContent).toContain('No Messenger app? Open Facebook');
+   });
+
+   it("Android in Facebook's browser: offers Chrome with the code, and shows Facebook's own menu when nothing opens", async () => {
+      Object.defineProperty(navigator, 'userAgent', { value: ANDROID_FACEBOOK, configurable: true });
+      await render();
+      await tapMessengerCard();
+      const href = linkByText('Or open in Chrome')?.getAttribute('href') ?? '';
+      expect(href).toMatch(/^intent:\/\//);
+      expect(href).toContain('/fb/MDNG-ABC123?from=fb#Intent;');
+      expect(href).toContain('package=com.android.chrome');
+
+      await tapLink('Or open in Chrome');
+      expect(new URL(window.location.href).searchParams.get('fbcode')).toBeNull();
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(1_600);
+      });
+      // The menu opens the address on screen, so the code is on it now...
+      expect(new URL(window.location.href).searchParams.get('fbcode')).toBe('MDNG-ABC123');
+      expect(linkByText('Or open in Chrome')).toBeUndefined();
+      // ...and stays on it when they close the steps before opening the menu...
+      await act(async () => {
+         buttonByText(container, 'Got it')?.click();
+      });
+      expect(linkByText('Or open in Chrome')).toBeTruthy();
+      expect(new URL(window.location.href).searchParams.get('fbcode')).toBe('MDNG-ABC123');
+
+      // ...and comes off again once the bot has confirmed them.
+      supa.state.usersRow.messenger_verified_at = '2026-12-25T03:00:00Z';
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(3_100);
+      });
+      expect(new URL(window.location.href).searchParams.get('fbcode')).toBeNull();
+   });
+
    it('picks the attempt back up, with the code showing, after an Android fallback left the page', async () => {
       window.sessionStorage.setItem(
          'moodeng.messengerVerifyPending',
@@ -1017,6 +1217,8 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       // The wait now reads as active work (with a reopen affordance), not a frozen "Waiting…".
       expect(container.textContent).toContain('Confirming on Messenger');
       expect(container.textContent).toContain('Open Messenger again');
+      // Moodeng listens in the place of the old spinner; her picture is fetched only now.
+      expect(container.querySelectorAll('[data-film="can"]')).toHaveLength(1);
    });
 
    it('disables Continue and shows "Submitting…" while the request is posting', async () => {
@@ -1040,15 +1242,15 @@ describe('contact verification link builders', () => {
       expect(decodeURIComponent(link)).toContain('MDNG-ABC123');
    });
 
-   it('builds an m.me link that launches the SendPulse flow with the code as mdng_code', () => {
+   it('builds an m.me link that launches the SendPulse flow, with the code already in the message box', () => {
       const link = buildMessengerVerifyLink('MDNG-ABC123');
       // SendPulse's format: ref={flow_id}__{variable}={value}, unencoded.
-      expect(link).toMatch(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123$/);
+      expect(link).toMatch(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123&text=MDNG-ABC123$/);
    });
 
    it('keeps the SendPulse link unless told otherwise, and builds the link with no flow id for our own app', () => {
       expect(buildMessengerVerifyLink('MDNG-ABC123', 'sendpulse')).toBe(buildMessengerVerifyLink('MDNG-ABC123'));
       // Switch messenger_no_sendpulse: the ref is the code alone; our own Meta app reads it.
-      expect(buildMessengerVerifyLink('MDNG-ABC123', 'own')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/);
+      expect(buildMessengerVerifyLink('MDNG-ABC123', 'own')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123&text=MDNG-ABC123$/);
    });
 });

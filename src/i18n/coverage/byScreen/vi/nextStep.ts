@@ -23,12 +23,15 @@ export const viNextStep: Record<string, string> = {
    'Your phone’s time. Join here when it is time.': 'Theo giờ trên điện thoại của bạn. Đến giờ thì tham gia tại đây.',
    'See my call': 'Xem cuộc gọi của tôi',
    'Thanks for joining the call. Our team is deciding.': 'Cảm ơn bạn đã tham gia cuộc gọi. Đội ngũ của chúng tôi đang quyết định.',
+   'Your call time was not confirmed': 'Giờ cuộc gọi của bạn chưa được xác nhận',
    'The time of your call has passed': 'Đã qua giờ cuộc gọi của bạn',
    'You can request now': 'Bạn có thể gửi yêu cầu rồi',
    'You started a request but did not send it': 'Bạn đã bắt đầu một yêu cầu nhưng chưa gửi',
    'Have these ready. Then open the form and send your request.': 'Chuẩn bị sẵn những thứ này. Sau đó mở biểu mẫu và gửi yêu cầu của bạn.',
    'Open the form and send it.': 'Mở biểu mẫu và gửi.',
    'Open the form': 'Mở biểu mẫu',
+   'Have these ready. Then send your request.': 'Chuẩn bị sẵn những thứ này. Sau đó gửi yêu cầu của bạn.',
+   'Reloan now': 'Vay lại ngay',
    'Your request needs your papers': 'Yêu cầu của bạn cần giấy tờ của bạn',
    'Send papers': 'Gửi giấy tờ',
    'We are checking your papers': 'Chúng tôi đang kiểm tra giấy tờ của bạn',
@@ -54,5 +57,10 @@ export const viNextStep: Record<string, string> = {
    "Your old loan is still to be repaid. You don't need to send us any more papers.":
       'Khoản vay cũ của bạn vẫn cần được trả. Bạn không cần gửi thêm giấy tờ cho chúng tôi.',
    'Your old loan is still to be repaid.': 'Khoản vay cũ của bạn vẫn cần được trả.',
-   'It’s yours!': 'Của bạn đó!'
+   'It’s yours!': 'Của bạn đó!',
+   'This page did not open': 'Trang này không mở được',
+   'Check your connection and try again.': 'Kiểm tra kết nối rồi thử lại.',
+   Sent: 'Đã gửi',
+   Reading: 'Đang đọc',
+   Deciding: 'Đang quyết định'
 };

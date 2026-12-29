@@ -6,9 +6,11 @@
  * supabase/functions/check-loan-input/eval-cases.json and prints what passed and what didn't.
  * Run it after every edit to loan-reason-guide.md, once the function is deployed:
  *
- *   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_ANON_KEY=<anon key> node tools/eval-loan-reason.mjs
+ *   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_ANON_KEY=<anon key> SUPABASE_USER_TOKEN=<access token of a
+ *   signed-in test account> node tools/eval-loan-reason.mjs
  *
- * The anon key is the public one the app ships with. Each run costs a fraction of a cent.
+ * The anon key is the public one the app ships with. The checker answers signed-in people only, up to 60 texts a day
+ * each. Each run costs a fraction of a cent.
  */
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -17,8 +19,9 @@ import { fileURLToPath } from 'node:url';
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const url = process.env.SUPABASE_URL ?? 'https://qplmmxynzxzkfxtayoqr.supabase.co';
 const key = process.env.SUPABASE_ANON_KEY;
-if (!key) {
-   console.error('Set SUPABASE_ANON_KEY (the public anon key).');
+const token = process.env.SUPABASE_USER_TOKEN;
+if (!key || !token) {
+   console.error('Set SUPABASE_ANON_KEY (the public anon key) and SUPABASE_USER_TOKEN (a signed-in test account).');
    process.exit(1);
 }
 
@@ -39,7 +42,7 @@ for (const [group, check] of Object.entries(expectations)) {
    for (const text of list) {
       const res = await fetch(`${url}/functions/v1/check-loan-input`, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, apikey: key },
+         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: key },
          body: JSON.stringify({ kind: 'reason', text })
       });
       const v = await res.json().catch(() => ({}));

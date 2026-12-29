@@ -87,8 +87,8 @@ export const buildWhatsAppVerifyLink = (code: string) =>
 // Messenger verification runs through SendPulse (connected to the Moodeng Credit Page, riding its
 // pre-approved Meta app — no App Review on our side). The link launches SendPulse's "Confirm
 // Facebook" flow and hands it the one-time code as the mdng_code variable; the flow POSTs it to
-// sendpulse-messenger-verify, which stamps users.messenger_verified_at. Opening the link is the whole
-// action — nothing to type (first-time chatters tap Facebook's own "Get Started" once).
+// sendpulse-messenger-verify, which stamps users.messenger_verified_at. The code is
+// also written in the message box for them, so they tap Send (first-time chatters may see "Get Started" first).
 // Format is SendPulse's: ref={flow_id}__{variable}={value}. Left unencoded on purpose to match it
 // exactly; codes are [A-Z0-9-] so there is nothing to escape.
 export const MESSENGER_PAGE_ID = import.meta.env.VITE_MESSENGER_PAGE_ID || '1148756028310286';
@@ -98,8 +98,11 @@ export const SENDPULSE_CONFIRM_FB_FLOW_ID = import.meta.env.VITE_SENDPULSE_CONFI
 // id, the ref is the code itself and our own Meta app reads it from Meta's webhook. Our app reads the code
 // out of the old form too, so a link made before the switch still works after it.
 export type MessengerLinkStyle = 'sendpulse' | 'own';
+// `text` writes the code in the message box, so all that is left is Send (Meta's docs: "m.me Links", the
+// text parameter). Since we moved to our own Meta app (2026-12-14) the ref from an iPhone mostly never
+// reaches us; a code they send does. The ref stays, for the times it does arrive.
 export const buildMessengerVerifyLink = (code: string, style: MessengerLinkStyle = 'sendpulse') =>
-   style === 'own' ? `https://m.me/${MESSENGER_PAGE_ID}?ref=${code}` : `https://m.me/${MESSENGER_PAGE_ID}?ref=${SENDPULSE_CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
+   `https://m.me/${MESSENGER_PAGE_ID}?ref=${style === 'own' ? code : `${SENDPULSE_CONFIRM_FB_FLOW_ID}__mdng_code=${code}`}&text=${code}`;
 
 // Android: m.me links never reach the Messenger app from Chrome. A test on George's Android phone
 // (moodeng.app/messenger-test.html, 2026-10-10) tried m.me in the same tab, in a new tab, and as an

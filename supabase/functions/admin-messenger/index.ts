@@ -38,6 +38,7 @@ import { PAGE_EVENT_FIELDS } from '../_shared/metaReads.ts';
 import { isMetaPsid } from '../_shared/metaInbound.ts';
 import { currentNoSendPulseMode } from '../_shared/messengerOwnOnly.ts';
 import { decidePsidFill, missingPsidUserIds, stopReasonFor } from '../_shared/psidFill.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
@@ -98,6 +99,7 @@ import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 //   { action: 'messenger_files', userId } → one person's saved Messenger photos/files + 1-hour links.
 //   { action: 'paper_marks', files: [{ bucket, path }], userId?, make?, wait? } → where the useful parts of a paper are
 //                                      (saved ones; make = look at the first file now if nothing is saved).
+//   { action: 'agent_picks', userId } → the casino payments an agent can be asked to prove, checked on the pictures.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
 //   { action: 'msg_template_probe', userId, name, language?, params, shapes?, messages? } → TEST: tries to send an
@@ -265,6 +267,7 @@ serve(async (req) => {
          .in('role', ['owner', 'admin', 'support'])
          .maybeSingle();
       if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+      if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
    }
 
    // Admin → Test lab → "Statement photo reader" (test only, nothing stored): the photos come as a form, not JSON.
@@ -305,6 +308,18 @@ serve(async (req) => {
       }
       const out = await run;
       return json(out.body, out.status);
+   }
+   // agent_picks: which casino payments an agent can be asked to prove, read again on the pictures, twice
+   // (_shared/agentSecondLook.ts). Writes and sends nothing. Up to about a minute.
+   if (body.action === 'agent_picks') {
+      if (typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) return json({ error: 'bad userId' }, 400);
+      const { secondLook } = await import('../_shared/agentSecondLook.ts');
+      try {
+         return json(await secondLook(svc, body.userId));
+      } catch (err) {
+         console.error('agent picks:', err instanceof Error ? err.message : err);
+         return json({ error: 'could not read their history' }, 502);
+      }
    }
    // messenger_files: one person's saved Messenger photos/files with 1-hour links (Admin → their page).
    if (body.action === 'messenger_files') {
@@ -545,7 +560,7 @@ serve(async (req) => {
       if (!contactId) return json({ ok: false, reason: 'no_contact' });
       const typed = await lastPageInboxTypedAt(contactId, 60);
       const { messages, complete } = await probeMessengerChat(contactId, 60);
-      return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : (typed ?? 'unreachable'), complete, messages });
+      return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : typed === undefined ? 'unreachable' : null, complete, messages });
    }
 
    // Moving the ☰ menu and Get Started to our own app (_shared/metaMenu.ts).

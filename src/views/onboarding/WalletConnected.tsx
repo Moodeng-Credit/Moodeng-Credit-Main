@@ -216,7 +216,7 @@ export default function WalletConnected() {
                   className="mb-md-3 h-36 w-auto object-contain drop-shadow-[0_18px_40px_rgba(96,16,210,0.22)]"
                />
             ) : (
-               <img src="/icons/check-3d.png" alt="Success" className="mb-md-3 size-[104px]" />
+               <img src="/icons/clay/check-lg.webp" alt="Success" className="mb-md-3 size-[104px]" />
             )}
             <div className="mb-md-4 flex max-w-[360px] flex-col items-center gap-md-2">
                {/* Instant-wallet borrowers get instant-wallet words — "connected" is Base language. */}

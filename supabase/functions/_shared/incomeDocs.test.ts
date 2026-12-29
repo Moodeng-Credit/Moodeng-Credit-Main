@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, beforeRequestOf, stillNeededMessage, payNotShown, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, readsInOrder, oldestRowFirst, betterRows, rowsBroken, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -288,6 +288,53 @@ Deno.test('mergeExtracted: a misread copy of an overlap row is dropped; balances
    assertEquals(m.transactions.map((t) => t.amount), [-100, -55, 1000]);
    const flags = runChecks(m, computeMetrics(m), ctx);
    assert(!flags.some((f) => f.code === 'balance_math' || f.code === 'running_balance'));
+});
+
+// 2026-12-27, made-up rows: three screenshots of a bank app, newest sent first, overlapping by a row.
+const DAYS = [
+   tx('2026-10-01', 700, 700.5, 'Transfer'), tx('2026-10-01', -700, 0.5, 'Transfer'), tx('2026-10-04', 300, 300.5, 'Transfer'),
+   tx('2026-10-04', 2500, 2800.5, 'Transfer'), tx('2026-10-04', -2800, 0.5, 'Transfer'), tx('2026-10-10', 8000, 8000.5, 'Transfer'),
+   tx('2026-10-10', 15000, 23000.5, 'Payroll'), tx('2026-10-10', -23000, 0.5, 'Transfer'), tx('2026-10-15', 900, 900.5, 'Transfer')
+];
+const shots = (cuts: Array<[number, number]>, newestOnTop: boolean) =>
+   cuts.map(([a, b], i) => {
+      const rows = DAYS.slice(a, b).map((t) => ({ ...t, page: i + 1 }));
+      return base({ doc_type: 'bank_statement', opening_balance: null, closing_balance: null, transactions: newestOnTop ? rows.reverse() : rows });
+   });
+Deno.test('mergeExtracted: screenshots sent newest first keep every row, whichever way each one lists them', () => {
+   for (const newestOnTop of [false, true])
+      for (const cuts of [[[7, 9], [4, 8], [0, 5]], [[0, 5], [4, 8], [7, 9]], [[7, 9], [3, 7], [0, 3]], [[4, 8], [7, 9], [0, 5]]] as Array<Array<[number, number]>>) {
+         const m = mergeExtracted(shots(cuts, newestOnTop));
+         assertEquals(m.transactions.map((t) => [t.amount, t.balance]), DAYS.map((t) => [t.amount, t.balance]));
+         assertEquals(balanceBreakRefs(m.transactions), []);
+         assertEquals([m.opening_balance, m.closing_balance], [0.5, 900.5]);
+      }
+});
+
+Deno.test('readsInOrder: photos of one and the same day go by their balances; unknown ones stay as sent', () => {
+   const day = [100, 100, 100, 100, 100, 100].map((n, i) => tx('2026-10-20', n, (i + 1) * 100));
+   assertEquals(readsInOrder([day.slice(4), day.slice(2, 4), day.slice(0, 2)]).flat(), day);
+   const bare = [[tx('2026-10-20', 5, null)], [tx('2026-10-20', 6, null)]];
+   assertEquals(readsInOrder(bare), bare);
+   // The rows of a day that only has out-of-order lines are not turned round.
+   const wallet = [tx('2026-10-20', -300, 50), tx('2026-10-21', 300, 350)];
+   assertEquals(oldestRowFirst(wallet), wallet);
+});
+
+Deno.test('mergeExtracted: a row no other photo has is never dropped as a copy', () => {
+   const a = base({ transactions: [tx('2026-10-20', 100, 100, 'A'), tx('2026-10-20', -40, 900, 'Only here')] });
+   const b = base({ transactions: [tx('2026-10-21', 50, 150, 'B')] });
+   assertEquals(mergeExtracted([a, b]).transactions.length, 3);
+});
+
+Deno.test('betterRows: the second look is kept only when it adds up better and lost no row', () => {
+   const good = base({ transactions: [500, 500, 500, 500].map((n, i) => tx('2026-10-20', -n, 2000 - 500 * (i + 1))) });
+   const skipped = { ...good, transactions: good.transactions.filter((_, i) => i !== 1) };
+   assertEquals([rowsBroken(good), rowsBroken(skipped)], [0, 1]);
+   assertEquals(betterRows(skipped, good), good);
+   assertEquals(betterRows(good, skipped), good);
+   const shorter = { ...good, transactions: good.transactions.slice(0, 1) };
+   assertEquals(betterRows(skipped, shorter), skipped);
 });
 
 Deno.test('LEAN LEND auto-approve: LEAN LEND or LEND, on unless switched off, never on red or resend', () => {
@@ -1127,6 +1174,31 @@ Deno.test('incomeNotifyPlan: "send your request" only for someone who can ask; n
    }
 });
 
+Deno.test('stillNeededMessage: names what is missing and whose move it is, never "send your request"', () => {
+   const lands = { label: 'Where your pay arrives', code: 'wrong_paper', tone: 'theirs' };
+   const bill = { label: 'Your electric bill', tone: 'ours' };
+   const look = beforeRequestOf({ go: true, rows: [bill, lands] })!;
+   assertEquals([look.theirs.length, look.ours.length], [1, 1]);
+   assertEquals(
+      stillNeededMessage(look).body,
+      'Before you can send your loan request, we still need:\n• Where your pay arrives (what you sent was a different paper)\nWe’re still checking:\n• Your electric bill\nTap below to add what is missing.'
+   );
+   const waiting = stillNeededMessage(beforeRequestOf({ go: true, rows: [bill, { label: 'The bill', tone: 'reading' }] })!).body;
+   assertEquals(waiting, 'We’re still checking:\n• Your electric bill\n• The bill\nYou don’t need to send it again. Once it is checked, you can send your loan request.');
+   for (const bad of [null, {}, { go: true }, { rows: [] }, 'x']) assertEquals(beforeRequestOf(bad), null);
+});
+
+Deno.test('payNotShown: a history with no regular pay and no pay paper never approves itself', () => {
+   const none = [{ code: 'no_regular_income' }];
+   assert(payNotShown(none, needsPayPaper({ doc_type: 'bank_statement' }, [])));
+   // A payslip on file, a COE on file, a payslip itself, or regular pay in the history: as before.
+   assert(!payNotShown(none, needsPayPaper({ doc_type: 'bank_statement' }, [{ doc_type: 'payslip' }])));
+   assert(!payNotShown(none, needsPayPaper({ doc_type: 'gcash_history' }, [], true)));
+   assert(!payNotShown([{ code: 'no_income_rows' }], needsPayPaper({ doc_type: 'payslip' }, [])));
+   assert(!payNotShown([], needsPayPaper({ doc_type: 'bank_statement' }, [])));
+   assert(!payNotShown(null, true));
+});
+
 Deno.test('decisionMessage is unchanged for people who can ask', () => {
    assertEquals(decisionMessage('approved', null, true), {
       title: 'Proof of income approved ✅',
@@ -1282,4 +1354,78 @@ Deno.test('normalizeExtracted drops the reader\'s balance opinion, keeps the fon
 Deno.test('balanceBreakRefs: a charge reversed three times (same two balances repeating) adds up', () => {
    const rows = [tx('2026-11-11', 600, 700.25), tx('2026-11-11', -130, 570.25), tx('2026-11-11', -220, 350.25), tx('2026-11-11', -150, 200.25), tx('2026-11-11', 150, 350.25), tx('2026-11-11', -150, 200.25), tx('2026-11-11', 150, 350.25)];
    assertEquals(balanceBreakRefs(rows), []);
+});
+
+Deno.test('"Outgoing transfer for request ID" printed without a minus is money in, and a loan next to ACSLIV repayments', () => {
+   const tx = (amount: number, source_text: string, date = '2026-11-27') => ({ date, description: source_text.split(' PHP')[0], amount, source_text });
+   const read = (...transactions: unknown[]) => normalizeExtracted({ doc_type: 'bank_statement', readable: true, transactions }).transactions;
+   const loan = 'Outgoing transfer for request ID 0000001 PHP 800.00';
+   const back = tx(-864, 'Xendit - ACSLIV00000000000001 - PHP 864.00', '2026-12-11');
+   assertEquals(read(tx(-800, loan))[0].amount, 800);
+   assertEquals(read(tx(-800, 'Outgoing transfer or request ID 0000001 PHP 800.00'))[0].amount, 800);
+   // Read right already, a printed minus, no amount in the line, or another outgoing transfer: as read.
+   assertEquals(read(tx(800, loan))[0].amount, 800);
+   for (const line of ['Outgoing transfer for request ID 1 - PHP 800.00', 'Outgoing transfer for request ID 1 PHP -800.00', 'Outgoing transfer for request ID 1', 'Outgoing transfer to savings PHP 800.00'])
+      assertEquals(read(tx(-800, line))[0].amount, -800, line);
+   assertEquals(notIncomeRows(read(tx(-800, loan), back)).map((r) => [r.kind, r.total]), [['loan', 800]]);
+   // Nothing paid back to ACSLIV on these papers: could be any payout, so it is not called a loan.
+   assertEquals(notIncomeRows(read(tx(-800, loan))), []);
+});
+
+// ---- 2026-12-27: a loan is never their pay (made-up rows) ----
+
+/** The same money in twice, a month apart (T1 and T3), and nothing else coming in. */
+const twice = (line: string, others: ReturnType<typeof tx>[] = []) =>
+   base({
+      doc_type: 'bank_statement',
+      period_start: '2026-09-20',
+      period_end: '2026-10-18',
+      opening_balance: null,
+      closing_balance: null,
+      transactions: [tx('2026-09-20', 4000, 4100, line), tx('2026-09-24', -2500, 1600, 'Buy Load'), tx('2026-10-18', 4000, 5600, line), ...others]
+   });
+const acsliv = tx('2026-10-10', -4300, 100, 'Xendit - ACSLIV00000000000001');
+
+for (const [name, doc] of [
+   ['a request-ID loan next to an ACSLIV repayment', twice('Outgoing transfer for request ID 0000001', [acsliv])],
+   ['a GLoan', twice('GLoan disbursement')],
+   ['money from Maya Credit', twice('Received money from Maya Credit')],
+   ['a MoreTyme cash loan', twice('Credit: MoreTyme cash request')],
+   ['their own payment coming back', twice('Refund for card payment')]
+] as const) {
+   Deno.test(`never pay: ${name}, twice, a month apart`, () => {
+      const m = computeMetrics(doc);
+      assertEquals(m.not_income?.map((x) => x.refs), [['T1', 'T3']]);
+      assertEquals([m.pay, m.regular_deposits, m.income_in], [null, [], 0]);
+      assertEquals(monthlyIncome(m), 0);
+      assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: doc.doc_type, ...m }), null);
+      // So it earns no points for pay, says so on the card, and can't approve itself without a pay paper.
+      const flags = runChecks(doc, m, smallLoan);
+      assertEquals(['no_regular_income', 'no_income_left'].filter((code) => !flags.some((f) => f.code === code)), []);
+      assert(!scoreParts(doc, m, flags).parts.some((p) => p.label === 'regular pay lands'));
+      assert(payNotShown(flags, needsPayPaper(doc, [])));
+      const memo = buildMemo(doc, m, flags);
+      assert(memo.includes('Not counted as income') && !memo.includes('Looks like pay') && !memo.includes('Same amount again'));
+   });
+}
+
+Deno.test('never pay: the salary on the same paper is still the pay, also next to a loan of about the same amount', () => {
+   const doc = twice('GLoan disbursement', [tx('2026-09-30', 4200, null, 'Transfer from ACME'), tx('2026-10-30', 4200, null, 'Transfer from ACME')]);
+   const m = computeMetrics({ ...doc, period_end: '2026-10-30' });
+   assertEquals([m.pay?.monthly, m.pay?.refs], [4200, ['T4', 'T5']]);
+   assertEquals(m.regular_deposits.map((r) => r.refs), [['T4', 'T5']]);
+});
+
+Deno.test('pay cashed out the same day is "in and out", and still their pay', () => {
+   const doc = base({
+      transactions: [
+         tx('2026-08-15', 12000, null, 'Transfer from ACME'),
+         tx('2026-08-15', -12000, null, 'ATM withdrawal'),
+         tx('2026-09-15', 12000, null, 'Transfer from ACME'),
+         tx('2026-09-15', -12000, null, 'ATM withdrawal')
+      ]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(m.not_income?.map((x) => x.kind), ['in_and_out']);
+   assertEquals([m.pay?.monthly, m.pay?.refs], [12000, ['T1', 'T3']]);
 });

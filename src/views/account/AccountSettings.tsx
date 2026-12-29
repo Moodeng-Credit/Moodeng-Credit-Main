@@ -1988,7 +1988,7 @@ export default function AccountSettings() {
                      <SettingsRow
                         title={securitySectionTitle}
                         summary={sectionSummaries.security}
-                        icon={<img src="/icons/security-lock-3d.webp" alt="" className="size-7 object-contain" />}
+                        icon={<img src="/icons/clay/lock.webp" alt="" className="size-7 object-contain" />}
                         summaryIcon={showIdentityVerification ? <VerificationStateIcon state={verificationState} /> : undefined}
                         onClick={() => openSettingsSection('security')}
                      />
@@ -2002,7 +2002,7 @@ export default function AccountSettings() {
                            isBaseAccountWallet ? (
                               <img src="/icons/base-account.svg" alt="" className="size-9 rounded-md-md" />
                            ) : (
-                              <img src="/icons/wallet-card-3d.webp" alt="" className="size-7 object-contain" />
+                              <img src="/icons/clay/wallet.webp" alt="" className="size-7 object-contain" />
                            )
                         }
                         onClick={() => openSettingsSection('wallet')}
@@ -2013,13 +2013,13 @@ export default function AccountSettings() {
                      <SettingsRow
                         title="Notifications"
                         summary={sectionSummaries.notifications}
-                        icon={<img src="/icons/notification-bell-3d.webp" alt="" className="size-7 object-contain" />}
+                        icon={<img src="/icons/clay/bell.webp" alt="" className="size-7 object-contain" />}
                         onClick={() => openSettingsSection('notifications')}
                      />
                      <SettingsRow
                         title="Appearance & language"
                         summary={sectionSummaries.preferences}
-                        icon={<img src="/icons/translation-3d.webp" alt="" className="size-7 object-contain" />}
+                        icon={<img src="/icons/clay/language.webp" alt="" className="size-7 object-contain" />}
                         onClick={() => openSettingsSection('preferences')}
                      />
                   </SettingsGroup>
@@ -2164,7 +2164,7 @@ export default function AccountSettings() {
                                     {/* Not yet verified (never started or left halfway): the 3D gold shield, at the
                                         same 24px-in-a-40px-tile size as the account menu's 3D icons. */}
                                     {verificationState === 'unfinished' || verificationState === 'unverified' ? (
-                                       <img src="/icons/verification-unfinished-3d.webp" alt="" aria-hidden="true" className="size-6 object-contain" />
+                                       <img src="/icons/clay/warning.webp" alt="" aria-hidden="true" className="size-6 object-contain" />
                                     ) : (
                                        <VerificationStateIcon state={verificationState} className="size-5" />
                                     )}
@@ -2298,7 +2298,7 @@ export default function AccountSettings() {
                            (!isBorrower || (WALLET_FACE_GATE_ENABLED && isLikelyPhilippines(locale))) ? (
                               <div className="flex flex-col gap-md-2 border-t border-md-neutral-300 px-md-3 py-md-3">
                                  <div className="flex items-start gap-md-2">
-                                    <img src="/hippos/hippo-wallet.png" alt="" className="size-9 shrink-0 object-contain" />
+                                    <img src="/hippos/hippo-wallet.webp" alt="" className="size-9 shrink-0 object-contain" />
                                     <div className="min-w-0 flex-1">
                                        <p className="text-md-b1 font-semibold text-md-heading">No wallet app? Create one</p>
                                        <p className="text-md-b2 font-medium leading-5 text-md-neutral-1200">
@@ -2342,7 +2342,7 @@ export default function AccountSettings() {
 
                            {borrowerHasConfirmedBaseWallet ? (
                               <div className="flex items-start gap-md-2 px-md-3 py-md-2">
-                                 <img src="/icons/verified-check-3d.webp" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
+                                 <img src="/icons/clay/shield.webp" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-md-b2 font-semibold text-md-heading">{`${walletLabel} confirmed`}</p>
                                     <p className="text-md-b2 font-medium leading-5 text-md-neutral-1200">

@@ -91,6 +91,26 @@ describe('CallSentBack', () => {
       expect(card?.textContent).not.toContain('No proof of income sent yet');
    });
 
+   it('papers that can’t all be true: red, above the other checks', async () => {
+      const checks = [
+         { tone: 'good', text: 'Payslip: the numbers add up' },
+         { tone: 'warn', text: 'We can’t see yet if the pay landed' },
+         { tone: 'warn', red: true, text: 'Two histories for the same days can’t both be true' }
+      ];
+      admin.listProofRequests.mockResolvedValue([
+         request('one', '2026-12-02T07:16:00.000Z', {
+            ai_read: { lines: ['A payslip'], worry: 'serious', at: '2026-12-02T07:20:00Z', checks }
+         })
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      const shown = [...host.querySelectorAll('[data-testid="paper-checks"] .papers-check')];
+      expect(shown.map((c) => [c.getAttribute('data-tone'), c.textContent])).toEqual([
+         ['bad', expect.stringContaining('can’t both be true')],
+         ['warn', expect.stringContaining('We can’t see yet')]
+      ]);
+   });
+
    it('says what nobody checked right above "Looks good", once for all their links', async () => {
       admin.listProofRequests.mockResolvedValue([request('one', '2026-01-09T07:07:00.000Z'), request('two', '2026-01-09T09:09:00.000Z')]);
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
@@ -105,6 +125,28 @@ describe('CallSentBack', () => {
       );
       expect(boxes[0].parentElement?.textContent).toMatch(/Looks good|We have what we need/);
       expect(admin.adminPaperChecks).toHaveBeenCalledTimes(1);
+   });
+
+   it('"Looks good" waits for that answer, and every action reads it again', async () => {
+      admin.listProofRequests.mockResolvedValue([request('one', '2026-01-09T07:07:00.000Z')]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      const answers: Array<(v: Record<string, unknown>) => void> = [];
+      admin.adminPaperChecks.mockImplementation(() => new Promise((done) => answers.push(done)));
+      await render('2026-01-09T05:00:00.000Z');
+      const good = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Looks good'))!;
+      expect(host.textContent).toContain('Checking what nobody looked at…');
+      expect(good().disabled).toBe(true);
+      await act(async () => answers[0]({ people: {}, not_checked: {}, at: '2026-01-09T08:00:00Z' }));
+      expect(good().disabled).toBe(false);
+      await act(async () => good().click());
+      // With the time its warnings were read: it settles only what was on the screen.
+      expect(admin.reviewProofRequest.mock.calls).toEqual([['one', 'ok', null, '2026-01-09T08:00:00Z']]);
+      expect(answers).toHaveLength(2);
+      expect(good().disabled).toBe(true);
+      await act(async () => answers[1]({ people: {}, not_checked: {}, failed: true }));
+      expect(host.textContent).toContain('Our checks: could not be loadedIs it still OK?');
+      expect(good().disabled).toBe(false);
+      admin.adminPaperChecks.mockReset().mockResolvedValue({ people: {}, not_checked: {} });
    });
 
    it('an old ask that came back after the call still shows', async () => {
@@ -182,11 +224,11 @@ describe('CallSentBack', () => {
       ]);
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(CALL);
-      const cards = [...host.querySelectorAll('[data-testid="call-sent-back"] li.rounded-2xl')];
+      const cards = [...host.querySelectorAll('[data-testid="call-sent-back"] li.papers-card')];
       const fresh = cards.find((c) => c.textContent?.includes('Bank statement fresh'));
       const seen = cards.find((c) => c.textContent?.includes('Bank statement seen'));
-      expect(fresh?.textContent).toContain('NEW');
-      expect(seen?.textContent).not.toContain('NEW');
+      expect(fresh?.querySelector('[data-tone="new"]')?.textContent).toBe('New');
+      expect(seen && !seen.querySelector('[data-tone="new"]')).toBe(true);
       expect(Number(window.localStorage.getItem('moodeng.callSheetSeen.u1'))).toBeGreaterThan(Date.parse('2026-12-02T07:00:00.000Z'));
    });
 
@@ -209,7 +251,9 @@ describe('CallSentBack', () => {
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(CALL);
       const rows = [...host.querySelectorAll('[data-testid="unread-paper"]')];
-      expect(rows.map((row) => row.querySelector('p')?.textContent)).toEqual(['⚠️ The bill: our AI could not read it. Please check it.']);
+      expect(rows.map((row) => row.querySelector('.bento-state')?.textContent)).toEqual([
+         'The bill: our AI could not read it. Please check it.'
+      ]);
       await act(async () => rows[0].querySelector('button')?.click());
       expect(admin.incomeDocumentUrl).toHaveBeenCalledWith('u1/evidence/bill-1.jpg');
       expect(open).toHaveBeenCalledWith('https://example.test/f.jpg', '_blank', 'noopener');

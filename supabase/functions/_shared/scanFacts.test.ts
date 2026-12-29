@@ -93,6 +93,11 @@ Deno.test('a 3-month GCash history: top money in, cash-ins, senders by month, th
    assertEquals(f.sss, null);
 });
 
+Deno.test('a payment that came back is not money in to ask about', () => {
+   const f = scanFacts(doc({ transactions: [tx('2026-11-03', 8000, 'Reversal of 000001'), tx('2026-11-04', 700, 'Received from Ana Reyes')] }));
+   assertEquals([f.top_in.map((x) => x.php), f.senders.map((x) => x.sender)], [[700], ['Ana Reyes']]);
+});
+
 Deno.test('the account name given separately also marks own cash-ins', () => {
    const d = doc({ holder_name: null, transactions: [tx('2026-11-02', 4000, 'Received from Maria Santos'), tx('2026-11-03', 1000, 'Received from Juan Dela Cruz')] });
    assertEquals(scanFacts(d).cash_in.length, 0);

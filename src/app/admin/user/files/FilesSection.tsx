@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Check, ChevronDown, FileText, FileVideo, ImageOff, TriangleAlert, Undo2, X } from 'lucide-react';
 
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { FileDetails } from '@/app/admin/user/files/FileDetails';
 import { type FilesLoad, loadFiles, photoLinks, saveLabelCheck } from '@/app/admin/user/files/filesApi';
@@ -262,9 +263,13 @@ export default function FilesSection({
    const [placedBy, setPlacedBy] = useState<LabelCheck[]>([]);
    const [open, setOpen] = useState<{ key: string; file: number } | null>(null);
 
+   /** What the list was last read for: a changed reloadKey means a paper came or went, so it is read again for real. */
+   const readFor = useRef({ userId, reloadKey });
    useEffect(() => {
       let live = true;
-      void loadFiles(userId, evidenceLoad).then((l) => {
+      const fresh = readFor.current.userId === userId && readFor.current.reloadKey !== reloadKey;
+      readFor.current = { userId, reloadKey };
+      void loadFiles(userId, evidenceLoad, { fresh }).then((l) => {
          if (!live) return;
          setLoad(l);
          setPlacedBy(l.input.checks);
@@ -301,7 +306,10 @@ export default function FilesSection({
    if (!load || !view || !placed)
       return (
          <section aria-busy="true" aria-label="Files they sent">
-            <h2 className="text-lg font-bold text-white">Files they sent</h2>
+            <h2 className="text-lg font-bold text-white">
+               <BentoIcon inline name="folder" size={26} />
+               Files they sent
+            </h2>
             <ul className="mt-3">
                {[0, 1, 2].map((i) => (
                   <li className="flex gap-4 border-t border-[#2a1453] py-4" key={i}>
@@ -324,6 +332,7 @@ export default function FilesSection({
          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
                <h2 className="text-lg font-bold text-white" id="files-title">
+                  <BentoIcon inline name="folder" size={26} />
                   Files they sent
                </h2>
                <p className="text-[13px] text-[#a89bb8]">

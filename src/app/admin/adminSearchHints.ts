@@ -16,15 +16,21 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    'income-docs':
       'Income papers people sent that still need a decision; payslip, bank statement, GCash history, income documents, proof of income',
    'proof-requests': 'Proof we asked a borrower for and what they sent back, to review; proof link, extra papers, ask for proof',
+   'claude-reads':
+      'What Claude suggested about the papers people sent: lend, ask or reject, with proof, next to what Gemini said; mark it right or wrong; daily batch',
    rejected: 'Everyone who was turned down, when and why; declined, closed accounts, reopen',
    'ai-rules':
-      'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down',
+      'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down; test one answer per area, rules that clash, today and by area side by side',
+   'claude-rules':
+      'The rules Claude follows when it reads people’s papers, and a file to use them in your own Claude; skill, download, readme, moodeng-credit.zip, team, how Claude checks a paper',
    collect:
       'Everyone who owes money soon or is late, by how late, with the last contact, promises, message, call, extend, refund; overdue, coming due, due today, call today, chase, collections, late payers, extensions, more days, refunds, settle, default, recovery',
    loans: 'Every loan: search, filter, status, funded, repaid, late; loan list, loan explorer',
    'old-loan-plans': 'People who paid Mahjid, the scammer: old loan closed by us, new loan now, $1 of each new loan pays the old one back',
    'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger; vault, advance, what we owe',
    bills: 'What we have to pay this week: vault pass-ons, affiliate payouts, lender covers; pay bills, due to BitRepo',
+   services:
+      'Is every service we use working, what credit is left in it, and when it is paid next; systems operational, status, outage, down, subscriptions, plans, renewal, top up, balance, Vercel, Supabase, UniSMS, SendPulse, Didit, KYC credit, Gemini, Alchemy, Openfort, gas, Bitrefill, domain',
    users: 'Every account: find a person, see their loans, stage, papers, wallet, ban or restrict, approve; directory, people, borrowers, lenders',
    whatsapp: 'WhatsApp messages from borrowers, and replies; inbox, chat, unread, support, Discord',
    'team-notes': 'Every open note the team wrote on an account: agreements, promises, what to ask or check; reminders, to do',
@@ -44,6 +50,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
       'How to reach each borrower and send one a Messenger message; Messenger, WhatsApp, Telegram, email, export contacts',
    'post-links': 'Make a tracked link for a Facebook post and see its clicks; UTM link, campaign link',
    marketing: 'Monthly lending goal, weekly targets, marketing spend, cost per new borrower; CAC, who to contact today',
+   ads: 'What the Facebook ads cost, and what one person costs at every step until the loan is paid back; Meta, Instagram, ad spend, cost per sign-up, CAC, funnel, targeting, retargeting',
    'self-lending':
       'Fraud alerts to review or mute, people lending to themselves, and shared payout destinations; fraud, self-lending, mule risk, money mule, linked wallets',
    risk: 'Risk scores for borrowers and a risk profile you set by hand; risk assessment, watchlist, blocked, high risk',

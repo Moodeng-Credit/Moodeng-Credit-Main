@@ -73,6 +73,25 @@ describe('home worklist rules', () => {
       expect(later.items[0].detail).toBeUndefined();
    });
 
+   it('says when two accounts on the list have the same full name', () => {
+      const line = (id: string, title: string, userId: string) => ({ id, title, userId, href: '/admin/calls' });
+      const named = (key: string, items: HomeWorkGroup['items']) => ({ ...group(key, 0), items, total: items.length });
+      const details = (groups: HomeWorkGroup[]) => withAlso(groups).flatMap((g) => g.items.map((item) => item.detail));
+      const twin = 'another account here has the same name';
+      expect(details([named('calls', [line('1', 'Ana Test', 'a')]), named('income-docs', [line('2', 'ana  test', 'b')])])).toEqual([
+         twin,
+         twin
+      ]);
+      expect(details([named('calls', [line('1', 'Ana', 'a')]), named('income-docs', [line('2', 'Ana', 'b')])])).toEqual([
+         undefined,
+         undefined
+      ]);
+      expect(details([named('calls', [line('1', 'Ana Test', 'a')]), named('income-docs', [line('2', 'Ana Test', 'a')])])).toEqual([
+         'also here with: an income paper',
+         'also here with: a call'
+      ]);
+   });
+
    it('three papers of one person are one line, and still count as three', () => {
       const paper = (id: string, userId: string | null) => ({
          id,

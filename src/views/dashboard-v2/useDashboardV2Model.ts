@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 import { usePace } from '@/hooks/usePace';
-import { useRecordedMilestones } from '@/hooks/useRecordedMilestones';
+import { useRecordedMilestonesState } from '@/hooks/useRecordedMilestones';
 import { useVerificationStatusSync } from '@/hooks/useVerificationStatusSync';
 import { useWalletLast } from '@/hooks/useWalletLast';
 
@@ -86,14 +86,15 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
       dispatch(fetchUserProfiles(missingLenderIds)).catch(() => undefined);
    }, [dispatch, missingLenderIds]);
 
-   const recordedMilestones = useRecordedMilestones(user.id, isSignedIn);
+   const recorded = useRecordedMilestonesState(user.id, isSignedIn);
+   const recordedMilestones = recorded.ids;
    const sharedMilestones = useMemo(
       () => buildReputationMilestones({ creditLevels, borrowerLoans, isVerified, recordedCompletionIds: recordedMilestones }),
       [borrowerLoans, creditLevels, isVerified, recordedMilestones]
    );
    // Same as the live dashboard: unlocked milestones are recorded server-side (the RPC re-checks
-   // each rule), which is what actually awards their Pandesal.
-   useMilestonePointAwards({ userId: user.id, milestones: sharedMilestones, enabled: isSignedIn && isReady });
+   // each rule), which is what actually awards their Pandesal. Only the ones it has not recorded yet.
+   useMilestonePointAwards({ userId: user.id, milestones: sharedMilestones, enabled: isSignedIn && isReady, recorded });
 
    const model = useMemo<DashboardV2Model>(() => {
       const pandesal = isVerified ? pointsTotal : 0;

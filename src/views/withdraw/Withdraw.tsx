@@ -27,9 +27,16 @@ import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { OPEN_WORD } from '@/components/guide/openWord';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
+import SlideToSend from '@/components/slide/SlideToSend';
+import { useMoneySlide } from '@/components/slide/useMoneySlide';
 import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
+import { FILMS } from '@/components/waiting/films';
+import { preloadFilms } from '@/components/waiting/filmLoad';
+import { FlightStage } from '@/components/waiting/FlightStage';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
@@ -53,9 +60,11 @@ import type { RootState } from '@/store/store';
 import { BaseLessonGate, useBaseLessons, useCashOutBaseTick } from '@/views/baseLessons/BaseLessonGate';
 import { cashoutVariant } from '@/views/baseLessons/placement';
 import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/connectKit';
-import { DoneRow, GoldButton, Card as GoldCard, StepHead, WaitRow } from '@/views/indonesia/ui';
+import { DoneRow, GoldButton, Card as GoldCard, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
+import CashOutVideo from '@/views/withdraw/CashOutVideo';
+import type { VideoApp } from '@/views/withdraw/cashOutVideos';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
 
 import './withdraw-theme.css';
@@ -365,7 +374,8 @@ function AmountCard({ receive, payout }: { receive: React.ReactNode; payout: Rea
    );
 }
 
-type Guide = { title: string; steps: string[]; video?: string; link?: { label: string; url: string } };
+/** video: a YouTube id. spoken: our own video with a voice, Tagalog or English (CashOutVideo). */
+type Guide = { title: string; steps: string[]; video?: string; spoken?: { app: VideoApp; fromCashOut?: boolean }; link?: { label: string; url: string } };
 type FlowStep = {
    icon?: React.ReactNode;
    title: string;
@@ -378,16 +388,22 @@ type FlowStep = {
    pasteStep?: boolean;
 };
 
-function HowToButton({ guide }: { guide: Guide }) {
+function HowToButton({ guide, big = false }: { guide: Guide; big?: boolean }) {
    const [open, setOpen] = useState(false);
    return (
       <>
-         <button
-            onClick={() => setOpen(true)}
-            className="inline-flex items-center gap-[5px] mt-[6px] text-[12px] font-semibold text-[var(--accent)] hover:text-[var(--primary)] transition-colors"
-         >
-            <PlayCircle className="w-[14px] h-[14px]" /> Show me how
-         </button>
+         {big ? (
+            <SoftButton onClick={() => setOpen(true)}>
+               <PlayCircle className="size-5" aria-hidden="true" /> Show me how
+            </SoftButton>
+         ) : (
+            <button
+               onClick={() => setOpen(true)}
+               className="inline-flex items-center gap-[5px] mt-[6px] text-[12px] font-semibold text-[var(--accent)] hover:text-[var(--primary)] transition-colors"
+            >
+               <PlayCircle className="w-[14px] h-[14px]" /> Show me how
+            </button>
+         )}
          {open && <HowToModal guide={guide} onClose={() => setOpen(false)} />}
       </>
    );
@@ -407,8 +423,10 @@ function HowToModal({ guide, onClose }: { guide: Guide; onClose: () => void }) {
                   <X className="w-5 h-5 text-[var(--ink)]" />
                </button>
             </div>
-            {guide.video ? (
-               <div className="rounded-[16px] overflow-hidden aspect-video bg-black">
+            {guide.spoken ? (
+               <CashOutVideo {...guide.spoken} title={guide.title} />
+            ) : guide.video ? (
+               <div className="rounded-[16px] overflow-hidden bg-black aspect-video">
                   <iframe
                      className="w-full h-full"
                      src={`https://www.youtube-nocookie.com/embed/${guide.video}`}
@@ -876,8 +894,8 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                )}
             </div>
 
-            {/* The guide link only shows once "More options" is open, so the list ends with one quiet link, not three. */}
-            {!isIndo && showMore && (
+            {/* Always shown (owner, 2026-12-28): it used to wait behind "More options", where few people found it. */}
+            {!isIndo && (
                <button
                   onClick={() => navigate('/support/guides/withdrawing-to-your-bank')}
                   className="w-full text-center text-[13px] font-semibold text-[var(--accent)] py-[10px] hover:underline"
@@ -1020,7 +1038,7 @@ function SentStatusCard({
                {failed ? (
                   <AlertTriangle className="w-[22px] h-[22px] text-[var(--danger)]" />
                ) : (
-                  <Loader2 className="w-[22px] h-[22px] text-[var(--primary)] animate-spin" />
+                  <MoodengFilm scene={FILMS.coin} size={30} />
                )}
             </div>
             <div className="flex-1 min-w-0">
@@ -1239,11 +1257,22 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
 const SEND_STEPS = ['Preparing your wallet', 'Sending your USDC', 'Confirming on Base'] as const;
 const SEND_STEP_2_AT_MS = 2500; // advance to "Sending your USDC"
 const SEND_STEP_3_AT_MS = 5500; // then to "Confirming on Base" (+3000ms)
-const SEND_SLOW_AT_MS = 20_000; // still going: the hippo settles in with popcorn
-// A happy Moodeng that changes pose at every step (was a worried hippo at an oven, same pose
-// throughout): holds the envelope → hugs it → winks → popcorn while a slow send finishes.
-// The "Sent!" screen then shows the same hippo throwing it as a paper plane.
-const SEND_HIPPOS = ['a', 'b', 'e', 'd'].map((k) => `/hippos/sendstory/frame-${k}.webp`);
+const SEND_SLOW_AT_MS = 20_000; // still going: the hippo gets the popcorn out
+// One small film that follows the steps: the hippo puts the coin in the envelope and folds it into a
+// paper plane → the plane grows and the hippo hops on → it flies through the clouds for as long as the
+// send takes → it gets the popcorn out when a send is slow. The landing with the happy jump is kept for
+// the "Sent!" screen, which shows only once the app knows the send went through (sendFilmName).
+const SEND_FILMS = SEND_FILM_NAMES.map((name) => FILMS[name]);
+const SEND_LATER_FILMS = SEND_LATER_FILM_NAMES.map((name) => FILMS[name]);
+/** Fetches the cash-out films when Send is about to be tapped (never on the first page load). */
+function usePreloadSendFilms(when: boolean) {
+   useEffect(() => {
+      if (!when) return;
+      // A moment later, so it never competes with the screen they are looking at.
+      const timer = setTimeout(() => preloadFilms(SEND_FILMS), 1200);
+      return () => clearTimeout(timer);
+   }, [when]);
+}
 
 type SendPhase = 'progress' | 'success';
 
@@ -1265,8 +1294,10 @@ function SendProgressOverlay({
    const succeeded = phase === 'success';
    const ToLogo = SENT_TO_LOGOS[exchange];
    const [activeStep, setActiveStep] = useState(0);
-   // Past SEND_SLOW_AT_MS: popcorn hippo + "taking a bit longer", so a slow first send still shows life.
+   // Past SEND_SLOW_AT_MS: the hippo gets the popcorn out + "taking a bit longer", so a slow first send still shows life.
    const [slow, setSlow] = useState(false);
+   // The hippo hops on the paper plane once per send; after that it flies.
+   const [boarded, setBoarded] = useState(false);
 
    // Auto-advance the first two steps on a timer while the send is in flight. Reset + rearm
    // whenever we (re)enter the progress phase; the success view ignores this.
@@ -1274,6 +1305,7 @@ function SendProgressOverlay({
       if (succeeded) return;
       setActiveStep(0);
       setSlow(false);
+      setBoarded(false);
       const timers = [
          setTimeout(() => setActiveStep(1), SEND_STEP_2_AT_MS),
          setTimeout(() => setActiveStep(2), SEND_STEP_3_AT_MS),
@@ -1281,6 +1313,13 @@ function SendProgressOverlay({
       ];
       return () => timers.forEach(clearTimeout);
    }, [succeeded]);
+
+   const filmName = sendFilmName({ phase, activeStep, slow, boarded });
+   const flying = isFlying(filmName);
+   // In the air: now fetch the two films that may come next (the happy end, the slow wait).
+   useEffect(() => {
+      if (flying) preloadFilms(SEND_LATER_FILMS);
+   }, [flying]);
 
    // Done: the same celebration as the other "you did it" moments (confetti, cheering hippo, popping
    // check). The paper-plane hippo says "sent"; the step ticks are gone, they were progress detail.
@@ -1292,7 +1331,8 @@ function SendProgressOverlay({
          >
             <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col">
                <StepCelebration
-                  image="/hippos/sendstory/frame-c.webp"
+                  image={FILMS.landed.still}
+                  art={<MoodengFilm scene={FILMS[filmName]} size={190} />}
                   title="Sent!"
                   subtitle="Lands in a few minutes."
                   stats={[
@@ -1318,27 +1358,17 @@ function SendProgressOverlay({
       );
    }
 
-   const hippo = SEND_HIPPOS[slow ? 3 : activeStep];
    return (
       <div
          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto px-[24px] bg-gradient-to-b from-[#fff1c2] via-[#fffaf0] to-[#fffaf0] dark:from-[#2a2110] dark:via-[#16120c] dark:to-[#100d17]"
          style={{ fontFamily: FONT }}
       >
          <div className="my-auto flex w-full max-w-[360px] flex-col items-center py-[24px] text-center" aria-live="polite">
-            {/* Preload every pose so each step swaps instantly; the shown one hops in. */}
-            {SEND_HIPPOS.map((src) => (
-               <link key={src} rel="preload" as="image" href={src} />
-            ))}
-            <span className="relative grid place-items-center" aria-hidden="true">
-               <img
-                  key={hippo}
-                  src={hippo}
-                  alt=""
-                  draggable={false}
-                  className="connect-hippo-jump relative h-[180px] w-auto select-none object-contain drop-shadow-[0_12px_18px_rgba(89,77,101,0.22)]"
-               />
-            </span>
-            <h2 className="mt-[14px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#2b2116] dark:text-[#f5efe3]">
+            {/* A sky of one fixed size. The films share one frame, so hippo and plane keep their spot from film to film. */}
+            <FlightStage calm={filmName === 'snack'} flying={flying}>
+               <MoodengFilm onEnd={filmName === 'board' ? () => setBoarded(true) : undefined} scene={FILMS[filmName]} size={198} />
+            </FlightStage>
+            <h2 className="mt-[16px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#2b2116] dark:text-[#f5efe3]">
                {amount > 0 ? `Sending ${amount} USDC…` : 'Sending your USDC…'}
             </h2>
             <p className="mt-[4px] text-[15px] leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">{`To ${exchange}. Keep this screen open.`}</p>
@@ -1376,6 +1406,8 @@ type AppFlowConfig = {
    cashOutTitle: string;
    cashOutIntro: string;
    cashOutVideo?: string;
+   /** Our own spoken video of the whole cash-out, Tagalog or English. */
+   spokenVideo?: VideoApp;
    /** img: a screenshot under the step (public/cashout-guides/<app>/). */
    cashOutSteps: { title: React.ReactNode; helper?: React.ReactNode; danger?: React.ReactNode; img?: string }[];
    topWarning?: React.ReactNode;
@@ -1500,6 +1532,8 @@ function CashoutTrail({ step, onPick }: { step: Exclude<CashoutStep, 'done'>; on
 
 function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed: (amount: number) => void; onDone: () => void }) {
    const { available: LOAN_USDC, spendable, walletConnected, isPreview, isInstantWallet, userId, send } = useWithdrawData();
+   // The previews show what borrowers with a Moodeng wallet see.
+   const slides = useMoneySlide(isInstantWallet || isPreview);
    const { showToast } = useToast();
    // Read once, on open.
    // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1526,6 +1560,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    const { status: sentStatus, txHash, chainTxHash, onSent, reset } = useSendStatus(isPreview);
    const arrived = sentStatus === 'arrived';
    const addrValid = isValidAddress(address);
+   usePreloadSendFilms(wiz === 'send' && addrValid);
    // Base lessons hook: returning borrowers tick "I chose Base" before the paste box unlocks (null / unlocked when off).
    const baseTick = useCashOutBaseTick();
    const amtNum = parseFloat(amount);
@@ -1534,6 +1569,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // USDC has 6 decimals: more than that can't be sent exactly (and String(1e-7) would be '1e-7').
    const amtValid = spendable != null && !isNaN(amtNum) && amtNum > 0 && amtNum <= spendable && /^\d*(\.\d{0,6})?$/.test(amount.trim());
    const canSend = addrValid && amtValid && !sending;
+   // Claimed before the first await: two taps in the same moment can't send twice.
+   const sendInFlight = useRef(false);
    const sentAmountRef = useRef(0);
 
    // Remember the step + address (+ what was sent); forget it once they're done.
@@ -1564,7 +1601,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    }, [sentStatus]);
 
    async function handleSend() {
-      if (!canSend) return;
+      if (!canSend || sendInFlight.current) return;
+      sendInFlight.current = true;
       track('withdraw_send_initiated', { exchange: cfg.name, amount: amtNum });
       setSending(true);
       setSendPhase('progress');
@@ -1592,11 +1630,19 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          setSendPhase(null);
          showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", err instanceof Error ? err.message : 'Please try again in a moment.');
       } finally {
+         sendInFlight.current = false;
          setSending(false);
          setConfirming(false);
       }
    }
 
+   const sendWords = sending
+      ? confirming
+         ? 'Confirming…'
+         : isInstantWallet
+           ? 'Sending…'
+           : 'Confirm in your wallet…'
+      : `Send ${amtValid ? amtNum : ''} USDC to ${cfg.short}`.replace('  ', ' ');
    const money = cfg.receiveCurrency === 'PHP' ? 'pesos' : 'money';
    const shownUsdc = amtValid ? amtNum : (spendable ?? LOAN_USDC);
    const fiat = (usdc: number) =>
@@ -1656,7 +1702,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
             text: s.desc,
             img: s.img,
             open: i === 0,
-            content: s.guide && !s.img ? <HowToButton guide={s.guide} /> : undefined
+            content: s.guide && !s.img && !cfg.spokenVideo ? <HowToButton guide={s.guide} /> : undefined
          })),
       {
          key: 'paste',
@@ -1696,6 +1742,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          {wiz === 'address' ? (
             <>
                <StepHead image={CONNECT_HIPPOS.codeCopied} title={`Your ${cfg.short} address`} />
+               {cfg.spokenVideo ? <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], spoken: { app: cfg.spokenVideo } }} /> : null}
                <GuideCards
                   appName={cfg.short}
                   cards={addressCards}
@@ -1725,7 +1772,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      </button>
                   </span>
                </DoneRow>
-               <StepHead image="/hippos/hippo-wallet.png" title="How much?" />
+               <StepHead image="/hippos/hippo-wallet.webp" title="How much?" />
                {sentStatus === 'failed' ? (
                   <SentStatusCard
                      exchange={cfg.name}
@@ -1774,15 +1821,20 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      <span className="text-[14px] font-bold text-[#c0392b]">More than you have.</span>
                   ) : null}
                </GoldCard>
-               <GoldButton busy={sending} disabled={!canSend} onClick={handleSend}>
-                  {sending
-                     ? confirming
-                        ? 'Confirming…'
-                        : isInstantWallet
-                          ? 'Sending…'
-                          : 'Confirm in your wallet…'
-                     : `Send ${amtValid ? amtNum : ''} USDC to ${cfg.short}`.replace('  ', ' ')}
-               </GoldButton>
+               {slides ? (
+                  <SlideToSend
+                     busy={sending}
+                     disabled={!sending && !canSend}
+                     into="envelope"
+                     label={sendWords}
+                     onGo={handleSend}
+                     onTry={(end) => track('withdraw_slide', { exchange: cfg.name, end })}
+                  />
+               ) : (
+                  <GoldButton busy={sending} disabled={!canSend} onClick={handleSend}>
+                     {sendWords}
+                  </GoldButton>
+               )}
                {backLink('address')}
             </>
          ) : null}
@@ -1798,6 +1850,12 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   <WaitRow>{sentStatus === 'delayed' ? 'Taking a bit longer. It’s on its way.' : `Sending to ${cfg.short}…`}</WaitRow>
                )}
                <StepHead image={CONNECT_HIPPOS.cashout} title={`Get your ${money}`} />
+               {/* Above the steps: many people would rather watch than read (owner, 2026-12-28). */}
+               {cfg.spokenVideo ? (
+                  <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], spoken: { app: cfg.spokenVideo, fromCashOut: true } }} />
+               ) : cfg.cashOutVideo ? (
+                  <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], video: cfg.cashOutVideo }} />
+               ) : null}
                <GuideCards
                   appName={cfg.short}
                   cards={cashOutCards}
@@ -1806,11 +1864,6 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   memoryKey={`moodeng-cashout-guide:${cfg.name}:cashout`}
                   onStep={(index, key) => track('withdraw_guide_step', { exchange: cfg.name, part: 'cashout', step: key, index })}
                />
-               {cfg.cashOutVideo && !cfg.cashOutSteps.some((s) => s.img) ? (
-                  <div className="flex justify-center">
-                     <HowToButton guide={{ title: cfg.cashOutTitle, steps: [], video: cfg.cashOutVideo }} />
-                  </div>
-               ) : null}
                <NotArrivedHelp exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
             </>
          ) : null}
@@ -1882,6 +1935,7 @@ const GCASH_FLOW: AppFlowConfig = {
       }
    ],
    cashOutTitle: 'Cash out to pesos in GCash',
+   spokenVideo: 'gcrypto',
    cashOutIntro: 'Sell the USDC for pesos, then move them to GCash.',
    // Pictures: real GCrypto screenshots (same as the Repay GCrypto guide), re-boxed.
    cashOutSteps: [
@@ -1946,6 +2000,7 @@ const PDAX_FLOW: AppFlowConfig = {
    ],
    cashOutTitle: 'Cash out to pesos with PDAX',
    cashOutIntro: 'PDAX often turns it into pesos for you. Check Portfolio first.',
+   spokenVideo: 'pdax',
    // Pictures: frames from Moodeng's own PDAX Short (youtube.com/shorts/IyObBHW3Sbg), captions removed.
    cashOutSteps: [
       {
@@ -2173,6 +2228,8 @@ const COINBASE_FLOW: AppFlowConfig = {
 /* ─── Binance flow (custom — has P2P cash-out guide with video) ──── */
 function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) => void; onDone: () => void }) {
    const { available: LOAN_USDC, spendable, walletConnected, isPreview, isInstantWallet, userId, send } = useWithdrawData();
+   // The previews show what borrowers with a Moodeng wallet see.
+   const slides = useMoneySlide(isInstantWallet || isPreview);
    const { showToast } = useToast();
    const region = useRegion();
    const isPH = region !== 'other';
@@ -2191,11 +2248,14 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    const { status: sentStatus, txHash, chainTxHash, onSent, reset } = useSendStatus(isPreview);
    const arrived = sentStatus === 'arrived';
    const addrValid = isValidAddress(address);
+   usePreloadSendFilms(addrValid);
    const amtNum = parseFloat(amount);
    // Cap on the verified on-chain balance only; send stays off until it loads.
    // USDC has 6 decimals: more than that can't be sent exactly (and String(1e-7) would be '1e-7').
    const amtValid = spendable != null && !isNaN(amtNum) && amtNum > 0 && amtNum <= spendable && /^\d*(\.\d{0,6})?$/.test(amount.trim());
    const canSend = addrValid && amtValid && !sending;
+   // Claimed before the first await: two taps in the same moment can't send twice.
+   const sendInFlight = useRef(false);
    const sentAmountRef = useRef(0);
 
    // It arrived on Binance's address, so keep it for next time.
@@ -2217,7 +2277,8 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    }, [sentStatus, onConfirmed]);
 
    async function handleSend() {
-      if (!canSend) return;
+      if (!canSend || sendInFlight.current) return;
+      sendInFlight.current = true;
       track('withdraw_send_initiated', { exchange: 'Binance', amount: amtNum });
       setSending(true);
       setSendPhase('progress');
@@ -2239,6 +2300,7 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
          setSendPhase(null);
          showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", err instanceof Error ? err.message : 'Please try again in a moment.');
       } finally {
+         sendInFlight.current = false;
          setSending(false);
          setConfirming(false);
       }
@@ -2417,18 +2479,29 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
                   </div>
                </Card>
 
-               <PrimaryBtn disabled={!canSend} onClick={handleSend}>
-                  {sending ? (
-                     <>
-                        <Loader2 className="w-4 h-4 animate-spin" />{' '}
-                        {confirming ? 'Confirming on Base…' : isInstantWallet ? 'Sending…' : 'Confirm in your wallet…'}
-                     </>
-                  ) : (
-                     <>
-                        Send {amount || '0'} USDC to Binance <ArrowRight className="w-4 h-4" />
-                     </>
-                  )}
-               </PrimaryBtn>
+               {slides ? (
+                  <SlideToSend
+                     busy={sending}
+                     disabled={!sending && !canSend}
+                     into="envelope"
+                     label={sending ? (confirming ? 'Confirming on Base…' : 'Sending…') : `Send ${amount || '0'} USDC to Binance`}
+                     onGo={handleSend}
+                     onTry={(end) => track('withdraw_slide', { exchange: 'Binance', end })}
+                  />
+               ) : (
+                  <PrimaryBtn disabled={!canSend} onClick={handleSend}>
+                     {sending ? (
+                        <>
+                           <Loader2 className="w-4 h-4 animate-spin" />{' '}
+                           {confirming ? 'Confirming on Base…' : isInstantWallet ? 'Sending…' : 'Confirm in your wallet…'}
+                        </>
+                     ) : (
+                        <>
+                           Send {amount || '0'} USDC to Binance <ArrowRight className="w-4 h-4" />
+                        </>
+                     )}
+                  </PrimaryBtn>
+               )}
             </>
          )}
 
@@ -2536,8 +2609,9 @@ const PROVIDER_TITLES: Record<Provider, string> = {
 
 /* ─── Philippines: to Maya (USDC on Solana) through Relay ─────────── */
 function MayaFlow({ onDone }: { onDone: () => void }) {
-   const { isPreview, spendable, walletAddress, send } = useWithdrawData();
-   return <MayaCashoutFlow isPreview={isPreview} spendable={spendable} walletAddress={walletAddress} send={send} onDone={onDone} />;
+   const { isInstantWallet, isPreview, spendable, walletAddress, send } = useWithdrawData();
+   const slides = useMoneySlide(isInstantWallet || isPreview);
+   return <MayaCashoutFlow isPreview={isPreview} spendable={spendable} walletAddress={walletAddress} send={send} slides={slides} onDone={onDone} />;
 }
 
 /* ─── Indonesia track: to Walt through Relay ─────────────────────── */
@@ -2774,7 +2848,9 @@ export default function Withdraw() {
          isInstantWallet: activePaymentMethod === 'openfort',
          send: async (toAddress: string, amount: string, exchange: string, onSubmitted?: () => void) => {
             if (isPreview) {
-               await new Promise((r) => setTimeout(r, 1500));
+               // /withdraw-preview?sendms=30000: a slow send, to look at the waiting films.
+               const previewSendMs = Number(new URLSearchParams(window.location.search).get('sendms')) || 1500;
+               await new Promise((r) => setTimeout(r, previewSendMs));
                // Not confirmed: let the ?sim logic drive the arrival timing in preview.
                return { hash: '0xpreview', confirmed: false };
             }

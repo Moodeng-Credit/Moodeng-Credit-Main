@@ -10,6 +10,7 @@ type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 // "Continue with Facebook" opens THEIR account instead of making an empty one.
 const h = vi.hoisted(() => ({
    identities: [{ provider: 'phone' }] as Array<{ provider: string }>,
+   readServerAuthUser: vi.fn(),
    linkIdentity: vi.fn(async () => ({ data: {}, error: null as Error | null })),
    showToast: vi.fn(),
    inApp: { isInApp: false, appName: null as string | null, os: 'ios' }
@@ -17,11 +18,11 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       auth: {
-         getUserIdentities: async () => ({ data: { identities: h.identities }, error: null }),
          linkIdentity: h.linkIdentity
       }
    })
 }));
+vi.mock('@/store/slices/authSlice', () => ({ readServerAuthUser: h.readServerAuthUser }));
 vi.mock('@/lib/authRedirect', () => ({ getAuthRedirectUrl: () => 'https://moodeng.app/auth/confirm' }));
 vi.mock('@/lib/inAppBrowser', () => ({ detectInAppBrowser: () => h.inApp }));
 vi.mock('react-redux', () => ({
@@ -52,6 +53,8 @@ describe('ConnectFacebookLoginCard', () => {
       h.identities = [{ provider: 'phone' }];
       h.inApp = { isInApp: false, appName: null, os: 'ios' };
       h.linkIdentity.mockClear();
+      h.readServerAuthUser.mockReset();
+      h.readServerAuthUser.mockImplementation(async () => ({ user: { id: 'u1', identities: h.identities }, error: null }));
       h.showToast.mockClear();
       sessionStorage.clear();
       localStorage.clear();
@@ -95,6 +98,22 @@ describe('ConnectFacebookLoginCard', () => {
       h.identities = [{ provider: 'phone' }, { provider: 'facebook' }];
       await render();
       expect(h.showToast).toHaveBeenCalledWith('success', 'Facebook connected', 'Next time, tap Continue with Facebook.');
+      expect(container.textContent).toBe('');
+   });
+
+   it('uses the answer the page already has, but asks the server now when back from Facebook', async () => {
+      await render();
+      expect(h.readServerAuthUser).toHaveBeenLastCalledWith(undefined);
+      act(() => root.unmount());
+      root = createRoot(container);
+      markFacebookConnectPending();
+      await render();
+      expect(h.readServerAuthUser).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
+   });
+
+   it('stays hidden when the server does not say who is signed in', async () => {
+      h.readServerAuthUser.mockImplementation(async () => ({ user: null, error: new Error('no session') }));
+      await render();
       expect(container.textContent).toBe('');
    });
 

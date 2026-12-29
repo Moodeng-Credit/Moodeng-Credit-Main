@@ -15,14 +15,15 @@ export type OwnContact = {
 
 export const SAME_MESSAGE_MS = 2 * 60 * 1000;
 
-export type PageMessage = { mid: string; at: string; fromPerson: boolean; text: string | null };
+// source: Meta's own mark on where a message was typed or sent from ("mobile", "web"), when it gives one.
+export type PageMessage = { mid: string; at: string; fromPerson: boolean; text: string | null; source?: string };
 // complete: every message Meta holds was read (false when the read stopped at its page limit).
 export type PageConversation = { name: string | null; messages: PageMessage[]; complete: boolean };
 
 export type OwnReadMode = 'off' | 'on';
 export const ownReadMode = (value: unknown): OwnReadMode => (typeof value === 'string' && value.trim().toLowerCase() === 'on' ? 'on' : 'off');
 
-type GraphMessage = { id?: unknown; created_time?: unknown; from?: { id?: unknown }; message?: unknown };
+type GraphMessage = { id?: unknown; created_time?: unknown; from?: { id?: unknown }; message?: unknown; tags?: { data?: Array<{ name?: unknown }> } };
 
 /**
  * Meta's "next page" link as a path our Graph helper can call: the version prefix and the token are taken
@@ -51,15 +52,40 @@ export const pageMessagesFromGraph = (data: unknown, pageId: string): PageMessag
       const at = typeof m?.created_time === 'string' ? Date.parse(m.created_time) : NaN;
       if (!mid || Number.isNaN(at)) continue;
       const from = m.from?.id === undefined || m.from?.id === null ? '' : String(m.from.id);
+      const tag = (Array.isArray(m.tags?.data) ? m.tags.data : []).map((t) => String(t?.name ?? '')).find((t) => t.startsWith('source:'));
       out.push({
          mid,
          at: new Date(at).toISOString(),
          // No sender on a message: not counted as the person's (it must never open the 24h window by mistake).
          fromPerson: Boolean(from) && from !== pageId,
-         text: typeof m.message === 'string' && m.message ? m.message : null
+         text: typeof m.message === 'string' && m.message ? m.message : null,
+         ...(tag ? { source: tag.slice('source:'.length) } : {})
       });
    }
    return out;
+};
+
+/**
+ * What the Page sent in one page of Graph messages (read with their tags): when a person last typed one by hand, and
+ * when anything last went out. Meta marks a message typed in the Page inbox or Business Suite on a phone
+ * "source:mobile"; ours, sent by code, say "source:web" (checked on the 40 newest chats, 2026-12-25). A message typed on a
+ * computer may say "source:web" too: none was seen, so it would not be noticed here.
+ * typedAt undefined = there are Page messages but Meta gave no source for any of them, so we can't tell. Pure.
+ */
+export type PageOutgoing = { typedAt: number | null | undefined; lastOutAt: number | null };
+export const pageOutgoingFromGraph = (data: unknown, pageId: string): PageOutgoing => {
+   let typedAt: number | null = null;
+   let lastOutAt: number | null = null;
+   let sourced = false;
+   for (const m of (Array.isArray(data) ? data : []) as Array<GraphMessage & { tags?: { data?: Array<{ name?: unknown }> } }>) {
+      const at = typeof m?.created_time === 'string' ? Date.parse(m.created_time) : NaN;
+      if (Number.isNaN(at) || String(m.from?.id ?? '') !== pageId) continue;
+      lastOutAt = Math.max(lastOutAt ?? 0, at);
+      const tags = (Array.isArray(m.tags?.data) ? m.tags.data : []).map((t) => String(t?.name ?? ''));
+      if (tags.some((t) => t.startsWith('source:'))) sourced = true;
+      if (tags.includes('source:mobile')) typedAt = Math.max(typedAt ?? 0, at);
+   }
+   return { typedAt: lastOutAt !== null && !sourced ? undefined : typedAt, lastOutAt };
 };
 
 // The person's name from the thread's participants (everyone who is not the Page).

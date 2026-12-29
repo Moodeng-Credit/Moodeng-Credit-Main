@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import NoteReminder from '@/app/admin/NoteReminder';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { addTeamNote, finishTeamNote, loadTeamNotes, noteTitle, remindTeamNote, type TeamNote } from '@/app/admin/teamNotesApi';
 import { CARD } from '@/app/admin/user/pageParts';
 
@@ -62,10 +63,21 @@ export default function TeamNotes({ userId, look = 'page' }: { userId: string; l
    };
 
    if (!notes && !failed) return null;
+   /** Nothing to read: one line, with its button. */
+   const none = notes?.length === 0 && text === null;
    return (
-      <section aria-label="Team notes" className={`ph-no-capture ${c.box}`} data-clarity-mask="true" data-testid="team-notes">
+      <section
+         aria-label="Team notes"
+         className={`ph-no-capture ${c.box} ${none && look === 'card' ? '!py-2.5' : ''}`}
+         data-clarity-mask="true"
+         data-testid="team-notes"
+      >
          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className={c.title}>Team notes</h3>
+            <h3 className={c.title}>
+               <BentoIcon inline name="note" size={26} />
+               Team notes
+               {none ? <span className={`ml-2 font-normal ${c.dim}`}>None.</span> : null}
+            </h3>
             {notes && text === null ? (
                <button className={c.button} onClick={() => setText('')} type="button">
                   Add a note
@@ -99,7 +111,6 @@ export default function TeamNotes({ userId, look = 'page' }: { userId: string; l
                </div>
             </div>
          ))}
-         {notes && !notes.length && text === null ? <p className={`mt-1 ${c.dim}`}>None.</p> : null}
          {text !== null ? (
             <form
                className="mt-3"

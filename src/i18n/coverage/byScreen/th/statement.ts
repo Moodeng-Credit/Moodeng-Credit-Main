@@ -80,7 +80,7 @@ export const thStatement: Record<string, string> = {
    'No, it’s more': 'ไม่ใช่ มากกว่านั้น',
    'Before your new loan': 'ก่อนกู้ครั้งใหม่',
    'Before your new loan, show me your last 30 days.': 'ก่อนกู้ครั้งใหม่ ขอดูรายการ 30 วันล่าสุดของคุณ',
-   'I don’t have one from you yet.': 'ฉันยังไม่เคยได้รับจากคุณ',
+   'You haven’t sent me your GCash or bank history yet.': 'คุณยังไม่ได้ส่งประวัติ GCash หรือธนาคารให้ฉัน',
    'I need a new one each time. It only takes a minute.': 'ฉันต้องใช้อันใหม่ทุกครั้ง ใช้เวลาแค่นาทีเดียว',
    'Continue to your request': 'ไปยังคำขอของคุณ',
    'One small thing': 'เรื่องเล็ก ๆ อย่างหนึ่ง',
@@ -160,6 +160,11 @@ export const thStatement: Record<string, string> = {
    'Add another account': 'เพิ่มบัญชีอื่น',
    'This is the only one I use': 'ฉันใช้แค่อันนี้',
    'Which one do you use most?': 'คุณใช้อันไหนบ่อยที่สุด?',
+   'Thank you! This helps us.': 'ขอบคุณ! สิ่งนี้ช่วยเราได้',
+   'Which account do you spend from? Show me that one too.': 'คุณใช้จ่ายจากบัญชีไหน? ขอดูบัญชีนั้นด้วย',
+   'GCash, Maya or your bank': 'GCash, Maya หรือธนาคารของคุณ',
+   'Where you pay for food and bills': 'บัญชีที่คุณใช้จ่ายค่าอาหารและบิล',
+   'Which one do you spend from?': 'คุณใช้จ่ายจากอันไหน?',
    'All set. Thank you!': 'เรียบร้อยแล้ว ขอบคุณ!',
    'Thank you. A teammate may ask for the rest.': 'ขอบคุณ ทีมงานอาจขอส่วนที่เหลือ',
    'Thank you. A teammate will look at it.': 'ขอบคุณ ทีมงานคนหนึ่งจะดูให้',
@@ -194,5 +199,9 @@ export const thStatement: Record<string, string> = {
    'For UnionBank: The password is in the email or text that came with the file.':
       'สำหรับ UnionBank: รหัสผ่านอยู่ในอีเมลหรือข้อความที่มากับไฟล์',
    'For Landbank: The password is in the email or text that came with the file.':
-      'สำหรับ Landbank: รหัสผ่านอยู่ในอีเมลหรือข้อความที่มากับไฟล์'
+      'สำหรับ Landbank: รหัสผ่านอยู่ในอีเมลหรือข้อความที่มากับไฟล์',
+   'This file is locked. Which number is your GCash under?': 'ไฟล์นี้ล็อกอยู่ GCash ของคุณใช้เบอร์ไหน?',
+   'Your GCash number': 'เบอร์ GCash ของคุณ',
+   'GCash locks this file with your name and number. That is why I ask.': 'GCash ล็อกไฟล์นี้ด้วยชื่อและเบอร์ของคุณ ฉันจึงต้องถาม',
+   'I know the file’s password': 'ฉันรู้รหัสผ่านของไฟล์',
 };

@@ -1,6 +1,6 @@
-
-
 import { type CSSProperties, type JSX, useEffect, useMemo, useState } from 'react';
+
+import { usePageSeo } from '@/hooks/usePageSeo';
 
 import FastGlobalAccessSection from '@/views/borrowerBenefits/sections/FastGlobalAccessSection';
 import HeroSection from '@/views/borrowerBenefits/sections/HeroSection';
@@ -12,15 +12,13 @@ import WhyUsSection from '@/views/borrowerBenefits/sections/WhyUsSection';
 import YourCapitalSection from '@/views/borrowerBenefits/sections/YourCapitalSection';
 import '@/views/borrowerBenefits/styles/BorrowerBenefits.css';
 
-import { usePageSeo } from '@/hooks/usePageSeo';
-
 export default function BorrowerBenefits(): JSX.Element {
    const [readingProgress, setReadingProgress] = useState(0);
 
    usePageSeo({
       title: 'Borrower Benefits | Moodeng Credit',
       description:
-         'Why borrowers choose Moodeng Credit: fast global access to small USDC loans, our mission and roadmap, and building verifiable credit as you repay.',
+         'Small loans for working people in the Philippines. See what you choose, what we ask for, and how every loan you pay back builds a credit record you can share.',
       canonicalPath: '/benefits'
    });
 

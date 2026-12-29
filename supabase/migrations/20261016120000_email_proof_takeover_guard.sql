@@ -2,7 +2,7 @@
 --
 -- The attack: with Confirm email off, Supabase marks a new email+password account as confirmed the
 -- moment it's created, without anyone proving they own the inbox. Someone can sign up with
--- victim@gmail.com and a password of their choosing. When the real owner later taps "Sign in with
+-- someone@example.com and a password of their choosing. When the real owner later taps "Sign in with
 -- Google", Supabase auto-links Google into that existing account (same email), and the attacker's
 -- password still opens it. Supabase's own defence (RemoveUnconfirmedIdentities in
 -- internal/api/external.go) only runs when the user is NOT confirmed, so with auto-confirm it never fires.

@@ -249,3 +249,42 @@ Deno.test('"not mine": a proof they say is someone else\'s proves nothing about 
    assert(d.personWhy.includes('The proof is not in their name'));
    assert(d.personWhy.includes('Income is said only, not proven'));
 });
+
+Deno.test('a loan paid back on the same papers is not money they earn, and the lender is counted', () => {
+   const t = (date: string, amount: number, text: string) => ({ date, amount, description: text, balance: null, page: 1, source_text: text });
+   const loan = t('2026-11-27', 800, 'Outgoing transfer for request ID 0000001 PHP 800.00');
+   const pay = t('2026-11-27', 9000, 'ONLINE PAYROLL PHP 9,000.00');
+   const back = t('2026-12-11', -864, 'Xendit - ACSLIV00000000000001 - PHP 864.00');
+   const h = historyFacts({ transactions: [loan, pay, back] }, DEFAULT_LISTS, null, '2026-12-12');
+   assertEquals([h.money_in, h.bet.lenderOut, h.bet.lenders], [9000, 864, ['ACSLIV (likely a loan app)']]);
+   // No repayment on the papers: not proven to be a loan, so it stays in.
+   assertEquals(historyFacts({ transactions: [loan, pay] }, DEFAULT_LISTS, null, '2026-12-12').money_in, 9800);
+});
+
+Deno.test('the same money in on two files with other words around the name is counted once; bets never are', () => {
+   const own = { transactions: [tx(day(5), 20_000, 'Received money from ANA SAMPLE REYES'), tx(day(5), -500, 'Payment to BINGO PLUS')] };
+   const list = { transactions: [tx(day(5), 20_000, 'Ana Sample Reyes - Transfer'), tx(day(5), -500, 'BINGO PLUS bills payment')] };
+   const merged = mergeTransactions([own, list]);
+   assertEquals(merged.filter((t) => t.amount > 0).length, 1);
+   assertEquals(merged.filter((t) => t.amount < 0).length, 2);
+   // Two people, or two of the same on one file: both stay.
+   assertEquals(mergeTransactions([own, { transactions: [tx(day(5), 20_000, 'Received money from PEDRO SAMPLE CRUZ')] }]).filter((t) => t.amount > 0).length, 2);
+   const twice = { transactions: [tx(day(6), 700, 'From Ana Sample Reyes'), tx(day(6), 700, 'From Ana Sample Reyes 2')] };
+   assertEquals(mergeTransactions([{ transactions: [tx(day(6), 700, 'Ana Sample Reyes - Transfer')] }, twice]).length, 2);
+});
+
+Deno.test('the same money in: another transaction number or another balance means another payment', () => {
+   const from = (id: string, balance: number | null) => ({ ...tx(day(7), 5_000, `Ana Sample Reyes ${id}`), balance });
+   const count = (a: Tx, b: Tx) => mergeTransactions([{ transactions: [a] }, { transactions: [b] }]).length;
+   assertEquals(count(from('TRANSFER-1234567890 in', null), from('ref TRANSFER-1234567890', null)), 1);
+   assertEquals(count(from('TRANSFER-1234567890', null), from('TRANSFER-9876543210', null)), 2);
+   assertEquals(count(from('sent you', 5_000), from('sent money', 10_000)), 2);
+});
+
+Deno.test('their own payment coming back is not money in, and nobody is asked who sent it; money that went out stays', () => {
+   const rows = [tx(day(2), 6_000, 'Salary ACME MFG CORP'), tx(day(3), -8_000, 'Instapay transfer Ref 000001'), tx(day(3), 8_000, 'Reversal of 000001'), tx(day(4), 120, 'Refund for card payment'), tx(day(5), -700, 'Payment to BINGO PLUS')];
+   const h = historyFacts({ transactions: rows }, DEFAULT_LISTS, null, TODAY);
+   assertEquals([h.money_in, h.largest_in.map((x) => x.php), h.lines, h.bet.total], [6_000, [6_000], 5, 700]);
+   // Words that only look like it: still money they got.
+   assertEquals(historyFacts({ transactions: [tx(day(2), 900, 'Received from RETURNEE STORE'), tx(day(3), 100, 'Refundable deposit from J. Cruz')] }, DEFAULT_LISTS, null, TODAY).money_in, 1_000);
+});

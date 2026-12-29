@@ -118,7 +118,7 @@ describe('income interview evaluation', () => {
       expect(clean.decision.extra).toEqual(['🎲 Betting: none seen', '🧾 Falsehood signals: none', '🌡 calm']);
       const bet = byName('₱3,200 betting on 9 days');
       expect(bet.shown.find((q) => q.contra === 'betting_seen')!.text).toBe(
-         'We see about ₱3,200 going to BingoPlus this month. Is that right?'
+         'We see about ₱3,200 going out to apps and sites this month. Is that right?'
       );
       expect(bet.decision.betting).toMatchObject({ total: 3_200, days: 9, hold: true, saidLess: true });
       expect(bet.decision.extra[0]).toBe('🎲 Betting: ₱3,200 · 9 days · BingoPlus · said much less');

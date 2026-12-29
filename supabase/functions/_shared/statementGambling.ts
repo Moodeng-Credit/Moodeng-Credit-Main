@@ -7,20 +7,22 @@
 //   - PDFs: their text layer (opened with the password when it was locked), every line, in code: no AI;
 //   - images: a separate Gemini read that only copies the history's lines and marks the betting ones;
 //   - scanned PDFs (photos of pages, no text): their page photos, read like images (2026-12-14: before this a
-//     scan counted as a checked PDF with nothing found).
+//     scan counted as a checked PDF with nothing found);
+//   - PDFs with a broken text layer (clear to the eye, the letters have no name): the pages themselves, read like images.
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
 import { toBase64 } from './base64.ts';
-import { amountOnLine, type BetSize, betWords, isSmallBetting, sizeOfLines } from './betSize.ts';
+import { amountOnLine, type BetSize, betWords, cameIn, dayIn, isSmallBetting, sizeOfLines } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { pdfJpegs, pdfText } from './incomeDocs.ts';
+import { BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
 import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { latePapersFlag } from './latePapers.ts';
 import { leftOutFlag } from './leftOutPhotos.ts';
+import { onePagePdfs } from './lockedPdfs.ts';
 import type { PhotoMark } from './photoGambling.ts';
 
 export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
@@ -28,7 +30,7 @@ export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
  * One betting line: the name it matched, the line as printed (account numbers cut), and who found it. `ai_only`: no
  * name on the team's list is printed on it, only the AI calls it betting.
  */
-export type GamblingHit = { name: string; line: string; from: 'pdf_text' | 'ai_read'; ai_only?: true; amount?: number | null; dir?: string | null; when?: string | null };
+export type GamblingHit = { name: string; line: string; from: 'pdf_text' | 'ai_read'; ai_only?: true; amount?: number | null; dir?: string | null; when?: string | null; page?: number };
 export type StatementGambling = {
    /** Betting lines found. */
    count: number;
@@ -46,6 +48,12 @@ export type StatementGambling = {
    ai_names?: string[];
    /** How much was bet on the listed names' lines (betSize.ts). Absent on a grade from before 2026-12-22. */
    bet?: BetSize;
+   /** The same without the general words ("casino"), when both are there: what we are sure of. */
+   sure?: BetSize;
+   /** Images read without one line on them: not a history, or a read that saw nothing. */
+   blank?: string[];
+   /** Every betting line, only when it was asked for (`keepHits`): never saved on a grade. */
+   hits?: GamblingHit[];
 };
 
 const LINE_MAX = 160;
@@ -91,6 +99,55 @@ export const gamblingInLines = (lines: readonly string[], merchants: readonly st
    return hits;
 };
 
+const CLOCK = /\b(\d{1,2}):(\d\d)\b/;
+/** "9:10 PM" and "21:10" → "9:10". The same bet at 9:10 AM too is rare, and then it only counts once. Pure. */
+export const clockIn = (text: string | null | undefined): string | null => {
+   const m = CLOCK.exec(text ?? '');
+   return m ? `${Number(m[1]) % 12}:${m[2]}` : null;
+};
+/** What tells two rows apart. Null = not printed, or not read. */
+export type RowSigns = { day: string | null; clock: string | null; balance?: number | null; ref?: string | null; monthDay?: string | null; numbers?: string | null };
+const MONTH_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})\b|\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+const NUMBERS = /\b(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?\b/;
+/**
+ * The day as printed, for dates we can't be sure of: "Dec 3" has no year, "12/03" can be two days. Two different ones
+ * are still two days. `monthDay` is there for a full date too, so "Dec 3" and "Dec 3, 2026" are one day. Pure.
+ */
+export const daySigns = (text: string): Pick<RowSigns, 'day' | 'monthDay' | 'numbers'> => {
+   const day = dayIn(text);
+   if (day) return { day, monthDay: `${new Date(`${day}T00:00:00Z`).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toLowerCase()} ${Number(day.slice(8))}`, numbers: null };
+   const m = MONTH_DAY.exec(text);
+   const n = NUMBERS.exec(text);
+   return { day: null, monthDay: m ? `${(m[1] ?? m[4]).toLowerCase()} ${Number(m[2] ?? m[3])}` : null, numbers: n ? `${Number(n[1])}/${Number(n[2])}` : null };
+};
+const apart = <T>(a: T | null | undefined, b: T | null | undefined): boolean => a != null && b != null && a !== b;
+/**
+ * Betting rows of several screenshots → each row once. Screenshots overlap, each is read on its own, and two reads word
+ * the same row differently or miss its date. So a row on another screenshot with the same name and amount is the same
+ * row, unless its day, its time, or both its balance and its reference number say otherwise. Rows on one screenshot are
+ * always different rows, and a row without an amount adds no money, so it stays. Never too many: people are turned
+ * down on the sum. Pure.
+ */
+export const oncePerRow = <H extends GamblingHit>(hits: readonly H[], signs: (h: H) => RowSigns): H[] => {
+   const kept: Array<{ hit: H; key: string; signs: RowSigns; pages: Set<number> }> = [];
+   for (const page of [...new Set(hits.map((h) => h.page ?? 0))]) {
+      for (const hit of hits.filter((h) => (h.page ?? 0) === page)) {
+         const key = `${hit.name}|${hit.amount == null ? '' : Math.abs(hit.amount)}|${hit.dir === 'in' || (hit.dir !== 'out' && cameIn(hit.line))}`;
+         const s = signs(hit);
+         const same = kept.filter(
+            (k) => hit.amount != null && k.key === key && !k.pages.has(page) && !apart(k.signs.day, s.day) && !apart(k.signs.clock, s.clock) && !apart(k.signs.monthDay, s.monthDay) && !apart(k.signs.numbers, s.numbers) && !(apart(k.signs.balance, s.balance) && apart(k.signs.ref, s.ref))
+         );
+         const twin = same.find((k) => k.signs.day === s.day && k.signs.clock === s.clock) ?? same[0];
+         if (!twin) kept.push({ hit, key, signs: s, pages: new Set([page]) });
+         else {
+            twin.pages.add(page);
+            twin.signs = { day: twin.signs.day ?? s.day, clock: twin.signs.clock ?? s.clock, balance: twin.signs.balance ?? s.balance, ref: twin.signs.ref ?? s.ref, monthDay: twin.signs.monthDay ?? s.monthDay, numbers: twin.signs.numbers ?? s.numbers };
+         }
+      }
+   }
+   return kept.map((k) => k.hit);
+};
+
 /** The hits → the grade's summary, or null when there are none. Pure. */
 export const summarizeGambling = (hits: readonly GamblingHit[], checked: StatementGambling['checked'], error?: string | null): StatementGambling => {
    const by = new Map<string, number>();
@@ -99,6 +156,7 @@ export const summarizeGambling = (hits: readonly GamblingHit[], checked: Stateme
    const printed = new Set(hits.filter((h) => !h.ai_only).map((h) => h.name));
    const aiNames = names.map((n) => n.name).filter((n) => !printed.has(n));
    const listed = hits.filter((h) => !h.ai_only);
+   const sure = listed.filter((h) => !GAMBLING_GENERIC.includes(h.name.trim().toLowerCase()));
    return {
       count: hits.length,
       names,
@@ -106,10 +164,13 @@ export const summarizeGambling = (hits: readonly GamblingHit[], checked: Stateme
       checked,
       ...(error ? { error } : {}),
       ...(aiNames.length ? { ai_names: aiNames } : {}),
-      ...(listed.length ? { bet: sizeOfLines(listed) } : {})
+      ...(listed.length ? { bet: sizeOfLines(listed) } : {}),
+      ...(sure.length && sure.length < listed.length ? { sure: sizeOfLines(sure) } : {})
    };
 };
 
+/** Goes after the amount when only a part of the screenshots was read. Lines saved before 2026-12-27 don't have it. */
+export const CAN_BE_MORE = '. Not every screenshot was read, so it can be more';
 /**
  * "🎰 Gambling in their statement: GameZone ×26, BingoPlus ×3 (31 lines)" or null. Under ₱1,000 in all, or an amount
  * nobody could read, says so instead: that is a warning, not a turn-down (betSize.ts). Pure.
@@ -121,8 +182,10 @@ export const gamblingRedFlag = (g: StatementGambling | null | undefined): string
       .map((n) => (n.count > 1 ? `${n.name} ×${n.count}` : n.name))
       .join(', ');
    const lines = `${g.count} line${g.count === 1 ? '' : 's'}`;
-   if (g.bet && isSmallBetting(g.bet)) return `🎰 ${g.bet.php > 0 ? 'Small betting' : 'Betting'} in their statement: ${names} (${lines}, ${betWords(g.bet)})`;
-   return `🎰 Gambling in their statement: ${names} (${lines}${g.bet ? `, ${betWords(g.bet)}` : ''})`;
+   // Found on a part of it: the amount is not all there is (2026-12-27).
+   const part = g.error ? CAN_BE_MORE : '';
+   if (g.bet && isSmallBetting(g.bet)) return `🎰 ${g.bet.php > 0 ? 'Small betting' : 'Betting'} in their statement: ${names} (${lines}, ${betWords(g.bet)})${part}`;
+   return `🎰 Gambling in their statement: ${names} (${lines}${g.bet ? `, ${betWords(g.bet)}` : ''})${part}`;
 };
 
 /** For the card when nothing was found but something couldn't be checked. Pure. */
@@ -199,12 +262,21 @@ export async function pdfLines(bytes: Uint8Array, password?: string | null): Pro
 export const SCAN_PAGES_MAX = 40;
 // All scan pages of one check together (page photos are a few hundred KB each).
 const MAX_SCAN_BYTES = 16 * 1024 * 1024;
-/** Real text, not the stray characters a scanner app leaves. Pure. */
-export const hasPdfText = (lines: readonly string[]) => lines.join('').replace(/\s+/g, '').length > 40;
+/** Real text, not the stray characters a scanner app leaves, and not a broken text layer: no name can be found in that. Pure. */
+export const hasPdfText = (lines: readonly string[]) => lines.join('').replace(/\s+/g, '').length > 40 && !brokenPdfText(lines);
 /** A scanned PDF's page photos as images; `more` = it has pages past the limit. Pure. */
 export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: GamblingFile[]; more: boolean } => {
    const jpegs = pdfJpegs(f.bytes, max + 1);
    return { pages: jpegs.slice(0, max).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'image/jpeg', bytes })), more: jpegs.length > max };
+};
+/**
+ * The pages of a PDF whose text layer is broken, each as a PDF of its own, as the amounts are read (incomeDocs). It has no
+ * page photos to take out: its letters are drawings. None and `more` = too many pages, or it could not be taken apart.
+ */
+const drawnPages = async (f: GamblingFile, password: string | null): Promise<{ pages: GamblingFile[]; more: boolean }> => {
+   const count = (await pdfText(new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer>, password ?? undefined)).length;
+   const pages = count > PICTURE_PDF_PAGES ? null : await onePagePdfs(f.bytes, password ?? undefined, count);
+   return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages };
 };
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
@@ -214,7 +286,8 @@ Never mark as betting: shops, food, load, bills, banks and e-wallet transfers, p
 Not a transaction history (a payslip, an ID, a chat): "lines": [].
 Reply with only json: {"lines":[{"text":"...","betting":false,"name":null},{"text":"...","betting":true,"name":"...","amount":50.00,"dir":"out","when":"..."}]}`;
 
-type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null; when?: string | null };
+/** `page` = which read it came from (one screenshot each). */
+type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null; when?: string | null; page?: number };
 
 /** 1200, "1,200.00" or "₱-50.00" → a number; anything else is not read. Pure. */
 export const toPesos = (v: unknown): number | null => {
@@ -270,7 +343,7 @@ export const aiLineHits = (lines: readonly AiLine[], merchants: readonly string[
       .map((l): GamblingHit | null => {
          const line = cleanLine(l.text);
          const listed = gamblingName(line, merchants, ownNames);
-         const said = { ...(l.amount != null ? { amount: l.amount } : {}), ...(l.dir ? { dir: l.dir } : {}), ...(l.when ? { when: l.when } : {}) };
+         const said = { ...(l.amount != null ? { amount: l.amount } : {}), ...(l.dir ? { dir: l.dir } : {}), ...(l.when ? { when: l.when } : {}), ...(l.page != null ? { page: l.page } : {}) };
          if (listed) return { name: listed, line, from: 'ai_read', ...said };
          // The AI says betting but no listed name: count it only with a site name that isn't the borrower.
          if (l.betting && l.name && !ownNames.some((n) => squash(n) && squash(l.name as string).includes(squash(n)))) {
@@ -283,12 +356,21 @@ export const aiLineHits = (lines: readonly AiLine[], merchants: readonly string[
 /**
  * One Gemini read of a few history screenshots: every line, betting ones marked. Throws when nothing usable came back
  * (an empty reply too: the model answers {"lines": []} for a page that is not a history, so silence is not "clean").
- * `feature`: the name it is counted under in ai_usage.
+ * `feature`: the name it is counted under in ai_usage. `cut` = the reply stopped before its end, so rows are missing.
+ *
+ * Low thinking, like every other reader of these screens. With "medium" one phone screenshot of a GCash PDF (70 small
+ * rows) got no answer in 45 s, twice: a month of betting was then "not checked" (2026-12-25).
  */
-export async function readHistoryLines(key: string, images: readonly GamblingFile[], timeoutMs = 80_000, feature = 'prescreen_gambling'): Promise<AiLine[]> {
+export async function readHistoryLines(
+   key: string,
+   images: readonly GamblingFile[],
+   timeoutMs = 80_000,
+   feature = 'prescreen_gambling'
+): Promise<{ lines: AiLine[]; cut: boolean }> {
    const parts: unknown[] = [{ text: `${images.length} screenshot(s) of their history:` }];
    images.forEach((f, i) => {
-      parts.push({ text: `Screenshot ${i + 1}:` });
+      // A page of a PDF with a broken text layer (drawnPages): without the note one such page never came back (2026-12-29, 4 of 4).
+      parts.push({ text: `Screenshot ${i + 1}:${isPdf(f) ? ` ${BROKEN_TEXT_NOTE}` : ''}` });
       parts.push({ inlineData: { mimeType: f.mime || 'image/jpeg', data: toBase64(f.bytes) } });
    });
    const res = await geminiFetch(key, {
@@ -298,28 +380,31 @@ export async function readHistoryLines(key: string, images: readonly GamblingFil
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LINES_PROMPT) }] },
          contents: [{ role: 'user', parts }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'medium' } }
+         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'low' } }
       })
    });
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
-   const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+   const json = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage(feature, GEMINI_MODEL, geminiTokens(json));
    const text = (json.candidates?.[0]?.content?.parts ?? [])
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('');
    if (!text.trim()) throw new Error('gemini: empty reply');
+   const cut = json.candidates?.[0]?.finishReason === 'MAX_TOKENS';
    try {
-      return toAiLines(JSON.parse(text));
+      return { lines: toAiLines(JSON.parse(text)), cut };
    } catch (err) {
       const salvaged = salvageLines(text);
-      if (salvaged.length) return salvaged;
+      if (salvaged.length) return { lines: salvaged, cut };
       throw err;
    }
 }
 
-/** Screenshots per AI read: small groups read side by side are faster, and each reply stays short. */
-export const IMAGES_PER_READ = 2;
+/** One screenshot per AI read: a phone screenshot of a PDF holds 70 rows, and two of those never came back in time. */
+export const IMAGES_PER_READ = 1;
+/** A long scan goes two pages at a time, so one check starts with 20 reads at most. */
+export const MANY_IMAGES = 12;
 /** Groups of screenshots, in order. Pure. */
 export const chunk = <T>(list: readonly T[], size: number): T[][] => {
    const out: T[][] = [];
@@ -327,23 +412,59 @@ export const chunk = <T>(list: readonly T[], size: number): T[][] => {
    return out;
 };
 
-/** Each group read once; a group that fails is read once more. Lines from the groups that worked are kept. */
+type GroupRead = { lines: AiLine[]; unread: string[]; blank: string[]; error: string | null };
+/**
+ * Each group read once, and once more when that fails or is slow, now one screenshot at a time. A slow read is not
+ * stopped for it: a full screenshot takes 30 to 50 s, so a second try alone, with less time than the first, could hardly
+ * end (2026-12-25: 2 of 6). The first full answer counts. `timeoutMs` = when the second one starts; all of it ends at
+ * 1.6 times that. Lines from everything that worked are kept, also those of a reply that was cut off.
+ */
 async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number, feature?: string) {
-   const groups = chunk(images, IMAGES_PER_READ);
-   const settled = await Promise.allSettled(
-      groups.map((g) => readHistoryLines(key, g, timeoutMs, feature).catch(() => readHistoryLines(key, g, Math.round(timeoutMs * 0.6), feature)))
-   );
-   const lines: AiLine[] = [];
-   const unread: string[] = [];
-   let error: string | null = null;
-   settled.forEach((r, i) => {
-      if (r.status === 'fulfilled') lines.push(...r.value);
-      else {
-         unread.push(...groups[i].map((f) => f.name));
-         error = r.reason instanceof Error ? r.reason.message.slice(0, 160) : String(r.reason);
-      }
+   const total = Math.round(timeoutMs * 1.6);
+   let reads = 0;
+   const once = async (group: readonly GamblingFile[], ms: number): Promise<GroupRead> => {
+      const r = await readHistoryLines(key, group, ms, feature);
+      const page = reads++;
+      const names = group.map((f) => f.name);
+      return {
+         lines: r.lines.map((l) => ({ ...l, page })),
+         unread: r.cut ? names : [],
+         blank: !r.cut && !r.lines.length ? names : [],
+         error: r.cut ? 'gemini: the reply was cut off' : null
+      };
+   };
+   const join = (parts: readonly GroupRead[]): GroupRead => ({
+      lines: parts.flatMap((p) => p.lines),
+      unread: parts.flatMap((p) => p.unread),
+      blank: parts.flatMap((p) => p.blank),
+      error: parts.reduce<string | null>((e, p) => p.error ?? e, null)
    });
-   return { lines, read: images.length - unread.length, error, failedImages: unread.length, unread };
+   const readGroup = async (group: readonly GamblingFile[]): Promise<GroupRead> => {
+      const began = Date.now();
+      const first = once(group, total);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<'slow'>((r) => (timer = setTimeout(() => r('slow'), timeoutMs)));
+      const early = await Promise.race([first.catch(() => 'failed' as const), slow]);
+      clearTimeout(timer);
+      if (typeof early !== 'string') return early;
+      const left = Math.max(total - (Date.now() - began), Math.round(timeoutMs * 0.6));
+      const again = Promise.all(
+         group.map((f) =>
+            once([f], left).catch((err): GroupRead => ({ lines: [], unread: [f.name], blank: [], error: err instanceof Error ? err.message.slice(0, 160) : String(err) }))
+         )
+      ).then(join);
+      if (early === 'failed') return again;
+      // Cut off or without one line is not a full answer: it only counts when the other one is no better.
+      const full = (p: Promise<GroupRead>) => p.then((r) => (r.unread.length || r.blank.length ? Promise.reject(new Error('not all of it')) : r));
+      return Promise.any([full(first), full(again)]).catch(async () => {
+         const [a, b] = [await first.catch(() => null), await again];
+         return a && (a.unread.length - b.unread.length || b.lines.length - a.lines.length) < 0 ? a : b;
+      });
+   };
+   // The pages of a PDF with a broken text layer always one by one: in a pair, a page nothing was read on would not show.
+   const groups = [...chunk(images.filter((f) => !isPdf(f)), images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ), ...chunk(images.filter(isPdf), 1)];
+   const all = join(await Promise.all(groups.map(readGroup)));
+   return { lines: all.lines, read: images.length - all.unread.length, error: all.error, failedImages: all.unread.length, unread: all.unread, blank: all.blank };
 }
 
 // Inline request limit is 20 MB; base64 grows files by a third.
@@ -363,14 +484,18 @@ export async function scanForGambling(opts: {
    timeoutMs?: number;
    /** Counted under this name in ai_usage ('prescreen_gambling' when not given). */
    feature?: string;
+   keepHits?: boolean;
 }): Promise<StatementGambling | null> {
    const own = (opts.ownNames ?? []).filter(Boolean);
    const hits: GamblingHit[] = [];
    const checked: StatementGambling['checked'] = { pdfs: 0, images: 0, lines: 0, skipped: 0 };
    const scanImages: GamblingFile[] = [];
+   /** The page names of each PDF with a broken text layer. */
+   const drawn: string[][] = [];
    let unreadScans = 0;
    for (const f of opts.files.filter(isPdf)) {
-      const lines = await pdfLines(f.bytes, opts.passwords?.[f.name] ?? null);
+      const password = opts.passwords?.[f.name] ?? null;
+      const lines = await pdfLines(f.bytes, password);
       if (!lines) {
          checked.skipped += 1;
          continue;
@@ -378,9 +503,10 @@ export async function scanForGambling(opts: {
       if (!hasPdfText(lines)) {
          // A scan: no text to search. Its page photos are read by the AI with the screenshots; a scan whose
          // pages can't be taken out, or that is longer than the limit, is said to be not fully checked.
-         const scan = scanPages(f);
+         const scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
          if (!scan.pages.length || scan.more) unreadScans += 1;
          if (scan.pages.length) checked.pdfs += 1;
+         if (scan.pages.some(isPdf)) drawn.push(scan.pages.map((p) => p.name));
          scanImages.push(...scan.pages);
          continue;
       }
@@ -390,6 +516,7 @@ export async function scanForGambling(opts: {
    }
    let error: string | null = null;
    let unread: string[] = [];
+   let blank: string[] = [];
    const images: GamblingFile[] = [];
    let size = 0;
    for (const f of opts.files.filter((x) => !isPdf(x) && IMAGE_TYPES.has((x.mime || '').toLowerCase()))) {
@@ -411,26 +538,31 @@ export async function scanForGambling(opts: {
       images.push(f);
    }
    if (scanOver) unreadScans += 1;
-   if (unreadScans) checked.unread_scans = unreadScans;
    if (images.length) {
       if (!opts.geminiKey) error = 'no Gemini key';
       else {
          const r = await readAllImages(opts.geminiKey, images, opts.timeoutMs ?? 80_000, opts.feature);
          checked.images = r.read;
          checked.lines += r.lines.length;
-         hits.push(...aiLineHits(r.lines, opts.merchants, own));
+         hits.push(...oncePerRow(aiLineHits(r.lines, opts.merchants, own), (h) => ({ ...daySigns(`${h.when ?? ''} ${h.line}`), clock: clockIn(h.when) ?? clockIn(h.line) })));
          // Some screenshots weren't read: say so (the team looks), unless gambling was found anyway.
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
          unread = r.unread;
+         blank = r.blank;
+         // Rows on some pages of such a PDF and none on another: nobody can say that page was read. None on all of them is
+         // no history (a payslip), as on a photo.
+         for (const pages of drawn) if (blank.some((n) => pages.includes(n)) && !pages.every((n) => blank.includes(n))) unreadScans += 1;
       }
    }
+   if (unreadScans) checked.unread_scans = unreadScans;
    if (!checked.pdfs && !checked.images && !checked.skipped && !checked.unread_scans && !error) return null;
-   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}) };
+   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}), ...(blank.length ? { blank } : {}), ...(opts.keepHits ? { hits } : {}) };
 }
 
 /**
  * The listed gambling names in a scanned PDF (photos of pages, no text), from an AI read of every page photo.
- * Null = not a scan (it has text, or it won't open). `unread` = some pages could not be read. Never throws.
+ * Null = not a scan (it has text, also a broken text layer, or it won't open). `unread` = some pages could not be read.
+ * Never throws.
  */
 export async function scannedPdfNames(opts: {
    bytes: Uint8Array;
@@ -441,7 +573,7 @@ export async function scannedPdfNames(opts: {
 }): Promise<{ names: string[]; ai: string[]; pages: number; unread: boolean } | null> {
    // Two pages are enough to tell a scan from an export, and cheap on a long file.
    const head = await pdfText(new Uint8Array(opts.bytes) as Uint8Array<ArrayBuffer>, undefined, 2).catch(() => null);
-   if (!head || hasPdfText(head)) return null;
+   if (!head || hasPdfText(head) || brokenPdfText(head)) return null;
    const scan = scanPages({ name: 'scan.pdf', mime: 'application/pdf', bytes: opts.bytes });
    const pages: GamblingFile[] = [];
    let size = 0;
@@ -482,6 +614,8 @@ export type PhotoCheck = {
    ai: string[];
    /** How much was bet on the listed names' lines (betSize.ts). */
    bet?: BetSize;
+   /** Every betting line, only when it was asked for (`keepHits`). */
+   hits?: GamblingHit[];
    /** Why it was not fully read, for the log. */
    error: string | null;
    /**
@@ -509,6 +643,7 @@ export async function checkPhotosForGambling(opts: {
    ownNames?: ReadonlyArray<string | null | undefined>;
    timeoutMs?: number;
    feature: string;
+   keepHits?: boolean;
 }): Promise<PhotoCheck | null> {
    const photos: GamblingFile[] = [];
    for (const f of opts.files) {
@@ -532,7 +667,8 @@ export async function checkPhotosForGambling(opts: {
          merchants: opts.merchants,
          ownNames: (opts.ownNames ?? []).filter((n): n is string => typeof n === 'string' && n.trim().length > 0),
          timeoutMs: opts.timeoutMs ?? PHOTO_CHECK_TIMEOUT_MS,
-         feature: opts.feature
+         feature: opts.feature,
+         ...(opts.keepHits ? { keepHits: true } : {})
       });
       if (!g) return failed('file type the check cannot open');
       const ai = new Set(g.ai_names ?? []);
@@ -546,6 +682,7 @@ export async function checkPhotosForGambling(opts: {
          listed: g.names.filter((n) => !ai.has(n.name)),
          ai: [...ai],
          ...(g.bet ? { bet: g.bet } : {}),
+         ...(g.hits ? { hits: g.hits } : {}),
          error,
          ...(unread !== undefined ? { unread: { names: unread, only: !g.checked.skipped && !g.checked.unread_scans && !passedOver } } : {})
       };
@@ -599,7 +736,7 @@ export const benchScore = (rows: readonly BenchResult[]) => {
    };
 };
 
-export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | null) {
+export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | null, onRow: (r: BenchResult) => void = () => {}) {
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'gambling_benchmark').maybeSingle();
    let cases: BenchCase[] = [];
    try {
@@ -612,6 +749,8 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
    const [{ data: keyData }, merchants] = await Promise.all([svc.rpc('gemini_api_key'), loadGamblingMerchants(svc)]);
    const geminiKey = typeof keyData === 'string' && keyData.trim() ? keyData.trim() : null;
    const rows: BenchResult[] = [];
+   // Told as each case ends: a run that is stopped half way keeps what it has.
+   const told = (r: BenchResult): BenchResult => (onRow(r), r);
    // Two at a time: each image read takes a while, and the function has a time limit.
    for (let i = 0; i < cases.length; i += 2) {
       rows.push(
@@ -631,7 +770,7 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
                   ).filter((f) => !!f) as GamblingFile[];
                   const g = await scanForGambling({ files, geminiKey, merchants, ownNames: [(row as { name?: string } | null)?.name ?? ''] });
                   const found = g?.count ?? 0;
-                  return {
+                  return told({
                      id: c.id,
                      expected: c.gambling,
                      found,
@@ -640,9 +779,9 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
                      error: g?.error ?? null,
                      ok: c.gambling === found > 0,
                      bet: g?.bet ?? null
-                  };
+                  });
                } catch (err) {
-                  return { id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false };
+                  return told({ id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false });
                }
             })
          ))
