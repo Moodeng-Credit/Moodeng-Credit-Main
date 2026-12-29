@@ -613,14 +613,6 @@
       min-height: 44px;
    }
 }
-@media (prefers-reduced-motion: reduce) {
-   .home-wait > span {
-      animation: none;
-   }
-   .home-fold-arrow {
-      transition: none;
-   }
-}
 
 /* ── The short Home (2026-12-29) ── */
 /* A team note on a late person's row: one line, the words that matter in front, a tap for the rest. */

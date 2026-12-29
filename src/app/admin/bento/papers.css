@@ -618,8 +618,3 @@
 .papers-older h3 {
    font-size: 20px;
 }
-@media (prefers-reduced-motion: reduce) {
-   .papers-wait {
-      animation: none;
-   }
-}

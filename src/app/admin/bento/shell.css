@@ -334,12 +334,6 @@
       padding: 0 12px 4px;
    }
 }
-@media (prefers-reduced-motion: reduce) {
-   .bento-side,
-   .bento-side-fold {
-      transition: none;
-   }
-}
 
 /* Sidebar tools and the chips on top are links (Cmd-click opens a new tab): they keep the button look. */
 a.bento-side-tool,

@@ -853,11 +853,6 @@
 .bento-close-more[aria-expanded='true'] svg {
    transform: rotate(180deg);
 }
-@media (prefers-reduced-motion: reduce) {
-   .bento-close-more svg {
-      transition: none;
-   }
-}
 .bento-close-new {
    font-size: 14px;
 }

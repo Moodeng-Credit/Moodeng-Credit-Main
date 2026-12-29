@@ -889,11 +889,6 @@
       flex: none;
    }
 }
-@media (prefers-reduced-motion: reduce) {
-   .money-wait span {
-      animation: none;
-   }
-}
 
 /* The line under a title: whose money, the rate, links, the wallet. */
 .money-line {

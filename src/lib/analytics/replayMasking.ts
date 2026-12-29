@@ -28,7 +28,7 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 
 // "How do you get paid?" (@/lib/payRoute): the bank, the amount and the employer's or a family member's name. The card is
 // blocked with `ph-no-capture` too; these are the calls that carry the answer. my_papers names their bank.
-// The notes they write next to a paper (save_paper_note), and why they can't get one (say_cant_get_paper,
+// The notes they write next to a paper (save_paper_note), and why they can't get one (say_cant_get_paper, say_other_proof,
 // say_no_electric_bill), are for the team only, so they go with them.
 // A `users` row carries it as well: `pay_route` is one of the keys redactBody blanks.
 // The "How do we reach you?" card (@/lib/reach) goes with them: its calls carry their phone number, and `reach` / `reach_at`
@@ -41,7 +41,7 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // "Who is close to a loan" on Home (@/app/admin/close): names, jobs, what is missing, and the questions we ask our AI about them.
 // Admin → Collect saves what was said on a call in the team's log (admin_audit_logs), so that table goes with them.
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/(?:admin_audit_logs|bet_whose)\b|\/functions\/v1\/(?:person-update|close-people)\b|\/rest\/v1\/rpc\/(admin_people_paths|admin_people_standing|admin_stuck_person|save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|say_cant_get_paper|say_no_electric_bill|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind|admin_claude_reads|admin_claude_line|admin_claude_skill|admin_judge_claude_read)\b/.test(
+   /\/rest\/v1\/(?:admin_audit_logs|bet_whose)\b|\/functions\/v1\/(?:person-update|close-people)\b|\/rest\/v1\/rpc\/(admin_people_paths|admin_people_standing|admin_stuck_person|save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|say_cant_get_paper|say_other_proof|say_no_electric_bill|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind|admin_claude_reads|admin_claude_line|admin_claude_skill|admin_judge_claude_read)\b/.test(
       url
    );
 

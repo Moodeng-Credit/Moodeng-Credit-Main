@@ -337,17 +337,9 @@ describe('its movement', () => {
       expect(row.classList.contains('ev-landed')).toBe(false);
    });
 
-   it('with less movement asked for, nothing moves: a still outline for a second', () => {
+   it('plays the same when the computer asks for less movement: the owner asked for that on the admin', () => {
       setCalm(true);
-      vi.useFakeTimers();
-      try {
-         act(() => chips()[2].click());
-         expect(side.querySelector('.ev-landed')).toBeNull();
-         expect(side.querySelectorAll('.ev-landed-calm')).toHaveLength(1);
-         vi.advanceTimersByTime(1000);
-         expect(side.querySelector('.ev-landed-calm')).toBeNull();
-      } finally {
-         vi.useRealTimers();
-      }
+      act(() => chips()[2].click());
+      expect(side.querySelectorAll('.ev-landed')).toHaveLength(1);
    });
 });

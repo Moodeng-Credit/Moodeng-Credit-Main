@@ -2,7 +2,6 @@ import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useR
 
 import { Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
-import { calm } from '@/app/admin/call/motion';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import {
@@ -107,7 +106,7 @@ function useIntoView(row: RefObject<HTMLElement | null>, on: boolean) {
    useEffect(() => {
       if (!on) return undefined;
       const timer = window.setTimeout(
-         () => row.current?.scrollIntoView?.({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }),
+         () => row.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }),
          INTO_VIEW_MS
       );
       return () => window.clearTimeout(timer);

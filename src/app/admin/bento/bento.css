@@ -275,9 +275,3 @@
    padding: 0 14px;
    color: var(--bento-ink);
 }
-@media (prefers-reduced-motion: reduce) {
-   .bento * {
-      animation: none !important;
-      transition: none !important;
-   }
-}

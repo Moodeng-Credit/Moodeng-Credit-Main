@@ -12,13 +12,15 @@ import {
    useState
 } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import posthog from 'posthog-js';
 import { AlertTriangle, FileText, HelpCircle, LoaderCircle, Menu, Search, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
+import LimitChoiceStep from '@/components/aboutYou/LimitChoiceStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
 import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
@@ -87,6 +89,7 @@ import { lazyPage } from '@/lib/lazyPage';
 import { isCallStep } from '@/lib/nextStepModel';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
+import { chooseLimit, type LimitChoice } from '@/lib/limitChoice';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
@@ -137,6 +140,7 @@ import { CurrentLimitProvider } from '@/views/dashboard-v2/currentLimit';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
 import { amountAfterClaim, useClaimFirst } from '@/views/dashboard/useClaimFirst';
+import { useLimitChoice } from '@/views/dashboard/useLimitChoice';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
@@ -652,6 +656,7 @@ function RequestBoard$() {
    useVerificationStatusSync();
    const storeIsBorrower = useIsBorrower();
    const isBorrower = isLenderTourPreview ? false : isReferralTestMode || storeIsBorrower;
+   const queryClient = useQueryClient();
    const { data: lenderPointsData } = useQuery({
       queryKey: ['request-board-user-points', effectiveUser?.id],
       queryFn: async () => {
@@ -809,7 +814,31 @@ function RequestBoard$() {
    });
    // A raise they claim there can free part of the limit: only after it, "your request is already in".
    const formWanted = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
-   const formOpen = formWanted && requestIn === null;
+   // Good repeat borrowers choose first: the same limit again without papers, or a new one (src/lib/limitChoice.ts).
+   const limitChoice = useLimitChoice({
+      on:
+         isAuthenticated &&
+         isBorrower &&
+         !isIndo &&
+         !isReferralTestMode &&
+         !isLenderTourPreview &&
+         !shouldShowBorrowerTour &&
+         !autoSendLoanRequest,
+      opened: formWanted && requestIn === null,
+      skip: Boolean(loanRequestResume)
+   });
+   const formOpen = formWanted && requestIn === null && limitChoice.step === 'form';
+   const handleLimitChoice = async (choice: LimitChoice): Promise<boolean> => {
+      const { usd, kept } = limitChoice.choice;
+      // "New" is the form as it always was: only a "keep" from before has to be taken back.
+      if ((choice === 'keep' || kept) && !(await chooseLimit(choice))) return false;
+      posthog.capture('limit_choice', { choice, usd });
+      // What the form needs from them has changed with it.
+      await queryClient.invalidateQueries({ queryKey: ['income-doc-requirement'] });
+      if (choice === 'keep' && usd !== null) setLoanAmount(String(Math.min(usd, availableCreditLimit)));
+      limitChoice.done();
+      return true;
+   };
    const handleClaimedFirst = (newLimit: number) => {
       claimFirst.onClaimed();
       const amount = amountAfterClaim(loanAmount, availableCreditLimit, newLimit - usedCreditAmount);
@@ -3231,6 +3260,15 @@ function RequestBoard$() {
             <RequestAlreadyInCard onSee={handleSeeMyRequest} request={requestIn} status={sentRequestCard(myRequest.read, requestIn.loanId)} />
          ) : null}
          {showModal && claimFirst.step === 'wait' && payFirst === null && !signFirst && !signDealFirst ? <LoanFormLoading /> : null}
+         {formWanted && requestIn === null && limitChoice.step === 'wait' ? <LoanFormLoading /> : null}
+         {limitChoice.step === 'ask' && limitChoice.choice.usd !== null ? (
+            <LimitChoiceStep
+               initial={limitChoice.choice.kept ? 'keep' : null}
+               limit={limitChoice.choice.usd}
+               onChoose={handleLimitChoice}
+               onClose={handleCloseModal}
+            />
+         ) : null}
          {claimFirst.step === 'claim' ? (
             <OldLoanFirst onClose={claimFirst.claimed && cardsV2 ? null : claimFirst.done} testId="claim-first">
                <CurrentLimitProvider value={effectiveCreditLimit > 0 ? effectiveCreditLimit : null}>
