@@ -19,7 +19,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
-import { lazyPage } from '@/lib/lazyPage';
+import { lazyPage, loadWithRetry } from '@/lib/lazyPage';
 import { trackPaymentStep } from '@/lib/analytics/paymentSteps';
 import { holdAtFull, type PaymentStage, useStagedProgress } from '@/hooks/useStagedProgress';
 import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
@@ -297,6 +297,15 @@ function UserCard(loan: UserCardProps) {
    const savedWalletNeedsReconnect =
       Boolean(savedWalletAddress) && !isBaseWalletProvider(savedWalletProvider) && !isOpenfortWalletProvider(savedWalletProvider);
    const userId = currentUserId || storeUserId;
+   // The team reads the details, then presses "Send Your Help": the window's checks run meanwhile, so it opens with the answer.
+   const checkEarly = isFundingAdmin && showDetails && loanData.loanStatus === 'Requested' && loanData.borrowerUser !== userId;
+   useEffect(() => {
+      if (!checkEarly) return;
+      // loadWithRetry: a file that is gone after an update never reloads the page here; the window then asks by itself.
+      loadWithRetry(() => import('@/components/funding/fundChecks'))
+         .then((m) => m.startFundChecks(loanData.id))
+         .catch(() => undefined);
+   }, [checkEarly, loanData.id]);
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
    const borrowerProfile = borrowerUserId ? userProfiles[borrowerUserId] : undefined;
    // The board loads profiles after the loan list; if that fetch missed (or a request arrived in

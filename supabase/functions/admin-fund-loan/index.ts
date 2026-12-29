@@ -11,7 +11,7 @@ import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWalle
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
 import { decodeUsdcTransfers, RPC_URL, rpcCall, transferSpendKey } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
-import { runRiskVerdict, sameChecks } from '../_shared/riskVerdict.ts'
+import { readRisk, runRiskVerdict, sameChecks } from '../_shared/riskVerdict.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -40,6 +40,8 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // The browser asks "may I?" once in 2 hours, not before every call: that question alone took 1 to 6 seconds (2026-12-29).
+  'Access-Control-Max-Age': '7200',
 }
 
 const json = (body: unknown, status = 200) =>
@@ -120,6 +122,30 @@ const alertFundedDespiteRisk = async (supabase: any, loanId: string, borrowerId:
   }
 }
 
+// The last read saved for this loan (12 hours), when it can be shown again.
+// deno-lint-ignore no-explicit-any
+const savedVerdict = async (supabase: any, userId: string, loanId: string) => {
+  const { data: saved } = await supabase
+    .from('risk_verdicts')
+    .select('stage, verdict, rule_verdict, checks, ai, created_at')
+    .eq('user_id', userId)
+    .eq('loan_id', loanId)
+    .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (!saved || (saved.ai as { error?: string } | null)?.error) return null
+  // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
+  // after photo_check_at): it does not know what they say, so a fresh one is made.
+  const { data: later } = await supabase
+    .from('borrower_statements')
+    .select('id')
+    .eq('user_id', userId)
+    .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
+    .limit(1)
+  return later?.length ? null : saved
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -172,41 +198,22 @@ serve(async (req) => {
     }
     // The one risk check (_shared/riskVerdict.ts): the Fund window shows the read saved under the request card
     // (stage pre_fund, last 12 hours) or makes a fresh one ({fresh:true} = "Run the check again"). A 🔴 asks for a tick.
+    // {quick:true} = never wait for the AI: our own checks come back at once, marked `pending`, and the window asks once more
+    // without it for the AI's words. That second call also saves the read.
     if (body?.action === 'risk_verdict') {
       const loanId = typeof body.loanId === 'string' ? body.loanId : ''
       if (!loanId) return json({ error: 'Missing loanId' }, 400)
       const { data: loanRow } = await supabase.from('loans').select('borrower_user_id').eq('id', loanId).maybeSingle()
       const userId = (loanRow as { borrower_user_id?: string | null } | null)?.borrower_user_id
       if (!userId) return json({ verdict: null })
-      if (!body.fresh) {
-        const { data: saved } = await supabase
-          .from('risk_verdicts')
-          .select('stage, verdict, rule_verdict, checks, ai, created_at')
-          .eq('user_id', userId)
-          .eq('loan_id', loanId)
-          .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
-        // after photo_check_at): it does not know what they say, so a fresh one is made.
-        const { data: later } = saved
-          ? await supabase
-              .from('borrower_statements')
-              .select('id')
-              .eq('user_id', userId)
-              .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
-              .limit(1)
-          : { data: null }
-        if (saved && !later?.length && !(saved.ai as { error?: string } | null)?.error) {
-          // Our own checks are run again (no AI, nothing saved). They say the same: the saved read is shown as it was, so
-          // the window does not change between two openings. Something is new: a fresh one is made.
-          const now = await runRiskVerdict(supabase, userId, { stage: 'pre_fund', loanId, mode: 'rules_only', dry: true }).catch(() => null)
-          if (now && sameChecks(now.checks, saved.checks)) return json({ verdict: { ...saved, at: saved.created_at } })
-        }
-      }
       try {
-        const v = await runRiskVerdict(supabase, userId, { stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId })
+        const [saved, read] = await Promise.all([body.fresh ? null : savedVerdict(supabase, userId, loanId), readRisk(supabase, userId)])
+        // Our own checks run every time. They say the same: the saved read is shown as it was, so the window does not
+        // change between two openings. Something is new: a fresh one is made.
+        if (saved && read && sameChecks(read.checks, saved.checks)) return json({ verdict: { ...saved, at: saved.created_at } })
+        const v = read && await runRiskVerdict(supabase, userId, {
+          stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId, read, quick: body.quick === true && !body.fresh,
+        })
         return json({ verdict: v })
       } catch (err) {
         return json({ error: (err as Error).message }, 500)

@@ -68,6 +68,8 @@ export interface RiskVerdict {
    checks: RiskCheck[];
    ai: RiskAi | null;
    ai_error?: string;
+   /** Our own checks only: the AI has not read it yet and nothing is saved (runRiskVerdict quick). */
+   pending?: true;
    at: string;
 }
 
@@ -782,30 +784,61 @@ export const sameChecks = (a: unknown, b: unknown): boolean => {
    return said(a) === said(b);
 };
 
+/** What is known about one borrower right now, and what our own checks say about it. */
+export interface RiskRead {
+   facts: Facts;
+   checks: RiskCheck[];
+}
+/** Everything the checks need, asked for at the same time: somebody waits for it in the Fund window. Null = not found, a test account. */
+export const readRisk = async (svc: Svc, userId: string): Promise<RiskRead | null> => {
+   const [input, unread, papers, betting, landing] = await Promise.all([
+      svc.rpc('risk_check_input_for', { p_user: userId }),
+      loadUnreadPapers(svc, userId),
+      loadProofPapers(svc, userId),
+      withBetting(svc, userId, {}),
+      withPayLanding(svc, userId, {})
+   ]);
+   if (input.error) throw new Error(`risk_check_input_for: ${input.error.message}`);
+   if (!input.data || (input.data as Facts).account?.is_test) return null;
+   const found = papers.flatMap((p) => p.warnings).slice(0, 4);
+   const facts: Facts = {
+      ...(await countedFacts(svc, userId, input.data as Facts)),
+      ...(unread.length ? { unread_papers: unread } : {}),
+      ...(found.length ? { proof_warnings: found } : {}),
+      ...landing
+   };
+   return { facts, checks: riskChecks({ ...facts, ...betting }) };
+};
+
 export const runRiskVerdict = async (
    svc: Svc,
    userId: string,
-   opts: { stage: RiskStage; loanId?: string | null; createdBy?: string | null; dry?: boolean; mode?: RiskMode }
+   opts: {
+      stage: RiskStage;
+      loanId?: string | null;
+      createdBy?: string | null;
+      dry?: boolean;
+      mode?: RiskMode;
+      /** readRisk's answer, when the caller has it already. */
+      read?: RiskRead | null;
+      /** Our own checks only, straight away: no AI, nothing saved, marked `pending`. The same call without it does both. */
+      quick?: boolean;
+   }
 ): Promise<RiskVerdict | null> => {
    // The switch and income_definitions in one query (a given mode: the definitions alone, from the cached read).
-   const settings = opts.mode ? { mode: opts.mode, definitions: await loadIncomeDefinitions(svc) } : await riskSettings(svc);
+   const [settings, read] = await Promise.all([
+      opts.mode ? loadIncomeDefinitions(svc).then((definitions) => ({ mode: opts.mode as RiskMode, definitions })) : riskSettings(svc),
+      opts.read ?? readRisk(svc, userId)
+   ]);
    const mode = settings.mode;
-   if (mode === 'off') return null;
-   const { data: raw, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
-   if (error) throw new Error(`risk_check_input_for: ${error.message}`);
-   const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
-   if (!facts || (facts as Facts).account?.is_test) return null;
-   const unread = await loadUnreadPapers(svc, userId);
-   if (unread.length) (facts as Facts).unread_papers = unread;
-   const found = (await loadProofPapers(svc, userId)).flatMap((p) => p.warnings).slice(0, 4);
-   if (found.length) (facts as Facts).proof_warnings = found;
-   const checks = riskChecks(await withPayLanding(svc, userId, await withBetting(svc, userId, facts as Facts)));
+   if (mode === 'off' || !read) return null;
+   const { facts, checks } = read;
    const rule = ruleVerdict(checks);
    let ai: RiskAi | null = null;
    let aiError: string | undefined;
-   if (mode === 'on') {
+   if (mode === 'on' && !opts.quick) {
       try {
-         ai = await askGemini(svc, aiInput(checks, facts as Facts, await nameWords(svc, userId)), settings.definitions);
+         ai = await askGemini(svc, aiInput(checks, facts, await nameWords(svc, userId)), settings.definitions);
       } catch (err) {
          aiError = err instanceof Error ? err.message : 'ai_failed';
       }
@@ -819,9 +852,10 @@ export const runRiskVerdict = async (
       checks,
       ai,
       ...(aiError ? { ai_error: aiError } : {}),
+      ...(opts.quick ? { pending: true as const } : {}),
       at: new Date().toISOString()
    };
-   if (!opts.dry) {
+   if (!opts.dry && !opts.quick) {
       const { error: saveError } = await svc.from('risk_verdicts').insert({
          user_id: userId,
          stage: opts.stage,
