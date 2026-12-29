@@ -221,3 +221,20 @@ main[data-paper-room] .ptb {
       grid-template-columns: minmax(0, 1fr);
    }
 }
+
+/* "Show labels": what our AI marked, over the page (PaperLabels.tsx). It lies on the picture and grows with it; a press goes
+   through to the page. */
+.lb {
+   position: absolute;
+   inset: 0;
+   overflow: hidden;
+   border-radius: inherit;
+   pointer-events: none;
+}
+.lb > span {
+   position: absolute;
+   top: var(--y);
+   left: var(--x);
+   width: var(--w);
+   height: var(--h);
+}

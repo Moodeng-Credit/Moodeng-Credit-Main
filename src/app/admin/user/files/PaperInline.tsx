@@ -6,14 +6,16 @@ import { BOX_EDGE, BOX_TITLE } from '@/app/admin/scorecard/scorecardLook';
 import { FileCheckLines, useFileChecks } from '@/app/admin/user/files/FileCheckLines';
 import { freshLink, listLink } from '@/app/admin/user/files/filesApi';
 import { notSaved, notSavedText, type SentFile, type SentItem } from '@/app/admin/user/files/filesModel';
+import { labelAt } from '@/app/admin/user/files/labelSteps';
+import { LabelLayer, usePageLabels } from '@/app/admin/user/files/PaperLabels';
 import '@/app/admin/user/files/paperTheatre.css';
 import { pdfOf } from '@/app/admin/user/files/pdfOpen';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
 // The papers behind one row of the evidence card: every paper and every page one after another (PaperList). On a computer they
 // are in a window at the side (PaperWindow.tsx); on a small screen they drop down under the row (PaperInline). A click on a
-// page makes it twice as large. No AI marks here (each paper costs money to mark): "Open big" shows it in FileViewer.tsx
-// with them.
+// page makes it twice as large. The window can lay the AI's labels over the pages (PaperLabels.tsx); under a row there are
+// none, "Open big" shows them there (FileViewer.tsx).
 
 const BTN =
    'inline-flex items-center gap-1 rounded px-1 py-0.5 text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
@@ -58,12 +60,17 @@ function useNear(ref: RefObject<HTMLElement | null>, start = false): boolean {
 /** A page as wide as the list, a phone screenshot as wide as a phone. A click, or Enter, makes it twice as large in a box that
  *  scrolls sideways, and back. */
 function PageImage({
+   path,
+   page = 1,
    src,
    alt,
    onError,
    onRatio,
    photo = false
 }: {
+   /** The file and the page in it: which labels lie on it. */
+   path: string;
+   page?: number;
    src: string;
    alt: string;
    onError: () => void;
@@ -75,10 +82,20 @@ function PageImage({
    const button = useRef<HTMLButtonElement>(null);
    const [big, setBig] = useState(false);
    const [phone, setPhone] = useState(photo);
+   const labels = usePageLabels(path, page);
    /** The spot that was clicked: where on the page (0 to 1), and where on the screen it has to stay. */
    const spot = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
    const flip = (e: MouseEvent) => {
       const r = e.currentTarget.getBoundingClientRect();
+      // On a label: that one is picked. A second press on it makes the page larger, like anywhere else.
+      const label =
+         labels && e.detail && r.width && r.height
+            ? labelAt(labels.steps, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+            : undefined;
+      if (label && label.id !== labels?.picked) {
+         labels?.pick(label.id);
+         return;
+      }
       // A key press has no spot.
       spot.current =
          e.detail && r.width && r.height
@@ -98,7 +115,8 @@ function PageImage({
       <div className={`overflow-x-auto rounded-lg ${phone && !big ? PHONE_WIDTH : ''}`} ref={box}>
          <button
             aria-pressed={big}
-            className={`block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#6b55f7] ${big ? 'w-[200%] cursor-zoom-out' : 'w-full cursor-zoom-in'}`}
+            data-sheet=""
+            className={`relative block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#6b55f7] ${big ? 'w-[200%] cursor-zoom-out' : 'w-full cursor-zoom-in'}`}
             onClick={flip}
             ref={button}
             title={big ? 'Click to make it fit' : 'Click to make it larger'}
@@ -116,6 +134,7 @@ function PageImage({
                }}
                src={src}
             />
+            {labels?.steps.length ? <LabelLayer picked={labels.picked} steps={labels.steps} /> : null}
          </button>
       </div>
    );
@@ -172,7 +191,7 @@ function Photo({ file, url, alt }: { file: SentFile; url: string | undefined; al
          {gone ? (
             <Word>This picture did not load. Open it in a new tab.</Word>
          ) : src && near ? (
-            <PageImage alt={alt} onError={renew} photo src={src} />
+            <PageImage alt={alt} onError={renew} path={file.path} photo src={src} />
          ) : (
             <Waiting ratio={A4}>Opening the photo…</Waiting>
          )}
@@ -232,7 +251,7 @@ function PdfPage({
          {failed ? (
             <Word>{NO_PDF}</Word>
          ) : src ? (
-            <PageImage alt={alt} onError={again} onRatio={onRatio} src={src} />
+            <PageImage alt={alt} onError={again} onRatio={onRatio} page={n} path={file.path} src={src} />
          ) : (
             <Waiting ratio={ratio}>
                Page {n} of {count}
