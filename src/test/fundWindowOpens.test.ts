@@ -17,6 +17,8 @@ vi.mock('@/components/funding/FundingMethodModal', () => {
          createElement('button', { onClick: onClose, 'data-testid': 'fund-window' }, `${target.loanId} ${target.principal}`)
    };
 });
+const checks = vi.hoisted(() => ({ startFundChecks: vi.fn() }));
+vi.mock('@/components/funding/fundChecks', () => checks);
 // Asked once each time a card draws, so it counts the draws too.
 vi.mock('@/hooks/useIsFundingAdmin', () => ({
    useIsFundingAdmin: () => {
@@ -84,12 +86,15 @@ it('a normal lender never downloads the Fund window', async () => {
    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
    expect(box.textContent).toContain('Send Your Help');
    expect(seen.loads).toBe(0);
+   expect(checks.startFundChecks).not.toHaveBeenCalled();
 });
 
 it('the team gets it early, one tap opens it on this loan, and it closes', async () => {
    seen.admin = true;
    await show();
    await vi.waitFor(() => expect(seen.loads).toBe(1));
+   // The window's checks run while they read the details, before the tap.
+   await vi.waitFor(() => expect(checks.startFundChecks).toHaveBeenCalledWith('loan-1'));
    expect(fundWindow()).toBeNull();
    const help = [...box.querySelectorAll('button')].find((b) => b.textContent?.includes('Send Your Help'));
    await act(async () => help?.click());
