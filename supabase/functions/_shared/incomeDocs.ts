@@ -4520,7 +4520,7 @@ export const analyseIncomeDocument = async (
    const [{ data: user, error: userError }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
       supabase
          .from('users')
-         .select('username, display_name, monthly_income, market, whatsapp_number, viber_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .select('username, display_name, monthly_income, market, whatsapp_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
          .eq('id', row.user_id)
          .maybeSingle(),
       supabase
@@ -5330,7 +5330,8 @@ export const analyseIncomeDocument = async (
       statedMonthlyIncome: isPlacedBand(user?.monthly_income) ? null : parseStatedIncome(user?.monthly_income),
       loan: loanCtx,
       photoRead: doc.from_photos ?? (loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime))),
-      phones: [user?.whatsapp_number, user?.viber_number]
+      // Only the WhatsApp number was proven to be theirs.
+      phones: [user?.whatsapp_number]
    });
    if (seenOn.some((u) => !strangers.has(u))) flags.push(ownAccountFlag());
    if (halfHold) {
