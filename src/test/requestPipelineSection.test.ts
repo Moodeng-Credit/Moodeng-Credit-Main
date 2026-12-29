@@ -10,13 +10,17 @@ import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const listRequestPipeline = vi.fn<() => Promise<PipelineFacts[]>>();
+const forgetRequests = vi.fn();
+const homeWorkDone = vi.fn();
 const adminRequestApprove = vi.fn();
 const adminPaperChecks = vi.fn();
 const draftAskPapers = vi.fn();
 const askForPapers = vi.fn();
+vi.mock('@/app/admin/home/homeWorkStore', () => ({ homeWorkDone: (...args: unknown[]) => homeWorkDone(...args) }));
 vi.mock('@/app/admin/teamNotesApi', async (real) => ({ ...(await real<object>()), loadTeamNotes: async () => [] }));
 vi.mock('@/app/admin/adminSupabase', () => ({
    listRequestPipeline: () => listRequestPipeline(),
+   forgetRequests: () => forgetRequests(),
    adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
    adminPaperChecks: (...args: unknown[]) => adminPaperChecks(...args),
    turnDownRequest: vi.fn(),
@@ -116,6 +120,8 @@ describe('RequestPipelineSection', () => {
       );
       await tap('Approve: put it on the board');
       expect(adminRequestApprove).toHaveBeenCalledWith('u-bea', 'checked by hand', '2026-01-22T03:00:00Z');
+      // The menu and the other open tabs hear it at once.
+      expect(homeWorkDone).toHaveBeenCalledWith('requests');
       expect(host.querySelector('[role=status]')?.textContent).toBe('Bea Cruz: approved. On the board now, fund it from there.');
    });
 

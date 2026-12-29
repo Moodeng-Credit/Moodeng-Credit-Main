@@ -241,7 +241,7 @@ export const HOME_WORK_LOADERS: HomeWorkLoader[] = [
    {
       groups: [GROUPS.requests],
       live: true,
-      load: async () => [requestGroup(await listRequestPipeline(7), Date.now())]
+      load: async () => [requestGroup(await listRequestPipeline(7, { openOnly: true }), Date.now())]
    },
    {
       groups: [GROUPS.calls, GROUPS.callsToday],
