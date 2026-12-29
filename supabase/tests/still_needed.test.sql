@@ -20,6 +20,8 @@ create function app_private.papers_rule_on() returns boolean language sql stable
 create function app_private.papers_pass(p uuid) returns boolean language sql stable as $$ select coalesce((select r.pass from public.rule r where r.user_id = p), false) $$;
 create function app_private.papers_check(p uuid, text) returns jsonb language sql stable as $$ select r.papers from public.rule r where r.user_id = p $$;
 create function app_private.history_two_months_seen(p uuid) returns jsonb language sql stable as $$ select r.seen from public.rule r where r.user_id = p $$;
+create table public.days (user_id uuid, kind text, until date, day date);
+create function app_private.history_days_list(p uuid) returns table (kind text, until date, day date) language sql stable as $$ select d.kind, d.until, d.day from public.days d where d.user_id = p $$;
 create function app_private.papers_history_ok(uuid) returns boolean language sql stable as $$ select false $$;
 create function app_private.paper_slips_full(uuid) returns boolean language sql stable as $$ select true $$;
 create function app_private.paper_link_state(uuid, text, boolean default false) returns jsonb language sql stable as $$ select case when $2 = 'papers_history' then '{"state": "not_enough"}'::jsonb end $$;
@@ -45,7 +47,7 @@ create function pg_temp.ok(p boolean, p_what text) returns text language plpgsql
 begin if p is not true then raise exception 'FAILED: %', p_what; end if; return 'ok - ' || p_what; end $$;
 create function pg_temp.d(n int) returns text language sql stable as $$ select ((now() at time zone 'Asia/Manila')::date - n)::text $$;
 
-insert into public.users select ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'PH' from generate_series(1, 4) n;
+insert into public.users select ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'PH' from generate_series(1, 6) n;
 -- 1: asked for the history by a link, twice by the AI on it (one round is in "past"), and by a team member's own link.
 insert into public.rule values ('00000000-0000-4000-8000-000000000001', false,
   jsonb_build_array(jsonb_build_object('id', 'papers_history', 'label', 'Two months', 'done', false, 'from', pg_temp.d(61)),
@@ -66,16 +68,20 @@ insert into public.income_documents (user_id, doc_type, questions, questions_ask
  ('00000000-0000-4000-8000-000000000001', 'payslip', '[{"id": "q1", "en": "Slip?"}]', now() - interval '4 hours'),
  ('00000000-0000-4000-8000-000000000001', 'other', '[{"id": "q1", "en": "What is it?"}]', now() - interval '4 hours'),
  ('00000000-0000-4000-8000-000000000001', 'payslip', '[{"id": "q1", "en": "Old"}]', now() - interval '2 days');
+-- 3 days of GCash and 1 of the bank: the rule counts the GCash.
+insert into public.days select '00000000-0000-4000-8000-000000000001', 'gcash_history', pg_temp.d(5)::date, pg_temp.d(n)::date from generate_series(5, 7) n;
+insert into public.days values ('00000000-0000-4000-8000-000000000001', 'bank_statement', pg_temp.d(5)::date, pg_temp.d(9)::date);
 create temp table s as select app_private.still_needed('00000000-0000-4000-8000-000000000001') as j;
 select pg_temp.ok((select array_agg(k order by k) from s, jsonb_object_keys(j) k) = array['asked_24h', 'asks', 'open_links', 'papers'], 'the four keys');
-select pg_temp.ok((select array_agg(k order by k) from s, jsonb_object_keys(j -> 'papers' -> 0) k) = array['asked', 'done', 'have', 'id', 'label', 'last_asked_at', 'missing', 'state'], 'the keys of a paper');
+select pg_temp.ok((select array_agg(k order by k) from s, jsonb_object_keys(j -> 'papers' -> 0) k) = array['account', 'asked', 'done', 'have', 'id', 'label', 'last_asked_at', 'missing', 'state'], 'the keys of a paper');
+select pg_temp.ok((select j -> 'papers' -> 0 ->> 'account' from s) = 'gcash' and (select j -> 'papers' -> 1 -> 'account' from s) = 'null', 'the account with the most days, only on the history');
 select pg_temp.ok((select j -> 'papers' -> 0 ->> 'asked' from s) = '4', 'the history: two links and two AI questions = 4, the old round and the question about something else are not in it');
 select pg_temp.ok((select j -> 'papers' -> 0 -> 'missing' from s) = jsonb_build_array(jsonb_build_object('from', pg_temp.d(49), 'to', pg_temp.d(21)), jsonb_build_object('from', pg_temp.d(4), 'to', pg_temp.d(0))),
   'missing = the days between what we have, up to today');
 select pg_temp.ok((select j -> 'papers' -> 0 ->> 'state' from s) = 'not_enough', 'the state of paper_link_state');
 select pg_temp.ok((select j -> 'papers' -> 1 ->> 'asked' from s) = '1' and (select j -> 'papers' -> 1 -> 'missing' from s) = '[]', 'payslips: the question on the payslip, no days');
 select pg_temp.ok((select j -> 'papers' -> 2 ->> 'asked' from s) = '1', 'the medical bill finds its own ask');
-select pg_temp.ok((select (j ->> 'asked_24h')::int = 8 and jsonb_array_length(j -> 'asks') = 8 and j ->> 'open_links' = '2' from s), 'all asks, and both links open');
+select pg_temp.ok((select (j ->> 'asked_24h')::int = 6 and jsonb_array_length(j -> 'asks') = 8 and j ->> 'open_links' = '2' from s), '8 lines asked in 6 moments (a link with two papers and a round of two questions count once each), both links open');
 select pg_temp.ok((select j -> 'asks' -> 0 ->> 'by' from s) = 'team', 'newest first');
 
 -- the stop
@@ -96,6 +102,22 @@ select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000002
 insert into public.rule values ('00000000-0000-4000-8000-000000000003', true, '[{"id": "papers_history", "done": false}]', null);
 select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000003') -> 'papers' = '[]', 'a pass: no papers');
 select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000004') = '{"papers": [], "asks": [], "asked_24h": 0, "open_links": 0}', 'nothing known: empty, same shape');
+
+-- 5: one message with three questions about the history is ONE ask: with the link itself that is 2, the app goes on.
+insert into public.rule values ('00000000-0000-4000-8000-000000000005', false, '[{"id": "papers_history", "label": "Two months", "done": false}]', null);
+insert into public.proof_requests (id, user_id, items, files, status, created_by, sent_at, submitted_at, ai_read, ai_ask) values
+ ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000005', '[{"id": "papers_history", "kind": "proof", "label": "Two months"}]', '[]', 'submitted', 'Papers rule',
+  now() - interval '3 hours', now() - interval '1 hour', jsonb_build_object('at', now(), 'marks', '[{"item": "papers_history", "mark": "missing"}]'::jsonb),
+  jsonb_build_object('at', now() - interval '2 hours', 'list', '[{"id": "q1", "en": "A?", "item": "papers_history"}, {"id": "q2", "en": "B?", "item": "papers_history"}, {"id": "q3", "en": "C?", "item": "papers_history"}]'::jsonb));
+select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000005') -> 'papers' -> 0 ->> 'asked' = '2', 'three questions in one message = one ask');
+select pg_temp.ok(app_private.link_mark('00000000-0000-4000-8000-0000000000c1') ->> 'mark' = 'missing', 'asked twice: the app still asks');
+update public.proof_requests set review = 'ask_again', reviewed_at = now() - interval '90 minutes', reviewed_by = 'Papers ask again' where id = '00000000-0000-4000-8000-0000000000c1';
+select pg_temp.ok(app_private.link_mark('00000000-0000-4000-8000-0000000000c1') ->> 'mark' = 'person', 'a third ask the same day: a person decides');
+
+-- 6: everything is here but today: nothing is missing that they could send.
+insert into public.rule values ('00000000-0000-4000-8000-000000000006', false, jsonb_build_array(jsonb_build_object('id', 'papers_history', 'label', 'Two months', 'done', false, 'from', pg_temp.d(61))),
+  jsonb_build_object('seen', jsonb_build_array(jsonb_build_object('from', pg_temp.d(61), 'to', pg_temp.d(1)))));
+select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000006') -> 'papers' -> 0 -> 'missing' = '[]', 'only today is not shown: not asked for');
 
 -- who may read it
 select pg_temp.ok(has_function_privilege('service_role', 'public.still_needed_for(uuid)', 'execute') and not has_function_privilege('authenticated', 'public.still_needed_for(uuid)', 'execute')

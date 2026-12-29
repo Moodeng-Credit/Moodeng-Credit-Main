@@ -8,7 +8,9 @@
 -- Nothing here sends a message or changes a row.
 
 -- ── 1 ── every ask we know of ───────────────────────────────────────────────────────────────────────────────────────
--- One row per ask: by = 'app' | 'team' | 'ai'; paper = the papers rule's own name (paper_of_item), null for anything else.
+-- One row per paper or question asked: by = 'app' | 'team' | 'ai'; paper = the papers rule's own name (paper_of_item),
+-- null for anything else. ONE ASK is one moment: a link sent, an "Ask again", or one round of questions. Its rows share
+-- (ref, at), and that is how asks are counted everywhere below: three questions in one message are one ask, not three.
 -- NOT in here, because nothing records it: what a person of the team asks for in a chat, and the papers rows on the loan form.
 -- A link keeps only its newest "Ask again" (reviewed_at): an older one is no longer known.
 create or replace function app_private.paper_asks(p_user uuid, p_since timestamptz default now() - interval '24 hours')
@@ -64,7 +66,12 @@ $$;
 -- papers: the rows of the papers rule (papers_check), for the loan person_papers would check them for. Empty when the rule
 -- does not ask them for papers: rule off, another market, or a pass.
 -- have / missing: only the history is counted in days. The days are the rule's own (history_days_list, the same set
--- papers_history_ok counts), as history_two_months_seen puts them in ranges.
+-- papers_history_ok counts), as history_two_months_seen puts them in ranges. The rule counts the days of ONE account,
+-- the one with the most days: "account" says which ('gcash' | 'maya' | 'bank'), so an ask can name it. Days of another
+-- account do not fill the gaps.
+-- missing: the days up to today that are not in "have". A last gap of only today or yesterday and today is left out:
+-- nobody can show today yet, and the rule itself lets 6 of the 62 days be missing.
+-- asked: how many times (moments) this paper was asked for in the last 24 hours. asked_24h: all asks, the same way.
 create or replace function app_private.still_needed(p_user uuid)
 returns jsonb
 language plpgsql
@@ -80,6 +87,7 @@ declare
   v_done boolean;
   v_have jsonb;
   v_missing jsonb;
+  v_account text;
   v_n int;
   v_last timestamptz;
   v_papers jsonb := '[]'::jsonb;
@@ -107,8 +115,13 @@ begin
     v_done := coalesce((x ->> 'done')::boolean, false);
     v_have := '[]'::jsonb;
     v_missing := '[]'::jsonb;
+    v_account := null;
     if x ->> 'id' = 'papers_history' then
       v_have := coalesce(app_private.history_two_months_seen(p_user) -> 'seen', '[]'::jsonb);
+      -- The same pick as history_two_months_seen: the account with the most days.
+      select case b.kind when 'gcash_history' then 'gcash' when 'maya_history' then 'maya' else 'bank' end into v_account
+        from (select l.kind from app_private.history_days_list(p_user) l
+               group by l.kind, l.until order by count(*) desc, l.until desc, l.kind limit 1) b;
       if not v_done then
         -- One month has no "from" of its own: the last 30 days, as its hint says.
         select coalesce(jsonb_agg(jsonb_build_object('from', r.a, 'to', r.z) order by r.a), '[]'::jsonb) into v_missing
@@ -117,18 +130,19 @@ begin
                           from (select t::date as day from generate_series(coalesce((x ->> 'from')::date, v_today - 29)::timestamp, v_today::timestamp, interval '1 day') t) g
                          where not exists (select 1 from jsonb_array_elements(v_have) h
                                             where g.day between (h ->> 'from')::date and (h ->> 'to')::date)) m
-                 group by m.run) r;
+                 group by m.run) r
+         where not (r.z >= v_today and r.z - r.a < 2);
       end if;
     end if;
-    select count(*), max(a.at) into v_n, v_last from app_private.paper_asks(p_user) a
+    select count(distinct (a.ref, a.at)), max(a.at) into v_n, v_last from app_private.paper_asks(p_user) a
      where a.paper = case when x ->> 'id' = 'papers_bill' and x ->> 'kind' = 'medical' then 'papers_bill_medical' else x ->> 'id' end;
     v_papers := v_papers || jsonb_build_array(jsonb_build_object(
       'id', x ->> 'id', 'label', x ->> 'label', 'done', v_done,
       'state', case when not v_done then app_private.paper_link_state(p_user, x ->> 'id', x ->> 'kind' is not distinct from 'medical') ->> 'state' end,
-      'have', v_have, 'missing', v_missing, 'asked', v_n, 'last_asked_at', v_last));
+      'account', v_account, 'have', v_have, 'missing', v_missing, 'asked', v_n, 'last_asked_at', v_last));
   end loop;
 
-  select count(*) into v_all from app_private.paper_asks(p_user);
+  select count(distinct (a.ref, a.at)) into v_all from app_private.paper_asks(p_user) a;
   select coalesce(jsonb_agg(jsonb_build_object('at', a.at, 'by', a.by, 'paper', a.paper, 'words', left(coalesce(a.words, ''), 200), 'ref', a.ref) order by a.at desc), '[]'::jsonb)
     into v_asks from (select * from app_private.paper_asks(p_user) s order by s.at desc limit 20) a;
   -- A link they can still use or have sent, and only the app (or nobody) has looked at it since.
@@ -179,7 +193,8 @@ grant execute on function public.admin_still_needed(uuid) to authenticated, serv
 -- ── 4 ── the stop: asked 3 times in a day = a person decides ────────────────────────────────────────────────────────
 -- link_mark as live on 2026-12-29 (the same text as 20261228100000). The one change: where the mark would be "missing"
 -- and a paper of this link was already asked for 3 times in 24 hours, it is "person". links_ask_missing acts only on
--- "missing", so the app leaves the link to a person.
+-- "missing", so the app leaves the link to a person. 3 times = 3 moments (see part 1): one message with three
+-- questions about a paper is one ask.
 create or replace function app_private.link_mark(p_id uuid)
 returns jsonb
 language plpgsql
@@ -250,7 +265,7 @@ begin
   select jsonb_build_object('mark', 'person', 'why', 'asked for this 3 times in a day already: a person decides') into v_enough
    where exists (select 1 from app_private.paper_asks(p.user_id, now() - interval '24 hours') a
                   where a.paper in (select app_private.paper_of_item(i) from jsonb_array_elements(v_items) i where i ->> 'kind' = 'proof')
-                  group by a.paper having count(*) >= 3);
+                  group by a.paper having count(distinct (a.ref, a.at)) >= 3);
 
   -- Something missing: the read says so, or it has no mark for one of them.
   select i ->> 'label', m ->> 'mark' into v_label, v_mark
