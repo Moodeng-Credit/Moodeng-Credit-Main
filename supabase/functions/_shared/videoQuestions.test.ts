@@ -73,6 +73,7 @@ Deno.test('the question never gives the answer away; the paper line does (team o
          ['2026-12-04', -5000, 'Send Money to K.']
       ])
    ];
+   let sawOut = false;
    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f'])
       for (const q of pick(docs, null, seed)) {
          for (const words of [q.text.en, q.text.fil]) {
@@ -85,7 +86,14 @@ Deno.test('the question never gives the answer away; the paper line does (team o
             assert(q.paper.includes('J. SAMPLE'));
          }
          if (q.kind === 'slip_deductions') assert(q.paper.includes('Cash advance ₱2,600'));
+         if (q.kind === 'money_out') {
+            // "Left your account" was read as "what remained" (2026-12-29): never that word.
+            assert(/^On \d+ \w+, ₱[\d,]+ was sent out of your account\. Where did it go\?$/.test(q.text.en), q.text.en);
+            assert(q.text.fil.endsWith('sa account mo. Saan ito napunta?'), q.text.fil);
+            sawOut = true;
+         }
       }
+   assert(sawOut);
 });
 
 Deno.test('papers we may have read wrong are not used: two accounts read as one, sums that fail, another currency', () => {

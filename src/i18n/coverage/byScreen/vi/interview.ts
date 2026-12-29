@@ -439,57 +439,81 @@ export const viInterview: Record<string, string> = {
    'On 3 January, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Một, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 January, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Một, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 January, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Một, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 January. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Một. Bạn đã chi vào việc gì?',
    'On 3 February, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Hai, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 February, ₱8,000 left your account. What was it for?':
       'Ngày 3 tháng Hai, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 February, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Hai, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 February. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Hai. Bạn đã chi vào việc gì?',
    'On 3 March, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Ba, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 March, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Ba, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 March, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Ba, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 March. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Ba. Bạn đã chi vào việc gì?',
    'On 3 April, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Tư, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 April, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Tư, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 April, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Tư, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 April. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Tư. Bạn đã chi vào việc gì?',
    'On 3 May, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Năm, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 May, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Năm, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 May, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Năm, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 May. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Năm. Bạn đã chi vào việc gì?',
    'On 3 June, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Sáu, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 June, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Sáu, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 June, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Sáu, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 June. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Sáu. Bạn đã chi vào việc gì?',
    'On 3 July, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Bảy, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 July, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Bảy, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 July, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Bảy, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 July. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Bảy. Bạn đã chi vào việc gì?',
    'On 3 August, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Tám, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 August, ₱8,000 left your account. What was it for?': 'Ngày 3 tháng Tám, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 August, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Tám, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 August. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Tám. Bạn đã chi vào việc gì?',
    'On 3 September, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Chín, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 September, ₱8,000 left your account. What was it for?':
       'Ngày 3 tháng Chín, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 September, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Chín, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 September. What did you spend it on?':
       'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Chín. Bạn đã chi vào việc gì?',
    'On 3 October, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Mười, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 October, ₱8,000 left your account. What was it for?':
       'Ngày 3 tháng Mười, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 October, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Mười, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 October. What did you spend it on?': 'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Mười. Bạn đã chi vào việc gì?',
    'On 3 November, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Mười Một, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 November, ₱8,000 left your account. What was it for?':
       'Ngày 3 tháng Mười Một, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 November, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Mười Một, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 November. What did you spend it on?':
       'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Mười Một. Bạn đã chi vào việc gì?',
    'On 3 December, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Ngày 3 tháng Mười Hai, có ₱8,000 vào tài khoản của bạn. Ai đã gửi, và tiền đó để làm gì?',
    'On 3 December, ₱8,000 left your account. What was it for?':
       'Ngày 3 tháng Mười Hai, có ₱8,000 ra khỏi tài khoản của bạn. Khoản đó để làm gì?',
+   'On 3 December, ₱8,000 was sent out of your account. Where did it go?':
+      'Ngày 3 tháng Mười Hai, có ₱8,000 ra khỏi tài khoản của bạn. Số tiền đó đã đi đâu?',
    'You got a $20 loan on 3 December. What did you spend it on?':
       'Bạn đã nhận khoản vay $20 vào ngày 3 tháng Mười Hai. Bạn đã chi vào việc gì?',
    'One of your payslips says ₱20,000 before deductions and ₱17,500 take-home. What was taken off, and why?':

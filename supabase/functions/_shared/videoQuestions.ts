@@ -399,9 +399,10 @@ const moneyQuestions = (rows: Row[], rnd: () => number): { in: VideoQuestion | n
          ? {
               kind: 'money_out',
               text: {
-                 en: `On ${at(o).en}, ${peso(-o.amount)} left your account. What was it for?`,
+                 // Never "left your account": people read "left" as what remained and told us about their salary (2026-12-29).
+                 en: `On ${at(o).en}, ${peso(-o.amount)} was sent out of your account. Where did it go?`,
                  // FIL: native check
-                 fil: `Noong ${at(o).fil}, may lumabas na ${peso(-o.amount)} sa account mo. Para saan ito?`
+                 fil: `Noong ${at(o).fil}, may lumabas na ${peso(-o.amount)} sa account mo. Saan ito napunta?`
               },
               paper: `History: ${at(o).en}, −${peso(-o.amount)}, “${o.text.slice(0, 160)}”.`
            }
