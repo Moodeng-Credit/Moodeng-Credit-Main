@@ -446,13 +446,10 @@ main[data-paper-room] .ptb {
    line-height: 1.3;
 }
 .lab-2 q {
-   /* A line of a history ends with its amount, so it goes on to a second line and is not cut. */
-   display: -webkit-box;
-   overflow: hidden;
-   -webkit-box-orient: vertical;
-   -webkit-line-clamp: 2;
+   /* All of it, at most 90 letters: a line of a history ends with its amount. */
+   display: block;
    color: var(--bento-ink);
-   font: 700 15px/1.3 var(--bento-body);
+   font: 700 14px/1.35 var(--bento-body);
    font-variant-numeric: tabular-nums;
    overflow-wrap: anywhere;
 }
