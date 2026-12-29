@@ -2653,6 +2653,15 @@ export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; su
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'reject_user', userId });
 }
 
+export type OverrideWas = 'call' | 'loan';
+/**
+ * Take back a yes the team already gave, for a call or for a loan. `was` = the yes on the screen: when that changed since,
+ * the server does nothing and says to reload.
+ */
+export async function overrideRejectUser(userId: string, was: OverrideWas): Promise<{ ok: boolean; summary: string }> {
+   return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'override_reject', userId, was });
+}
+
 /** Reject from "Started, not sent": the kind "we can't offer you another loan" message, and no new requests. */
 export async function turnDownRequest(userId: string): Promise<{ ok: boolean; summary: string; owing?: boolean }> {
    return invokeAdminCallApprovals<{ ok: boolean; summary: string; owing?: boolean }>({ action: 'turn_down_request', userId });

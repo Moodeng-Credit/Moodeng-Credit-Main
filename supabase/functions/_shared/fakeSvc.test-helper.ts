@@ -1,6 +1,6 @@
 // A tiny stand-in for the Supabase client, for deno tests of handlers (no network, no database).
 // rows: table → rows; filters eq / is / gte / lte / in / not-null / neq are applied; order + limit too.
-// Writes (insert / update / upsert) are recorded in `writes` and applied to `rows`.
+// Writes (insert / update / upsert / delete) are recorded in `writes` and applied to `rows`.
 type Row = Record<string, unknown>;
 
 export type FakeSvc = {
@@ -23,7 +23,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
          let order: { col: string; asc: boolean } | null = null;
          let limit: number | null = null;
          let offset = 0;
-         let op: 'select' | 'update' | 'insert' | 'upsert' = 'select';
+         let op: 'select' | 'update' | 'insert' | 'upsert' | 'delete' = 'select';
          let values: unknown = null;
          // upsert with ignoreDuplicates: the column whose existing row is left alone
          let ignore: string | null = null;
@@ -39,6 +39,11 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                   // Like the real client with .select(): the rows that matched BEFORE the write come back changed.
                   const hit = list.filter((r) => preds.every((p) => p(r)));
                   for (const r of hit) Object.assign(r, values);
+                  return { data: hit, error: null };
+               }
+               if (op === 'delete') {
+                  const hit = list.filter((r) => preds.every((p) => p(r)));
+                  rows[table] = list.filter((r) => !hit.includes(r));
                   return { data: hit, error: null };
                }
                return { data: null, error: null };
@@ -73,6 +78,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                (ignore = o?.ignoreDuplicates ? (o.onConflict ?? null) : null),
                b
             ),
+            delete: () => ((op = 'delete'), b),
             update: (v: unknown) => ((op = 'update'), (values = v), b),
             maybeSingle: () => Promise.resolve(run()).then((r) => ({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data })),
             then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(run()).then(res, rej)

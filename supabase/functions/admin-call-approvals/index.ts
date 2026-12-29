@@ -16,9 +16,11 @@ import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
 import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, stopNewLoans, who } from '../_shared/loanAccess.ts';
+import { isOverrideWas, overrideReject } from '../_shared/overrideReject.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { countedFacts, riskChecks, ruleVerdict, withPayLanding } from '../_shared/riskVerdict.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
+import { maySkipSpending } from '../_shared/spendingRule.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 import { profilePicture } from './profilePicture.ts';
 
@@ -42,6 +44,8 @@ import { profilePicture } from './profilePicture.ts';
 //                                       them directly), same as Telegram's Reject  → { ok, summary }
 //   { action: 'turn_down_request', userId }  an approved borrower's request we won't fund: the kind "we can't offer
 //                                       you another loan" message, no new requests (loanAccess.stopNewLoans)  → { ok, summary }
+//   { action: 'override_reject', userId, was: 'call' | 'loan' }  take back a yes we already gave, `was` = which one the
+//                                       presser saw (_shared/overrideReject.ts)  → { ok, summary }
 //   { action: 'send_fb_steps', userId } send the "add Emma + join the group" message now (call sheet
 //                                       button; also the only way on Cal Video calls)  → { ok, channel, sentAt }
 //   { action: 'followups', userId, notes, redFlags }  call sheet Done: what to ask them for next (Emma's
@@ -325,11 +329,11 @@ serve(async (req) => {
       if (body.action === 'decide') {
          const decision = body.decision;
          if ((decision === 'attended' || decision === 'no_show') && typeof body.userId === 'string') {
-            const result = await recordCallOutcome(svc, body.userId, decision, decidedBy);
+            const result = await recordCallOutcome(svc, body.userId, decision, decidedBy, null, { skipSpending: await maySkipSpending(svc, callerId) });
             return json(result);
          }
          if ((decision === 'approved' || decision === 'rejected') && typeof body.requestId === 'string') {
-            const result = await decideLoanAccess(svc, body.requestId, decision, decidedBy);
+            const result = await decideLoanAccess(svc, body.requestId, decision, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) });
             return json({ ok: result.ok, summary: result.summary });
          }
          return json({ error: 'Invalid decision' }, 400);
@@ -469,11 +473,11 @@ serve(async (req) => {
       }
 
       if (body.action === 'approve_user' && typeof body.userId === 'string') {
-         return json(await approveUser(svc, body.userId, decidedBy));
+         return json(await approveUser(svc, body.userId, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) }));
       }
 
       if (body.action === 'approve_loan_no_call' && typeof body.screenId === 'string' && UUID_RE.test(body.screenId)) {
-         return json(await approveCleanForLoan(svc, body.screenId, decidedBy));
+         return json(await approveCleanForLoan(svc, body.screenId, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) }));
       }
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {
@@ -484,6 +488,10 @@ serve(async (req) => {
       // can't offer another loan, and can't send a new request. /reopen then /approve undoes it.
       if (body.action === 'turn_down_request' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
          return json(await stopNewLoans(svc, body.userId, decidedBy, 'team_request'));
+      }
+
+      if (body.action === 'override_reject' && typeof body.userId === 'string' && UUID_RE.test(body.userId) && isOverrideWas(body.was)) {
+         return json(await overrideReject(svc, { userId: body.userId, was: body.was, by: decidedBy, actorId: callerId }));
       }
 
       if (body.action === 'followups' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {

@@ -206,6 +206,13 @@
    background: #fffcf5;
    box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
 }
+/* Why they cannot borrow yet (the account they spend from is not seen): a line of its own under the buttons. */
+.calls-held {
+   flex-basis: 100%;
+   color: #b42318;
+   font-size: 15px;
+   font-weight: 600;
+}
 .calls-decide .calls-label {
    margin-right: 4px;
 }
