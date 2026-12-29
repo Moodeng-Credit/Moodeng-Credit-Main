@@ -72,6 +72,8 @@ export const ANSWER_ICONS = {
    /** How often the pay comes ("How do you get paid?"). */
    payWhen: { once: 'month-end', twice: 'twice-month', weekly: 'week', changes: 'changes' },
    payWho: { employer: 'company', customers: 'customers', family: 'relatives' },
+   /** "Your family" (FamilyPeopleStep): who else pays for the home, and how much of it. */
+   familyHelper: { me: 'cash', partner: 'partner', parents: 'parents', others: 'relatives' },
    payLoans: { sss: 'bank', pagibig: 'rent', company: 'company', coop: 'co-op', none: 'no' },
    banks: {
       BPI: '/bank-logos/bpi.webp',

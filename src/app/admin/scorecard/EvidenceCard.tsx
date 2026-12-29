@@ -12,6 +12,8 @@ import {
    type EvidenceRow,
    type EvidenceState
 } from '@/app/admin/scorecard/evidenceRows';
+import { FamilyBlock } from '@/app/admin/scorecard/FamilyBlock';
+import { familyQuestions } from '@/app/admin/scorecard/familyView';
 import { FoldBox, FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
@@ -53,6 +55,7 @@ const ART: Record<EvidenceKey, BentoIconName> = {
    payday: 'payday',
    bills: 'home',
    gambling: 'dice',
+   family: 'family',
    left: 'piggy'
 };
 const ALSO_LOOK: Record<AlsoRow['state'], Look & { word: string }> = {
@@ -319,7 +322,7 @@ function LastFive({ last5 }: { last5: Scorecard['last5'] }) {
 
 const GROUPS = [
    { name: 'pay', title: 'Their pay', keys: ['payslip', 'history', 'landing', 'route', 'payday'] },
-   { name: 'out', title: 'Where the money goes', keys: ['bills', 'gambling', 'left'] }
+   { name: 'out', title: 'Where the money goes', keys: ['bills', 'gambling', 'family', 'left'] }
 ];
 /** The rows in titled blocks, in the card's own order. A key no block names stays with the row above it. */
 function groupRows(rows: EvidenceRow[]) {
@@ -386,6 +389,13 @@ export function EvidenceCardBody({
                      </StatGroup>
                   ) : null}
                </div>
+            )
+         };
+      if (r.key === 'family' && card.household)
+         return {
+            label: 'who they support',
+            body: (
+               <FamilyBlock goes={card.goes} household={card.household} questions={familyQuestions(card.household, user?.loan_checkin)} said={said} />
             )
          };
       if (r.key === 'left' && card.household)

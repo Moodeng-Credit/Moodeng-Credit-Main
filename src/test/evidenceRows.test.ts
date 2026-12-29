@@ -531,4 +531,23 @@ describe('the paper each row quotes, for "See the paper"', () => {
    it('a payslip in another name is not quoted as theirs', () => {
       expect(view({ income: income(), otherName: true }).row('payslip').quote).toBeUndefined();
    });
+
+   it('family: only once they answered it, their word, and never one of the things to cover', () => {
+      const home = { kids: 2, partner: 1, parents: 0, others: 0 };
+      const family = {
+         v: 1,
+         home,
+         helper: { who: 'partner', share: 'half' },
+         away: [{ who: 'parents', n: 1, php: 2000 }],
+         school: { php: 1000 }
+      };
+      const without = view({ user: { about_kids: 2 } });
+      const pay_answers = { gross: 20_000, net: 18_000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
+      const answered = view({ user: { about_kids: 2, family, pay_answers } });
+      expect(without.row('family')).toBeUndefined();
+      expect(answered.row('family')).toMatchObject({ state: 'partly', word: 'They say', fact: '4 at home, ₱3,000 a month for family' });
+      expect(answered.total).toBe(without.total);
+      const asked = view({ user: { about_kids: 2, family, pay_answers, loan_checkin: { answers: { payback: 'family' } } } });
+      expect(asked.row('family')).toMatchObject({ state: 'ask', word: '1 to ask' });
+   });
 });

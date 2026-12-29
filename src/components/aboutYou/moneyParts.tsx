@@ -19,7 +19,13 @@ export const chip = (on: boolean) =>
 export function ChipText({ text, picture, stacked = false }: { text: string; picture?: AnswerPicture; stacked?: boolean }) {
    if (!picture) return text;
    return (
-      <span className={stacked ? 'flex flex-col items-center gap-2 pt-2 max-[340px]:pt-0' : '-mx-1 flex items-center gap-2 text-left max-[374px]:gap-1.5'}>
+      <span
+         className={
+            stacked
+               ? 'flex flex-col items-center gap-2 pt-2 max-[340px]:pt-0'
+               : '-mx-1 flex items-center gap-2 text-left max-[374px]:gap-1.5'
+         }
+      >
          <AnswerIcon picture={picture} />
          {text}
       </span>
@@ -172,7 +178,7 @@ export function ChoiceChips<T extends string | number>({
             {options.map((o, i) => (
                <button
                   aria-checked={value === o.id}
-                  className={`${chip(value === o.id)} ${cols === 7 ? 'px-0' : ''} ${
+                  className={`${chip(value === o.id)} ${cols === 7 ? 'px-0' : cols === 3 ? 'max-[374px]:px-1' : ''} ${
                      cols === 2 && options.length % 2 === 1 && i === options.length - 1 ? 'col-span-2' : ''
                   }`}
                   key={String(o.id)}

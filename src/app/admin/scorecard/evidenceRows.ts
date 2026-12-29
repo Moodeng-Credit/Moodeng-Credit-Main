@@ -1,6 +1,7 @@
 import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { basicsFor, billsWords, householdMoney, signedMoney } from '@/app/admin/scorecard/householdBudget';
+import { familyFact, familyQuestions } from '@/app/admin/scorecard/familyView';
+import { andList, basicsFor, billsWords, householdMoney, notKnown, signedMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
@@ -41,7 +42,7 @@ export type EvidenceState =
    | 'waiting'
    | 'not_needed';
 
-export type EvidenceKey = 'payslip' | 'history' | 'landing' | 'route' | 'payday' | 'bills' | 'gambling' | 'left';
+export type EvidenceKey = 'payslip' | 'history' | 'landing' | 'route' | 'payday' | 'bills' | 'gambling' | 'family' | 'left';
 export type EvidenceRow = {
    key: EvidenceKey;
    label: string;
@@ -139,6 +140,7 @@ const LABEL: Record<EvidenceKey, string> = {
    payday: 'Payday',
    bills: 'Rent and bills',
    gambling: 'Gambling',
+   family: 'Family',
    left: 'Money left each month'
 };
 
@@ -465,6 +467,14 @@ function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: Evidenc
    });
 }
 
+/** Only there once they answered the "Your family" card. Their word: it is never a paper to cover, and never a warning by itself. */
+function familyRow(card: Scorecard, user: DossierUser | null | undefined): EvidenceRow[] {
+   const fact = card.household ? familyFact(card.household) : null;
+   if (!fact) return [];
+   const n = familyQuestions(card.household, user?.loan_checkin).length;
+   return [row('family', LABEL.family, n ? 'ask' : 'partly', fact, { word: n ? `${n} to ask` : 'They say' })];
+}
+
 const PAY_FROM = { payslip: 'on the payslip', seen: 'seen landing', said: 'as they say' } as const;
 
 function leftRow(card: Scorecard): EvidenceRow {
@@ -474,12 +484,18 @@ function leftRow(card: Scorecard): EvidenceRow {
    const from = `${householdMoney(h.payMonth)} a month (${PAY_FROM[h.payFrom ?? 'said']})`;
    const slip = card.income?.payslip;
    const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
-   const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
+   const costs = andList([
+      'rent',
+      'bills',
+      'debts',
+      ...(h.family?.schoolPhp ? ['school'] : []),
+      ...(h.sendsPhp > 0 ? ['money to family'] : [])
+   ]);
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it`, { word: 'Nothing left', quote });
    const fact =
       h.leftAfterBills == null
-         ? `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`
+         ? `Pay is ${from}. ${h.notAsked || !h.family?.unsure ? 'Not asked yet' : 'Not known yet'}: ${notKnown(h) ?? 'rent and bills'}`
          : `${householdMoney(h.leftAfterBills)} of ${from}, after ${costs}`;
    // By how much comes first: a closed row is one line. The same figure as the box in the details and the one on top.
    if (h.leftAfterNeeds != null && h.leftAfterNeeds < 0)
@@ -547,9 +563,10 @@ export function buildEvidenceCard(
       paydayRow(card, user, answer('payday'), landed),
       billsRow(card, paper('bill'), answer('home')),
       gamblingRow(cellOf('gambling'), card, history),
+      ...familyRow(card, user),
       leftRow(card)
    ];
-   const need = rows.filter((r) => r.state !== 'not_needed');
+   const need = rows.filter((r) => r.state !== 'not_needed' && r.key !== 'family');
    const weakMusts = card.weakMusts.filter((m) => m !== 'ambition');
    return {
       rows,

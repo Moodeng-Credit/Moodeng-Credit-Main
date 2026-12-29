@@ -123,9 +123,17 @@ const amountOf = (v: YesAmountValue, currency: string | null): number | null =>
  * "Your pay" — three short screens over the loan request form, once per person: pay and what lands; loans taken
  * from pay; cash advance, paluwagan and money sent to family. A failed save shows one retry, then lets them go on
  * (the card comes back next time). `offered` = the currency of the country they are in: every box is in it, unless they
- * say they are paid in pesos.
+ * say they are paid in pesos. `familyPhp` = what they just said they send to family ("Your family"): then it is not asked again.
  */
-export default function PayStep({ onDone, offered = null }: { onDone: () => void; offered?: string | null }) {
+export default function PayStep({
+   onDone,
+   offered = null,
+   familyPhp = null
+}: {
+   onDone: () => void;
+   offered?: string | null;
+   familyPhp?: number | null;
+}) {
    const { locale } = useLocalization();
    const lang = locale === 'fil' ? 'fil' : 'en';
    const copy: Copy = COPY[lang];
@@ -141,6 +149,9 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
    const [advance, setAdvance] = useState<{ yes: boolean | null; text: string }>({ yes: null, text: '' });
    const [paluwagan, setPaluwagan] = useState<{ yes: boolean | null; text: string }>({ yes: null, text: '' });
    const [remit, setRemit] = useState<{ yes: boolean | null; text: string }>({ yes: null, text: '' });
+   // Offered another currency, this card is not in pesos and the family one is: then it asks as before.
+   const sentKnown = offered ? null : familyPhp;
+   const sent = sentKnown ?? amountOf(remit, currency);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
@@ -154,7 +165,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
    const ready = [
       g != null && g > 0 && n != null && n > 0 && !netHigh,
       noLoan || (loans.length > 0 && lm != null && lm > 0 && g != null && lm <= g && monthsLeft != null),
-      amountOf(advance, currency) != null && amountOf(paluwagan, currency) != null && amountOf(remit, currency) != null
+      amountOf(advance, currency) != null && amountOf(paluwagan, currency) != null && sent != null
    ][step];
 
    const toggleLoan = (l: PayLoan) => {
@@ -186,7 +197,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
          months_left: noLoan ? null : monthsLeft,
          advance: amountOf(advance, currency) ?? 0,
          paluwagan: amountOf(paluwagan, currency) ?? 0,
-         remit: amountOf(remit, currency) ?? 0
+         remit: sent ?? 0
       };
       const answers: PayAnswers = offered && pesos ? { ...typed, currency: 'PHP' } : answersIn(typed, currency);
       if (!validPayAnswers(answers)) return setError(copy.error);
@@ -328,17 +339,19 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                         testId="pay-paluwagan"
                         value={paluwagan}
                      />
-                     <YesAmount
-                        ask={copy.aMonth}
-                        currency={currency}
-                        words={copy.doYou}
-                        hint={copy.remitHint}
-                        label={copy.remit}
-                        onChange={setRemit}
-                        picture="send"
-                        testId="pay-remit"
-                        value={remit}
-                     />
+                     {sentKnown == null ? (
+                        <YesAmount
+                           ask={copy.aMonth}
+                           currency={currency}
+                           words={copy.doYou}
+                           hint={copy.remitHint}
+                           label={copy.remit}
+                           onChange={setRemit}
+                           picture="send"
+                           testId="pay-remit"
+                           value={remit}
+                        />
+                     ) : null}
                   </>
                ) : null}
 

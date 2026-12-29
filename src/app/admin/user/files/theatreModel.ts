@@ -36,6 +36,8 @@ export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; k
    payday: { groups: ['history', 'pay'], kinds: ['pay_in', 'period'], none: 'No pay marked on this page.' },
    bills: { groups: ['bill'], kinds: ['bill_total', 'due_date', 'name'], none: 'No amount marked on this page.' },
    gambling: { groups: ['history'], kinds: ['betting'], none: 'No betting marked on this page.' },
+   // Their own answers: the row has no paper to open (useRowPapers.ts).
+   family: { groups: [], kinds: [], none: 'Nothing about family marked on this page.' },
    left: {
       groups: ['pay', 'bill', 'history'],
       kinds: ['net_pay', 'pay_in', 'bill_total', 'loan'],

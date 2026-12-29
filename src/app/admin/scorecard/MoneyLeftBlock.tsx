@@ -7,10 +7,12 @@ import {
    signedMoney as amount,
    basicsFor,
    billsWords,
+   helperText,
    type HouseholdBudget,
    householdMoney,
    householdText,
-   NEEDS_PER_PERSON_PHP
+   NEEDS_PER_PERSON_PHP,
+   notKnown
 } from '@/app/admin/scorecard/householdBudget';
 import { Stat, StatGrid, StatGroup, TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
 
@@ -50,7 +52,12 @@ function linesOf(h: HouseholdBudget): Line[] {
       ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
       cost('debts', 'loan', 'Debts', debtsPhp)
    ];
-   if (h.sendsPhp > 0) lines.push(cost('sends', 'family', 'Family and paluwagan', h.sendsPhp));
+   const f = h.family;
+   if (f && (f.schoolPhp > 0 || f.unsure?.includes('school')))
+      lines.push({ ...cost('school', 'family', 'School', f.schoolPhp || null), ...(f.schoolPhp ? {} : { from: 'they were not sure' }) });
+   if (h.sendsPhp > 0)
+      lines.push(cost('sends', 'family', 'Family and paluwagan', h.sendsPhp, f?.sentFromPay ? 'they say, on “Your pay”' : undefined));
+   if (f?.unsure?.includes('money')) lines.push({ ...cost('unsure', 'family', 'More to family', null), from: 'they were not sure' });
    // What is left is not said again here: it is in the two boxes above.
    // Kids answered, other people not: at least this many live on it.
    if (h.needsPhp != null && h.leftAfterNeeds != null)
@@ -59,7 +66,7 @@ function linesOf(h: HouseholdBudget): Line[] {
          art: 'family',
          label: `Basics for ${basicsFor(h)}`,
          php: -h.needsPhp,
-         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}`
+         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}${f?.people.helper ? `; ${helperText(f.people)}` : ''}`
       });
    return lines;
 }
@@ -109,7 +116,7 @@ function Answer({
             <BentoIcon className="ev-art" name="piggy" size={30} />
          </div>
          {php == null ? (
-            <p className="ev-note">Not worked out: {missing} not asked yet</p>
+            <p className="ev-note">Not worked out: {missing}</p>
          ) : (
             <>
                <p className="ev-fig-row">
@@ -197,7 +204,12 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
          {h.payMonth != null ? (
             <AnswerPair>
                <Answer
-                  missing={h.notAsked ?? 'bills'}
+                  missing={[
+                     h.notAsked ? `${h.notAsked} not asked yet` : null,
+                     h.family?.unsure ? `not sure about ${h.family.unsure}` : null
+                  ]
+                     .filter(Boolean)
+                     .join(', ')}
                   name="after-bills"
                   of={`of ${householdMoney(h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
                   php={h.leftAfterBills}
@@ -206,11 +218,11 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                   tone={h.leftAfterNeeds == null ? 'nori' : 'rice'}
                />
                <Answer
-                  missing="kids"
+                  missing="kids not asked yet"
                   name="after-basics"
-                  of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}`}
+                  of={`${notKnown(h) ? 'basics ' : ''}for ${basicsFor(h)}`}
                   php={h.leftAfterNeeds}
-                  title={h.notAsked && h.leftAfterNeeds != null ? `Left before ${h.notAsked}` : 'Left after basics'}
+                  title={notKnown(h) && h.leftAfterNeeds != null ? `Left before ${notKnown(h)}` : 'Left after basics'}
                   tone="nori"
                />
             </AnswerPair>

@@ -8,6 +8,7 @@ import { chipClass as chip, CountChips, FAMILY_COPY, labelClass as label } from 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { type AboutGender, MAX_AGE, MIN_AGE, parkAboutYou, saveAboutYou } from '@/lib/aboutYou';
+import { familyPeopleOn } from '@/lib/familyPeople';
 import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const ART = {
@@ -20,6 +21,7 @@ const COPY = {
    en: {
       title: 'About you',
       subtitle: '4 quick taps.',
+      subtitle3: '3 quick taps.',
       female: 'Woman',
       male: 'Man',
       age: 'Your age',
@@ -30,6 +32,7 @@ const COPY = {
    fil: {
       title: 'Tungkol sa’yo',
       subtitle: '4 mabilis na tap.',
+      subtitle3: '3 mabilis na tap.',
       female: 'Babae',
       male: 'Lalaki',
       age: 'Edad mo',
@@ -40,6 +43,7 @@ const COPY = {
    id: {
       title: 'Tentang kamu',
       subtitle: '4 ketukan cepat.',
+      subtitle3: '3 ketukan cepat.',
       female: 'Perempuan',
       male: 'Laki-laki',
       age: 'Umur kamu',
@@ -50,6 +54,7 @@ const COPY = {
    th: {
       title: 'เกี่ยวกับคุณ',
       subtitle: 'แตะแค่ 4 ครั้ง',
+      subtitle3: 'แตะแค่ 3 ครั้ง',
       female: 'หญิง',
       male: 'ชาย',
       age: 'อายุของคุณ',
@@ -60,6 +65,7 @@ const COPY = {
    vi: {
       title: 'Về bạn',
       subtitle: '4 lần nhấn nhanh.',
+      subtitle3: '3 lần nhấn nhanh.',
       female: 'Nữ',
       male: 'Nam',
       age: 'Tuổi của bạn',
@@ -94,15 +100,26 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
 
+   // The family card over the loan form asks this in full (switch family_people): then it is not asked here. Until we know, and
+   // when we can't, it is asked as before.
+   const [askOthers, setAskOthers] = useState(true);
+   useEffect(() => {
+      let live = true;
+      void familyPeopleOn().then((on) => live && on && setAskOthers(false));
+      return () => {
+         live = false;
+      };
+   }, []);
+
    useEffect(() => track('shown', source), [source]);
 
    const age = Number(ageText);
    const tooYoung = ageText.length === 2 && age < MIN_AGE;
-   const ready = gender !== null && kids !== null && others !== null && age >= MIN_AGE && age <= MAX_AGE;
+   const ready = gender !== null && kids !== null && (others !== null || !askOthers) && age >= MIN_AGE && age <= MAX_AGE;
 
    const finish = async () => {
       if (!ready || busy) return;
-      const answers = { gender, age, kids, others };
+      const answers = { gender, age, kids, ...(others !== null ? { others } : {}) };
       if (!signedIn) {
          parkAboutYou(answers);
       } else {
@@ -117,7 +134,7 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
             return;
          }
       }
-      track('answered', source, { gender, age, kids, others });
+      track('answered', source, answers);
       onDone();
    };
 
@@ -130,7 +147,7 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
             </div>
 
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-               <ConnectHero image={ART.family} subtitle={copy.subtitle} title={copy.title} />
+               <ConnectHero image={ART.family} subtitle={askOthers ? copy.subtitle : copy.subtitle3} title={copy.title} />
 
                <div className="grid grid-cols-2 gap-3" role="radiogroup">
                   {(['female', 'male'] as const).map((g) => (
@@ -167,7 +184,9 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                {tooYoung ? <p className="-mt-3 text-right text-[13px] font-semibold text-[#c2410c]">{copy.tooYoung}</p> : null}
 
                <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
-               <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
+               {askOthers ? (
+                  <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
+               ) : null}
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
