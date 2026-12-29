@@ -15,7 +15,8 @@ export type PaymentStep =
    | 'recorded'
    | 'still_confirming'
    | 'record_failed'
-   | 'stale_build_reload';
+   | 'stale_build_reload'
+   | 'page_would_not_open';
 
 export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 300);
 

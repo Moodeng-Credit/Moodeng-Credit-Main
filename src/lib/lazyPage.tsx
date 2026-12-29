@@ -1,6 +1,6 @@
 import { Component, type ComponentProps, type ComponentType, lazy, type ReactNode, useState } from 'react';
 
-import { isStaleChunkError, reloadIfNewBuild, trackPageLoad } from '@/lib/staleChunkReload';
+import { isStaleChunkError, keepOpeningPage, type PageRetryState, reloadFresh, reloadIfNewBuild, trackPageLoad } from '@/lib/staleChunkReload';
 
 // Pages that load when they are opened, each from its own file (App.tsx).
 
@@ -72,15 +72,17 @@ export function lazyPage<T extends AnyPage>(load: () => Promise<{ default: T }>)
 }
 
 type BoundaryProps = { children: ReactNode; address?: string };
-type BoundaryState = { failed: boolean; address?: string };
+type BoundaryState = { failed: boolean; retry: PageRetryState; address?: string };
 
-/** A page file that would not load: reload if the site has a newer version, otherwise say so with one button. Going
- *  to another address clears it. */
+/** A page file that would not load: reload if the site has a newer version, then keep opening it for about a minute
+ *  ("One moment…"). No signal, or still shut after that: say so with one button. Going to another address clears it. */
 export class PageLoadBoundary extends Component<BoundaryProps, BoundaryState> {
-   state: BoundaryState = { failed: false, address: this.props.address };
+   state: BoundaryState = { failed: false, retry: 'trying', address: this.props.address };
+   private stopRetrying: (() => void) | null = null;
+   private round = 0;
 
    static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState): BoundaryState | null {
-      return props.address === state.address ? null : { failed: false, address: props.address };
+      return props.address === state.address ? null : { failed: false, retry: 'trying', address: props.address };
    }
 
    static getDerivedStateFromError(error: unknown): Pick<BoundaryState, 'failed'> {
@@ -91,22 +93,53 @@ export class PageLoadBoundary extends Component<BoundaryProps, BoundaryState> {
 
    componentDidCatch() {
       forgetFailedPages();
-      void reloadIfNewBuild();
+      this.stop();
+      const round = this.round;
+      void reloadIfNewBuild().then((reloading) => {
+         // They may have gone to another page while we asked.
+         if (reloading || round !== this.round) return;
+         this.stopRetrying = keepOpeningPage((retry) => round === this.round && this.setState({ retry }));
+      });
+   }
+
+   componentDidUpdate(before: BoundaryProps) {
+      if (before.address !== this.props.address && !this.state.failed) this.stop();
+   }
+
+   componentWillUnmount() {
+      this.stop();
+   }
+
+   private stop() {
+      this.round += 1;
+      this.stopRetrying?.();
+      this.stopRetrying = null;
    }
 
    render() {
       if (!this.state.failed) return this.props.children;
+      const trying = this.state.retry === 'trying';
       return (
          <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 px-6 text-center" role="alert">
             <img alt="" className="h-28 w-28 object-contain" height={112} src="/hippos/loadstory/frame-a.webp" width={112} />
-            <p className="max-w-xs text-md-b1 text-md-neutral-1500">Could not reach the server. Check your connection and try again.</p>
-            <button
-               className="min-h-[48px] rounded-full bg-md-primary-900 px-8 text-md-b1 font-semibold text-white"
-               onClick={() => window.location.reload()}
-               type="button"
-            >
-               Try again
-            </button>
+            {trying ? (
+               <>
+                  <p className="text-[22px] font-bold leading-[28px] text-md-heading">One moment…</p>
+                  <p className="max-w-xs text-md-b1 text-md-neutral-1500">We are getting the newest version of Moodeng. This page opens by itself.</p>
+                  <span aria-hidden="true" className="size-7 animate-spin rounded-full border-[3px] border-md-primary-900 border-t-transparent" />
+               </>
+            ) : (
+               <>
+                  <p className="max-w-xs text-md-b1 text-md-neutral-1500">Could not reach the server. Check your connection and try again.</p>
+                  <button
+                     className="min-h-[48px] rounded-full bg-md-primary-900 px-8 text-md-b1 font-semibold text-white"
+                     onClick={reloadFresh}
+                     type="button"
+                  >
+                     Try again
+                  </button>
+               </>
+            )}
          </div>
       );
    }

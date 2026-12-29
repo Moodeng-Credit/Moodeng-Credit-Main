@@ -54,6 +54,105 @@ export const reloadIfNewBuild = async (stillFine: () => boolean = () => true): P
    return true;
 };
 
+// A person can open a page in the very second a new version goes live: the old files are gone, and for a moment the new
+// ones do not come either. One reload was not enough then (2026-12-24: the page stayed shut for at least 20 seconds, eight
+// presses on "Try again"). So we keep opening it for them, for about a minute, each time a little later.
+const RETRIES_KEY = 'moodeng_page_retries';
+export const RETRY_WAITS_MS = [1000, 2000, 4000, 7000, 10_000, 15_000, 15_000];
+const RETRIES_FORGOTTEN_AFTER_MS = 5 * 60_000;
+const ASK_AGAIN_MS = 3000;
+const ASK_GIVES_UP_MS = 8000;
+const FRESH_MARK = /([?&])fresh=[a-z0-9]+(&|$)/;
+
+/** The address without our `fresh` mark. */
+export const withoutFreshMark = (address: string): string => {
+   const [beforeHash, ...hash] = address.split('#');
+   const clean = beforeHash.replace(FRESH_MARK, (_, start: string, end: string) => (end ? start : ''));
+   return [clean, ...hash].join('#');
+};
+
+/** Loads this page again from the server. The mark makes it a new address, so a browser that kept the old page cannot
+ *  show that one again; setupStaleChunkReload takes it off. What the router remembers with the page stays. */
+export const reloadFresh = () => {
+   const { pathname, search, hash } = window.location;
+   const address = withoutFreshMark(`${pathname}${search}`);
+   const mark = `${address.includes('?') ? '&' : '?'}fresh=${Date.now().toString(36)}`;
+   window.history.replaceState(window.history.state, '', `${address}${mark}${hash}`);
+   window.location.reload();
+};
+
+/** How many times in a row this tab was opened again. No storage to count in = as if all were used up. */
+const retriesSoFar = (): number => {
+   try {
+      const saved = JSON.parse(window.sessionStorage.getItem(RETRIES_KEY) ?? 'null') as { count: number; at: number } | null;
+      return saved && Date.now() - saved.at < RETRIES_FORGOTTEN_AFTER_MS ? saved.count : 0;
+   } catch {
+      return RETRY_WAITS_MS.length;
+   }
+};
+
+/** The main file of the version that is live now, or null when the server cannot be reached. */
+const askLiveBuild = async (): Promise<string | null> => {
+   const stop = new AbortController();
+   const timer = setTimeout(() => stop.abort(), ASK_GIVES_UP_MS);
+   try {
+      const response = await fetch('/index.html', { cache: 'no-store', signal: stop.signal });
+      return response.ok ? entryFileOf(await response.text()) : null;
+   } catch {
+      return null;
+   } finally {
+      clearTimeout(timer);
+   }
+};
+
+export type PageRetryState = 'trying' | 'offline' | 'gave_up';
+
+/**
+ * Keeps opening a page whose file would not load. No signal: says so and waits for it (a reload would swap our page for
+ * the browser's own error). Returns how to stop, for when they go to another page.
+ */
+export const keepOpeningPage = (tell: (state: PageRetryState) => void, reload: () => void = reloadFresh): (() => void) => {
+   let stopped = false;
+   const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+   const run = async () => {
+      const running = runningBuild();
+      const count = retriesSoFar();
+      // An article shows its ready-made text meanwhile (scripts/prerender-seo.mjs): never pull it away from a reader.
+      if (!running || count >= RETRY_WAITS_MS.length || document.getElementById('static-page')) {
+         if (running) trackPaymentStep('page_would_not_open', { attempts: count, running });
+         tell('gave_up');
+         return;
+      }
+      let waited = false;
+      while (!stopped) {
+         const live = await askLiveBuild();
+         if (stopped) return;
+         if (!live) {
+            tell('offline');
+            await pause(ASK_AGAIN_MS);
+         } else if (!waited) {
+            tell('trying');
+            await pause(RETRY_WAITS_MS[count]);
+            waited = true;
+         } else {
+            try {
+               window.sessionStorage.setItem(RETRIES_KEY, JSON.stringify({ count: count + 1, at: Date.now() }));
+            } catch {
+               tell('gave_up');
+               return;
+            }
+            trackPaymentStep('stale_build_reload', { page: true, attempt: count + 1, running, live });
+            reload();
+            return;
+         }
+      }
+   };
+   void run();
+   return () => {
+      stopped = true;
+   };
+};
+
 let pageLoads = 0;
 /** Marks a page's file as on its way. lazyPage.tsx handles its failure, so the reload below stays out of it. */
 export const trackPageLoad = async <T>(load: () => Promise<T>): Promise<T> => {
@@ -73,6 +172,12 @@ export const trackPageLoad = async <T>(load: () => Promise<T>): Promise<T> => {
  */
 export function setupStaleChunkReload() {
    if (typeof window === 'undefined') return;
+
+   // Before the router and the analytics read the address.
+   if (FRESH_MARK.test(window.location.search)) {
+      const { pathname, search, hash } = window.location;
+      window.history.replaceState(window.history.state, '', withoutFreshMark(`${pathname}${search}`) + hash);
+   }
 
    window.addEventListener('vite:preloadError', () => {
       if (pageLoads === 0) reloadOnceForStaleChunk();

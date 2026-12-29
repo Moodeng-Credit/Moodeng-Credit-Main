@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canPreload } from '@/hooks/usePreloadNextPages';
 
 import { lazyPage, loadWithRetry, PageLoadBoundary } from '@/lib/lazyPage';
-import { entryFileOf, reloadIfNewBuild } from '@/lib/staleChunkReload';
+import { entryFileOf, keepOpeningPage, type PageRetryState, reloadFresh, reloadIfNewBuild, RETRY_WAITS_MS, setupStaleChunkReload, withoutFreshMark } from '@/lib/staleChunkReload';
 
 const chunkError = () => new TypeError('Failed to fetch dynamically imported module: https://x/assets/page-1.js');
 const page = (text: string) => ({ default: () => createElement('p', null, text) });
@@ -116,5 +116,108 @@ describe('a newer version of the site', () => {
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
       await expect(reloadIfNewBuild()).resolves.toBeFalsy();
       vi.unstubAllGlobals();
+   });
+});
+
+describe('a page opened in the second a new version goes live', () => {
+   const index = (build: string) => `<script type="module" crossorigin src="/assets/index-${build}.js"></script>`;
+   let server: string | null;
+   let said: PageRetryState[];
+   const reload = vi.fn();
+   const open = () => keepOpeningPage((state) => said.push(state), reload);
+
+   beforeEach(() => {
+      vi.useFakeTimers();
+      sessionStorage.clear();
+      reload.mockClear();
+      said = [];
+      server = index('New');
+      document.head.innerHTML = index('Old');
+      document.body.innerHTML = '';
+      vi.stubGlobal(
+         'fetch',
+         vi.fn(async () => {
+            if (server === null) throw new Error('offline');
+            return new Response(server);
+         })
+      );
+   });
+   afterEach(() => {
+      document.head.innerHTML = '';
+      window.history.replaceState(null, '', '/');
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+   });
+
+   it('opens it again by itself, each time a little later, and gives up after about a minute', async () => {
+      for (const [i, wait] of RETRY_WAITS_MS.entries()) {
+         open();
+         await vi.advanceTimersByTimeAsync(wait - 1);
+         expect(reload).toHaveBeenCalledTimes(i);
+         await vi.advanceTimersByTimeAsync(1);
+         expect(reload).toHaveBeenCalledTimes(i + 1);
+      }
+      expect(new Set(said)).toEqual(new Set(['trying']));
+      open();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(said.at(-1)).toBe('gave_up');
+      expect(reload).toHaveBeenCalledTimes(RETRY_WAITS_MS.length);
+      const total = RETRY_WAITS_MS.reduce((sum, ms) => sum + ms, 0);
+      expect(total).toBeGreaterThan(45_000);
+      expect(total).toBeLessThan(70_000);
+   });
+
+   it('starts counting afresh later on', async () => {
+      sessionStorage.setItem('moodeng_page_retries', JSON.stringify({ count: RETRY_WAITS_MS.length, at: Date.now() - 6 * 60_000 }));
+      open();
+      await vi.advanceTimersByTimeAsync(RETRY_WAITS_MS[0]);
+      expect(reload).toHaveBeenCalledTimes(1);
+   });
+
+   it('never reloads without signal: says so, and opens the page once the signal is back', async () => {
+      server = null;
+      open();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(said.at(-1)).toBe('offline');
+      expect(reload).not.toHaveBeenCalled();
+      server = index('Old');
+      await vi.advanceTimersByTimeAsync(3000 + RETRY_WAITS_MS[0]);
+      expect(reload).toHaveBeenCalledTimes(1);
+   });
+
+   it('stops when they go to another page', async () => {
+      const stop = open();
+      await vi.advanceTimersByTimeAsync(500);
+      stop();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(reload).not.toHaveBeenCalled();
+   });
+
+   it('leaves someone alone who is reading the ready-made text of an article', async () => {
+      document.body.innerHTML = '<div id="static-page">Text</div>';
+      open();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(reload).not.toHaveBeenCalled();
+      expect(said).toEqual(['gave_up']);
+   });
+
+   it('asks under a new address, so a kept old page cannot come back, and tidies the address after', () => {
+      window.history.replaceState({ returnTo: 'repay' }, '', '/onboarding/connect?utm_source=fb#top');
+      vi.spyOn(console, 'error').mockImplementation(() => undefined); // jsdom cannot reload
+      reloadFresh();
+      expect(window.location.search).toMatch(/^\?utm_source=fb&fresh=[a-z0-9]+$/);
+      expect(window.location.hash).toBe('#top');
+      expect(window.history.state).toEqual({ returnTo: 'repay' });
+      setupStaleChunkReload();
+      expect(window.location.href).toMatch(/\/onboarding\/connect\?utm_source=fb#top$/);
+      expect(window.history.state).toEqual({ returnTo: 'repay' });
+      vi.restoreAllMocks();
+   });
+
+   it('takes only its own mark off an address', () => {
+      expect(withoutFreshMark('/a?fresh=abc1')).toBe('/a');
+      expect(withoutFreshMark('/a?fresh=abc1&b=2')).toBe('/a?b=2');
+      expect(withoutFreshMark('/a?b=2&fresh=abc1&c=3#x')).toBe('/a?b=2&c=3#x');
+      expect(withoutFreshMark('/a?refresh=1')).toBe('/a?refresh=1');
    });
 });

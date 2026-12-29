@@ -1,5 +1,7 @@
 // Filipino for the wallet and form error texts, added 2026-12-25. Each key is the exact English text the page shows.
 export const filErrors: Record<string, string> = {
+   'We are getting the newest version of Moodeng. This page opens by itself.':
+      'Kinukuha namin ang pinakabagong bersyon ng Moodeng. Kusang magbubukas ang page na ito.',
    "Your wallet was made, but we couldn't save it to your account. Tap the button again — you'll get the same wallet.":
       'Nagawa na ang wallet mo, pero hindi namin ito na-save sa account mo. I-tap ulit ang button — parehong wallet pa rin ang makukuha mo.',
    "Couldn't finish setting up your wallet": 'Hindi natapos ang pag-set up ng wallet mo',
