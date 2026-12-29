@@ -135,16 +135,18 @@ describe('Stuck people: the list first, the dots after it', () => {
       expect(host.querySelector<HTMLButtonElement>(`[aria-label="Send ${person(1)} an update"]`)?.disabled).toBe(false);
    });
 
-   it('asks first for the people on screen, 25 in a call, and never more than two calls at once', async () => {
+   it('asks first for the people on screen, 15 in a call, and never more than two calls at once', async () => {
       await show();
       await listBack(crowd(130));
       expect(dotCalls().map((c) => c.ids)).toEqual([
-         Array.from({ length: 25 }, (_, i) => id(i)),
-         Array.from({ length: 25 }, (_, i) => id(i + 25))
+         Array.from({ length: 15 }, (_, i) => id(i)),
+         Array.from({ length: 15 }, (_, i) => id(i + 15))
       ]);
       await dotsBack(dotCalls()[1]);
       expect(dotCalls()).toHaveLength(3);
-      expect(dotCalls()[2].ids.slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => id(i + 50)));
+      await dotsBack(dotCalls()[0]);
+      // The 60 on screen are asked for with the first four calls.
+      expect(new Set(dotCalls().flatMap((c) => c.ids))).toEqual(new Set(names().map((n) => id(Number(n?.slice(-3))))));
       await allDots();
       // Everybody once.
       const asked = dotCalls().flatMap((c) => c.ids);
@@ -157,7 +159,7 @@ describe('Stuck people: the list first, the dots after it', () => {
       await listBack([...crowd(60), ...crowd(60, 60).map((f) => ({ ...f, whose: 'system' }))]);
       await tap('Our system');
       await dotsBack(dotCalls()[0]);
-      expect(dotCalls()[2].ids).toEqual(Array.from({ length: 25 }, (_, i) => id(i + 60)));
+      expect(dotCalls()[2].ids).toEqual(Array.from({ length: 15 }, (_, i) => id(i + 60)));
    });
 
    it('does not ask for the dots of somebody who is not on the page', async () => {

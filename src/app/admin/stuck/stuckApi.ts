@@ -63,8 +63,8 @@ export async function loadChecklist(userId: string): Promise<Checklist | null> {
    return parseChecklist(data);
 }
 
-/** People asked for in one call. */
-const PATHS_AT_ONCE = 25;
+/** People asked for in one call. Few, so that the ones on top have their dots after a second or two. */
+const PATHS_AT_ONCE = 15;
 
 /** The facts behind the dots of these people. null = the database does not have them yet. */
 export async function loadPaths(userIds: readonly string[]): Promise<Paths | null> {
