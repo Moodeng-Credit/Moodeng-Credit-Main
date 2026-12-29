@@ -5,12 +5,12 @@
 // Made-up papers and faked answers, no network.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import { type LineQuestion, setLineStore } from './claudeLine.ts';
-import { brokenPdfText, pdfText, pdfWords, photosForSample, PICTURE_PDF_PAGES, readIncomeDoc } from './incomeDocs.ts';
+import { BROKEN_TEXT_NOTE, brokenPdfText, pdfText, pdfWords, photosForSample, PICTURE_PDF_PAGES, readIncomeDoc } from './incomeDocs.ts';
 import { onePagePdfs } from './lockedPdfs.ts';
 import { setMainAi } from './mainAi.ts';
 import { makePhotoReader } from './photoReader.ts';
-import { hasPdfText, pdfLines, scanForGambling } from './statementGambling.ts';
-import { makeStatementPdf } from './statementPdf.test-helper.ts';
+import { checkPhotosForGambling, hasPdfText, pdfLines, scanForGambling, scannedPdfNames } from './statementGambling.ts';
+import { brokenPdf, makeStatementPdf } from './statementPdf.test-helper.ts';
 
 setMainAi({ gemini: false, key: null });
 // deno-lint-ignore no-explicit-any
@@ -20,36 +20,6 @@ const SLIP = [
    'Sample Widgets Inc. Payslip', 'Employee: DOE, JANE (made up)', 'Pay period: 2026-11-01 to 2026-11-15', 'Basic pay 9,000.00', 'Rice allowance 500.00',
    'SSS 450.00', 'PhilHealth 225.00', 'Total deductions 675.00', 'Net pay 8,825.00', 'Quick & vexed zebras jump: 13467 = ok?'
 ];
-/** A PDF whose letters are nameless drawings, numbered from 0 as they come up: what Ghostscript makes of a printed page. */
-const brokenPdf = (pages: string[][]): Uint8Array<ArrayBuffer> => {
-   const codes = new Map<string, number>();
-   for (const c of pages.flat().join('')) if (!codes.has(c)) codes.set(c, codes.size);
-   const hex = (s: string) => [...s].map((c) => (codes.get(c) as number).toString(16).padStart(2, '0')).join('');
-   const n = codes.size;
-   const font = 3;
-   const stream = (body: string) => `<</Length ${body.length}>>stream\n${body}\nendstream`;
-   const objects = [
-      '<</Type/Catalog/Pages 2 0 R>>',
-      `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}]>>`,
-      `<</Type/Font/Subtype/Type3/FontBBox[0 0 1000 1000]/FontMatrix[.001 0 0 .001 0 0]/FirstChar 0/LastChar ${n - 1}/Widths[${'600 '.repeat(n)}]/Resources<<>>` +
-         `/Encoding<</Type/Encoding/Differences[0 ${Array.from({ length: n }, (_, i) => `/a${i}`).join('')}]>>/CharProcs<<${Array.from({ length: n }, (_, i) => `/a${i} 4 0 R`).join('')}>>>>`,
-      stream('600 0 0 0 500 700 d1 0 0 500 700 re f'),
-      ...pages.flatMap((lines, i) => [
-         `<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F ${font} 0 R>>>>/Contents ${6 + i * 2} 0 R>>`,
-         stream(`BT /F 10 Tf 14 TL 40 750 Td ${lines.map((l) => `<${hex(l)}> Tj T*`).join(' ')} ET`)
-      ])
-   ];
-   let out = '%PDF-1.4\n';
-   const at = objects.map((o, i) => {
-      const start = out.length;
-      out += `${i + 1} 0 obj\n${o}\nendobj\n`;
-      return `${String(start).padStart(10, '0')} 00000 n \n`;
-   });
-   const xref = out.length;
-   out += `xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.join('')}trailer\n<</Size ${at.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
-   return new TextEncoder().encode(out) as Uint8Array<ArrayBuffer>;
-};
-
 const slip = (over: Any = {}) => ({
    readable: true, unreadable_reason: null, doc_type: 'payslip', holder_name: 'Jane Doe', institution: 'Sample Widgets Inc.', currency: 'PHP',
    period_start: '2026-11-01', period_end: '2026-11-15', opening_balance: null, closing_balance: null, fields: [], transactions: [], visual_anomalies: [],
@@ -160,7 +130,99 @@ Deno.test({ name: 'the betting check never calls such a file searched, and the "
    const [broken, good] = [brokenPdf([SLIP]), makeStatementPdf(SLIP)];
    assertEquals([hasPdfText((await pdfLines(broken)) ?? []), hasPdfText((await pdfLines(good)) ?? [])], [false, true]);
    const g = await scanForGambling({ files: [file(broken)], geminiKey: null, merchants: [] });
-   assertEquals([g?.checked.unread_scans, g?.checked.pdfs], [1, 0]);
+   assertEquals([g?.error, g?.checked.lines], ['no Gemini key', 0]);
    const files = [file(good, 'good'), { name: 'photo', mime: 'image/jpeg', bytes: new Uint8Array([1]) }, file(broken, 'broken')];
    assertEquals(photosForSample(files, await pdfWords(files)).map((f) => (f as Any).name ?? f.mime), ['image/jpeg', 'broken']);
+} });
+
+Deno.test({ name: 'a newer Ghostscript calls the nameless letters little pictures: broken too. Accents, pesos and ticks are not', ...opts, fn: () => {
+   assertEquals(brokenPdfText(['✁✂✄☎✆✝✞✁✟✠ ✓✌✌✏✔✟✍✝✟✁✂✆✕ ✚✆☛✎✏✜✕✝✢✣✢✤✥✦✦✥✣✦ ✍✏✝✢✣✢✤✥✦✦✥✧✣']), true);
+   const rows = ['✓ 2026-11-03 Padala kay Niño Peña ₱1,250.00 + ₱15.00 = ₱1,265.00', '● 2026-11-04 Cafe\u0301 “Señorita” – 50% off™ ₱99.00', '2026-11-05\u2003Load\u00ad500 | balance: 3,400.10 → ok'];
+   assertEquals(brokenPdfText(rows), false);
+   // An icon or a table on short rows: one sign in ten or more, but always the same few.
+   for (const row of ['● Load 50.00', '│ 2026-11-03 │ Load │ 50.00 │', '⬆ Sent 250.00 ⬇ Received 90.00 ✓ ★'])
+      assertEquals(brokenPdfText([`${row}\n`.repeat(30)]), false, row);
+   // One "unknown" sign again and again is broken, as before.
+   assertEquals(brokenPdfText(['Load \ufffd\ufffd\ufffd 50 '.repeat(20)]), true);
+} });
+
+/** Gemini's betting read, faked: `answer` gives the rows of one page. Keeps every question. */
+const betting = (answer: (page: number) => Any[]) => {
+   const real = globalThis.fetch;
+   const asked: Any[] = [];
+   globalThis.fetch = ((_u: string, init: RequestInit) => {
+      asked.push(JSON.parse(String(init.body)));
+      const text = JSON.stringify({ lines: answer(asked.length) });
+      return Promise.resolve(new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] })));
+   }) as typeof fetch;
+   return { asked, done: () => (globalThis.fetch = real) };
+};
+const ROW = { text: 'Jollibee Cubao', betting: false, name: null };
+const BET = { text: 'Payment to BingoPlus', betting: true, name: 'BingoPlus', amount: 500, dir: 'out', when: '2026-11-03' };
+const check = (bytes: Uint8Array<ArrayBuffer>) => checkPhotosForGambling({ files: [file(bytes, 'history.pdf')], geminiKey: 'k', merchants: ['BingoPlus'], feature: 'test' });
+
+Deno.test({ name: 'the betting check looks at every page of such a history, and a name on it counts like one on a photo', ...opts, fn: async () => {
+   const w = betting((n) => (n === 2 ? [ROW, BET] : [ROW]));
+   try {
+      const r = await check(brokenPdf([SLIP, [...SLIP].reverse(), SLIP]));
+      assertEquals([r?.ok, r?.listed, r?.lines], [true, [{ name: 'BingoPlus', count: 1 }], 4]);
+      assertEquals(w.asked.map((q) => pdfsIn(q).length), [1, 1, 1]);
+      for (const q of w.asked) {
+         assertEquals((await pdfText(pdfsIn(q)[0])).length, 1);
+         assertStringIncludes(partsIn(q).map((p) => p.text ?? '').join('\n'), BROKEN_TEXT_NOTE);
+      }
+   } finally {
+      w.done();
+   }
+} });
+
+Deno.test({ name: 'locked with a password as well: opened with it, page by page; without it nobody checked it', ...opts, fn: async () => {
+   const { PDFDocument } = await import('npm:@cantoo/pdf-lib@2.11.1');
+   const doc = await PDFDocument.load(brokenPdf([SLIP, SLIP]));
+   doc.encrypt({ userPassword: 'secret1', ownerPassword: 'secret1' });
+   const files = [file((await doc.save()) as Uint8Array<ArrayBuffer>, 'locked.pdf')];
+   const w = betting(() => [ROW]);
+   try {
+      const ask = (passwords: Record<string, string> | null) => scanForGambling({ files, passwords, geminiKey: 'k', merchants: [] });
+      const open = await ask({ 'locked.pdf': 'secret1' });
+      assertEquals([open?.checked.unread_scans, open?.checked.skipped, w.asked.map((q) => pdfsIn(q).length)], [undefined, 0, [1, 1]]);
+      assertEquals((await pdfText(pdfsIn(w.asked[0])[0])).length, 1);
+      assertEquals([(await ask(null))?.checked.skipped, w.asked.length], [1, 2]);
+   } finally {
+      w.done();
+   }
+} });
+
+Deno.test({ name: 'never "checked" when it was not: a page with no rows read, too many pages, only the letterhead', ...opts, fn: async () => {
+   const logo = (pdf: Uint8Array<ArrayBuffer>) => {
+      const jpeg = `\xff\xd8${'x'.repeat(60_000)}`;
+      const at = new TextDecoder('latin1').decode(pdf).replace('%PDF-1.4\n', `%PDF-1.4\n90 0 obj\n<</Subtype/Image/Filter/DCTDecode/Length ${jpeg.length}>>\nstream\n${jpeg}\nendstream\nendobj\n`);
+      return Uint8Array.from(at, (c) => c.charCodeAt(0)) as Uint8Array<ArrayBuffer>;
+   };
+   const long = Array.from({ length: PICTURE_PDF_PAGES + 1 }, () => SLIP);
+   for (const [what, pdf, answer, ok, pages] of [
+      ['a page with no rows', brokenPdf([SLIP, SLIP]), (n: number) => (n === 1 ? [ROW] : []), false, 2],
+      ['a payslip: no rows at all, as on a photo of one', brokenPdf([SLIP, SLIP]), () => [], true, 2],
+      ['too many pages', brokenPdf(long), () => [ROW], false, 0],
+      ['a letterhead in it', logo(brokenPdf([SLIP, SLIP])), () => [ROW], true, 2]
+   ] as Array<[string, Uint8Array<ArrayBuffer>, (n: number) => Any[], boolean, number]>) {
+      const w = betting(answer);
+      try {
+         const r = await check(pdf);
+         assertEquals([r?.ok, w.asked.flatMap(pdfsIn).length], [ok, pages], what);
+      } finally {
+         w.done();
+      }
+   }
+   // Many pages at once: photos go in pairs then, these pages never do, so the one with no rows still shows.
+   const w = betting(() => [ROW]);
+   const page = (q: Any) => pdfsIn(q).length;
+   try {
+      const twice = await checkPhotosForGambling({ files: [1, 2].map((i) => file(brokenPdf(long.slice(0, 7)), `h${i}.pdf`)), geminiKey: 'k', merchants: [], feature: 'test' });
+      assertEquals([twice?.ok, w.asked.map(page)], [true, Array.from({ length: 14 }, () => 1)]);
+   } finally {
+      w.done();
+   }
+   // The long scan's own check leaves it to the one above: its "unread" asks the borrower for the file again.
+   assertEquals(await scannedPdfNames({ bytes: brokenPdf(long), geminiKey: null, merchants: [] }), null);
 } });

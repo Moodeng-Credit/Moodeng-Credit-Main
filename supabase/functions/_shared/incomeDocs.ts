@@ -2182,15 +2182,18 @@ const noLetter = (c: string): boolean => {
 /**
  * Is a PDF's text layer broken: letters that do not say which letter they are (2026-12-29: a payslip printed with
  * Ghostscript, clear to the eye, its text one letter in five a control character and the others the wrong letters)? One
- * stray sign, or an icon on every line, is not that. Pure.
+ * stray sign, or an icon on every line, is not that. A newer Ghostscript calls the same nameless letters little pictures
+ * (✁✂✄, up to 60 different ones): many kinds of them, not the same few icons or table lines on every row. Pure.
  */
 export const brokenPdfText = (pages: readonly string[]): boolean => {
    const signs = [...pages.join('')].filter((c) => !/[ \t\r\n\u00a0]/.test(c));
-   return signs.length > 40 && signs.filter(noLetter).length > signs.length * 0.05;
+   const pictures = signs.filter((c) => /\p{So}/u.test(c));
+   const over = (n: number) => signs.length > 40 && n > signs.length * 0.05;
+   return over(signs.filter(noLetter).length) || (over(pictures.length) && new Set(pictures).size > 12);
 };
 /** Longer PDFs with a broken text layer are not looked at page by page: they go to the reader as text, as before. */
 export const PICTURE_PDF_PAGES = 12;
-const BROKEN_TEXT_NOTE = 'The text layer inside this file is broken and gives wrong letters and numbers. Read only what you SEE on the page, as on a photo.';
+export const BROKEN_TEXT_NOTE = 'The text layer inside this file is broken and gives wrong letters and numbers. Read only what you SEE on the page, as on a photo.';
 
 /**
  * Which of these passwords opens this locked PDF (pdf.js checks it), else null. A wrong one throws
@@ -4945,7 +4948,12 @@ export const analyseIncomeDocument = async (
    // What Gemini could not read goes to the backup reader: a second step, so only a money history waits for it. What it
    // finds is for the team to look at (incomeDocPhotos.ts): it never turns anyone down.
    const withBackup = photoBackup(supabase, 'income');
-   const photoRows = (d: Extracted) => ({ redCode: GAMBLING_FLAG, history: countsForGambling(d), rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) ? allRows(d).length : 0 });
+   // Every file looked at (`photo.files` counts scans and PDFs with a broken text layer too): the rows came from there.
+   const photoRows = (d: Extracted, photo: PhotoCheck | null) => ({
+      redCode: GAMBLING_FLAG,
+      history: countsForGambling(d),
+      rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) || (photo?.files ?? 0) >= photoFiles.files.length ? allRows(d).length : 0
+   });
 
    // Printed words that came out wrong, on any photo (garbledWords.ts). Runs next to the read as well.
    const garbledRead = garbledWordsOn(chatRows) ? garbledIn(photosForWords(loaded), () => geminiKeyOf(supabase)) : Promise.resolve(null);
@@ -4986,10 +4994,11 @@ export const analyseIncomeDocument = async (
             ? gamblingInSend(prevDoc, merchants, [prevDoc.holder_name, kyc?.full_name, user?.display_name])
             : null;
       // The same for its photos: read from before they were checked line by line, or a check that failed, is done now.
-      const latePhotos =
-         prevDoc && countsForGambling(prevDoc) && !prevFlags.some((f) => f.code === GAMBLING_FLAG) && photosLeftUnchecked(files, prevChecks, GAMBLING_FLAG)
-            ? keepBackupFinds(photoFindings(lateRows, await withBackup(await checkPhotos(), photoFiles), photoRows(prevDoc)), prevFlags)
-            : null;
+      let latePhotos: ReturnType<typeof photoFindings> | null = null;
+      if (prevDoc && countsForGambling(prevDoc) && !prevFlags.some((f) => f.code === GAMBLING_FLAG) && photosLeftUnchecked(files, prevChecks, GAMBLING_FLAG)) {
+         const seen = await withBackup(await checkPhotos(), photoFiles);
+         latePhotos = keepBackupFinds(photoFindings(lateRows, seen, photoRows(prevDoc, seen)), prevFlags);
+      }
       if (latePhotos?.photos) {
          // What the earlier photo check said (a failed one) goes; what this one says takes its place.
          const old = prevFlags.filter((f) => GAMBLING_HOLD_FLAGS.has(f.code)).map((f) => f.detail);
@@ -5372,7 +5381,7 @@ export const analyseIncomeDocument = async (
    // Gambling lines in the rows read, or on the photos: red, so it never approves by itself (also guarded below by name).
    // A history waits for its photo read. Anything else (a payslip) only for a moment: nothing in it depends on it.
    const photoSeen = countsForGambling(doc) ? await photosBacked : await within(photosRead, 8_000);
-   const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc));
+   const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc, photoSeen));
    // Under ₱1,000 in all: a warning, and a person decides (betSize.ts).
    const gambling = sizedGambling(gamblingSeen.red, betsUnder);
    if (gambling) flags.push(gambling);

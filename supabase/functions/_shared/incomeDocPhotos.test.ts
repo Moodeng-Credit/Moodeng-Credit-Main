@@ -17,6 +17,7 @@ import {
    withPhotoNotes
 } from './incomeDocPhotos.ts';
 import type { PhotoCheck } from './statementGambling.ts';
+import { brokenPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
 const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
@@ -323,6 +324,22 @@ e2e('a payslip photo with Gemini down: nothing about gambling, as before', async
    const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
    await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), slip);
    assertEquals([check(w.doc()) ?? null, flagsOf(w.doc())], [null, []]);
+});
+
+e2e('a PDF with a broken text layer: checked from its pages; rows there but not one line in the betting read is no check', async () => {
+   const pdf = brokenPdf([['2026-11-05 Received from Test Employer 9,000.00', '2026-11-06 Payment to Test Grocery 450.00, thank you! Quick & vexed zebras jump']]);
+   const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+   for (const [what, lines, history, photos, flags] of [
+      ['its lines were read', CLEAN.map((t) => line(t)), HISTORY, 'checked', []],
+      ['nothing was read on it', [], HISTORY, 'not_checked', [GAMBLING_UNCHECKED_FLAG]],
+      ['a payslip has none', [], slip, null, []]
+   ] as Any[]) {
+      const w = world({ docs: [send(1, { files: [{ path: `${U}/a1.pdf`, name: 'a.pdf', mime: 'application/pdf' }] })] });
+      const bucket = w.svc.storage.from();
+      w.svc.storage.from = () => ({ ...bucket, download: () => Promise.resolve({ data: new Blob([pdf], { type: 'application/pdf' }), error: null }) });
+      await run(lines, () => analyseIncomeDocument(w.svc, D(1), 'key'), history);
+      assertEquals([check(w.doc())?.photos ?? null, flagsOf(w.doc())], [photos, flags], what);
+   }
 });
 
 e2e('the same photo sent again after a failed check: the check is done now, and the old warning goes', async () => {

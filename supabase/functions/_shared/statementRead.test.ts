@@ -994,6 +994,21 @@ Deno.test('a long scanned PDF: every page photo is read for listed names; unread
    assertEquals(w.state.saved[0].summary.page_capped, false);
    assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('t.pdf')] })).ok);
    assertEquals(calls, 1);
+   // Long, no scan, and its text can't be searched (a broken text layer): the photo check looks at it. When that one could
+   // not read it all the team is told, and nobody is asked for the same file again.
+   w = make();
+   w.deps.scanNames = async () => null;
+   w.deps.photoGambling = async () => ({ files: 1, ok: false, lines: 3, listed: [], ai: [], error: 'not every page of a scan was read' });
+   const drawn = await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(drawn.ok);
+   assertEquals(drawn.files[0].problem, null);
+   assertEquals((w.state.saved[0].files as Array<{ gambling?: { ok: boolean } }>)[0].gambling?.ok, false);
+   // A real long scan is read once, by its own check.
+   w = make();
+   w.deps.scanNames = async () => ({ names: [], unread: false });
+   w.deps.photoGambling = () => Promise.reject(new Error('read twice'));
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] })).ok);
+   assertEquals((w.state.saved[0].files as Array<{ gambling?: { ok: boolean } }>)[0].gambling?.ok, true);
 });
 
 // Some bank apps: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
