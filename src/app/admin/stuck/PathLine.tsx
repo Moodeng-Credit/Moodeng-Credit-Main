@@ -3,7 +3,7 @@
 import { Check, Clock, Eye, type LucideIcon, X } from 'lucide-react';
 
 import '@/app/admin/bento/path.css';
-import { type Mark, MARK_WORDS, type StopGroup, type StopKey, stopWords } from '@/app/admin/stuck/pathStops';
+import { type Mark, MARK_WORDS, STOP_GROUPS, type StopGroup, type StopKey, stopWords } from '@/app/admin/stuck/pathStops';
 import type { StepKey } from '@/app/admin/stuck/stuckModel';
 
 import { PATH_KEYS, pathLabel } from '../../../../supabase/functions/_shared/personPath';
@@ -88,6 +88,27 @@ export function PathLine({ groups, done, total, waiting = '', late = false, open
                            </span>
                         );
                      })}
+                  </span>
+               </span>
+            ))}
+         </span>
+      </span>
+   );
+}
+
+/** Where a line will be, as tall as the line itself. No dot is drawn as done or missing before we know. */
+export function PathWait() {
+   return (
+      <span className="bento-path" data-testid="path-wait">
+         <span className="sr-only">Their steps are still loading.</span>
+         <span aria-hidden className="bento-path-groups">
+            {STOP_GROUPS.map((g) => (
+               <span className="bento-path-group" data-group={g.key} data-wait="" key={g.key}>
+                  <span className="bento-path-title">{g.label}</span>
+                  <span className="bento-path-dots">
+                     {Array.from({ length: g.dots }, (_, i) => (
+                        <span className="bento-path-soon" key={i} />
+                     ))}
                   </span>
                </span>
             ))}

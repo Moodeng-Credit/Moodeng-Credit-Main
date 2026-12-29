@@ -13,6 +13,7 @@ import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, useCallFaces } from '@/app/admin/CallFaces';
 import CallFollowupsPanel from '@/app/admin/CallFollowupsPanel';
 import { type CheckField, currentVerdict, type FormCheck, tallyCheck } from '@/app/admin/callFormCheck';
+import { zoomWords } from '@/app/admin/calls/callWords';
 import CallSentBack from '@/app/admin/CallSentBack';
 import {
    type BotAnswers,
@@ -74,10 +75,10 @@ const AUTOSAVE_MS = 1200;
 /** A part of the left side that has a chip on its bar (call/sectionMap.ts). One that draws nothing takes no room. */
 const PART = 'flex min-w-0 flex-col gap-4 empty:hidden';
 /** Zoom can miss a join (another link, another account). When the team marked them as showed up, the line says both. */
-const attendanceSaid = (row: Pick<AdminCallApprovalRow, 'attendance' | 'outcome'>) =>
+const attendanceSaid = (row: Pick<AdminCallApprovalRow, 'attendance' | 'callStartsAt' | 'outcome'>) =>
    row.attendance && row.outcome === 'attended' && !row.attendance.startsWith('✅')
       ? `${row.attendance.replace(/\.$/, '')} (the team marked them as showed up)`
-      : row.attendance;
+      : zoomWords(row, Date.now());
 
 const RISK_TONE: Record<string, string> = {
    low: 'bg-[#e7f6ec] text-[#17663a]',

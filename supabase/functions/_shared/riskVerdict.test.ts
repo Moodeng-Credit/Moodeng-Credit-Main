@@ -3,7 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { loadDoubtLines } from './notAddingUpLoad.ts';
 import { loadPayRouteLines } from './payRouteLine.ts';
-import { aiFailedLine, aiInput, finalVerdict, RISK_SYSTEM, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
+import { aiFailedLine, aiInput, finalVerdict, RISK_SYSTEM, riskChecks, riskVerdictText, ruleVerdict, sameChecks, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -526,4 +526,47 @@ Deno.test('no new AI read: says why, and that the rest is saved', () => {
    assertStringIncludes(aiFailedLine('Gemini 402'), 'the Gemini account has no credit');
    assert(!aiFailedLine('Gemini 503').includes('credit'));
    assertStringIncludes(aiFailedLine('Gemini 503'), 'saved ones');
+});
+
+Deno.test('let through without papers: nothing is missing, and nothing else is hidden by it', () => {
+   const none = { ...clean, income_documents: [] };
+   assertEquals(byKey({ ...none, papers_pass: true }).income, { key: 'income', title: 'Proof of income (AI history)', status: 'none', lines: ['no papers needed for this loan'] });
+   assertEquals(byKey({ ...none, papers_pass: false }).income.status, 'watch');
+   const fake = [{ ...clean.income_documents[0], flags: ['ai_generator'] }];
+   assertEquals(byKey({ ...clean, income_documents: fake, papers_pass: true }).income.status, 'stop');
+});
+
+Deno.test('what our code found on a proof link is said word for word, and alone does not change the answer', () => {
+   const found = 'Payslip 1 Dec to 15 Dec: net ₱9,000.00, but the sum can’t be checked';
+   const checks = riskChecks({ ...clean, proof_warnings: [found] });
+   const income = checks.find((c) => c.key === 'income')!;
+   assertEquals([income.status, income.uncounted, income.lines.at(-1)], ['watch', true, `our check: ${found}`]);
+   assertEquals(ruleVerdict(checks), 'go');
+   const landed = { ...clean, proof_warnings: ['The pay is not seen landing'], pay_landing: { status: 'landed', payslip_net: '8100', landed_on: '2026-11-30', landed_in: 'Sample Bank' } };
+   assert(!byKey(landed).income.lines.some((l) => l.startsWith('our check')));
+});
+
+Deno.test('the same checks are the same answer: only the AI read may differ', () => {
+   const again = riskChecks({ ...clean, ai_review: { ...clean.ai_review, verdict: 'careful', flags: ['Other words'] } });
+   assert(sameChecks(riskChecks(clean), JSON.parse(JSON.stringify(again))));
+   assert(!sameChecks(riskChecks(clean), riskChecks({ ...clean, income_documents: [] })));
+   assert(!sameChecks(riskChecks(clean), null));
+});
+
+Deno.test('betting in a paper is our own count: said once, and it counts like betting in a statement', () => {
+   const income = byKey({ ...clean, betting: { php: 977, open: 0 } }).income;
+   assertEquals([income.status, income.uncounted, income.lines.at(-1)], ['watch', undefined, 'our check: Betting ₱977 in the papers they sent']);
+   assertEquals(byKey({ ...clean, betting: { php: null, open: 2 } }).income.lines.at(-1), 'our check: Betting (amount not read) in the papers they sent');
+   const said = byKey({ ...clean, betting: { php: 977, open: 0 }, proof_warnings: ['🎰 Gambling in the history: Sample Bets ×3'] }).income.lines;
+   assertEquals(said.filter((l) => /bet|gambl/i.test(l)).length, 1);
+   for (const none of [undefined, null, { php: null, open: 0 }]) assertEquals(byKey({ ...clean, betting: none }).income, byKey(clean).income);
+});
+
+Deno.test('a pay we found is not also said to be missing; another pay that is missing still is', () => {
+   const line = (sum: string) => `The ₱${sum} pay (payday 30 Nov) is not in their GCash history, which covers that week.`;
+   const pay_landing = { status: 'landed', payslip_net: '7000.5', landed_on: '2026-11-27', landed_in: null };
+   const said = (landing: unknown) =>
+      byKey({ ...clean, pay_landing: landing, proof_warnings: [line('7,000.50'), line('20,000.00')] }).income.lines.filter((l) => l.startsWith('our check'));
+   assertEquals(said(pay_landing), [`our check: ${line('20,000.00')}`]);
+   assertEquals(said(null).length, 2);
 });

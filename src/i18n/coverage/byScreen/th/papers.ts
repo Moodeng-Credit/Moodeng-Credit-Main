@@ -832,5 +832,18 @@ export const thPapers: Record<string, string> = {
       'เราเลือกรายการเหล่านี้จากประวัติของคุณ สำหรับแต่ละรายการ ส่งสลิป GCash ของคนที่ส่งเงินนั้นให้คุณ',
    'Receipts for paying them out': 'สลิปที่คุณจ่ายเงินคืนให้พวกเขา',
    'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
-      'เงินนี้มาจากแอปหรือเว็บนั้น ส่งสลิปที่แสดงว่าคุณส่งต่อให้คนที่เป็นเจ้าของเงิน'
+      'เงินนี้มาจากแอปหรือเว็บนั้น ส่งสลิปที่แสดงว่าคุณส่งต่อให้คนที่เป็นเจ้าของเงิน',
+   // "I can't get this": something else, or the limit they have (2026-12-29)
+   'For example a service record, a work contract or a COE': 'เช่น ประวัติการทำงาน สัญญาจ้าง หรือหนังสือรับรองการทำงาน',
+   'For example a passbook page or a letter from your employer': 'เช่น หน้าสมุดบัญชี หรือจดหมายจากนายจ้าง',
+   'For example a receipt, or a photo of what you need to pay': 'เช่น ใบเสร็จ หรือรูปสิ่งที่คุณต้องจ่าย',
+   'For example your limit in another loan app': 'เช่น วงเงินของคุณในแอปเงินกู้อื่น',
+   'Example: Employment Service Record': 'ตัวอย่าง: ประวัติการทำงาน',
+   'Photos don’t open here. Take a photo instead': 'เปิดรูปที่นี่ไม่ได้ ถ่ายรูปแทนได้เลย',
+   'Send this instead': 'ส่งอันนี้แทน',
+   'Thank you! Our team will look at it.': 'ขอบคุณ! ทีมของเราจะตรวจดู',
+   'I have nothing else to send': 'ฉันไม่มีอย่างอื่นจะส่งแล้ว',
+   'Or keep the limit you have': 'หรือใช้วงเงินเดิมของคุณ',
+   'No more documents. Your limit stays the same.': 'ไม่ต้องส่งเอกสารเพิ่ม วงเงินของคุณเท่าเดิม',
+   'Keep my limit': 'ใช้วงเงินเดิม'
 };

@@ -13,6 +13,7 @@ import {
    canSend,
    cap,
    type CardKind,
+   isAhead,
    joinedWords,
    kindOf,
    type Local,
@@ -79,7 +80,9 @@ export default function CloseCard(props: CloseCardProps) {
       before.current = kind;
    }, [kind, local]);
 
-   const when = local?.at === 'started' ? local.when : p.plan.at;
+   const planned = local?.at === 'started' ? local.when : p.plan.at;
+   // The list is saved every few hours: a time that has passed says nothing about what comes next.
+   const when = planned && isAhead(planned, now) ? planned : null;
    const follow = local ? null : p.follow;
    const canStop = local?.at === 'started' || !!follow;
    const stepsWords = `${p.done} of ${p.total} done${p.joined ? `, signed up ${joinedWords(p.joined, now)}` : p.waiting ? `, waiting ${p.waiting}` : ''}`;

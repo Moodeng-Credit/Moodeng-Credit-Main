@@ -99,7 +99,9 @@ export const promptAdminsForAttendance = async (svc: SupabaseClient, userId: str
          ? `Their request never reached us (app closed after booking?) — Showed up still approves them${preKyc ? ' (they can then apply)' : ''}.`
          : 'Their loan request is already on the board (open flow).';
    const zoomActive = await zoomActiveForHost(svc, user.video_call_host);
-   const evidence = describeAttendance(user, zoomActive);
+   // Both cards go out while the call is still on (at the start and ~20 min in).
+   const callOver = Date.now() - Date.parse(user.video_call_starts_at) >= AUTO_NO_SHOW_AFTER_MIN * 60000;
+   const evidence = describeAttendance(user, zoomActive, callOver);
    const autoAt = new Date(Date.parse(user.video_call_starts_at) + AUTO_NO_SHOW_AFTER_MIN * 60000).toLocaleTimeString('en-US', {
       timeZone: 'Asia/Bangkok',
       hour: 'numeric',

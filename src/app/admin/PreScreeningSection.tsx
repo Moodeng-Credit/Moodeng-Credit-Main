@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { PageIcon } from '@/app/admin/PageIcon';
 import { approveCleanForLoan } from '@/app/admin/adminSupabase';
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
 import PaperCards from '@/app/admin/approvals/PaperCards';
@@ -23,13 +22,14 @@ import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperL
 import { type GoalCheck, goalCheckView } from '@/app/admin/goalCheck';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
 import { savedFlag } from '@/app/admin/savedFlag';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
+import { useNotSeen } from '@/app/admin/spendingSeen';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
-import { useNotSeen } from '@/app/admin/spendingSeen';
 import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -161,7 +161,10 @@ const VERDICT: Record<string, { label: string; className: string }> = {
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+const errorMessage = (err: unknown) => {
+   const words = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
+   return /statement timeout/i.test(words) ? 'The database was busy and stopped. Press Refresh to try again.' : words;
+};
 
 const pill = 'rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]';
 const pillOn = 'rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-[#1a0f2e]';

@@ -12,7 +12,8 @@ export const shortName = (name: string) => name.split(' · ')[0] || name;
 const AUTO_HANDLE = /^@?moodeng-[a-z0-9]{4,}$/i;
 export const personName = (row: Pick<AdminCallApprovalRow, 'name' | 'facebookName'>) => {
    const name = shortName(row.name);
-   return AUTO_HANDLE.test(name) && row.facebookName?.trim() ? row.facebookName.trim() : name;
+   // No real name yet, only a handle: their Facebook name says who they are, the handle stands small below it.
+   return (AUTO_HANDLE.test(name) || name.startsWith('@')) && row.facebookName?.trim() ? row.facebookName.trim() : name;
 };
 export const localDayStart = (ms: number, offsetDays = 0) => {
    const d = new Date(ms);
@@ -44,6 +45,17 @@ export const whenWords = (iso: string | null, now: number): string => {
    if (!iso) return '';
    const start = Date.parse(iso);
    return `${dayLabel(localDayStart(start), now)} at ${formatClock(start)}, ${startsIn(iso, now)}`;
+};
+const CALL_OVER_MS = 60 * 60000;
+/**
+ * What Zoom saw, true at this moment. The saved line is written as if the call were over ("never joined"), so before the
+ * call that says nothing, and in its first hour (when the app itself marks no-shows) it is "not yet".
+ */
+export const zoomWords = (row: Pick<AdminCallApprovalRow, 'attendance' | 'callStartsAt' | 'outcome'>, now: number): string | null => {
+   const since = row.callStartsAt ? now - Date.parse(row.callStartsAt) : NaN;
+   if (!row.attendance || row.outcome || Number.isNaN(since) || since >= CALL_OVER_MS) return row.attendance;
+   if (/never joined/i.test(row.attendance)) return since < 0 ? null : 'Zoom: not in the call yet.';
+   return row.attendance.replace(/ but never got into the call\.?$/i, since < 0 ? '.' : ', not in the call yet.');
 };
 /** "Tue 1:00 PM"; with the date for calls that go further back. */
 export const callTime = (iso: string | null, withDate = false) =>

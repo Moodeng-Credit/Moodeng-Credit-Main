@@ -129,6 +129,7 @@ describe('what a recording may carry of a request', () => {
          'my_papers_for',
          'save_paper_note',
          'say_cant_get_paper',
+         'say_other_proof',
          'say_no_electric_bill',
          'my_paper_notes',
          'admin_paper_notes',
