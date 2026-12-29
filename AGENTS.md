@@ -21,6 +21,7 @@ These instructions apply to the entire repository. Agents should also refer to:
 - Type check: `pnpm run type-check`
 - Format: `pnpm run format`
 - Tests: `pnpm test` | `pnpm test:e2e`
+- Upload a server function: `scripts/upload-function.sh --change <merge commit> <function>` (live copy + only your change; see [docs/UPLOAD_FUNCTIONS.md](docs/UPLOAD_FUNCTIONS.md)). Never `supabase functions deploy` by hand.
 
 ## AI: use Gemini
 George's rule (2026-12-22): **Gemini does every AI job in the product** (papers, photos, videos, sound, chat, search). DeepSeek misread too much. Do not suggest going back to it, or to another cheaper reader, to save money.
