@@ -18,6 +18,7 @@ import ReservedSlot from '@/components/ReservedSlot';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
+import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
@@ -35,6 +36,7 @@ import { myRecordSample } from '@/lib/creditRecordSample';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
+import { incomeDocUnread } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
@@ -326,7 +328,15 @@ export default function DashboardV2() {
       }) !== null;
    // Their ID check is in review, unfinished or declined: "Get verified" opens it, and it comes before any request.
    const idWithDidit = isReal && verifyJourney.stage === 'id_with_didit';
-   const nextCard = nextStepCard(nextRead.read, {
+   // An unsent request whose paper nobody has read yet: the form would stop it at the end, so the card says it is with us.
+   const unsentRead = nextRead.read?.on === true && nextRead.read.step === 'finish_request' ? nextRead.read : null;
+   const incomeFacts = useIncomeDocFacts(isReal && unsentRead !== null);
+   const papersUnread = isReal && unsentRead !== null && incomeDocUnread(unsentRead.amount ?? 1, incomeFacts);
+   // Not asked yet: no card for a moment, so "Reloan now" never turns into "we are checking".
+   const askingFacts = isReal && unsentRead !== null && !incomeFacts.known;
+   const nextCard = nextStepCard(askingFacts ? null : nextRead.read, {
+      again: isReal ? myLoans.some((loan) => loan.loanStatus === 'Lent') : searchParams.get('again') === '1',
+      papersUnread,
       verified: model.isVerified,
       // Before they are verified the form itself decides; after, only while a request would be taken right now.
       canRequest: !model.isVerified || canRequest,
@@ -409,7 +419,7 @@ export default function DashboardV2() {
          pesos={pesos}
          nothingToPay={!model.dues.length}
          // A full load: the board opens the loan form with fresh numbers.
-         onRequest={canRequest && !callFirst && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
+         onRequest={canRequest && !callFirst && !askingFacts && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'papers_check' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
          // A status card already has the one button for their next step: no second one under the dial.
          onVerify={nextOnHome || requestHasTheButton ? null : handleVerifyStep}

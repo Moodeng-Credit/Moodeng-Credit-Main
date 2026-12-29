@@ -104,6 +104,15 @@ export const incomeDocGate = (amount: number, facts: IncomeDocFacts, now = Date.
    return { ok: true, step };
 };
 
+/**
+ * They sent a paper and nobody has read it yet, so the loan form stops at its last check: our turn, and nothing on the
+ * page may tell them to send the request now. Pure.
+ */
+export const incomeDocUnread = (amount: number, facts: IncomeDocFacts, now = Date.now()): boolean => {
+   const gate = incomeDocGate(amount, facts, now);
+   return !gate.ok && (gate.missing === 'waiting' || gate.missing === 'reading');
+};
+
 /** What to send for a step, in the borrower's words. Pure. */
 export const stepAsk = (step: IncomeDocStep) =>
    step.months > 0

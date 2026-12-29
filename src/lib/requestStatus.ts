@@ -84,13 +84,15 @@ const teamCard = (papers: MyPapers | null | undefined): RequestCard => {
 /**
  * The one state of the card, or null while we don't know yet (better no card than a wrong one). `papers` and `info`:
  * undefined = still asking, null = couldn't be read. `asks`: we have a question open about a paper they sent
- * (public.my_paper_questions), null = couldn't be read. Pure.
+ * (public.my_paper_questions), null = couldn't be read. `unread`: nobody has read the paper they sent yet, so the form
+ * would stop an unsent request at its last check (incomeDocUnread): never "Send my request". Pure.
  */
 export function requestCard(
    request: RequestInMotion,
    papers: MyPapers | null | undefined,
    info: InfoNeeded | null | undefined,
-   asks: boolean | null = false
+   asks: boolean | null = false,
+   unread = false
 ): RequestCard | null {
    if (request.stage === 'draft') {
       // The one thing that says what is missing: without it, nothing true can be said.
@@ -99,7 +101,7 @@ export function requestCard(
          const missing = papers.papers.filter((p) => paperNeedsBorrower(p, papers.park));
          if (missing.length) return { key: 'needs_you', now: 0, items: paperItems(missing) };
          if (papersStillReading(papers)) return { key: 'checking', now: 1, items: [] };
-         if (!papersCanSend(papers)) return teamCard(papers);
+         if (unread || !papersCanSend(papers)) return teamCard(papers);
       }
       if (request.step === 'video_answers') return { key: 'needs_you', now: 0, items: [{ kind: 'video' }] };
       // A paper our team still checks: "Check" isn't done, or the row would step back once it is sent.

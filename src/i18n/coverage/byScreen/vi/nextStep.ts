@@ -30,6 +30,8 @@ export const viNextStep: Record<string, string> = {
    'Have these ready. Then open the form and send your request.': 'Chuẩn bị sẵn những thứ này. Sau đó mở biểu mẫu và gửi yêu cầu của bạn.',
    'Open the form and send it.': 'Mở biểu mẫu và gửi.',
    'Open the form': 'Mở biểu mẫu',
+   'Have these ready. Then send your request.': 'Chuẩn bị sẵn những thứ này. Sau đó gửi yêu cầu của bạn.',
+   'Reloan now': 'Vay lại ngay',
    'Your request needs your papers': 'Yêu cầu của bạn cần giấy tờ của bạn',
    'Send papers': 'Gửi giấy tờ',
    'We are checking your papers': 'Chúng tôi đang kiểm tra giấy tờ của bạn',

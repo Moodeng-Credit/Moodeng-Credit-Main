@@ -131,6 +131,14 @@ describe('the one state of an unsent request', () => {
       // "Check" isn't ticked yet: the row must not step back once it is sent.
       expect(requestCard(draft(), papers([paper({ state: 'waiting_team' })]), null)).toEqual({ key: 'ready', now: 1, items: [] });
       expect(requestCard(draft(), { on: false }, null)?.key).toBe('ready');
+      // Nobody has read the paper yet, so the form would stop it: with us, never "Send my request".
+      expect(requestCard(draft(), papers([paper({}), paper({ id: 'papers_payslips', label: 'Payslips', state: 'waiting_team' })]), null, false, true)).toEqual({
+         key: 'team',
+         now: 1,
+         items: [{ kind: 'paper', label: 'Payslips' }],
+         noResend: true
+      });
+      expect(requestCard(draft(), papers([paper({ state: 'missing' })]), null, false, true)?.key).toBe('needs_you');
    });
    it('with the proof guard off, a paper we couldn’t read has to be sent again', () => {
       expect(requestCard(draft(), papers([paper({ state: 'waiting_team' })], false), null)?.key).toBe('needs_you');

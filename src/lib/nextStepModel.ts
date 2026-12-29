@@ -230,6 +230,8 @@ export type NextStepCard = {
    closedKind: ClosedKind | null;
    retryAt: string | null;
    blocker: string | null;
+   /** They had a loan with us before: the button to an unsent request says "Reloan now". */
+   again: boolean;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -250,11 +252,14 @@ export const isNextStepSlow = (since: string | null, usualDays: number | null, n
  * `verified`: they have a limit, so the dial on home carries "Request a loan" itself: no second button for it.
  * `canRequest`: false = a request would not be taken right now, so nothing sends them to the form.
  * `idWithDidit`: their ID check is in review, unfinished or declined: that comes before any request, and "Get verified" on
- * home opens it, so nothing sends them to the form either. Pure.
+ * home opens it, so nothing sends them to the form either.
+ * `again`: they had a loan with us before.
+ * `papersUnread`: nobody has read the paper they sent yet, so the form would stop their unsent request at the end
+ * (incomeDocGate 'waiting'): it is our turn, and no button sends them there. Pure.
  */
 export function nextStepCard(
    read: MyNextStep | null | undefined,
-   opts: { verified?: boolean; canRequest?: boolean; idWithDidit?: boolean; now?: number } = {}
+   opts: { verified?: boolean; canRequest?: boolean; idWithDidit?: boolean; again?: boolean; papersUnread?: boolean; now?: number } = {}
 ): NextStepCard | null {
    if (!read?.on || !read.step) return null;
    const now = opts.now ?? Date.now();
@@ -262,6 +267,8 @@ export function nextStepCard(
    if (step === 'request' && opts.verified) return null;
    const toTheForm = step === 'request' || step === 'request_ended' || step === 'finish_request';
    if (toTheForm && (opts.canRequest === false || opts.idWithDidit)) return null;
+   // Everything is sent and waits for us to read it. A paper still missing stays their turn.
+   if (step === 'finish_request' && opts.papersUnread && !read.items.length) step = 'papers_check';
    // They had a time and did not say "I'll be there", so it was given back (never one our team cancelled): say so.
    if (step === 'book_call' && read.blocker === 'call_slot_released') step = 'call_released';
    const callMs = read.callAt ? Date.parse(read.callAt) : Number.NaN;
@@ -289,7 +296,8 @@ export function nextStepCard(
       amount: read.amount,
       closedKind: step === 'closed' ? (read.closedKind ?? 'unknown') : null,
       retryAt: step === 'closed' ? read.retryAt : null,
-      blocker: read.blocker
+      blocker: read.blocker,
+      again: opts.again === true
    };
 }
 
@@ -316,7 +324,8 @@ const plainCard = (
    amount: null,
    closedKind: null,
    retryAt: null,
-   blocker: null
+   blocker: null,
+   again: false
 });
 
 /** Right after they sent the interview, before any read: with us, nothing to do, and no word about time. Pure. */
