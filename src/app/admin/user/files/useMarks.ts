@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SentFile } from '@/app/admin/user/files/filesModel';
-import { markFileOf, markKey } from '@/app/admin/user/files/theatreModel';
+import { MARK_LOOK, markFileOf, markKey } from '@/app/admin/user/files/theatreModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import type { PaperMark } from '../../../../../supabase/functions/_shared/paperMarkKinds';
@@ -48,7 +48,8 @@ export function useMarks(userId: string, files: SentFile[], current: SentFile | 
       (key: string, s: Saved | undefined) => {
          if (s?.full) full.current.add(key);
          else full.current.delete(key);
-         put(key, s?.marks ?? []);
+         // A kind this page does not know yet (it was opened before an update) is left out.
+         put(key, (s?.marks ?? []).filter((m) => m.kind in MARK_LOOK));
       },
       [put]
    );

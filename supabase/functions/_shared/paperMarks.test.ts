@@ -128,7 +128,7 @@ Deno.test('full = as many marks as fit, by the limit they were made with', () =>
    assertEquals([marksFull(14, false, 1), marksFull(14, false, 2), marksFull(60, false, 2)], [true, false, true]);
    assertEquals([marksFull(14, true, 1), marksFull(40, true, 1), marksFull(40, true, 2), marksFull(120, true, 2)], [false, true, false, true]);
 });
-Deno.test('a paper that stopped at the first limit is shown as it is, and looked at once more only on make', async () => {
+Deno.test('a paper marked by the first version is shown as it is, and looked at once more only on make', async () => {
    const marks = Array.from({ length: 14 }, (_, i) => ({ kind: 'betting', text: `line ${i}`, page: 1, x: 10, y: i * 20, w: 900, h: 10 }));
    const never = (() => { throw new Error('asked'); }) as unknown as typeof fetch;
    const old = store([{ ...FILE, marks, version: 1 }]);
@@ -137,7 +137,6 @@ Deno.test('a paper that stopped at the first limit is shown as it is, and looked
    const made = await paperMarks(old.svc, { files: [FILE], make: true }, (() => Promise.resolve(answer(more))) as unknown as typeof fetch);
    const [now] = (made.body as { saved: Array<{ marks: unknown[]; full?: true; again?: true }> }).saved;
    assertEquals([now.marks.length, now.full, now.again, old.log.upserts[0].version], [30, undefined, undefined, 2]);
-   // Made with the new limits, or never full: not paid for again.
-   for (const row of [{ marks, version: 2 }, { marks: marks.slice(0, 5), version: 1 }])
-      assertEquals((await paperMarks(store([{ ...FILE, ...row }]).svc, { files: [FILE], make: true }, never)).status, 200);
+   // Made with today's limits and kinds: not paid for again.
+   assertEquals((await paperMarks(store([{ ...FILE, marks, version: 2 }]).svc, { files: [FILE], make: true }, never)).status, 200);
 });

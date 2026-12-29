@@ -6,7 +6,7 @@ import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { STATE_LOOK } from '@/app/admin/scorecard/stateLook';
 import { PAPER_WINDOW_ID } from '@/app/admin/scorecard/useRowPapers';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
-import { isLine, labelSteps, type LabelStep } from '@/app/admin/user/files/labelSteps';
+import { isLine, labelGroups, labelSteps, type LabelStep, quotedStep } from '@/app/admin/user/files/labelSteps';
 import { LabelLine } from '@/app/admin/user/files/LabelLine';
 import { PaperList } from '@/app/admin/user/files/PaperInline';
 import { LabelsContext } from '@/app/admin/user/files/PaperLabels';
@@ -174,7 +174,7 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
    const box = useRef<HTMLElement>(null);
    const { list, at, go: goPage } = usePages();
    const { kinds, none } = ROW_LOOK[row.key];
-   const files = useMemo(() => items.flatMap((i) => i.files.map((f, n) => ({ f, key: i.key, n }))), [items]);
+   const files = useMemo(() => items.flatMap((i) => i.files.map((f, n) => ({ f, key: i.key, n, group: i.group }))), [items]);
    const now = files.find(({ f }) => f.path === at.path)?.f;
    const [on, setOn] = useState(labelsWereOn);
    const [picked, setPicked] = useState<string | null>(null);
@@ -187,35 +187,39 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
       on
    );
    const steps = labelSteps(
-      files.map(({ f }) => {
+      files.map(({ f, group }) => {
          const marks = found.of(f);
-         return { path: f.path, marks: Array.isArray(marks) ? marks : [], full: found.full(f) };
+         return { path: f.path, marks: Array.isArray(marks) ? marks : [], full: found.full(f), group };
       }),
       kinds
    );
    const ids = steps.map((s) => s.id).join('\n');
    const pickedNow = on && steps.some((s) => s.id === picked) ? picked : null;
+   // The page with the number the row quotes, as the labels know it.
+   const spot = quotedAmount(
+      files.map(({ f, key, n }) => {
+         const marks = found.of(f);
+         return { key, file: n, marks: Array.isArray(marks) ? marks : null };
+      }),
+      row.quote,
+      quoted?.key,
+      kinds
+   ).on;
+   const spotPath = files.find(({ key, n }) => key === spot?.key && n === spot.file)?.f.path;
+   const quotedId = quotedStep(steps, row.quote?.amount, spot && spotPath ? { path: spotPath, page: spot.page } : null);
    const labels = useMemo(
-      () => (on ? { steps, picked: pickedNow, pick: setPicked } : null),
+      () => (on ? { steps, picked: pickedNow, quoted: quotedId, pick: setPicked } : null),
       // The steps are made anew each time; they changed when their names did.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [on, ids, pickedNow]
+      [on, ids, pickedNow, quotedId]
    );
+   const groups = labelGroups(steps, kinds, quotedId);
 
    // Where to start: the saved labels know the page of the number best, else the reader's own note.
    const [start, setStart] = useState<Place | null>(null);
    const begin = useRef<() => void>(() => undefined);
    begin.current = () => {
       if (!quoted || start) return;
-      const spot = quotedAmount(
-         files.map(({ f, key, n }) => {
-            const marks = found.of(f);
-            return { key, file: n, marks: Array.isArray(marks) ? marks : null };
-         }),
-         row.quote,
-         quoted.key,
-         kinds
-      ).on;
       const to = spot?.key === quoted.key ? spot : quoted;
       const file = files.find(({ key, n }) => key === to.key && n === to.file)?.f;
       if (file) setStart({ path: file.path, page: to.page ?? 1 });
@@ -260,12 +264,18 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
             behavior: 'smooth'
          });
    };
-   const next = () => {
+   /** A button under the paper: its first label, and with each press the next one of it. */
+   const goToGroup = (its: string[]) => {
+      const id = its[(its.indexOf(pickedNow ?? '') + 1) % its.length];
+      const s = steps.find((x) => x.id === id);
+      if (s) goTo(s);
+   };
+   const next = (by: 1 | -1 = 1) => {
       const el = list.current;
       if (!on || !el || !steps.length) return;
       const i = steps.findIndex((s) => s.id === pickedNow);
       if (i >= 0) {
-         goTo(steps[(i + 1) % steps.length]);
+         goTo(steps[(i + by + steps.length) % steps.length]);
          return;
       }
       // The first one below what they are reading, never back to page 1.
@@ -306,8 +316,12 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
       if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'l' || e.key === 'L') show(!on);
-      else if (on && (e.key === 'n' || e.key === 'N')) next();
-      else return;
+      else if (on && (e.key === 'n' || e.key === 'N')) next(e.shiftKey ? -1 : 1);
+      else if (e.key === 'Escape' && pickedNow) {
+         // The first one lets go of the label, the next one closes the window.
+         setPicked(null);
+         e.stopPropagation();
+      }      else return;
       e.preventDefault();
    };
 
@@ -352,10 +366,13 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
                again={found.again}
                at={at}
                file={now}
+               groups={groups}
                marks={now ? found.of(now) : undefined}
                none={none}
-               onNext={next}
+               onGo={goToGroup}
+               onNext={() => next()}
                picked={pickedNow}
+               quoted={quotedId}
                steps={steps}
             />
          ) : null}

@@ -134,7 +134,7 @@ function PageImage({
                }}
                src={src}
             />
-            {labels?.steps.length ? <LabelLayer picked={labels.picked} steps={labels.steps} /> : null}
+            {labels?.steps.length ? <LabelLayer picked={labels.picked} quoted={labels.quoted} steps={labels.steps} /> : null}
          </button>
       </div>
    );

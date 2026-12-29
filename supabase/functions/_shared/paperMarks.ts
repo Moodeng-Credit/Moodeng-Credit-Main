@@ -13,7 +13,7 @@ import { cleanMarks, exifOrientation, MARK_KINDS, marksFull, MAX_PDF_MARKS, MAX_
 import { callWithRetries, type TryResult } from './statementCalls.ts';
 
 export const PAPER_MARKS_FEATURE = 'paper_marks';
-/** 2 = with the higher limits (2026-12-30). */
+/** 2 = the higher limits, and the kinds deductions, late and big_out (2026-12-30). */
 export const MARKS_VERSION = 2;
 /** Still shown. Leaving a number out hides every paper marked with it, and each is paid for again when it is opened. */
 const SHOWN_VERSIONS = [1, 2];
@@ -26,7 +26,7 @@ export type SavedMarks = {
    marks: PaperMark[];
    /** The marks stopped at the limit: the rest of the paper may have more. */
    full?: true;
-   /** That was the first, lower limit: `make` looks at this paper once more. */
+   /** Marked before the limits and the kinds of today: `make` looks at this paper once more. */
    again?: true;
 };
 
@@ -45,22 +45,25 @@ Return the spots worth looking at, most important first, at most ${pdf ? MAX_PDF
   pay_in = one line where salary or pay from an employer or client arrives
   net_pay, gross_pay = those amounts on a payslip
   employer = the company that pays
-  name = the name of the person the paper belongs to
-  period = the dates the paper covers, or the pay date
+  name = the name of the person the paper belongs to, where the paper says whose it is (the account holder, the employee, the customer). Not a name inside a line of a history
+  period = the dates the paper covers as printed (statement period, "as of" date, pay period, pay date). On a history with no printed period: the date of the first line and the date of the last line, one spot each
   loan = a loan, a lending app, a cash advance or a loan deduction (money in or out)
+  deductions = the total of all deductions on a payslip (one amount, not each deduction)
+  late = words or an amount that say something is late: past due, overdue, penalty, late fee, disconnection notice, a payment that was returned. On a bill the unpaid older amount itself is bill_before, not late
+  big_out = one large amount sent out to a person, a phone number or an account with no shop or company name (at most 5, the largest). Never a bill, a shop, a loan or betting
   betting = a line of gambling or betting (a casino, bingo, sabong, sports betting or slots name). A game shop or phone load is not betting
   big_in = another large amount coming in that is not clearly pay (at most 3)
   bill_total = the whole amount to pay on a bill
   bill_month = the charges of this month or billing period only, on a bill
   bill_before = what is still unpaid from older bills, on a bill: the total of it, and each older unpaid month listed
   due_date = when a bill is due
-  balance = the final balance or the printed totals
+  balance = the ending or available balance, and the printed total of money in and of money out
   score = a credit score such as GScore
 - text = exactly what is printed there, copied, at most 80 characters. For a line of a history: the date, the description and the amount
 - page = the page number, from 1${pdf ? '' : ' (always 1)'}
 - box_2d = [ymin, xmin, ymax, xmax], 0 to 1000 over the whole ${pdf ? 'page' : 'picture'}, tight around that text. For a line of a history the box covers the whole line, from the date to the amount, and only that line
 
-Only mark what you can really read. Mark every betting line and every pay_in line before anything else. Use pay_in only when the line itself says salary, payroll or a company that pays them; a transfer from a person or from a bank account is big_in. If nothing is worth marking, return an empty list.`;
+Only mark what you can really read. The text of every amount must hold the amount exactly as printed, with its sign. Mark every betting line and every pay_in line before anything else, then loan and late. Use pay_in only when the line itself says salary, payroll or a company that pays them; a transfer from a person or from a bank account is big_in. If nothing is worth marking, return an empty list.`;
 
 const MARKS_SCHEMA = {
    type: 'OBJECT',
@@ -168,7 +171,7 @@ export const markFiles = (raw: unknown): MarkFile[] =>
 
 const said = (f: { bucket: string; path: string }, marks: PaperMark[], version: number): SavedMarks => {
    const full = marksFull(marks.length, /\.pdf$/i.test(f.path), version);
-   return { bucket: f.bucket, path: f.path, marks, ...(full ? { full: true } : {}), ...(full && version < MARKS_VERSION ? { again: true } : {}) };
+   return { bucket: f.bucket, path: f.path, marks, ...(full ? { full: true } : {}), ...(version < MARKS_VERSION ? { again: true } : {}) };
 };
 
 const savedFor = async (svc: SupabaseClient, files: MarkFile[]): Promise<SavedMarks[]> => {
@@ -192,7 +195,7 @@ const openCopy = async (svc: SupabaseClient, f: MarkFile): Promise<string> => {
 
 /**
  * { files, userId?, make? }: what is saved for these files. With `make`, the first file is looked at now when nothing is
- * saved for it yet, or only the first marks of a full paper. → { saved: SavedMarks[] }; { error } when a new look failed
+ * saved for it yet, or only marks of an older version. → { saved: SavedMarks[] }; { error } when a new look failed
  * (what was saved stays).
  */
 export async function paperMarks(

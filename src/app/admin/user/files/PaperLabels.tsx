@@ -9,6 +9,8 @@ import { MARK_LOOK } from '@/app/admin/user/files/theatreModel';
 export type Labels = {
    steps: LabelStep[];
    picked: string | null;
+   /** The one with the number the row quotes. */
+   quoted: string | null;
    pick: (id: string) => void;
 };
 export const LabelsContext = createContext<Labels | null>(null);
@@ -22,7 +24,7 @@ export function usePageLabels(path: string, page: number) {
 const percent = (n: number) => `${n / 10}%`;
 
 /** Drawn inside the button that holds the picture, so it grows with the page; a press goes through to that button. */
-export function LabelLayer({ steps, picked }: { steps: LabelStep[]; picked: string | null }) {
+export function LabelLayer({ steps, picked, quoted }: { steps: LabelStep[]; picked: string | null; quoted: string | null }) {
    return (
       <span aria-hidden="true" className="lb" data-picked={picked !== null || undefined}>
          {steps.map((s) => {
@@ -33,6 +35,7 @@ export function LabelLayer({ steps, picked }: { steps: LabelStep[]; picked: stri
                <span
                   className={isLine(s.box) ? 'lb-line' : 'lb-spot'}
                   data-on={on}
+                  data-quoted={s.id === quoted || undefined}
                   data-testid="paper-label"
                   data-tone={MARK_LOOK[s.mark.kind].tone}
                   key={s.id}
