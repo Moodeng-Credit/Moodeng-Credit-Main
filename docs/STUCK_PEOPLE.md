@@ -114,7 +114,7 @@ When the dots cannot be read, the page says so and the list stays.
 reads their papers once, for the row and for the dots. It gives dots to who is on the page: not to who stopped long ago, and not to
 who is off it because they did not answer our check-in. After "Send an update" only that person's dots are read again.
 
-**The page opens with the last answer** (`20261229120000`; George, 2026-12-29: "11 seconds is way too long"). `admin_stuck_now` works
+**The page opens with the last answer** (`20261229130000`; George, 2026-12-29: "11 seconds is way too long"). `admin_stuck_now` works
 the list out and keeps it in `app_private.stuck_saved` (one row, written over each time). The next time somebody opens the page,
 `admin_stuck_saved` gives that one at once, and the page says "From 40 min ago. The newest is on its way." The new one takes its place
 by itself a few seconds later; somebody who already reads a person keeps them in the same spot.

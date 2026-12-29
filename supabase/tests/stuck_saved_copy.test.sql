@@ -1,4 +1,4 @@
--- Tests for 20261229120000_stuck_saved_copy.sql (the last answer of Stuck people is kept, and shown until the new one is there).
+-- Tests for 20261229130000_stuck_saved_copy.sql (the last answer of Stuck people is kept, and shown until the new one is there).
 -- Run with supabase/tests/stuck_saved_copy.sh. Expected: "N/N passed". Made-up people only: the ones of stuck_list_once.test.sql.
 \set ON_ERROR_STOP 1
 -- Not one transaction: what a Refresh means depends on when a call starts.
