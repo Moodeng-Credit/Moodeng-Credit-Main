@@ -1,5 +1,5 @@
 // Base USDC transfer verification shared by confirm-loan-payment, admin-refund-loan and record-withdrawal.
-import { callBaseRpc } from './baseRpc.ts';
+import { BLOCK_SECONDS, callBaseRpc } from './baseRpc.ts';
 import {
    type DecodedTransfer,
    decodeTransfers,
@@ -115,7 +115,7 @@ const getUserOpReceipt = async (hash: string): Promise<UserOpReceipt | null> => 
 // Bundlers only remember recent userOps (Alchemy: ~30 minutes), so a payment finished hours later
 // (the reconciler, a support replay) is found through the recipient's USDC history instead: each
 // recent incoming transfer's transaction is checked for this userOp's event from a known EntryPoint.
-const RECIPIENT_LOOKBACK_BLOCKS = 3 * 43_200; // ~3 days of 2s Base blocks
+const RECIPIENT_LOOKBACK_BLOCKS = Math.ceil((3 * 86_400) / BLOCK_SECONDS); // 3 days
 const findUserOpViaRecipient = async (hash: string, recipient: string): Promise<UserOpReceipt | null> => {
    const target = hash.toLowerCase();
    const head = Number(await rpcCall(ALCHEMY_BASE_URL, 'eth_blockNumber', []));
