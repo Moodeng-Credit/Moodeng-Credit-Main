@@ -4,7 +4,9 @@
 // A payroll account shows the pay coming in and the money leaving again. What they do with it is on the account it goes to.
 // So this follows the money, over every history we hold for one person (payLanding.historiesOf):
 //   1. a month (SEEN_DAYS) of at least one account they really pay from, and
-//   2. not a big part of the money moving on to an account we have not seen.
+//   2. no ₱1,000 or more going to a wallet or another account of theirs we have not seen a month of (George, 2026-12-29:
+//      people held the GCash back until the call, "because of how bad it looks"), and
+//   3. not a big part of the money leaving in transfers that do not say where.
 // It is a fact about our papers, never about the person: no points, no betting word, and nobody is turned down for it.
 //
 // Saved in public.spending_seen, one row a person, after every read. What it MEANS (is a call allowed) is one rule in the
@@ -26,9 +28,13 @@ export const LOOK_BACK_DAYS = 60;
 /** Fewer payments or less money out than this = not the account they spend from. */
 export const REAL_ROWS = 5;
 export const REAL_PHP = 2_000;
-/** Money that moved on to accounts we have not seen: from this much AND this share of all the money out, we have not seen it. */
+/** Money to a wallet (GCash, Maya) or another account of theirs, all of it together: from this much we need that account too. */
+export const OWN_PHP = 1_000;
+/** Transfers that do not say where are often to a shop or a person: they count from this much AND this share of all the money out. */
 export const UNSEEN_PHP = 5_000;
 export const UNSEEN_SHARE = 0.25;
+/** A transfer fee that can be inside the amount that left. */
+const FEE_PHP = 25;
 /** A bank they mostly empty as cash, with no wallet here, does not show what they spend. */
 export const CASH_SHARE = 0.6;
 
@@ -55,6 +61,8 @@ const WALLETS: Array<[string, RegExp]> = [
 ];
 const IS_WALLET = new Set(WALLETS.map(([name]) => name));
 const NO_NAME = 'their bank';
+/** Another account in their own name, when the line does not say at which app or bank. */
+const OWN = 'another account of theirs';
 
 const CASH = /\bwithdraw\w*|\batm\b|\bcash ?-?out\b/i;
 const FEE = /\bfees?\b|\bservice charge\b|\btax\b/i;
@@ -70,6 +78,14 @@ const NOT_A_NAME = new Set(
    ).split(' ')
 );
 
+/** "InstaPay SEA ****1234", "InstaPay GXI ****1234": the letters are the code of an app or a bank, not a person. */
+const CODE = /\b(?:insta ?pay|peso ?net)\s+([A-Z]{2,5})\s*[*•xX]{2,}\s*\d{2,}/i;
+const CODES: Record<string, string> = { GXI: 'GCash', SEA: 'MariBank', PYMY: 'Maya', MAYA: 'Maya', GOT: 'GoTyme', GOTY: 'GoTyme' };
+/** The last digits of the account it went to, when the line prints them. */
+const DIGITS = /[*•xX]{2,}\s*(\d{3,4})\b/;
+/** "Transfer to R.T G-Xchange", "to J G-Xchange": initials are a person too. */
+const INITIALS = /(?:\bto\s+|^)\p{L}\.\p{L}?\.?\s|\bto\s+\p{L}\s/iu;
+
 type Row = Pick<ExtractedTransaction, 'date' | 'amount' | 'description' | 'source_text'>;
 type History = HistoryDoc & { holder_name?: string | null };
 const textOf = (t: Row) => `${t.description ?? ''} ${t.source_text ?? ''}`;
@@ -84,20 +100,34 @@ const appIn = (text: string): string | null => WALLETS.find(([, re]) => re.test(
 const appOf = (h: History): string => (h.doc_type === 'gcash_history' ? 'GCash' : h.doc_type === 'maya_history' ? 'Maya' : (h.institution && appIn(h.institution)) || NO_NAME);
 /** Somebody is named on the line (whole, or with letters hidden). */
 const namesSomeone = (text: string) =>
+   INITIALS.test(text) ||
    /\p{L}[*•]{2,}|[*•]{2,}\p{L}/u.test(text) || text.split(/[^\p{L}\p{N}]+/u).some((w) => /^\p{L}{3,}$/u.test(w) && !NOT_A_NAME.has(plainName(w)));
 
-/** Where one payment went: "cash", "shown" (a shop, a bill, a person), or on to an account ("?" = the line does not say which). Pure. */
-export const wentTo = (t: Row, at: string, ownName: string | null): { kind: 'cash' | 'shown' } | { kind: 'moved'; to: string } => {
+/** The line without the name of the app it went to ("… MariBank Philippines (SeaBank), Account No. …"): that is nobody's name. */
+const withoutApps = (line: string) => WALLETS.reduce((l, [, re]) => l.replace(new RegExp(re.source, 'gi'), ' '), line).replace(/\bphilippines\b|\binc\b|\bwallet\b|\baccount no\b/gi, ' ');
+
+type Went = { kind: 'cash' | 'shown' } | { kind: 'moved'; to: string; /** May be somebody else's. */ unsure?: true; digits?: string };
+/**
+ * Where one payment went: "cash", "shown" (a shop, a bill, a person), or on to an account ("?" = the line does not say which;
+ * OWN = theirs, by the name on the line). GCash and Maya send to anybody's bank without saying whose: "unsure". With the last
+ * digits printed and no name, spendingOf looks how often that one account was paid. Pure.
+ */
+export const wentTo = (t: Row, at: string, ownName: string | null): Went => {
    const text = textOf(t);
    if (FEE.test(text)) return { kind: 'shown' };
    if (CASH.test(text)) return { kind: 'cash' };
+   const sendsToAll = at === 'GCash' || at === 'Maya';
    // GCash and Maya "Send money" goes to a person, also when the line does not say who.
-   if (at !== 'GCash' && at !== 'Maya' && isNoNameTransfer(t)) return { kind: 'moved', to: '?' };
+   if (!sendsToAll && isNoNameTransfer(t)) return { kind: 'moved', to: '?' };
    if (!MOVES.test(text)) return { kind: 'shown' };
-   const own = [t.description, t.source_text].some((line) => !!line && onlyTheirName(line, ownName));
-   if (!own && namesSomeone(text)) return { kind: 'shown' };
-   const to = WALLETS.find(([name, re]) => name !== at && re.test(text))?.[0] ?? (own ? '?' : null);
-   return to ? { kind: 'moved', to } : { kind: 'shown' };
+   const own = [t.description, t.source_text].some((line) => !!line && (onlyTheirName(line, ownName) || onlyTheirName(withoutApps(line), ownName)));
+   const code = CODE.exec(text)?.[1]?.toUpperCase();
+   if (!own && !code && namesSomeone(text)) return { kind: 'shown' };
+   const to = WALLETS.find(([name, re]) => name !== at && re.test(text))?.[0] ?? (code ? CODES[code] : undefined) ?? (own ? OWN : code ? '?' : null);
+   if (!to || to === at) return { kind: 'shown' };
+   if (own) return { kind: 'moved', to };
+   const digits = DIGITS.exec(text)?.[1];
+   return { kind: 'moved', to, ...(sendsToAll ? { unsure: true as const } : {}), ...(digits ? { digits } : {}) };
 };
 
 /** `label` = what the team reads: the app, or "their bank" when most of its rows came from pages that print no name. */
@@ -134,7 +164,7 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
    const all = [...accounts.values()].map((a) => {
       const out = a.rows.filter((t) => amountOf(t) < 0);
       const sum = (rows: Row[]) => rows.reduce((s, t) => s + Math.abs(amountOf(t)), 0);
-      const went = out.map((t) => ({ php: Math.abs(amountOf(t)), to: wentTo(t, a.app, ownName ?? a.holder) }));
+      const went = out.map((t) => ({ php: Math.abs(amountOf(t)), day: isDay(t.date) ? dayMs(t.date) : null, to: wentTo(t, a.app, ownName ?? a.holder) }));
       return {
          app: a.app,
          label: a.label,
@@ -143,7 +173,16 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
          out: sum(out),
          in: sum(a.rows.filter((t) => amountOf(t) > 0)),
          cash: went.reduce((s, w) => s + (w.to.kind === 'cash' ? w.php : 0), 0),
-         moved: went.flatMap((w) => (w.to.kind === 'moved' ? [{ to: w.to.to, php: w.php }] : []))
+         moved: went.flatMap((w) => {
+            const to = w.to;
+            if (to.kind !== 'moved') return [];
+            // Paid once, no name: that is as often another person. Twice or more: an account they use.
+            const once = !!to.digits && went.filter((x) => x.to.kind === 'moved' && x.to.to === to.to && x.to.digits === to.digits).length < 2;
+            // In their own name, on a day another account of theirs is not here for: it may be that one, so nothing new.
+            const known = to.to === OWN && w.day !== null && [...accounts.values()].some((o) => o.app !== a.app && o.days.size > 0 && !o.days.has(iso(w.day as number)));
+            return [{ to: to.to, unsure: to.unsure === true || once || known, php: w.php, day: w.day, digits: to.digits }];
+         }),
+         came: a.rows.flatMap((t) => (amountOf(t) > 0 && isDay(t.date) ? [{ php: amountOf(t), day: dayMs(t.date), used: false }] : []))
       };
    });
    const no = (why: SpendingWhy, words: string, of: { app: string; days: number } | null, more: Partial<Spending> = {}): Spending => ({
@@ -170,27 +209,61 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
       return no('quiet', `${quiet.label} shows only ${quiet.n} payment${quiet.n === 1 ? '' : 's'} in a month, so they spend from another account`, quiet);
    }
 
-   // Where the money moved on to. An account we have seen a month of explains what went there, and as much of the transfers
-   // that say nothing as came into it.
+   // Where the money moved on to. First, payment by payment: the same amount coming into another account we have a month of,
+   // that day or the next, is that payment (a fee can be on top). Then an account we have seen a month of explains what
+   // went there, and as much of the transfers that say nothing as came into it.
    const seenApps = new Set(month.map((a) => a.app));
+   // One payment read twice, under two bank names (a screenshot with the wrong name on it), counts once.
+   const twice = new Map<string, string>();
+   const open = all.flatMap((a) =>
+      a.moved.filter((m) => {
+         const key = m.digits && m.day !== null ? `${m.day}|${m.php}|${m.digits}` : null;
+         if (key && (twice.get(key) ?? a.app) !== a.app) return false;
+         if (key) twice.set(key, a.app);
+         const hit =
+            m.day === null
+               ? undefined
+               : month.filter((o) => o.app !== a.app).flatMap((o) => o.came).find((c) => !c.used && m.php >= c.php && m.php - c.php <= FEE_PHP && Math.abs(c.day - (m.day as number)) <= DAY);
+         if (hit) hit.used = true;
+         return !hit;
+      })
+   );
+   const sent = (to: string, unsure: boolean) => open.reduce((n, m) => n + (m.to === to && m.unsure === unsure ? m.php : 0), 0);
    const unseen = new Map<string, number>();
-   let [unnamed, named] = [0, 0];
-   for (const a of all)
-      for (const m of a.moved) {
-         if (m.to === '?') unnamed += m.php;
-         else if (seenApps.has(m.to)) named += m.php;
-         else unseen.set(m.to, (unseen.get(m.to) ?? 0) + m.php);
+   let [named, maybe] = [0, 0];
+   for (const to of new Set(open.map((m) => m.to))) {
+      if (to === '?') continue;
+      if (to === OWN) {
+         maybe += sent(OWN, true);
+         continue;
       }
-   const cameIn = month.filter((a) => IS_WALLET.has(a.app) && !a.moved.some((m) => m.to === '?')).reduce((s, a) => s + a.in, 0);
-   const left = Math.max(0, unnamed - Math.max(0, cameIn - named));
-   const unseenPhp = [...unseen.values()].reduce((s, n) => s + n, 0) + left;
-   const outPhp = all.reduce((s, a) => s + a.out, 0);
-   if (unseenPhp >= UNSEEN_PHP && unseenPhp >= outPhp * UNSEEN_SHARE) {
+      if (seenApps.has(to)) named += sent(to, false) + sent(to, true);
+      else {
+         if (sent(to, false) > 0) unseen.set(to, sent(to, false));
+         maybe += sent(to, true);
+      }
+   }
+   // What came into the wallets we saw explains the lines in their own name first, then the ones that say nothing.
+   const cameIn = month
+      .filter((a) => IS_WALLET.has(a.app) && !a.moved.some((m) => m.to === '?' || m.to === OWN))
+      .reduce((n, a) => n + a.in - a.came.reduce((c, x) => c + (x.used ? x.php : 0), 0), 0);
+   const [room, inOwnName] = [Math.max(0, cameIn - named), sent(OWN, false)];
+   const own = Math.max(0, inOwnName - room);
+   if (own > 0) unseen.set(OWN, own);
+   const left = maybe + Math.max(0, sent('?', false) + sent('?', true) - Math.max(0, room - inOwnName));
+   const ownPhp = [...unseen.values()].reduce((n, php) => n + php, 0);
+   const unseenPhp = ownPhp + left;
+   const outPhp = all.reduce((n, a) => n + a.out, 0);
+   const [toOwn, toNowhere] = [ownPhp >= OWN_PHP, unseenPhp >= UNSEEN_PHP && unseenPhp >= outPhp * UNSEEN_SHARE];
+   if (toOwn || toNowhere) {
       const to = [...unseen].sort((a, b) => b[1] - a[1]).map(([app]) => app);
-      return no('moves_on', `${peso(unseenPhp)} went ${to.length ? `to ${list(to)}${left > 0 ? ' and in transfers that do not say where' : ''}, which we have not seen` : 'out in transfers that do not say where'}`, used[0], {
-         unseen_php: Math.round(unseenPhp),
-         unseen_to: to
-      });
+      // Some days of it are here: say how many, so nobody looks for a file that is there.
+      const part = to.length === 1 ? all.find((a) => a.app === to[0] && a.days > 0) : undefined;
+      const seenOfIt = part ? `, and only ${part.days} day${part.days === 1 ? '' : 's'} of it ${part.days === 1 ? 'is' : 'are'} here` : ', which we have not seen';
+      const words = !to.length
+         ? `${peso(unseenPhp)} went out in transfers that do not say where`
+         : `${peso(ownPhp)} went to ${list(to)}${seenOfIt}${toNowhere && left > 0 ? `; ${peso(left)} more went out in transfers that do not say where` : ''}`;
+      return no('moves_on', words, used[0], { unseen_php: Math.round(unseenPhp), unseen_to: to });
    }
    const [cash, spent] = [used.reduce((s, a) => s + a.cash, 0), used.reduce((s, a) => s + a.out, 0)];
    if (!used.some((a) => IS_WALLET.has(a.app)) && cash >= spent * CASH_SHARE)

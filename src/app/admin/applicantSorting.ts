@@ -1,4 +1,5 @@
 import { approveCleanForLoan } from '@/app/admin/adminSupabase';
+import { CALL_LOCKED, isSpendingLocked } from '@/app/admin/spendingSeen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import type { AskDraft, AskQuestion, AskSent } from '../../../supabase/functions/_shared/applicantAskWords';
@@ -136,7 +137,13 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
             p_reason: move.side === 'no' ? move.reason : null
          });
          result = error
-            ? { userId: move.userId, ok: false, text: 'That did not save. Try again.' }
+            ? {
+                 userId: move.userId,
+                 ok: false,
+                 text: isSpendingLocked(error)
+                    ? `We have not seen the account they spend from. ${CALL_LOCKED}`
+                    : 'That did not save. Try again.'
+              }
             : {
                  userId: move.userId,
                  ok: true,
