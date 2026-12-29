@@ -1521,3 +1521,88 @@ html[lang='id'] .connect-bubble-in > h3 {
 .calls-teal-light .bg-black\/30 {
    background-color: #eef9fa;
 }
+
+/* Moodeng films on the money screens (src/components/waiting/FlightStage.tsx): only transform and opacity move. */
+@keyframes moodengCloudDrift {
+   from {
+      transform: translate3d(100%, 0, 0);
+   }
+
+   to {
+      transform: translate3d(-100%, 0, 0);
+   }
+}
+
+@keyframes moodengPlaneBob {
+   0%,
+   100% {
+      transform: translate3d(0, 0, 0) rotate(0deg);
+   }
+
+   25% {
+      transform: translate3d(0, -6px, 0) rotate(-1.6deg);
+   }
+
+   75% {
+      transform: translate3d(0, 5px, 0) rotate(1.3deg);
+   }
+}
+
+@keyframes moodengSparkle {
+   0%,
+   100% {
+      opacity: 0;
+      transform: scale(0.4) rotate(0deg);
+   }
+
+   45% {
+      opacity: 1;
+      transform: scale(1) rotate(18deg);
+   }
+}
+
+@keyframes moodengStarBlink {
+   from {
+      opacity: 0.35;
+   }
+
+   to {
+      opacity: 1;
+   }
+}
+
+.moodeng-cloud {
+   animation: moodengCloudDrift linear infinite;
+   will-change: transform;
+}
+
+.moodeng-plane-bob {
+   animation: moodengPlaneBob 3.6s ease-in-out infinite;
+}
+
+.moodeng-plane-bob-calm {
+   animation: moodengPlaneBob 5.4s ease-in-out infinite;
+}
+
+.moodeng-star {
+   animation: moodengStarBlink 2.4s ease-in-out infinite alternate;
+}
+
+.moodeng-sparkle {
+   opacity: 0;
+   animation: moodengSparkle 2.6s ease-in-out infinite backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .moodeng-cloud,
+   .moodeng-plane-bob,
+   .moodeng-plane-bob-calm,
+   .moodeng-sparkle,
+   .moodeng-star {
+      animation: none !important;
+   }
+
+   .moodeng-cloud {
+      display: none;
+   }
+}

@@ -1068,6 +1068,7 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/withdraw-preview" element={<Withdraw />} /> : null}
+            {showPreviewRoutes ? <Route path="/withdraw/face-check-preview" element={<CashoutFaceCheck preview />} /> : null}
             <Route
                path="/withdraw/face-check"
                element={
