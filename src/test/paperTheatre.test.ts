@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { mayHavePaper, useRowPapers } from '@/app/admin/scorecard/useRowPapers';
+import { freshLink } from '@/app/admin/user/files/filesApi';
 import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
 import FileViewer from '@/app/admin/user/files/FileViewer';
 import { PaperInline } from '@/app/admin/user/files/PaperInline';
@@ -235,6 +236,51 @@ describe('"See the paper"', () => {
       await tap(BIG);
       expect(host.querySelector('dialog')).not.toBeNull();
       expect(io.load).toHaveBeenCalledTimes(1);
+   });
+
+   it('a chat video: one we saved plays, one we have no copy of says so and offers no button that cannot work', async () => {
+      const show = async (f: SentFile) => {
+         const video = {
+            ...item(f.path, 'other', { files: [f] }),
+            name: 'Video',
+            place: 'Messenger',
+            at: '2026-12-10T05:00:00.000Z',
+            how: 'Not read by an AI',
+            facts: [],
+            again: []
+         } as unknown as SentItem;
+         const none = () => undefined;
+         act(() =>
+            root.render(
+               h('div', { key: f.path }, [
+                  h(PaperInline, { key: 'in', label: 'x', items: [video], urls: {}, quoted: null, onBig: none, onClose: none }),
+                  h(FileViewer, {
+                     key: 'big',
+                     items: [video],
+                     onClose: none,
+                     onMark: async () => undefined,
+                     open: { key: f.path, file: 0 },
+                     order: [f.path],
+                     setOpen: none,
+                     urls: {},
+                     userId: 'u1'
+                  })
+               ])
+            )
+         );
+         await settle();
+      };
+      await show(file('u1/a.mp4', { kind: 'video', origin: null, url: 'https://x.test/a.mp4' }));
+      expect(host.querySelector('dialog video')).not.toBeNull();
+      expect(host.textContent).toContain('Open in a new tab');
+      vi.mocked(freshLink).mockClear();
+      await show(file('messenger:1', { kind: 'video', origin: null }));
+      expect(host.querySelector('dialog video')).toBeNull();
+      expect(host.querySelector('dialog')?.textContent).toContain('We have no copy of this video');
+      expect(host.querySelector('[data-testid="paper-inline"]')?.textContent).toContain('We have no copy of this video');
+      expect(host.querySelector('dialog a')?.textContent).toContain('Open the Page inbox');
+      expect(host.textContent).not.toMatch(/Open the file|Open in a new tab|New tab/);
+      expect(freshLink).not.toHaveBeenCalled();
    });
 
    it('no paper behind the row: it says so instead of opening an empty view', async () => {

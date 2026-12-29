@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { AlertTriangle, ArrowDown, CheckCircle2, ClipboardPaste, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowDown, CheckCircle2, ClipboardPaste, RotateCcw } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
+import { FILMS } from '@/components/waiting/films';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
 import { openMessengerSupport } from '@/config/contactVerification';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
@@ -426,7 +428,7 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
    if (loadState === 'loading') {
       return (
          <div className="flex items-center justify-center py-[48px] text-[var(--text-muted)]">
-            <Loader2 className="h-[22px] w-[22px] animate-spin" aria-hidden="true" />
+            <MoodengFilm scene={FILMS.coin} size={28} />
          </div>
       );
    }
@@ -461,7 +463,8 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
             <div className="flex flex-col items-center gap-[10px] rounded-[18px] border-2 border-[var(--border-card)] bg-[var(--surface)] px-[18px] py-[24px] text-center">
                {phase === 'tracking' ? (
                   <>
-                     <Loader2 className="h-[36px] w-[36px] animate-spin text-[#00a651]" aria-hidden="true" />
+                     {/* Still on its way: the hippo looks after the paper plane (the money is not shown as there yet). */}
+                     <MoodengFilm scene={FILMS.watch} size={112} />
                      <p className="text-[18px] font-bold text-[var(--ink)]">
                         {unconfirmed ? 'Confirming — don’t send again' : 'On its way to Maya…'}
                      </p>

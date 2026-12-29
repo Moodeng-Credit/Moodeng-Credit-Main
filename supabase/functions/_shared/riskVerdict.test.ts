@@ -561,3 +561,12 @@ Deno.test('betting in a paper is our own count: said once, and it counts like be
    assertEquals(said.filter((l) => /bet|gambl/i.test(l)).length, 1);
    for (const none of [undefined, null, { php: null, open: 0 }]) assertEquals(byKey({ ...clean, betting: none }).income, byKey(clean).income);
 });
+
+Deno.test('a pay we found is not also said to be missing; another pay that is missing still is', () => {
+   const line = (sum: string) => `The ₱${sum} pay (payday 30 Nov) is not in their GCash history, which covers that week.`;
+   const pay_landing = { status: 'landed', payslip_net: '7000.5', landed_on: '2026-11-27', landed_in: null };
+   const said = (landing: unknown) =>
+      byKey({ ...clean, pay_landing: landing, proof_warnings: [line('7,000.50'), line('20,000.00')] }).income.lines.filter((l) => l.startsWith('our check'));
+   assertEquals(said(pay_landing), [`our check: ${line('20,000.00')}`]);
+   assertEquals(said(null).length, 2);
+});

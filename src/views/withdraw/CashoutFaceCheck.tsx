@@ -17,6 +17,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { FILMS } from '@/components/waiting/films';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { isAndroidDevice, isIOSDevice } from '@/components/worldId/worldIdLaunch';
 
 import {
@@ -53,7 +55,8 @@ const SECONDARY_BUTTON_CLASS =
 
 type LocationState = { url?: string; returnTo?: string } | null;
 
-export default function CashoutFaceCheck() {
+/** `preview`: only for /withdraw/face-check-preview (local look at the waiting screen; it checks nothing). */
+export default function CashoutFaceCheck({ preview = false }: { preview?: boolean } = {}) {
    const navigate = useNavigate();
    const location = useLocation();
    const [searchParams] = useSearchParams();
@@ -140,7 +143,7 @@ export default function CashoutFaceCheck() {
       []
    );
 
-   if (!scanUrl && searchParams.get('kind') !== 'cashout') {
+   if (!preview && !scanUrl && searchParams.get('kind') !== 'cashout') {
       // Reached with nothing to check (e.g. a stale bookmark) — nothing to do here.
       return <Navigate to={returnTo} replace />;
    }
@@ -176,7 +179,7 @@ export default function CashoutFaceCheck() {
                </>
             ) : step === 'polling' ? (
                <>
-                  <div className="size-12 animate-spin rounded-full border-4 border-md-primary-900 border-t-transparent" />
+                  <MoodengFilm scene={FILMS.coin} size={52} />
                   <h2 className="text-[28px] font-semibold leading-[1.14] text-md-heading dark:text-md-neutral-100">
                      Checking your scan
                   </h2>
