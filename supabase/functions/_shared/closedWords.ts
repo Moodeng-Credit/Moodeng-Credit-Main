@@ -10,8 +10,7 @@
 //   unknown   their loans or their old loan couldn't be read: true for everyone
 //
 // When they write back after the no, closedAnswer below is the whole answer (George, 2026-12-30): warm and final, never
-// why, and above all never betting (people who learn the reason teach the next ones to hide it). No "maybe later", no
-// "sorry", and no promise that a person will explain.
+// why, whatever the reason was. No "maybe later", no "sorry", and no promise that a person will explain.
 //
 // Imports nothing: the site reads this file too.
 
