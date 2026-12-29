@@ -239,6 +239,51 @@ describe('the app opening', () => {
    });
 });
 
+describe('the first splash, before the app is there (index.html)', () => {
+   const page = read('index.html');
+   const splash = page.slice(page.indexOf('<div id="boot-splash"'), page.indexOf('<script type="module"'));
+   const { grow } = WAIT_FILMS;
+
+   it('plays the plant film of the app: the same frames for the same time', () => {
+      for (const [name, steps] of [
+         ['boot-grow', grow.steps],
+         ['boot-clap', grow.tail!]
+      ] as const) {
+         const { starts, totalMs } = stepTimes({ steps, fps: grow.fps });
+         const moves = [
+            ...page
+               .split(`@keyframes ${name} {`)[1]
+               .split('\n         }')[0]
+               .matchAll(/([\d.]+)%.*translate3d\((.*?), (.*?), 0\)/g)
+         ];
+         expect(moves.map(([, , x, y]) => Math.round(Math.abs(parseFloat(x) / 25) + Math.abs(parseFloat(y) / 33.333) * 4))).toEqual(
+            steps.map(frameOf)
+         );
+         moves.forEach(([, at], i) => expect((Number(at) / 100) * totalMs).toBeCloseTo(starts[i], 0));
+         expect(page).toContain(`${name} ${totalMs}ms step-end`);
+      }
+   });
+
+   it('shows one still at once, and moves only when the sheet is there', () => {
+      const box = document.createElement('div');
+      box.innerHTML = splash;
+      const [still, film] = [...box.querySelectorAll('img')];
+      expect([still.getAttribute('src'), film.getAttribute('src')]).toEqual([grow.first, grow.src]);
+      expect(film.getAttribute('onload')).toBe("this.parentNode.parentNode.className='f on'");
+      expect(film.parentElement!.parentElement!.className).toBe('f');
+      // Motion off: one still, and the sheet is never asked for.
+      const calm = [...box.querySelectorAll('source')];
+      expect(calm.map((source) => source.getAttribute('srcset'))).toEqual([grow.still, grow.still]);
+      expect(calm.every((source) => source.getAttribute('media') === '(prefers-reduced-motion: reduce)')).toBe(true);
+   });
+
+   it('weighs no more than the four pictures it had (65 KB)', () => {
+      const size = (file: string) => statSync(resolve(`public${file}`)).size;
+      expect(size(grow.first)).toBeLessThan(10 * 1024);
+      expect(size(grow.first) + size(grow.src)).toBeLessThan(65_508);
+   });
+});
+
 describe('the wallet that grows', () => {
    const open = async () => {
       const box = document.createElement('div');
