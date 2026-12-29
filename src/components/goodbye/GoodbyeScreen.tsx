@@ -64,7 +64,7 @@ export default function GoodbyeScreen({ previewKind, previewPlan }: { previewKin
          data-testid="goodbye"
       >
          <div className="flex w-full max-w-[380px] flex-1 flex-col">
-            <GoodbyeStage play={Boolean(words)} small={canPay || kind === 'old_loan'} />
+            <GoodbyeStage play={Boolean(words)} small={kind !== null && kind !== 'applied'} />
             {words ? (
                <>
                   <h1 className="mt-5 text-balance text-[24px] font-bold leading-[30px] tracking-[-0.01em] text-[#2a1f3d] dark:text-[#f4eefc]">
