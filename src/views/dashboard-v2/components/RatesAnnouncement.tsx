@@ -99,7 +99,8 @@ export default function RatesAnnouncement({
    language,
    userId,
    preview,
-   blocked
+   blocked,
+   onOpenChange
 }: {
    language: DashboardV2Language;
    userId: string;
@@ -107,6 +108,8 @@ export default function RatesAnnouncement({
    preview?: boolean;
    /** Another popup is open: wait for it. */
    blocked?: boolean;
+   /** Told when the card opens and closes. */
+   onOpenChange?: (open: boolean) => void;
 }) {
    const { data } = useQuery({
       queryKey: ['rates-announcement', userId],
@@ -133,6 +136,16 @@ export default function RatesAnnouncement({
          // Storage blocked: it shows again next visit.
       }
    };
+
+   const tellOpen = useRef(onOpenChange);
+   useEffect(() => {
+      tellOpen.current = onOpenChange;
+   }, [onOpenChange]);
+   useEffect(() => {
+      if (!isOpen) return undefined;
+      tellOpen.current?.(true);
+      return () => tellOpen.current?.(false);
+   }, [isOpen]);
 
    useEffect(() => {
       if (!isOpen) return;

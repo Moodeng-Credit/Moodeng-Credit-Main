@@ -171,6 +171,8 @@ type WalletBalanceCardProps = {
    previewParcel?: 'new' | 'seen';
    /** Something is open over the card, or may open in a moment: the parcel waits with opening. */
    parcelWaits?: boolean;
+   /** The parcel is about to open or is opening (true), or no longer (false). */
+   onParcelBusy?: (busy: boolean) => void;
 };
 
 export default function WalletBalanceCard({
@@ -179,7 +181,8 @@ export default function WalletBalanceCard({
    previewIsInstant,
    previewOwes,
    previewParcel,
-   parcelWaits = false
+   parcelWaits = false,
+   onParcelBusy
 }: WalletBalanceCardProps = {}) {
    const navigate = useNavigate();
    const { locale } = useLocalization();
@@ -355,7 +358,13 @@ export default function WalletBalanceCard({
                      className={`pointer-events-none absolute right-0 ${isLongNumber ? '-bottom-4' : '-bottom-3.5'}`}
                      data-testid="wallet-parcel"
                   >
-                     <ParcelFilm key={parcelLoanId} loanId={parcelLoanId} preview={previewParcel} waits={parcelWaits || showDetails} />
+                     <ParcelFilm
+                        key={parcelLoanId}
+                        loanId={parcelLoanId}
+                        onBusy={onParcelBusy}
+                        preview={previewParcel}
+                        waits={parcelWaits || showDetails}
+                     />
                   </span>
                ) : null}
             </div>

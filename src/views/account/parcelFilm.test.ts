@@ -16,20 +16,22 @@ let box: HTMLDivElement;
 let root: Root;
 let tellSeen: (ratio: number) => void = () => undefined;
 
-const show = (props: { waits?: boolean; preview?: 'new' | 'seen' } = {}) =>
+const show = (props: { waits?: boolean; preview?: 'new' | 'seen'; onBusy?: (busy: boolean) => void } = {}) =>
    act(async () => root.render(h(ParcelFilm, { loanId: 'loan-1', ...props })));
 const seen = (ratio: number) => act(async () => tellSeen(ratio));
 const film = () => box.querySelector('[data-film]')!;
 const state = () => film().getAttribute('data-film-state');
 const sheet = () => [...box.querySelectorAll('img')].find((img) => img.getAttribute('src') === MORE_FILMS.parcelOpen.src)!;
 const load = () => act(async () => void sheet().dispatchEvent(new Event('load')));
-/** The browser says that the film's own animation has begun. */
-const begin = () =>
+const tellAnimation = (type: 'animationstart' | 'animationend') =>
    act(async () => {
-      const event = new Event('animationstart', { bubbles: true });
+      const event = new Event(type, { bubbles: true });
       Object.defineProperty(event, 'animationName', { value: filmTimeline(MORE_FILMS.parcelOpen).name });
       sheet().dispatchEvent(event);
    });
+/** The browser says that the film's own animation has begun, or has played to its end (the calm tail goes on). */
+const begin = () => tellAnimation('animationstart');
+const finish = () => tellAnimation('animationend');
 
 beforeEach(() => {
    window.localStorage.clear();
@@ -50,6 +52,7 @@ beforeEach(() => {
 afterEach(async () => {
    await act(async () => root.unmount());
    box.remove();
+   vi.useRealTimers();
    vi.restoreAllMocks();
    vi.unstubAllGlobals();
 });
@@ -123,5 +126,71 @@ describe('ParcelFilm', () => {
       await begin();
       expect(window.localStorage.getItem(KEY)).toBeNull();
       await show({ preview: 'seen' });
+   });
+});
+
+describe('ParcelFilm onBusy', () => {
+   it('is busy from the start until the opening is over', async () => {
+      const onBusy = vi.fn();
+      await show({ onBusy });
+      expect(onBusy.mock.calls).toEqual([[true]]);
+      await load();
+      await seen(1);
+      await begin();
+      expect(onBusy.mock.calls).toEqual([[true]]);
+      await finish();
+      expect(onBusy.mock.calls).toEqual([[true], [false]]);
+   });
+
+   it('stops after 15 s when it never came on the screen, and is busy again when it opens later', async () => {
+      vi.useFakeTimers();
+      const onBusy = vi.fn();
+      await show({ onBusy });
+      await load();
+      await act(async () => void vi.advanceTimersByTime(14_900));
+      expect(onBusy.mock.calls).toEqual([[true]]);
+      await act(async () => void vi.advanceTimersByTime(200));
+      expect(onBusy.mock.calls).toEqual([[true], [false]]);
+      await seen(1);
+      await begin();
+      await finish();
+      expect(onBusy.mock.calls).toEqual([[true], [false], [true], [false]]);
+   });
+
+   it('is not cut short by the 15 s once it has started', async () => {
+      vi.useFakeTimers();
+      const onBusy = vi.fn();
+      await show({ onBusy });
+      await load();
+      await seen(1);
+      await begin();
+      await act(async () => void vi.advanceTimersByTime(20_000));
+      expect(onBusy.mock.calls).toEqual([[true]]);
+   });
+
+   it('says nothing for a parcel that was opened before', async () => {
+      markParcelOpened('loan-1');
+      const onBusy = vi.fn();
+      await show({ onBusy });
+      expect(onBusy).not.toHaveBeenCalled();
+   });
+
+   it('says nothing when the phone asks for less motion', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      const onBusy = vi.fn();
+      await show({ onBusy });
+      expect(state()).toBe('still');
+      expect(onBusy).not.toHaveBeenCalled();
+   });
+
+   it('is not busy any more when it goes away; a new callback does not repeat the news', async () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      await show({ onBusy: first });
+      await show({ onBusy: second });
+      expect(second).not.toHaveBeenCalled();
+      await act(async () => root.render(null));
+      expect(first.mock.calls).toEqual([[true]]);
+      expect(second.mock.calls).toEqual([[false]]);
    });
 });

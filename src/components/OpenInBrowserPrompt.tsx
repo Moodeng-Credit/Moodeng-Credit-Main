@@ -162,7 +162,7 @@ export default function OpenInBrowserPrompt() {
    const picture = (
       <span className="relative block">
          <LateFilm box={{ height: 144 }} scene={MORE_FILMS.door} />
-         <BrowserBadge className="absolute -right-3 -top-1" kind={isAndroid ? 'chrome' : 'safari'} />
+         <BrowserBadge className="absolute -right-8 -top-2" kind={isAndroid ? 'chrome' : 'safari'} />
       </span>
    );
 
