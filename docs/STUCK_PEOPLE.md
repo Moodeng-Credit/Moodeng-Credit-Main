@@ -16,6 +16,7 @@ update", after somebody on the team has read the words.
 | `public.admin_stuck_people(days)` | The same rows, for admins and the service role. For the Telegram posts, Home's cards and an older page. |
 | `public.admin_stuck_page(days)` | The same rows with the facts for the dots in them (`path`). For Admin → Stuck people. |
 | `public.admin_people_standing(users)` | Only the step and its sentence, only for these people (at most 400). For the menu on every admin page. |
+| `public.admin_stuck_now(fresh)`, `public.admin_stuck_saved()` | The page's own: `admin_stuck_page`, kept for the next look, and the one kept last. |
 | `public.admin_stuck_person(user)` | One person's whole row, without the risk group. For the person page. |
 | `supabase/functions/_shared/stuckPeople.ts` | The Telegram post. |
 
@@ -112,6 +113,19 @@ When the dots cannot be read, the page says so and the list stays.
 **The dots come with the list** (`20261229110000`, `stuck/stuckApi.ts`). `admin_stuck_page` works out where somebody stands and
 reads their papers once, for the row and for the dots. It gives dots to who is on the page: not to who stopped long ago, and not to
 who is off it because they did not answer our check-in. After "Send an update" only that person's dots are read again.
+
+**The page opens with the last answer** (`20261229120000`; George, 2026-12-29: "11 seconds is way too long"). `admin_stuck_now` works
+the list out and keeps it in `app_private.stuck_saved` (one row, written over each time). The next time somebody opens the page,
+`admin_stuck_saved` gives that one at once, and the page says "From 40 min ago. The newest is on its way." The new one takes its place
+by itself a few seconds later; somebody who already reads a person keeps them in the same spot.
+
+- Nothing runs by itself: only an admin who opens the page makes a new answer. One from over a day ago is not shown.
+- Who was decided on, asked for papers or written to since the last answer (the last 8 people) is read again for it, so nobody is shown
+  as waiting for a yes they already got. A new kind of decision that matters here goes into `v_changed` in `admin_stuck_saved`.
+- Refresh, and the first look after a decision or an update, always get an answer worked out after that moment (`p_fresh`). Two people
+  who open the page together share one.
+- The last answer is only for this page's screen (`savedAt` in `stuck/stuckApi.ts`): no menu count, no other page and no post uses it.
+- `index.html` asks for it while the app still downloads.
 
 **Somebody without dots, or a database without `admin_stuck_page`:** the page shows everybody at once and asks for the dots that
 are not there (`admin_people_paths`), 15 people a call and two calls at once, the people on screen first. Pale dots
@@ -287,7 +301,7 @@ older than 7 days is off this page but not lost.
 yesterday" (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
 
 **Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
-same moment, and with the dots in it about 1 second more on the test database (expected about 2 on live). `admin_stuck_people`, `admin_stuck_page`, `admin_people_paths` and the two
+same moment, and with the dots in it about 1 second more on the test database (expected about 2 on live). `admin_stuck_people`, `admin_stuck_page`, `admin_stuck_now`, `admin_people_paths` and the two
 for a few people may take 25 seconds, not the usual 8 (`statement_timeout` on the function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
 the live database: it slows everything down, borrowers too.
 
@@ -367,7 +381,8 @@ has to finish.
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/tests/people_standing.sh`: the answers for a few people are the same as the list, row by row. `src/test/standings.test.ts`: who asks for whom, and how long an answer is kept.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
-- `supabase/tests/stuck_list_once.sh`: the list and the dots against the texts of before, row by row, and the way back. `src/test/stuckLoading.test.ts`: the page with the dots in the list, and without.
+- `supabase/tests/stuck_list_once.sh`: the list and the dots against the texts of before, row by row, and the way back. `src/test/stuckLoading.test.ts`: the page with the dots in the list, and without, and with the last answer first.
+- `supabase/tests/stuck_saved_copy.sh`: when the last answer is kept, what is read again for it, two people at the same moment, and the way back.
 - `supabase/tests/people_paths.sh`, `_shared/personPath.test.ts`, `_shared/personUpdate.test.ts`: the dots and the update.
 
 ## Stopped in the middle of sign-up
