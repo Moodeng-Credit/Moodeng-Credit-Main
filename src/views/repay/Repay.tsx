@@ -28,6 +28,8 @@ import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import NextStepCard from '@/components/NextStepCard';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
+import SlideToSend from '@/components/slide/SlideToSend';
+import { useMoneySlide } from '@/components/slide/useMoneySlide';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
@@ -654,6 +656,8 @@ export default function Repay() {
    const reduxStore = useStore<RootState>();
    const loans = useSelector((state: RootState) => state.loans.loans.gloans);
    const usePreviewLoans = shouldUsePreviewLoans(location.search, location.pathname);
+   // The preview shows what borrowers with a Moodeng wallet see.
+   const slides = useMoneySlide(activePaymentMethod === 'openfort' || usePreviewLoans);
    // Income ceiling (2026-11-27): "Next loan: up to $X" never shows past it (the server caps it too).
    // `ceilingKnown` is false while it loads or after a failed read: until then no pay-rule note is shown,
    // because which rule is theirs depends on it.
@@ -3377,7 +3381,9 @@ export default function Repay() {
             </Card>
          </div>
       );
-      // The gold Pay button, or "Sending… / Confirming…" while it runs.
+      const payWords =
+         connectStatus === 'pending' ? 'Connecting…' : `Pay ${showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}`;
+      // The slide (or the gold Pay button), or "Sending… / Confirming…" while it runs.
       const payControls = !isProcessing && autoPayWaiting ? autoPayWaitCard : isProcessing ? (
          <>
             {/* Really paying (sent, or sending from the Moodeng wallet): coins go into the money box. Not while
@@ -3415,9 +3421,17 @@ export default function Repay() {
                </button>
             ) : null}
          </>
+      ) : slides ? (
+         <SlideToSend
+            disabled={isRepayDisabled}
+            into="box"
+            label={payWords}
+            onGo={handleRepay}
+            onTry={(end) => trackRepay('repay_slide', { end })}
+         />
       ) : (
          <GoldButton disabled={isRepayDisabled} onClick={() => void handleRepay()}>
-            {connectStatus === 'pending' ? 'Connecting…' : `Pay ${showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}`}
+            {payWords}
          </GoldButton>
       );
       // Tap-to-copy address with a one-line Base warning.

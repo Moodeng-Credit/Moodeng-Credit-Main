@@ -57,5 +57,8 @@ export const idNextStep: Record<string, string> = {
    'Your old loan is still to be repaid.': 'Pinjaman lamamu masih harus dibayar.',
    'It’s yours!': 'Ini milikmu!',
    'This page did not open': 'Halaman ini tidak terbuka',
-   'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.'
+   'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.',
+   'Sent': 'Terkirim',
+   'Reading': 'Dibaca',
+   'Deciding': 'Diputuskan'
 };

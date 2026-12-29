@@ -1,0 +1,68 @@
+/* The money slide (SlideToSend): only the coin takes the touch, so the page still scrolls everywhere else. */
+.money-slide-coin {
+   touch-action: none;
+   -webkit-touch-callout: none;
+   user-select: none;
+   -webkit-user-select: none;
+   cursor: grab;
+   will-change: transform;
+}
+
+.money-slide-coin[data-phase='back'],
+.money-slide-coin[data-phase='in'] {
+   transition:
+      transform 180ms ease-out,
+      opacity 180ms ease-out;
+}
+
+.money-slide-coin[data-phase='dip'] {
+   animation: moneySlideDip 420ms ease-in-out;
+}
+
+.money-slide-hint {
+   opacity: 0.25;
+   animation: moneySlideHint 1.6s ease-in-out infinite;
+}
+
+.money-slide-hint:nth-child(2) {
+   animation-delay: 0.2s;
+}
+
+.money-slide-hint:nth-child(3) {
+   animation-delay: 0.4s;
+}
+
+@keyframes moneySlideHint {
+   0%,
+   70%,
+   100% {
+      opacity: 0.25;
+   }
+
+   30% {
+      opacity: 1;
+   }
+}
+
+@keyframes moneySlideDip {
+   0%,
+   100% {
+      transform: translateY(0);
+   }
+
+   45% {
+      transform: translateY(14px);
+   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .money-slide-coin[data-phase] {
+      transition: none;
+      animation: none;
+   }
+
+   .money-slide-hint {
+      opacity: 0.7;
+      animation: none;
+   }
+}
