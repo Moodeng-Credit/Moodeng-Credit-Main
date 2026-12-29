@@ -23,14 +23,29 @@ vi.mock(
          listLink: vi.fn(async (f: { path: string }) => `https://x.test/${f.path}`)
       }) satisfies Partial<typeof FilesApi>
 );
-vi.mock('@/app/admin/user/files/useMarks', () => ({ useMarks: () => ({ of: () => [], again: () => undefined, ready: true, markable: false }) }));
+vi.mock('@/app/admin/user/files/useMarks', () => ({
+   useMarks: () => ({ of: () => [], again: () => undefined, ready: true, markable: false })
+}));
 
-const file = (path: string, over: Partial<SentFile> = {}): SentFile => ({ path, name: null, kind: 'photo', origin: null, url: null, ...over });
-const saved = (state: SavedCheck['state'], reason: string | null = null, by: SavedCheck['by'] = 'code', at = '2026-12-29T03:00:00Z'): SavedCheck => ({ state, reason, by, at });
+const file = (path: string, over: Partial<SentFile> = {}): SentFile => ({
+   path,
+   name: null,
+   kind: 'photo',
+   origin: null,
+   url: null,
+   ...over
+});
+const saved = (
+   state: SavedCheck['state'],
+   reason: string | null = null,
+   by: SavedCheck['by'] = 'code',
+   at = '2026-12-29T03:00:00Z'
+): SavedCheck => ({ state, reason, by, at });
 const checks = (path: string, c: FileChecks['checks'], chat = false): FileChecks => ({ bucket: 'income-docs', path, chat, checks: c });
 
 describe('what the three lines say', () => {
-   const lines = (c: FileChecks['checks'] | null, kind: SentFile['kind'] = 'photo', chat = false) => checkLines({ kind }, c ? checks('a', c, chat) : undefined);
+   const lines = (c: FileChecks['checks'] | null, kind: SentFile['kind'] = 'photo', chat = false) =>
+      checkLines({ kind }, c ? checks('a', c, chat) : undefined);
 
    it('always three, in George’s order; nobody checked it = it says so, and that is no tick', () => {
       expect(lines(null).map((l) => [l.kind, l.state])).toEqual(CHECK_KINDS.map((k) => [k, 'none']));
@@ -48,12 +63,17 @@ describe('what the three lines say', () => {
       expect(lines({ ai: saved('ok') }, 'photo', true)[0]).toMatchObject({ state: 'cannot', why: expect.stringContaining('Messenger') });
       expect(lines({}, 'photo', true)[0].state).toBe('cannot');
       expect(lines({ ai: saved('ok') }, 'pdf', true)[0].state).toBe('ok');
-      expect(lines({ ai: saved('look', 'drawn letters', 'claude') }, 'photo', true)[0]).toMatchObject({ state: 'look', why: 'drawn letters' });
+      expect(lines({ ai: saved('look', 'drawn letters', 'claude') }, 'photo', true)[0]).toMatchObject({
+         state: 'look',
+         why: 'drawn letters'
+      });
    });
 
    it('who checked it and when', () => {
       expect(checkedBy(undefined)).toBeNull();
-      expect(checkedBy(checks('a', { ai: saved('ok'), dates: saved('ok', null, 'claude', '2026-12-30T03:00:00Z') }))).toMatch(/^Checked by our app, .*29.*, and by Claude, .*30/);
+      expect(checkedBy(checks('a', { ai: saved('ok'), dates: saved('ok', null, 'claude', '2026-12-30T03:00:00Z') }))).toMatch(
+         /^Checked by our app, .*29.*, and by Claude, .*30/
+      );
    });
 
    it('photos, iPhone photos and PDFs have them; a video or a file we have no copy of does not', () => {
@@ -69,9 +89,27 @@ describe('on the page', () => {
    let root: Root;
    let box: HTMLDivElement;
    const item: SentItem = {
-      key: 'a', group: 'pay', name: 'Payslip', place: 'Documents page', at: '2026-12-29T02:00:00Z', files: [file('u/a.jpg'), file('u/b.jpg')],
-      sentAs: null, label: 'Payslip', was: null, how: 'Read by our AI', why: null, whyText: null, facts: [], mark: null, docId: null, again: [],
-      readGroup: 'pay', read: 'read', slot: null, help: null, helpWhy: null
+      key: 'a',
+      group: 'pay',
+      name: 'Payslip',
+      place: 'Documents page',
+      at: '2026-12-29T02:00:00Z',
+      files: [file('u/a.jpg'), file('u/b.jpg')],
+      sentAs: null,
+      label: 'Payslip',
+      was: null,
+      how: 'Read by our AI',
+      why: null,
+      whyText: null,
+      facts: [],
+      mark: null,
+      docId: null,
+      again: [],
+      readGroup: 'pay',
+      read: 'read',
+      slot: null,
+      help: null,
+      helpWhy: null
    };
    const video: SentItem = { ...item, key: 'v', name: 'Video', files: [file('u/v.mp4', { kind: 'video' })] };
    const draw = async (what: Parameters<Root['render']>[0]) => {
@@ -79,7 +117,16 @@ describe('on the page', () => {
       await act(async () => undefined);
    };
    const viewer = (key = 'a', n = 0) =>
-      h(FileViewer, { userId: 'u', items: [item, video], order: ['a', 'v'], open: { key, file: n }, setOpen: () => undefined, onClose: () => undefined, onMark: async () => undefined, urls: { 'u/a.jpg': 'https://x.test/a', 'u/b.jpg': 'https://x.test/b' } } as unknown as Parameters<typeof FileViewer>[0]);
+      h(FileViewer, {
+         userId: 'u',
+         items: [item, video],
+         order: ['a', 'v'],
+         open: { key, file: n },
+         setOpen: () => undefined,
+         onClose: () => undefined,
+         onMark: async () => undefined,
+         urls: { 'u/a.jpg': 'https://x.test/a', 'u/b.jpg': 'https://x.test/b' }
+      } as unknown as Parameters<typeof FileViewer>[0]);
    const shown = () => [...box.querySelectorAll('[data-testid="file-checks"]')];
    const statesOf = (el: Element) => [...el.querySelectorAll('li')].map((li) => li.getAttribute('data-state'));
 
@@ -88,7 +135,16 @@ describe('on the page', () => {
       box = document.body.appendChild(document.createElement('div'));
       root = createRoot(box);
       rpc.mockReset();
-      rpc.mockResolvedValue({ data: [checks('u/a.jpg', { ai: saved('look', 'The file has an AI stamp.'), numbers: saved('bad', 'The address on it is an example.'), dates: saved('ok') })], error: null });
+      rpc.mockResolvedValue({
+         data: [
+            checks('u/a.jpg', {
+               ai: saved('look', 'The file has an AI stamp.'),
+               numbers: saved('bad', 'The address on it is an example.'),
+               dates: saved('ok')
+            })
+         ],
+         error: null
+      });
    });
    afterEach(async () => {
       await act(async () => root.unmount());
@@ -106,7 +162,12 @@ describe('on the page', () => {
       await draw(viewer('a', 1));
       expect(statesOf(shown()[0])).toEqual(['none', 'none', 'none']);
       expect(rpc).toHaveBeenCalledTimes(1);
-      expect(rpc).toHaveBeenCalledWith('admin_file_checks', { p_files: [{ bucket: 'income-docs', path: 'u/a.jpg' }, { bucket: 'income-docs', path: 'u/b.jpg' }] });
+      expect(rpc).toHaveBeenCalledWith('admin_file_checks', {
+         p_files: [
+            { bucket: 'income-docs', path: 'u/a.jpg' },
+            { bucket: 'income-docs', path: 'u/b.jpg' }
+         ]
+      });
       await draw(viewer('v'));
       expect(shown()).toHaveLength(0);
    });
@@ -121,7 +182,9 @@ describe('on the page', () => {
    });
 
    it('under an evidence row: on each file of the paper', async () => {
-      await draw(h(PaperInline, { label: 'Payslip', items: [item], urls: {}, quoted: null, onBig: () => undefined, onClose: () => undefined }));
+      await draw(
+         h(PaperInline, { label: 'Payslip', items: [item], urls: {}, quoted: null, onBig: () => undefined, onClose: () => undefined })
+      );
       expect(shown().map(statesOf)).toEqual([
          ['look', 'bad', 'ok'],
          ['none', 'none', 'none']

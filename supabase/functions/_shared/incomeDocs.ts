@@ -4826,8 +4826,6 @@ export const analyseIncomeDocument = async (
    const lockedFiles: Array<LoadedFile & { info: PdfInfo }> = [];
    // Each file's storage path, for the copy (document_scans).
    const pathOf = new Map<Uint8Array, string>();
-   /** PDFs that came with a password, by path. */
-   const sealed = new Set<string>();
    for (const f of files) {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(f.path);
       if (error || !blob)
@@ -4843,7 +4841,6 @@ export const analyseIncomeDocument = async (
       uploads.push({ name: f.name ?? f.path.split('/').pop() ?? 'file', mime: mime || 'application/octet-stream', bytes });
       if (mime === 'application/pdf') {
          let info = readPdfInfo(bytes);
-         if (info.encrypted) sealed.add(f.path);
          // They typed its password for the first read and we keep no passwords: the open copy saved then is read instead.
          if (retry && info.encrypted) {
             const { data: open } = await supabase.storage.from('income-docs').download(openPathOf(f.path));
@@ -5084,7 +5081,7 @@ export const analyseIncomeDocument = async (
    // The three lines the team sees on each photo and PDF (fileChecks.ts). In the background, and nothing here reads them.
    const asSent = full;
    void saveFileChecks(supabase, () => ({
-      files: loaded.map((f) => ({ path: pathOf.get(f.bytes) ?? f.name, mime: f.mime, bytes: f.bytes, locked: sealed.has(pathOf.get(f.bytes) ?? '') })),
+      files: loaded.map((f) => ({ path: pathOf.get(f.bytes) ?? f.name, mime: f.mime, bytes: f.bytes, locked: f.mime === 'application/pdf' && readPdfInfo(f.bytes).encrypted })),
       docType: asSent.doc_type,
       extracted: asSent,
       print,

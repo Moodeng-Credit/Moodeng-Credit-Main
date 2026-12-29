@@ -393,14 +393,21 @@ html.admin-figma .fc-page {
       gap: 0.25rem;
    }
    .fc-dark {
-      padding-inline: 0.875rem;
+      max-height: 28dvh;
    }
 }
 @media (max-width: 767px) {
    .pt[open],
    .pt[data-wide] {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 64dvh) minmax(0, 1fr);
+      grid-template-rows: fit-content(84dvh) minmax(0, 1fr);
+   }
+   .pt-left {
+      min-height: 64dvh;
+   }
+   /* Three lines with a reason each take room from the list below, not from the paper. */
+   .pt-stage {
+      min-height: 40dvh;
    }
    .pt .pt-only-wide {
       display: none;

@@ -78,6 +78,11 @@ select pg_temp.ck('a photo sent in the app does not', pg_temp.seen('income-docs'
 select public.save_file_checks('[{"path": "u/locked.pdf", "ai": {"state": "cannot", "reason": "locked"}}, {"path": "u/locked.open.pdf", "ai": {"state": "ok"}, "dates": {"state": "bad", "reason": "Feb 30"}}]', 'claude', 1);
 select pg_temp.ck('a locked PDF has what its open copy shows', pg_temp.state('income-docs', 'u/locked.pdf', 'dates'), 'bad');
 select pg_temp.ck('but not "no stamp": we made that copy', pg_temp.state('income-docs', 'u/locked.pdf', 'ai'), 'cannot');
+select pg_temp.ck('read from that copy under the first name: no "no stamp" either, the rest counts',
+  public.save_file_checks('[{"path": "u/locked.pdf", "ai": {"state": "ok"}, "numbers": {"state": "ok"}}]', 'code', 1) ->> 'saved', '1');
+select pg_temp.ck('still cannot tell', pg_temp.state('income-docs', 'u/locked.pdf', 'ai'), 'cannot');
+select public.save_file_checks('[{"path": "u/locked.pdf", "ai": {"state": "look", "reason": "AI stamp"}}]', 'code', 1);
+select pg_temp.ck('a stamp in it is a stamp', pg_temp.state('income-docs', 'u/locked.pdf', 'ai'), 'look');
 select pg_temp.ck('a file that is gone is left out', pg_temp.seen('income-docs', 'u/none.jpg')::text, 'null');
 select pg_temp.ck('nothing asked', public.admin_file_checks('[]')::text, '[]');
 

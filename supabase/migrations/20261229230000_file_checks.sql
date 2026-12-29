@@ -80,6 +80,9 @@ begin
       from keyed k
       cross join (values ('ai'), ('numbers'), ('dates')) as c(kind)
      where k.etag is not null and jsonb_typeof(k.j -> c.kind) = 'object'
+       -- By path, a locked PDF can have been read from the copy we opened, and that copy lost the maker's name.
+       and not (c.kind = 'ai' and k.j -> c.kind ->> 'state' = 'ok' and nullif(btrim(k.j ->> 'etag', '" '), '') is null
+                and exists (select 1 from public.locked_pdfs l where l.path = k.given))
      order by k.etag, c.kind, app_private.file_check_rank(k.j -> c.kind ->> 'state') desc nulls first
   ), saved as (
     insert into public.file_checks as old (etag, kind, state, reason, checked_by, version, checked_at)
@@ -154,7 +157,7 @@ grant execute on function public.admin_file_checks(jsonb) to authenticated;
 do $cron$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('file-checks-gone', '40 19 * * *', $job$
+    perform cron.schedule('file-checks-gone', '43 19 * * *', $job$
   delete from public.file_checks c
    where not exists (select 1 from storage.objects o
                       where o.bucket_id in ('income-docs', 'pre-screenings', 'proof-requests', 'messenger-attachments')

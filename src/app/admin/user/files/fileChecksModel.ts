@@ -57,8 +57,11 @@ export function checkLines(file: Pick<SentFile, 'kind'>, found: FileChecks | und
    return CHECK_KINDS.map((kind) => {
       const c = found?.checks[kind];
       // No stamp in a chat photo says nothing: a stamp would be gone.
-      if (kind === 'ai' && found?.chat && file.kind !== 'pdf' && (!c || c.state === 'ok')) return { kind, state: 'cannot', says: SAYS.ai.cannot, why: CHAT_WHY };
-      return c ? { kind, state: c.state, says: SAYS[kind][c.state], why: c.reason } : { kind, state: 'none', says: SAYS[kind].none, why: null };
+      if (kind === 'ai' && found?.chat && file.kind !== 'pdf' && (!c || c.state === 'ok'))
+         return { kind, state: 'cannot', says: SAYS.ai.cannot, why: CHAT_WHY };
+      return c
+         ? { kind, state: c.state, says: SAYS[kind][c.state], why: c.reason }
+         : { kind, state: 'none', says: SAYS[kind].none, why: null };
    });
 }
 
