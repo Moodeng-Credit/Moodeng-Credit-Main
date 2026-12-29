@@ -21,6 +21,7 @@ import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import LimitChoiceStep from '@/components/aboutYou/LimitChoiceStep';
+import KeptPromisesStep, { useKeptPromisesCard } from '@/components/aboutYou/KeptPromisesStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
 import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
@@ -1853,6 +1854,9 @@ function RequestBoard$() {
    // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
    // pay card; the loan form follows.
    const moneyNow = useMoneyNowCard(Boolean(user?.id) && isBorrower);
+   // "What you keep up" card (switch kept_promises_card, default off): payments made every month, and helping out in a local
+   // group. Once, the last card before the form. It decides nothing.
+   const keptPromises = useKeptPromisesCard(Boolean(user?.id) && isBorrower);
    // One card at a time, in this order. The one on screen finishes first: each card's state loads on its own, and a late
    // one must not wipe out what they are typing.
    const cardsWanted = [
@@ -1860,9 +1864,10 @@ function RequestBoard$() {
       payCard.show === true ? 'pay' : null,
       payRouteCard.show === true ? 'route' : null,
       reachCard.show === true ? 'reach' : null,
-      moneyNow.mode === 'full' || moneyNow.mode === 'recheck' ? 'money' : null
-   ].filter((c): c is 'family' | 'pay' | 'route' | 'reach' | 'money' => c !== null);
-   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'reach' | 'money' | null>(null);
+      moneyNow.mode === 'full' || moneyNow.mode === 'recheck' ? 'money' : null,
+      keptPromises.show === true ? 'kept' : null
+   ].filter((c): c is 'family' | 'pay' | 'route' | 'reach' | 'money' | 'kept' => c !== null);
+   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'reach' | 'money' | 'kept' | null>(null);
    const card = cardTurn(cardOnScreen, isAuthenticated && isBorrower ? cardsWanted : []);
    const nowOnScreen = formOpen ? card : null;
    if (nowOnScreen !== cardOnScreen) setCardOnScreen(nowOnScreen);
@@ -3286,6 +3291,7 @@ function RequestBoard$() {
             // goes on, nothing saved, the mark stays, the card comes back next time.
             <ReachStep numberOnly={user?.reachGiven === true} onDone={reachCard.done} onSkip={reachCard.done} />
          ) : null}
+         {formOpen && card === 'kept' && !idNeedsOnboarding && !isIdOnboardingLoading ? <KeptPromisesStep onDone={keptPromises.done} /> : null}
          {formOpen && card === 'money' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
          ) : null}

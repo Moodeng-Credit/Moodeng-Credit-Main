@@ -10,6 +10,7 @@ import IntakeCard from '@/app/screen/intake/IntakeCard';
 import { BIZ_TYPES } from '@/lib/intake/business';
 import { backupOptions, cardById, type CardId, type IntakeAnswers, OPTIONS, paybackOptions } from '@/lib/intake/cards';
 import { ANSWER_ICONS, type AnswerIcons, answerIconSrc, BACKUP_ICONS, cardIcons, INCOME_ICONS, paybackIcons } from '@/lib/intake/icons';
+import { GROUP_ROLES, KEPT_PAYS } from '@/lib/keptPromises';
 import { PAY_LOANS } from '@/lib/payAnswers';
 import { PAY_BANKS, PAY_WHEN, PAY_WHERE, PAY_WHO } from '@/lib/payRoute';
 
@@ -50,6 +51,8 @@ describe('the pictures before the income answers', () => {
       ['payWho', PAY_WHO, ANSWER_ICONS.payWho],
       ['payWhere', PAY_WHERE, ANSWER_ICONS.lands],
       ['payLoans', [...PAY_LOANS, 'none'], ANSWER_ICONS.payLoans],
+      ['keptPays', [...KEPT_PAYS, 'none'], ANSWER_ICONS.keptPays],
+      ['groupRoles', GROUP_ROLES, ANSWER_ICONS.groupRoles],
       ['banks', [...PAY_BANKS, 'other'], ANSWER_ICONS.banks]
    ];
    it.each(lists)('%s: every answer has one', (_name, answers, icons) => {

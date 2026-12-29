@@ -91,6 +91,7 @@ import { ReachBlock } from '@/app/admin/user/ReachBlock';
 import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
 import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
 import { SamePersonBanner } from '@/app/admin/user/SamePersonBanner';
+import KeptPromisesRow from '@/app/admin/user/KeptPromisesRow';
 import StatementsRow from '@/app/admin/user/StatementsRow';
 import TeamSummaries from '@/app/admin/user/TeamSummaries';
 import {
@@ -970,6 +971,7 @@ function Approval({ d }: { d: Dossier }) {
          <PrivacyConsentRow userId={u.id} />
          <PapersAgreementRow userId={u.id} />
          <StatementsRow userId={u.id} />
+         <KeptPromisesRow saved={u.kept_promises} />
          <Row label="Loan cap">
             {d.loan_cap
                ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.soft ? ' (only a warning, holds nothing)' : ''}${d.loan_cap.note ? `: ${d.loan_cap.note}` : ''}`

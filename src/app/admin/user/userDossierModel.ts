@@ -103,6 +103,8 @@ export interface DossierUser {
    pay_route?: unknown;
    pay_route_at?: string | null;
    pay_route_check?: unknown;
+   /** The "What you keep up" card (20261230060000): {answers, proof, answered_at}, shown by KeptPromisesRow. Missing on an older server. */
+   kept_promises?: unknown;
    /**
     * "Your money now" (20261215205000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by
     * emmaChecklist.ts. Missing on an older server; null = never answered.
