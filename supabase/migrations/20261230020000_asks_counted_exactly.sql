@@ -342,3 +342,58 @@ exception when others then
   return jsonb_build_object('mark', 'wait', 'why', 'could not be worked out just now');
 end;
 $$;
+
+-- ── 5 ── the app does not ask again while their answer is still being read ────────────────────────────────────────
+-- The twenty minutes of links_ask_missing (20261228100000) ran from the send only. A person who answered our
+-- questions a minute ago was asked again before the read of the answer was there. The same function, one line more.
+create or replace function app_private.links_ask_missing(p_dry boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+  m jsonb;
+  v_seen int := 0;
+  v_asked int := 0;
+  v_would jsonb := '[]'::jsonb;
+begin
+  if not p_dry then
+    if coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'links_ask_missing'), 'off') <> 'on' then
+      return jsonb_build_object('off', true);
+    end if;
+    if extract(hour from now() at time zone 'Asia/Manila') not between 8 and 20 then return jsonb_build_object('night', true); end if;
+  end if;
+  for r in
+    select q.id from public.proof_requests q
+      join public.users u on u.id = q.user_id
+     where q.status = 'submitted' and (q.review is null or (q.review = 'ask_again' and q.submitted_at > coalesce(q.reviewed_at, '-infinity'::timestamptz)))
+       -- twenty minutes: the read, our own look at the files and the AI's questions come just after the send
+       and q.submitted_at between now() - interval '14 days' and now() - interval '20 minutes'
+       and q.app_asks < 2 and q.app_ask_skip is distinct from q.submit_count
+       and u.loan_access_status is distinct from 'rejected' and u.blocked_for_good_at is null
+       -- Our questions about this send are on their screen and not a day old: their answer may bring what is missing.
+       and not (case when jsonb_typeof(q.ai_ask -> 'list') = 'array' then jsonb_array_length(q.ai_ask -> 'list') > 0 else false end
+                and q.ai_ask ->> 'done_at' is null
+                and coalesce(app_private.stage_ts(q.ai_ask ->> 'at'), '-infinity'::timestamptz) > now() - interval '24 hours')
+       -- They answered our questions less than twenty minutes ago: the read of their answers, and the copies of the
+       -- files they added, come just after. Asking now would ask for what they have just sent.
+       and coalesce(app_private.stage_ts(q.ai_ask ->> 'done_at'), '-infinity'::timestamptz) < now() - interval '20 minutes'
+     order by q.submitted_at desc
+  loop
+    v_seen := v_seen + 1;
+    m := app_private.link_mark(r.id);
+    continue when m ->> 'mark' is distinct from 'missing';
+    v_asked := v_asked + 1;
+    if p_dry then
+      v_would := v_would || jsonb_build_array(jsonb_build_object('id', r.id, 'code', m ->> 'code', 'why', m ->> 'why'));
+    else
+      perform app_private.proof_request_call('proof_ask_missing', r.id);
+      exit when v_asked >= 5;
+    end if;
+  end loop;
+  return jsonb_build_object('seen', v_seen, 'asked', v_asked) || case when p_dry then jsonb_build_object('would', v_would) else '{}'::jsonb end;
+end;
+$$;
+
