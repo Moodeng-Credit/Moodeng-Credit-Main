@@ -242,6 +242,29 @@ describe('the card', () => {
       expect(nextStepCard(NEXT_STEP_SAMPLES.finish_request, { verified: true, canRequest: true })?.step).toBe('finish_request');
       expect(nextStepCard(NEXT_STEP_SAMPLES.finish_request, { verified: true, canRequest: false })).toBeNull();
    });
+   it('had a loan before: the button says "Reloan now", in every language, and nothing says "open the form"', async () => {
+      const had = (id: NextStepSampleId) => nextStepWords(nextStepCard(NEXT_STEP_SAMPLES[id], { now, again: true })!, 'en');
+      expect(had('finish_request').action).toBe('Reloan now');
+      expect(had('finish_request').line).toBeUndefined();
+      expect(had('finish_request_papers')).toMatchObject({ action: 'Reloan now', line: 'Have these ready. Then send your request.' });
+      // A first loan is not a reloan.
+      expect(nextStepWords(card('finish_request'), 'en').action).toBe('Open the form');
+      for (const locale of ['fil', 'id', 'th', 'vi'] as const) {
+         const map = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         for (const text of ['Reloan now', 'Have these ready. Then send your request.']) expect(getTranslation(map, text), `${locale}: ${text}`).toBeTruthy();
+      }
+   }, 60_000);
+   it('everything sent and nobody has read it yet: our turn, no button to a form that would stop them', () => {
+      const c = nextStepCard({ ...NEXT_STEP_SAMPLES.finish_request, have: [{ label: 'Your electric bill', state: 'checking' }] }, { now, again: true, papersUnread: true })!;
+      expect([c.step, c.turn, c.link]).toEqual(['papers_check', 'us', null]);
+      expect(c.have).toHaveLength(1);
+      expect(nextStepWords(c, 'en').title).toBe('We are checking your papers');
+      expect(nextStepWords(c, 'en').action).toBeUndefined();
+      // A paper still missing is theirs to send, whatever we have not read.
+      expect(nextStepCard(NEXT_STEP_SAMPLES.finish_request_papers, { now, papersUnread: true })?.step).toBe('finish_request');
+      // It only changes an unsent request.
+      expect(nextStepCard(NEXT_STEP_SAMPLES.book_call, { now, papersUnread: true })?.step).toBe('book_call');
+   });
    it('names the papers an unsent request still needs', () => {
       const c = card('finish_request_papers');
       expect(c.items).toHaveLength(2);

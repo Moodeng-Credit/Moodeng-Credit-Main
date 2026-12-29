@@ -30,6 +30,8 @@ export const thNextStep: Record<string, string> = {
    'Have these ready. Then open the form and send your request.': 'เตรียมสิ่งเหล่านี้ให้พร้อม แล้วเปิดแบบฟอร์มและส่งคำขอของคุณ',
    'Open the form and send it.': 'เปิดแบบฟอร์มแล้วส่ง',
    'Open the form': 'เปิดแบบฟอร์ม',
+   'Have these ready. Then send your request.': 'เตรียมสิ่งเหล่านี้ให้พร้อม แล้วส่งคำขอของคุณ',
+   'Reloan now': 'ยืมอีกครั้งตอนนี้',
    'Your request needs your papers': 'คำขอของคุณยังต้องใช้เอกสาร',
    'Send papers': 'ส่งเอกสาร',
    'We are checking your papers': 'เรากำลังตรวจสอบเอกสารของคุณ',

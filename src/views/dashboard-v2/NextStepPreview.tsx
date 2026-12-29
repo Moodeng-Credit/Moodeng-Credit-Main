@@ -9,7 +9,7 @@ import { nextStepCard } from '@/lib/nextStepModel';
 import { isNextStepSample, NEXT_STEP_SAMPLE_IDS, NEXT_STEP_SAMPLE_NOW, NEXT_STEP_SAMPLES } from '@/lib/nextStepSamples';
 
 // /next-step-preview (dev only): every state of the "next step" card. Made-up people, no calls.
-//   ?only=reading   one state · ?lang=fil
+//   ?only=reading   one state · ?lang=fil · ?again=1 had a loan before · ?unread=1 nobody has read their paper yet
 //   ?screen=waiting the screen after the interview, in the state ?only= names (default: just sent)
 //   ?screen=held    the "a person will look at this" end screen
 const NOTHING: InfoNeeded = { amount: null, token: null, items: [], locked: null, lockedLink: null };
@@ -64,7 +64,11 @@ export default function NextStepPreview() {
          <div className="mx-auto flex max-w-[440px] flex-col gap-6">
             {NEXT_STEP_SAMPLE_IDS.filter((id) => !only || id === only).map((id) => {
                // A verified person's "Request a loan" is the dial's own button: here every state is shown.
-               const card = nextStepCard(NEXT_STEP_SAMPLES[id], { now: NEXT_STEP_SAMPLE_NOW });
+               const card = nextStepCard(NEXT_STEP_SAMPLES[id], {
+                  now: NEXT_STEP_SAMPLE_NOW,
+                  again: params.get('again') === '1',
+                  papersUnread: params.get('unread') === '1'
+               });
                return (
                   <section className="flex flex-col gap-2" data-state={id} key={id}>
                      <p className="text-[12px] font-semibold text-[#70617F] dark:text-[#A89BB8]">{id}</p>

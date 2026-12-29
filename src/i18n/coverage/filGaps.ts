@@ -419,6 +419,8 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Have these ready. Then open the form and send your request.': 'Ihanda ang mga ito. Tapos buksan ang form at i-send ang request mo.',
    'Open the form and send it.': 'Buksan ang form at i-send ito.',
    'Open the form': 'Buksan ang form',
+   'Have these ready. Then send your request.': 'Ihanda ang mga ito. Tapos i-send ang request mo.',
+   'Reloan now': 'Mag-reloan na',
    'Your request needs your papers': 'Kailangan ng papers ang request mo',
    'Send papers': 'I-send ang papers',
    'We are checking your papers': 'Chine-check namin ang papers mo',

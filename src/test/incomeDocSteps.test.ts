@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { gateMessage, type IncomeDocFacts, incomeDocGate, parseSteps, stepFor } from '@/lib/incomeDocSteps';
+import { gateMessage, type IncomeDocFacts, incomeDocGate, incomeDocUnread, parseSteps, stepFor } from '@/lib/incomeDocSteps';
 
 const steps = parseSteps([
    { min: 40, months: 0, fresh: false, autoApprove: true, maxShare: null, balance: false, liveCall: false },
@@ -57,6 +57,14 @@ describe('proof-of-income steps', () => {
       expect(stale.ok).toBe(false);
    });
 
+   it('sent and not read yet = unread; read, missing or good enough = not', () => {
+      const sent = { id: 'x', createdAt: NOW - day, read: false, failed: false, waiting: true, useful: false };
+      expect(incomeDocUnread(40, { ...facts(null), latest: sent }, NOW)).toBe(true);
+      expect(incomeDocUnread(40, { ...facts(null), latest: { ...sent, waiting: false, createdAt: NOW - 60_000 } }, NOW)).toBe(true);
+      expect(incomeDocUnread(40, { ...facts(null), latest: { ...sent, waiting: false, read: true } }, NOW)).toBe(false);
+      expect(incomeDocUnread(40, facts(null), NOW)).toBe(false);
+      expect(incomeDocUnread(40, { ...facts({ createdAt: NOW - day, months: 2, read: true, approved: true }), latest: sent }, NOW)).toBe(false);
+   });
    describe('useful threshold (latest send)', () => {
       const latest = (o: Partial<NonNullable<IncomeDocFacts['latest']>>) => ({ id: 'x', createdAt: NOW - 60_000, read: true, useful: false, ...o });
 
