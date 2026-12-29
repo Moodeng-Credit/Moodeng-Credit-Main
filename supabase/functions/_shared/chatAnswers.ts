@@ -118,7 +118,7 @@ const word = (v: unknown, max: number): string =>
 const bare = (s: string) => s.replace(/^\(?\d{1,2}[.)]\s+/, '');
 
 /** Never kept, whatever the AI says. */
-const SECRET = /\b(password|passcode|pass\s?word|pin|mpin|otp|cvv|one[- ]time|(verification|security|log\s?in) code)\b/i;
+export const SECRET = /\b(password|passcode|pass\s?word|pin|mpin|otp|cvv|one[- ]time|(verification|security|log\s?in) code)\b/i;
 /** A long number (card, account, ID, phone): only the last 4 digits. Amounts and dates stay. */
 export const hideLongNumbers = (s: string): string =>
    s.replace(/\d(?:[ -]?\d){8,}/g, (m) => (/^\d{4}-\d{2}-\d{2}/.test(m) ? m : `…${m.replace(/\D/g, '').slice(-4)}`));

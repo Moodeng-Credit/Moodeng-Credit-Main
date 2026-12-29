@@ -1,4 +1,5 @@
 import { type ComingDueLoan, type ComingDueParty, connectBorrower, logAdminAction, nudgeBorrower } from '@/app/admin/adminSupabase';
+import { type ChatPromise, loadChatPromises } from '@/app/admin/collect/chatPromises';
 import { type Contact, CONTACT_ACTIONS, readContacts, type TalkOutcome } from '@/app/admin/collect/contactModel';
 import { type BookLoan, type BookRow, buildLateBook, isOpenLoan, type LateBook } from '@/app/admin/collect/lateBook';
 import { loadLoanLabels, NO_LABELS } from '@/app/admin/loanLabels';
@@ -63,6 +64,8 @@ export interface CollectActivity {
    contacts: Contact[] | null;
    /** Today's call list by loan; null when it could not be read or is off. */
    calls: ReadonlyMap<string, CallRow> | null;
+   /** What they wrote on Messenger about paying, by loan; null when it could not be read. */
+   said: ReadonlyMap<string, ChatPromise> | null;
 }
 
 async function loadContacts(userIds: readonly string[]): Promise<Contact[]> {
@@ -87,13 +90,14 @@ async function loadContacts(userIds: readonly string[]): Promise<Contact[]> {
    return readContacts(rows, names);
 }
 
-/** What we already did: messages and talks saved from this page, and today's call list. Never throws. */
+/** What we already did (messages and talks saved from this page, today's call list), and what they wrote about paying. Never throws. */
 export async function loadCollectActivity(book: LateBook): Promise<CollectActivity> {
-   const [contacts, queue] = await Promise.all([
+   const [contacts, queue, said] = await Promise.all([
       loadContacts([...new Set(book.rows.map((row) => row.userId))]).catch(() => null),
-      loadCallQueue()
+      loadCallQueue(),
+      loadChatPromises().catch(() => null)
    ]);
-   return { contacts, calls: queue?.on ? new Map(queue.rows.map((row) => [row.loan_id, row])) : null };
+   return { contacts, calls: queue?.on ? new Map(queue.rows.map((row) => [row.loan_id, row])) : null, said };
 }
 
 const record = (row: BookRow, kind: keyof typeof CONTACT_ACTIONS, metadata: Record<string, unknown>) =>
