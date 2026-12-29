@@ -301,8 +301,20 @@ export default function ContactsStep({
    // (tapped, Messenger never came up, left). So it gets the Android card instead:
    // the code first, then "Copy code & open Messenger", plus a way out to Safari, where m.me works.
    const inAppInfo = useMemo(() => detectInAppBrowser(), []);
+   // Instagram on iPhone is the exception since 2026-12-29: it gets the Safari way below, the link with the code already
+   // in the message box. Pasting by hand lost people there: Messenger opened, and no code ever came. If that link opens
+   // nothing, or they come back to a page that started over, the card goes back to copy and paste (linkHasCode).
+   const instagramIos = !androidMessenger && isIOSBrowser() && inAppInfo.isInApp && inAppInfo.appName === 'Instagram';
+   // The tap on the link opened nothing, or the page started over since. Once true it stays: the button must not change
+   // under their finger.
+   const [linkFailed, setLinkFailed] = useState(false);
    const iosInAppMessenger =
-      !androidMessenger && isIOSBrowser() && inAppInfo.isInApp && inAppInfo.appName !== null && inAppInfo.appName !== 'Messenger';
+      !androidMessenger &&
+      !instagramIos &&
+      isIOSBrowser() &&
+      inAppInfo.isInApp &&
+      inAppInfo.appName !== null &&
+      inAppInfo.appName !== 'Messenger';
    const codeFirstMessenger = androidMessenger || iosInAppMessenger;
    // iPhone, the Facebook app itself (not Messenger, which says the same FBAN/FBIOS; see metaIosHost).
    // There the Messenger app link does nothing: George, 2026-10-18, tapped "Open Messenger" 9 times and
@@ -349,12 +361,14 @@ export default function ContactsStep({
    const [pasteCountdown, setPasteCountdown] = useState<number | null>(null);
    const [autoOpenStuck, setAutoOpenStuck] = useState(false);
    const iosMessenger = !androidMessenger && !iosInAppMessenger && isIOSBrowser();
+   // The button of the paste card opens our chat with the code already in the message box.
+   const linkHasCode = iosMessenger && !(instagramIos && linkFailed);
    // iPhone in Safari / Chrome: the m.me link opens our chat, but since our own Meta app took over (2026-12-14) the
    // code in it rarely reaches the bot, and they got connected far less often than Android. So the one tap now also
    // copies the code and notes the time, like Android: the bot connects them when they say anything within the
    // minute, and whoever comes back unconnected finds the paste card already open.
    const pasteShown = (androidInApp && pasteCard) || iosMessenger;
-   const iosInAppCardShown = iosInAppMessenger && Boolean(messengerLink) && !messengerVerified && Boolean(messengerCode);
+   const iosInAppCardShown = (iosInAppMessenger || instagramIos) && Boolean(messengerLink) && !messengerVerified && Boolean(messengerCode);
    // The card explains the in-app browser and offers Safari itself, so the global banner would only
    // cover it (it hid the Safari button and the steps in the 2026-10-14 preview).
    useEffect(() => {
@@ -750,6 +764,7 @@ export default function ContactsStep({
    const showBackup = useCallback(
       (reason: 'timeout' | 'returned_unconfirmed' | 'bounced' | 'not_opened' | 'resumed') => {
          setShowTypedCode(true);
+         if (reason === 'not_opened' || reason === 'bounced' || reason === 'resumed') setLinkFailed(true);
          if (backupTrackedRef.current) return;
          backupTrackedRef.current = true;
          track('contact_verify_backup_shown', { source, channel: 'messenger', reason, attempts: attemptsRef.current });
@@ -1036,6 +1051,7 @@ export default function ContactsStep({
          attempt: attemptsRef.current,
          is_android: false,
          is_ios: iosMessenger,
+         ios_in_app: instagramIos ? inAppInfo.appName : null,
          in_app_browser: /FBAN|FBAV|FB_IAB|Instagram|Messenger/i.test(navigator.userAgent),
          flow
       });
@@ -1474,7 +1490,7 @@ export default function ContactsStep({
                                     <span className="whitespace-nowrap">{messengerCode}</span>
                                  </p>
                                  {/* iPhone: the link writes the code in the message box (buildMessengerVerifyLink). */}
-                                 {iosMessenger ? (
+                                 {linkHasCode ? (
                                     <div className="flex flex-col gap-1 text-[#26143f]">
                                        <p className="text-[18px] font-extrabold leading-[23px]">Tap Send in our chat.</p>
                                        <p className="text-[15px] font-semibold leading-[20px]">Is the box empty? Paste the code first.</p>
@@ -1485,8 +1501,8 @@ export default function ContactsStep({
                                     </p>
                                  )}
                                  <a
-                                    href={iosMessenger ? messengerLink : MESSENGER_APP_CHAT_LINK}
-                                    onClick={(event) => openMessengerChat(event, iosMessenger ? messengerLink : MESSENGER_APP_CHAT_LINK)}
+                                    href={linkHasCode ? messengerLink : MESSENGER_APP_CHAT_LINK}
+                                    onClick={(event) => openMessengerChat(event, linkHasCode ? messengerLink : MESSENGER_APP_CHAT_LINK)}
                                     className="flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[16px] font-bold text-white"
                                  >
                                     <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />
@@ -1570,6 +1586,22 @@ export default function ContactsStep({
                               // TikTok's paste card already asks "Messenger didn't open?" with its own steps.
                               <PageLinkLine onPageLink={pageLinkTapped} />
                            )}
+                           {instagramIos ? (
+                              externalHowTo ? (
+                                 <MenuGuide onClose={() => setExternalHowTo(false)} os="ios" />
+                              ) : (
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                       track('contact_verify_open_in_safari_tapped', { source, channel: 'messenger', app: inAppInfo.appName });
+                                       setExternalHowTo(true);
+                                    }}
+                                    className="flex min-h-[44px] items-center justify-center rounded-full border-2 border-[#0866FF] bg-white px-4 text-[15px] font-bold text-[#0866FF]"
+                                 >
+                                    Or open in Safari
+                                 </button>
+                              )
+                           ) : null}
                            {androidInApp || iosMessenger ? null : (
                               <ol className="flex flex-col gap-1.5 text-[14px] leading-[19px] text-[#594d65]">
                                  <li className="flex gap-2">

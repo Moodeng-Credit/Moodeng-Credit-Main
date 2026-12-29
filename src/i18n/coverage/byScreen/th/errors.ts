@@ -1,5 +1,7 @@
 // Thai for the wallet and form error texts, added 2026-12-25. Each key is the exact English text the page shows.
 export const thErrors: Record<string, string> = {
+   'We are getting the newest version of Moodeng. This page opens by itself.':
+      'กำลังโหลด Moodeng เวอร์ชันล่าสุด หน้านี้จะเปิดเอง',
    "Your wallet was made, but we couldn't save it to your account. Tap the button again — you'll get the same wallet.":
       'สร้างกระเป๋าเงินของคุณแล้ว แต่เราบันทึกลงในบัญชีของคุณไม่สำเร็จ แตะปุ่มอีกครั้ง — คุณจะได้กระเป๋าเงินเดิม',
    "Couldn't finish setting up your wallet": 'ยังตั้งค่ากระเป๋าเงินของคุณไม่เสร็จ',

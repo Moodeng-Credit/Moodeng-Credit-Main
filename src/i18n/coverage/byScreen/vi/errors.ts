@@ -1,5 +1,7 @@
 // Vietnamese for the wallet and form error texts, added 2026-12-25. Each key is the exact English text the page shows.
 export const viErrors: Record<string, string> = {
+   'We are getting the newest version of Moodeng. This page opens by itself.':
+      'Chúng tôi đang tải phiên bản Moodeng mới nhất. Trang này sẽ tự mở.',
    "Your wallet was made, but we couldn't save it to your account. Tap the button again — you'll get the same wallet.":
       'Ví của bạn đã được tạo, nhưng chúng tôi chưa lưu được vào tài khoản của bạn. Hãy nhấn nút lần nữa — bạn sẽ nhận lại đúng ví đó.',
    "Couldn't finish setting up your wallet": 'Chưa thiết lập xong ví của bạn',

@@ -654,6 +654,65 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       });
    });
 
+   describe('iPhone in Instagram: the same link as Safari, with copy and paste behind it', () => {
+      const IPHONE_INSTAGRAM =
+         'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 410.0.0.29.70 (iPhone14,7; iOS 27_2; en_US; en; scale=3.00; 1170x2532; IABMV/1)';
+      const card = () => Array.from(container.querySelectorAll('a')).find((a) => (a.textContent ?? '').trim().startsWith('Messenger'));
+      const renderInInstagram = async () => {
+         Object.defineProperty(navigator, 'userAgent', { value: IPHONE_INSTAGRAM, configurable: true });
+         const writeText = vi.fn(async () => undefined);
+         vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+         await render();
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         return writeText;
+      };
+      const tapCard = async () => {
+         card()?.addEventListener('click', (e) => e.preventDefault());
+         await act(async () => {
+            card()?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+         });
+      };
+
+      it('one tap: the link carries the code in the message box, and the code is copied too', async () => {
+         const writeText = await renderInInstagram();
+         expect(card()?.getAttribute('href')).toContain('m.me');
+         expect(card()?.getAttribute('href')).toContain('text=MDNG-ABC123');
+         await tapCard();
+         expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
+         expect(container.textContent).toContain('Tap Send in our chat.');
+         expect(linkByText('Open Messenger')?.getAttribute('href')).toContain('text=MDNG-ABC123');
+         expect(buttonByText(container, 'Or open in Safari')).toBeTruthy();
+      });
+
+      it('nothing opened: the button goes back to the app link, and the words say paste', async () => {
+         await renderInInstagram();
+         await tapCard();
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(3_100);
+         });
+         expect(linkByText('Open Messenger')?.getAttribute('href')).toBe(MESSENGER_APP_CHAT_LINK);
+         expect(container.textContent).not.toContain('Tap Send in our chat.');
+         expect(container.textContent).toContain('Paste it in our chat, then Send.');
+         expect(container.querySelector('[data-testid="messenger-didnt-open"]')).toBeTruthy();
+         // It stays that way on the next tap: the button never changes under their finger.
+         await tapLink('Open Messenger');
+         expect(linkByText('Open Messenger')?.getAttribute('href')).toBe(MESSENGER_APP_CHAT_LINK);
+      });
+
+      it('back on a page that started over: the same code, by copy and paste', async () => {
+         await renderInInstagram();
+         await tapCard();
+         act(() => root.unmount());
+         root = createRoot(container);
+         await render();
+         expect(container.textContent).toContain('MDNG-ABC123');
+         expect(linkByText('Open Messenger')?.getAttribute('href')).toBe(MESSENGER_APP_CHAT_LINK);
+      });
+   });
+
    it('Android: after a failed try only the big "didn\'t open" card shows, not the small line too', async () => {
       Object.defineProperty(navigator, 'userAgent', { value: ANDROID_CHROME, configurable: true });
       await render();

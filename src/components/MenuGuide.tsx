@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 
 import { RING, TAP_KEYFRAMES } from '@/components/guideStyles';
-import { metaIosHost } from '@/lib/inAppBrowser';
+import { detectInAppBrowser, metaIosHost } from '@/lib/inAppBrowser';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 
 // The "open in Safari / Chrome" guide for Facebook's / Messenger's own browser. Only the app's own menu
@@ -96,6 +96,8 @@ export default function MenuGuide({
    // iPhone in the Facebook app (not Messenger): its menu isn't the Messenger one in the screenshot, so
    // it gets the drawn menu item instead, and its own name under the address. Messenger is unchanged.
    const fbAppIos = !isAndroid && metaIosHost() === 'facebook';
+   // Instagram too: its menu is not the Messenger one in the screenshot either.
+   const instagramIos = !isAndroid && detectInAppBrowser().appName === 'Instagram';
    // The automatic copy can be refused; a tap of their own almost always copies. If even that fails,
    // the link is selectable so they can press and hold it.
    const [tapCopy, setTapCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -166,7 +168,7 @@ export default function MenuGuide({
                   <span className="text-[18px] leading-none">✕</span>
                   <span className="flex flex-col items-center leading-tight">
                      <span className="text-[14px] font-semibold">🔒 moodeng.app</span>
-                     <span className="text-[11px] text-[#8e8e93]">{fbAppIos ? 'Facebook' : 'Messenger'}</span>
+                     <span className="text-[11px] text-[#8e8e93]">{fbAppIos ? 'Facebook' : instagramIos ? 'Instagram' : 'Messenger'}</span>
                   </span>
                   <span className={`flex size-8 items-center justify-center rounded-full text-[20px] font-black leading-none ${RING}`}>
                      {menuIcon}
@@ -176,7 +178,7 @@ export default function MenuGuide({
             </Step>
 
             <Step n={first + 1} picture title={`Tap “${menuItem}”`}>
-               {fbAppIos ? (
+               {fbAppIos || instagramIos ? (
                   // Drawn like the Messenger screenshot below (dark sheet, the rest faded, the one to tap
                   // ringed) until we have a picture of the Facebook app's own menu.
                   <div className="relative rounded-xl bg-[#1c1c1e] px-2 py-2 text-[15px] text-white">

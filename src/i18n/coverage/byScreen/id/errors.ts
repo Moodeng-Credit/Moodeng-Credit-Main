@@ -1,5 +1,7 @@
 // Indonesian for the wallet and form error texts, added 2026-12-25. Each key is the exact English text the page shows.
 export const idErrors: Record<string, string> = {
+   'We are getting the newest version of Moodeng. This page opens by itself.':
+      'Kami sedang mengambil versi terbaru Moodeng. Halaman ini akan terbuka sendiri.',
    "Your wallet was made, but we couldn't save it to your account. Tap the button again — you'll get the same wallet.":
       'Dompetmu sudah dibuat, tapi kami belum bisa menyimpannya ke akunmu. Ketuk tombolnya lagi — kamu akan mendapat dompet yang sama.',
    "Couldn't finish setting up your wallet": 'Penyiapan dompetmu belum selesai',
