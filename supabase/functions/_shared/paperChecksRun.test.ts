@@ -59,6 +59,13 @@ Deno.test({ name: 'a copy of a paper gets its checks: their own name, nothing re
    assertEquals([p_rows, p_by], [[{ path: 'a/1.png', ai: { state: 'ok' }, dates: { state: 'ok' } }], 'code']);
 } });
 
+Deno.test({ name: 'a PDF with a password on it: never "no AI stamp"', ...opts, fn: async () => {
+   const f = fake(false);
+   const bytes = new TextEncoder().encode('%PDF-1.7\n1 0 obj <</Encrypt 5 0 R>>');
+   await keepDocumentScan(f.svc, { userId: U, origin: 'statement', slot: 's', paths: ['a/1.pdf'], doc: slip('LINA S VILLAR'), bytes: [bytes], holderName: null } as Any);
+   assertEquals(f.rpcs.find((r) => r.fn === 'save_file_checks').args.p_rows[0].ai.state, 'cannot');
+} });
+
 Deno.test({ name: 'a paper our reader could not use gets them too', ...opts, fn: async () => {
    const f = fake(false);
    await keep(f.svc, { ...slip('LINA S VILLAR'), readable: false }, null);
