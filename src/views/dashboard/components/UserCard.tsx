@@ -608,11 +608,11 @@ function UserCard(loan: UserCardProps) {
                   // Base. Re-pull the board on a short ladder so the funded request disappears
                   // within seconds of settling, rather than waiting up to 60s for the auto-refresh.
                   [6000, 15000, 30000].forEach((ms) => window.setTimeout(() => void dispatch(fetchLoans()), ms));
-               } else if (isPaymentHeld(updateResult.error)) {
+               } else if (isPaymentHeld('error' in updateResult ? updateResult.error : null)) {
                   trackPaymentStep('still_confirming', { ...stepProps, held: true });
                   // It arrived and the team checks it: not a failure, not funded yet, and not sent again.
                   markPendingBasePaymentHeld(outcome.hash);
-                  showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage(updateResult.error));
+                  showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage('error' in updateResult ? updateResult.error : null));
                } else {
                   const errorMessage = updateResult.error?.message ?? 'Unknown error';
                   console.error('[CRITICAL] Lending transaction succeeded but database update failed:', errorMessage);
