@@ -801,6 +801,8 @@ export const readCallFollowupAnswers = async (
       theirName?: () => Promise<string | null>;
       /** The name from the ID check only, never one they typed: a red line about a name is held against it. */
       idName?: () => Promise<string | null>;
+      /** The name on an ID we approved. The reader is told it: the name they use in the app can be a nickname (ownNameIsNotAnother). */
+      ownName?: () => Promise<string | null>;
       /** How long the whole read may take (ms). */
       forMs?: number;
       /** Skip Gemini, to test the backup. */
@@ -907,9 +909,9 @@ export const readCallFollowupAnswers = async (
            return null;
         })
       : null;
-   // The name on their ID: the reader is told it (their display name can be a nickname), and a red line about a name is held against it.
-   const idName = opts.idName ? await opts.idName().catch(() => null) : null;
-   const account = opts.onFile ? idName : null;
+   const account = opts.onFile && opts.idName ? await opts.idName().catch(() => null) : null;
+   // The name on their approved ID: the reader is told it, because the name they use in the app can be a nickname.
+   const idName = opts.ownName ? await opts.ownName().catch(() => null) : null;
    const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);

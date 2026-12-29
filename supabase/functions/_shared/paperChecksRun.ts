@@ -35,11 +35,10 @@ const mimeOfPath = (path: string) =>
 const asFiles = (paths: readonly string[], bytes: readonly Uint8Array[]): GamblingFile[] =>
    bytes.map((b, i) => ({ name: paths[i]?.split('/').pop() ?? `file ${i + 1}`, mime: mimeOfPath(paths[i] ?? ''), bytes: b })) as GamblingFile[];
 
-export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string): Promise<string | null> => {
-   const { data } = await svc
-      .from('kyc_identities')
-      .select('full_name')
-      .eq('user_id', userId)
+/** approvedOnly = the name of an ID check we approved, or none: what a reader may be told is their own name. */
+export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string, approvedOnly = false): Promise<string | null> => {
+   const ids = svc.from('kyc_identities').select('full_name').eq('user_id', userId);
+   const { data } = await (approvedOnly ? ids.eq('session_status', 'Approved') : ids)
       .not('full_name', 'is', null)
       .order('session_created_at', { ascending: false })
       .limit(1)
