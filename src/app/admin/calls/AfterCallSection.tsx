@@ -29,10 +29,12 @@ interface Props {
    busyId: string | null;
    notice: CallNotice | null;
    actionsFor: (row: AdminCallApprovalRow) => CallAction[];
+   /** Why they cannot get the yes yet (the account they spend from is not seen), or null. */
+   heldWords?: (row: AdminCallApprovalRow) => string | null;
    onOpenSheet: (row: AdminCallApprovalRow) => void;
 }
 
-export default function AfterCallSection({ people, error, now, rows, busyId, notice, actionsFor, onOpenSheet }: Props) {
+export default function AfterCallSection({ people, error, now, rows, busyId, notice, actionsFor, heldWords, onOpenSheet }: Props) {
    const ids = useMemo(() => (people ?? []).map((p) => p.id), [people]);
    const faces = useCallFaces(ids);
    const trail = { label: 'After the call', ids };
@@ -46,6 +48,7 @@ export default function AfterCallSection({ people, error, now, rows, busyId, not
       const yes = yesWords(p, now);
       const place = placeWords(p, now);
       const waits = p.group === 'decide';
+      const held = waits ? heldWords?.(row) : null;
       return (
          <li className="calls-row" data-after={p.group} data-tone={waits ? 'butter' : undefined} key={p.id}>
             <div className="calls-row-line">
@@ -87,7 +90,7 @@ export default function AfterCallSection({ people, error, now, rows, busyId, not
                         <button
                            className="bento-btn"
                            data-kind={a.tone === 'main' ? 'ink' : a.tone === 'bad' ? 'bad' : undefined}
-                           disabled={busyId === p.id}
+                           disabled={busyId === p.id || a.locked}
                            key={a.key}
                            onClick={() => void a.run()}
                            type="button"
@@ -97,6 +100,7 @@ export default function AfterCallSection({ people, error, now, rows, busyId, not
                         </button>
                      );
                   })}
+                  {held ? <p className="calls-held">{held}</p> : null}
                </div>
             ) : null}
          </li>

@@ -47,6 +47,7 @@ import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedKind, type ClosedLoa
 import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
 import { saidPayText } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
+import { loanLock } from './spendingRule.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -920,7 +921,8 @@ export const decideLoanAccess = async (
    decidedBy: string,
    // An automatic reject (callStrikes.ts): its own message, and the reason recorded on the user.
    // noCall: approved with everything in and checked, and no call (cleanLoan.ts).
-   opts: { strikeReason?: StrikeReason | null; noCall?: boolean } = {}
+   // skipSpending: said by somebody who may let them borrow before we saw the account they spend from (spendingRule.ts).
+   opts: { strikeReason?: StrikeReason | null; noCall?: boolean; skipSpending?: boolean } = {}
 ): Promise<DecideResult> => {
    const now = new Date().toISOString();
 
@@ -941,6 +943,9 @@ export const decideLoanAccess = async (
          }
          return { ok: false, retry: true, summary: `${blocked}${target.kind === 'call' ? ' Attendance is recorded; approve once KYC is approved.' : ''}` };
       }
+      // The same for the account they spend from. "Showed up" is a press of its own and never waits for this.
+      const locked = target?.status === 'pending' ? await loanLock(svc, target.user_id, opts.skipSpending) : null;
+      if (locked) return { ok: false, retry: true, summary: locked };
    }
 
    // Someone already saw them on the call: a late No-show tap on an old card changes nothing.
@@ -1248,13 +1253,14 @@ export const decideRejectFollowUp = async (
    userId: string,
    step: RejectFollowUp,
    by: string,
-   now = new Date()
+   now = new Date(),
+   opts: { skipSpending?: boolean } = {}
 ): Promise<{ ok: boolean; summary: string; stamp?: CardStamp; retry?: boolean }> => {
    const notRejected = { ok: false, summary: "They aren't rejected any more — nothing changed." };
 
    if (step === 'approve') {
       // Indonesia: same rule as a first approval — not before Didit has approved their ID.
-      const blocked = await idApprovalBlock(svc, userId);
+      const blocked = (await idApprovalBlock(svc, userId)) ?? (await loanLock(svc, userId, opts.skipSpending));
       if (blocked) return { ok: false, retry: true, summary: blocked };
       // Conditional on still-rejected, so two taps approve (and message the borrower) only once.
       const { data: borrower, error } = await svc
@@ -1310,10 +1316,10 @@ export const decideRejectFollowUp = async (
  * asked them to book a second call and hold_request_until_first_call hid their request from lenders.
  * Conditional, so a double tap approves (and messages the borrower) only once.
  */
-export const approveUser = async (svc: SupabaseClient, userId: string, by: string, opts: { noCall?: boolean } = {}): Promise<{ ok: boolean; summary: string; retry?: boolean }> => {
-   // Indonesia track: not before Didit has approved their ID.
-   const idBlocked = await idApprovalBlock(svc, userId);
-   if (idBlocked) return { ok: false, retry: true, summary: idBlocked };
+export const approveUser = async (svc: SupabaseClient, userId: string, by: string, opts: { noCall?: boolean; skipSpending?: boolean } = {}): Promise<{ ok: boolean; summary: string; retry?: boolean }> => {
+   // Indonesia track: not before Didit has approved their ID. Philippines: not before we saw the account they spend from.
+   const blocked = (await idApprovalBlock(svc, userId)) ?? (await loanLock(svc, userId, opts.skipSpending));
+   if (blocked) return { ok: false, retry: true, summary: blocked };
    const { data: pendingRequest } = await svc
       .from('loan_access_requests')
       .select('id')

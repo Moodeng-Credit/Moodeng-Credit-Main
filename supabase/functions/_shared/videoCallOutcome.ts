@@ -34,6 +34,7 @@ import {
 } from './loanAccess.ts';
 import { needsPreKycGate } from './preKycGate.ts';
 import { idApprovalBlock, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
+import { loanLock } from './spendingRule.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { formatCallTimeForTeam } from './videoCall.ts';
 
@@ -222,21 +223,22 @@ const recordShowedUp = async (svc: SupabaseClient, userId: string, decidedBy: st
       return { ok: true, summary: `✅ Showed up: ${who(user)}. They stay rejected. — by ${decidedBy}`, stamp };
    }
 
-   // Indonesia track: the yes for a loan has to wait for Didit's check of their ID.
+   // Why the yes for a loan has to wait. Indonesia: Didit's check of their ID. Philippines: the account they spend from.
    const idBlocked = approved ? null : await idApprovalBlock(svc, userId);
+   const waits = approved ? null : (idBlocked ?? (await loanLock(svc, userId)));
    if (updated && idBlocked) await sendIdTelegram(svc, userId, 'attended_kyc_pending');
    else if (correcting) await notifyBorrower(svc, user, approved ? 'no_show_corrected' : 'no_show_corrected_waiting');
 
    const stamp: CardStamp = {
       header: loanAccessStampHeader(approved ? (correcting ? 'corrected' : 'attended') : 'came', name),
-      detail: idBlocked,
+      detail: waits,
       by: decidedBy,
       ...(approved ? {} : { buttons: loanDecisionButtons(userId) })
    };
    // Not decided yet: the cards stay remembered, so the yes or no stamps them all again.
    await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: approved });
    if (!updated) return { ok: true, summary: `${who(user)} was already marked as came. Still to decide: approve for a loan, or reject.`, stamp };
-   const summary = `✅ Showed up: ${who(user)} — by ${decidedBy}${approved ? '' : '\nStill to decide: approve for a loan, or reject.'}${idBlocked ? `\n${idBlocked}` : ''}`;
+   const summary = `✅ Showed up: ${who(user)} — by ${decidedBy}${approved ? '' : '\nStill to decide: approve for a loan, or reject.'}${waits ? `\n${waits}` : ''}`;
    await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    return { ok: true, summary, stamp };
 };

@@ -20,6 +20,7 @@ import { isOverrideWas, overrideReject } from '../_shared/overrideReject.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { countedFacts, riskChecks, ruleVerdict, withPayLanding } from '../_shared/riskVerdict.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
+import { maySkipSpending } from '../_shared/spendingRule.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 import { profilePicture } from './profilePicture.ts';
 
@@ -328,11 +329,12 @@ serve(async (req) => {
       if (body.action === 'decide') {
          const decision = body.decision;
          if ((decision === 'attended' || decision === 'no_show') && typeof body.userId === 'string') {
+            // Only whether they came. The yes for a loan is approve_user, and that one waits for the account they spend from.
             const result = await recordCallOutcome(svc, body.userId, decision, decidedBy);
             return json(result);
          }
          if ((decision === 'approved' || decision === 'rejected') && typeof body.requestId === 'string') {
-            const result = await decideLoanAccess(svc, body.requestId, decision, decidedBy);
+            const result = await decideLoanAccess(svc, body.requestId, decision, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) });
             return json({ ok: result.ok, summary: result.summary });
          }
          return json({ error: 'Invalid decision' }, 400);
@@ -472,11 +474,11 @@ serve(async (req) => {
       }
 
       if (body.action === 'approve_user' && typeof body.userId === 'string') {
-         return json(await approveUser(svc, body.userId, decidedBy));
+         return json(await approveUser(svc, body.userId, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) }));
       }
 
       if (body.action === 'approve_loan_no_call' && typeof body.screenId === 'string' && UUID_RE.test(body.screenId)) {
-         return json(await approveCleanForLoan(svc, body.screenId, decidedBy));
+         return json(await approveCleanForLoan(svc, body.screenId, decidedBy, { skipSpending: await maySkipSpending(svc, callerId) }));
       }
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {

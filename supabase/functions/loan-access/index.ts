@@ -539,9 +539,10 @@ serve(async (req) => {
          const { data: status } = await svc.from('users').select('loan_access_status').eq('id', body.user_id).maybeSingle();
          // Never rejected (e.g. passed the pre-screen, no call yet): the admin panel's approve.
          if ((status as { loan_access_status?: string | null } | null)?.loan_access_status !== 'rejected') {
-            return json(await approveUser(svc, body.user_id, by));
+            // Server only, on George's word: he is the one who may say yes before we saw the account they spend from.
+            return json(await approveUser(svc, body.user_id, by, { skipSpending: true }));
          }
-         const result = await decideRejectFollowUp(svc, body.user_id, 'approve', by);
+         const result = await decideRejectFollowUp(svc, body.user_id, 'approve', by, new Date(), { skipSpending: true });
          if (result.ok) {
             await svc
                .from('users')
