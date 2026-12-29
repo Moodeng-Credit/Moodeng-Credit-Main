@@ -1,40 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 
+import { useFilmStill } from '@/components/waiting/filmLoad';
 import { FILM_HIPPO_HEIGHT } from '@/components/waiting/films';
 import { filmTimeline } from '@/components/waiting/filmTimeline';
 import type { FilmScene } from '@/components/waiting/filmTimeline';
-
-const wantsStill = () =>
-   typeof window !== 'undefined' &&
-   typeof window.matchMedia === 'function' &&
-   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** People who turned motion off get one still picture. */
-export function useFilmStill(): boolean {
-   const [still, setStill] = useState(wantsStill);
-   useEffect(() => {
-      if (typeof window.matchMedia !== 'function') return;
-      const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-      const update = () => setStill(query.matches);
-      query.addEventListener?.('change', update);
-      return () => query.removeEventListener?.('change', update);
-   }, []);
-   return still;
-}
-
-/**
- * Fetches the sheets a little before they are needed (for example when the Send button shows), so
- * the film starts at once. Nothing is fetched on the first page load, and nothing with motion off.
- */
-export function preloadFilms(scenes: readonly FilmScene[]): void {
-   if (typeof window === 'undefined' || typeof Image === 'undefined') return;
-   const still = wantsStill();
-   scenes.forEach((scene) => {
-      new Image().src = still ? scene.still : scene.first;
-      if (!still) new Image().src = scene.src;
-   });
-}
 
 /**
  * Plays one film scene. The box has its final size from the first paint (nothing jumps), shows the
@@ -42,7 +12,7 @@ export function preloadFilms(scenes: readonly FilmScene[]): void {
  *
  * `size` is the height of the standing hippo on screen in CSS pixels; every scene uses the same
  * scale, so the hippo keeps its size when one scene follows another. The feet are at the bottom
- * middle of the box.
+ * middle of the box. (For the coin, `size` is the height of the coin.)
  */
 export function MoodengFilm({
    scene,

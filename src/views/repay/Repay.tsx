@@ -32,6 +32,8 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
+import { FILMS } from '@/components/waiting/films';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
@@ -753,7 +755,9 @@ export default function Repay() {
 
    const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
    const [repaymentAmount, setRepaymentAmount] = useState('');
-   const [isProcessing, setIsProcessing] = useState(false);
+   // Preview only: /repay-preview?paying=1 opens on the "paying…" state, to look at its film (nothing is sent).
+   const previewPaying = usePreviewLoans && new URLSearchParams(location.search).get('paying') === '1';
+   const [isProcessing, setIsProcessing] = useState(previewPaying);
    const [completion, setCompletion] = useState<{
       reason: string;
       paidAmount: number;
@@ -1077,6 +1081,9 @@ export default function Repay() {
    const payNowLabel = hasValidPayAmount ? `Pay $${formatCurrency(parsedRepaymentAmount)}` : 'Pay Now';
    const explorerBaseUrl = account.chain?.blockExplorers?.default?.url;
    const explorerTxUrl = pendingTxHash && explorerBaseUrl ? `${explorerBaseUrl}/tx/${pendingTxHash}` : null;
+   // The "paying" film (coins into the money box) plays only when a payment is really under way: it was sent
+   // (there is a hash), or the Moodeng wallet is sending it. Never while it still waits for an OK in their wallet.
+   const payIsMoving = isProcessing && (Boolean(pendingTxHash) || activePaymentMethod === 'openfort' || previewPaying);
    // Pay Now is a single intent: it requires a valid amount whether or not the wallet is
    // connected. If disconnected, tapping it connects first and then auto-resumes the payment.
    const isRepayDisabled =
@@ -2592,7 +2599,8 @@ export default function Repay() {
          return (
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center" data-testid="paid-growth-screen">
-                  <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+                  {/* Shown only here, once the payment is recorded: the hippo holds up the full money box. */}
+                  <MoodengFilm scene={FILMS.paid} size={164} />
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -2658,7 +2666,8 @@ export default function Repay() {
          return (
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center">
-                  <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+                  {/* Shown only here, once the payment is recorded: the hippo holds up the full money box. */}
+                  <MoodengFilm scene={FILMS.paid} size={164} />
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -3366,6 +3375,13 @@ export default function Repay() {
       // The gold Pay button, or "Sending… / Confirming…" while it runs.
       const payControls = !isProcessing && autoPayWaiting ? autoPayWaitCard : isProcessing ? (
          <>
+            {/* Really paying (sent, or sending from the Moodeng wallet): coins go into the money box. Not while
+                it still waits for their OK in a wallet. The full box is kept for "You're paid!". */}
+            {payIsMoving ? (
+               <span className="mx-auto">
+                  <MoodengFilm scene={FILMS.pay} size={120} />
+               </span>
+            ) : null}
             <WaitRow>
                {pendingTxHash ? 'Confirming…' : activePaymentMethod === 'openfort' ? 'Sending…' : 'Approve it in your wallet'}
             </WaitRow>
@@ -3448,7 +3464,12 @@ export default function Repay() {
                   <div className="overflow-hidden rounded-[20px] border border-[#16a34a] bg-white dark:bg-[#1a1524]">
                      <FundedCelebration amount={effectiveJustFunded} />
                   </div>
-               ) : null}
+               ) : (
+                  // The money is in the wallet (the app has read the balance): the coin lands in the pouch.
+                  <span className="mx-auto">
+                     <MoodengFilm scene={FILMS.caught} size={112} />
+                  </span>
+               )}
                <DoneRow>${formatCurrency(usdcBalance)} USDC arrived</DoneRow>
                {autoPayWaiting ? autoPayWaitCard : <GoldButton onClick={() => goTo('pay')}>Next · Pay</GoldButton>}
             </>
@@ -3496,7 +3517,8 @@ export default function Repay() {
          ) : (
             <Card>
                <StepHead
-                  image="/hippos/sendstory/frame-d.webp"
+                  image={FILMS.catch.still}
+                  art={<MoodengFilm scene={FILMS.catch} size={80} />}
                   title="Waiting for your USDC"
                   subtitle="Can take up to 30 minutes. Shows here by itself."
                />
@@ -3989,7 +4011,7 @@ export default function Repay() {
                                     {/* ── Transfer status card ──────────────────────── */}
                                     {usdcBalance === null ? (
                                        <div className="flex items-center gap-3 rounded-xl bg-[#f3effe] px-4 py-3 dark:bg-[#1e1535]">
-                                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#6c3fe0]" aria-hidden="true" />
+                                          <MoodengFilm scene={FILMS.coin} size={20} />
                                           <span className="text-sm font-semibold text-[#3d1a8a] dark:text-[#c4b5fd]">
                                              Checking your balance…
                                           </span>
@@ -4025,10 +4047,7 @@ export default function Repay() {
                                        </div>
                                     ) : (
                                        <div className="flex items-center gap-3 rounded-xl bg-[#f3effe] px-4 py-3.5 dark:bg-[#1e1535]">
-                                          <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
-                                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#6c3fe0] opacity-25" />
-                                             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#6c3fe0]" />
-                                          </div>
+                                          <MoodengFilm scene={FILMS.coin} size={24} />
                                           <div>
                                              <p className="text-sm font-semibold text-[#3d1a8a] dark:text-[#c4b5fd]">
                                                 Watching for your transfer
@@ -4063,7 +4082,11 @@ export default function Repay() {
                <section className="relative overflow-hidden rounded-md-xl border border-[#ede8fb] bg-white shadow-[0_8px_24px_rgba(96,16,210,0.07)] dark:border-[#3d2a60] dark:bg-[#1a1240]">
                      {isProcessing ? (
                         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-white/85 px-6 text-center backdrop-blur-sm">
-                           <Loader2 className="h-8 w-8 animate-spin text-md-primary-1200" aria-hidden="true" />
+                           {payIsMoving ? (
+                              <MoodengFilm scene={FILMS.pay} size={104} />
+                           ) : (
+                              <Loader2 className="h-8 w-8 animate-spin text-md-primary-1200" aria-hidden="true" />
+                           )}
                            <div>
                               <p className="text-md-b1 font-semibold text-md-heading">
                                  {pendingTxHash ? 'Confirming on Base…' : 'Sending payment…'}

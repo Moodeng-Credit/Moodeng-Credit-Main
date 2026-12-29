@@ -31,7 +31,8 @@ import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { FILMS } from '@/components/waiting/films';
-import { MoodengFilm, preloadFilms } from '@/components/waiting/MoodengFilm';
+import { preloadFilms } from '@/components/waiting/filmLoad';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { SEND_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
@@ -1034,7 +1035,7 @@ function SentStatusCard({
                {failed ? (
                   <AlertTriangle className="w-[22px] h-[22px] text-[var(--danger)]" />
                ) : (
-                  <Loader2 className="w-[22px] h-[22px] text-[var(--primary)] animate-spin" />
+                  <MoodengFilm scene={FILMS.coin} size={30} />
                )}
             </div>
             <div className="flex-1 min-w-0">

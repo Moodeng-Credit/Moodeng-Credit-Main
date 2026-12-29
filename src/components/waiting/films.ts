@@ -93,7 +93,7 @@ const catchLoop: FilmScene = {
    first: `${DIR}/catch-first.webp`,
    still: `${DIR}/catch-first.webp`,
    w: 252,
-   h: 340,
+   h: 312,
    cols: 3,
    rows: 3,
    steps: [[0, 700], 1, [2, 900], [3, 140], 4, 5, [6, 900], 7],

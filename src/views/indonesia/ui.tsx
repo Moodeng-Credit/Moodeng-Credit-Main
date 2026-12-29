@@ -150,10 +150,25 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 }
 
 /** One step's heading: hippo + title (+ one short line). */
-export function StepHead({ image, title, subtitle }: { image: string; title: ReactNode; subtitle?: ReactNode }) {
+export function StepHead({
+   image,
+   art,
+   title,
+   subtitle
+}: {
+   image: string;
+   /** A moving picture in place of the still image (same spot, same size). */
+   art?: ReactNode;
+   title: ReactNode;
+   subtitle?: ReactNode;
+}) {
    return (
       <div className="flex items-center gap-3">
-         <img alt="" aria-hidden="true" className="h-[84px] w-[72px] shrink-0 select-none object-contain" draggable={false} src={image} />
+         {art ? (
+            <span className="flex h-[84px] w-[72px] shrink-0 items-end justify-center">{art}</span>
+         ) : (
+            <img alt="" aria-hidden="true" className="h-[84px] w-[72px] shrink-0 select-none object-contain" draggable={false} src={image} />
+         )}
          <div className="min-w-0 flex-1">
             <h2 className="text-[22px] font-extrabold leading-[26px] tracking-[-0.01em]">{title}</h2>
             {subtitle ? <p className="mt-1 text-[15px] leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">{subtitle}</p> : null}

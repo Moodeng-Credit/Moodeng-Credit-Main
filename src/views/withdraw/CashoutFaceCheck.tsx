@@ -17,6 +17,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { FILMS } from '@/components/waiting/films';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { isAndroidDevice, isIOSDevice } from '@/components/worldId/worldIdLaunch';
 
 import {
@@ -176,7 +178,7 @@ export default function CashoutFaceCheck() {
                </>
             ) : step === 'polling' ? (
                <>
-                  <div className="size-12 animate-spin rounded-full border-4 border-md-primary-900 border-t-transparent" />
+                  <MoodengFilm scene={FILMS.coin} size={52} />
                   <h2 className="text-[28px] font-semibold leading-[1.14] text-md-heading dark:text-md-neutral-100">
                      Checking your scan
                   </h2>
