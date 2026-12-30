@@ -18,6 +18,12 @@ export const askKey = (item: Asked): string | null => {
    return paperOfItem(item.id) ?? `${item.kind}:${item.label.replace(/\s+/g, ' ').trim().toLowerCase()}`;
 };
 
+/** The open links that ask for a row of the new list: these are the ones to send again. Pure. */
+export const blockingLinks = (onLink: Record<string, OpenProofLink>, links: OpenProofLink[]): OpenProofLink[] => {
+   const ids = new Set(Object.values(onLink).map((l) => l.id));
+   return links.filter((l) => ids.has(l.id));
+};
+
 /** For each row of the new list (by item id): the open link of theirs that already asks for it. Links come newest first. Pure. */
 export const alreadyAsked = (items: ProofItem[], links: OpenProofLink[]): Record<string, OpenProofLink> => {
    const found: Record<string, OpenProofLink> = {};
@@ -41,6 +47,20 @@ const paperKey = (p: NeededPaper) => (p.id === 'papers_bill' && p.label === MEDI
 export const heldRows = (items: ProofItem[], needed: StillNeeded | null | undefined): ProofItem[] => {
    const done = new Set((needed?.papers ?? []).filter((p) => p.done).map(paperKey));
    return items.filter((i) => i.kind === 'proof' && done.has(askKey(i) ?? ''));
+};
+
+const WE_HOLD = 'We already have: ';
+/**
+ * The database reads the one list itself, so it can know of a paper we hold when the form does not: the form could not read
+ * the list, or it changed since. The rows it named when it refused the link; none it names = every paper on the link.
+ * Null = refused for something else. Pure.
+ */
+export const refusedAsHeld = (message: string, sent: ProofItem[]): ProofItem[] | null => {
+   if (!message.startsWith(WE_HOLD)) return null;
+   const names = `, ${message.slice(WE_HOLD.length).replace(/\. Say why it is needed again.*$/s, '')}, `;
+   const papers = sent.filter((i) => i.kind === 'proof');
+   const named = papers.filter((i) => names.includes(`, ${i.label.trim()}, `));
+   return named.length ? named : papers;
 };
 
 /** The reason to ask again for a paper we hold: this many letters at least, as the database wants. */

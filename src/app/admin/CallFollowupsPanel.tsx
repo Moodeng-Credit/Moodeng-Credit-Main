@@ -6,7 +6,7 @@ import { Check } from 'lucide-react';
 
 import { type CallFollowupSuggestion, createProofRequest, getCallFollowups, openProofLinks } from '@/app/admin/adminSupabase';
 import { AskWarningNote } from '@/app/admin/proof/BeforeYouAsk';
-import { alreadyAsked, heldRows, ON_LINK } from '@/app/admin/proof/sameAsk';
+import { alreadyAsked, blockingLinks, heldRows, linkAsksLine, ON_LINK, refusedAsHeld } from '@/app/admin/proof/sameAsk';
 import type { AskWarning } from '@/app/admin/proof/stillNeeded';
 import { useStillNeeded } from '@/app/admin/proof/useStillNeeded';
 import { LinkBox, SendLinkAgain } from '@/app/admin/ProofRequestComposer';
@@ -63,6 +63,8 @@ export default function CallFollowupsPanel({
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [made, setMade] = useState<{ token: string } | null>(null);
+   // Rows (by id) the database says we hold, when our own read of the list did not know it.
+   const [heldThere, setHeldThere] = useState<string[]>([]);
 
    useEffect(() => {
       let live = true;
@@ -92,7 +94,10 @@ export default function CallFollowupsPanel({
       });
    const offered = (list ?? []).map((s) => s.item);
    const onLink = alreadyAsked(offered, links ?? []);
-   const held = new Set(heldRows(offered, needed).map((i) => i.id));
+   // The link to send again is the one that asks for a row below, not always the newest.
+   const blocking = blockingLinks(onLink, links ?? []);
+   const shownLinks = blocking.length ? blocking : (links ?? []).slice(0, 1);
+   const held = new Set([...heldRows(offered, needed).map((i) => i.id), ...heldThere]);
    const blockedBy = (id: string) => (onLink[id] ? ON_LINK : held.has(id) ? HELD : undefined);
    const items = offered.filter((i) => ticked.has(i.id) && !blockedBy(i.id));
 
@@ -103,7 +108,10 @@ export default function CallFollowupsPanel({
          const result = await createProofRequest({ userId, items, message: null, send: true });
          setMade({ token: result.token });
       } catch (err) {
-         setError(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+         const text = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
+         const refused = refusedAsHeld(text, items);
+         if (refused) setHeldThere((ids) => [...ids, ...refused.map((i) => i.id)]);
+         setError(text);
       } finally {
          setBusy(false);
       }
@@ -141,10 +149,17 @@ export default function CallFollowupsPanel({
                   <div className="mt-3 empty:hidden">
                      <StillOwesNote owes={owes} />
                   </div>
-                  {links?.length ? (
-                     <div className="mt-2 rounded-md bg-[#fff6e5] p-2 text-[13px] text-[#8a5a00]">
-                        <p className="mb-2">They already have an open link ({openProofLinkStatus(links[0])}).</p>
-                        <SendLinkAgain linkId={links[0].id} />
+                  {shownLinks.length ? (
+                     <div className="mt-2 space-y-3 rounded-md bg-[#fff6e5] p-2 text-[13px] text-[#8a5a00]">
+                        {shownLinks.map((link, n) => (
+                           <div key={link.id}>
+                              <p>
+                                 They {n ? 'also' : 'already'} have an open link ({openProofLinkStatus(link)}).
+                              </p>
+                              <p className="mb-2 break-words">{linkAsksLine(link)}</p>
+                              <SendLinkAgain linkId={link.id} />
+                           </div>
+                        ))}
                      </div>
                   ) : null}
                   {!list && !error ? <p className="mt-4 text-[14px] text-[#7a7a7a]">Reading your notes and their file…</p> : null}

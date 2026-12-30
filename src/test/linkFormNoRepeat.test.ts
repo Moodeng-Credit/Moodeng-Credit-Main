@@ -57,6 +57,9 @@ afterEach(async () => {
    host.remove();
 });
 const nothing = () => {};
+// The database's own sentence (20261230070000_team_link_no_repeat.sql).
+const refusal = (names: string) => new Error(`We already have: ${names}. Say why it is needed again (10 letters or more).`);
+const address: ProofItem = { id: 'address', kind: 'proof', label: 'Proof of address' };
 const button = (name: string) => {
    const found = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name));
    if (!found) throw new Error(`no button "${name}"`);
@@ -179,6 +182,50 @@ describe('the link form', () => {
       expect(host.textContent?.match(/Send the same link again/g)).toHaveLength(3);
       expect(host.querySelectorAll('input[aria-label="Their link"]')).toHaveLength(1);
    });
+   it('an older link that asks for a chosen row is shown past the third one, and goes again', async () => {
+      api.openProofLinks.mockResolvedValue([...['a', 'b', 'c'].map((id) => openLink([address], id)), openLink([oldHistory], 'older')]);
+      await open();
+      expect(host.textContent?.match(/Send the same link again/g)).toHaveLength(3);
+      await press(PAY);
+      const again = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Send the same link again');
+      expect(again).toHaveLength(4);
+      await act(async () => again[3].click());
+      expect(api.resendProofRequest.mock.calls).toEqual([['older']]);
+   });
+   it('we could not read the list, the database says we hold it: the reason can be typed, and goes along', async () => {
+      rpc.mockRejectedValue(new Error('down'));
+      api.createProofRequest.mockRejectedValueOnce(refusal(PAY));
+      await open();
+      await press(PAY);
+      await press('Proof of address');
+      await press('Make the link for 2 things');
+      expect(host.textContent).toContain(`We already have: ${PAY}.Why do you need it again?`);
+      expect(host.textContent).not.toContain('10 letters or more');
+      expect(button('Say why you need it again').disabled).toBe(true);
+      await type(WHY, 'The file stops too early.');
+      await press('Make the link for 2 things');
+      expect(api.createProofRequest.mock.calls.map(([sent]) => sent.why)).toEqual([null, 'The file stops too early.']);
+      expect(host.textContent).toContain('Link made.');
+   });
+   it('without the paper the database holds, no reason is needed', async () => {
+      rpc.mockRejectedValue(new Error('down'));
+      api.createProofRequest.mockRejectedValueOnce(refusal(PAY));
+      await open();
+      await press(PAY);
+      await press('Proof of address');
+      await press('Make the link for 2 things');
+      await press(PAY);
+      expect(host.querySelector(WHY)).toBeNull();
+      expect(button('Make the link for 1 thing').disabled).toBe(false);
+   });
+   it('another refusal stays a red line, with no box', async () => {
+      api.createProofRequest.mockRejectedValueOnce(new Error('admins only'));
+      await open();
+      await press(PAY);
+      await press('Make the link for 1 thing');
+      expect(host.textContent).toContain('admins only');
+      expect(host.querySelector(WHY)).toBeNull();
+   });
 });
 
 describe('the box after a call', () => {
@@ -218,6 +265,38 @@ describe('the box after a call', () => {
       await press('Send to them (1)');
       expect(sentItems()).toEqual(['cf_gscore']);
       expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toContain('Thanks for the call');
+   });
+   it('the link that goes again is the one that asks for the row, not the newest', async () => {
+      api.openProofLinks.mockResolvedValue([openLink([address], 'newest'), openLink([oldHistory], 'older')]);
+      await open();
+      expect(host.textContent).toContain('Asks for: GCash or Maya history');
+      expect(host.textContent).not.toContain('Asks for: Proof of address');
+      expect(host.textContent?.match(/Send the same link again/g)).toHaveLength(1);
+      await press('Send the same link again');
+      expect(api.resendProofRequest.mock.calls).toEqual([['older']]);
+   });
+   it('two links that each ask for a row: both can go again', async () => {
+      const gscore: ProofItem = { id: 'cf_gscore', kind: 'proof', label: 'Your GScore' };
+      api.openProofLinks.mockResolvedValue([openLink([gscore], 'newest'), openLink([oldHistory], 'older')]);
+      await open();
+      expect(host.textContent?.match(/Send the same link again/g)).toHaveLength(2);
+      expect(host.textContent).toContain('They also have an open link');
+   });
+   it('no row is on a link: the newest one is shown', async () => {
+      api.openProofLinks.mockResolvedValue([openLink([address], 'newest'), openLink([address], 'older')]);
+      await open();
+      await press('Send the same link again');
+      expect(api.resendProofRequest.mock.calls).toEqual([['newest']]);
+   });
+   it('we could not read the list, the database says we hold it: that row comes off, the rest can go', async () => {
+      rpc.mockRejectedValue(new Error('down'));
+      api.createProofRequest.mockRejectedValueOnce(refusal('Your GCash or bank statement'));
+      await open();
+      await press('Send to them (2)');
+      expect(button('Your GCash or bank statement').disabled).toBe(true);
+      expect(host.textContent).toContain('We already have this. Need it again?');
+      await press('Send to them (1)');
+      expect((api.createProofRequest.mock.calls[1][0].items as ProofItem[]).map((i) => i.id)).toEqual(['cf_gscore']);
    });
    it('a paper we hold can not be ticked either', async () => {
       rpc.mockResolvedValue(history({ done: true }));

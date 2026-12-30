@@ -8,7 +8,17 @@ import { agentProofPicks, createProofRequest, openProofLinks, resendProofRequest
 import AgentProofPicks from '@/app/admin/AgentProofPicks';
 import { INPUT, MAIN_BUTTON, QUIET_BUTTON, TEXT_LINK } from '@/app/admin/call/callParts';
 import BeforeYouAsk, { AskWarningNote } from '@/app/admin/proof/BeforeYouAsk';
-import { alreadyAsked, heldRows, linkAskedOften, linkAsksLine, manyQuestions, ON_LINK, whyEnough } from '@/app/admin/proof/sameAsk';
+import {
+   alreadyAsked,
+   blockingLinks,
+   heldRows,
+   linkAskedOften,
+   linkAsksLine,
+   manyQuestions,
+   ON_LINK,
+   refusedAsHeld,
+   whyEnough
+} from '@/app/admin/proof/sameAsk';
 import { onlyMissing, presetHint, warningFor } from '@/app/admin/proof/stillNeeded';
 import { useStillNeeded } from '@/app/admin/proof/useStillNeeded';
 import StillOwesNote from '@/app/admin/StillOwesNote';
@@ -202,6 +212,8 @@ export default function ProofRequestComposer({
    const [links, setLinks] = useState<OpenProofLink[] | undefined>(undefined);
    // Why a paper we hold is needed again.
    const [why, setWhy] = useState('');
+   // Rows (by id) the database says we hold, when the form's own read of the list did not know it.
+   const [heldThere, setHeldThere] = useState<string[]>([]);
    const owes = useStillOwes(userId);
    const needed = useStillNeeded(userId);
    // The sentence with the missing days, in place of a ready-made item's own hint.
@@ -274,9 +286,13 @@ export default function ProofRequestComposer({
       ...customs.filter((c) => c.kind === 'question' && c.label.trim()).map(({ id, kind, label }) => ({ id, kind, label: label.trim() }))
    ];
    const onLink = alreadyAsked(items, links ?? []);
+   // The three newest, and always one that keeps a chosen row off the new link: that is the link to send again.
+   const blocking = blockingLinks(onLink, links ?? []);
+   const shownLinks = (links ?? []).filter((l, n) => n < 3 || blocking.includes(l));
    // Only these go on the new link.
    const fresh = items.filter((i) => !onLink[i.id]);
-   const held = heldRows(fresh, needed);
+   const heldHere = heldRows(fresh, needed);
+   const held = fresh.filter((i) => heldHere.includes(i) || heldThere.includes(i.id));
    const needsWhy = held.length > 0;
    const whyMissing = needsWhy && !whyEnough(why);
    const tooMany = fresh.length > MAX_ITEMS;
@@ -300,7 +316,11 @@ export default function ProofRequestComposer({
          setMade({ token: result.token, items: fresh, whyLost: needsWhy && !result.whySaved });
          onCreated?.();
       } catch (err) {
-         setError(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+         const text = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
+         const refused = refusedAsHeld(text, fresh);
+         // The box for the reason opens and names them: no red line that says the same.
+         if (refused?.length && !needsWhy) setHeldThere((ids) => [...ids, ...refused.map((i) => i.id)]);
+         else setError(text);
       } finally {
          setBusy(false);
       }
@@ -350,7 +370,7 @@ export default function ProofRequestComposer({
                         <p className="text-[14px] font-bold">
                            {links.length > 1 ? `They already have ${links.length} links that work` : 'They already have a link that works'}
                         </p>
-                        {links.slice(0, 3).map((link, n) => {
+                        {shownLinks.map((link, n) => {
                            const heldOnIt = heldRows(link.items ?? [], needed);
                            const asks = linkAsksLine(link);
                            return (

@@ -1,6 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { alreadyAsked, askKey, heldRows, linkAskedOften, linkAsksLine, manyQuestions, whyEnough } from '@/app/admin/proof/sameAsk';
+import {
+   alreadyAsked,
+   askKey,
+   blockingLinks,
+   heldRows,
+   linkAskedOften,
+   linkAsksLine,
+   manyQuestions,
+   refusedAsHeld,
+   whyEnough
+} from '@/app/admin/proof/sameAsk';
 import { parseStillNeeded, presetHint } from '@/app/admin/proof/stillNeeded';
 import { ALSO_WALLET_LABEL, alsoWalletHint, type OpenProofLink, payAccountHint, type ProofItem } from '@/lib/proofRequests';
 
@@ -117,5 +128,41 @@ describe('the lines under the rows', () => {
    });
    it('more than one question in a row', () => {
       expect([manyQuestions('A? B?'), manyQuestions('A?'), manyQuestions('A？B？'), manyQuestions('')]).toEqual([true, false, true, false]);
+   });
+});
+
+describe('the links to send again', () => {
+   it('those that ask for a row, each once, newest first', () => {
+      const links = [link('new', [row('address')]), link('mid', [row('cf_bank')]), link('old', [row('cf_gscore'), row('address')])];
+      const onLink = alreadyAsked([row('cf_gscore'), row('papers_history'), row('wallet', 'GCash or Maya history')], links);
+      expect(blockingLinks(onLink, links).map((l) => l.id)).toEqual(['mid', 'old']);
+      expect(blockingLinks({}, links)).toEqual([]);
+   });
+});
+
+describe('the database refused: we hold it', () => {
+   const refusal = (names: string) => `We already have: ${names}. Say why it is needed again (10 letters or more).`;
+   const pay = row('papers_history', 'The account your pay goes into');
+   const bill = row('papers_bill', 'A bill, with your name');
+   const ids = (rows: ProofItem[] | null) => rows?.map((r) => r.id);
+   it('the rows it named, also with a comma in the name', () => {
+      expect(ids(refusedAsHeld(refusal('A bill, with your name'), [pay, bill]))).toEqual(['papers_bill']);
+      expect(ids(refusedAsHeld(refusal(`${bill.label}, ${pay.label}`), [pay, bill, row('q_1', 'Who is Ben?', 'question')]))).toEqual([
+         'papers_history',
+         'papers_bill'
+      ]);
+   });
+   it('a name that is only a part of another one is not that row', () => {
+      expect(ids(refusedAsHeld(refusal('Your payslip in full'), [row('a', 'Your payslip'), row('b', 'Your payslip in full')]))).toEqual([
+         'b'
+      ]);
+   });
+   it('no row found by name: every paper on the link. Another refusal: null', () => {
+      expect(ids(refusedAsHeld(refusal('Something else'), [pay, row('q_1', 'Who is Ben?', 'question')]))).toEqual(['papers_history']);
+      expect(refusedAsHeld('admins only', [pay])).toBeNull();
+   });
+   it('the sentence is the one the database says', () => {
+      const sql = readFileSync('supabase/migrations/20261230070000_team_link_no_repeat.sql', 'utf8');
+      expect(sql).toContain(`'${refusal('%')}'`);
    });
 });
