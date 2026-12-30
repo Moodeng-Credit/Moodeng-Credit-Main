@@ -5,7 +5,7 @@ import { SITE_URL } from './loanAccess.ts';
 import { type PathFacts, personPath } from './personPath.ts';
 import { CONTINUE_PATH, type UpdateCard, type UpdateText, updateText, updateWays, waitsWithoutPapers } from './personUpdate.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
-import { emailHtml, senders as proofSenders } from './proofGuard.ts';
+import { emailHtml, senders as proofSenders } from './proofSend.ts';
 import { firstNameFor } from './signupNoPapers.ts';
 import { weekdayProblem } from './weekdayCheck.ts';
 

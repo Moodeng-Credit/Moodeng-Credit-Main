@@ -16,7 +16,7 @@ import { teamStepIn } from './messengerIncomeDocReply.ts';
 import { isEmailable } from './messengerStuckAlert.ts';
 import { noPapersToday } from './noPapersToday.ts';
 import { lookAt, updateWords } from './personUpdateSend.ts';
-import { emailHtml } from './proofGuard.ts';
+import { emailHtml } from './proofSend.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import {
    CHAT_OPEN_MS,
