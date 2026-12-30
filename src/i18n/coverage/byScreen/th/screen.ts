@@ -113,6 +113,8 @@ export const thScreen: Record<string, string> = {
    'Or open this page in Chrome (you may need to sign in again)': 'หรือเปิดหน้านี้ใน Chrome (คุณอาจต้องเข้าสู่ระบบอีกครั้ง)',
    'Or open this page in Safari (you may need to sign in again)': 'หรือเปิดหน้านี้ใน Safari (คุณอาจต้องเข้าสู่ระบบอีกครั้ง)',
    'How to send your money history': 'วิธีส่งประวัติการทำรายการของคุณ',
+   'Best: one file for the whole month. Nothing gets skipped.': 'ดีที่สุด: ไฟล์เดียวครบทั้งเดือน ไม่มีอะไรตกหล่น',
+   'Or take screenshots: every screen, no skipping.': 'หรือแคปหน้าจอ: ทุกหน้า ห้ามข้าม',
    'The last 30 days. Every page.': '30 วันล่าสุด ทุกหน้า',
    'Which app does your money come into?': 'เงินของคุณเข้าที่แอปไหน?',
    'Another app': 'แอปอื่น',

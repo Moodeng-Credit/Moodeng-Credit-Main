@@ -19,6 +19,8 @@ const dec = (from: number, to: number): DayRange => ({
    to: `2026-12-${String(to).padStart(2, '0')}`
 });
 
+/** Their list stops on a day before today: the 30 days end there. */
+const upTo = (window: DayRange, ...seen: DayRange[]): Paper => ({ ...row(), window: { ...window, seen } });
 const from = (app: SawApp, paper: Paper): Paper => ({ ...paper, window: { ...paper.window!, app } });
 
 export const HELD_STATES: Record<string, Paper> = {
@@ -36,5 +38,8 @@ export const HELD_STATES: Record<string, Paper> = {
    'gcash-first-22': from('gcash', row(dec(2, 23))),
    'gotyme-two-stretches': from('gotyme', row(dec(2, 10), dec(18, 31))),
    'unionbank-middle-10': from('unionbank', row(dec(8, 17))),
+   'quiet-since-23': from('gcash', upTo({ from: '2026-11-24', to: '2026-12-23' }, dec(2, 23))),
+   'quiet-three-weeks': from('gcash', upTo({ from: '2026-11-11', to: '2026-12-10' }, { from: '2026-11-20', to: '2026-12-10' })),
+   'quiet-few': upTo({ from: '2026-11-26', to: '2026-12-25' }, dec(23, 25)),
    'gcash-late-3': from('gcash', row(dec(23, 25)))
 };

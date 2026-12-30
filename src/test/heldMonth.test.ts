@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { faultPicture, heldMonth, heldMonthLine, paperApp, paperFault } from '@/lib/paperFaults';
 import { openGuide } from '@/lib/papersHowTo';
 import { missingDaysLine, type Paper, parseMyPapers } from '@/lib/papersStep';
+import { type DayRange, missingDays, MONTH_SPARE } from '@/lib/twoMonths';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 
@@ -44,7 +45,11 @@ describe('the days we hold, the days to send', () => {
          'unionbank-middle-10',
          'Your history shows 8 Dec to 17 Dec | Send 2 Dec to 7 Dec and 18 Dec to today too. Same UnionBank. | dates | add'
       ],
-      ['gcash-late-3', 'Your history shows 3 days so far | Send 2 Dec to today. | so_far | add']
+      ['gcash-late-3', 'Your history shows 3 days so far | Send 2 Dec to today. | so_far | add'],
+      // Their list stops before today: the month ends there, and "today" is not said.
+      ['quiet-since-23', 'Your history shows 2 Dec to 23 Dec | Send 24 Nov to 1 Dec too. Same GCash. | dates | add'],
+      ['quiet-three-weeks', 'Your history shows 20 Nov to 10 Dec | Send 11 Nov to 19 Nov too. Same GCash. | dates | add'],
+      ['quiet-few', 'Your history shows 3 days so far | Send 26 Nov to 25 Dec. | so_far | add']
    ])('%s', (name, words) => {
       expect(say(HELD_STATES[name])).toBe(words);
       const [en, fil] = [card(HELD_STATES[name]), card(HELD_STATES[name], 'fil')];
@@ -77,6 +82,35 @@ describe('the days we hold, the days to send', () => {
       expect(appOf('maribank')).toEqual({ ...ROW.window, app: 'maribank' });
       for (const bad of [undefined, null, '', 'GCash', 'bank samplebank PHP', 'toString', 1, ['gcash'], { app: 'gcash' }])
          expect(appOf(bad), String(bad)).toEqual(ROW.window);
+   });
+
+   it('what is asked is always enough: at most two days stay out', () => {
+      const month = { from: '2026-12-02', to: '2026-12-31' };
+      const asks = (...seen: DayRange[]) => missingDays({ ...month, seen }, MONTH_SPARE);
+      const day = (a: number, b: number) => ({
+         from: `2026-12-${String(a).padStart(2, '0')}`,
+         to: `2026-12-${String(b).padStart(2, '0')}`
+      });
+      // A hole of two days is let go, a second one is not.
+      expect(asks(day(2, 9), day(12, 31))).toEqual([]);
+      expect(asks(day(2, 5), day(8, 12), day(15, 20))).toEqual([day(13, 14), day(21, 31)]);
+      expect(asks(day(3, 9), day(11, 15), day(17, 20))).toEqual([day(16, 16), day(21, 31)]);
+      // Two months: every small hole, as before.
+      expect(missingDays({ ...month, seen: [day(2, 5), day(8, 12), day(15, 20)] })).toEqual([day(21, 31)]);
+      // "1 Dec" instead of "30 Nov" costs a day too.
+      const late = { from: '2026-11-30', to: '2026-12-29' };
+      expect(missingDays({ ...late, seen: [day(10, 29)] }, MONTH_SPARE)).toEqual([day(1, 9)]);
+      expect(missingDays({ ...late, seen: [day(10, 15), day(18, 29)] }, MONTH_SPARE)).toEqual([{ from: '2026-11-30', to: '2026-12-09' }]);
+      // Any month with holes: what stays out is two days or less.
+      const n = (r: DayRange) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 + 1;
+      for (let i = 1; i < 2 ** 10; i++) {
+         const seen = Array.from({ length: 10 }, (_, k) => k)
+            .filter((k) => i & (1 << k))
+            .map((k) => day(2 + k * 3, 2 + k * 3 + (i % 3)));
+         const asked = asks(...seen);
+         const covered = seen.reduce((t, r) => t + n(r), 0) + asked.reduce((t, r) => t + n(r), 0);
+         expect(covered, String(i)).toBeGreaterThanOrEqual(28);
+      }
    });
 
    it('no card: nothing held, nothing left to ask, a file not read yet, another state or paper, two months', () => {
@@ -133,6 +167,7 @@ describe('the days we hold, the days to send', () => {
       expect(JSON.stringify(gcash?.guide?.steps)).toContain('Pick 24 Dec to today');
       expect(JSON.stringify(opens('gotyme-two-stretches')?.guide)).toContain('GoTyme');
       expect(opens('gcash-late-3')).toEqual({ pick: 'app' });
+      expect(JSON.stringify(opens('quiet-since-23')?.guide?.steps)).toContain('Pick 24 Nov to 1 Dec');
    });
 
    it('Indonesian, Thai and Vietnamese get the line two months have', () => {
@@ -140,6 +175,7 @@ describe('the days we hold, the days to send', () => {
       expect(line('first-22', 'id')).toBe('Sekarang tambahkan 24 Des sampai hari ini.');
       expect(line('late-3', 'id')).toBe('Sekarang tambahkan 2 Des sampai hari ini.');
       expect(line('gcash-first-22', 'id')).toBe('Sekarang tambahkan 24 Des sampai hari ini, dari GCash yang sama.');
+      expect(line('quiet-since-23', 'id')).toBe('Sekarang tambahkan 24 Nov sampai 1 Des, dari GCash yang sama.');
       expect(line('gcash-late-3', 'id')).toBe('Sekarang tambahkan 2 Des sampai hari ini.');
       expect(line('first-22', 'th')).toContain('24 ธ.ค.');
       expect(line('first-22', 'vi')).toContain('hôm nay');
@@ -196,7 +232,7 @@ describe('on the loan form', () => {
    it('nothing held: today’s row; two months: the line and the bar it had', async () => {
       await show('missing');
       expect(at('paper-fault')).toBeNull();
-      expect(said('paper-hint')).toBe('The last 30 days, or last month’s full statement, with the dates showing');
+      expect(said('paper-hint')).toBe('Best: a PDF of the last 30 days or all of last month. Or screenshots with the dates.');
       await show('twostatement');
       expect(at('paper-fault')).toBeNull();
       expect(said('paper-hint')).toBe('Loans over $20 need two months.Now add 1 Oct to 31 Oct.');

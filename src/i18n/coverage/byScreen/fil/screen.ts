@@ -40,6 +40,8 @@ export const filScreen: Record<string, string> = {
       'Naghihintay ang application mo, hindi ito rejected. Pakisagot sa ibaba para makapag-decide ang team.',
    'We need your answer': 'Kailangan namin ang sagot mo',
    'How to send your money history': 'Paano i-send ang money history mo',
+   'Best: one file for the whole month. Nothing gets skipped.': 'Pinakasigurado: isang file para sa buong buwan. Walang nalalaktawan.',
+   'Or take screenshots: every screen, no skipping.': 'O screenshots: bawat screen, walang laktaw.',
    'The last 30 days. Every page.': 'Huling 30 araw. Bawat page.',
    'Which app does your money come into?': 'Saang app pumapasok ang pera mo?',
    'Another app': 'Ibang app',

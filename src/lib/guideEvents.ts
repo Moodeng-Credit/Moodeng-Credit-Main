@@ -2,7 +2,7 @@
 // Only ids of ours: never a name, a file, or a word they typed. The guides: @/lib/papersHowTo.
 import posthog from 'posthog-js';
 
-import type { GuideId, PickGroup, PickId } from '@/lib/papersHowTo';
+import type { GuideId, GuideWay, PickGroup, PickId } from '@/lib/papersHowTo';
 import type { PaperCode, PaperId } from '@/lib/papersStep';
 
 /** Where the guide is, and what was wrong with the paper. */
@@ -15,7 +15,11 @@ export type GuideAt = {
 };
 type GuideEvents = {
    /** The guide is on the screen. step = the one it opened on (1 = the first), null = ways to choose from, none marked. */
-   paper_guide_open: { guide: GuideId; step: number | null; steps: number };
+   paper_guide_open: { guide: GuideId; step: number | null; steps: number; way?: GuideWay };
+   /** They changed between the PDF and the screenshots; `way` = the one they start now. */
+   paper_guide_way: { guide: GuideId; way: GuideWay };
+   /** "Easier: get the PDF from …" on a fix card. */
+   paper_easier_pdf: { guide: GuideId };
    /** This step was on the screen: once a step each time a guide opens. */
    paper_guide_step: { guide: GuideId; step: number; steps: number };
    /** The guide's one button. */
