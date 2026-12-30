@@ -95,7 +95,7 @@ begin
     if v_held is not null then
       raise exception 'We already have: %. Say why it is needed again (10 letters or more).', v_held;
     elsif v_came is not null then
-      raise exception 'Came in and not looked at yet: %. Say why it is asked for again (10 letters or more).', v_came;
+      raise exception 'Already with us and not looked at yet, or a file that may be it is not read yet: %. Say why it is asked for again (10 letters or more).', v_came;
     elsif v_often is not null then
       raise exception 'Asked for 3 times in the last 24 hours: %. Say why it is asked for again (10 letters or more).', v_often;
     end if;

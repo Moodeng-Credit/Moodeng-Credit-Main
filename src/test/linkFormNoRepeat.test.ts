@@ -135,15 +135,14 @@ describe('the link form', () => {
    });
    const received = { at: '2026-04-08T13:32:00Z', door: 'documents', files: 1, unsure: true };
    it.each([
-      ['is being read', { state: 'reading' }, 'Came in and not looked at yet: ', 'Sent, and waits for a look.'],
-      ['may have come in', { state: 'missing', received }, 'Came in and not looked at yet: ', 'Came in by the Documents page on 8 Apr at 21:32'],
-      ['was asked 3 times', { asked: 3 }, 'Asked for 3 times in the last 24 hours: ', 'A person decides: say why.']
-   ])('a paper that %s: only with a reason, and then one tap', async (_name, over, line, words) => {
+      ['is being read', { state: 'reading' }, `${PAY}: Sent or answered already. It waits for a look.`],
+      ['may have come in', { state: 'missing', received }, `${PAY}: A file came in by the Documents page on 8 Apr at 21:32 and is not read yet. It may be this paper.`],
+      ['was asked 3 times', { asked: 3 }, `Asked for 3 times in the last 24 hours: ${PAY}.`]
+   ])('a paper that %s: only with a reason, and then one tap', async (_name, over, line) => {
       rpc.mockResolvedValue(history(over));
       await open();
       await press(PAY);
-      expect(host.textContent).toContain(`${line}${PAY}.Why do you need it again?`);
-      expect(host.textContent).toContain(words);
+      expect(host.textContent).toContain(`${line}Why do you need it again?`);
       expect(button('Say why you need it again').disabled).toBe(true);
       await type(WHY, 'The file stops too early.');
       await press('Make the link for 1 thing');
@@ -162,12 +161,12 @@ describe('the link form', () => {
    it('we could not read the list, the database says it came in: the box opens with its words', async () => {
       rpc.mockRejectedValue(new Error('down'));
       api.createProofRequest.mockRejectedValueOnce(
-         new Error(`Came in and not looked at yet: ${PAY}. Say why it is asked for again (10 letters or more).`)
+         new Error(`Already with us and not looked at yet, or a file that may be it is not read yet: ${PAY}. Say why it is asked for again (10 letters or more).`)
       );
       await open();
       await press(PAY);
       await press('Make the link for 1 thing');
-      expect(host.textContent).toContain(`Came in and not looked at yet: ${PAY}.Why do you need it again?`);
+      expect(host.textContent).toContain(`Already with us and not looked at yet, or a file that may be it is not read yet: ${PAY}.Why do you need it again?`);
       expect(host.textContent).not.toContain('10 letters or more');
    });
    it('the database does not take the reason yet: it says so', async () => {
@@ -343,7 +342,7 @@ describe('the box after a call', () => {
       expect(button('Send to them (1)').disabled).toBe(false);
    });
    it.each([
-      ['waits for a look', { state: 'waiting_team' }, 'Sent, and waits for a look. Need it again?'],
+      ['waits for a look', { state: 'waiting_team' }, 'Sent or answered already. It waits for a look. Need it again?'],
       ['was asked 3 times', { asked: 3 }, 'Asked for 3 times in the last 24 hours. Need it again?']
    ])('a paper that %s is not ticked, with its own words', async (_name, over, words) => {
       rpc.mockResolvedValue(history(over));

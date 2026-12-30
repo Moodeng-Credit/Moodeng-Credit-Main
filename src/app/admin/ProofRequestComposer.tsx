@@ -16,6 +16,7 @@ import {
    linkAsksLine,
    manyQuestions,
    ON_LINK,
+   type Reason,
    reasonLine,
    reasonRows,
    refusedForReason,
@@ -294,7 +295,8 @@ export default function ProofRequestComposer({
    // Only these go on the new link.
    const fresh = items.filter((i) => !onLink[i.id]);
    const reasonHere = reasonRows(fresh, needed);
-   const reasonOf = (i: ProofItem): WhyAgain | undefined => reasonHere[i.id]?.why ?? reasonThere[i.id];
+   const reasonOf = (i: ProofItem): Reason | undefined =>
+      reasonHere[i.id] ?? (reasonThere[i.id] ? { why: reasonThere[i.id] } : undefined);
    const needsWhy = fresh.some(reasonOf);
    const whyMissing = needsWhy && !whyEnough(why);
    const tooMany = fresh.length > MAX_ITEMS;

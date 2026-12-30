@@ -166,10 +166,11 @@ const cameIn = ({ received }: NeededPaper, now: Date): string | null => {
    const when = daysAgo === 0 ? '' : daysAgo === 1 ? 'yesterday ' : `on ${date} ${month} `;
    return `by ${DOOR[received.door]} ${when}at ${at}`;
 };
+const mayBeWords = (came: string) => `A file came in${came} and is not read yet. It may be this paper.`;
 /** The same on a paper that is still missing: that file may be it. Empty = there is none. */
 const mayBeIn = (paper: NeededPaper, now: Date): string => {
    const came = cameIn(paper, now);
-   return came ? `. A file came in ${came} and is not read yet. It may be this paper.` : '';
+   return came ? `. ${mayBeWords(` ${came}`)}` : '';
 };
 /** One line under "Still missing". Pure. */
 export const missingLine = (paper: NeededPaper, now: Date = new Date()): string => `${missingWords(paper)}${mayBeIn(paper, now)}`;
@@ -208,8 +209,11 @@ export const whyAgain = (paper: NeededPaper): WhyAgain | null =>
 export const whyAgainText = (why: WhyAgain, paper: NeededPaper | undefined, now: Date = new Date()): string => {
    if (why === 'have') return 'We already have this.';
    if (why === 'often') return `Asked for ${Math.max(paper?.asked ?? 0, ASKED_ENOUGH)} times in the last 24 hours. A person decides: say why.`;
-   const came = paper && cameIn(paper, now);
-   return came ? `Came in ${came} and is not looked at yet.` : 'Sent, and waits for a look.';
+   // No file: "paid in cash", "I have no electric bill" and "I can't get this" wait for a person too.
+   if (!paper?.received) return 'Sent or answered already. It waits for a look.';
+   const by = cameIn(paper, now);
+   const came = by ? ` ${by}` : '';
+   return paper.received.unsure ? mayBeWords(came) : `Came in${came} and is being read.`;
 };
 
 export type AskWarning = { level: 'info' | 'have' | 'asked' | 'stop'; text: string };

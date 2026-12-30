@@ -193,11 +193,13 @@ describe('the warnings', () => {
       const at = (over: Record<string, unknown>, id = 'papers_history') =>
          warningFor([id], parsed([paper({ asked: 0, ...over })]), new Date('2026-04-09T03:00:00Z'))[id];
       const received = { at: '2026-04-08T13:32:00Z', door: 'messenger', files: 1 };
-      const came = { level: 'have', text: 'Came in by Messenger yesterday at 21:32 and is not looked at yet.' };
+      const came = { level: 'have', text: 'Came in by Messenger yesterday at 21:32 and is being read.' };
+      const mayBe = { level: 'have', text: 'A file came in by Messenger yesterday at 21:32 and is not read yet. It may be this paper.' };
       expect(at({ state: 'waiting_team', received })).toEqual(came);
-      expect(at({ state: 'missing', asked: 3, received: { ...received, unsure: true } })).toEqual(came);
-      expect(at({ state: 'reading' })).toEqual({ level: 'have', text: 'Sent, and waits for a look.' });
-      expect(at({ id: 'papers_payslips', state: 'missing', received }, 'work')).toEqual(came);
+      expect(at({ state: 'missing', asked: 3, received: { ...received, unsure: true } })).toEqual(mayBe);
+      expect(at({ state: 'reading' })).toEqual({ level: 'have', text: 'Sent or answered already. It waits for a look.' });
+      expect(at({ state: 'reading', received: { ...received, door: 'new door' } })?.text).toBe('Came in and is being read.');
+      expect(at({ id: 'papers_payslips', state: 'waiting_team', received }, 'work')).toEqual(came);
    });
    it('their GCash or Maya is asked as well as the history: never "we have this", the count stays', () => {
       const at = (over: Record<string, unknown>) => warningFor(['wallet'], parsed([paper(over)])).wallet;
@@ -238,7 +240,7 @@ describe('ask only for what is missing', () => {
       expect(waitingLine(parsed([said]).papers[0])).toBe('Electric bill: sent or answered in the app');
       expect(warningFor(['address'], parsed([said])).address).toEqual({
          level: 'have',
-         text: 'Sent, and waits for a look.'
+         text: 'Sent or answered already. It waits for a look.'
       });
    });
    it('a file that may be it came in, or it was asked 3 times: left out too', () => {

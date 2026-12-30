@@ -1,4 +1,4 @@
-import { type AskWarning, type NeededPaper, paperOfItem, type StillNeeded, type WhyAgain, whyAgain } from '@/app/admin/proof/stillNeeded';
+import { type AskWarning, type NeededPaper, paperOfItem, type StillNeeded, type WhyAgain, whyAgain, whyAgainText } from '@/app/admin/proof/stillNeeded';
 import { ALSO_WALLET_ITEM, ALSO_WALLET_LABEL, type OpenProofLink, type ProofItem } from '@/lib/proofRequests';
 
 // A link made by hand: what is on an open link of theirs already, and what we hold. The database has the same rule
@@ -49,9 +49,11 @@ export const heldRows = (items: ProofItem[], needed: StillNeeded | null | undefi
    return items.filter((i) => i.kind === 'proof' && done.has(askKey(i) ?? ''));
 };
 
-/** The rows (by item id) that need a reason, and the paper they ask for. Pure. */
-export const reasonRows = (items: ProofItem[], needed: StillNeeded | null | undefined): Record<string, { why: WhyAgain; paper: NeededPaper }> => {
-   const found: Record<string, { why: WhyAgain; paper: NeededPaper }> = {};
+/** Why a row needs a reason, and the paper it asks for. No paper = only the database knew. */
+export type Reason = { why: WhyAgain; paper?: NeededPaper };
+/** The rows (by item id) that need a reason. Pure. */
+export const reasonRows = (items: ProofItem[], needed: StillNeeded | null | undefined): Record<string, Reason> => {
+   const found: Record<string, Reason> = {};
    for (const item of items) {
       const paper = item.kind === 'proof' ? needed?.papers.find((p) => paperKey(p) === askKey(item)) : undefined;
       const why = paper && whyAgain(paper);
@@ -63,14 +65,19 @@ export const reasonRows = (items: ProofItem[], needed: StillNeeded | null | unde
 /** How the database names them, in the order it looks (create_proof_request). */
 const REFUSED: Array<[WhyAgain, string]> = [
    ['have', 'We already have: '],
-   ['came', 'Came in and not looked at yet: '],
+   ['came', 'Already with us and not looked at yet, or a file that may be it is not read yet: '],
    ['often', 'Asked for 3 times in the last 24 hours: ']
 ];
-/** Over the box for the reason: each kind with its own rows. Pure. */
-export const reasonLine = (items: ProofItem[], whyOf: (item: ProofItem) => WhyAgain | undefined): string =>
+/** Over the box for the reason: each kind with its own rows. What came in is said row by row, in the words under the row. Pure. */
+export const reasonLine = (items: ProofItem[], reasonOf: (item: ProofItem) => Reason | undefined, now: Date = new Date()): string =>
    REFUSED.flatMap(([why, words]) => {
-      const labels = items.filter((i) => whyOf(i) === why).map((i) => i.label);
-      return labels.length ? [`${words}${labels.join(', ')}.`] : [];
+      const rows = items.flatMap((item) => {
+         const reason = reasonOf(item);
+         return reason?.why === why ? [{ label: item.label, paper: reason.paper }] : [];
+      });
+      const said = why === 'came' ? rows.filter((r) => r.paper) : [];
+      const rest = rows.filter((r) => !said.includes(r)).map((r) => r.label);
+      return [...said.map((r) => `${r.label}: ${whyAgainText(why, r.paper, now)}`), ...(rest.length ? [`${words}${rest.join(', ')}.`] : [])];
    }).join(' ');
 /**
  * The database reads the one list itself, so it can know of a paper that needs a reason when the form does not: the form

@@ -52,7 +52,7 @@ PASTE_THE_MIGRATION_HERE
         when sqlstate 'DRY01' then v_said := 'made';
         when others then v_said := case when sqlerrm like 'They already have a link that asks for: %' then 'open link'
                                         when sqlerrm like 'We already have: %' then 'a'
-                                        when sqlerrm like 'Came in and not looked at yet: %' then 'b'
+                                        when sqlerrm like 'Already with us and not looked at yet, or a file that may be it is not read yet: %' then 'b'
                                         when sqlerrm like 'Asked for 3 times in the last 24 hours: %' then 'c'
                                         else 'other: ' || sqlstate end;
       end;

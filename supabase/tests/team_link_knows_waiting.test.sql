@@ -17,7 +17,7 @@ create function pg_temp.person(n int, p_history jsonb, p_more jsonb default '[]'
   insert into public.users values (pg_temp.u(n));
   insert into public.list values (pg_temp.u(n), jsonb_build_array('{"id": "papers_history", "label": "One month", "done": false, "state": "missing", "asked": 0}'::jsonb || p_history) || p_more) $$;
 select set_config('t.uid', pg_temp.u(99)::text, false), set_config('t.admin', 'yes', false) \g /dev/null
-\set came '''Came in and not looked at yet: Pay account. Say why it is asked for again (10 letters or more).'''
+\set came '''Already with us and not looked at yet, or a file that may be it is not read yet: Pay account. Say why it is asked for again (10 letters or more).'''
 \set often '''Asked for 3 times in the last 24 hours: Pay account. Say why it is asked for again (10 letters or more).'''
 \set held '''We already have: Pay account. Say why it is needed again (10 letters or more).'''
 
@@ -48,7 +48,7 @@ select pg_temp.ok((select bool_and(q.why_again = 'The file stops too early.') an
 select pg_temp.person(121, '{"asked": 3}', '[{"id": "papers_payslips", "label": "P", "done": false, "state": "waiting_team"}, {"id": "papers_gscore", "label": "G", "done": true}, {"id": "papers_electric", "label": "E", "done": false, "state": "missing", "asked": 0}]');
 create temp table rows_of as select pg_temp.row_of('cf_gscore', 'GScore') as g, pg_temp.row_of('cf_payslips', 'Payslips') as p, pg_temp.row_of('papers_history', 'Pay account') as h, pg_temp.row_of('papers_electric', 'Electric') as e;
 select pg_temp.ok(pg_temp.try(121, jsonb_build_array(h, p, g, e)) = 'We already have: GScore. Say why it is needed again (10 letters or more).', 'all of them: the one we hold is said') from rows_of;
-select pg_temp.ok(pg_temp.try(121, jsonb_build_array(h, p, e)) = 'Came in and not looked at yet: Payslips. Say why it is asked for again (10 letters or more).', 'then the one that came in') from rows_of;
+select pg_temp.ok(pg_temp.try(121, jsonb_build_array(h, p, e)) = 'Already with us and not looked at yet, or a file that may be it is not read yet: Payslips. Say why it is asked for again (10 letters or more).', 'then the one that came in') from rows_of;
 select pg_temp.ok(pg_temp.try(121, jsonb_build_array(h, e)) = :often, 'then the one asked 3 times') from rows_of;
 select pg_temp.ok(pg_temp.try(121, jsonb_build_array(e)) = 'made', 'the rest: made') from rows_of;
 
@@ -57,7 +57,7 @@ select pg_temp.ok(pg_temp.try(112, pg_temp.pay()) = 'They already have a link th
   and pg_temp.try(112, pg_temp.pay(), 'a very good reason') like 'They already have a link%', 'on an open link already: that is said first, and a reason does not open it');
 select pg_temp.person(131, '{}', '[{"id": "papers_bill", "kind": "medical", "label": "M", "done": false, "state": "waiting_team"}]');
 select pg_temp.ok(pg_temp.try(131, jsonb_build_array(pg_temp.row_of('cf_bills', 'The bill'))) = 'made', 'a medical bill that waits does not hold back the ordinary bill');
-select pg_temp.ok(pg_temp.try(131, jsonb_build_array(pg_temp.row_of('papers_bill', 'The prescription or hospital bill'))) like 'Came in and not looked at yet:%', 'the medical bill itself does wait');
+select pg_temp.ok(pg_temp.try(131, jsonb_build_array(pg_temp.row_of('papers_bill', 'The prescription or hospital bill'))) like 'Already with us and not looked at yet,%', 'the medical bill itself does wait');
 select pg_temp.person(132, '{"state": "reading"}');
 update public.list set broken = true where user_id = pg_temp.u(132);
 select pg_temp.person(133, '{"asked": "many"}');

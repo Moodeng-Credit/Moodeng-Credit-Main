@@ -113,8 +113,23 @@ describe('a paper we hold', () => {
    });
    it('the line over the box: each kind with its own rows, in the order the database looks', () => {
       const why: Record<string, 'have' | 'came' | 'often'> = { a: 'often', b: 'have', c: 'came', d: 'have' };
-      expect(reasonLine(['a', 'b', 'c', 'd', 'e'].map((id) => row(id, id.toUpperCase())), (i) => why[i.id])).toBe(
-         'We already have: B, D. Came in and not looked at yet: C. Asked for 3 times in the last 24 hours: A.'
+      expect(reasonLine(['a', 'b', 'c', 'd', 'e'].map((id) => row(id, id.toUpperCase())), (i) => (why[i.id] ? { why: why[i.id] } : undefined))).toBe(
+         'We already have: B, D. Already with us and not looked at yet, or a file that may be it is not read yet: C. Asked for 3 times in the last 24 hours: A.'
+      );
+   });
+   it('what came in is said row by row, in the words under the row', () => {
+      const received = { at: '2026-04-08T13:32:00Z', door: 'messenger', files: 1 };
+      const papers = needed(
+         { ...history, state: 'waiting_team', received },
+         { ...history, id: 'papers_payslips', state: 'missing', received: { ...received, unsure: true } },
+         { ...history, id: 'papers_gscore', state: 'waiting_team' }
+      );
+      const rows = [row('cf_bank', 'History'), row('cf_payslips', 'Payslips'), row('cf_gscore', 'GScore')];
+      const reasons = reasonRows(rows, papers);
+      expect(reasonLine(rows, (i) => reasons[i.id], new Date('2026-04-08T14:00:00Z'))).toBe(
+         'History: Came in by Messenger at 21:32 and is being read. ' +
+            'Payslips: A file came in by Messenger at 21:32 and is not read yet. It may be this paper. ' +
+            'GScore: Sent or answered already. It waits for a look.'
       );
    });
    it('a reason has 10 letters, spaces around it do not count', () => {
@@ -186,7 +201,7 @@ describe('the database refused: it wants a reason', () => {
       const sql = readFileSync('supabase/migrations/20261230090000_team_link_knows_waiting.sql', 'utf8');
       for (const [why, words] of [
          ['have', refusal('%')],
-         ['came', 'Came in and not looked at yet: %. Say why it is asked for again (10 letters or more).'],
+         ['came', 'Already with us and not looked at yet, or a file that may be it is not read yet: %. Say why it is asked for again (10 letters or more).'],
          ['often', 'Asked for 3 times in the last 24 hours: %. Say why it is asked for again (10 letters or more).']
       ]) {
          expect(sql).toContain(`'${words}'`);
