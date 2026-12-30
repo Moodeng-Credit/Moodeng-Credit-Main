@@ -273,6 +273,40 @@ Deno.test('nothing sent here, and the paper waits with a person (sent another wa
    );
 });
 
+Deno.test('nothing to ask only because an unread file may be the paper: wait and look again, never left to a person', async () => {
+   const nothing = { mark: 'missing', code: 'nothing' };
+   const received = { at: '2026-01-02T03:04:05Z', door: 'documents', files: 1, ref: 'd1', unsure: true };
+   const maybe = paper({ state: 'missing', received });
+   const GSCORE = { id: 'papers_gscore', kind: 'proof', label: 'Your GScore' };
+   const HISTORY_ROW = { id: 'papers_history', kind: 'proof', label: 'One month of history' };
+   const row = (...items: unknown[]) => ({ ...ROW, items, ai_read: { marks: [] } });
+   const run = async (r: unknown, list: unknown, dry: boolean) => {
+      const db = fake(nothing, r, 'psid-1', true, list);
+      const o = out();
+      const res = await askMissing(db.client, 'l1', { dry }, o);
+      return { res, calls: db.calls, did: o.did };
+   };
+   for (const dry of [false, true]) {
+      // All of it may be in: wait. One held for sure next to it: still wait.
+      for (const [r, list] of [
+         [row(PAYSLIPS), still(maybe)],
+         [row(PAYSLIPS, HISTORY_ROW), still(maybe, paper({ id: 'papers_history', done: true }))]
+      ]) {
+         const w = await run(r, list, dry);
+         assertEquals(w.res, { ok: false, why: 'a file of theirs is not read yet', mark: 'wait' });
+         assertEquals([w.calls, w.did], [['link_missing', 'still_needed_for'], []]);
+      }
+      // Another row is open: only that one is asked for.
+      const other = await run(row(PAYSLIPS, GSCORE), still(maybe), dry);
+      assertEquals(other.res.ok, true);
+      assertEquals([other.res.message?.body.includes('GScore'), other.res.message?.body.includes('Payslips')], [true, false]);
+      // Held for sure, all of it: a person, as before.
+      const sure = await run(row(PAYSLIPS), still(paper({ state: 'waiting_team' })), dry);
+      assertEquals(sure.res, { ok: false, why: HELD, code: 'nothing' });
+      assertEquals(sure.calls, ['link_missing', 'still_needed_for', ...(dry ? [] : ['link_ask_skip'])]);
+   }
+});
+
 Deno.test('no list: the app does not ask, a person does', async () => {
    const db = fake(READ, ROW, 'psid-1', true, null);
    const o = out();

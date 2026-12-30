@@ -261,6 +261,16 @@ export const waitsWithUs = (needed: StillNeeded | null | undefined, paper: strin
    return !!p && !p.done && waits(p);
 };
 
+/** A file came in for this row on this very link. Pure. */
+export const fileHere = (item: { id: string }, files: unknown): boolean =>
+   Array.isArray(files) && files.some((f: { item?: string; path?: string } | null) => f?.item === item.id && !!f.path);
+
+/** Still missing, but a file came in that is not read yet and may be it: not asked for now, only until that read. Pure. */
+export const mayBeIn = (needed: StillNeeded | null | undefined, paper: string | null): boolean => {
+   const p = paperIn(needed, paper);
+   return !!p && !p.done && (p.state === null || p.state === 'missing') && !!p.received;
+};
+
 /** One month of history or two, by the papers rule's own label for it. Null = no list, or the rule asks this person for no history. Pure. */
 export const historyMonths = (needed: StillNeeded | null | undefined): 1 | 2 | null => {
    const p = paperIn(needed, HISTORY);

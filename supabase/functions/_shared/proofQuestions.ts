@@ -2,7 +2,7 @@ import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
 import { surelyTheirs } from './nameLevel.ts';
 import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
-import { askedTooOften, HISTORY, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedOf, paperOf, type StillNeeded, weHold } from './stillNeeded.ts';
+import { askedTooOften, fileHere, HISTORY, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedOf, paperOf, type StillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
 
 // The AI's questions about what came in on a proof link (George, 2026-12-17: "Yes, add both"): at most 2, written once
 // per send after the AI read it, asked on the link's page and the home screen (migration 20261217190000). Saved in
@@ -131,6 +131,17 @@ export const paperWanted = (q: Asked, items: Item[]): string | null => {
    return named ?? byItem;
 };
 
+/** Rows that stand for no paper by their id, but whose file can be one: the database takes it by what was read on it (paper_link_state). */
+const ANY_PAPER = /^(?:p_|ai_|remittance$)/;
+/**
+ * Did a file for this paper come in on this very link? Then the list's "it waits" can be about that file, and a question
+ * about it may go out. The history shows where the pay arrives too, and proof of the job can be a payslip. Pure.
+ */
+const sentHere = (paper: string, items: Item[], files: Array<{ item?: string; path?: string }>): boolean =>
+   items.some((i) => fileHere(i, files) && (paperOf(i) === paper || (paper === 'papers_pay_lands' && paperOf(i) === HISTORY))) ||
+   (paper === 'papers_payslips' && fileHere({ id: 'work' }, files)) ||
+   ([HISTORY, 'papers_payslips', 'papers_pay_lands'].includes(paper) && files.some((f) => f?.path && ANY_PAPER.test(f.item ?? '')));
+
 /** What the model sent, as at most 2 clean questions with ids q1, q2. Without a paper to add files to, words only.
  * `keep` = which of them may be asked, looked at before the two are taken. Pure. */
 export const parseProofQuestions = (
@@ -193,6 +204,8 @@ export const writeProofQuestions = async (
    input: {
       items: Item[];
       answers: Record<string, Answer>;
+      /** The files on this link. Not given = we can't tell what came in here, so only a complete paper is held back. */
+      files?: unknown;
       read: FollowupRead;
       market: string | null;
       /** The name on their ID (ID check only): nobody is asked who that is. */
@@ -220,11 +233,17 @@ export const writeProofQuestions = async (
       if (input.notAsked && !input.notAsked.some((n) => n.paper === paper)) input.notAsked.push(notAskedOf(needed, paper));
       return true;
    };
-   /** We hold it, complete (the one list): nobody is asked to send it again, whatever the model or a check of ours wrote. */
+   const files = Array.isArray(input.files) ? (input.files as Array<{ item?: string; path?: string }>) : null;
+   /**
+    * We hold it, complete (the one list), or it came in another way and waits with us: nobody is asked to send it,
+    * whatever the model or a check of ours wrote.
+    */
    const held = (q: Asked): boolean => {
       const paper = needed ? paperWanted(q, input.items) : null;
-      if (!paper || !weHold(needed, paper)) return false;
-      console.log(JSON.stringify({ event: 'proof_question_not_asked', why: 'on_file', paper }));
+      if (!paper) return false;
+      const onFile = weHold(needed, paper);
+      if (!onFile && !(files && waitsWithUs(needed, paper) && !sentHere(paper, input.items, files))) return false;
+      console.log(JSON.stringify({ event: 'proof_question_not_asked', why: onFile ? 'on_file' : 'waits_with_us', paper }));
       return true;
    };
    // Rows of this link with a file the reader did not get (callFollowups.ts turns them "unseen"): a person reads those

@@ -69,12 +69,16 @@ describe('whose turn it is, the one thing to fix and the unread file: both reade
          expect(p).toMatchObject({ wait: 'claude', code: 'cut_off', received: RECEIVED });
    });
    it('the team reads that a file came in which may be it', () => {
-      const line = (over: Partial<NeededPaper>) => missingLine(paper({ id: 'papers_payslips', label: 'Payslips', ...over }));
+      const line = (over: Partial<NeededPaper>, now = '2026-04-08T15:59:00Z') =>
+         missingLine(paper({ id: 'papers_payslips', label: 'Payslips', ...over }), new Date(now));
       expect(line({})).toBe('Payslips');
       expect(line({ received: RECEIVED })).toBe(
          'Payslips. A file came in by the Documents page at 21:32 and is not read yet. It may be this paper.'
       );
       expect(line({ received: { ...RECEIVED, door: 'messenger_file' } })).toContain('by Messenger at');
+      // Midnight in Manila, not on the server or on the laptop.
+      expect(line({ received: RECEIVED }, '2026-04-08T16:01:00Z')).toContain('by the Documents page yesterday at 21:32 and');
+      expect(line({ received: RECEIVED }, '2026-04-09T16:01:00Z')).toContain('by the Documents page on 8 Apr at 21:32 and');
       expect(line({ received: { ...RECEIVED, door: 'new door' } })).toBe('Payslips');
    });
    it('an older database, or a shape we do not know: the row still counts, without them', async () => {

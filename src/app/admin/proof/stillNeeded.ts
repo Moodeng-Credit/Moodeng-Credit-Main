@@ -156,13 +156,18 @@ export function onFileLine(paper: NeededPaper): string {
 export const waitingLine = (paper: NeededPaper): string => `${paper.label}: sent or answered in the app`;
 const DOOR: Record<string, string> = { form: 'the loan form', documents: 'the Documents page', messenger_file: 'Messenger', messenger: 'Messenger' };
 /** An unread file that may be this paper, for the team. Empty = there is none. */
-const mayBeIn = ({ received }: NeededPaper): string => {
+const mayBeIn = ({ received }: NeededPaper, now: Date): string => {
    if (!received || !DOOR[received.door]) return '';
-   const at = new Date(received.at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
-   return `. A file came in by ${DOOR[received.door]} at ${at} and is not read yet. It may be this paper.`;
+   const came = new Date(received.at);
+   const at = came.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+   const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+   const daysAgo = Math.round((Date.parse(manilaDay(now)) - Date.parse(manilaDay(came))) / 86_400_000);
+   const [month, date] = day(received.at).split(' ');
+   const when = daysAgo === 0 ? '' : daysAgo === 1 ? 'yesterday ' : `on ${date} ${month} `;
+   return `. A file came in by ${DOOR[received.door]} ${when}at ${at} and is not read yet. It may be this paper.`;
 };
 /** One line under "Still missing". Pure. */
-export const missingLine = (paper: NeededPaper): string => `${missingWords(paper)}${mayBeIn(paper)}`;
+export const missingLine = (paper: NeededPaper, now: Date = new Date()): string => `${missingWords(paper)}${mayBeIn(paper, now)}`;
 function missingWords(paper: NeededPaper): string {
    if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
    if (!paper.missing.length) return 'history: one file that shows the whole month (28 days)';

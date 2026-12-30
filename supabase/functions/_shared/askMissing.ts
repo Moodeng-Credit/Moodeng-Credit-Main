@@ -22,12 +22,14 @@ import { BILL_MINE, BILL_OTHER } from './proofChecks.ts';
 import { manilaToday } from './proofGaps.ts';
 import {
    fetchStillNeeded,
+   fileHere,
    HISTORY,
    historyAccount,
    type HistoryAccount,
    historyAsk,
    historyMonths,
    itemTakes,
+   mayBeIn,
    paperOf,
    type StillNeeded,
    waitsWithUs,
@@ -137,8 +139,7 @@ export const rowsAsked = (
 export const notToAsk = (needed: StillNeeded, item: Item, files: unknown): boolean => {
    const paper = paperOf(item);
    if (weHold(needed, paper)) return true;
-   const here = list<FileRow>(files).some((f) => f?.item === item.id && f.path);
-   return !here && waitsWithUs(needed, paper);
+   return !fileHere(item, files) && waitsWithUs(needed, paper);
 };
 
 type AskedRound = {
@@ -335,6 +336,8 @@ export const askMissing = async (supabase: SupabaseClient, id: string, opts: { d
       if (!needed) return await person('a person asks: the list of what we hold could not be read');
       const rows = rowsAsked(link, m.code);
       const open = rows.filter((i) => !notToAsk(needed, i, row.files));
+      // An unread file may be the paper. Not left to a person: the next run looks again, and by then the read says what it is.
+      if (!open.length && rows.some((i) => mayBeIn(needed, paperOf(i)))) return { ok: false, why: 'a file of theirs is not read yet', mark: 'wait' };
       if (rows.length && !open.length) return await person('nothing to ask: the list says we hold it, or it came in another way');
       if (open.some((i) => wroteAbout(i.id, row.answers, row.ai_ask)))
          return await person('a person reads it: they wrote to us about this paper');
