@@ -451,6 +451,8 @@ describe('papers step: switched on', () => {
       await open(props);
       await submit();
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      // Its progress is in the form's own top bar, next to the close button.
+      expect(container.querySelector('header [data-testid=papers-pill-words]')?.textContent).toBe('0 of 2 in. Next: your history');
       expect(container.textContent).toContain('Before you send');
       expect(container.textContent).toContain('Send these and your request can go out.');
       expect(container.textContent).not.toContain('Not now');
