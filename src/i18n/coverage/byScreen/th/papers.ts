@@ -794,8 +794,10 @@ export const thPapers: Record<string, string> = {
    'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
       'เงินกู้ตั้งแต่ $60 ขึ้นไปต้องมีประวัติอย่างน้อยสองเดือน ฉบับล่าสุดของคุณแสดงประมาณ 5 สัปดาห์ โปรดส่งประวัติ GCash, Maya หรือธนาคาร 2–3 เดือนล่าสุดของคุณ (ใช้ภาพหน้าจอได้) หรือสลิปเงินเดือนล่าสุด',
    'We’re still reading the document you sent. Please try again in a minute.': 'เรากำลังอ่านเอกสารที่คุณส่ง โปรดลองอีกครั้งในหนึ่งนาที',
-   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
-      'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ เพื่อให้คุณทำคำขอให้เสร็จได้ ไม่ต้องส่งอีก',
+   'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.':
+      'เรากำลังอ่านอยู่ อาจใช้เวลาหนึ่งถึงสองชั่วโมง เราจะส่งข้อความหาคุณเมื่อคุณทำคำขอให้เสร็จได้ กรุณาอย่าส่งอีก',
+   'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.':
+      'เอกสารที่ส่งตอนกลางคืน เราจะอ่านในตอนเช้า เราจะส่งข้อความหาคุณเมื่อคุณทำคำขอให้เสร็จได้ กรุณาอย่าส่งอีก',
    'This is under': 'บิลนี้เป็นชื่อของ',
    'Which one can’t you get?': 'อันไหนที่คุณหาไม่ได้?',
    'Why can’t you get it?': 'ทำไมถึงหาไม่ได้?',

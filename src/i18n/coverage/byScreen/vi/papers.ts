@@ -852,8 +852,10 @@ export const viPapers: Record<string, string> = {
       'Khoản vay từ $60 trở lên cần lịch sử ít nhất hai tháng. Bản gần nhất của bạn cho thấy khoảng 5 tuần. Vui lòng gửi lịch sử GCash, Maya hoặc ngân hàng 2–3 tháng gần nhất của bạn (ảnh chụp màn hình cũng được), hoặc phiếu lương mới nhất.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Chúng tôi vẫn đang đọc giấy tờ bạn gửi. Vui lòng thử lại sau một phút.',
-   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
-      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời để bạn hoàn tất yêu cầu. Bạn không cần gửi lại.',
+   'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.':
+      'Chúng tôi đang đọc giấy tờ này. Việc này có thể mất một đến hai giờ. Chúng tôi sẽ nhắn cho bạn khi bạn có thể hoàn tất yêu cầu. Vui lòng đừng gửi lại.',
+   'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.':
+      'Giấy tờ gửi vào ban đêm sẽ được chúng tôi đọc vào buổi sáng. Chúng tôi sẽ nhắn cho bạn khi bạn có thể hoàn tất yêu cầu. Vui lòng đừng gửi lại.',
    'This is under': 'Hóa đơn này đứng tên',
    'Which one can’t you get?': 'Bạn không lấy được giấy tờ nào?',
    'Why can’t you get it?': 'Vì sao bạn không lấy được?',
