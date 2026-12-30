@@ -1,4 +1,4 @@
-import { faultPicture, type PaperFault } from '@/lib/paperFaults';
+import { type FaultCardWords, faultPicture } from '@/lib/paperFaults';
 import { keepDates } from '@/lib/papersStep';
 
 // What is wrong with the paper they sent, where they sent it: the picture, the one fact, the one thing to send. What comes
@@ -11,7 +11,7 @@ export default function FaultCard({
    also = null,
    skipTranslate
 }: {
-   fault: PaperFault;
+   fault: FaultCardWords;
    /** For screen readers: the row's own name. */
    paperName?: string | null;
    /** One more line that changes what they send. */

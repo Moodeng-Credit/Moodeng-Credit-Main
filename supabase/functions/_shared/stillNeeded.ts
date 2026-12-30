@@ -152,6 +152,8 @@ export const paperOf = (item: { id: string; kind?: string | null; paper_kind?: s
       case 'cf_bank':
       case 'wallet':
       case 'bank':
+      // Their GCash history as a PDF (webPayAsk.ts).
+      case 'web_pay_pdf':
          return HISTORY;
       case 'papers_payslips':
       case 'cf_payslips':
@@ -189,7 +191,7 @@ export const historyAccount = (needed: StillNeeded | null | undefined): HistoryA
  * nor a bank statement ('bank') for a wallet's; the other history items take any. Pure.
  */
 export const itemTakes = (itemId: string, account: HistoryAccount | null): boolean =>
-   !account || (itemId === 'wallet' ? account !== 'bank' : itemId === 'bank' ? account === 'bank' : true);
+   !account || (itemId === 'wallet' ? account !== 'bank' : itemId === 'web_pay_pdf' ? account === 'gcash' : itemId === 'bank' ? account === 'bank' : true);
 
 /** Asked 3 times or more in the last 24 hours. Pure. */
 export const askedTooOften = (needed: StillNeeded | null | undefined, paper: string | null): boolean => (paperIn(needed, paper)?.asked ?? 0) >= ASKED_ENOUGH;

@@ -32,6 +32,27 @@ export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    picked: [{ item: 'visa', name: 'visa-page.pdf' }]
 };
 
+// Their GCash history as a PDF (/proof-preview/web-pay).
+export const PROOF_PAGE_WEB_PAY_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      items: [
+         {
+            id: 'web_pay_pdf',
+            kind: 'proof',
+            label: 'Your GCash history as a PDF, last 30 days',
+            hint: 'Some payments in your GCash screenshots do not show who got the money. The PDF from GCash does. In GCash: Transactions, then Request transaction history. GCash emails it to you.'
+         }
+      ]
+   }
+};
+
 // On its way (/proof-preview/sending).
 export const PROOF_PAGE_SENDING_SAMPLE: ProofPagePreview = {
    ...PROOF_PAGE_SAMPLE,
