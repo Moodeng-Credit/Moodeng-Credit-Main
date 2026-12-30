@@ -1,11 +1,12 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { postDiscord } from './discord.ts';
-import { sendEmail } from './email.ts';
 import { BETTING_RULE, PROMISE_ITEM } from './proofRequests.ts';
-import { sendPushToUser } from './pushDelivery.ts';
-import { sendMessengerMessage } from './sendpulse.ts';
-import { sendTelegramMessage } from './telegram.ts';
+import { BUTTON, emailHtml, senders, type Senders } from './proofSend.ts';
+
+// The mail look and the ways out live in proofSend.ts, a small file with nothing of the paper checks behind it,
+// so a function that only sends a message does not have to carry them. They are passed on here for old imports.
+export { emailHtml, senders };
+export type { Senders };
 
 // Proof guard (see the proof_guard migration): the team asked a borrower for info with a proof link and nothing
 // came in. public.proof_guard_sweep() decides what is due and removes the request when its time is up; this file
@@ -20,7 +21,6 @@ import { sendTelegramMessage } from './telegram.ts';
 // would do, sends and changes nothing), {"proof_fund_anyway": id} (the team's post when someone funds without it).
 
 const ADMIN_URL = 'https://moodeng.app/admin/proof-requests';
-const BUTTON = 'Send my info';
 
 /** 'elsewhere' (something came in, or our system asked for more by itself) and 'review_due' (sent, not reviewed) are for the team only. */
 export type GuardAction = 'remind' | 'last_call' | 'remove' | 'remind_funded' | 'elsewhere' | 'review_due';
@@ -126,13 +126,6 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
    return [head, ...wants, asked, told, next].filter(Boolean).join('\n');
 };
 
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const emailHtml = (title: string, body: string, url: string, button = BUTTON) =>
-   `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#100733;font-size:15px;line-height:1.55;">` +
-   `<p style="margin:0 0 16px;font-weight:700;font-size:18px;">${escapeHtml(title)}</p>` +
-   `<p style="margin:0 0 20px;">${escapeHtml(body).replace(/\n/g, '<br>')}</p>` +
-   `<p style="margin:0 0 20px;"><a href="${url}" style="display:inline-block;background:#6010d2;color:#fff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:600;">${escapeHtml(button)}</a></p>` +
-   `<p style="margin:0;">The Moodeng Credit team</p></div>`;
 
 type Borrower = {
    id: string;
@@ -144,9 +137,6 @@ type Borrower = {
    notif_account_activity: boolean | null;
 };
 
-/** The ways out, replaceable in tests. */
-export const senders = { push: sendPushToUser, messenger: sendMessengerMessage, email: sendEmail, telegram: sendTelegramMessage, discord: postDiscord };
-export type Senders = typeof senders;
 
 const personOf = (u: Pick<Borrower, 'username' | 'display_name'> | null, id: string) =>
    u?.display_name?.trim() || (u?.username ? `@${u.username}` : id.slice(0, 8));
