@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircle, Plus, X } from 'lucide-react';
+import posthog from 'posthog-js';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import FaultCard from '@/components/papersGuide/FaultCard';
 import '@/components/papersGuide/papersGuide.css';
+import DropToSend from '@/components/slide/DropToSend';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import KeepFilm from '@/components/waiting/KeepFilm';
@@ -771,7 +773,14 @@ export default function DocumentsPage({
                   {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
 
                   {good.length ? (
-                     <GoldButton onClick={() => void send()}>{`Send ${good.length} ${good.length === 1 ? 'photo' : 'photos'}`}</GoldButton>
+                     <DropToSend
+                        button={`Send ${good.length} ${good.length === 1 ? 'photo' : 'photos'}`}
+                        count={good.length}
+                        doing="Sending your papers…"
+                        label={good.length === 1 ? 'Drag your paper into the folder' : 'Drag your papers into the folder'}
+                        onGo={send}
+                        onTry={(end) => posthog.capture('papers_drop', { at: 'documents', end, files: good.length })}
+                     />
                   ) : (
                      <>
                         <GoldButton busy={picker.checking} onClick={openPicker}>

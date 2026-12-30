@@ -99,5 +99,9 @@ export const filPapers: Record<string, string> = {
       'Galing sa app o site ang perang ito. I-send ang resibong nagpapakita na ibinigay mo ito sa taong dapat makatanggap.',
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Ingat ka palagi.',
-   'Delete my account': 'I-delete ang account ko'
+   'Delete my account': 'I-delete ang account ko',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'I-drag ang papel mo papunta sa folder',
+   'Drag your papers into the folder': 'I-drag ang mga papel mo papunta sa folder',
+   'Slide to send to the team': 'I-slide para ipadala sa team'
 };

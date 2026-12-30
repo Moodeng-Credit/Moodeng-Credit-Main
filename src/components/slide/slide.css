@@ -71,7 +71,32 @@
    }
 }
 
+/* DropToSend: the paper goes down into the folder; the front of the folder leans open while it is near. */
+.drop-paper[data-phase='dip'] {
+   animation-name: slideAcrossDip;
+}
+
+.drop-paper-in {
+   animation: dropPaperIn 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drop-folder-front {
+   transform-origin: 50% 100%;
+   transform-box: fill-box;
+   transition: transform 180ms ease-out;
+}
+
+@keyframes dropPaperIn {
+   from {
+      transform: translateY(-16px) rotate(-3deg);
+   }
+}
+
 @media (prefers-reduced-motion: reduce) {
+   .drop-paper-in {
+      animation: none;
+   }
+
    .money-slide-coin[data-phase] {
       transition: none;
       animation: none;

@@ -921,5 +921,9 @@ export const viPapers: Record<string, string> = {
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Hãy giữ gìn sức khỏe nhé.',
    'Delete my account': 'Xóa tài khoản của tôi',
-   'Sign out': 'Đăng xuất'
+   'Sign out': 'Đăng xuất',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'Kéo giấy tờ của bạn vào thư mục',
+   'Drag your papers into the folder': 'Kéo các giấy tờ của bạn vào thư mục',
+   'Slide to send to the team': 'Trượt để gửi cho đội ngũ'
 };
