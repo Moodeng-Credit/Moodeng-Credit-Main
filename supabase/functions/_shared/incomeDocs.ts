@@ -1309,7 +1309,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    const pesoHistory = (doc.currency ?? 'PHP').toUpperCase() === 'PHP' && countsForGambling(doc);
    const unnamed = pesoHistory ? unnamedRuns(doc.transactions) : [];
    if (unnamed.length) flags.push({ code: UNNAMED_PAYS, severity: 'info', detail: `${unnamedText(unnamed)} ${UNNAMED_ASK}` });
-   // "Web Pay" with no name, three times or more on one day (webPays.ts): may be betting, so a person looks. No points off.
+   // "Web Pay" with no name, three times or more on one day or in one week (webPays.ts): may be betting, so a person looks. No points off.
    const web = pesoHistory ? webRuns(doc.transactions) : [];
    if (web.length) flags.push({ code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: webMaybeDetail(web) });
    if (money) flags.push({ code: 'money_pattern', severity: 'info', detail: `${moneyReasonLine(money)}${money.ask ? ` Ask: ${money.ask}` : ''}` });
