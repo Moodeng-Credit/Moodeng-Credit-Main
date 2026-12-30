@@ -12,6 +12,7 @@ import {
    GUIDE_APPS,
    guidePicture,
    type GuideStep,
+   type GuideWay,
    type PickGroup,
    type PickId
 } from '@/lib/papersHowTo';
@@ -108,7 +109,12 @@ function useGuideEvents(spec: AppGuideSpec, at: GuideAt): RefObject<HTMLOListEle
       const { spec: guide, at: where } = now.current;
       const steps = guide.steps.length;
       const fix = guide.steps.findIndex((s) => s.fix);
-      trackGuide('paper_guide_open', where, { guide: guide.id, step: fix < 0 ? null : fix + 1, steps });
+      trackGuide('paper_guide_open', where, {
+         guide: guide.id,
+         step: fix < 0 ? null : fix + 1,
+         steps,
+         ...(guide.way ? { way: guide.way } : {})
+      });
       if (!list.current || typeof IntersectionObserver === 'undefined') return undefined;
       const rows = [...list.current.children];
       const seen = new IntersectionObserver(
@@ -123,7 +129,7 @@ function useGuideEvents(spec: AppGuideSpec, at: GuideAt): RefObject<HTMLOListEle
       );
       for (const row of rows) seen.observe(row);
       return () => seen.disconnect();
-   }, [spec.id]);
+   }, [spec.id, spec.way]);
    return list;
 }
 
@@ -133,7 +139,9 @@ export default function AppGuide({
    language,
    onBack,
    onButton,
-   onChange
+   onChange,
+   onWay,
+   saved = false
 }: {
    spec: AppGuideSpec;
    /** For the events: where this is, and what was wrong. */
@@ -144,9 +152,17 @@ export default function AppGuide({
    onButton: () => void;
    /** They told us which one this is: another one can be picked. */
    onChange?: () => void;
+   /** The PDF or the screenshots: they want the other one. */
+   onWay?: (way: GuideWay) => void;
+   /** The page keeps what they filled in (the loan form): said where the PDF sends them to the app and their email. */
+   saved?: boolean;
 }) {
    const copy = APP_GUIDE_COPY[language];
-   const [card, title] = useTakeOver(spec.id);
+   const [card, title] = useTakeOver(`${spec.id}:${spec.way ?? ''}`);
+   const toWay = (way: GuideWay) => {
+      trackGuide('paper_guide_way', at, { guide: spec.id, way });
+      onWay?.(way);
+   };
    const list = useGuideEvents(spec, at);
    const phone = phoneKind(typeof navigator === 'undefined' ? undefined : navigator);
    // We can't tell: Android first, the other one is a tap away.
@@ -180,6 +196,15 @@ export default function AppGuide({
                </button>
             ) : null}
          </Head>
+         {spec.way === 'pdf' ? (
+            <p className="-mt-1 text-[15px] font-semibold leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid="app-guide-best">
+               {spec.oneFile ? copy.best.one : copy.best.two}
+            </p>
+         ) : spec.other === 'pdf' && onWay ? (
+            <button className={`${link} -my-2 self-start text-left`} data-testid="app-guide-way" onClick={() => toWay('pdf')} type="button">
+               {copy.way.pdf}
+            </button>
+         ) : null}
          <ol className="flex flex-col gap-1" ref={list}>
             {spec.steps.map((step, i) => (
                <li
@@ -214,12 +239,12 @@ export default function AppGuide({
                      >
                         {keep(step.text)}
                      </span>
-                     {step.press ? (
+                     {step.press || step.save ? (
                         <span
                            className="mt-0.5 block text-[15px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]"
                            data-testid="app-guide-press"
                         >
-                           {copy.press[shown]}{' '}
+                           {step.save ? copy.save[shown] : copy.press[shown]}{' '}
                            {phone === 'unknown' ? (
                               <button
                                  className="relative font-semibold text-[#6b55f7] underline underline-offset-2 before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[''] dark:text-[#b4a6ff]"
@@ -254,6 +279,11 @@ export default function AppGuide({
                {copy.stuck}
             </p>
          ) : null}
+         {saved && spec.way === 'pdf' ? (
+            <p className="text-pretty text-[14px] leading-[19px] text-[#594d65] dark:text-[#d9cfe8]" data-testid="app-guide-saved">
+               {copy.saved}
+            </p>
+         ) : null}
          <PrimaryButton
             className="mb-1 flex items-center justify-center gap-2"
             data-testid="app-guide-send"
@@ -269,6 +299,11 @@ export default function AppGuide({
             )}
             {spec.button === 'password' ? copy.type : copy.now}
          </PrimaryButton>
+         {spec.other === 'shots' && onWay ? (
+            <button className={`${link} -mt-1 self-center`} data-testid="app-guide-way" onClick={() => toWay('shots')} type="button">
+               {copy.way.shots}
+            </button>
+         ) : null}
       </div>
    );
 }

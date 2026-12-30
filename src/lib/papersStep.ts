@@ -56,7 +56,8 @@ const CODES: readonly PaperCode[] = [
 ];
 
 /** One question our AI has about what they sent: typed, a screenshot, or "can you add more?" (a new send, or typed). */
-export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo' };
+/** optional = it shows, and the request goes out without an answer (the two payslip questions, George 2026-11-20). */
+export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo'; optional?: true };
 /** The questions still open about the newest send for a paper. total = with the answered ones. */
 export type PaperAsk = { doc: string; total: number; open: PaperQuestion[] };
 
@@ -96,9 +97,15 @@ export type Paper = {
     * (app_private.payslip_ask). Not there = we do not know: never guess.
     */
    paid?: PayslipPaid;
+   /** `paid` is their own tap on this card (save_paid_often), so it can be changed there. */
+   paidTap?: true;
    /** Not done: the payslips that make the month, the newest first; `have` = we hold that one. Not there = not sure which. */
    want?: PayslipWant[];
+   /** A file for this paper came in by another door (a link, Messenger, Documents) and is not read yet. */
+   received?: PaperReceived;
 };
+/** unsure = the file may be another paper. */
+export type PaperReceived = { at: string; files?: number; unsure?: true };
 export type PayslipPaid = 'twice' | 'month' | 'week' | 'day';
 export type PayslipWant = DayRange & { have?: true };
 
@@ -127,6 +134,8 @@ export type SawApp = keyof typeof SAW_APPS;
 export type PaperSaw = {
    /** The app or bank it comes from (a history, a locked PDF). */
    provider?: SawApp;
+   /** A history: how it was sent, by whatever door. One PDF among the files = pdf. */
+   as?: 'photos' | 'pdf';
    /** wrong_paper: what it is. `orders`: short_earnings. */
    kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
    /** First and last day on it, YYYY-MM-DD. */
@@ -192,7 +201,10 @@ export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} 
 
 /** "3 Dec" stays on one line on a narrow card: the space in it does not break. For the screen only. Pure. */
 export const keepDates = (text: string): string =>
-   text.replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0');
+   text
+      .replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0')
+      // "1 to 15 Dec": the first day never stands alone at the end of a line.
+      .replace(/(\d{1,2}) (?=(?:to|hanggang) \d)/g, '$1\u00a0');
 
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
@@ -201,7 +213,14 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    const open = r.open.flatMap((item): PaperQuestion[] => {
       const q = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
       if (typeof q.id !== 'string' || !q.id || typeof q.q !== 'string' || !q.q.trim()) return [];
-      return [{ id: q.id, q: q.q.trim(), kind: q.kind === 'photo' || q.kind === 'file' ? q.kind : 'text' }];
+      return [
+         {
+            id: q.id,
+            q: q.q.trim(),
+            kind: q.kind === 'photo' || q.kind === 'file' ? q.kind : 'text',
+            ...(q.optional === true ? { optional: true as const } : {})
+         }
+      ];
    });
    if (!open.length) return null;
    return { doc: r.doc, total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length, open };
@@ -210,6 +229,7 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
 const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'other'] as const;
 const SAW_SHAPES = ['one_screen', 'one_day'] as const;
 const SAW_CUTS = ['amounts', 'top', 'corners'] as const;
+const SENT_AS = ['photos', 'pdf'] as const;
 const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file'] as const;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
@@ -244,6 +264,7 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       flow: oneOf(SAW_FLOWS, r.flow),
       other_name: r.other_name === true || undefined,
       is_file: r.is_file === true || undefined,
+      as: oneOf(SENT_AS, r.as),
       files: countOf(r.files),
       tries: countOf(r.tries)
    };
@@ -261,6 +282,19 @@ export function parsePayslipWant(raw: unknown): PayslipWant[] | undefined {
       return from && to && from < to ? { from, to, ...(x.have === true ? { have: true as const } : {}) } : null;
    });
    return want.every((w): w is PayslipWant => w !== null) ? want.sort((a, b) => (a.from < b.from ? 1 : -1)) : undefined;
+}
+
+/** When it came, how many files, and nothing else of it. A time we cannot read = nothing came. Pure. */
+export function parsePaperReceived(raw: unknown): PaperReceived | undefined {
+   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+   const { at } = r;
+   const count = countOf(r.files);
+   if (typeof at !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[\d:.+Z-]*$/.test(at) || Number.isNaN(Date.parse(at))) return undefined;
+   return {
+      at,
+      ...(count ? { files: count } : {}),
+      ...(r.unsure === true ? { unsure: true as const } : {})
+   };
 }
 
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
@@ -282,9 +316,12 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            : 'missing';
       const ask = parsePaperAsk(p.ask);
       const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
+      const from = window && oneOf(Object.keys(SAW_APPS) as SawApp[], (p.window as Record<string, unknown>).app);
+      const as = window && oneOf(SENT_AS, (p.window as Record<string, unknown>).as);
       const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
       const paid = p.id === 'papers_payslips' ? oneOf(PAID, p.paid) : undefined;
       const want = (paid === 'twice' || paid === 'month') && state !== 'done' ? parsePayslipWant(p.want) : undefined;
+      const received = parsePaperReceived(p.received);
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -300,10 +337,12 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
          ...(whose ? { whose } : {}),
-         ...(window ? { window } : {}),
+         ...(window ? { window: { ...window, ...(from ? { app: from } : {}), ...(as ? { as } : {}) } } : {}),
          ...(saw ? { saw } : {}),
          ...(paid ? { paid } : {}),
+         ...(paid && p.paid_tap === true ? { paidTap: true as const } : {}),
          ...(want ? { want } : {}),
+         ...(received ? { received } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }
@@ -316,9 +355,22 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
    };
 }
 
+/**
+ * The two questions on every payslip: one answer, or one skip, is enough for a month (fileAsks.ts answeredBefore). Saved as an answer, so
+ * the next payslip does not bring them back. The team reads it as it is.
+ */
+export const SKIPPED_ANSWER = '[Not the borrower’s words: they skipped this question.]';
+export const SKIP_IS_AN_ANSWER: ReadonlySet<string> = new Set(['p1', 'p2']);
+
+/** Its open questions that need an answer before the request can go out. Pure. */
+export const paperMustAnswer = (x: Pick<Paper, 'ask'>): boolean => Boolean(x.ask?.open.some((q) => !q.optional));
+/** The ones they may leave: with the request sent they count as skipped. Pure. */
+export const paperMaySkip = (papers: readonly Paper[]): Array<{ doc: string; id: string }> =>
+   papers.flatMap((p) => (p.ask ? p.ask.open.filter((q) => q.optional).map((q) => ({ doc: p.ask!.doc, id: q.id })) : []));
+
 /** A question about it is open, or a newer send is still being read and may bring one. Pure. */
 const paperAsks = (x: Pick<Paper, 'ask' | 'checking' | 'whose'>): boolean =>
-   Boolean(x.ask?.open.length) || x.checking === true || Boolean(x.whose && !x.whose.who);
+   paperMustAnswer(x) || x.checking === true || Boolean(x.whose && !x.whose.who);
 
 /** True when the form must stop on the papers step: the rule is on and some paper is not done, or we have a question. Pure. */
 export const papersStepNeeded = (p: MyPapers | null | undefined): boolean =>

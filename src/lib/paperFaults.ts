@@ -7,6 +7,8 @@
 // - "send the rest too" only where the server really adds files together (shortHistoryDays);
 // - a paper we cannot use (garbled_print) gives no reason, ever.
 // English and Filipino. The other languages keep paperFixLine. The cards: @/components/papersGuide/FaultCard.
+import { monthAlt, monthPicture, pictureMonth } from '@/lib/monthPicture';
+import { type OtherLanguage } from '@/lib/otherLanguages';
 import {
    dayMonthOf,
    fewRanges,
@@ -17,7 +19,18 @@ import {
    SAW_APPS,
    type SawApp
 } from '@/lib/papersStep';
-import { type DayRange, daysToSend, lastMonthTo, missingDays, rangeWords, sameApp } from '@/lib/twoMonths';
+import {
+   addNowIn,
+   type DayRange,
+   daysToSend,
+   type HistoryWindow,
+   isTwoMonths,
+   lastMonthTo,
+   missingDays,
+   MONTH_SPARE,
+   rangeWords,
+   sameApp
+} from '@/lib/twoMonths';
 
 export type FaultVariant =
    | 'plain'
@@ -76,15 +89,26 @@ export type PaperFault = {
    variant: FaultVariant;
    /** Which picture: the variant, or the paper where one variant speaks of several ("ends": a payslip, earnings). */
    picture: string;
+   /** The month's picture instead (@/lib/monthPicture), and what it says to a screen reader. */
+   month?: number;
+   alt?: string;
    title: string;
    send: string;
    action: FaultAction;
 };
-/** A card's words. 'web_pay' is no fault code: a link's own ask, in the same card (webPayCard). */
-export type FaultCardWords = Pick<PaperFault, 'variant' | 'picture' | 'title' | 'send'> & { code: PaperCode | 'web_pay' };
+/**
+ * A card's words. Two that are no fault code, in the same card: 'web_pay', a link's own ask (webPayCard), and 'payslips_before',
+ * which payslips to send before the first one (@/lib/payslipsBefore).
+ */
+export type FaultCardWords = Pick<PaperFault, 'picture' | 'month' | 'alt' | 'title' | 'send'> & {
+   code: PaperCode | 'web_pay' | 'payslips_before';
+   variant: string;
+};
 export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
    label?: string;
    hint?: string;
+   /** heldMonth: nothing was sent just now, the days we hold are from before. */
+   late?: true;
 };
 
 /**
@@ -136,11 +160,20 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'old_history-ends',
    'half_month-first_half',
    'cut_off-corners',
-   'short_earnings-months'
+   'short_earnings-months',
+   'payslips_before-ask',
+   'payslips_before-twice',
+   'payslips_before-have_one',
+   'payslips_before-month',
+   'payslips_before-week',
+   'payslips_before-day'
 ]);
-export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
+export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture' | 'month'>): string => {
+   if (fault.month) return monthPicture(fault.month);
    const own = `${fault.code}-${fault.picture}`;
-   return `/papers-faults/${FAULT_PICTURES.has(own) ? own : fault.code}.webp`;
+   // Which payslips to send has no plain picture: the half-month slipper stands in.
+   const plain = fault.code === 'payslips_before' ? 'half_month' : fault.code;
+   return `/papers-faults/${FAULT_PICTURES.has(own) ? own : plain}.webp`;
 };
 
 /** The row of a link that asks for the GCash PDF, because GCash's screenshots do not name who got a payment (webPayAsk.ts). It
@@ -189,8 +222,14 @@ export const FAULT_COPY = {
    }
 } as const satisfies Record<PapersLanguage, unknown>;
 
-/** The app they sent it from: read on the paper, or the one the rule asks for again ("From the same GCash as last time"). Pure. */
-export const paperApp = (paper: Pick<Paper, 'saw'> & { hint?: string }): SawApp | null => {
+/**
+ * The app they sent it from: where the days we hold came from (only those add up), read on the paper, or the one the rule asks for
+ * again ("From the same GCash as last time"). A few days are asked all over again: any account will do then. Pure.
+ */
+export const paperApp = (
+   paper: Pick<Paper, 'saw'> & Partial<Pick<FaultPaper, 'code' | 'window' | 'late'>> & { hint?: string }
+): SawApp | null => {
+   if (paper.code === 'short_history' && paper.window?.app && !isCrumb(paper)) return paper.window.app;
    if (paper.saw?.provider) return paper.saw.provider;
    const same = sameApp(paper.hint ?? '');
    return same === 'GCash' ? 'gcash' : same === 'Maya' ? 'maya' : null;
@@ -206,23 +245,91 @@ const sawDays = (saw: PaperSaw | undefined): DayRange | null =>
  * the days it counts together (`window`), or says that this file adds up (`saw.adds_up`). Else all of them, in one go. Pure.
  */
 export function shortHistoryDays(
-   paper: Pick<Paper, 'from' | 'window' | 'saw'>,
+   paper: Pick<FaultPaper, 'from' | 'window' | 'saw' | 'late'>,
    now = new Date()
 ): { ranges: DayRange[]; today: string; rest: boolean } {
    if (paper.from) return daysToSend(paper, now);
    const month = lastMonthTo(now);
    // One month: the days we have of it, from all their files of that account.
    if (paper.window) {
-      const missing = missingDays(paper.window);
+      if (isCrumb(paper)) return { ranges: [{ from: paper.window.from, to: paper.window.to }], today: month.to, rest: true };
+      const missing = missingDays(paper.window, MONTH_SPARE);
       return missing.length ? { ranges: missing, today: month.to, rest: true } : { ranges: [month], today: month.to, rest: false };
    }
    const seen = paper.saw?.adds_up === true ? sawDays(paper.saw) : null;
    // Dates outside the last 30 days tell nothing about them: ask for all 30.
    if (seen && seen.to >= month.from && seen.from <= month.to) {
-      const missing = missingDays({ ...month, seen: [seen] });
+      const missing = missingDays({ ...month, seen: [seen] }, MONTH_SPARE);
       if (missing.length) return { ranges: missing, today: month.to, rest: true };
    }
    return { ranges: [month], today: month.to, rest: false };
+}
+
+/** The days we hold inside the days that are asked. */
+const daysHeld = (w: HistoryWindow): number =>
+   w.seen.reduce((n, r) => {
+      const inside = { from: r.from > w.from ? r.from : w.from, to: r.to < w.to ? r.to : w.to };
+      return inside.from <= inside.to ? n + spanDays(inside) : n;
+   }, 0);
+/** Fewer days than this are a crumb: two long holes around it are harder to send than all of it at once. */
+const CRUMB = 7;
+
+/**
+ * One month asked, the row says plain "missing", and we hold some of its days (asked again, or the fault is older than a day): the
+ * same row as right after a send that was too short, so it gets the same card, guide and pictures. Null = today's row: nothing
+ * held, nothing left to ask, two months (missingDaysLine has them), or a file that is not read yet. Pure.
+ */
+export function heldMonth(paper: Paper): (Paper & { code: 'short_history'; late: true }) | null {
+   if (paper.id !== 'papers_history' || paper.state !== 'missing' || paper.code || paper.received) return null;
+   if (isTwoMonths(paper) || paper.from || !paper.window) return null;
+   if (!daysHeld(paper.window) || !missingDays(paper.window, MONTH_SPARE).length) return null;
+   return { ...paper, state: 'not_enough', code: 'short_history', late: true };
+}
+const isCrumb = (paper: Partial<Pick<FaultPaper, 'late' | 'window'>>): boolean =>
+   paper.late === true && paper.window !== undefined && daysHeld(paper.window) < CRUMB;
+
+/**
+ * How much of a history is here, for the pill over the papers (@/lib/papersPill): days held, days asked, and how many the card asks
+ * for (`more`; null when it asks for all of them again, or names many small holes as one stretch). Null = we count nothing: a file that does not add up to others. Pure.
+ */
+export function heldDays(paper: FaultPaper, now = new Date()): { held: number; asked: number; more: number | null } | null {
+   const { ranges, rest } = shortHistoryDays(paper, now);
+   const total = ranges.reduce((n, r) => n + spanDays(r), 0);
+   if (paper.window) {
+      const asked = spanDays(paper.window);
+      return { held: daysHeld(paper.window), asked, more: rest && !isCrumb(paper) && fewRanges(ranges) === ranges ? total : null };
+   }
+   if (rest) {
+      const asked = spanDays(lastMonthTo(now));
+      return { held: asked - total, asked, more: total };
+   }
+   // Two months without the days themselves: only how many.
+   return paper.from && paper.days ? { held: Math.min(paper.days, total), asked: total, more: null } : null;
+}
+
+/**
+ * One hole with days we hold on both sides: a quiet account has nothing to send for it, and our rule takes one screenshot that
+ * shows the two days around it together. Null = no such hole, or more than one. Pure.
+ */
+export function quietDays(paper: FaultPaper, lang: PapersLanguage, now = new Date()): string | null {
+   if (paper.id !== 'papers_history' || paper.code !== 'short_history' || !paper.window || isCrumb(paper)) return null;
+   const { ranges, rest } = shortHistoryDays(paper, now);
+   if (!rest || ranges.length !== 1) return null;
+   const [hole] = ranges;
+   const before = paper.window.seen.map((s) => s.to).filter((day) => day < hole.from);
+   const after = paper.window.seen.map((s) => s.from).filter((day) => day > hole.to);
+   if (!before.length || !after.length) return null;
+   const [a, b] = [before.sort()[before.length - 1], after.sort()[0]].map(dayMonthOf);
+   return lang === 'fil'
+      ? `Walang transaction noon? I-send ang isang screenshot na magkasama ang ${a} at ${b}.` // FIL: native check
+      : `Nothing on those days? Send one screenshot that shows ${a} and ${b} together.`;
+}
+
+/** heldMonth in the languages without a card: the line two months have there, "Now add 24 Dec to today." Pure. */
+export function heldMonthLine(paper: FaultPaper & { window?: HistoryWindow }, lang: OtherLanguage, now = new Date()): string {
+   const { ranges, today } = shortHistoryDays(paper, now);
+   const app = paperApp(paper);
+   return addNowIn(fewRanges(ranges), today, app && SAW_APPS[app], lang);
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -266,7 +373,14 @@ export function paperFault(paper: FaultPaper, lang: PapersLanguage, now = new Da
    if (!paper.code) return null;
    const fil = lang === 'fil';
    const words = WORDS[paper.code](paper, fil, now);
-   return { code: paper.code, picture: pictureOf(paper, words.variant), ...words };
+   const month = askedMonth(paper, words.variant, now);
+   return { code: paper.code, picture: pictureOf(paper, words.variant), ...(month ? { month, alt: monthAlt(month, lang) } : {}), ...words };
+}
+
+/** Too few days: the month most of the asked days are in, when it has a picture. A gap in the middle keeps its own picture. */
+function askedMonth(paper: FaultPaper, variant: FaultVariant, now: Date): number | null {
+   if (paper.id !== 'papers_history' || paper.code !== 'short_history' || (variant !== 'dates' && variant !== 'so_far')) return null;
+   return pictureMonth(shortHistoryDays(paper, now).ranges);
 }
 
 /** The variant's own picture; where one variant speaks of several papers, the paper's. */
@@ -320,6 +434,8 @@ function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
 
    if (rest && paper.window) {
       const { seen } = paper.window;
+      if (isCrumb(paper))
+         return say('so_far', soFar(daysHeld(paper.window)), (fil ? `I-send ang ${list}.` : `Send ${list}.`) + same, 'add'); // FIL: native check
       // Days on both sides of the hole = "missing"; a hole at one end = we simply have not seen that far.
       const middle = ranges.some((r) => seen.some((s) => s.to < r.from) && seen.some((s) => s.from > r.to));
       if (!middle && !paper.from && seen.length === 1) {

@@ -277,13 +277,15 @@ describe('the form is kept through a reload on the papers step', () => {
       expect(endOfManilaDay(Date.parse('2026-12-15T02:00:00Z'))).toBe(Date.parse('2026-12-15T16:00:00Z'));
       expect(endOfManilaDay(Date.parse('2026-12-15T17:00:00Z'))).toBe(Date.parse('2026-12-16T16:00:00Z'));
    });
-   it('kept until the end of that Manila day, not past it; other drafts keep their 30 minutes', () => {
+   it('opens by itself until the end of that Manila day, then only from their card for a week; other drafts keep their 30 minutes', () => {
       vi.useFakeTimers({ now: new Date('2026-12-15T02:00:00Z') });
       saveLoanRequestDraft('u1', draft(true));
       vi.setSystemTime(new Date('2026-12-15T15:30:00Z'));
       expect(loadLoanRequestDraft('u1')?.terms.loanAmount).toBe('60');
       expect(loadLoanRequestDraft('u1')?.flow.showPapersStep).toBe(true);
       vi.setSystemTime(new Date('2026-12-15T16:30:00Z'));
+      expect(draftIsResumable(loadLoanRequestDraft('u1')!)).toBe(false);
+      vi.setSystemTime(new Date('2026-12-22T02:00:01Z'));
       expect(loadLoanRequestDraft('u1')).toBeNull();
 
       vi.setSystemTime(new Date('2026-12-15T02:00:00Z'));

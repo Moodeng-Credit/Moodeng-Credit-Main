@@ -139,7 +139,11 @@ export type Metrics = {
    /** How the wallet is used: a business wallet, money passing through (businessWallet.ts, 2026-12-13). */
    wallet?: Nullable<WalletRead>;
    /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
-   pay_month?: { status: PayMonth['status']; count: number };
+   /**
+    * `ask` = "We have your payslip for …, we still need the one for …" when the list asks for it instead of question p0: the links
+    * say it in these words (app_private.payslip_half_words).
+    */
+   pay_month?: { status: PayMonth['status']; count: number; ask?: string };
    /**
     * Pay papers found among the unused pages of a history send (incomeDocPapers.ts, 2026-12-14). Only on the SAVED row:
     * never on the metrics the score, checks, verdict, risk or AI opinion read, and no SQL limit reads it. Absent when none.

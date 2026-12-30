@@ -1,13 +1,25 @@
+import { useState } from 'react';
+
+import { X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
-import type { MyPapers } from '@/lib/papersStep';
+import { type MyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
+import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
+import { MONTH_STATES } from '@/views/dashboard-v2/monthStates';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
+import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
  * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
+ * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
+ * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
+ * ?state=history-month-<1–12> (monthStates.ts): days of that month are missing. Clock at the 28th of it, 2026.
+ * &as=photos|pdf: how that history was sent ("Easier: get the PDF …" shows after photos only).
+ * &app=<id of SAW_APPS>: the card's history comes from that app.
+ * &form=1: in the form's own frame, with the progress pill in its top bar.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -66,9 +78,17 @@ const MEDICAL = {
    kind: 'medical'
 } as const;
 
-/** A fix card (papersFaultStates.ts), with the other pay paper already in. */
-const faultState = (key: string | null): Extract<MyPapers, { on: true }> | null => {
-   const paper = key ? FAULT_STATES[key]?.paper : undefined;
+const BEFORE = 'payslips-before-';
+const HELD = 'history-held-';
+const MONTH = 'history-month-';
+/** A fix card (papersFaultStates.ts) or a "which payslips" card (payslipsBeforeStates.ts), with the other pay paper already in. */
+const faultState = (key: string | null, app: string | null): Extract<MyPapers, { on: true }> | null => {
+   const before = key?.startsWith(BEFORE) ? BEFORE_STATES[key.slice(BEFORE.length)]?.paper : undefined;
+   const held = key?.startsWith(HELD) ? HELD_STATES[key.slice(HELD.length)] : undefined;
+   const month = key?.startsWith(MONTH) ? MONTH_STATES[key.slice(MONTH.length)]?.paper : undefined;
+   const found = before ?? held ?? month ?? (key ? FAULT_STATES[key]?.paper : undefined);
+   // &app=bpi: the same paper from another app.
+   const paper = found && app && app in SAW_APPS ? { ...found, saw: { ...found.saw, provider: app as SawApp } } : found;
    if (!paper) return null;
    return {
       on: true,
@@ -354,12 +374,35 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
 
 export default function PapersStepPreview() {
    const [params] = useSearchParams();
-   const state = faultState(params.get('state')) ?? STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
+   const state = faultState(params.get('state'), params.get('app')) ?? STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
    const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
    const noop = () => undefined;
+   const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
+   // &form=1: in the form's own frame (LoanRequestModal), with its top bar: there the progress pill shows.
+   const form = params.get('form') === '1';
    return (
-      <div className="dashboard-v2 flex min-h-screen flex-col bg-[#F3EEFB] py-6">
-         <div className="mx-auto flex min-h-[760px] w-full max-w-[393px] flex-col overflow-hidden rounded-[20px] bg-white">
+      <div className={`dashboard-v2 flex flex-col ${form ? 'fixed inset-0 justify-end bg-[#8f8a99]' : 'min-h-screen bg-[#F3EEFB] py-6'}`}>
+         <div
+            className={`mx-auto flex w-full flex-col overflow-hidden ${
+               form
+                  ? 'relative max-h-[94dvh] max-w-[440px] rounded-t-[28px] bg-[#fdfcfd]'
+                  : 'min-h-[760px] max-w-[393px] rounded-[20px] bg-white'
+            }`}
+         >
+            {form ? (
+               <>
+                  <div className="absolute bottom-0 left-0 top-0 z-10 w-8" data-testid="swipe-strip" />
+                  <div className="absolute left-1/2 top-2 z-20 h-1 w-11 -translate-x-1/2 rounded-full bg-[#cec6d7]" />
+                  <header className="flex items-center justify-between border-b border-[#e7e0ec] px-5 pb-4 pt-6">
+                     <div className="flex min-w-0 flex-1 items-center pr-3">
+                        <div className="relative z-[11] min-w-0 flex-1" ref={setPillSlot} />
+                     </div>
+                     <span className="flex size-10 shrink-0 items-center justify-center text-md-neutral-1200">
+                        <X aria-hidden="true" className="h-6 w-6" strokeWidth={2} />
+                     </span>
+                  </header>
+               </>
+            ) : null}
             <PapersStep
                language={language}
                reason={params.get('state') === 'medical' ? 'Medicine for my mother' : 'Our Meralco bill this month'}
@@ -368,7 +411,9 @@ export default function PapersStepPreview() {
                initial={state}
                onSend={noop}
                onBack={noop}
+               pillSlot={pillSlot}
                preview
+               previewSentAs={params.get('as') === 'photos' ? 'photos' : params.get('as') === 'pdf' ? 'pdf' : undefined}
             />
          </div>
       </div>

@@ -13,7 +13,7 @@ import type { LoanAccessStatus, User } from '@/types/authTypes';
 import { LoanStatus, RepaymentStatus } from '@/types/loanTypes';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
-import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
+import LoanRequestModal, { type LoanRequestResume } from '@/views/dashboard/components/LoanRequestModal';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
 import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
@@ -67,13 +67,35 @@ const PREVIEW_STATUS: Record<string, RequestCard> = {
    two: { key: 'team', now: 1, items: [] }
 };
 
+const previewResume = (isOver: boolean): LoanRequestResume => ({
+   flow: {
+      showReferralStep: false,
+      showBorrowerContextStep: false,
+      bioPage: 1,
+      showContactsStep: false,
+      showVideoCallStep: false,
+      contactsStepDone: true,
+      videoCallStepDone: false,
+      borrowerContextPromptSeen: true,
+      showPapersStep: false
+   },
+   referral: null,
+   borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+   profileName: '',
+   check: { date: true, ...(isOver ? { amount: true } : {}) }
+});
+
 export default function LoanRequestPreview() {
    const clickOutsideRef = useRef<HTMLDivElement>(null);
    const successRef = useRef<HTMLDivElement>(null);
-   const [loanAmount, setLoanAmount] = useState('');
+   const [loanAmount, setLoanAmount] = useState(() => (new URLSearchParams(window.location.search).has('oldday') ? '15' : ''));
    const [totalRepaymentAmount, setTotalRepaymentAmount] = useState('');
    const [reason, setReason] = useState('');
-   const [days, setDays] = useState('');
+   // ?oldday: back from the "Your request" card with a pay-back day that has passed (&left=10: over the limit too).
+   const backWithOldDay = new URLSearchParams(window.location.search).has('oldday');
+   // One object for good: the form applies each resume once.
+   const resume = useRef(backWithOldDay ? previewResume(new URLSearchParams(window.location.search).has('left')) : null).current;
+   const [days, setDays] = useState(backWithOldDay ? '2026-12-20' : '');
    const [salaryDay, setSalaryDay] = useState('');
    // ?parts turns on "In 2 parts" (loans over $60).
    const [payInParts, setPayInParts] = useState(() => new URLSearchParams(window.location.search).has('parts'));
@@ -178,6 +200,7 @@ export default function LoanRequestPreview() {
                requireBorrowerContextStep={!params.has('short')}
                startOnReferralStep={withReferral}
                previewSecondContact={second}
+               resume={resume}
                loanFlow={flow}
             />
          ) : null}

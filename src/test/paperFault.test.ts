@@ -9,12 +9,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentsPreview } from '@/app/documents/page';
+import { MONTH_PICTURES } from '@/lib/monthPicture';
 import { documentFault, FAULT_COPY, FAULT_PICTURES, type FaultPaper, faultPicture, paperApp, paperFault } from '@/lib/paperFaults';
 import { howToId } from '@/lib/papersHowTo';
 import { type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HOWTO } from '@/lib/statement/howto';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
+import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 
 const NOW = new Date('2026-12-30T04:00:00Z');
 const STATES = Object.entries(FAULT_STATES);
@@ -140,9 +142,15 @@ describe('every variant', () => {
 
    it('the pictures: the list is the folder, 15 KB at most, and every one of them is shown by some card', () => {
       const files = readdirSync('public/papers-faults').sort();
-      expect(files).toEqual([...CODES, 'web_pay', ...FAULT_PICTURES].map((name) => `${name}.webp`).sort());
+      expect(files).toEqual(
+         [...CODES, 'web_pay', ...FAULT_PICTURES, ...[...MONTH_PICTURES].map((m) => `month-${String(m).padStart(2, '0')}`)]
+            .map((name) => `${name}.webp`)
+            .sort()
+      );
       for (const file of files) expect(statSync(`public/papers-faults/${file}`).size, file).toBeLessThanOrEqual(15_000);
       const shown = new Set(STATES.map(([, s]) => paperFault(s.paper, 'en', NOW)).map((f) => `${f?.code}-${f?.picture}`));
+      // Which payslips to send, before the first one goes: payslipsBefore.test.ts.
+      for (const { card } of Object.values(BEFORE_STATES)) shown.add(`payslips_before-${card}`);
       expect([...FAULT_PICTURES].filter((name) => !shown.has(name))).toEqual([]);
       // One that has none: the fault's plain picture.
       expect(faultPicture({ code: 'cut_off', picture: 'plain' })).toBe('/papers-faults/cut_off.webp');
@@ -233,9 +241,9 @@ describe('without `saw`: only what the row tells today', () => {
       expect(text({ days: 5, saw, window: window(['2026-12-01', '2026-12-07'], ['2026-12-10', '2026-12-14']) })).toContain(
          'shows 12 days so far | Send 15 Dec to today too.'
       );
-      // Only small holes left, but too many: all of it again.
-      expect(text({ days: 5, window: window(['2026-12-03', '2026-12-14'], ['2026-12-17', '2026-12-30']) })).toContain(
-         'Send the last 30 days'
+      // Only small holes left, but four days in all: one of them is asked, and then it is enough.
+      expect(text({ days: 5, window: window(['2026-12-03', '2026-12-14'], ['2026-12-17', '2026-12-30']) })).toBe(
+         'Your history is missing some days | Send 15 Dec to 16 Dec too. | add'
       );
    });
 

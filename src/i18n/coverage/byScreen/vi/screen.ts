@@ -114,6 +114,8 @@ export const viScreen: Record<string, string> = {
    'Or open this page in Chrome (you may need to sign in again)': 'Hoặc mở trang này trong Chrome (bạn có thể phải đăng nhập lại)',
    'Or open this page in Safari (you may need to sign in again)': 'Hoặc mở trang này trong Safari (bạn có thể phải đăng nhập lại)',
    'How to send your money history': 'Cách gửi lịch sử giao dịch của bạn',
+   'Best: one file for the whole month. Nothing gets skipped.': 'Tốt nhất: một tệp cho cả tháng. Không bị thiếu gì.',
+   'Or take screenshots: every screen, no skipping.': 'Hoặc chụp màn hình: từng màn hình, đừng bỏ sót.',
    'The last 30 days. Every page.': '30 ngày gần nhất. Tất cả các trang.',
    'Which app does your money come into?': 'Tiền của bạn về ứng dụng nào?',
    'Another app': 'Ứng dụng khác',

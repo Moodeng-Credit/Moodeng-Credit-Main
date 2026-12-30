@@ -61,6 +61,8 @@ import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './
 import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
+import { fetchStillNeeded } from './stillNeeded.ts';
+import { splitAsks, wantedLine, withWanted } from './paperAskWords.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { cutoffLabel, manilaToday, namesMatch } from './proofGaps.ts';
@@ -72,14 +74,14 @@ import { askOnPaper, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
-import { answeredBefore, loadOnFile, paydayHistoryHeld, payPaperHeld } from './fileAsks.ts';
+import { answeredBefore, listAsks, loadOnFile, paydayHistoryHeld, payPaperHeld, withoutThisSend } from './fileAsks.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
 import { rowsToPutBack } from './rowsPutBack.ts';
-import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
+import { asksForMorePay, holdLend, isEarnings, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
 import { normalPay, oneTimeLines } from './oneTimePay.ts';
 // (was imported only by what moved to ./incomeDocChecks.ts)
@@ -2780,23 +2782,28 @@ export const payPeriodLabel = (doc: Pick<Extracted, 'period_start' | 'period_end
 
 /**
  * The fixed payslip questions, in their language (ids p1–p3 — the AI's are q1, q2). `askSource` false = they already
- * answered where their payslips come from (one screenshot is enough for all of them). `pay` = the pay period the history
+ * answered where their payslips come from (one screenshot is enough for all of them). `askEdited` false = the same for the photo
+ * question. `pay` = the pay period the history
  * is asked for ("Dec 1–15"). Pure.
  */
 export const payslipProofQuestions = (
    country: 'Philippines' | 'Indonesia',
-   opts: { askHistory?: boolean; askSource?: boolean; pay?: string | null } = {}
+   opts: { askHistory?: boolean; askSource?: boolean; askEdited?: boolean; pay?: string | null } = {}
 ): BorrowerQuestion[] => [
-   {
-      id: 'p1',
-      team: 'Did they edit or enhance the payslip photo in any app before sending it?',
-      en: 'Did you edit or enhance this photo in any app, like Remini, before sending it to us?',
-      local:
-         country === 'Indonesia'
-            ? 'Apakah kamu mengedit atau memperjelas foto ini di aplikasi apa pun, seperti Remini, sebelum mengirimnya ke kami?'
-            : 'Na-edit o na-enhance mo ba ang photo na ito sa kahit anong app, gaya ng Remini, bago mo i-send sa amin?',
-      kind: 'text'
-   },
+   ...(opts.askEdited === false
+      ? []
+      : [
+           {
+              id: 'p1',
+              team: 'Did they edit or enhance the payslip photo in any app before sending it?',
+              en: 'Did you edit or enhance this photo in any app, like Remini, before sending it to us?',
+              local:
+                 country === 'Indonesia'
+                    ? 'Apakah kamu mengedit atau memperjelas foto ini di aplikasi apa pun, seperti Remini, sebelum mengirimnya ke kami?'
+                    : 'Na-edit o na-enhance mo ba ang photo na ito sa kahit anong app, gaya ng Remini, bago mo i-send sa amin?',
+              kind: 'text' as const
+           }
+        ]),
    // Where the payslip came from. A company payslip page counts: many have no chat and no email (2026-12-30).
    ...(opts.askSource === false
       ? []
@@ -3493,6 +3500,8 @@ export const analyseIncomeDocument = async (
       retry?: number;
       /** With retry: they sent another paper after this one, so this late read tells the team and does nothing else. */
       teamOnly?: boolean;
+      /** With retry: their account is closed. As teamOnly, and the team's post says so. */
+      closed?: boolean;
    } = {}
 ) => {
    const startedAt = Date.now();
@@ -3537,7 +3546,8 @@ export const analyseIncomeDocument = async (
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
    // Rejected or blocked: never approved by itself and never messaged about it (the team decides, see notifyIncomeDecision).
    if (userError) console.error('income doc: user read failed', userError.message);
-   const teamOnly = opts.teamOnly === true;
+   const closedAccount = opts.closed === true;
+   const teamOnly = opts.teamOnly === true || closedAccount;
    const canAsk = !teamOnly && canAskUnlessUnread(user, userError);
    const { chat, definitions } = chatAndDefinitions(chatRows);
    // On: a read that fails on our side waits and is tried again by itself (paperWait.ts).
@@ -3670,7 +3680,7 @@ export const analyseIncomeDocument = async (
          .update({ ...(waits || retry ? { read_retry_at: null } : {}), ...patch, analyzed_at: new Date().toISOString() })
          .eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
-      if (replyText && teamOnly) replyText = `${TEAM_ONLY_LINE}\n${replyText}`;
+      if (replyText && teamOnly) replyText = `${closedAccount ? BLOCKED_LINE : TEAM_ONLY_LINE}\n${replyText}`;
       else if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
@@ -3689,7 +3699,7 @@ export const analyseIncomeDocument = async (
                   waiting,
                   gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
                   sampleClosed: patch.decided_by === SAMPLE_DECIDED_BY,
-                  blocked: !canAsk && !teamOnly,
+                  blocked: closedAccount || (!canAsk && !teamOnly),
                   resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
                   ...more,
                   onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
@@ -4021,7 +4031,13 @@ export const analyseIncomeDocument = async (
          prevDoc && payslipMonthOn && canAsk && !prev.decision && !closedForGambling(copiedReject) && (copied as { risk?: string | null }).risk !== 'red'
             ? otherHalfAsks(prevDoc, await halfRowsOf(supabase, row.user_id, id, String(row.created_at)), await savedPrescreenSlips(supabase, row.user_id), countryOf(user?.market, prevDoc.currency), manilaToday())
             : [];
-      if (stillHalf.length) Object.assign(copied, { questions: stillHalf });
+      if (stillHalf.length) {
+         // The row on the list asks for it (as on a first read): only its sentence is kept.
+         const list = withoutThisSend(await fetchStillNeeded(supabase, row.user_id), id);
+         const month = (prev.metrics as Metrics | null)?.pay_month;
+         if (listAsks(list, 'papers_payslips') && month) Object.assign(copied, { metrics: { ...(prev.metrics as Metrics), pay_month: { ...month, ask: stillHalf[0].en } } });
+         else Object.assign(copied, { questions: stillHalf });
+      }
       return finish(
          { ...copied, status: 'done', file_hashes: hashes, verdict: copiedVerdict, resend_reason: null },
          `${VERDICT_LINE[copiedVerdict]}: ${note}${copiedReject ? `\n${copiedReject.line}` : ''}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(0, 3900)
@@ -4040,9 +4056,10 @@ export const analyseIncomeDocument = async (
       full = await extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
          passwords,
          splitAccounts: true,
-         // A paper here can wait (ourFault below), so Claude may read it when it is the paper reader.
-         line: true,
-         ...photoReaderIf(photosOn, supabase, { line: true }),
+         // Claude may read it when it is the paper reader, but only while a paper here can wait (ourFault below). With
+         // paper_retry off nothing would ever read it again: straight to Gemini then.
+         line: waits,
+         ...photoReaderIf(photosOn, supabase, { line: waits }),
          ...(paperCutOffOn(chatRows) ? { refuseCutOff: true } : {}),
          ...(unreadPhotosOn(chatRows) ? { refuseUnread: true } : {}),
          ...(definitions ? { definitions: true } : {})
@@ -4161,7 +4178,11 @@ export const analyseIncomeDocument = async (
                   supabase.from('income_documents').select('doc_type, verdict, decision, created_at, period_start:extracted->>period_start, period_end:extracted->>period_end, unseen:extracted->unseen').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
                   supabase.from('borrower_statements').select('days_covered').eq('user_id', row.user_id).in('status', ['complete', 'partial']).gte('submitted_at', since).limit(10)
                ]);
-               if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
+               if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) {
+                  // The list has a row for their history: that asks (fileAsks.ts).
+                  const list = await fetchStillNeeded(supabase, row.user_id);
+                  if (!listAsks(list, 'papers_history') && !listAsks(list, 'papers_pay_lands')) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
+               }
             } catch (err) {
                console.warn('pay paper alone: history check failed, not asked', err instanceof Error ? err.message : err);
             }
@@ -4600,13 +4621,13 @@ export const analyseIncomeDocument = async (
    const paperInSend = payPapers.some(usablePaper);
    const onFile = await onFileLook;
    // The history with this payday (p3): not when a history from any door covers it, the list has their history or where
-   // their pay arrives, or they answered it on another payslip. Where the payslip came from (p2): once for all their
-   // payslips, so not after an answer. One still open on an older send is asked here: the app shows only the questions of
+   // their pay arrives, or they answered it on another payslip. Where the payslip came from (p2) and whether the photo was
+   // edited (p1): once for all their payslips, so not after an answer or a skip. One still open on an older send is asked here: the app shows only the questions of
    // the newest send, and left out it would never be answered.
    const historyWanted = payslipAsks && !otherName && !hasHistoryForPayday(doc, otherDocs);
    const historyHeld = historyWanted ? paydayHistoryHeld(onFile, (histories) => hasHistoryForPayday(doc, histories)) : null;
    const proofQuestions = payslipAsks
-      ? payslipProofQuestions(country, { askHistory: historyWanted && !historyHeld, askSource: !(onFile && answeredBefore('p2', onFile.asks)), pay: payPeriodLabel(doc) })
+      ? payslipProofQuestions(country, { askHistory: historyWanted && !historyHeld, askSource: !(onFile && answeredBefore('p2', onFile.asks)), askEdited: !(onFile && answeredBefore('p1', onFile.asks)), pay: payPeriodLabel(doc) })
       : [];
    // The pay paper (p4): not when a payslip is on file from any door, the list has their pay paper, or they answered it.
    const paperHeld = payPaperWanted && !paperInSend ? payPaperHeld(onFile) : null;
@@ -4615,7 +4636,13 @@ export const analyseIncomeDocument = async (
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    const missingAsks =
       canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
-   const aiAsks = withoutSameAsk(missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions, loanAsk);
+   // A paper the AI would like is for the team, not a question (paperAskWords.ts). Not on an earnings screen: words are the only way on
+   // for somebody who just started and has no older payments (their row waits for a person once they answered).
+   const wanted = isEarnings(doc.doc_type) ? { ask: aiQuestions, team: [] } : splitAsks(aiQuestions);
+   // The other half of the month (p0): the row asks for it. Its sentence is kept for the links.
+   const half = halfHold && risk !== 'red' ? otherHalfAsks(doc, (mine ?? []) as HalfRow[], prescreenSlips, country, manilaToday()) : [];
+   const halfOnList = half.length > 0 && listAsks(onFile?.needed, 'papers_payslips');
+   const aiAsks = withoutSameAsk(missingPapers.some((m) => m.key === 'rest_of_pay') ? wanted.ask.filter((q) => !asksForMorePay(q)) : wanted.ask, loanAsk);
    // Nothing at all for someone just rejected for gambling.
    const questions = rejectedNow || teamOnly
       ? []
@@ -4623,7 +4650,7 @@ export const analyseIncomeDocument = async (
            ...whosePaper,
            ...originalAsk,
            ...sumAsk,
-           ...(halfHold && risk !== 'red' ? otherHalfAsks(doc, (mine ?? []) as HalfRow[], prescreenSlips, country, manilaToday()) : []),
+           ...(halfOnList ? [] : half),
            ...missingAsks,
            ...loanAsk,
            ...proofQuestions,
@@ -4655,7 +4682,8 @@ export const analyseIncomeDocument = async (
    const result = await finish(
       {
          ...patch,
-         metrics: savedMetrics(payPapers),
+         metrics: halfOnList && metrics.pay_month ? { ...savedMetrics(payPapers), pay_month: { ...metrics.pay_month, ask: half[0].en } } : savedMetrics(payPapers),
+         ...(wanted.team.length ? { checks: withWanted(checks, wanted.team) } : {}),
          // A resend ask that was not sent (they were rejected instead) is saved as a read for the team.
          verdict: rejectedNow && verdict === 'resend' ? 'needs_review' : verdict,
          questions: questions.length ? questions : null,
@@ -4683,6 +4711,7 @@ export const analyseIncomeDocument = async (
          ),
          aiNote ? opinionText(aiNote, unproven) : null,
          checkLine,
+         rejectedNow ? null : wantedLine(wanted.team),
          papersLine ? `📁 Already on file\n${papersLine}` : null,
          memo
       ]
@@ -4715,15 +4744,16 @@ export const backfillBorrowerQuestions = async (supabase: SupabaseClient, id: st
    if (!ask) return { ok: true, skipped: 'no questions in the AI note' };
    const { data: user } = await supabase.from('users').select('market').eq('id', row.user_id).maybeSingle();
    const doc = row.extracted as Extracted | null;
-   const questions = await borrowerQuestions(apiKey, [ask], {
+   const all = await borrowerQuestions(apiKey, [ask], {
       country: countryOf(user?.market, doc?.currency),
       document: doc ? { type: doc.doc_type, institution: doc.institution, currency: doc.currency, period: [doc.period_start, doc.period_end] } : null,
       rows: (doc?.transactions ?? []).slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
    });
+   const { ask: questions, team: for_team } = splitAsks(all);
    if (!dry && questions.length && !row.questions && !row.decision && row.verdict !== 'resend') {
       await supabase.from('income_documents').update({ questions }).eq('id', id).is('questions', null);
    }
-   return { ok: true, dry, questions };
+   return { ok: true, dry, questions, for_team };
 };
 
 /**
@@ -4983,6 +5013,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // Still open after their answers: asked again (askMore.ts), not only told to the team. Never on fraud signs or betting
    // (the team's to raise), never once it is decided, and never the same question twice.
    let askedNow: BorrowerQuestion[] = [];
+   let wantedNow: BorrowerQuestion[] = [];
    // One approved by itself (where the questions of a loan request land) is only asked again when an answer does not match
    // their papers: the rest of what the AI wonders is not worth another round there.
    const undecided = claimed.decision == null;
@@ -4996,7 +5027,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
             document: { type: doc?.doc_type, institution: doc?.institution, currency: doc?.currency, period: [doc?.period_start, doc?.period_end] },
             already_asked: pairs.map((p) => ({ question: p.asked_them, answer: aboutHelp(p) ? '(answered, for the team)' : p.answer }))
          });
-         const next = nextRound(questions, [...ours, ...still], max);
+         // A paper the AI would like is for the team (as on the first read). Ours stay: they ask what a paper says.
+         const split = isEarnings(doc?.doc_type as Extracted['doc_type']) ? { ask: still, team: [] } : splitAsks(still);
+         if (split.team.length) {
+            const { error } = await supabase.from('income_documents').update({ checks: withWanted(claimed.checks as CheckSection[] | null, split.team) }).eq('id', id);
+            if (error) console.error('income doc: the paper the AI would like was not saved', error.message);
+            wantedNow = split.team;
+         }
+         const next = nextRound(questions, [...ours, ...split.ask], max);
          if (next) {
             const { data: reopened, error } = await supabase
                .from('income_documents')
@@ -5015,6 +5053,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       canAsk ? null : BLOCKED_LINE,
       against.length ? `🔎 ${against.map((l) => l.text).join(' ')}` : null,
       askedNow.length ? `💬 Still open, so the app asked them: ${askedNow.map((q) => q.en).join(' ')}` : null,
+      wantedLine(wantedNow),
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       photosLine ? `⚪ ${photosLine}` : null,
       newGambling ? `${newGambling.severity === 'red' ? '🔴' : '🟠'} ${newGambling.detail}` : null,
