@@ -458,7 +458,7 @@ const tellBorrower = async (
    const night = !isCheckinSendHour();
    const contact = !night && u.messenger_verified_at ? await resolveContact(svc, u.id, u.messenger_psid).catch(() => null) : null;
    if (contact && isInsideMessagingWindow(contact.contact)) {
-      const r = await sendMessengerMessage(contact.id, { text: msg.text });
+      const r = await sendMessengerMessage(contact.id, { text: msg.text, answers: true });
       if (r.ok) channel = 'messenger';
       else details.push(`messenger: ${r.reason}`);
    }
@@ -479,7 +479,8 @@ const tellBorrower = async (
       if (psid) {
          const r = await sendUtilityTemplate(svc, psid, {
             name: 'moodeng_repay_reminder',
-            params: [name, msg.nudge.amountText, msg.nudge.dueText]
+            params: [name, msg.nudge.amountText, msg.nudge.dueText],
+            answers: true
          });
          if (r.ok) channel = 'messenger template';
          else details.push(`messenger template: ${r.reason}`);
@@ -492,7 +493,8 @@ const tellBorrower = async (
       if (psid) {
          const r = await sendUtilityTemplate(svc, psid, {
             name: PAYMENT_RECEIVED_TEMPLATE,
-            params: [name, msg.paid.amountText]
+            params: [name, msg.paid.amountText],
+            answers: true
          });
          if (r.ok) channel = 'messenger template';
          else details.push(`messenger template: ${r.reason}`);

@@ -44,6 +44,14 @@ export const lenderSender = (p: {
    return p.othersFundedFromIt ? 'other_lender' : 'new';
 };
 
+/** One cent, in millionths of a USDC: rounding of the amount on the way. */
+const FUNDING_SLACK_MICROS = 10_000n;
+/**
+ * Was more sent than the request asks for? A lender sends the amount of the request, so more than a cent above it
+ * means the request changed after the money left. Less than the request is refused before this is asked.
+ */
+export const fundingIsAboveRequest = (sentMicros: bigint, askedMicros: bigint): boolean => sentMicros > askedMicros + FUNDING_SLACK_MICROS;
+
 /**
  * Is the saved loan the funding this admin is recording again (admin-fund-loan, a retry after a lost answer)? A vault
  * draw is saved with the admin as the lender and the vault's address. The other two ways save no lender at first.

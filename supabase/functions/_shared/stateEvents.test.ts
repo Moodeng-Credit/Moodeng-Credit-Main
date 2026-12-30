@@ -73,6 +73,8 @@ Deno.test('renderDiscordStamped puts the header on top of plain content within 2
    assertEquals(out.content!.endsWith('_Decided by George · now_'), true);
    assertEquals(out.content!.length <= 2000, true);
    assertEquals(stampColor('❌ KYC DECLINED'), 0xe74c3c);
+   // Cards stamped before 2026-12-30 have the two icons the other way round: red either way.
+   for (const h of ['❌ REJECTED', '🚫 REJECTED', '🚫 NO-SHOW', '❌ NO-SHOW']) assertEquals(stampColor(h), 0xe74c3c);
    assertEquals(stampColor('↩️ REFUNDED'), 0x95a5a6);
 });
 

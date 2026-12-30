@@ -1,13 +1,13 @@
 // Reads the loans for the team "Loans due" list (_shared/teamLoansDue.ts builds the text). Used by the
-// daily 09:00 list (loan-weekly-digest, event 'team_due') and by the re-post after a repayment
-// (loan-repayment-received-notification), so both always show the same rows.
+// daily 09:00 list (loan-weekly-digest, event 'team_due') and by the one line after a repayment
+// (loan-repayment-received-notification), so both always count the same rows.
 
 import { feeDiscountTeamNote, feeDiscountView } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { getLoanOutstandingAmount } from './loanNotifications.ts';
 import { nextMilestone, parseRepaymentSchedule } from './repaymentSchedule.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import { bangkokDay, buildTeamLoansDue, type TeamDueLoan, UPCOMING_DAYS } from './teamLoansDue.ts';
+import { bangkokDay, buildRepaidLine, type TeamDueLoan, UPCOMING_DAYS } from './teamLoansDue.ts';
 
 type SupabaseClient = any;
 
@@ -59,7 +59,7 @@ export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Prom
       .filter(({ loan, dueDate }: { loan: any; dueDate: string }) => Date.parse(dueDate) < horizon && getLoanOutstandingAmount(loan) > 0);
    const ids = [...new Set(due.map(({ loan }: { loan: { borrower_user_id: string | null } }) => loan.borrower_user_id).filter(Boolean))];
    const { data: users } = ids.length
-      ? await supabase.from('users').select('id, display_name, username, facebook_name, messenger_psid, whatsapp_number').in('id', ids)
+      ? await supabase.from('users').select('id, display_name, username, facebook_name, messenger_psid').in('id', ids)
       : { data: [] };
    const byId = new Map((users ?? []).map((user: { id: string }) => [user.id, user]));
    return due.map(({ loan, next, dueDate }: any) => {
@@ -71,12 +71,11 @@ export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Prom
          note: feeDiscountTeamNote(loan),
          // 🇮🇩 = Indonesia track.
          name: `${loan.market === 'ID' ? '🇮🇩 ' : ''}${String(user.display_name ?? '').trim() || user.username || 'Someone'}`,
-         username: user.username ?? null,
+         userId: loan.borrower_user_id ?? null,
          facebookName: user.facebook_name ?? null,
          messengerContactId: user.messenger_psid ?? null,
-         whatsappNumber: user.whatsapp_number ?? null,
          onHold: Boolean(loan.on_hold_since),
-         part: next ? `part ${next.index + 1}/${next.count}` : null,
+         part: next ? `part ${next.index + 1} of ${next.count}` : null,
          loanLeftUsd: next ? loanLeft : null
       };
    });
@@ -91,14 +90,14 @@ export const wasOnDueList = (loan: { due_date?: string | null; repayment_schedul
 };
 
 /**
- * After a loan is fully repaid: "✅ Name repaid $X" + the updated list (without them) to the loans-due chat,
- * so the team sees who is left. Only for loans that were on the list (due within 7 days or overdue).
+ * After a loan is fully repaid: one line to the loans-due chat, "✅ Name repaid $X · 30 loans left, $522". Never the
+ * whole list again (it went out 33 times in a month); the list comes every morning. Only for loans that were on the list (due within 7 days or overdue).
  * Switch `loans_due_after_repay` ('false' turns it off). Never throws.
  */
 export const postTeamDueAfterRepay = async (
    supabase: SupabaseClient,
-   loan: { id: string; is_test?: boolean | null; due_date?: string | null; repayment_schedule?: unknown; repaid_amount?: unknown; total_repayment_amount?: unknown },
-   borrower: { username?: string | null; display_name?: string | null },
+   loan: { id: string; borrower_user_id?: string | null; is_test?: boolean | null; due_date?: string | null; repayment_schedule?: unknown; repaid_amount?: unknown; total_repayment_amount?: unknown },
+   borrower: { id?: string | null; username?: string | null; display_name?: string | null },
    now = new Date()
 ): Promise<string> => {
    try {
@@ -110,11 +109,10 @@ export const postTeamDueAfterRepay = async (
       const chatId = setting('loans_due_chat_id');
       if (!chatId) return 'no chat';
       const name = String(borrower.display_name ?? '').trim() || borrower.username || 'Someone';
-      const handle = borrower.username && !/\s/.test(borrower.username) ? ` (@${borrower.username})` : '';
-      const paid = Number(loan.repaid_amount ?? loan.total_repayment_amount ?? 0);
-      const intro = `✅ ${name}${handle} repaid${paid > 0 ? ` $${paid.toFixed(2)}` : ''} — updated list`;
-      const { text, keyboard } = buildTeamLoansDue(await loadTeamDueRows(supabase, now), now, intro);
-      await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
+      const paidUsd = Number(loan.repaid_amount ?? loan.total_repayment_amount ?? 0);
+      const userId = borrower.id ?? loan.borrower_user_id ?? null;
+      const { text, entities } = buildRepaidLine({ name, userId, paidUsd }, await loadTeamDueRows(supabase, now), now);
+      await sendTelegramMessage(chatId, text, { entities, ownFacebookNames: true });
       return 'sent';
    } catch (err) {
       console.error('loans-due refresh after repay failed', err instanceof Error ? err.message : err);

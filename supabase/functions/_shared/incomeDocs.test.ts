@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, beforeRequestOf, stillNeededMessage, payNotShown, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, readsInOrder, oldestRowFirst, betterRows, rowsBroken, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { withoutRowCodes, scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, beforeRequestOf, stillNeededMessage, payNotShown, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, readsInOrder, oldestRowFirst, betterRows, rowsBroken, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -263,6 +263,11 @@ Deno.test('mergeExtracted: batches of one long history become one document, over
    assert(m.readable);
 });
 
+Deno.test('withoutRowCodes: the words stay, the row numbers go', () => {
+   assertEquals(withoutRowCodes('Looks like pay: ~₱9,000 a month ("ACME") [T2, T7].\n🟠 One deposit [T3] stands out [T1, T4…]'), 'Looks like pay: ~₱9,000 a month ("ACME").\n🟠 One deposit stands out');
+   assertEquals(withoutRowCodes('Paid [Total] on [T-shirt] line'), 'Paid [Total] on [T-shirt] line');
+});
+
 Deno.test('combineOpinions: several reads become one direction', () => {
    const o = (verdict: 'lend' | 'maybe' | 'decline', note = verdict, ask: string[] = []) => ({ verdict, note, ask });
    const lean = combineOpinions([o('lend', 'covers it', ['When is payday?']), o('maybe'), o('lend', 'covers it too')])!;
@@ -276,8 +281,10 @@ Deno.test('combineOpinions: several reads become one direction', () => {
    assertEquals(combineOpinions([]), null);
    assertEquals(
       opinionText(lean),
-      '🧠 AI opinion: LEAN LEND (3 reads: lend, maybe, lend · with their history)\ncovers it\n❓ When is payday?'
+      '🧠 AI opinion: LEAN LEND (AI reads differ: lend, maybe, lend · with their history)\ncovers it\n❓ When is payday?'
    );
+   assert(opinionText(combineOpinions([o('lend'), o('lend'), o('lend')])!).includes('(3 AI reads agree: lend · '));
+   assert(opinionText(combineOpinions([o('lend')])!).includes('(1 AI read: lend · '));
 });
 
 Deno.test('mergeExtracted: a misread copy of an overlap row is dropped; balances from rows skip balance_math', () => {

@@ -56,6 +56,7 @@ import NewApplicantsSection from '@/app/admin/NewApplicantsSection';
 import NextLoanSection from '@/app/admin/NextLoanSection';
 import OldLoanPlansSection from '@/app/admin/OldLoanPlansSection';
 import { PageIcon } from '@/app/admin/PageIcon';
+import RecruitingSection from '@/app/admin/RecruitingSection';
 import RejectedSection from '@/app/admin/RejectedSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
 import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
@@ -727,6 +728,7 @@ function AdminPanel() {
 
          {activeTab === 'affiliates' ? (
             <div className="space-y-10">
+               <RecruitingSection />
                <CreatorApplicationsSection />
                <AffiliatePayoutsSection />
             </div>

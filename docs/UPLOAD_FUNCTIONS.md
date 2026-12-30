@@ -69,6 +69,47 @@ script again; it starts from what is live now.
 
 **New type errors** (exit 6): most often your change uses something from a merge that is not live in this function.
 
+**"TOO BIG"** (exit 7). Since the Docker way (below) this stop is rare. It means one of two things, and the
+message says which:
+
+- Supabase's server refused the function (`413 ... exceeds the maximum deployment size (5 MB)`) and Docker could
+  not be used on this computer. Get Docker running (`colima start`) and run the script again.
+- The function is too big also when packed with Docker (20 MB). Then the function itself has to get smaller, and
+  how is George's choice.
+
+Nothing went live in both cases. Do not upload by hand.
+
+## Big functions: packed on this computer with Docker
+
+Supabase packs an upload on its own server (`--use-api`), and that way takes at most 5 MB. How it counts is not
+written down: on 2026-12-30 `kyc-cross-check` went through with 4,602,886 bytes of source (the files the function
+runs) and was refused with 4,619,214. Ten functions share one block of about 260 files and are at or near that
+size, so this is not about one function.
+
+When a function does not fit, the script lets the Supabase CLI pack it on this computer with Docker instead. That
+way takes 20 MB. You do nothing different: the script prints the size, and
+
+- over the largest size seen to pass, it packs with Docker at once;
+- under it, it asks Supabase's server first, and packs with Docker when the server answers "too big".
+
+The lock, the look whether live moved, and the read back after the upload are the same. The journal says
+`ok-docker` instead of `ok`.
+
+What the script takes care of, so nobody has to remember it:
+
+- Docker here is `colima` (`brew install colima docker`). It is not started at login; the script starts it
+  (`colima start`) when it is needed and leaves it running.
+- The Supabase CLI does not find colima's Docker by itself: the script sets `DOCKER_HOST`.
+- colima shows Docker only the home folder. A work folder under `/tmp` fails with "entrypoint path does not
+  exist". The script copies what it uploads to `~/.claude/moodeng-uploads/docker-work/` first and removes the copy
+  afterwards, so `--work` can be anywhere.
+
+`UPLOAD_WAY=docker` or `UPLOAD_WAY=server` forces one way (default `auto`).
+
+The 20 MB is counted on the packed function, with the outside packages it uses (PDF reader, wallet code) inside.
+Measured 2026-12-30, packed and compressed: `kyc-cross-check` about 7 to 8 MB, `telegram-webhook` about 14 to
+19 MB. So `telegram-webhook` has little room left also this way.
+
 ## What it never does
 
 - Upload code that is not on staging (`--unmerged-ok` exists for an emergency George asked for).

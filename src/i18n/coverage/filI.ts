@@ -263,6 +263,8 @@ export const filipinoCoverageI: Record<string, string> = {
    'Finish your application': 'Tapusin ang application mo',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'I-send ang patunay ng sinabi mo sa call. Mga 2 minuto lang.',
+   // FIL: native check
+   'Please send what we ask for below. It takes about 2 minutes.': 'Paki-send ang hinihingi namin sa ibaba. Mga 2 minuto lang.',
    'From the Moodeng team:': 'Mula sa Moodeng team:',
    done: 'tapos na',
    'Ready to send ✓': 'Ready nang i-send ✓',
@@ -532,6 +534,12 @@ export const filipinoCoverageI: Record<string, string> = {
    'Money you get from abroad': 'Perang natatanggap mo galing abroad',
    'Remittance receipts or GCash history from the last 2–3 months': 'Remittance receipts o GCash history ng huling 2–3 buwan',
    'GCash or Maya history': 'GCash o Maya history',
+   // FIL: native check
+   'The account your pay goes into': 'Ang account kung saan pumapasok ang sahod mo',
+   'Your GCash or Maya, last 30 days': 'Ang GCash o Maya mo, huling 30 araw',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'Kailangan din namin ito, bukod sa bank history mo. Walang GCash o Maya? I-tap ang “Wala ako nito” at sabihin sa amin.',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'Walang GCash o Maya? I-tap ang “Wala ako nito” at sabihin sa amin.',
    'Screenshots of the last 2–3 months': 'Screenshots ng huling 2–3 buwan',
    'School ID or enrollment': 'School ID o enrollment',
    'Your school ID or this term’s registration form': 'School ID mo o registration form ngayong term',

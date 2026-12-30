@@ -63,6 +63,10 @@ export const viPapers: Record<string, string> = {
    'From your employer': 'Từ nơi bạn làm việc',
    'Screenshot from the My.SSS app': 'Ảnh chụp màn hình từ ứng dụng My.SSS',
    'GCash or Maya history': 'Lịch sử GCash hoặc Maya',
+   'Your GCash or Maya, last 30 days': 'GCash hoặc Maya của bạn, 30 ngày gần nhất',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'Chúng tôi cần cả cái này, ngoài lịch sử ngân hàng của bạn. Không có GCash hay Maya? Nhấn “Tôi không có cái này” và cho chúng tôi biết.',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'Không có GCash hay Maya? Nhấn “Tôi không có cái này” và cho chúng tôi biết.',
    'Showing your salary coming in': 'Thấy lương của bạn chuyển vào',
    'Showing your payouts coming in': 'Thấy tiền công của bạn chuyển vào',
    'Showing your sales coming in': 'Thấy tiền bán hàng chuyển vào',
@@ -233,6 +237,7 @@ export const viPapers: Record<string, string> = {
    'Your request is waiting, not rejected.': 'Yêu cầu của bạn đang chờ, không bị từ chối.',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'Vui lòng gửi bằng chứng cho những gì bạn đã nói trong cuộc gọi. Mất khoảng 2 phút.',
+   'Please send what we ask for below. It takes about 2 minutes.': 'Vui lòng gửi những gì chúng tôi yêu cầu bên dưới. Mất khoảng 2 phút.',
    'We have this': 'Chúng tôi đã có',
    'We still need:': 'Chúng tôi vẫn cần:',
    'Add it below. We already have the files you sent before.': 'Hãy thêm ở bên dưới. Chúng tôi đã có các tệp bạn gửi trước đây.',
@@ -847,8 +852,10 @@ export const viPapers: Record<string, string> = {
       'Khoản vay từ $60 trở lên cần lịch sử ít nhất hai tháng. Bản gần nhất của bạn cho thấy khoảng 5 tuần. Vui lòng gửi lịch sử GCash, Maya hoặc ngân hàng 2–3 tháng gần nhất của bạn (ảnh chụp màn hình cũng được), hoặc phiếu lương mới nhất.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Chúng tôi vẫn đang đọc giấy tờ bạn gửi. Vui lòng thử lại sau một phút.',
-   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
-      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời để bạn hoàn tất yêu cầu. Bạn không cần gửi lại.',
+   'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.':
+      'Chúng tôi đang đọc giấy tờ này. Việc này có thể mất một đến hai giờ. Chúng tôi sẽ nhắn cho bạn khi bạn có thể hoàn tất yêu cầu. Vui lòng đừng gửi lại.',
+   'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.':
+      'Giấy tờ gửi vào ban đêm sẽ được chúng tôi đọc vào buổi sáng. Chúng tôi sẽ nhắn cho bạn khi bạn có thể hoàn tất yêu cầu. Vui lòng đừng gửi lại.',
    'This is under': 'Hóa đơn này đứng tên',
    'Which one can’t you get?': 'Bạn không lấy được giấy tờ nào?',
    'Why can’t you get it?': 'Vì sao bạn không lấy được?',

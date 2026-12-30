@@ -171,6 +171,16 @@ const liveFile = (w: World, fn: string, file: string): string => fs.readFileSync
 const liveMeta = (w: World, fn: string): { version: number; verify_jwt: boolean } =>
    JSON.parse(fs.readFileSync(path.join(w.state, 'fns', fn, 'meta.json'), 'utf8'));
 
+// Docker in the tests: `false` = installed but does not answer, `true` = answers. Never the real one on this computer.
+const NO_DOCKER = { UPLOAD_DOCKER_CMD: '["false"]', UPLOAD_COLIMA_CMD: '["false"]' };
+const DOCKER_ANSWERS = { UPLOAD_DOCKER_CMD: '["true"]', UPLOAD_COLIMA_CMD: '["false"]' };
+let extraEnv: Record<string, string> = {};
+const deployCalls = (w: World): string[] =>
+   fs
+      .readFileSync(path.join(w.state, 'calls.log'), 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('functions deploy hello'));
+
 function upload(w: World, ...args: string[]): { code: number; text: string } {
    const r = spawnSync(NODE[0], [...NODE.slice(1), path.join(TOOL, 'upload-function.ts'), '--no-check', '--work', w.work, ...args], {
       cwd: w.repo,
@@ -182,7 +192,10 @@ function upload(w: World, ...args: string[]): { code: number; text: string } {
          UPLOAD_MAIN_REF: 'main',
          MOODENG_UPLOAD_HOME: w.home,
          UPLOAD_RETRY_WAIT_MS: '0',
-         UPLOAD_SKIP_PS: '1'
+         UPLOAD_SKIP_PS: '1',
+         UPLOAD_WAY: 'auto',
+         ...NO_DOCKER,
+         ...extraEnv
       }
    });
    return { code: r.status ?? -1, text: `${r.stdout}${r.stderr}` };
@@ -192,6 +205,7 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
    let w: World;
 
    beforeEach(() => {
+      extraEnv = {};
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-test-'));
       w = {
          dir,
@@ -404,6 +418,69 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
       expect(r.code).toBe(1);
       expect(r.text).toContain('did not go through');
       expect(liveMeta(w, 'hello').version).toBe(5);
+   });
+
+   it('a function that is too big for Supabase, and no Docker here: said at once, not tried again, live left alone', () => {
+      put(w.state, 'hooks.json', JSON.stringify({ maxBytes: 50 }));
+      const r = upload(w, '--change', w.mine, 'hello');
+      expect(r.code).toBe(7);
+      expect(r.text).toMatch(/size: 0\.00 MB of source in 4 files/);
+      expect(r.text).toContain('TOO BIG');
+      expect(r.text).toContain('Nothing went live');
+      expect(r.text).toContain('Docker cannot be used here');
+      expect(liveMeta(w, 'hello').version).toBe(5);
+      expect(deployCalls(w)).toHaveLength(1);
+      expect(fs.readFileSync(path.join(w.home, 'journal.tsv'), 'utf8')).toMatch(/hello\t5\t5\t\w+\tTOO-BIG\t/);
+   });
+
+   it('too big for Supabase’s server, Docker answers: the same copy is packed here and goes live', () => {
+      put(w.state, 'hooks.json', JSON.stringify({ maxBytes: 50 }));
+      extraEnv = DOCKER_ANSWERS;
+      const r = upload(w, '--change', w.mine, 'hello');
+      expect(r.code).toBe(0);
+      expect(r.text).toContain('packing it on this computer with Docker');
+      expect(r.text).toContain('Read back: every live file is the built one');
+      expect(liveMeta(w, 'hello').version).toBe(6);
+      expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;');
+      const calls = deployCalls(w);
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).toContain('--use-api');
+      // The second try: no --use-api, and from a folder under the script's own home (colima shows Docker only the home folder).
+      expect(calls[1]).not.toContain('--use-api');
+      expect(calls[1]).toContain(`--workdir ${path.join(w.home, 'docker-work')}`);
+      expect(fs.readdirSync(path.join(w.home, 'docker-work'))).toEqual([]);
+      expect(fs.readFileSync(path.join(w.home, 'journal.tsv'), 'utf8')).toMatch(/hello\t5\t6\t\w+\tok-docker\t/);
+   });
+
+   it('a function known to be over the size line is packed with Docker at once, without asking the server first', () => {
+      put(w.state, 'hooks.json', JSON.stringify({ maxBytes: 50 }));
+      extraEnv = { ...DOCKER_ANSWERS, UPLOAD_SIZE_WARN_BYTES: '10' };
+      const dry = upload(w, '--change', w.mine, '--dry-run', 'hello');
+      expect(dry.text).toContain('packed on this computer with Docker');
+      expect(liveMeta(w, 'hello').version).toBe(5);
+      expect(deployCalls(w)).toHaveLength(0);
+      const r = upload(w, '--change', w.mine, 'hello');
+      expect(r.code).toBe(0);
+      expect(liveMeta(w, 'hello').version).toBe(6);
+      const calls = deployCalls(w);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).not.toContain('--use-api');
+   });
+
+   it('too big for Docker as well: stops, and says the function itself has to get smaller', () => {
+      put(w.state, 'hooks.json', JSON.stringify({ maxBytes: 50, maxBytesDocker: 50 }));
+      extraEnv = DOCKER_ANSWERS;
+      const r = upload(w, '--change', w.mine, 'hello');
+      expect(r.code).toBe(7);
+      expect(r.text).toContain('the function itself has to get smaller');
+      expect(liveMeta(w, 'hello').version).toBe(5);
+      expect(deployCalls(w)).toHaveLength(2);
+   });
+
+   it('a dry run prints the size, and nothing about Docker for a function that fits', () => {
+      const r = upload(w, '--change', w.mine, '--dry-run', 'hello');
+      expect(r.text).toMatch(/size: 0\.00 MB of source in 4 files\n/);
+      expect(r.text).not.toContain('Docker');
    });
 
    it('refuses code that is not merged', () => {

@@ -195,7 +195,7 @@ serve(async (req) => {
                  return false;
               })
          : false;
-      const discordOk = await postDiscord({ embeds: [{ title: '📈 FX today', description: note, color: 0xa78bfa, timestamp: now.toISOString() }] });
+      const discordOk = await postDiscord({ embeds: [{ title: '📈 FX today', description: note, color: 0xa78bfa, timestamp: now.toISOString() }] }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
       if (telegramOk || discordOk) {
          await supabase
             .from('telegram_bot_settings')

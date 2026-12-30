@@ -72,6 +72,7 @@ import { askOnPaper, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
+import { answeredBefore, loadOnFile, paydayHistoryHeld, payPaperHeld } from './fileAsks.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
@@ -3272,13 +3273,22 @@ export const preScreeningContext = (ps: PsRow | null | undefined) => {
    return { name_given: ps.name ?? null, job_typed: job, answers: typed, said_on_video: spoken, job_photo_showed: photo, ai_summary: ps.grade?.summary ?? null };
 };
 
+const readsLine = (votes: readonly string[]): string =>
+   votes.length < 2
+      ? `1 AI read: ${votes.join('')}`
+      : votes.every((v) => v === votes[0])
+        ? `${votes.length} AI reads agree: ${votes[0]}`
+        : `AI reads differ: ${votes.join(', ')}`;
+/** A text for Telegram without the row numbers ("[T2, T7]"): the rows are only on the Admin page. Pure. */
+export const withoutRowCodes = (text: string): string => text.replace(/[ \t]*\[\s*T\d+(?:\s*[,–-]\s*T\d+)*\s*…?\s*\]/g, '');
+
 /**
  * The opinion as it goes out in the Telegram reply and the Discord post. `unproven` = part of the proof is still
  * missing: its notes and questions stay, but not a "lend" next to "not proven yet". Pure.
  */
 export const opinionText = (o: AiDirection, unproven = false) =>
    [
-      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${o.votes.length} reads: ${o.votes.join(', ')} · with their history)`,
+      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${readsLine(o.votes)} · with their history)`,
       o.note,
       ...(o.mismatches ?? []).map((m) => `🔀 Doesn't fit: ${m}`),
       ...o.ask.map((q) => `❓ ${q}`)
@@ -3838,8 +3848,21 @@ export const originalPhotoQuestion = (country: 'Philippines' | 'Indonesia'): Bor
 /** A photo answer is saved as this prefix + its path in the income-docs bucket. */
 export const PHOTO_ANSWER_PREFIX = 'photo:';
 
-/** The fixed payslip questions, in their language (ids p1–p3 — the AI's are q1, q2). Pure. */
-export const payslipProofQuestions = (country: 'Philippines' | 'Indonesia', opts: { askHistory?: boolean } = {}): BorrowerQuestion[] => [
+/** "Dec 1–15": the pay period printed on the payslip, for the question about where that pay arrived. Null = not read. Pure. */
+export const payPeriodLabel = (doc: Pick<Extracted, 'period_start' | 'period_end'>): string | null => {
+   const day = (v: string | null | undefined): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
+   return day(doc.period_start) && day(doc.period_end) && doc.period_start < doc.period_end ? cutoffLabel(doc.period_start, doc.period_end) : null;
+};
+
+/**
+ * The fixed payslip questions, in their language (ids p1–p3 — the AI's are q1, q2). `askSource` false = they already
+ * answered where their payslips come from (one screenshot is enough for all of them). `pay` = the pay period the history
+ * is asked for ("Dec 1–15"). Pure.
+ */
+export const payslipProofQuestions = (
+   country: 'Philippines' | 'Indonesia',
+   opts: { askHistory?: boolean; askSource?: boolean; pay?: string | null } = {}
+): BorrowerQuestion[] => [
    {
       id: 'p1',
       team: 'Did they edit or enhance the payslip photo in any app before sending it?',
@@ -3850,27 +3873,32 @@ export const payslipProofQuestions = (country: 'Philippines' | 'Indonesia', opts
             : 'Na-edit o na-enhance mo ba ang photo na ito sa kahit anong app, gaya ng Remini, bago mo i-send sa amin?',
       kind: 'text'
    },
-   {
-      id: 'p2',
-      team: 'Screenshot of the chat or email where they got this payslip, with the date showing.',
-      en: 'Please send a screenshot of the chat or email where you got this payslip, with the date showing.',
-      local:
-         country === 'Indonesia'
-            ? 'Tolong kirim screenshot chat atau email tempat kamu menerima slip gaji ini, dengan tanggalnya terlihat.'
-            : 'Paki-send ng screenshot ng chat o email kung saan mo natanggap ang payslip na ito, kita dapat ang date.',
-      kind: 'photo'
-   },
+   // Where the payslip came from. A company payslip page counts: many have no chat and no email (2026-12-30).
+   ...(opts.askSource === false
+      ? []
+      : [
+           {
+              id: 'p2',
+              team: 'Screenshot of where they got this payslip, with the date showing: the email, the chat, or their company’s payslip page. Asked once for all their payslips.',
+              en: 'Where did you get this payslip? Please send a screenshot of that place, with the date showing: the email, the chat, or your company’s payslip page. One screenshot is enough for all your payslips.',
+              local:
+                 country === 'Indonesia'
+                    ? 'Dari mana kamu dapat slip gaji ini? Tolong kirim screenshot tempatnya, dengan tanggalnya terlihat: email, chat, atau halaman slip gaji perusahaanmu. Satu screenshot cukup untuk semua slip gajimu.' // ID: native check
+                    : 'Saan mo nakuha ang payslip na ito? Paki-send ng screenshot kung saan mo ito nakuha, kita dapat ang date: sa email, sa chat, o sa payslip page ng company mo. Isang screenshot lang, sapat na para sa lahat ng payslip mo.', // FIL: native check
+              kind: 'photo' as const
+           }
+        ]),
    // No wallet/bank history of theirs covers this payday yet: ask for one, so the salary check can run.
    ...(opts.askHistory
       ? [
            {
               id: 'p3',
-              team: 'Does their salary go to GCash or a bank? Ask for the history showing this payday (salary landed check).',
-              en: 'Does your salary go to GCash or a bank? If yes, please send the history that shows this payday.',
+              team: `No history of theirs shows this pay arriving${opts.pay ? ` (${opts.pay})` : ''}. Asked for the history of the account it goes into, or to say it is paid in cash (salary landed check).`,
+              en: `Please send the history of the account where ${opts.pay ? `your pay for ${opts.pay}` : 'this pay'} arrived (GCash, Maya or your bank), with the day it came in showing. Paid in cash? Just type “cash”.`,
               local:
                  country === 'Indonesia'
-                    ? 'Apakah gajimu masuk ke e-wallet atau bank? Kalau iya, tolong kirim riwayat yang menunjukkan gaji ini masuk.'
-                    : 'Pumapasok ba ang sahod mo sa GCash o bank? Kung oo, paki-send ang history na makikita ang sahod na ito.',
+                    ? `Tolong kirim riwayat rekening tempat ${opts.pay ? `gajimu untuk ${opts.pay}` : 'gaji ini'} masuk (e-wallet atau bank), dengan hari masuknya terlihat. Dibayar tunai? Ketik saja “tunai”.` // ID: native check
+                    : `Paki-send ang history ng account kung saan pumasok ang ${opts.pay ? `sahod mo para sa ${opts.pay}` : 'sahod na ito'} (GCash, Maya o bank mo), kita dapat ang araw na pumasok ito. Cash ang sahod mo? I-type lang ang “cash”.`, // FIL: native check
               kind: 'file' as const
            }
         ]
@@ -3894,7 +3922,7 @@ export type PayslipSourceRead = {
    notes: string;
 };
 
-const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the chat or email where they received it. You get that screenshot and what the payslip says. When "payslips" is there, they sent several: the chat can be about any one of them, and that is normal. Read:
+const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the place where they got it, with the date showing: the email, the chat, or their company's payslip page (a payroll site or app). You get that screenshot and what the payslip says. When "payslips" is there, they sent several: the chat can be about any one of them, and that is normal. A company payslip page is as good as a chat and nothing to write a note about: on one, sent_date is the day the page says the payslip was issued, posted or paid, never a day taken from the pay period, and null when it shows only the pay period. Read:
 - sent_date: the date the payslip (image, file or message) was sent in that chat, as YYYY-MM-DD. Chat apps often show a date like "OCT 15 AT 9:39 AM" with no year: use the most recent such date that is not after today. Use the date shown just above or next to the payslip, not today's date or the phone's clock. null if no date is visible for it.
 - shows_payslip: true only if a payslip is actually visible in the chat.
 - shown_end: the last day of the pay period printed on the payslip you SEE in the chat, as YYYY-MM-DD. Read it from the picture ("FOR THE PERIOD OF NOVEMBER 6-20, 2026" = 2026-11-20). It can be another payslip than the one described: never copy the described period. null if you cannot read it.
@@ -4396,7 +4424,7 @@ export const PHOTO_NOT_PROOF_REPLY: Record<'en' | 'fil' | 'id', string> = {
 const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
    const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', userId).maybeSingle();
    if (!u?.messenger_psid) return false;
-   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)] });
+   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)], sameIsNoise: true, label: 'photo_thanks' });
    if (!sent.ok) console.error('messenger photo not-proof reply failed', sent.reason);
    return sent.ok;
 };
@@ -4420,7 +4448,7 @@ const replyPhotoWhy = async (
    const text = says
       ? photoWhyReply(lang, { kind: photoKindOf(why.reason), files: why.files, institution: why.institution, market: u.market, lesson, url: await sendLinkFor(supabase, userId) })
       : PHOTO_NOT_PROOF_REPLY[lang];
-   const sent = await sendMessengerMessage(u.messenger_psid, { text });
+   const sent = await sendMessengerMessage(u.messenger_psid, { text, sameIsNoise: true, label: says ? 'photo_why' : 'photo_thanks' });
    if (!sent.ok) {
       console.error('messenger photo not-proof reply failed', sent.reason);
       return { told: 'none', lessonId: null };
@@ -4462,7 +4490,7 @@ export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
       const lang = langOf(u.preferred_locale, u.market);
       // …and where the next one goes: their website link, not the chat (sendLink.ts).
       const url = await sendLinkFor(supabase, doc.user_id);
-      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n') });
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n'), answers: true });
       if (!sent.ok) {
          console.error('unasked proof ack failed', sent.reason);
          return false;
@@ -4685,7 +4713,7 @@ export const analyseIncomeDocument = async (
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
-      const text = resultPost(body, { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
+      const text = resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
@@ -5624,7 +5652,13 @@ export const analyseIncomeDocument = async (
          : [];
    // An AI stamp and nothing else from an AI tool: asked for the original (photo enhancers leave it too).
    const originalAsk = !rejectedNow && onlyAiStamp(flags) ? [originalPhotoQuestion(country)] : [];
-   const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
+   // What we hold from every door (fileAsks.ts): a payslip from sign-up or a proof link, a history from the history step,
+   // what the ONE list says, what they answered on another send. Started here and read below, so it costs the AI's
+   // questions no time; only when one of the fixed asks could go out.
+   const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
+   const payslipAsks = doc.doc_type === 'payslip' && !rejectedNow;
+   const payPaperWanted = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs, paperOnFile);
+   const onFileLook = !rejectedNow && !teamOnly && (payslipAsks || payPaperWanted) ? loadOnFile(supabase, row.user_id, id) : Promise.resolve(null);
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
@@ -5640,11 +5674,20 @@ export const analyseIncomeDocument = async (
    // paper is left out too. Awaited only here, after the AI questions, so it never shortens their time budget.
    const payPapers = await papersRead;
    const paperInSend = payPapers.some(usablePaper);
-   const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
-   const payPaper =
-      payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs, paperOnFile)
-         ? [payPaperQuestion(country)]
-         : [];
+   const onFile = await onFileLook;
+   // The history with this payday (p3): not when a history from any door covers it, the list has their history or where
+   // their pay arrives, or they answered it on another payslip. Where the payslip came from (p2): once for all their
+   // payslips, so not after an answer. One still open on an older send is asked here: the app shows only the questions of
+   // the newest send, and left out it would never be answered.
+   const historyWanted = payslipAsks && !otherName && !hasHistoryForPayday(doc, otherDocs);
+   const historyHeld = historyWanted ? paydayHistoryHeld(onFile, (histories) => hasHistoryForPayday(doc, histories)) : null;
+   const proofQuestions = payslipAsks
+      ? payslipProofQuestions(country, { askHistory: historyWanted && !historyHeld, askSource: !(onFile && answeredBefore('p2', onFile.asks)), pay: payPeriodLabel(doc) })
+      : [];
+   // The pay paper (p4): not when a payslip is on file from any door, the list has their pay paper, or they answered it.
+   const paperHeld = payPaperWanted && !paperInSend ? payPaperHeld(onFile) : null;
+   if (historyHeld || paperHeld) console.log('income doc: not asked for what is on file', JSON.stringify({ id, history: historyHeld, pay_paper: paperHeld }));
+   const payPaper = payPaperWanted && !paperInSend && !paperHeld ? [payPaperQuestion(country)] : [];
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    const missingAsks =
       canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
@@ -5661,7 +5704,7 @@ export const analyseIncomeDocument = async (
            ...loanAsk,
            ...proofQuestions,
            ...payPaper,
-           ...(payPaper.length || paperInSend ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
+           ...(payPaper.length || paperInSend || paperHeld ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
         ];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
@@ -6273,7 +6316,9 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    const inChat = left ? msg : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
-      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
+      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } },
+      // They may have sent it again on the website, which Messenger does not see: "still not readable" must reach them.
+      answers: true
    });
    if (messenger.ok) sent.push('Messenger');
    if (idSent) sent.push('Telegram');

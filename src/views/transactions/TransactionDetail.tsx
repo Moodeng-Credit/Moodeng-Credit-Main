@@ -8,13 +8,20 @@ import { useAccount } from 'wagmi';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
+import LoadFilm from '@/components/waiting/LoadFilm';
 
 import { useClickOutside } from '@/hooks/useClickOutside';
 import useWallet, { type PaymentMethod } from '@/hooks/useWallet';
 
 import type { LocaleCode } from '@/i18n';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
-import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
+import {
+   clearPendingBasePayment,
+   isPaymentHeld,
+   markPendingBasePaymentHeld,
+   paymentErrorMessage,
+   registerPendingBasePayment
+} from '@/lib/basePayReconciliation';
 import { getLoanRequestCooldownMessage } from '@/lib/loanRequestRepostStatus';
 import { fetchUserProfiles } from '@/store/slices/authSlice';
 import { confirmLoanPayment, deleteLoan, fetchLoanRequestRepostStatus, getUserLoans } from '@/store/slices/loanSlice';
@@ -611,6 +618,8 @@ export default function TransactionDetail() {
    const [showEdit, setShowEdit] = useState(false);
    const [isDeletingRequest, setIsDeletingRequest] = useState(false);
    const [returnedTxHash, setReturnedTxHash] = useState<string | null>(null);
+   // Sent, but the team checks it first: no "you returned the interest" yet, and no second send.
+   const [returnHeld, setReturnHeld] = useState(false);
    const returnInFlightRef = useRef(false);
    const { payUsdc } = useWallet();
    const { showToast } = useToast();
@@ -663,6 +672,7 @@ export default function TransactionDetail() {
       const method: PaymentMethod = account.isConnected ? 'wallet' : 'base';
 
       returnInFlightRef.current = true;
+      let sentHash: string | null = null;
 
       try {
          // The fee the borrower paid (on a loan closed with a fee discount the reserve's part does not go to them).
@@ -693,11 +703,18 @@ export default function TransactionDetail() {
          // Hide the card the moment money is on its way — before the DB write —
          // so a failed DB write can't leave the button visible and trigger a double-send.
          setReturnedTxHash(outcome.hash);
+         sentHash = outcome.hash;
 
          await dispatch(confirmLoanPayment({ loanId: loan.id, hash: outcome.hash, method, action: 'return-interest' })).unwrap();
          clearPendingBasePayment(outcome.hash);
          return true;
-      } catch {
+      } catch (error) {
+         if (isPaymentHeld(error)) {
+            if (sentHash) markPendingBasePaymentHeld(sentHash);
+            setReturnHeld(true);
+            setModalOpen(false);
+            showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage(error));
+         }
          return false;
       } finally {
          returnInFlightRef.current = false;
@@ -760,7 +777,7 @@ export default function TransactionDetail() {
    if (!loan && (isLoansLoading || !loansAsked)) {
       return (
          <div className="min-h-screen bg-md-neutral-200 flex justify-center items-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-md-primary-900" />
+            <LoadFilm film="receipt" label="Loading" />
          </div>
       );
    }
@@ -782,7 +799,7 @@ export default function TransactionDetail() {
    const feeDiscountShown = isLender ? 0 : shownFeeDiscount(loan);
    const interestAmount = returnableInterest(loan);
    const canReturnInterest = isLender && status === 'REPAID' && interestAmount > 0.005 && !loan.interestReturnedAt && !returnedTxHash;
-   const didReturnInterest = isLender && status === 'REPAID' && interestAmount > 0.005 && (!!loan.interestReturnedAt || !!returnedTxHash);
+   const didReturnInterest = isLender && status === 'REPAID' && interestAmount > 0.005 && (!!loan.interestReturnedAt || (!!returnedTxHash && !returnHeld));
 
    // Repayment-destination transparency for lenders. Repayments always return to the wallet that FUNDED
    // this loan (loans.lender_wallet) — which may differ from whatever wallet the lender has connected

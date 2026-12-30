@@ -61,6 +61,10 @@ export const thPapers: Record<string, string> = {
    'From your employer': 'จากนายจ้างของคุณ',
    'Screenshot from the My.SSS app': 'ภาพหน้าจอจากแอป My.SSS',
    'GCash or Maya history': 'ประวัติ GCash หรือ Maya',
+   'Your GCash or Maya, last 30 days': 'GCash หรือ Maya ของคุณ 30 วันล่าสุด',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'เราต้องการสิ่งนี้ด้วย นอกเหนือจากประวัติธนาคารของคุณ ไม่มี GCash หรือ Maya? แตะ “ฉันไม่มีสิ่งนี้” แล้วบอกเรา',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'ไม่มี GCash หรือ Maya? แตะ “ฉันไม่มีสิ่งนี้” แล้วบอกเรา',
    'Showing your salary coming in': 'เห็นเงินเดือนเข้า',
    'Showing your payouts coming in': 'เห็นรายได้จากแอปเข้าบัญชี',
    'Showing your sales coming in': 'เห็นเงินจากการขายเข้าบัญชี',
@@ -218,6 +222,7 @@ export const thPapers: Record<string, string> = {
    'Your request is waiting, not rejected.': 'คำขอของคุณรออยู่ ไม่ได้ถูกปฏิเสธ',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'โปรดส่งหลักฐานของสิ่งที่คุณบอกเราในคอล ใช้เวลาประมาณ 2 นาที',
+   'Please send what we ask for below. It takes about 2 minutes.': 'โปรดส่งสิ่งที่เราขอด้านล่าง ใช้เวลาประมาณ 2 นาที',
    'We have this': 'เรามีแล้ว',
    'We still need:': 'เรายังต้องการ:',
    'Add it below. We already have the files you sent before.': 'เพิ่มด้านล่าง เรามีไฟล์ที่คุณส่งมาก่อนหน้านี้แล้ว',
@@ -789,8 +794,10 @@ export const thPapers: Record<string, string> = {
    'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
       'เงินกู้ตั้งแต่ $60 ขึ้นไปต้องมีประวัติอย่างน้อยสองเดือน ฉบับล่าสุดของคุณแสดงประมาณ 5 สัปดาห์ โปรดส่งประวัติ GCash, Maya หรือธนาคาร 2–3 เดือนล่าสุดของคุณ (ใช้ภาพหน้าจอได้) หรือสลิปเงินเดือนล่าสุด',
    'We’re still reading the document you sent. Please try again in a minute.': 'เรากำลังอ่านเอกสารที่คุณส่ง โปรดลองอีกครั้งในหนึ่งนาที',
-   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
-      'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ เพื่อให้คุณทำคำขอให้เสร็จได้ ไม่ต้องส่งอีก',
+   'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.':
+      'เรากำลังอ่านอยู่ อาจใช้เวลาหนึ่งถึงสองชั่วโมง เราจะส่งข้อความหาคุณเมื่อคุณทำคำขอให้เสร็จได้ กรุณาอย่าส่งอีก',
+   'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.':
+      'เอกสารที่ส่งตอนกลางคืน เราจะอ่านในตอนเช้า เราจะส่งข้อความหาคุณเมื่อคุณทำคำขอให้เสร็จได้ กรุณาอย่าส่งอีก',
    'This is under': 'บิลนี้เป็นชื่อของ',
    'Which one can’t you get?': 'อันไหนที่คุณหาไม่ได้?',
    'Why can’t you get it?': 'ทำไมถึงหาไม่ได้?',

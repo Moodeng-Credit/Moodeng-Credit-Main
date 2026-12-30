@@ -42,7 +42,7 @@ export type RowPapers = {
    /** Where in the quoted paper the row's number was read. */
    quoted: { key: string; file: number; page?: number } | null;
    /** Opens one of them in the big view. */
-   big: (key: string, file: number, page?: number) => void;
+   big: (key: string, file: number, page?: number, here?: boolean) => void;
    close: () => void;
    /** What to say under a row whose papers could not be shown. */
    say: { row: EvidenceRow['key']; text: string } | null;

@@ -20,6 +20,7 @@ import {
    validateCreatorForm,
    verifyCreatorCode
 } from '@/lib/creatorApplication';
+import { saveApplicationSource } from '@/lib/recruitBoard';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 
 /*
@@ -195,7 +196,7 @@ function Hero({ tab, setTab }: { tab: 'apply' | 'track'; setTab: (t: 'apply' | '
                >
                   BE A MOODENG CREATOR
                </h1>
-               <p className="mt-2 text-[18px] font-extrabold italic text-white">Share Moodeng. Earn for every friend we fund.</p>
+               <p className="mt-2 text-[18px] font-extrabold italic text-white">Share Moodeng. Earn for every friend who repays.</p>
             </div>
          </div>
          <img
@@ -302,6 +303,8 @@ function ApplyForm({ onDone }: { onDone: (appNumber: string, email: string) => v
       setFormError(null);
       try {
          const id = await startCreatorApplication(f);
+         // Somebody from our team sent them the link (/creator?r=...).
+         void saveApplicationSource(id, new URLSearchParams(window.location.search).get('r'));
          if (video) {
             setBusy('video');
             try {

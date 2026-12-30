@@ -281,7 +281,7 @@ export async function askOtherHalves(svc: SupabaseClient, opts: { dry?: boolean;
             .select('id')
             .maybeSingle();
          if (!claimed) continue;
-         const sent = await sendMessengerMessage(u.messenger_psid, { text }).catch(() => ({ ok: false }));
+         const sent = await sendMessengerMessage(u.messenger_psid, { text, label: 'other_payslip' }).catch(() => ({ ok: false }));
          if (sent.ok) await svc.from('users').update({ messenger_photo_intake_until: new Date(now + 2 * 86_400_000).toISOString() }).eq('id', r.user_id!);
          out.push({ id: r.id, sent: sent.ok });
       }

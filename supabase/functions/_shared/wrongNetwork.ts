@@ -297,7 +297,8 @@ const announceFind = async (
       const r = await sendMessengerMessage(who.psid, {
          text:
             `We found $${usdcText(f.amount)} you sent on the ${f.chain.name} network by mistake 🙌\n` +
-            `Open Moodeng and tap "Get my money back". It comes back to your Moodeng app, you don't need to pay again.\n${APP_URL}`
+            `Open Moodeng and tap "Get my money back". It comes back to your Moodeng app, you don't need to pay again.\n${APP_URL}`,
+         answers: true
       });
       if (r.ok) await svc.from('wrong_network_funds').update({ user_notified_at: new Date().toISOString() }).eq('id', f.id);
    }
@@ -871,7 +872,8 @@ export const finishBurns = async (svc: SupabaseClient) => {
          );
          if (who.psid) {
             await sendMessengerMessage(who.psid, {
-               text: `Your $${usdcText(r.amount_units)} is back in your Moodeng app ✅ You can use it to pay your loan now.\n${APP_URL}`
+               text: `Your $${usdcText(r.amount_units)} is back in your Moodeng app ✅ You can use it to pay your loan now.\n${APP_URL}`,
+               answers: true
             });
          }
       } catch (err) {

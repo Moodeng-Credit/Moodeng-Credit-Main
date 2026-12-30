@@ -37,6 +37,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import UserAvatar from '@/components/UserAvatar';
 import { VerificationUnsuccessfulModal } from '@/components/verification/VerificationUnsuccessfulModal';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
+import LoadFilm from '@/components/waiting/LoadFilm';
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { useClickOutside } from '@/hooks/useClickOutside';
@@ -3143,8 +3144,8 @@ function RequestBoard$() {
                      {/* Request Cards */}
                      <div className="flex flex-col gap-5">
                         {isListLoading ? (
-                           <div className="flex justify-center py-20">
-                              <div className="h-12 w-12 animate-spin rounded-full border-2 border-md-primary-100 border-t-md-primary-900" />
+                           <div className="flex justify-center py-[52px]">
+                              <LoadFilm film="deal" label="Loading requests" />
                            </div>
                         ) : visibleLoans && visibleLoans.length > 0 ? (
                            visibleLoans.map((loan) => (

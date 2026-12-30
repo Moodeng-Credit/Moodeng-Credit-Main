@@ -174,7 +174,7 @@ const followUpWithStatus = async (svc: Svc, userId: string, contactId: string | 
          console.log(`sendpulse-messenger-verify: no status follow-up for ${userId.slice(0, 8)} (not verified or in review)`);
          return;
       }
-      const result = await sendMessengerMessage(contactId, { text });
+      const result = await sendMessengerMessage(contactId, { text, answers: true });
       console.log(
          `sendpulse-messenger-verify: status follow-up for ${userId.slice(0, 8)} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`
       );
@@ -260,11 +260,11 @@ const replyNotYet = (svc: Svc, contactId: string | null, reason: NotYetReason) =
          const timing = reason === 'no_code' ? await connectByTiming(svc, contactId, at) : false;
          if (timing === 'taken') return;
          if (timing) {
-            const sent = await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT });
+            const sent = await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT, answers: true });
             console.log(`sendpulse-messenger-verify: connected-by-timing reply → ${sent.ok ? 'sent' : `not sent (${sent.reason})`}`);
             return;
          }
-         const result = await sendMessengerMessage(contactId, { text: notYetReplyText(reason) });
+         const result = await sendMessengerMessage(contactId, { text: notYetReplyText(reason), answers: true });
          console.log(`sendpulse-messenger-verify: ${reason} reply → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
       } catch (err) {
          console.error('sendpulse-messenger-verify: not-yet reply failed', err instanceof Error ? err.message : err);
@@ -526,7 +526,7 @@ serve(async (req) => {
       const { stage, locale, reply } = await loadNextStep(createClient(SUPABASE_URL, SERVICE_KEY), contactId, flowLocale);
       const [button, ...moreButtons] = reply.buttons;
       const card = button ? { title: reply.cardTitle, button, moreButtons } : undefined;
-      const sent = await sendMessengerMessage(contactId, { text: reply.text, card });
+      const sent = await sendMessengerMessage(contactId, { text: reply.text, card, answers: true });
       if (!sent.ok) {
          console.error(`[next_step] send failed for ${contactId} (${stage}): ${sent.reason}`);
          return json({ ok: false, stage, error: sent.reason }, 502);
@@ -543,7 +543,7 @@ serve(async (req) => {
       const { stage, locale, reply } = await loadBorrowSteps(createClient(SUPABASE_URL, SERVICE_KEY), contactId, flowLocale);
       const [button, ...moreButtons] = reply.buttons;
       const card = button ? { title: reply.cardTitle, imageUrl: reply.imageUrl, button, moreButtons } : undefined;
-      const sent = await sendMessengerMessage(contactId, { text: reply.text, card });
+      const sent = await sendMessengerMessage(contactId, { text: reply.text, card, answers: true });
       if (!sent.ok) {
          console.error(`[how_to_borrow] send failed for ${contactId} (${stage}): ${sent.reason}`);
          return json({ ok: false, stage, error: sent.reason }, 502);
@@ -628,7 +628,7 @@ serve(async (req) => {
                recordMessengerTaken(svc, userId, takenBy.user_id)
             ]);
             await Promise.all([
-               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale, signIn) }) : null,
+               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale, signIn), answers: true }) : null,
                alertMessengerTaken(svc, userId, takenBy, body.name ? String(body.name) : null)
             ]);
          })().catch((err) => console.error('sendpulse-messenger-verify: taken reply failed', err instanceof Error ? err.message : err));

@@ -50,6 +50,7 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 
 import { isAgentLink, listOf, pesos, type PickedPayment } from '../../../supabase/functions/_shared/agentProof';
 import { isApplicantAsk } from '../../../supabase/functions/_shared/applicantAskWords';
+import { isCallFollowup } from '../../../supabase/functions/_shared/callLink';
 
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
 // what they said (proof they work at their company, their work visa, a couple of written answers).
@@ -938,7 +939,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
                            title={`${HI[locale](request.first_name)} ${ONE_LAST_STEP[locale]}`}
-                           subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
+                           subtitle={
+                              isCallFollowup(request.items)
+                                 ? 'Please send proof of what you told us on the call. It takes about 2 minutes.'
+                                 : 'Please send what we ask for below. It takes about 2 minutes.'
+                           }
                         />
                      )}
                      {onFile.length ? (
