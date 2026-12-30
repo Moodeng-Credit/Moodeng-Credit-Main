@@ -441,6 +441,39 @@ describe('papers step: back after a reload (draft resume)', () => {
       expect(last.stopStep === 'papers').toBe(kept);
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
+   const missing = { on: true, park: true, papers: [{ ...HISTORY, done: false, state: 'missing' }] };
+   it('the day they had picked stays, not the suggested one', async () => {
+      supa.state.papers = missing;
+      const props = modalProps({ resume, days: '2026-12-10T00:00:00.000Z' });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(props.handleDays).not.toHaveBeenCalled();
+   });
+   it.each<[string, { amount?: true; date: true }]>([
+      ['the day', { date: true }],
+      ['over the limit', { amount: true, date: true }]
+   ])('from the card with something that no longer holds (%s): that first, then the papers', async (_name, check) => {
+      supa.state.papers = missing;
+      const onFlowStateChange = vi.fn();
+      const flow = { ...resume.flow, showPapersStep: false, contactsStepDone: true };
+      const props = modalProps({
+         resume: { ...resume, flow, check },
+         days: '2026-12-03',
+         onFlowStateChange,
+         ...(check.amount ? { availableCreditLimit: 15 } : {})
+      });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(container.querySelector('[data-testid=loan-old-day]')?.textContent).toContain('You picked 3 Dec before.');
+      expect(props.handleDays.mock.calls[0][0].target.value).toBe('2026-12-30');
+      expect(container.textContent?.includes('above your current limit of $15')).toBe(Boolean(check.amount));
+      // Leaving from here loses nothing: the draft and the team's copy still say the papers step.
+      const last = onFlowStateChange.mock.calls.at(-1)![0];
+      expect(last).toMatchObject({ stopStep: 'papers', flow: { showPapersStep: true, contactsStepDone: true } });
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]') !== null).toBe(!check.amount);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
    it('everything done meanwhile: the filled-in form, not sent until they tap', async () => {
       supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
       const props = modalProps({ resume });

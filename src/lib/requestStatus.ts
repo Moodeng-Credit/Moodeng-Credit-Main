@@ -3,6 +3,7 @@
 // public.my_papers and public.my_info_needed. This file is the pure part: reading the answer and choosing the ONE state.
 // The words: @/lib/requestStatusCopy. The card: @/views/dashboard/components/RequestStatusCard.
 import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
+import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import type { LoanRequestDraft, LoanRequestTerms } from '@/lib/loanRequestDraft';
 import { type MyPapers, type Paper, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
 
@@ -149,53 +150,66 @@ export const cardOnlyAsks = (card: RequestCard | null): boolean => cardAsks(card
 /** Keep looking by itself only while our reader is on it; everything else changes when they come back. Pure. */
 export const requestCardPolls = (card: RequestCard | null): boolean => card?.key === 'checking';
 
-/** The day they picked has not started yet in Manila (yyyy-mm-dd). Pure. */
-const dueStillAhead = (day: string | null, now: number): boolean => {
-   const m = /^\d{4}-\d{2}-\d{2}/.exec(day ?? '');
-   return Boolean(m) && m![0] > new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+/** The day they picked can still be sent: as many days from today (Manila) as the form lets them pick. Pure. */
+const dueStillFits = (day: string, now: number): boolean => {
+   const due = /^\d{4}-\d{2}-\d{2}/.exec(day)?.[0];
+   if (!due) return false;
+   const today = new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+   const ahead = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
+   // Up to a week later than usual when their payday asks for it (lastPickDay): the form knows their paydays, and looks again.
+   return ahead >= PICK_MIN_DAYS && ahead <= PICK_MAX_DAYS + PICK_MIN_DAYS;
 };
 
+/** What no longer holds, so the form opens on it first: over their limit today, or a pay-back day they can't pick any more. */
+export type ContinueCheck = { amount?: true; date?: true };
+
 /**
- * What the form opens with when they tap the card of an unsent request. This phone's own copy brings back everything
- * (parts, referral, the steps they finished) when it is the same request. Another browser or phone (Messenger's own
- * browser, then Chrome): the team's copy fills the form and opens on the papers too; a step we can't tell they finished
- * is asked again on the way out. A pay-back day that has passed: no steps, they pick a new day on the first screen. Pure.
+ * What the form opens with when they tap the card of an unsent request. Amount, pay back, reason and day: the team's copy,
+ * which every phone writes; this phone's only where that has none. What only this phone has (parts, referral, the steps they
+ * finished, "About you") comes from its own copy, so nothing is asked twice; parts only for the same amount. On another phone
+ * or browser a step we can't tell they finished is asked again on the way out. `check`: they look at that first, with what
+ * they had still in it, and the papers come after. limit = what they can borrow today (null = not known). Pure.
  */
 export function continueRequest(
    request: DraftRequest,
    local: LoanRequestDraft | null,
-   now = Date.now()
-): { terms: LoanRequestTerms; draft: LoanRequestDraft | null } {
-   const same = local !== null && Number(local.terms.loanAmount) === request.amount && local.terms.reason.trim() === request.reason;
-   if (same && dueStillAhead(local.terms.days, now)) return { terms: local.terms, draft: local };
-   const isDueAhead = dueStillAhead(request.dueDate, now);
+   now = Date.now(),
+   limit: number | null = null
+): { terms: LoanRequestTerms; draft: LoanRequestDraft; check: ContinueCheck | null } {
+   const isSameAmount = local !== null && Number(local.terms.loanAmount) === request.amount;
+   const days = request.dueDate || local?.terms.days || '';
    const terms: LoanRequestTerms = {
       loanAmount: String(request.amount),
-      totalRepaymentAmount: request.repay === null ? '' : String(request.repay),
-      reason: request.reason,
-      days: isDueAhead ? request.dueDate! : '',
-      ...(same && local.terms.payInParts ? { payInParts: true } : {})
+      totalRepaymentAmount: request.repay !== null ? String(request.repay) : isSameAmount ? local.terms.totalRepaymentAmount : '',
+      reason: request.reason || local?.terms.reason || '',
+      days,
+      ...(isSameAmount && local.terms.payInParts ? { payInParts: true } : {})
    };
-   if (!isDueAhead || request.repay === null) return { terms, draft: null };
+   const isOver = limit !== null && limit > 0 && request.amount > limit;
+   const isDueFine = dueStillFits(days, now);
+   const check: ContinueCheck | null =
+      isOver || !isDueFine ? { ...(isOver ? { amount: true } : {}), ...(isDueFine ? {} : { date: true }) } : null;
+   const flow = {
+      showReferralStep: false,
+      showBorrowerContextStep: false,
+      bioPage: 1,
+      showContactsStep: false,
+      showVideoCallStep: false,
+      contactsStepDone: local?.flow.contactsStepDone ?? false,
+      videoCallStepDone: local?.flow.videoCallStepDone ?? false,
+      borrowerContextPromptSeen: local?.flow.borrowerContextPromptSeen ?? false,
+      showPapersStep: check === null
+   } as const;
    return {
       terms,
       draft: {
          terms,
-         referral: null,
-         flow: {
-            showReferralStep: false,
-            showBorrowerContextStep: false,
-            bioPage: 1,
-            showContactsStep: false,
-            showVideoCallStep: false,
-            contactsStepDone: false,
-            videoCallStepDone: false,
-            borrowerContextPromptSeen: false,
-            showPapersStep: true
-         },
-         borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
-         profileName: ''
-      }
+         referral: local?.referral ?? null,
+         flow,
+         borrowerContext: local?.borrowerContext ?? { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+         profileName: local?.profileName ?? ''
+      },
+      check
    };
 }
 
