@@ -69,6 +69,14 @@ script again; it starts from what is live now.
 
 **New type errors** (exit 6): most often your change uses something from a merge that is not live in this function.
 
+**"TOO BIG"** (exit 7). Supabase answered `413 ... exceeds the maximum deployment size (5 MB)`. The script uploads
+with `--use-api`, which bundles on Supabase's server, and that way has a 5 MB limit. How Supabase counts is not
+written down. On 2026-12-30 `kyc-cross-check` went through with 4,602,886 bytes of source (the files the function
+runs) and was refused with 4,619,214. Nothing went live. Trying again does not help, and every later change that
+adds to that function is refused too. The script prints the size before each upload, also in a dry run, and says
+`LOOK` when it is over the largest size seen to pass. Do not upload another way on your own: making the function
+smaller, or bundling on this computer with Docker (limit 20 MB), is George's choice.
+
 ## What it never does
 
 - Upload code that is not on staging (`--unmerged-ok` exists for an emergency George asked for).

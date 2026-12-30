@@ -406,6 +406,28 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
       expect(liveMeta(w, 'hello').version).toBe(5);
    });
 
+   it('a function that is too big for Supabase: said at once, not tried again, live left alone', () => {
+      put(w.state, 'hooks.json', JSON.stringify({ maxBytes: 50 }));
+      const r = upload(w, '--change', w.mine, 'hello');
+      expect(r.code).toBe(7);
+      expect(r.text).toMatch(/size: 0\.00 MB of source in 4 files/);
+      expect(r.text).toContain('TOO BIG');
+      expect(r.text).toContain('Nothing went live');
+      expect(liveMeta(w, 'hello').version).toBe(5);
+      const tries = fs
+         .readFileSync(path.join(w.state, 'calls.log'), 'utf8')
+         .split('\n')
+         .filter((line) => line.startsWith('functions deploy hello'));
+      expect(tries).toHaveLength(1);
+      expect(fs.readFileSync(path.join(w.home, 'journal.tsv'), 'utf8')).toMatch(/hello\t5\t5\t\w+\tTOO-BIG\t/);
+   });
+
+   it('a dry run says when the function is near the size Supabase refuses', () => {
+      const r = upload(w, '--change', w.mine, '--dry-run', 'hello');
+      expect(r.text).toMatch(/size: 0\.00 MB of source in 4 files\n/);
+      expect(r.text).not.toContain('LOOK: Supabase has refused');
+   });
+
    it('refuses code that is not merged', () => {
       git(w.repo, 'checkout', '-q', '-b', 'side');
       const side = commit(w.repo, 'not merged', { 'supabase/functions/_shared/a.ts': `${A0}// side\n` });
