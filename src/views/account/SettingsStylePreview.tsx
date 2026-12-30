@@ -1,6 +1,7 @@
 import { User } from 'lucide-react';
 
 import { SettingsFieldRow, SettingsGroup, SettingsRow, Toggle } from '@/views/account/AccountSettings';
+import { RowPicture } from '@/views/account/RowPicture';
 
 // DEV-only harness so the Account Settings card/row styling can be reviewed and screenshotted
 // without a logged-in account (AccountSettings itself reads live Redux/auth state). Mounted at
@@ -16,22 +17,17 @@ export default function SettingsStylePreview() {
                <SettingsRow
                   title="Personal details"
                   summary="Jamie Cruz · jamie@example.com"
-                  icon={<img src="/icons/clay/id-card.webp" alt="" className="size-7 object-contain" />}
+                  icon={<RowPicture name="person" />}
                   onClick={noop}
                />
-               <SettingsRow
-                  title="Security & verification"
-                  summary="Identity verified"
-                  icon={<img src="/icons/clay/lock.webp" alt="" className="size-7 object-contain" />}
-                  onClick={noop}
-               />
+               <SettingsRow title="Security & verification" summary="Identity verified" icon={<RowPicture name="lock" />} onClick={noop} />
             </SettingsGroup>
 
             <SettingsGroup label="Money">
                <SettingsRow
                   title="Wallet"
                   summary="Base Account · 0x95B6…d431"
-                  icon={<img src="/icons/base-account.svg" alt="" className="size-9 rounded-md-md" />}
+                  icon={<RowPicture name="wallet" mark="/icons/base-account.svg" />}
                   onClick={noop}
                />
             </SettingsGroup>
@@ -40,12 +36,7 @@ export default function SettingsStylePreview() {
                label="Notifications"
                description="Get notified of activity going on with your account. Notifications will be sent to the email that you have provided."
             >
-               <SettingsRow
-                  title="Notifications"
-                  summary="2 of 3 preferences enabled"
-                  icon={<img src="/icons/clay/bell.webp" alt="" className="size-7 object-contain" />}
-                  onClick={noop}
-               />
+               <SettingsRow title="Notifications" summary="2 of 3 preferences enabled" icon={<RowPicture name="bell" />} onClick={noop} />
                {/* Both toggle states side by side so the Figma inverted-knob
                    treatment can be eyeballed in one screenshot. */}
                <div className="flex flex-col gap-md-2 px-md-3 py-md-2">
@@ -61,9 +52,7 @@ export default function SettingsStylePreview() {
                   <div className="flex items-center justify-between gap-md-2">
                      <div className="min-w-0">
                         <p className="text-md-b2 font-semibold text-md-heading">Moodeng Blogs</p>
-                        <p className="text-md-b3 font-medium text-md-neutral-1400">
-                           Get updated with our latest news, updates and blogs
-                        </p>
+                        <p className="text-md-b3 font-medium text-md-neutral-1400">Get updated with our latest news, updates and blogs</p>
                      </div>
                      <Toggle checked={false} onChange={noop} label="Moodeng blogs (off)" />
                   </div>
@@ -88,13 +77,26 @@ export default function SettingsStylePreview() {
                   actionLabel="Change"
                   onAction={noop}
                />
-               <SettingsFieldRow title="Display name" value="Jamie Cruz" actionLabel="Change" onAction={noop} />
+               <SettingsFieldRow
+                  leading={<RowPicture name="badge" />}
+                  title="Display name"
+                  value="Jamie Cruz"
+                  actionLabel="Change"
+                  onAction={noop}
+               />
             </SettingsGroup>
             <SettingsGroup label="Contact" description="Used for account recovery and important alerts.">
-               <SettingsFieldRow title="Email address" value="jamie@example.com" actionLabel="Change" onAction={noop} />
+               <SettingsFieldRow
+                  leading={<RowPicture name="mail" />}
+                  title="Email address"
+                  value="jamie@example.com"
+                  actionLabel="Change"
+                  onAction={noop}
+               />
             </SettingsGroup>
             <SettingsGroup label="About you">
                <SettingsFieldRow
+                  leading={<RowPicture name="work" />}
                   title="Bio"
                   value="Work, income, and what you need help with"
                   actionLabel="Change"
