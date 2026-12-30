@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { askAbout, sendDraft, turnsOf } from '../_shared/closeAsk.ts';
 import { lookAtAll, queueOnly, runFollows, savedBoard, startFollow, stopFollow } from '../_shared/closeWork.ts';
+import { readKeptQuiet, withKeptQuiet } from '../_shared/queuePost.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Admin → Home, "Who is close to a loan". Two doors:
@@ -49,7 +50,11 @@ serve(async (req) => {
             const board = await lookAtAll(svc, { planned: true, save: body.dry !== true });
             return json(body.dry ? board : { people: board.people.length });
          }
-         if (body.run === 'queue') return json({ queue: await queueOnly(svc, body.dry === true) });
+         if (body.run === 'queue') {
+            const queue = await queueOnly(svc, body.dry === true);
+            // Dry: the post as it would go out, with the line that postQueue adds when it sends.
+            return json({ queue: queue && typeof queue === 'object' ? withKeptQuiet(queue, await readKeptQuiet(svc)) : queue });
+         }
          if (body.run === 'follow') return json({ did: await runFollows(svc, { dry: body.dry === true }) });
          if (body.run === 'send') {
             const id = idOf(body);

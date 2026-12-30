@@ -96,7 +96,7 @@ export const notifyBorrowerPartialRepayment = async (
    }
 
    if (user.messenger_psid) {
-      const sent = await sendMessengerMessage(user.messenger_psid, { text: copy.messenger });
+      const sent = await sendMessengerMessage(user.messenger_psid, { text: copy.messenger, answers: true });
       result.messengerSent = sent.ok;
       console.log(`[partialRepaymentNotice] Messenger for ${loan.tracking_id ?? loan.id} → ${sent.ok ? 'sent' : `not sent (${sent.reason})`}`);
    }

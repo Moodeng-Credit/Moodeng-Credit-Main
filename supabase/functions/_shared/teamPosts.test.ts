@@ -140,7 +140,8 @@ const card: TeamCard = {
 Deno.test('discord: typed text stays plain, the title and the button open the page', () => {
    const p = toDiscord(card);
    assertEquals(p.embeds![0].url, 'https://moodeng.app/x');
-   assert(p.embeds![0].description!.includes('\\[free\\](https://bad.example) \\*\\*boss\\*\\*'));
+   assertEquals(p.embeds![0].fields, [{ name: 'Job', value: '\\[free\\](https://bad.example) \\*\\*boss\\*\\* @everyone', inline: false }]);
+   assertEquals(p.embeds![0].description, '**👀 Look at this first**\n• Typed in CAPS');
    assertEquals(p.components![0].components[0], { type: 2, style: 5, label: '▶️ Watch and decide', url: buttons[0].url });
    assert(toTelegram(card).startsWith('Pre-screening: Ana\n\n👀 Look at this first\n• Typed in CAPS\n\nJob: [free]'));
 });

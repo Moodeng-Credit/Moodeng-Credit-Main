@@ -2,18 +2,20 @@
 // items missing, etc. and put them into like a relevant telegram chat"). Sent by close-people, which reads everybody at
 // 6 AM, 12 PM, 6 PM and 12 AM Bangkok for the cards on Home anyway: the database is not asked twice.
 //
-// The same people as Admin → Stuck people (stuckList.ts), only those who stopped in the last 48 hours, and the same things
-// missing as its red buttons (stuckItems.ts). Nobody is messaged and nothing is decided. Never in the post: a person's own
+// Everybody once (George, 2026-12-30: "too difficult to understand"): who needs the team, longest wait first, then who has
+// to do something themselves, then only counts. The same people as Admin → Stuck people (stuckList.ts): our move = its whole
+// list, their move = who stopped in the last 48 hours. How many things are missing = its red buttons (stuckItems.ts). Nobody is messaged and nothing is decided. Never in the post: a person's own
 // words, a warning, health. The 09:10 post (stuckPeople.ts) keeps the long story of the last 7 days.
 //
 // Switch: telegram_bot_settings.queue_post. Chat: queue_post_chat_id, else the pre-screening group, where the 09:10 post is.
 import { adminProfileUrl } from './adminProfile.ts';
 import { onBoard, type StuckPerson } from './closeBoard.ts';
 import { type PathFacts, personPath } from './personPath.ts';
-import { type Gaps, missingOf, openItems } from './stuckItems.ts';
-import { looksLikeNo, quietAtBottom, waitsForYesNo } from './stuckList.ts';
+import { type Gaps, missingOf, type OpenItem, openItems } from './stuckItems.ts';
+import { looksLikeNo, onList, quietAtBottom, warningsOf } from './stuckList.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
+import { cutRich, type RichPart, type RichText, richText } from './teamText.ts';
 
 const HOUR = 3_600_000;
 export const QUEUE_HOURS = 48;
@@ -21,11 +23,14 @@ const EVERY_MS = 6 * HOUR;
 const STUCK_URL = 'https://moodeng.app/admin/stuck';
 // A phone shows about this much before it is work to read.
 const OURS_MAX = 8;
-const THEIRS_MAX = 12;
-const NAMES_MAX = 6;
+const THEIRS_MAX = 6;
+const BUTTONS_MAX = 3;
 const TEXT_MAX = 3600;
+// Room kept for the "Kept quiet" line, which is added last.
+const KEPT_ROOM = 160;
 
-export type QueuePerson = StuckPerson & { gaps?: Gaps | null };
+/** path = their dots, when the list brought them along: pathBy only has who gets a card. */
+export type QueuePerson = StuckPerson & { gaps?: Gaps | null; path?: PathFacts | null };
 
 const noHandle = (text: string) => text.replace(/@/g, '');
 const nameOf = (p: QueuePerson) => short(noHandle(p.name?.trim() || p.username?.trim() || 'No name'), 32);
@@ -33,138 +38,185 @@ const at = (p: QueuePerson) => {
    const t = Date.parse(p.since ?? '');
    return Number.isFinite(t) ? t : 0;
 };
-const ago = (p: QueuePerson, now: number) => {
+/** " · 4 h", " · 5 days"; no day known = nothing. */
+const waited = (p: QueuePerson, now: number) => {
+   if (!at(p)) return '';
    const h = Math.max(0, now - at(p)) / HOUR;
-   if (h < 1) return 'under an hour';
-   return h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`;
-};
-/** "11 days": whole days. No day known = the same as today. */
-const days = (p: QueuePerson, now: number) => {
-   const d = Math.floor(Math.max(0, now - (at(p) || now)) / (24 * HOUR));
-   return d < 1 ? 'under a day' : d === 1 ? '1 day' : `${d} days`;
+   if (h < 1) return ' · under an hour';
+   return h < 48 ? ` · ${Math.round(h)} h` : ` · ${Math.floor(h / 24)} days`;
 };
 const lower = (s: string) => (/^(GCash|GScore|Messenger|Maya|ID)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
-const when = (now: number) =>
-   new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (now: number) => {
+   const said = (options: Intl.DateTimeFormatOptions, locale: string) =>
+      new Date(now).toLocaleString(locale, { timeZone: 'Asia/Bangkok', ...options }).replace(',', '');
+   return `${said({ weekday: 'short', day: 'numeric', month: 'short' }, 'en-GB')}, ${said({ hour: 'numeric', minute: '2-digit' }, 'en-US')}`;
+};
 
-/** Before the interview is sent everybody misses the same one thing: names behind it, not a line each. */
-const EARLY: ReadonlyArray<[stages: string[], words: string]> = [
-   [['interview_start', 'interview_open'], '🎥 Stopped in the interview'],
-   [['contact'], '💬 Messenger not connected'],
-   [['signup'], '📝 First questions not finished']
-];
-const EARLY_STAGES = EARLY.flatMap(([stages]) => stages);
+const EARLY_INTERVIEW = ['interview_start', 'interview_open'];
+const EARLY_STAGES = [...EARLY_INTERVIEW, 'contact', 'signup'];
 
-export type QueuePost = { text: string; keyboard: TelegramInlineKeyboard; people: number; ours: number; missing: number };
+/** What the team has to do, by what the person waits on (the blockers of person_stage). */
+const TO_DO: Record<string, string> = {
+   answer_not_read: 'read their answer',
+   call_no_outcome: 'say how the call went',
+   call_done_no_decision: 'yes or no after the call',
+   paper_cannot_get: 'they can’t get a paper, help them'
+};
+/** The same for a step that is no paper (the keys of openItems). */
+const STEP_TO_DO: Record<string, string> = {
+   yes: 'yes or no',
+   call: 'say how the call went',
+   request: 'check their held request',
+   funded: 'fund the loan',
+   interview: 'look at their interview'
+};
+const PAPER_TO_DO: Record<string, string> = {
+   papers_payslips: 'payslips',
+   payslip: 'payslips',
+   papers_history: 'GCash or bank history',
+   history: 'GCash or bank history',
+   bills: 'papers'
+};
+/** "look at the payslips and the electric bill": a few plain words. `us` = what of theirs waits for our look. */
+const toDo = (p: QueuePerson, us: readonly OpenItem[], callDone: boolean): string => {
+   const known = TO_DO[p.blocker ?? ''];
+   if (known) return known;
+   if (p.whose === 'us') {
+      if (p.stage === 'decision') return callDone ? 'yes or no after the call' : 'yes or no';
+      if (p.stage === 'board') return 'fund the loan';
+   }
+   const papers = us.filter((i) => !STEP_TO_DO[i.key]).map((i) => {
+      const name = PAPER_TO_DO[i.key] ?? lower(i.name);
+      // "the bill this loan is for", "where their pay arrives": the name already starts with its own word.
+      return /^(the|a|an|their|where|what|how|one|two)\s/i.test(name) ? name : `the ${name}`;
+   });
+   if (papers.length) {
+      return short(`look at ${papers.slice(0, 2).join(' and ')}${papers.length > 2 ? `, +${papers.length - 2} more` : ''}`, 90);
+   }
+   if (p.whose === 'us' && p.stage === 'team_check') return 'check their held request';
+   return (us[0] && STEP_TO_DO[us[0].key]) || 'open their page';
+};
 
-/** The post. null = nobody got stuck in the last 48 hours and nobody waits for us or for our yes or no. Pure. */
+/** " · 2 warnings" on who looks like a no: how many, never which. */
+const warned = (p: QueuePerson) => (looksLikeNo(p) ? ` · ${warningsOf(p).length} warnings` : '');
+
+/** missing = how many people we wait on, past the interview. */
+export type QueuePost = RichText & { keyboard: TelegramInlineKeyboard; people: number; ours: number; missing: number };
+
+/** The post. null = nobody got stuck in the last 48 hours and nobody waits for us. Pure. */
 export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<string, PathFacts>, now: number): QueuePost | null {
-   const listed = all.filter((p) => onBoard(p, now));
    const recent = (p: QueuePerson) => at(p) > 0 && now - at(p) <= QUEUE_HOURS * HOUR;
-   const people = listed.filter(recent);
+   const cards = all
+      // Who looks like a no gets no card on Home, but still waits for our yes or no: never missing here.
+      .filter((p) => (onBoard(p, now) && (p.whose === 'us' || recent(p))) || (p.whose === 'us' && looksLikeNo(p) && onList(p, now)))
+      .map((p) => {
+         const facts = pathBy.get(p.user_id) ?? p.path;
+         const items = openItems(p.gaps, facts ? personPath(facts, now) : null);
+         return { p, us: items.filter((i) => i.who === 'us'), missing: missingOf(items).length, callDone: facts?.call_outcome === 'attended' };
+      });
+   if (!cards.length) return null;
+   type Card = (typeof cards)[number];
+   // No day known = at the end.
+   const longest = (a: Card, b: Card) => (at(a.p) || now) - (at(b.p) || now);
+
+   // Ours, also when it is their move but something of theirs waits for our look. Everybody else is in one group only.
+   const mine = (c: Card) => c.p.whose === 'us' || c.us.length > 0;
+   const ours = cards.filter(mine).sort(longest);
+   const rest = cards.filter((c) => !mine(c));
+   const theirs = rest.filter((c) => c.p.whose === 'them');
+   // The fewest left first: one more thing and they are through.
+   const past = theirs.filter((c) => !EARLY_STAGES.includes(c.p.stage)).sort((a, b) => a.missing - b.missing || longest(a, b));
+   const early = (stages: readonly string[]) => theirs.filter((c) => stages.includes(c.p.stage)).length;
    const quiet = all.filter((p) => recent(p) && !looksLikeNo(p) && quietAtBottom(p, now)).length;
-   const itemsOf = (p: QueuePerson) => {
-      const facts = pathBy.get(p.user_id);
-      return openItems(p.gaps, facts ? personPath(facts, now) : null);
-   };
-   const longest = (a: QueuePerson, b: QueuePerson) => at(a) - at(b);
+   const system = rest.filter((c) => c.p.whose === 'system').length;
+   const booked = rest.filter((c) => c.p.whose !== 'them' && c.p.whose !== 'system' && c.p.stage === 'call').length;
+   const other = rest.length - theirs.length - system - booked;
+   const notStarted = early(EARLY_STAGES) + quiet;
 
-   const ours = people.filter((p) => p.whose === 'us').sort(longest);
-   const older = listed.filter((p) => p.whose === 'us' && !recent(p)).sort(longest);
-   // Everybody we owe a yes or no, also who looks like a no: that one needs our no.
-   const undecided = all.filter(waitsForYesNo).sort((a, b) => (at(a) || now) - (at(b) || now));
-   if (!people.length && !older.length && !undecided.length) return null;
-   const theirs = people.filter((p) => p.whose === 'them');
-   const past = theirs
-      .filter((p) => !EARLY_STAGES.includes(p.stage))
-      .map((p) => ({ p, missing: missingOf(itemsOf(p)) }))
-      // The fewest left first: one more thing and they are through.
-      .sort((a, b) => a.missing.length - b.missing.length || longest(a.p, b.p));
-   const system = people.filter((p) => p.whose === 'system');
-   const booked = people.filter((p) => !['us', 'them', 'system'].includes(p.whose));
-
-   const list = (p: QueuePerson, who: 'them' | 'us') =>
-      itemsOf(p)
-         .filter((i) => i.who === who)
-         .map((i) => lower(i.name) + (who === 'them' && i.why && i.dot !== 'call' ? ` (${i.why})` : ''));
-   // Their move, and still something of theirs waits for our look: it must not hide behind what they owe us.
-   const toLookAt = people.filter((p) => p.whose !== 'us' && list(p, 'us').length > 0).sort(longest);
-   const names = (group: readonly QueuePerson[], max = NAMES_MAX) => {
-      const shown = [...group].sort((a, b) => at(b) - at(a)).slice(0, max);
-      return shown.map((p) => `${nameOf(p)} (${ago(p, now)})`).join(', ') + (group.length > max ? `, +${group.length - max} more` : '');
-   };
-   const count = (n: number) => (n === 1 ? '1 thing missing' : `${n} things missing`);
-
-   const build = (max: number) => {
-      const oursShown = ours.slice(0, Math.min(OURS_MAX, max));
-      const pastShown = past.slice(0, max);
-      return [
-         `🚦 The queue, last ${QUEUE_HOURS} hours (${when(now)})\n${[
-            `${people.length} ${people.length === 1 ? 'person' : 'people'}`,
-            `${ours.length} ${ours.length === 1 ? 'needs' : 'need'} you`,
-            `${theirs.length} still ${theirs.length === 1 ? 'has' : 'have'} something to do`
-         ].join(' · ')}`,
-         ours.length
-            ? [
-                 `👉 Need you (${ours.length})`,
-                 ...oursShown.map((p, i) => {
-                    const us = list(p, 'us');
-                    const them = list(p, 'them');
-                    return [
-                       `${i + 1}. ${nameOf(p)}, ${ago(p, now)}: ${us.join(', ') || 'open them to see why'}`,
-                       them.length ? `   🔴 ${count(them.length)}: ${them.join(', ')}` : ''
-                    ]
-                       .filter(Boolean)
-                       .join('\n');
-                 }),
-                 ours.length > oursShown.length ? `+${ours.length - oursShown.length} more` : ''
-              ]
-                 .filter(Boolean)
-                 .join('\n')
-            : '',
-         toLookAt.length
-            ? `👀 Nobody has looked yet (${toLookAt.length}): ${toLookAt
-                 .slice(0, NAMES_MAX)
-                 .map((p) => `${nameOf(p)} (${list(p, 'us').join(', ')})`)
-                 .join(', ')}${toLookAt.length > NAMES_MAX ? `, +${toLookAt.length - NAMES_MAX} more` : ''}`
-            : '',
-         undecided.length ? `⚖️ Graded, no yes or no yet: ${undecided.length} (oldest ${days(undecided[0], now)})` : '',
-         older.length ? `⏰ Need you for longer than ${QUEUE_HOURS} hours (${older.length}): ${names(older)}` : '',
-         past.length
-            ? [
-                 `🔴 Past the interview, something is missing (${past.length})`,
-                 ...pastShown.map(({ p, missing }) => {
-                    const them = list(p, 'them');
-                    return `• ${nameOf(p)}, ${ago(p, now)}: ${missing.length ? `${count(missing.length)}: ${them.join(', ')}` : 'waiting for their answer'}`;
-                 }),
-                 past.length > pastShown.length ? `+${past.length - pastShown.length} more` : ''
-              ]
-                 .filter(Boolean)
-                 .join('\n')
-            : '',
-         ...EARLY.map(([stages, words]) => {
-            const here = theirs.filter((p) => stages.includes(p.stage));
-            return here.length ? `${words} (${here.length}): ${names(here)}` : '';
-         }),
-         booked.length ? `📅 Nothing to do now, for example a booked call (${booked.length}): ${names(booked)}` : '',
-         system.length ? `⚙️ Our system is working on it (${system.length}): ${names(system)}` : '',
-         quiet ? `💤 ${quiet} more did not answer us for a day, so they are not counted here.` : ''
+   const name = (p: QueuePerson): RichPart => ({ text: nameOf(p), url: adminProfileUrl(p.user_id) });
+   const more = (n: number, max: number) => (n > max ? `\n+${n - max} more` : '');
+   const nothing = [
+      [early(EARLY_INTERVIEW), 'in the interview'],
+      [early(['contact']), 'no Messenger'],
+      [early(['signup']), 'first questions'],
+      [quiet, 'quiet for a day'],
+      [booked, booked === 1 ? 'call booked' : 'calls booked'],
+      [system, 'our system is working on it'],
+      [other, 'nothing due now']
+   ].filter(([n]) => n);
+   const parts: RichPart[] = [
+      { text: '🚦 The queue', bold: true },
+      ` · ${when(now)}\n${[
+         `${ours.length} ${ours.length === 1 ? 'needs' : 'need'} you`,
+         past.length ? `${past.length} ${past.length === 1 ? 'waits' : 'wait'} on them` : '',
+         notStarted ? `${notStarted} not started` : ''
       ]
          .filter(Boolean)
-         .join('\n\n');
-   };
-   let max = THEIRS_MAX;
-   let text = build(max);
-   while (text.length > TEXT_MAX && max > 1) text = build(--max);
+         .join(' · ')}`
+   ];
+   if (ours.length) {
+      parts.push('\n\n', { text: '👉 Your move, oldest first', bold: true });
+      ours.slice(0, OURS_MAX).forEach((c, i) => parts.push(`\n${i + 1}. `, name(c.p), `${waited(c.p, now)} · ${toDo(c.p, c.us, c.callDone)}${warned(c.p)}`));
+      parts.push(more(ours.length, OURS_MAX));
+   }
+   if (past.length) {
+      parts.push('\n\n', { text: '⏳ Their move', bold: true }, ' (the app reminds them)');
+      for (const c of past.slice(0, THEIRS_MAX)) {
+         parts.push('\n• ', name(c.p), `${waited(c.p, now)} · ${c.missing ? `${c.missing} missing` : 'waiting for their answer'}`);
+      }
+      parts.push(more(past.length, THEIRS_MAX));
+   }
+   if (nothing.length) parts.push(`\n\n💤 Nothing to do: ${nothing.map(([n, words]) => `${n} ${words}`).join(' · ')}`);
 
-   const buttons = ours.slice(0, 4).map((p, i) => ({ text: `${i + 1}. ${short(nameOf(p), 24)}`, url: adminProfileUrl(p.user_id) }));
+   const buttons = ours.slice(0, BUTTONS_MAX).map(({ p }, i) => ({ text: `${i + 1}. ${short(nameOf(p), 24)}`, url: adminProfileUrl(p.user_id) }));
    return {
-      text: text.slice(0, 4000),
-      keyboard: [[{ text: 'See what is missing', url: STUCK_URL }], ...buttons.flatMap((_, i) => (i % 2 ? [] : [buttons.slice(i, i + 2)]))],
-      people: people.length,
+      ...cutRich(richText(parts), TEXT_MAX - KEPT_ROOM),
+      keyboard: [[{ text: 'See what is missing', url: STUCK_URL }], ...(buttons.length ? [buttons] : [])],
+      people: cards.length,
       ours: ours.length,
-      missing: theirs.length
+      missing: past.length
    };
+}
+
+/** "🔕 Kept quiet since the last list: 14 posts (9 reminders sent, 5 ID check steps)"; '' = none. Pure. */
+export function keptQuietLine(rows: ReadonlyArray<{ label?: string | null; n?: number | string | null }>): string {
+   const by = new Map<string, number>();
+   for (const r of rows) {
+      const n = Number(r.n);
+      const label = short(r.label, 40) || 'other posts';
+      if (n > 0) by.set(label, (by.get(label) ?? 0) + n);
+   }
+   const groups = [...by].sort((a, b) => b[1] - a[1]);
+   const sum = (list: typeof groups) => list.reduce((all, [, n]) => all + n, 0);
+   const total = sum(groups);
+   if (!total) return '';
+   const others = sum(groups.slice(2));
+   const named = groups.slice(0, 2).map(([label, n]) => `${n} ${label}`);
+   return `🔕 Kept quiet since the last list: ${total} ${total === 1 ? 'post' : 'posts'} (${[...named, others ? `+${others} other` : ''].filter(Boolean).join(', ')})`;
+}
+/** The post with that line under it. Pure. */
+export const withKeptQuiet = (post: QueuePost, line: string): QueuePost =>
+   line ? { ...post, text: `${post.text}${post.text.includes('\n💤 ') ? '\n' : '\n\n'}${line}` } : post;
+
+/** What the bot kept to itself between the last queue slot and this one. '' when it can't be read (no table yet). Never throws. */
+// deno-lint-ignore no-explicit-any
+export async function readKeptQuiet(svc: any, now = Date.now()): Promise<string> {
+   try {
+      const slot = queueSlot(now);
+      const { data, error } = await svc
+         .from('team_post_counts')
+         .select('label, n')
+         .eq('level', 'held')
+         // The Discord copy of a held post is counted too ('discord:KYC'): one post, not two.
+         .not('chat_id', 'like', 'discord:%')
+         .gte('hour', new Date(Date.parse(slot) - EVERY_MS).toISOString())
+         .lt('hour', slot);
+      if (error) throw new Error(error.message);
+      return keptQuietLine(data ?? []);
+   } catch (err) {
+      console.warn('queue post: kept-quiet counts not read', err instanceof Error ? err.message : err);
+      return '';
+   }
 }
 
 /** 6 AM, 12 PM, 6 PM and 12 AM in Bangkok, as in the cron: which of them this moment belongs to. Pure. */
@@ -188,16 +240,17 @@ export async function postQueue(
       if (setting('queue_post').toLowerCase() !== 'on') return 'switched off';
       const slot = queueSlot(now);
       if (setting('queue_post_last') >= slot) return 'already sent';
-      const post = queuePost(all, pathBy, now);
-      if (!post) return 'nobody in the queue';
+      const found = queuePost(all, pathBy, now);
+      if (!found) return 'nobody in the queue';
       const chat = setting('queue_post_chat_id') || setting('stuck_post_chat_id') || setting('prescreen_chat_id');
       if (!chat) return 'no chat set';
+      const post = withKeptQuiet(found, await readKeptQuiet(svc, now));
       // Saved first: a run that comes twice never posts twice.
       const { error: mark } = await svc
          .from('telegram_bot_settings')
          .upsert({ key: 'queue_post_last', value: slot }, { onConflict: 'key' });
       if (mark) throw new Error(mark.message);
-      await send(chat, post.text, { inlineKeyboard: post.keyboard });
+      await send(chat, post.text, { inlineKeyboard: post.keyboard, entities: post.entities });
       return 'sent';
    } catch (err) {
       console.error('queue post failed', err instanceof Error ? err.message : err);

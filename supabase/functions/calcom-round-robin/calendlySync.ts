@@ -92,7 +92,7 @@ export const syncCalendlyHours = async (svc: any, host: SyncHost, dryRun = false
    // A silently dead sync means borrowers book a host when they're away — say so where the team looks.
    if (!result.ok && !dryRun) {
       console.error(`calendlySync (${host}): failed`, result.error);
-      await postDiscord({ content: `⚠️ ${NAME[host]}'s Calendly → Cal.com hours sync failed: ${result.error}` });
+      await postDiscord({ content: `⚠️ ${NAME[host]}'s Calendly → Cal.com hours sync failed: ${result.error}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    }
    return result;
 };

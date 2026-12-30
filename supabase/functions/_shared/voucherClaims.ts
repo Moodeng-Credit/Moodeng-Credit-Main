@@ -296,7 +296,7 @@ export const buildRewardNudgeMessage = (input: {
 /** Send it on Messenger. Never throws; 'sent' or why not ('no_contact' = never linked Messenger). */
 export const messageBorrower = async (facebook: MessengerContact | null, content: RewardMessengerContent): Promise<'sent' | string> => {
    if (!facebook?.contactId) return 'no_contact';
-   const result = await sendMessengerMessage(facebook.contactId, content);
+   const result = await sendMessengerMessage(facebook.contactId, { label: 'voucher', ...content });
    return result.ok ? 'sent' : (result.reason ?? 'send_failed');
 };
 
@@ -567,7 +567,8 @@ export const sendNudgeOnMessenger = async (supabase: SupabaseClient, userId: str
       if (!person.messengerContactId) return `⚠️ ${who} isn't on Messenger — use 🟢 WhatsApp or 📋.`;
       const result = await sendMessengerMessage(person.messengerContactId, {
          text: buildNudgeDraft(bucket, person),
-         card: { title: 'Your Moodeng reward 🎁', subtitle: 'Open Moodeng to see it', button: { title: 'Open Moodeng', url: DASHBOARD_URL } }
+         card: { title: 'Your Moodeng reward 🎁', subtitle: 'Open Moodeng to see it', button: { title: 'Open Moodeng', url: DASHBOARD_URL } },
+         byTeam: true
       });
       return result.ok
          ? `✅ Sent on Messenger to ${who} · by ${by}`

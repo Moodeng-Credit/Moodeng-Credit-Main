@@ -184,7 +184,7 @@ type Borrower = {
 type MatchEvent = { at: number; contactName?: string | null };
 // testOnly: the switch messenger_no_sendpulse is on 'test', so only test accounts may be connected this way.
 type MatchOpts = { viaMeta?: boolean; testOnly?: boolean };
-type Kyc = { user_id: string; full_name: string | null; first_name: string | null; last_name: string | null };
+type Kyc = { user_id: string; full_name: string | null; first_name: string | null; last_name: string | null; session_status: string | null };
 type OpenCode = { id: string; code: string; user_id: string; created_at: string; suggested_contact_id: string | null };
 
 // Android: the borrower tapped "Open Messenger" (stamping chat_opened_at) and this chat opened within
@@ -235,7 +235,7 @@ const matchByTiming = async (svc: Svc, event: MatchEvent, contactId: string, fac
    const chat = await kycChat(svc);
    if (chat) await sendTelegramMessage(chat, note).catch((err: unknown) => console.error('sendpulse-events: telegram note failed', err));
    await postDiscord({ content: note }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT });
+   await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT, answers: true });
    return true;
 };
 
@@ -267,19 +267,19 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
    const ids = (codes as OpenCode[]).map((c) => c.user_id);
    const [{ data: users }, { data: kycs }] = await Promise.all([
       svc.from('users').select('id, username, display_name, email, user_role, account_status, messenger_verified_at, is_test').in('id', ids),
-      svc.from('kyc_identities').select('user_id, full_name, first_name, last_name').in('user_id', ids)
+      svc.from('kyc_identities').select('user_id, full_name, first_name, last_name, session_status').in('user_id', ids)
    ]);
    const userById = new Map(((users ?? []) as Borrower[]).map((u) => [u.id, u]));
    const kycByUser = new Map<string, Kyc[]>();
    for (const k of (kycs ?? []) as Kyc[]) kycByUser.set(k.user_id, [...(kycByUser.get(k.user_id) ?? []), k]);
 
-   const namesFor = (u: Borrower) =>
-      [
-         u.display_name,
-         ...(kycByUser.get(u.id) ?? []).flatMap((k) => [k.full_name, [k.first_name, k.last_name].filter(Boolean).join(' ')]),
-         u.email,
-         u.username
-      ].filter((n): n is string => Boolean(n && n.trim()));
+   const present = (names: Array<string | null | undefined>) => names.filter((n): n is string => Boolean(n && n.trim()));
+   const isApproved = (k: Kyc) => k.session_status?.toLowerCase() === 'approved';
+   const kycNames = (u: Borrower, approved: boolean) =>
+      (kycByUser.get(u.id) ?? []).filter((k) => isApproved(k) === approved).flatMap((k) => [k.full_name, [k.first_name, k.last_name].filter(Boolean).join(' ')]);
+   const idNames = (u: Borrower) => present(kycNames(u, true));
+   // The name of an ID check that was not approved is no more certain than one they typed.
+   const typedNames = (u: Borrower) => present([u.display_name, u.email, u.username, ...kycNames(u, false)]);
 
    const attempts: Array<OpenAttempt & { row: OpenCode; user: Borrower }> = [];
    for (const row of codes as OpenCode[]) {
@@ -287,7 +287,7 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
       if (!user || user.messenger_verified_at || user.user_role === 'lender') continue;
       if (user.account_status && user.account_status !== 'active') continue;
       if (opts.testOnly && user.is_test !== true) continue;
-      attempts.push({ code: row.code, user_id: row.user_id, created_at: row.created_at, names: namesFor(user), row, user });
+      attempts.push({ code: row.code, user_id: row.user_id, created_at: row.created_at, names: typedNames(user), idNames: idNames(user), row, user });
    }
 
    const decision = decideAutoMatch(facebookName, event.at, attempts);
@@ -309,7 +309,8 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
       if (chat) await sendTelegramMessage(chat, note).catch((err: unknown) => console.error('sendpulse-events: telegram note failed', err));
       await postDiscord({ content: note }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
       await sendMessengerMessage(contactId, {
-         text: "✅ Thanks! Your Facebook is now connected to Moodeng. Go back to the Moodeng app to continue — it's already updated."
+         text: "✅ Thanks! Your Facebook is now connected to Moodeng. Go back to the Moodeng app to continue — it's already updated.",
+         answers: true
       });
       return;
    }
@@ -323,7 +324,7 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
          .update({ suggested_contact_id: contactId, suggested_contact_name: facebookName, suggested_at: new Date().toISOString() })
          .eq('id', attempt.row.id)
          .is('verified_at', null);
-      const text = buildMatchSuggestionCard(attempt.user, attempt.names.slice(0, 3).filter((n): n is string => Boolean(n)), facebookName, attempt, event.at);
+      const text = buildMatchSuggestionCard(attempt.user, present([attempt.user.display_name, ...(attempt.idNames ?? []), attempt.user.email, attempt.user.username]).slice(0, 3), facebookName, attempt, event.at);
       if (chat) {
          await sendAdminCard(svc, chat, {
             kind: 'messenger',
@@ -420,7 +421,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // kept this flag; with the switch messenger_no_sendpulse covering this person it is ours
       // (messenger_contacts.stopped_at). Answered once, then the flag is set, so the answer itself still goes out.
       if (isStopWord(event.text) && !event.hasAttachment && (await ownOnlyCovers(contactId))) {
-         await sendMessengerMessage(contactId, { text: STOPPED_TEXT });
+         await sendMessengerMessage(contactId, { text: STOPPED_TEXT, answers: true });
          const { error: stopError } = await svc.rpc('messenger_stop_set', { p_contact_id: contactId, p_reason: 'typed_stop' });
          if (stopError) console.error('sendpulse-events: stop flag not saved', stopError.message);
          return;
@@ -441,7 +442,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
       // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no
       // loan of theirs due within 3 days or late → it goes on below as before.
-      if (typed && (await handleReminderAnswerTap(svc, known!.userId, typed, (line) => sendMessengerMessage(contactId, { text: line })))) return;
+      if (typed && (await handleReminderAnswerTap(svc, known!.userId, typed, (line) => sendMessengerMessage(contactId, { text: line, answers: true })))) return;
       // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
       // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
       if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) return;
@@ -696,7 +697,7 @@ async function runTapsRoute(svc: Svc, metaBody: unknown, rawBody: string, signat
 }
 
 // "The Page sent them something" (metaEchoes.ts): when we last sent to a person, and when someone on the team
-// last typed to them. Nothing arrives until the Page subscription includes message_echoes. Never throws.
+// last typed to them, and which papers they asked for by hand (never the text). Nothing arrives until the Page subscription includes message_echoes. Never throws.
 async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
    try {
       const outcome = await runMetaEchoes(metaBody, {
@@ -710,6 +711,10 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
             if (error) throw new Error(error.message);
             return data === 'saved' ? 'saved' : 'unknown';
          },
+         noteAsk: async (ask) => {
+            const { error } = await svc.rpc('typed_ask_note', { p_psid: ask.psid, p_at: new Date(ask.at).toISOString(), p_papers: ask.papers, p_mid: ask.mid });
+            if (error) throw new Error('not saved');
+         },
          botAppIds: async () => {
             const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_bot_app_ids').maybeSingle();
             return botAppIdsFrom((data as { value?: string } | null)?.value);
@@ -717,7 +722,7 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
       });
       if (outcome.echoes) {
          console.log(
-            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed}` +
+            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed} asks=${outcome.asks}` +
                `${outcome.otherApps.length ? ` other_apps=${outcome.otherApps.join(',')}` : ''}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
          );
       }

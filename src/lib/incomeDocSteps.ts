@@ -113,6 +113,32 @@ export const incomeDocUnread = (amount: number, facts: IncomeDocFacts, now = Dat
    return !gate.ok && (gate.missing === 'waiting' || gate.missing === 'reading');
 };
 
+/**
+ * Their newest paper is in our waiting line and the form's last check would stop on it ("We have your paper"): nothing on
+ * the way there may offer a send that cannot go out. Not the first minutes of a read ('reading'). Pure.
+ */
+export const incomeDocWaits = (amount: number, facts: IncomeDocFacts, now = Date.now()): boolean => {
+   const gate = incomeDocGate(amount, facts, now);
+   return !gate.ok && gate.missing === 'waiting';
+};
+
+/**
+ * From 21:00 to 05:00 in Manila a paper is not read before the morning: the batches run every 2 hours from 7:00 to 23:00
+ * there (BATCH_HOURS in src/app/admin/claudeReads/ReaderStrip.tsx), and their answers are picked up from 07:00 to 22:00
+ * (`awake` in supabase/functions/_shared/paperRetry.ts). Change these two hours when that schedule changes.
+ */
+const NIGHT_FROM_HOUR = 21;
+const NIGHT_UNTIL_HOUR = 5;
+const manilaHour = (now: number): number => new Date(now + 8 * 60 * 60_000).getUTCHours();
+
+/** What the form says while their paper waits to be read: how long, that we will write, and not to send it again. Pure. */
+export const paperWaitWords = (now = Date.now()): string => {
+   const hour = manilaHour(now);
+   return hour >= NIGHT_FROM_HOUR || hour < NIGHT_UNTIL_HOUR
+      ? 'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.'
+      : 'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.';
+};
+
 /** What to send for a step, in the borrower's words. Pure. */
 export const stepAsk = (step: IncomeDocStep) =>
    step.months > 0
@@ -120,13 +146,12 @@ export const stepAsk = (step: IncomeDocStep) =>
       : 'one recent GCash or Maya screenshot, bank statement or payslip';
 
 /** The card's headline reason. Pure. */
-export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
+export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>, now = Date.now()) => {
    // A step from $1 covers every loan: say so, not "Loans of $1 or more".
    const every = gate.step.min <= 1;
    const loans = every ? 'Every loan needs' : `Loans of $${gate.step.min} or more need`;
    if (gate.missing === 'reading') return 'We’re still reading the document you sent. Please try again in a minute.';
-   if (gate.missing === 'waiting')
-      return 'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.';
+   if (gate.missing === 'waiting') return paperWaitWords(now);
    if (gate.missing === 'unread')
       return `Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: ${stepAsk(gate.step)}.`;
    if (gate.missing === 'weak')

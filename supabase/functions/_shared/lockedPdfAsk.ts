@@ -229,7 +229,7 @@ export async function askForScreenshots(
          where === 'site'
             ? { text: typeOnSiteText(lang, url), card: { title: TYPE_ON_SITE_CARD[lang].title, button: { title: TYPE_ON_SITE_CARD[lang].button, url: DOCUMENTS_URL } } }
             : { text: screenshotsText(lang, url) };
-      const sent = await sendMessengerMessage(psid, message).catch(() => ({ ok: false }));
+      const sent = await sendMessengerMessage(psid, { ...message, answers: true }).catch(() => ({ ok: false }));
       if (!sent.ok) return false;
       if (userIds.length) {
          await svc
@@ -283,7 +283,7 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
          .select('id');
       if (!claimed?.length) return;
 
-      const sent = await sendMessengerMessage(u?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
+      const sent = await sendMessengerMessage(u?.messenger_psid, { text, label: 'locked_pdf_ask' }).catch(() => ({ ok: false, reason: 'error' }));
       if (!sent.ok) {
          await note(`🔒 Their proof of income is a password-locked PDF. Couldn’t message them on Messenger (${(sent as { reason?: string }).reason ?? 'failed'}) — send it yourself:\n\n${text}`);
          return;
@@ -373,7 +373,7 @@ export async function remindLockedPdfs(svc: SupabaseClient, opts: { dry?: boolea
          const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', row.user_id!).maybeSingle();
          const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
          const text = lockedPdfReminder(row.name, langOf(u?.preferred_locale, u?.market), await sendLinkFor(svc, row.user_id!));
-         const sent = await sendMessengerMessage(u?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
+         const sent = await sendMessengerMessage(u?.messenger_psid, { text, label: 'locked_pdf_reminder' }).catch(() => ({ ok: false, reason: 'error' }));
          if (sent.ok) out.push(row.name);
          const card = row.team_card;
          if (card?.chat && card.msg) {
@@ -554,7 +554,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
       .eq('id', row.id);
    if (!rejected) {
       const text = (stillLocked ? ONE_STILL_LOCKED : WORKED)[lang](firstName(row.name));
-      const told = await sendMessengerMessage(u?.messenger_psid, { text }).catch(() => ({ ok: false }));
+      const told = await sendMessengerMessage(u?.messenger_psid, { text, answers: true }).catch(() => ({ ok: false }));
       // The other file was asked for just now: a password for it that does not work gets an answer (lockedPdfChat.ts).
       if (stillLocked && told.ok) {
          const paths = locked.filter((f) => !pwOf.has(f.name)).map((f) => f.path);

@@ -279,5 +279,9 @@ export const viRepay: Record<string, string> = {
    'Continue with Tokocrypto': 'Tiếp tục với Tokocrypto',
    'Continue with Indodax': 'Tiếp tục với Indodax',
    'Continue with Pintu': 'Tiếp tục với Pintu',
-   'Use another app': 'Dùng ứng dụng khác'
+   'Use another app': 'Dùng ứng dụng khác',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Đã gửi thanh toán',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Chúng tôi đã nhận được khoản thanh toán của bạn, đừng trả lại lần nữa. Tiền đến từ một ví khác với ví mà chúng tôi đã gửi khoản vay, nên đội ngũ của chúng tôi sẽ kiểm tra và đánh dấu khoản vay của bạn là đã trả, thường trong vài giờ.'
 };

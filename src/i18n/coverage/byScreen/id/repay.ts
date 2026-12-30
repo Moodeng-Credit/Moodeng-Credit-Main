@@ -284,5 +284,9 @@ export const idRepay: Record<string, string> = {
    'Continue with Tokocrypto': 'Lanjut dengan Tokocrypto',
    'Continue with Indodax': 'Lanjut dengan Indodax',
    'Continue with Pintu': 'Lanjut dengan Pintu',
-   'Use another app': 'Pakai aplikasi lain'
+   'Use another app': 'Pakai aplikasi lain',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Pembayaran terkirim',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Pembayaranmu sudah kami terima, jangan bayar lagi. Pembayaran ini datang dari dompet yang berbeda dengan dompet tempat kami mengirim pinjamanmu, jadi tim kami akan mengeceknya dan menandai pinjamanmu lunas, biasanya dalam beberapa jam.'
 };

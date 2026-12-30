@@ -75,7 +75,8 @@ export default function FileViewer({
    items: SentItem[];
    /** The keys in the order the list shows them, fixed when the viewer opens (a mark must not move the next file). */
    order: string[];
-   open: { key: string; file: number; page?: number };
+   /** `here` = the page they were reading: it stays there, also when the row's number is on another. */
+   open: { key: string; file: number; page?: number; here?: boolean };
    setOpen: (o: { key: string; file: number }) => void;
    onClose: () => void;
    onMark: Mark;
@@ -197,6 +198,7 @@ export default function FileViewer({
    useEffect(() => {
       if (!ready || moved.current) return;
       moved.current = true;
+      if (open.here) return;
       const on = quoted.on;
       if (!on || on.key !== paper || (on.key === open.key && on.file === open.file && on.page === pdfPage)) return;
       setPdfPage(on.page);
@@ -319,6 +321,7 @@ export default function FileViewer({
                   alt={`${item.name}, as they sent it`}
                   key={`${file.path}:${page}`}
                   marks={numbered}
+                  names={wide}
                   onPick={setPicked}
                   picked={picked}
                   src={src}

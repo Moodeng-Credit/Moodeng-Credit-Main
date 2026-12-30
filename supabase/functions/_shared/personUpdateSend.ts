@@ -110,6 +110,7 @@ export const deliver = async (
          const r = await out.messenger(l.person.psid as string, {
             text,
             humanAgent,
+            ...(humanAgent ? { byTeam: true } : { label: 'person_update' }),
             ...(words.button ? { card: { title: words.title, button: { title: words.button.title, url } } } : {})
          });
          return r.ok;

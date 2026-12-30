@@ -146,7 +146,7 @@ const real: GoalDeps = {
       return data?.team_typed_at ? Date.parse(data.team_typed_at) : null;
    },
    ai: (feature, system, user) => askTwice(feature, system, user),
-   send: (contactId, text) => sendMessengerMessage(contactId, { text }) as Promise<{ ok: boolean; reason?: string }>,
+   send: (contactId, text) => sendMessengerMessage(contactId, { text, label: 'betting_goal' }) as Promise<{ ok: boolean; reason?: string }>,
    picks: agentPicks,
    askProof: askAgent,
    // Shorter than its own limit: the post must go out before this run is stopped.

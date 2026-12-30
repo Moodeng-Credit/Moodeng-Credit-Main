@@ -268,7 +268,8 @@ const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2, stopped:
               card: {
                  title: locale === 'fil' ? 'Ituloy sa Moodeng' : 'Continue on Moodeng',
                  button: { title: locale === 'fil' ? 'Ituloy' : 'Continue', url: `${continueUrl('nudge')}&lang=${locale}` }
-              }
+              },
+              label: 'start_nudge'
            }).then(
               (r: { ok: boolean }) => r.ok,
               () => false

@@ -186,11 +186,57 @@ describe('words', () => {
       expect(paperText('Something new', 'fil')).toBe('Something new');
       expect(paperText('Payslips for the whole month', 'en')).toBe('Payslips for the whole month');
    });
+   it('the payslip row of a link says which payslips we have and which one is missing, in Filipino too', () => {
+      const need = 'We have your payslip for Dec 16–31. We still need the one for Dec 1–15. No payslip for those days? Just tell us why.';
+      expect(paperText(need, 'fil')).toBe(
+         'Nasa amin na ang payslip mo para sa Dec 16–31. Kailangan pa namin ang para sa Dec 1–15. Wala kang payslip sa mga araw na iyon? Sabihin lang sa amin kung bakit.'
+      );
+      expect(paperText(need, 'en')).toBe(need);
+      expect(
+         paperText(
+            'We have your payslips for Nov 1–15, Nov 16–30 and Dec 16–31. We still need the one for Dec 1–15. No payslip for those days? Just tell us why.',
+            'fil'
+         )
+      ).toBe(
+         'Nasa amin na ang payslip mo para sa Nov 1–15, Nov 16–30 at Dec 16–31. Kailangan pa namin ang para sa Dec 1–15. Wala kang payslip sa mga araw na iyon? Sabihin lang sa amin kung bakit.'
+      );
+      expect(
+         paperText(
+            'We already have your payslip for Nov 21–Dec 5, so please don’t send it again. We still need the one for Nov 6–20. No payslip for those days? Just tell us why.',
+            'fil'
+         )
+      ).toBe(
+         'Nasa amin na ang payslip mo para sa Nov 21–Dec 5, kaya huwag mo nang i-send ulit. Kailangan pa namin ang para sa Nov 6–20. Wala kang payslip sa mga araw na iyon? Sabihin lang sa amin kung bakit.'
+      );
+      expect(
+         paperText(
+            'We have your payslips for Dec 11–15 and Dec 16–31. If you are paid twice a month, please send the other payslip too, so we can count your full month.',
+            'fil'
+         )
+      ).toBe(
+         'Nasa amin na ang payslip mo para sa Dec 11–15 at Dec 16–31. Kung dalawang beses ang sahod mo sa isang buwan, paki-send din ang isa pang payslip para mabilang namin ang buong buwan.'
+      );
+      // a sentence we do not know stays as it is
+      expect(paperText('We have your payslip for Dec 16–31. Something else.', 'fil')).toBe(
+         'We have your payslip for Dec 16–31. Something else.'
+      );
+      expect(
+         paperText(
+            'Got your payslip. If you are paid twice a month, please send the other payslip too, so we can count your full month.',
+            'fil'
+         )
+      ).toBe('Got your payslip. If you are paid twice a month, please send the other payslip too, so we can count your full month.');
+   });
    it('the pay row’s dated hint (pay landing unclear) in Filipino keeps the date', () => {
       const en = 'The history of the account your pay goes into, from 30 Nov to today';
       expect(paperText(en, 'fil')).toBe('History ng account kung saan pumapasok ang sahod mo, mula 30 Nov hanggang ngayon');
       expect(paperText(en, 'en')).toBe(en);
       expect(paperText('The history of the account your pay goes into, from 5 Dec to today', 'fil')).toContain('mula 5 Dec');
+   });
+   it('the team’s own ask for the pay account keeps its first day in Filipino', () => {
+      const en = 'GCash, Maya or your bank. Every day from Mar 9 to today, with the dates showing.';
+      expect(paperText(en, 'fil')).toBe('GCash, Maya o bank mo. Bawat araw mula Mar 9 hanggang ngayon, kita ang mga petsa.');
+      expect(paperText(en, 'en')).toBe(en);
    });
    it('a bill / GScore reply says the fix at once', () => {
       expect(cardReplyCode('not_bill')).toBe('wrong_paper');

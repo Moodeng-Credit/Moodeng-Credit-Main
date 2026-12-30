@@ -72,7 +72,14 @@ import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useLocalization } from '@/i18n';
-import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
+import {
+   clearPendingBasePayment,
+   hasPendingPaymentForLoan,
+   isPaymentHeld,
+   markPendingBasePaymentHeld,
+   paymentErrorMessage,
+   registerPendingBasePayment
+} from '@/lib/basePayReconciliation';
 import {
    countsFromAt as countsFromAtLive,
    evaluateCreditProgression as evaluateCreditProgressionLive,
@@ -1920,6 +1927,10 @@ export default function Repay() {
                'Still confirming',
                'Your payment was sent and is taking a moment to confirm. This will update automatically.'
             );
+         } else if (paidTxHash && isPaymentHeld(error)) {
+            // It arrived and the team checks it: not a failure, not paid yet, and not sent again.
+            markPendingBasePaymentHeld(paidTxHash);
+            showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage(error));
          } else if (paidTxHash) {
             // The transfer itself succeeded — only the DB write behind it failed, and the pending
             // entry registered above keeps retrying it. Don't tell the borrower their payment

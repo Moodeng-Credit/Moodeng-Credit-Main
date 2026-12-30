@@ -27,7 +27,7 @@ export const cancelAndOfferRebook = async (
    if (why) return { ok: false, summary: why };
    if (opts.offer === false) return { ok: true, summary: 'Call cancelled. Nothing was sent to them.' };
    const [msg, wa] = await Promise.all([
-      sendMessengerMessage(u.messenger_psid, { text: rebookMessengerText() }).catch(() => ({ ok: false })),
+      sendMessengerMessage(u.messenger_psid, { text: rebookMessengerText(), byTeam: true }).catch(() => ({ ok: false })),
       sendBookCallWhatsApp(u, 'reminder')
    ]);
    const sent = [(msg as { ok?: boolean }).ok ? 'Messenger' : null, wa ? 'WhatsApp' : null].filter(Boolean);

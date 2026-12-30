@@ -72,7 +72,7 @@ const teamAlert = async (svc: Svc, text: string, title: string) => {
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
    const chatId = (setting?.value as string | undefined)?.trim();
    if (chatId) await sendTelegramMessage(chatId, text).catch((e: Error) => console.error('loanCap Telegram failed:', e.message));
-   await postDiscord({ embeds: [{ title, description: text, color: 0xf5a623, timestamp: new Date().toISOString() }] });
+   await postDiscord({ embeds: [{ title, description: text, color: 0xf5a623, timestamp: new Date().toISOString() }] }, { prefer: ['DISCORD_REQUESTS_WEBHOOK_URL'] });
 };
 
 const nameOf = async (svc: Svc, userId: string | null) => {

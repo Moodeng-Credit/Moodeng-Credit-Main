@@ -5,8 +5,8 @@
 
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { withFeeDiscount, withFeeDiscounts } from './feeDiscountRows.ts';
-import { adminUserUrl } from './adminCards.ts';
-import { postDiscord } from './discord.ts';
+import { adminUserUrl, stampFooter } from './adminCards.ts';
+import { type DiscordPayload, editDiscordMessage, postDiscord, renderDiscordStamped } from './discord.ts';
 import { dueDayBounds, formatDeadlineForTeam, localHour, loanTimezone } from './loanDeadline.ts';
 import { describeOwed, getTeamTimezone, loadBorrowerTimezones } from './loanDueTeamFeed.ts';
 import { buildTxExplorerLink, getLoanOutstandingAmount } from './loanNotifications.ts';
@@ -14,6 +14,7 @@ import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
 import { loadNotCountedLoanIds } from './teamLoansDueRows.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { idFlag } from './idTrack.ts';
+import { stateEventStamp } from './stateEvents.ts';
 import { loadGraceTeamLines } from './rewardTiming.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -96,7 +97,67 @@ const loadLoan = async (svc: SupabaseClient, loanId: string): Promise<TeamFeedLo
    return ((await withFeeDiscount(svc, data as TeamFeedLoan | null)) as TeamFeedLoan | null) ?? null;
 };
 
-/** "💰 Loan funded" → #loans Discord + admin Telegram. Never throws. */
+/** The request card with the payment on its last line (once). Pure. */
+export const withPaymentLink = (payload: DiscordPayload, tx: string): DiscordPayload => {
+   const [first, ...rest] = payload.embeds ?? [];
+   if (!tx || !first || first.description?.includes(tx)) return payload;
+   const line = `🔗 [See the payment](${tx})`;
+   return { ...payload, embeds: [{ ...first, description: [first.description?.slice(0, 4000 - line.length), line].filter(Boolean).join('\n') }, ...rest] };
+};
+
+/**
+ * One post per loan on Discord: the "New loan request" card becomes FUNDED (the same stamp state-events-dispatch gives
+ * it) with the payment link. The link is saved with the card first, so OVERDUE / REPAID later keep it. True = a card was
+ * edited; false = there is none, or the edit failed, and the separate post must go out. Discord only: the Telegram card
+ * remembered for the same loan is left to state-events-dispatch. Never throws.
+ */
+const editRequestCard = async (svc: SupabaseClient, loan: TeamFeedLoan, lender: FeedPerson | null, tx: string): Promise<boolean> => {
+   // Paid (partly) already: its card says more than "funded".
+   if (loan.repayment_status && loan.repayment_status !== 'Unpaid') return false;
+   try {
+      const { data, error } = await svc
+         .from('admin_message_refs')
+         .select('channel, webhook_key, message_id, original_payload')
+         .eq('kind', 'loan')
+         .eq('ref_id', loan.id)
+         .eq('channel', 'discord');
+      if (error) throw new Error(error.message);
+      type Ref = { webhook_key: string | null; message_id: string; original_payload: DiscordPayload | null };
+      // Payment warnings are remembered under the loan too: only the request itself counts.
+      const cards = ((data ?? []) as Ref[]).filter((ref) => ref.webhook_key && ref.original_payload?.embeds?.[0]?.title?.includes('New loan request'));
+      const stamp = stateEventStamp({
+         id: 0,
+         kind: 'loan',
+         ref_id: loan.id,
+         user_id: loan.borrower_user_id,
+         from_state: 'requested',
+         to_state: 'funded',
+         actor: null,
+         meta: { lender: lender?.username ? `@${lender.username}` : null }
+      });
+      if (!stamp) return false;
+      let edited = false;
+      for (const card of cards) {
+         const original = withPaymentLink(card.original_payload as DiscordPayload, tx);
+         if (original !== card.original_payload) {
+            const { error: saveError } = await svc
+               .from('admin_message_refs')
+               .update({ original_payload: original })
+               .eq('channel', 'discord')
+               .eq('message_id', card.message_id);
+            if (saveError) console.error('teamLoanFeed: payment link not saved with the card', loan.id, saveError.message);
+         }
+         const footer = stampFooter({ header: stamp.header, by: stamp.by, verb: stamp.verb, at: loan.funded_at ? new Date(loan.funded_at) : new Date() });
+         if (await editDiscordMessage(card.webhook_key as string, card.message_id, renderDiscordStamped(original, { header: stamp.header, footer }))) edited = true;
+      }
+      return edited;
+   } catch (err) {
+      console.error('teamLoanFeed: request card not edited', loan.id, err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+/** "💰 Loan funded" → the request card on #loans Discord (or a post of its own) + admin Telegram. Never throws. */
 export const postLoanFundedToTeam = async (svc: SupabaseClient, loanId: string): Promise<boolean> => {
    try {
       const loan = await loadLoan(svc, loanId);
@@ -119,7 +180,7 @@ export const postLoanFundedToTeam = async (svc: SupabaseClient, loanId: string):
          tx ? `🔗 ${tx}` : ''
       ].filter(Boolean);
 
-      const discordOk = await postDiscord(
+      const discordOk = (await editRequestCard(svc, loan, lender, tx)) || (await postDiscord(
          {
             embeds: [
                {
@@ -133,7 +194,7 @@ export const postLoanFundedToTeam = async (svc: SupabaseClient, loanId: string):
          },
          // Remembered: edited to OVERDUE / REPAID / REFUNDED (state-events-dispatch).
          { prefer: ['DISCORD_REQUESTS_WEBHOOK_URL'], ref: { svc, kind: 'loan', refId: loan.id } }
-      );
+      ));
 
       let telegramOk = false;
       const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();

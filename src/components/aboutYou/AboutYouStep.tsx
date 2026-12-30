@@ -4,16 +4,16 @@ import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { chipClass as chip, CountChips, FAMILY_COPY, labelClass as label } from '@/components/aboutYou/familyParts';
+import FamilyStage from '@/components/aboutYou/FamilyStage';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { type AboutGender, MAX_AGE, MIN_AGE, parkAboutYou, saveAboutYou } from '@/lib/aboutYou';
-import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const ART = {
-   family: '/hippos/about-you/family.webp',
-   female: '/hippos/about-you/girl.webp',
-   male: '/hippos/about-you/boy.webp'
+   female: '/hippos/about-you/people/you-woman-bust.webp',
+   male: '/hippos/about-you/people/you-man-bust.webp'
 } as const;
 
 const COPY = {
@@ -129,8 +129,14 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                <span className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Moodeng Credit</span>
             </div>
 
-            <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-               <ConnectHero image={ART.family} subtitle={copy.subtitle} title={copy.title} />
+            <div className="flex flex-col gap-5 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
+               <div>
+                  <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                     {copy.title}
+                  </h3>
+                  <p className="mt-1 text-[14px] font-normal leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.subtitle}</p>
+               </div>
+               <FamilyStage gender={gender} kids={kids} others={others} />
 
                <div className="grid grid-cols-2 gap-3" role="radiogroup">
                   {(['female', 'male'] as const).map((g) => (

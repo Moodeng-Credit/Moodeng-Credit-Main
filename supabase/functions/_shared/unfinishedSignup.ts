@@ -122,7 +122,7 @@ const tell = async (svc: Svc, item: UnfinishedItem, out: Senders): Promise<strin
    };
    if (item.psid) {
       await attempt('Messenger', async () => {
-         const r = await out.messenger(item.psid as string, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: msg.button, url } } });
+         const r = await out.messenger(item.psid as string, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: msg.button, url } }, label: 'unfinished_signup' });
          return r.ok;
       });
    }

@@ -10,7 +10,7 @@ import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } fr
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
-import { isVault, lenderSender, repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
+import { fundingIsAboveRequest, isVault, lenderSender, repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
 import { findVaultRepay, getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
@@ -480,12 +480,16 @@ serve(async (req) => {
    // Only other lenders have funded from this wallet, or nobody has and the money went to a wallet that loans are
    // repaid into: the team looks before it counts as this person's. Nothing is spent, so whoever really paid can
    // still confirm it, and the team can record it with the admin replay.
-   const heldBecause =
-      sentBy === 'other_lender'
-         ? 'another lender funds from that wallet, and the person who sent this in never has'
-         : sentBy === 'new' && (await receivesRepayments(admin, expectedRecipient))
-           ? 'other loans are repaid into the wallet it went to, so it may be a repayment'
-           : null;
+   // A funding is the amount of the request. More than that means the request is not the one the money was sent
+   // for any more (its amount can be lowered while it is open): the loan must not be saved at the lower amount.
+   const aboveRequest = action === 'fund' && fundingIsAboveRequest(transfer.micros, requiredMicros);
+   const heldBecause = aboveRequest
+      ? `the request asks for ${(Number(requiredMicros) / 1e6).toFixed(2)} USDC now, less than what was sent`
+      : sentBy === 'other_lender'
+        ? 'another lender funds from that wallet, and the person who sent this in never has'
+        : sentBy === 'new' && (await receivesRepayments(admin, expectedRecipient))
+          ? 'other loans are repaid into the wallet it went to, so it may be a repayment'
+          : null;
    if (heldBecause && !presentedAdminToken) {
       if (await isFirstAlert(admin, `held:${loan.id}:${callerId}:${recordHash}`)) {
          await postDiscord(
@@ -493,7 +497,10 @@ serve(async (req) => {
                content:
                   `🛑 ${loan.tracking_id}: ${action === 'fund' ? 'funding' : 'returned interest'} HELD, not recorded. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${sentInAs}) from ${transfer.from}: ${heldBecause}.\n` +
                   (action === 'fund' ? 'The money IS in the payout wallet, but the request still shows as open: nobody should fund it again. ' : '') +
-                  `If the person who really paid confirms it in the app, it is recorded by itself. If not, check who paid and record it for them (admin replay, onBehalfOf = the lender).\nSent in by: <${adminUserUrl(callerId)}>${adminLine}`
+                  (aboveRequest
+                     ? 'Recording it as it is would save the loan at the lower amount: first settle the difference with the borrower and the lender (the extra goes back, or the request is made again for what was sent), then record it (admin replay, onBehalfOf = the lender).'
+                     : 'If the person who really paid confirms it in the app, it is recorded by itself. If not, check who paid and record it for them (admin replay, onBehalfOf = the lender).') +
+                  `\nSent in by: <${adminUserUrl(callerId)}>${adminLine}`
             },
             { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
          );

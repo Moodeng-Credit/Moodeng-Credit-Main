@@ -72,7 +72,7 @@ Deno.test('2nd early repay in 30 days: ONE message with 1/2/3 quick replies, sav
    reset();
    const svc = world();
    assertEquals(await sendRepayCheckIn(svc, 'loan-2', deps), 'sent');
-   assertEquals(sent, [{ to: 'psid-1', text: CHECK_IN_TEXT, quickReplies: CHECK_IN_QUICK_REPLIES }]);
+   assertEquals(sent, [{ to: 'psid-1', text: CHECK_IN_TEXT, quickReplies: CHECK_IN_QUICK_REPLIES, label: 'repay_check_in' }]);
    assertEquals(svc.rows.repay_check_ins.length, 1);
    // Same repayment notified again → nothing new (at most one per 30 days).
    assertEquals(await sendRepayCheckIn(svc, 'loan-2', deps), 'not_due');
