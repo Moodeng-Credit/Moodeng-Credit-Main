@@ -7,7 +7,7 @@
 // - "send the rest too" only where the server really adds files together (shortHistoryDays);
 // - a paper we cannot use (garbled_print) gives no reason, ever.
 // English and Filipino. The other languages keep paperFixLine. The cards: @/components/papersGuide/FaultCard.
-import { MONTH_PICTURES, monthAlt, monthOfDays, monthPicture } from '@/lib/monthPicture';
+import { monthAlt, monthPicture, pictureMonth } from '@/lib/monthPicture';
 import { type OtherLanguage } from '@/lib/otherLanguages';
 import {
    dayMonthOf,
@@ -343,8 +343,7 @@ export function paperFault(paper: FaultPaper, lang: PapersLanguage, now = new Da
 /** Too few days: the month most of the asked days are in, when it has a picture. A gap in the middle keeps its own picture. */
 function askedMonth(paper: FaultPaper, variant: FaultVariant, now: Date): number | null {
    if (paper.id !== 'papers_history' || paper.code !== 'short_history' || (variant !== 'dates' && variant !== 'so_far')) return null;
-   const month = monthOfDays(shortHistoryDays(paper, now).ranges);
-   return month && MONTH_PICTURES.has(month) ? month : null;
+   return pictureMonth(shortHistoryDays(paper, now).ranges);
 }
 
 /** The variant's own picture; where one variant speaks of several papers, the paper's. */

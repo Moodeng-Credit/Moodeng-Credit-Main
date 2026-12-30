@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import FaultCard from '@/components/papersGuide/FaultCard';
 
-import { MONTH_PICTURES, monthAlt, monthOfDays, monthPicture } from '@/lib/monthPicture';
+import { MONTH_PICTURES, monthOfDays, monthPicture, pictureMonth } from '@/lib/monthPicture';
 import { type FaultPaper, faultPicture, heldMonth, paperFault } from '@/lib/paperFaults';
 import type { Paper } from '@/lib/papersStep';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
@@ -68,6 +68,13 @@ describe('on the card', () => {
          if (!(key.startsWith('short_history') && (variant === 'dates' || variant === 'so_far'))) expect(month(paper), key).toBeUndefined();
       expect(month(FAULT_STATES['short_history-dates'].paper)).toBe(12);
    });
+   it('a month without a file: today’s picture', () => {
+      const dec = [{ from: '2026-12-24', to: '2026-12-31' }];
+      expect(pictureMonth(dec, new Set([1, 11]))).toBeNull();
+      expect(pictureMonth(dec, new Set([12]))).toBe(12);
+      expect(pictureMonth([])).toBeNull();
+      expect(faultPicture({ code: 'short_history', picture: 'dates' })).toBe('/papers-faults/short_history-dates.webp');
+   });
    it('nothing to ask: no card, so today’s row', () => {
       const all = { from: '2026-12-02', to: '2026-12-31' };
       expect(card({ ...HELD_STATES['first-22'], window: { ...all, seen: [all] } })).toBeNull();
@@ -83,7 +90,7 @@ describe('on the card', () => {
          return said;
       };
       expect(await alt(FAULT_STATES['short_history-dates'].paper, 'en')).toBe('December is missing days');
-      expect(await alt(FAULT_STATES['short_history-dates'].paper, 'fil')).toBe(monthAlt(12, 'fil'));
+      expect(await alt(FAULT_STATES['short_history-dates'].paper, 'fil')).toBe('May kulang na araw sa Disyembre');
       expect(await alt(FAULT_STATES['short_history-gap'].paper, 'en')).toBe('');
    });
    it('the files: each listed month is there, 15 KB at most', () => {
