@@ -123,7 +123,7 @@ Deno.test({
       const answer = {
          questions: [
             question('The payslips show the name Maria Lourdes Reyes. Could you clarify your relationship to her?', 'Maria Lourdes Reyes'),
-            question('Can you send the payslip for Nov 1 to 15?', null, { kind: 'file' })
+            question('Why was your pay lower in the first half of November?', null)
          ]
       };
       // Whatever another test file left in the environment: the writer is asked the plain way.
@@ -137,7 +137,7 @@ Deno.test({
          const read = { lines: ['Payslips are under the name Maria Lourdes Reyes, while the display name is Mayang.'], worry: 'serious', reasons: ['other_name'] } as never;
          const run = (idName?: string | null) => writeProofQuestions('k', { items: ITEMS, answers: {}, read, market: 'PH', ...(idName === undefined ? {} : { idName }) });
          // With the ID name: told, and the question about herself is not asked.
-         assertEquals((await run(OWN)).map((q) => q.en), ['Can you send the payslip for Nov 1 to 15?']);
+         assertEquals((await run(OWN)).map((q) => q.en), ['Why was your pay lower in the first half of November?']);
          assertEquals(sent[0].user.name_on_their_id, OWN);
          assert(sent[0].system.includes('"name_on_their_id" is the borrower\'s own name'));
          // Nobody's ID: the request and the answer are as they always were.

@@ -2,11 +2,15 @@ import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
 import { surelyTheirs } from './nameLevel.ts';
 import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
-import { askedTooOften, fileHere, HISTORY, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedOf, paperOf, type StillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
+import { asksForPaper } from './paperAskWords.ts';
+import { askedTooOften, fileHere, HISTORY, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedOf, paperOf, rowAsks, type StillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
 
 // The AI's questions about what came in on a proof link (George, 2026-12-17: "Yes, add both"): at most 2, written once
 // per send after the AI read it, asked on the link's page and the home screen (migration 20261217190000). Saved in
 // proof_requests.ai_ask, never inside ai_read: every re-read replaces that one whole. Nothing here decides.
+//
+// ONE asker for a paper (George, 2026-12-29), as on a file in the app: when the AI would like a paper, that is for the team (`wanted`),
+// never a question. Our own checks' words (`ready`) ask for a paper only when no row on the list does.
 
 type Item = { id: string; kind: 'proof' | 'question'; label: string };
 type Answer = { text?: string; missing?: boolean };
@@ -214,6 +218,8 @@ export const writeProofQuestions = async (
       linkId?: string | null;
       needed?: StillNeeded | null;
       notAsked?: NotAsked[];
+      /** What the AI would like them to send, in its words: for the team. */
+      wanted?: string[];
       /**
        * True = the days in `needed` count the files of this send too, so they may be named. Nobody passes true today.
        * The days come from document_scans, and for a link those are saved in the background (copyProofFiles in
@@ -246,6 +252,8 @@ export const writeProofQuestions = async (
       console.log(JSON.stringify({ event: 'proof_question_not_asked', why: onFile ? 'on_file' : 'waits_with_us', paper }));
       return true;
    };
+   /** Our own check asks for a paper, and a row on the list asks for it now. */
+   const listed = (q: Asked): boolean => asksForPaper(q) !== 'no' && rowAsks(needed, paperWanted(q, input.items));
    // Rows of this link with a file the reader did not get (callFollowups.ts turns them "unseen"): a person reads those
    // files first, and nothing is asked about them.
    const unseen = new Set((input.read.marks ?? []).filter((m) => m.mark === 'unseen').map((m) => m.item));
@@ -279,7 +287,7 @@ export const writeProofQuestions = async (
    const ready = readyAsks(input.read).filter((ask) => {
       const paper = paperInWords(ask);
       const own: Asked = { en: ask, kind: /^please send\b/i.test(ask) ? 'file' : 'text', item: null };
-      return !enough(paper) && !(history.length && paper === HISTORY && /^please send\b/i.test(ask)) && !held(own) && !notRead(own);
+      return !enough(paper) && !(history.length && paper === HISTORY && /^please send\b/i.test(ask)) && !held(own) && !notRead(own) && !listed(own);
    });
    // Nothing open and the read is clean: nobody is asked something for the sake of asking.
    if (!ready.length && input.read.worry === 'none') return withHistory([]);
@@ -313,7 +321,10 @@ export const writeProofQuestions = async (
       const list = parseProofQuestions(out, input.items, ready, input.idName ?? null, (q) => {
          // Every paper it touches is looked at, so each one asked too often gets its line for the team.
          const stopped = papersTouched(q, input.items).map(enough).some(Boolean);
-         return !stopped && !held(q) && !notRead(q) && !(history.length && paperAsked(q, input.items) === HISTORY);
+         if (stopped || held(q) || notRead(q) || (history.length && paperAsked(q, input.items) === HISTORY)) return false;
+         if (q.ready || asksForPaper(q) === 'no') return true;
+         if (input.wanted && !input.wanted.includes(q.en)) input.wanted.push(q.en);
+         return false;
       });
       // Our own check found something open, they wrote nothing that could explain it, and the model still asked nothing.
       const wrote = Object.values(input.answers).some((a) => a?.text?.trim());
