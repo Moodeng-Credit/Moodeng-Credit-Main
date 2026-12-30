@@ -113,6 +113,8 @@ export const idScreen: Record<string, string> = {
    'Or open this page in Chrome (you may need to sign in again)': 'Atau buka halaman ini di Chrome (kamu mungkin perlu masuk lagi)',
    'Or open this page in Safari (you may need to sign in again)': 'Atau buka halaman ini di Safari (kamu mungkin perlu masuk lagi)',
    'How to send your money history': 'Cara mengirim riwayat transaksimu',
+   'Best: one file for the whole month. Nothing gets skipped.': 'Terbaik: satu file untuk sebulan penuh. Tidak ada yang terlewat.',
+   'Or take screenshots: every screen, no skipping.': 'Atau screenshot: setiap layar, jangan ada yang terlewat.',
    'The last 30 days. Every page.': '30 hari terakhir. Setiap halaman.',
    'Which app does your money come into?': 'Uangmu masuk ke aplikasi mana?',
    'Another app': 'Aplikasi lain',

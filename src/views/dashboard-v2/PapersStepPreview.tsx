@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 
-import type { MyPapers } from '@/lib/papersStep';
+import { type MyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
@@ -12,6 +12,8 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
  * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
+ * &as=photos|pdf: how that history was sent ("Easier: get the PDF …" shows after photos only).
+ * &app=<id of SAW_APPS>: the card's history comes from that app.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -73,10 +75,12 @@ const MEDICAL = {
 const BEFORE = 'payslips-before-';
 const HELD = 'history-held-';
 /** A fix card (papersFaultStates.ts) or a "which payslips" card (payslipsBeforeStates.ts), with the other pay paper already in. */
-const faultState = (key: string | null): Extract<MyPapers, { on: true }> | null => {
+const faultState = (key: string | null, app: string | null): Extract<MyPapers, { on: true }> | null => {
    const before = key?.startsWith(BEFORE) ? BEFORE_STATES[key.slice(BEFORE.length)]?.paper : undefined;
    const held = key?.startsWith(HELD) ? HELD_STATES[key.slice(HELD.length)] : undefined;
-   const paper = before ?? held ?? (key ? FAULT_STATES[key]?.paper : undefined);
+   const found = before ?? held ?? (key ? FAULT_STATES[key]?.paper : undefined);
+   // &app=bpi: the same paper from another app.
+   const paper = found && app && app in SAW_APPS ? { ...found, saw: { ...found.saw, provider: app as SawApp } } : found;
    if (!paper) return null;
    return {
       on: true,
@@ -362,7 +366,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
 
 export default function PapersStepPreview() {
    const [params] = useSearchParams();
-   const state = faultState(params.get('state')) ?? STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
+   const state = faultState(params.get('state'), params.get('app')) ?? STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
    const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
    const noop = () => undefined;
    return (
@@ -377,6 +381,7 @@ export default function PapersStepPreview() {
                onSend={noop}
                onBack={noop}
                preview
+               previewSentAs={params.get('as') === 'photos' ? 'photos' : params.get('as') === 'pdf' ? 'pdf' : undefined}
             />
          </div>
       </div>

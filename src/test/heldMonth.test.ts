@@ -196,7 +196,7 @@ describe('on the loan form', () => {
    it('nothing held: today’s row; two months: the line and the bar it had', async () => {
       await show('missing');
       expect(at('paper-fault')).toBeNull();
-      expect(said('paper-hint')).toBe('The last 30 days, or last month’s full statement, with the dates showing');
+      expect(said('paper-hint')).toBe('Best: a PDF of the last 30 days or all of last month. Or screenshots with the dates.');
       await show('twostatement');
       expect(at('paper-fault')).toBeNull();
       expect(said('paper-hint')).toBe('Loans over $20 need two months.Now add 1 Oct to 31 Oct.');
