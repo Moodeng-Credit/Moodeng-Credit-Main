@@ -192,7 +192,10 @@ export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} 
 
 /** "3 Dec" stays on one line on a narrow card: the space in it does not break. For the screen only. Pure. */
 export const keepDates = (text: string): string =>
-   text.replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0');
+   text
+      .replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0')
+      // "1 to 15 Dec": the first day never stands alone at the end of a line.
+      .replace(/(\d{1,2}) (?=(?:to|hanggang) \d)/g, '$1\u00a0');
 
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {

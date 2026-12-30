@@ -80,18 +80,10 @@ import {
    paperTakesPlatformPay,
    paperText,
    payAccountAsked,
+   type PayslipPaid,
    SAW_APPS
 } from '@/lib/papersStep';
-import {
-   beforeGuide,
-   PAID_COPY,
-   PAID_OFTEN,
-   type PaidOften,
-   paidPick,
-   payslipsBefore,
-   type PayslipsRow,
-   savePaidPick
-} from '@/lib/payslipsBefore';
+import { beforeGuide, PAID_COPY, PAID_OFTEN, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
@@ -814,8 +806,8 @@ function PaperRow({
    }, [canUpload]);
    // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
    const seenHere = useRef(false);
-   // "Both, not only one" is for people paid twice a month.
-   const strip = before && before.variant !== 'twice' && before.variant !== 'have_one' ? null : pictures;
+   // "1–15 and 16–30" only when the payslip we hold is one of those: more than half of the people have other days.
+   const strip = before && !before.halves ? null : pictures;
    useEffect(() => {
       if (strip && guide && !closed) onGuideShown(guide);
    }, [strip, guide, closed, onGuideShown]);
@@ -1184,7 +1176,7 @@ function PaperRow({
                />
             ) : null}
             {/* Only their own tap can be wrong: what the server says comes from their papers. */}
-            {before && before.variant !== 'ask' && !howTo && paidOften && !(paper as PayslipsRow).paid ? (
+            {before && before.variant !== 'ask' && !howTo && paidOften && !paper.paid && !before.more ? (
                <button
                   className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                   data-testid="paper-paid-change"
@@ -1306,7 +1298,7 @@ function PaperRow({
 }
 
 /** "How often are you paid?": a tap is the answer. */
-function PaidOftenAnswers({ language, onPick }: { language: PapersLanguage; onPick: (paid: PaidOften) => void }) {
+function PaidOftenAnswers({ language, onPick }: { language: PapersLanguage; onPick: (paid: PayslipPaid) => void }) {
    const words = (PAID_COPY[language] ?? PAID_COPY.en).often;
    return (
       <div className="mb-1 mt-1.5 grid grid-cols-2 gap-2" data-i18n-skip={language === 'fil' ? true : undefined} data-testid="paid-often">

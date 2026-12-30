@@ -145,7 +145,7 @@ describe('every variant', () => {
       for (const file of files) expect(statSync(`public/papers-faults/${file}`).size, file).toBeLessThanOrEqual(15_000);
       const shown = new Set(STATES.map(([, s]) => paperFault(s.paper, 'en', NOW)).map((f) => `${f?.code}-${f?.picture}`));
       // Which payslips to send, before the first one goes: payslipsBefore.test.ts.
-      for (const variant of Object.keys(BEFORE_STATES)) shown.add(`payslips_before-${variant}`);
+      for (const { card } of Object.values(BEFORE_STATES)) shown.add(`payslips_before-${card}`);
       expect([...FAULT_PICTURES].filter((name) => !shown.has(name))).toEqual([]);
       // One that has none: the fault's plain picture.
       expect(faultPicture({ code: 'cut_off', picture: 'plain' })).toBe('/papers-faults/cut_off.webp');
