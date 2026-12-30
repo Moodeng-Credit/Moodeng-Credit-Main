@@ -11,12 +11,12 @@
 //   (nothing)    held back only with the switch on 'on'; with 'watch' it goes out and the log says it was a repeat.
 //
 // sayOnce.ts is something else: one KIND of message once in so many hours, whatever its words. Both can apply.
-// The words are never saved and never logged; only a fingerprint is saved. The check failing = the message goes out.
+// The words are never saved and never logged; only a fingerprint and the label are saved. The check failing = the message goes out.
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-/** On the message, next to its text. `label`: a short name of the sender, for the log line. */
+/** On the message, next to its text. `label`: a short name of the sender, for the record and the log line. */
 export type SameFlags = { answers?: boolean; byTeam?: boolean; sameIsNoise?: boolean; label?: string };
 type Button = { title: string; url: string };
 export type SameContent = SameFlags & {
@@ -58,7 +58,7 @@ export const claimSame = async (svc: Svc, person: string, content: SameContent):
       const kind = kindOf(content);
       const hash = await hashOf(content);
       const { data, error } = await soon<{ data: unknown; error: { code?: string } | null }>(
-         svc.rpc('messenger_same_claim', { p_person: person, p_hash: hash, p_kind: kind })
+         svc.rpc('messenger_same_claim', { p_person: person, p_hash: hash, p_kind: kind, p_label: content.label ?? null })
       );
       if (error) {
          console.warn(`[same message] not checked (${error.code ?? 'error'}): sent`);

@@ -229,6 +229,7 @@ export const sendReminderMessenger = (u: CallUser, stage: 1 | 2, lessonLine?: st
    return sendMessengerMessage(u.messenger_psid, {
       text,
       card: callCard('Still coming?', u),
+      answers: true,
       label: 'call_reminder'
    });
 };
@@ -288,6 +289,7 @@ export const sendCountdownMessenger = (u: CallUser, minutes: number, gameLine?: 
    const game = minutes >= 10 ? `\n\n${gameLine ?? `🦈 Bored waiting? Play Shark Chomp: ${buildWaitGameUrl(u)}`}` : '';
    return sendMessengerMessage(u.messenger_psid, {
       text: `${head} ${joinLine(u)}\n🪪 Have your ID ready and 📷 video on.${game}\n\nSorry for all the reminders 🙏 we just don't want you to miss your call!`,
+      answers: true,
       label: 'call_countdown'
    });
 };
@@ -297,6 +299,7 @@ export const sendWaitingMessenger = (u: CallUser) => {
    if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
    return sendMessengerMessage(u.messenger_psid, {
       text: `🙂 We're waiting for you! ${joinLine(u)}\nCan't make it? Reply here.`,
+      answers: true,
       label: 'call_waiting'
    });
 };

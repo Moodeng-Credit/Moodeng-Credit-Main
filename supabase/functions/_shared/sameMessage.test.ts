@@ -83,9 +83,27 @@ Deno.test('asked with the person, the fingerprint and the kind; only "same" hold
          const db = fakeDb(answer);
          const content = { text: SECRET_WORDS, card, ...flags };
          const said = await printed(async () => assertEquals(await claimSame(db, PSID, content), out));
-         assertEquals(db.calls, [{ fn: 'messenger_same_claim', args: { p_person: PSID, p_hash: await hashOf(content), p_kind: kind } }]);
+         assertEquals(db.calls, [{ fn: 'messenger_same_claim', args: { p_person: PSID, p_hash: await hashOf(content), p_kind: kind, p_label: null } }]);
          assertEquals([said.includes('PRIVATE'), said.includes(await hashOf(content)), said.includes(PSID)], [false, false, false]);
       }
+});
+
+Deno.test('the name of the sender goes along, whatever the kind; a template is named by itself', async () => {
+   for (const flags of [{}, { answers: true }, { byTeam: true }, { sameIsNoise: true }]) {
+      const db = fakeDb('send');
+      await claimSame(db, PSID, { text: 'x', ...flags, label: 'some_sender' });
+      assertEquals(db.calls[0].args.p_label, 'some_sender');
+   }
+   const db = fakeDb('send');
+   await withMeta(200, () => sendUtilityTemplate(db, PSID, T));
+   assertEquals(db.calls.find((c) => c.fn === 'messenger_same_claim')?.args.p_label, 'moodeng_limit_up');
+});
+
+Deno.test('call reminders and the ask for a password are never held back', async () => {
+   const src = async (f: string) => (await Deno.readTextFile(new URL(f, import.meta.url))).replace(/\s+/g, ' ');
+   const calls = await src('./videoCall.ts');
+   for (const label of ['call_reminder', 'call_countdown', 'call_waiting']) assert(calls.includes(`answers: true, label: '${label}'`), label);
+   assert((await src('./lockedPdfChat.ts')).includes("answers: true, label: 'pdf_password_ask'"));
 });
 
 Deno.test('the log line: who (4 characters), the kind, the sender, and if it went out', async () => {

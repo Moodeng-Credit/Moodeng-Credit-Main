@@ -68,6 +68,16 @@ select pg_temp.ok(pg_temp.ask('40002') = 'same', 'they wrote before it only: the
 select pg_temp.ok(pg_temp.ask('40003') = 'send' and pg_temp.ask('40004') = 'send', 'they wrote since, kept under their older id: goes');
 select pg_temp.ok(pg_temp.ask('40001') = 'same', 'the answer to that counts from now on');
 
+-- which sender it was
+select public.messenger_same_claim('45001', 'h', k, ' some_sender ') from unnest(array['auto', 'noise', 'answers', 'team']) k \g /dev/null
+select pg_temp.ok((select count(*) from public.messenger_sent where person = '45001' and label = 'some_sender') = 4, 'the sender is kept for every kind, sent or held');
+select public.messenger_same_claim('45002', 'h', 'auto'), public.messenger_same_claim('45002', 'h2', 'auto', '  ') \g /dev/null
+select pg_temp.ok((select bool_and(label is null) and count(*) = 2 from public.messenger_sent where person = '45002'), 'no name: null');
+select pg_temp.mode('watch') \g /dev/null
+select public.messenger_same_claim('45003', 'h', k, 'x_' || k) from unnest(array['auto', 'auto', 'auto', 'team']) k \g /dev/null
+select pg_temp.ok((select array_agg(r) from (select concat(label, ' ', count(*)) as r from public.messenger_sent where person = '45003' and kind = 'auto' and would_hold group by label) x) = array['x_auto 2'], 'the watch result, read as the comment on the table says');
+select pg_temp.mode('on') \g /dev/null
+
 -- refused by Facebook, old rows, nothing to compare
 select pg_temp.ok(pg_temp.ask('50001') = 'send', 'a first one');
 select public.messenger_same_release('50001', 'h') \g /dev/null
@@ -81,8 +91,8 @@ select pg_temp.ask('50002') \g /dev/null
 select pg_temp.ok((select count(*) from public.messenger_sent where person = '50002') = 2 and (select count(*) from public.messenger_sent where person = '50003') = 1, 'their own rows older than 7 days are cleaned away, nobody else''s');
 select pg_temp.ok(pg_temp.ask(null) = 'send' and pg_temp.ask('50004', 'noise', ' ') = 'send' and not exists (select 1 from public.messenger_sent where person = '50004'), 'no person or no fingerprint: goes');
 
-select pg_temp.ok((select array_agg(c.column_name::text order by c.ordinal_position) from information_schema.columns c where c.table_name = 'messenger_sent') = array['id', 'person', 'hash', 'at', 'kind', 'held', 'would_hold'], 'no column for the words');
+select pg_temp.ok((select array_agg(c.column_name::text order by c.ordinal_position) from information_schema.columns c where c.table_name = 'messenger_sent') = array['id', 'person', 'hash', 'at', 'kind', 'held', 'would_hold', 'label'], 'no column for the words');
 select pg_temp.ok((select c.relrowsecurity from pg_class c where c.oid = 'public.messenger_sent'::regclass) and not has_table_privilege('authenticated', 'public.messenger_sent', 'select')
-  and has_function_privilege('service_role', 'public.messenger_same_claim(text, text, text)', 'execute') and has_function_privilege('service_role', 'public.messenger_same_release(text, text)', 'execute')
-  and not has_function_privilege('authenticated', 'public.messenger_same_claim(text, text, text)', 'execute') and not has_function_privilege('anon', 'public.messenger_same_release(text, text)', 'execute'), 'only the server');
+  and has_function_privilege('service_role', 'public.messenger_same_claim(text, text, text, text)', 'execute') and has_function_privilege('service_role', 'public.messenger_same_release(text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.messenger_same_claim(text, text, text, text)', 'execute') and not has_function_privilege('anon', 'public.messenger_same_release(text, text)', 'execute'), 'only the server');
 \endif

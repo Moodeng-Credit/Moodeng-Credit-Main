@@ -11,14 +11,14 @@
 --   team      a person of the team pressed or typed it: always sent
 --   noise     a repeat is only noise ("Thanks for sending it!"): held back with the switch on 'watch' or 'on'
 --   auto      everything else: only marked with 'watch', held back with 'on'
--- Each send leaves one row: who, a fingerprint, when, the kind. NEVER the words. A person's rows older than 7 days go away with
+-- Each send leaves one row: who, a fingerprint, when, the kind, which sender. NEVER the words. A person's rows older than 7 days go away with
 -- their next message.
 --
 -- Switch: telegram_bot_settings.messenger_no_repeat = off | watch | on. It starts on 'watch'. 'off' or no row = nothing is
 -- looked at or written down. Nothing here sends a message. Safe to run again: it never moves a switch that is there.
 --
 -- ROLLBACK: set the switch to 'off' (enough by itself: the functions then answer 'send'), or
--- drop function public.messenger_same_claim(text, text, text), public.messenger_same_release(text, text); drop table public.messenger_sent;
+-- drop function public.messenger_same_claim(text, text, text, text), public.messenger_same_release(text, text); drop table public.messenger_sent;
 
 create table if not exists public.messenger_sent (
   id bigint generated always as identity primary key,
@@ -27,25 +27,27 @@ create table if not exists public.messenger_sent (
   at timestamptz not null default now(),
   kind text not null check (kind in ('answers', 'team', 'noise', 'auto')),
   held boolean not null default false,
-  would_hold boolean not null default false
+  would_hold boolean not null default false,
+  label text
 );
 create index if not exists messenger_sent_person_idx on public.messenger_sent (person, hash, at desc);
 alter table public.messenger_sent enable row level security;
 -- The server only: no policies on purpose.
 revoke all on public.messenger_sent from public, anon, authenticated;
 grant select on public.messenger_sent to service_role;
-comment on table public.messenger_sent is 'One row per Messenger message our app sent or held back, so the same one does not go to a silent person twice. Never the words. Written by messenger_same_claim.';
+comment on table public.messenger_sent is 'One row per Messenger message our app sent or held back, so the same one does not go to a silent person twice. Never the words. Written by messenger_same_claim. How to read the watch result (what ''on'' would hold back): count the rows with kind = ''auto'' and would_hold, by label.';
 comment on column public.messenger_sent.person is 'Their Facebook id (PSID).';
 comment on column public.messenger_sent.hash is 'Fingerprint (SHA-256) of the text, the card and its links, or of the template and its values.';
 comment on column public.messenger_sent.kind is 'answers | team | noise | auto: what a repeat of it means (_shared/sameMessage.ts).';
 comment on column public.messenger_sent.held is 'It was a repeat and did not go out.';
+comment on column public.messenger_sent.label is 'Which sender it was (label in the code, _shared/sameMessage.ts). Null = that one has no name.';
 comment on column public.messenger_sent.would_hold is 'It was a repeat and went out all the same, because of its kind or the switch.';
 
 insert into public.telegram_bot_settings (key, value) values ('messenger_no_repeat', 'watch') on conflict (key) do nothing;
 
 -- May this message go out? 'send' = yes. 'same' = it is a repeat: do not send it. 'send_same' = it is a repeat, send it all the
 -- same (for the log line).
-create or replace function public.messenger_same_claim(p_person text, p_hash text, p_kind text)
+create or replace function public.messenger_same_claim(p_person text, p_hash text, p_kind text, p_label text default null)
 returns text
 language plpgsql
 security definer
@@ -78,12 +80,13 @@ begin
   end if;
 
   v_hold := v_same and (v_kind = 'noise' or (v_kind = 'auto' and v_mode = 'on'));
-  insert into public.messenger_sent (person, hash, kind, held, would_hold) values (p_person, p_hash, v_kind, v_hold, v_same and not v_hold);
+  insert into public.messenger_sent (person, hash, kind, held, would_hold, label)
+  values (p_person, p_hash, v_kind, v_hold, v_same and not v_hold, nullif(left(btrim(p_label), 60), ''));
   return case when v_hold then 'same' when v_same then 'send_same' else 'send' end;
 end;
 $$;
-revoke all on function public.messenger_same_claim(text, text, text) from public, anon, authenticated;
-grant execute on function public.messenger_same_claim(text, text, text) to service_role;
+revoke all on function public.messenger_same_claim(text, text, text, text) from public, anon, authenticated;
+grant execute on function public.messenger_same_claim(text, text, text, text) to service_role;
 
 -- Facebook refused it: it never went out, so it does not count.
 create or replace function public.messenger_same_release(p_person text, p_hash text)

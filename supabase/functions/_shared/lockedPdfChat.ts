@@ -105,7 +105,7 @@ export async function askPdfPassword(svc: SupabaseClient, userId: string, bucket
          return 'We already asked in the last hour to open their locked files on their page. It takes this one too.';
       }
       const text = page ? PAGE_TEXT[lang](firstOf(u), page) : ASK_TEXT[lang](firstOf(u), await sendLinkFor(svc, userId));
-      const sent = await sendMessengerMessage(u.messenger_psid, { text, label: 'pdf_password_ask' });
+      const sent = await sendMessengerMessage(u.messenger_psid, { text, answers: true, label: 'pdf_password_ask' });
       if (!sent.ok) {
          await notAsked();
          if (page) await unsay(svc, u.messenger_psid, PAGE_ASK_KEY);
