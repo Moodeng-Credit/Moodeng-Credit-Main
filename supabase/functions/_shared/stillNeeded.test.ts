@@ -33,6 +33,15 @@ Deno.test('dayRanges: one, two, three; a single day; four are too many', () => {
    assertEquals([2, 3, 4].map((n) => dayRanges(four.slice(0, n), 'at')), ['Oct 1–Oct 5 at Oct 10–Oct 12', 'Oct 1–Oct 5, Oct 10–Oct 12 at Nov 2', null]);
 });
 
+Deno.test('a file our reader has: the new fields come through, and the paper is not asked for', () => {
+   const received = { at: '2026-01-02T03:04:05Z', door: 'messenger', files: 1 };
+   const needed = list({ state: 'waiting_team', wait: 'claude', received });
+   assertEquals([needed.papers[0].wait, needed.papers[0].code, needed.papers[0].received], ['claude', undefined, received]);
+   assert(waitsWithUs(needed, 'papers_history'));
+   assertEquals(neededForAi(needed, true).still_missing, []);
+   assertEquals(Object.keys(list().papers[0]).filter((k) => ['wait', 'code', 'received'].includes(k)), []);
+});
+
 Deno.test('historyAsk: the fixed sentences', () => {
    assertEquals(historyAsk(list()), { en: EN, tl: TL });
    assertEquals(historyAsk(list({ have: [] })), {

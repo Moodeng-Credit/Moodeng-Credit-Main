@@ -6,6 +6,8 @@
 
 export type DayRange = { from: string; to: string };
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
+/** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
+export type ReceivedFile = { at: string; door: string; files: number };
 export type NeededPaper = {
    id: string;
    label: string;
@@ -20,6 +22,12 @@ export type NeededPaper = {
    missing: DayRange[];
    /** How many times it was asked in the last 24 hours, by anyone. */
    asked: number;
+   /** 'claude' = sent, and our reader has it: nobody of the team has to look. Left out when the database does not say. */
+   wait?: string;
+   /** With 'not_enough': the one thing to fix ('cut_off', 'short_history', …). */
+   code?: string;
+   /** The unread file this paper waits on. */
+   received?: ReceivedFile;
 };
 /** `ref` = the link or the file it was asked on. */
 export type NeededAsk = { by: string; paper: string | null; words: string; ref: string | null };
@@ -48,6 +56,16 @@ const rangesOf = (v: unknown): DayRange[] | null => {
    return out.sort((a, b) => a.from.localeCompare(b.from));
 };
 
+/** The fields an older database does not send: only there when they are. A shape we don't know is left out. */
+const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code' | 'received'> => {
+   const r = obj(p.received);
+   return {
+      ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
+      ...(typeof p.code === 'string' ? { code: p.code } : {}),
+      ...(r && typeof r.at === 'string' && typeof r.door === 'string' ? { received: { at: r.at, door: r.door, files: typeof r.files === 'number' ? r.files : 0 } } : {})
+   };
+};
+
 /** What the database sent. Null = not the shape we know, so nothing of it is used. Pure. */
 export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
    const o = obj(raw);
@@ -67,7 +85,8 @@ export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
          account: accountOf(p.account),
          have,
          missing,
-         asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0
+         asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0,
+         ...extrasOf(p)
       });
    }
    const asks = (Array.isArray(o.asks) ? o.asks : []).flatMap((x): NeededAsk[] => {

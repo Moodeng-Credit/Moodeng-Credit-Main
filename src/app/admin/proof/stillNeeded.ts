@@ -7,6 +7,8 @@ import { ALSO_WALLET_ITEM, alsoWalletHint, PAY_ACCOUNT_ITEM, payAccountHint, PRO
 export type DayRange = { from: string; to: string };
 /** The one account whose days the rule counts; days of another account do not fill the gaps. */
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
+/** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
+export type ReceivedFile = { at: string; door: string; files: number };
 export type NeededPaper = {
    id: string;
    label: string;
@@ -23,6 +25,12 @@ export type NeededPaper = {
     * it waits for one of you. Not missing: there is nothing more to ask them for.
     */
    waits: boolean;
+   /** 'claude' = sent, and our reader has it: nobody of you has to look. Left out when the database does not say. */
+   wait?: string;
+   /** With "not enough": the one thing to fix ('cut_off', 'short_history', …). */
+   code?: string;
+   /** The unread file this paper waits on. */
+   received?: ReceivedFile;
 };
 export type PastAsk = { at: string; by: 'team' | 'app' | 'ai'; words: string };
 export type StillNeeded = { papers: NeededPaper[]; asks: PastAsk[]; openLinks: number };
@@ -38,6 +46,15 @@ const ranges = (v: unknown): DayRange[] | null => {
    );
    return list.every((r) => r !== null) ? list : null;
 };
+
+/** The fields an older database does not send: only there when they are. A shape we don't know is left out. */
+const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code' | 'received'> => ({
+   ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
+   ...(typeof p.code === 'string' ? { code: p.code } : {}),
+   ...(isObject(p.received) && typeof p.received.at === 'string' && typeof p.received.door === 'string'
+      ? { received: { at: p.received.at, door: p.received.door, files: count(p.received.files) } }
+      : {})
+});
 
 /** The answer of admin_still_needed; a broken row is left out. Null = not the shape we know, so show nothing. Pure. */
 export function parseStillNeeded(raw: unknown): StillNeeded | null {
@@ -56,7 +73,8 @@ export function parseStillNeeded(raw: unknown): StillNeeded | null {
          have,
          missing,
          asked: count(p.asked),
-         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading')
+         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading'),
+         ...extrasOf(p)
       });
    }
    return {
