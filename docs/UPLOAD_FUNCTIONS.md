@@ -54,10 +54,10 @@ of live from before, and writes one line per upload to `~/.claude/moodeng-upload
 **"My change does not fit on what is live"** (exit 4). Live and you changed the same lines. The script says where
 live's version comes from:
 
-- *"staging's version from before #2907, #2892"*: those merges are not live in this function, and your change
+- _"staging's version from before #2907, #2892"_: those merges are not live in this function, and your change
   was written on top of them. Either fix the file by hand, or, if they should go live here too, run again with
   `--with-earlier _shared/<file>`. Look at what those merges do first, and at their chats.
-- *"on no staging commit (put there by hand)"*: somebody patched live by hand. `--with-earlier` is refused here,
+- _"on no staging commit (put there by hand)"_: somebody patched live by hand. `--with-earlier` is refused here,
   because staging's version would wipe the patch. Open the file in the build folder, look for `<<<<<<<`, keep
   **both** sides, then `scripts/upload-function.sh --resume <folder>`. If live already has your change in other
   words, keep the live side: the script then says there is nothing to upload.
@@ -118,6 +118,8 @@ on, so nobody could upload that function.
 
 Since then the script keeps its own record of every upload in `~/.claude/moodeng-uploads/sent/<function>/v<N>/`
 (last 3): the files it sent, and the version and fingerprint (`ezbr_sha256`) Supabase showed right after.
+The same record is written a second time to `~/.moodeng-upload-records/`: for a function that cannot be
+downloaded the record is the only copy of what is live, so it must not depend on one folder.
 
 - **The download fails at the start.** If the record has the version and the fingerprint live has now, the
   record is what is live, and the script builds on it. It says so with `LOOK`. No record, or another

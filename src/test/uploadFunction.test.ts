@@ -518,6 +518,19 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
          expect(JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v7', 'record.json'), 'utf8')).proof).toBe('read back');
       });
 
+      it('the record is written twice: with the first folder gone, the next change is built on the second copy', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         extraEnv = { MOODENG_UPLOAD_MIRROR: path.join(w.dir, 'second') };
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(8);
+         expect(fs.existsSync(path.join(w.dir, 'second', 'sent', 'hello', 'v6', 'record.json'))).toBe(true);
+         fs.rmSync(path.join(w.home, 'sent'), { recursive: true, force: true }); // somebody cleaned up the script's folder
+         const r = upload(w, '--change', second(), 'hello');
+         expect(r.text).toContain("Building on this script's own record of v6");
+         expect(r.code).toBe(0);
+         expect(liveFile(w, 'hello', '_shared/b.ts')).toContain('second');
+         expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;');
+      });
+
       it('no record of its own: stops, uploads nothing, and names the way that needs George', () => {
          put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello' } }));
          const r = upload(w, '--change', w.mine, 'hello');
