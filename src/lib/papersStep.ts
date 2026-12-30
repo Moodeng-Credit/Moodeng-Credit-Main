@@ -98,7 +98,11 @@ export type Paper = {
    paid?: PayslipPaid;
    /** Not done: the payslips that make the month, the newest first; `have` = we hold that one. Not there = not sure which. */
    want?: PayslipWant[];
+   /** A file for this paper came in by another door (a link, Messenger, Documents) and is not read yet. */
+   received?: PaperReceived;
 };
+/** unsure = the file may be another paper. */
+export type PaperReceived = { at: string; files?: number; unsure?: true };
 export type PayslipPaid = 'twice' | 'month' | 'week' | 'day';
 export type PayslipWant = DayRange & { have?: true };
 
@@ -192,7 +196,10 @@ export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} 
 
 /** "3 Dec" stays on one line on a narrow card: the space in it does not break. For the screen only. Pure. */
 export const keepDates = (text: string): string =>
-   text.replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0');
+   text
+      .replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0')
+      // "1 to 15 Dec": the first day never stands alone at the end of a line.
+      .replace(/(\d{1,2}) (?=(?:to|hanggang) \d)/g, '$1\u00a0');
 
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
@@ -263,6 +270,19 @@ export function parsePayslipWant(raw: unknown): PayslipWant[] | undefined {
    return want.every((w): w is PayslipWant => w !== null) ? want.sort((a, b) => (a.from < b.from ? 1 : -1)) : undefined;
 }
 
+/** When it came, how many files, and nothing else of it. A time we cannot read = nothing came. Pure. */
+export function parsePaperReceived(raw: unknown): PaperReceived | undefined {
+   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+   const { at } = r;
+   const count = countOf(r.files);
+   if (typeof at !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[\d:.+Z-]*$/.test(at) || Number.isNaN(Date.parse(at))) return undefined;
+   return {
+      at,
+      ...(count ? { files: count } : {}),
+      ...(r.unsure === true ? { unsure: true as const } : {})
+   };
+}
+
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -285,6 +305,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
       const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
       const paid = p.id === 'papers_payslips' ? oneOf(PAID, p.paid) : undefined;
       const want = (paid === 'twice' || paid === 'month') && state !== 'done' ? parsePayslipWant(p.want) : undefined;
+      const received = parsePaperReceived(p.received);
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -304,6 +325,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(saw ? { saw } : {}),
          ...(paid ? { paid } : {}),
          ...(want ? { want } : {}),
+         ...(received ? { received } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }

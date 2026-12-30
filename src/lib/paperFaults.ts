@@ -80,8 +80,14 @@ export type PaperFault = {
    send: string;
    action: FaultAction;
 };
-/** A card's words. 'web_pay' is no fault code: a link's own ask, in the same card (webPayCard). */
-export type FaultCardWords = Pick<PaperFault, 'variant' | 'picture' | 'title' | 'send'> & { code: PaperCode | 'web_pay' };
+/**
+ * A card's words. Two that are no fault code, in the same card: 'web_pay', a link's own ask (webPayCard), and 'payslips_before',
+ * which payslips to send before the first one (@/lib/payslipsBefore).
+ */
+export type FaultCardWords = Pick<PaperFault, 'picture' | 'title' | 'send'> & {
+   code: PaperCode | 'web_pay' | 'payslips_before';
+   variant: string;
+};
 export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
    label?: string;
    hint?: string;
@@ -136,11 +142,19 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'old_history-ends',
    'half_month-first_half',
    'cut_off-corners',
-   'short_earnings-months'
+   'short_earnings-months',
+   'payslips_before-ask',
+   'payslips_before-twice',
+   'payslips_before-have_one',
+   'payslips_before-month',
+   'payslips_before-week',
+   'payslips_before-day'
 ]);
 export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;
-   return `/papers-faults/${FAULT_PICTURES.has(own) ? own : fault.code}.webp`;
+   // Which payslips to send has no plain picture: the half-month slipper stands in.
+   const plain = fault.code === 'payslips_before' ? 'half_month' : fault.code;
+   return `/papers-faults/${FAULT_PICTURES.has(own) ? own : plain}.webp`;
 };
 
 /** The row of a link that asks for the GCash PDF, because GCash's screenshots do not name who got a payment (webPayAsk.ts). It
