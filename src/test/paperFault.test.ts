@@ -141,7 +141,8 @@ describe('every variant', () => {
 
    it('the pictures: the list is the folder, 15 KB at most, and every one of them is shown by some card', () => {
       const files = readdirSync('public/papers-faults').sort();
-      expect(files).toEqual([...CODES, 'web_pay', ...FAULT_PICTURES].map((name) => `${name}.webp`).sort());
+      // month-12: a sample to look at, on no card yet.
+      expect(files).toEqual([...CODES, 'web_pay', 'month-12', ...FAULT_PICTURES].map((name) => `${name}.webp`).sort());
       for (const file of files) expect(statSync(`public/papers-faults/${file}`).size, file).toBeLessThanOrEqual(15_000);
       const shown = new Set(STATES.map(([, s]) => paperFault(s.paper, 'en', NOW)).map((f) => `${f?.code}-${f?.picture}`));
       // Which payslips to send, before the first one goes: payslipsBefore.test.ts.
