@@ -115,7 +115,12 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'locked_pdf-bank',
    'locked_pdf-tried',
    'locked_pdf-give_up',
-   'locked_pdf-many'
+   'locked_pdf-many',
+   'unreadable-blur',
+   'unreadable-dark',
+   'unreadable-glare',
+   'unreadable-small',
+   'unreadable-file'
 ]);
 export const faultPicture = (fault: Pick<PaperFault, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;
