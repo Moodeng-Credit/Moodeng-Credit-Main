@@ -11,8 +11,6 @@ import {
    daysToSend,
    type HistoryWindow,
    isTwoMonths,
-   lastMonthTo,
-   missingDays,
    parseHistoryWindow,
    rangeWords,
    sameApp,
@@ -89,8 +87,8 @@ export type Paper = {
    /** Two months of history (over $20): the days we have so far, from every file they sent. */
    window?: HistoryWindow;
    /**
-    * not_enough: what we saw on the newest send. SAMPLE: the server does not send it yet and parseMyPapers does not read it;
-    * only the dev preview fills it in. Without it the fix card says what `days`, `from` and `window` already tell.
+    * not_enough: what we saw on the newest send. The server does not send it yet and parseMyPapers does not read it: only the
+    * dev preview fills it in. Without it the fix card says what `days`, `from` and `window` already tell.
     */
    saw?: PaperSaw;
 };
@@ -107,13 +105,37 @@ export const SAW_APPS = {
    cimb: 'CIMB'
 } as const;
 export type SawApp = keyof typeof SAW_APPS;
-/** Fixed values only, never the model's own words. The first card (too few days) needs these four. */
+/**
+ * What we saw on the newest send, for the fix card (@/lib/paperFaults). Fixed values only: never the model's own words, a name
+ * or an amount. Every field is optional; without it the card says what the row already tells.
+ */
 export type PaperSaw = {
+   /** The app or bank it comes from (a history, a locked PDF). */
    provider?: SawApp;
+   /** wrong_paper: what it is. `orders`: short_earnings. */
+   kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
    /** First and last day on it, YYYY-MM-DD. */
    from?: string;
    to?: string;
-   shape?: 'one_screen';
+   /** The newest file and the ones before it are counted together, so only the missing days are asked. Two months always are. */
+   adds_up?: boolean;
+   /** half_month: the days of each payslip we hold for that month. */
+   slips?: DayRange[];
+   /** half_month: the same payslip twice. */
+   same?: true;
+   shape?: 'one_screen' | 'one_day';
+   cut?: 'amounts' | 'top' | 'corners';
+   /** cut_off: the page numbers that are not in the file, out of how many. */
+   pages?: { missing: number[]; of: number };
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file';
+   flow?: 'out_only' | 'small' | 'empty';
+   /** Only when the own-name check already says so. */
+   other_name?: true;
+   /** garbled_print: it is a file, not a photo. */
+   is_file?: true;
+   /** locked_pdf: how many files are locked, and how many passwords were tried. */
+   files?: number;
+   tries?: number;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -589,7 +611,7 @@ export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 
    (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
 
 /** Many small holes: the whole of it says it better than a list of dates. Pure. */
-const fewRanges = (ranges: DayRange[]): DayRange[] =>
+export const fewRanges = (ranges: DayRange[]): DayRange[] =>
    ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
 
 /** "Now add 23 Oct to 22 Nov.": two months are asked and we have some of them. Null = nothing seen yet. Pure. */
@@ -709,114 +731,6 @@ export function paperFixLine(
          return fil ? 'Hindi namin mabasa. Mag-send ng mas malinaw.' : 'We can’t read this. Send a clearer one.';
    }
 }
-
-/** The app they sent it from: read on the paper, or the one the rule asks for again ("From the same GCash as last time"). Pure. */
-export const paperApp = (paper: Pick<Paper, 'saw'> & { hint?: string }): SawApp | null => {
-   if (paper.saw?.provider) return paper.saw.provider;
-   const same = sameApp(paper.hint ?? '');
-   return same === 'GCash' ? 'gcash' : same === 'Maya' ? 'maya' : null;
-};
-
-/** The days a history that is too short still has to show, oldest first, and whether what we hold can stay as it is. Pure. */
-export function shortHistoryDays(
-   paper: Pick<Paper, 'from' | 'window' | 'saw'>,
-   now = new Date()
-): { ranges: DayRange[]; today: string; rest: boolean } {
-   const month = lastMonthTo(now);
-   if (paper.from || paper.window) return daysToSend(paper, now);
-   const { from, to } = paper.saw ?? {};
-   // Dates outside the last 30 days tell nothing about them: ask for all 30.
-   if (from && to && from <= to && to >= month.from && from <= month.to) {
-      const missing = missingDays({ ...month, seen: [{ from, to }] });
-      if (missing.length) return { ranges: missing, today: month.to, rest: true };
-   }
-   return { ranges: [month], today: month.to, rest: false };
-}
-
-/** more = the days are added to what we have; again = a new one takes its place. */
-export type PaperFault = {
-   variant: 'dates' | 'gap' | 'so_far' | 'one_screen' | 'no_dates' | 'plain';
-   title: string;
-   send: string;
-   more: boolean;
-};
-
-/**
- * The fix card's words for a history with too few days: the one fact, then the one thing to send. Null = this paper has no
- * card yet, its row keeps paperFixLine. Pure.
- */
-export function paperFault(
-   paper: Pick<Paper, 'id' | 'code' | 'days' | 'from' | 'window' | 'saw'> & { hint?: string },
-   lang: PapersLanguage,
-   now = new Date()
-): PaperFault | null {
-   if (paper.id !== 'papers_history' || paper.code !== 'short_history') return null;
-   const fil = lang === 'fil';
-   const { ranges, today, rest } = shortHistoryDays(paper, now);
-   const list = fewRanges(ranges)
-      .map((r) => rangeWords(r, today, lang))
-      .join(fil ? ' at ' : ' and ');
-   const app = paperApp(paper);
-   const same = app ? (fil ? ` Sa parehong ${SAW_APPS[app]}.` : ` Same ${SAW_APPS[app]}.`) : ''; // FIL: native check
-   const add = (fil ? `I-send din ang ${list}.` : `Send ${list} too.`) + same; // FIL: native check
-   const { window: have, saw } = paper;
-
-   if (rest && have) {
-      // Days on both sides of the hole = "missing"; a hole at one end = we simply have not seen that far.
-      const middle = ranges.some((r) => have.seen.some((s) => s.to < r.from) && have.seen.some((s) => s.from > r.to));
-      if (middle || !paper.days)
-         return { variant: 'gap', title: fil ? 'May kulang na mga araw' : 'Some days are missing', send: add, more: true }; // FIL: native check
-      return { variant: 'so_far', title: daysSoFar(paper.days, fil), send: add, more: true };
-   }
-   if (saw?.shape === 'one_screen')
-      return {
-         variant: 'one_screen',
-         title: fil ? 'Isang screen lang ito' : 'This is one screen', // FIL: native check
-         send: fil
-            ? 'Mag-scroll pababa at i-screenshot ang bawat screen, o i-send ang PDF.' // FIL: native check
-            : 'Scroll down and screenshot every screen, or send the PDF.',
-         more: false
-      };
-   if (rest && saw?.from && saw.to)
-      return {
-         variant: 'dates',
-         title: fil
-            ? `Meron na kaming ${dayMonthOf(saw.from)} hanggang ${dayMonthOf(saw.to)}` // FIL: native check
-            : `We have ${dayMonthOf(saw.from)} to ${dayMonthOf(saw.to)}`,
-         send: add,
-         more: true
-      };
-   if (paper.from) {
-      const from = dayMonthOf(paper.from);
-      return paper.days
-         ? {
-              variant: 'so_far',
-              title: daysSoFar(paper.days, fil),
-              send: fil ? `I-send mula ${from} hanggang ngayon.` : `Send from ${from} to today.`, // FIL: native check
-              more: false
-           }
-         : {
-              variant: 'no_dates',
-              title: fil ? 'Wala rito ang mga petsang kailangan' : 'The dates we need aren’t on this', // FIL: native check
-              send: fil ? `I-send mula ${from} hanggang ngayon.` : `Send it from ${from} to today.`, // FIL: native check
-              more: false
-           };
-   }
-   return {
-      variant: 'plain',
-      title: paper.days
-         ? fil
-            ? `${paper.days} araw lang ito`
-            : `This shows ${paper.days} ${paper.days === 1 ? 'day' : 'days'}`
-         : fil
-           ? 'Kulang ang araw nito'
-           : 'This is too short',
-      send: fil ? 'I-send ang huling 30 araw, o ang buong nakaraang buwan.' : 'Send the last 30 days, or all of last month.',
-      more: false
-   };
-}
-const daysSoFar = (days: number, fil: boolean): string =>
-   fil ? `${days} araw pa lang ang kita namin` : `We see ${days} ${days === 1 ? 'day' : 'days'} so far`; // FIL: native check
 
 /** A bill / GScore read reply's reason as a fix code, so the row says the exact thing at once. Pure. */
 export const cardReplyCode = (reason: string): PaperCode | null =>

@@ -1,6 +1,6 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import { Check, ChevronDown, Clock3, Loader2, Plus, Upload } from 'lucide-react';
+import { Check, ChevronDown, Clock3, Loader2, MessageCircle, Plus, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
@@ -29,6 +29,7 @@ import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
+import { FAULT_COPY, paperApp, paperFault, shortHistoryDays } from '@/lib/paperFaults';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
    answerPaperQuestion,
@@ -40,6 +41,7 @@ import {
    sendPaper
 } from '@/lib/papersApi';
 import {
+   codeTakesGuide,
    guideFor,
    type GuideKey,
    type GuideRow,
@@ -60,9 +62,7 @@ import {
    NO_BILL_MIN,
    type Paper,
    PAPER_NOTE_MAX,
-   paperApp,
    type PaperCode,
-   paperFault,
    paperFixLine,
    type PaperId,
    paperOffersCash,
@@ -78,8 +78,7 @@ import {
    paperTakesPlatformPay,
    paperText,
    payAccountAsked,
-   SAW_APPS,
-   shortHistoryDays
+   SAW_APPS
 } from '@/lib/papersStep';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
@@ -101,8 +100,8 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // (usePaperNotes.ts).
 // One paper is open at a time (George, 2026-12-24: the screen was 1.7 phones long): the first that needs something, then the
 // next by itself once that one is sent. The others are one line, with what to fix; a tap opens them.
-// A history with too few days opens as a card (2026-12-30): a picture, what we saw, the one thing to send, one button. Its
-// link swaps the card for the guide of the app they sent from, in place. Words: paperFault, steps: @/lib/papersHowTo.
+// A paper that needs a fix opens as a card (2026-12-30): a picture, what we saw, the one thing to send, one button. Words:
+// @/lib/paperFaults. A GCash history with too few days: its link swaps the card for the guide, in place (@/lib/papersHowTo).
 // "What to send" (2026-12-20): under the hero, "Says vs lands" in words (payslip says the pay, history shows it
 // land); under the history / payslips hints a ✓ / ✗ picture strip; the first upload tap per paper (and every
 // "Send a new one" after a fix) opens one example sheet whose only button opens the picker. @/lib/papersGuide.
@@ -120,7 +119,11 @@ const messengerHref = () =>
       ? EXTERNAL_LINKS.support.messengerLoginCodeAndroid
       : EXTERNAL_LINKS.support.messengerDocuments;
 
-type RowNote = { kind: 'error'; text: string } | { kind: 'fix'; code: PaperCode };
+/** tries = how many passwords did not open their PDF: the locked card says it itself. */
+type RowNote = { kind: 'error'; text: string; tries?: number } | { kind: 'fix'; code: PaperCode };
+
+/** The server takes this many passwords for one file (income_documents.password_tries). */
+const PDF_TRIES = 5;
 
 export default function PapersStep({
    language,
@@ -309,7 +312,7 @@ export default function PapersStep({
       if (!aliveRef.current) return;
       setPasswords((p) => ({ ...p, [paper.id]: '' }));
       if ('opened' in reply && !reply.opened)
-         setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.wrongPassword(reply.left) } }));
+         setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.wrongPassword(reply.left), tries: PDF_TRIES - reply.left } }));
       else if ('failed' in reply) setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.sendFailed } }));
       else setNotes((n) => ({ ...n, [paper.id]: undefined }));
       await refresh();
@@ -586,6 +589,10 @@ export default function PapersStep({
    );
 }
 
+/** A second way on inside a fix card: a link, never a second button. */
+const cardLink =
+   '-my-1.5 min-h-[44px] self-start text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]';
+
 /** With the proof guard off a send we could not read holds the request back, so they can send it again. */
 const paperHeldBack = (paper: Paper, park: boolean) => paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
 /** The row has an upload button now (while nothing of it is being sent). */
@@ -724,13 +731,21 @@ function PaperRow({
    const strip = guided && !rest ? stripFor(guideRow, language) : null;
    const [sheet, setSheet] = useState(false);
    // The fix card, only in the two languages it has words in: the others keep the line under the paper's name.
+   const tries = Math.max(paper.saw?.tries ?? 0, note?.kind === 'error' ? (note.tries ?? 0) : 0);
    const fault =
       canUpload && !closed && !paper.ask && !(language !== 'fil' && otherLanguage(locale)) && fixCode
-         ? paperFault({ ...paper, code: fixCode }, language)
+         ? paperFault({ ...paper, code: fixCode, saw: { ...paper.saw, tries } }, language)
          : null;
-   const app = fault ? paperApp(paper) : null;
+   const app = fault?.code === 'short_history' ? paperApp(paper) : null;
+   // Two passwords did not open it: screenshots are the way on, but the box is one tap away while tries are left.
+   const [boxAgain, setBoxAgain] = useState(false);
+   const hasLink = guided && fault !== null && codeTakesGuide(fault.code);
+   const passwordBox =
+      paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy && (!fault || fault.action === 'password' || boxAgain);
+   const action = fault && passwordBox ? 'password' : fault?.action;
    const [how, setHow] = useState(false);
    const howTo = how && fault && guided ? appGuide(app, fault.variant, shortHistoryDays(paper), language) : null;
+   const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;
    const guideCopy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
    // "I don't have one" on the electric bill: last month's bill is asked for first, how they pay only after a second no.
    const [noBillStep, setNoBillStep] = useState<NoBillStep>('closed');
@@ -784,9 +799,21 @@ function PaperRow({
          {howTo ? (
             <AppGuide language={language} onBack={() => setHow(false)} onSend={() => picker.open(input.current)} spec={howTo} />
          ) : fault ? (
-            <FaultCard fault={fault} paperName={paperText(paper.label, language)} skipTranslate={language === 'fil'} />
+            <FaultCard
+               // A blurry photo in one batch: what to fix, and the days we still need. Paid on Deel or Upwork: what counts there.
+               also={
+                  rest && fault.code !== 'short_history' && fault.action !== 'message'
+                     ? rest
+                     : paperTakesPlatformPay(paper) && fault.variant !== 'other_name'
+                       ? copy.platformPay
+                       : null
+               }
+               fault={fault}
+               paperName={paperText(paper.label, language)}
+               skipTranslate={language === 'fil'}
+            />
          ) : null}
-         {fault && note?.kind === 'error' ? (
+         {fault && note?.kind === 'error' && !note.tries ? (
             <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
                {note.text}
             </p>
@@ -899,9 +926,9 @@ function PaperRow({
                   ) : null}
                </>
             ) : null}
-            {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
+            {passwordBox ? (
                // Never recorded: it is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
-               <div className="ph-no-capture flex gap-2" data-clarity-mask="true">
+               <div className={`ph-no-capture flex ${fault ? 'mb-1 mt-1.5 flex-col gap-3' : 'gap-2'}`} data-clarity-mask="true">
                   <input
                      type="text"
                      autoCapitalize="none"
@@ -914,16 +941,24 @@ function PaperRow({
                      onChange={(e) => onPassword(e.target.value)}
                      placeholder={copy.password}
                      aria-label={copy.password}
-                     className="min-h-[44px] min-w-0 flex-1 rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 text-[16px] dark:border-[#3a2d4f] dark:bg-[#171024]"
+                     className={`min-w-0 rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 text-[16px] placeholder:text-[#70617f] dark:border-[#3a2d4f] dark:bg-[#171024] dark:placeholder:text-[#b9abcc] ${
+                        fault ? 'min-h-[50px] w-full' : 'min-h-[44px] flex-1'
+                     }`}
                   />
-                  <button
-                     type="button"
-                     onClick={onOpenPdf}
-                     disabled={!password.trim()}
-                     className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40"
-                  >
-                     {copy.openPdf}
-                  </button>
+                  {fault ? (
+                     <PrimaryButton data-testid="paper-fault-open" disabled={!password.trim()} onClick={onOpenPdf}>
+                        {copy.openPdf}
+                     </PrimaryButton>
+                  ) : (
+                     <button
+                        type="button"
+                        onClick={onOpenPdf}
+                        disabled={!password.trim()}
+                        className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40"
+                     >
+                        {copy.openPdf}
+                     </button>
+                  )}
                </div>
             ) : null}
             {canUpload && noBillStep === 'last' ? (
@@ -942,33 +977,58 @@ function PaperRow({
                   opening={picker.checking}
                />
             ) : null}
-            {fault && guided && !howTo ? (
+            {fault && !filling && !howTo ? (
                <>
-                  <button
-                     className="-my-1.5 min-h-[44px] self-start text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
-                     data-testid="paper-how"
-                     onClick={() => {
-                        if (!hasAppGuide(app)) return openSheet('strip');
-                        track('papers_app_guide', { paper: paper.id, app, fault: fault.variant });
-                        setHow(true);
-                     }}
-                     type="button"
-                  >
-                     {hasAppGuide(app) ? guideCopy.from(SAW_APPS[app]) : twoWords.how}
-                  </button>
+                  {hasLink ? (
+                     <button
+                        className={cardLink}
+                        data-testid="paper-how"
+                        onClick={() => {
+                           if (!hasAppGuide(app)) return openSheet('strip');
+                           track('papers_app_guide', { paper: paper.id, app, fault: fault.variant });
+                           setHow(true);
+                        }}
+                        type="button"
+                     >
+                        {hasAppGuide(app) ? guideCopy.from(SAW_APPS[app]) : twoWords.how}
+                     </button>
+                  ) : null}
                   {/* The card has said it and shown it: straight to the photos, no example sheet in between. */}
-                  <PrimaryButton
-                     className="mb-2.5 flex items-center justify-center gap-2"
-                     data-testid="paper-fault-send"
-                     onClick={() => picker.open(input.current)}
-                  >
-                     {picker.checking ? (
-                        <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={18} />
-                     ) : (
-                        <Upload aria-hidden="true" size={18} strokeWidth={2.5} />
-                     )}
-                     {fault.more ? twoWords.addRest : guideCopy.again}
-                  </PrimaryButton>
+                  {action === 'add' || action === 'again' ? (
+                     <PrimaryButton
+                        className={`flex items-center justify-center gap-2 ${strip ? 'mb-2.5' : 'mb-1'} ${hasLink ? '' : 'mt-1.5'}`}
+                        data-testid="paper-fault-send"
+                        onClick={() => picker.open(input.current)}
+                     >
+                        {picker.checking ? (
+                           <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={18} />
+                        ) : (
+                           <Upload aria-hidden="true" size={18} strokeWidth={2.5} />
+                        )}
+                        {noBillStep === 'last' ? copy.lastBillAdd : action === 'add' || rest ? twoWords.addRest : faultCopy.again}
+                     </PrimaryButton>
+                  ) : action === 'message' ? (
+                     <a
+                        className="mb-1 mt-1.5 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-3 text-center text-[16px] font-bold tracking-[0.01em] text-white shadow-[0_4px_0_#4a35c9] transition duration-100 ease-out active:translate-y-[4px] active:shadow-none"
+                        data-testid="paper-fault-message"
+                        href={messengerHref()}
+                        onClick={() => track('papers_fault_message', { paper: paper.id })}
+                        rel="noreferrer"
+                        target="_blank"
+                     >
+                        <MessageCircle aria-hidden="true" className="shrink-0" size={18} strokeWidth={2.5} />
+                        {copy.cantGetFacebook}
+                     </a>
+                  ) : (
+                     <button className={cardLink} data-testid="paper-fault-shots" onClick={() => picker.open(input.current)} type="button">
+                        {faultCopy.shots}
+                     </button>
+                  )}
+                  {fault.variant === 'give_up' && !boxAgain && tries < PDF_TRIES ? (
+                     <button className={cardLink} data-testid="paper-fault-password" onClick={() => setBoxAgain(true)} type="button">
+                        {faultCopy.password}
+                     </button>
+                  ) : null}
                </>
             ) : null}
             {canUpload && !filling && !fault ? (

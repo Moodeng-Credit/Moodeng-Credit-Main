@@ -2,7 +2,8 @@
 // fixes what was wrong, with the dates filled in. The steps are the table's own (@/lib/statement/howto): only "30 days" in
 // them becomes the days this person still has to send. SAMPLE: GCash only; every other app keeps the example sheet.
 // The card: @/components/papersGuide/AppGuide.
-import { dayMonthOf, type PaperFault, type PapersLanguage, type SawApp } from '@/lib/papersStep';
+import type { FaultVariant } from '@/lib/paperFaults';
+import { dayMonthOf, type PapersLanguage, type SawApp } from '@/lib/papersStep';
 import { HOWTO, type HowToPic, type HowToRoute, type HowToStep } from '@/lib/statement/howto';
 import { type DayRange, rangeWords } from '@/lib/twoMonths';
 
@@ -53,7 +54,7 @@ const joined = (steps: readonly HowToStep[], lang: PapersLanguage): Array<{ pic:
  */
 export function appGuide(
    app: SawApp | null,
-   variant: PaperFault['variant'],
+   variant: FaultVariant,
    days: { ranges: DayRange[]; today: string },
    lang: PapersLanguage
 ): AppGuideSpec | null {
@@ -79,7 +80,7 @@ export function appGuide(
 }
 
 export const APP_GUIDE_COPY = {
-   en: { again: 'Send it again', from: (app: string) => `How to get it from ${app}`, now: 'Send it now', back: 'Back' },
+   en: { from: (app: string) => `How to get it from ${app}`, now: 'Send it now', back: 'Back' },
    // FIL: native check
-   fil: { again: 'I-send ulit', from: (app: string) => `Paano ito kunin sa ${app}`, now: 'I-send na ngayon', back: 'Bumalik' }
+   fil: { from: (app: string) => `Paano ito kunin sa ${app}`, now: 'I-send na ngayon', back: 'Bumalik' }
 } as const satisfies Record<PapersLanguage, unknown>;

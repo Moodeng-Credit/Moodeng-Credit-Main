@@ -331,7 +331,8 @@ describe('a history: add 10, add 10 more, then check them', () => {
       supa.state.papers = on({ state: 'not_enough', code: 'unreadable', from: '2026-10-23', window });
       await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
       await submit();
-      expect($('paper-fix')?.textContent).toBe('We can’t read this. Send a clearer one.Now add 23 Oct to 22 Nov.');
+      expect($('paper-fault')?.textContent).toContain('We can’t read your history');
+      expect($('paper-fix')?.textContent?.replaceAll('\u00a0', ' ')).toBe('Send a clearer one.Now add 23 Oct to 22 Nov.');
    });
 });
 
@@ -593,7 +594,7 @@ describe('papers step: switched on', () => {
       const props = modalProps();
       await open(props);
       await submit();
-      expect(container.textContent).toContain('This shows 12 days');
+      expect(container.textContent).toContain('Your history shows 12 days');
       expect(container.textContent).toContain('Send the last 30 days, or all of last month.');
       expect(container.textContent).toContain('Reading…');
       expect(sendButton()?.disabled).toBe(true);
