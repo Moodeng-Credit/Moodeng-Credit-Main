@@ -10,10 +10,8 @@ import { dayMonthOf, type Paper, type PapersLanguage, type PayslipPaid, type Pay
 import type { DayRange } from '@/lib/twoMonths';
 
 export const PAID_OFTEN = ['twice', 'month', 'week', 'day'] as const satisfies readonly PayslipPaid[];
-export type PayslipsRow = Pick<Paper, 'id' | 'label' | 'state' | 'paid' | 'want'> & {
-   /** A file that may be this paper is with us, not read yet (paper_states). parseMyPapers does not pass it on yet. */
-   received?: unknown;
-};
+/** `received`: a file that may be this paper is with us, not read yet. Then nothing is asked here. */
+export type PayslipsRow = Pick<Paper, 'id' | 'label' | 'state' | 'paid' | 'want' | 'received'>;
 
 export type BeforeVariant = 'ask' | 'twice' | 'have_one' | 'month' | 'week' | 'day';
 export type BeforeCard = Omit<FaultCardWords, 'code' | 'variant'> & {

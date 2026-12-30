@@ -31,5 +31,9 @@ export const BEFORE_STATES: Record<string, { card: BeforeVariant | null; paper: 
    'month-not-sure': { card: null, paper: { ...ROW, paid: 'month' } },
    week: { card: 'week', paper: { ...ROW, paid: 'week' } },
    day: { card: 'day', paper: { ...ROW, paid: 'day' } },
+   'came-another-way': {
+      card: null,
+      paper: { ...ROW, paid: 'twice', want: [NEWER, OLDER], received: { at: '2026-12-30T03:00:00+00:00', files: 1 } }
+   },
    'with-the-team': { card: null, paper: { ...ROW, state: 'waiting_team', paid: 'twice', want: [NEWER, OLDER] } }
 };

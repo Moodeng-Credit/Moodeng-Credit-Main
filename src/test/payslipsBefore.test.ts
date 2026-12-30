@@ -34,6 +34,7 @@ describe('the words', () => {
       ['month-not-sure', null],
       ['week', 'You are paid every week | Send your last 4 payslips.'],
       ['day', 'You are paid by the day | Send what shows your pay for the last 30 days: your payslips, or a paper from your employer.'],
+      ['came-another-way', null],
       ['with-the-team', null]
    ])('%s', (name, words) => {
       const { paper, card } = BEFORE_STATES[name];
@@ -65,7 +66,7 @@ describe('the words', () => {
 
    it('only that row, only while nothing was sent and nothing is with us', () => {
       for (const state of ['reading', 'not_enough', 'waiting_team', 'done'] as const) expect(say({ state })).toBeNull();
-      expect(say({ received: { at: '2026-12-30' } })).toBeNull();
+      expect(say({ received: { at: '2026-12-30T03:00:00+00:00', unsure: true } })).toBeNull();
       expect(say({ label: 'Proof of what you earn' })).toBeNull();
       expect(say({ id: 'papers_history' })).toBeNull();
    });
@@ -83,6 +84,35 @@ describe('the words', () => {
       expect(say(parsed && parsed.on ? parsed.papers[0] : {})).toBe(
          'We have your payslip for 16 to 30 Nov | Send the one after it too: 1 to 15 Dec.'
       );
+   });
+
+   it('`received` through the app: a good one hides the card, a malformed one is dropped; nothing but time, count and unsure', () => {
+      const read = (received: unknown) => {
+         const parsed = parseMyPapers({ on: true, papers: [{ ...ROW, paid: 'twice', received }] });
+         return parsed && parsed.on ? parsed.papers[0] : null;
+      };
+      const at = '2026-12-30T03:04:05.678+00:00';
+      const good = read({ at, door: 'link', files: 2, ref: 'made-up', unsure: true });
+      expect(good?.received).toEqual({ at, files: 2, unsure: true });
+      expect(good?.state).toBe('missing');
+      expect(good && payslipsBefore(good, 'en')).toBeNull();
+      expect(read({ at, files: 2.5, unsure: 'yes' })?.received).toEqual({ at });
+      for (const bad of [
+         null,
+         true,
+         'soon',
+         [],
+         {},
+         { files: 2 },
+         { at: 'soon' },
+         { at: 5 },
+         { at: '2026-12-30' },
+         { at: '2026-19-39T99:99' }
+      ]) {
+         const row = read(bad);
+         expect(row, JSON.stringify(bad)).not.toHaveProperty('received');
+         expect(row && payslipsBefore(row, 'en')?.variant, JSON.stringify(bad)).toBe('twice');
+      }
    });
 
    it('the guide: how they get it, asked once; the missing payslip is named only when we know its days', () => {
