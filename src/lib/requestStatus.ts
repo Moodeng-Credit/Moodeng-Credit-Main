@@ -5,7 +5,7 @@
 import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
 import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import type { LoanRequestDraft, LoanRequestTerms } from '@/lib/loanRequestDraft';
-import { type MyPapers, type Paper, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
+import { type MyPapers, type Paper, paperMustAnswer, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
 
 export type RequestHold = 'info' | 'amount' | 'call' | 'missed_call' | 'checking';
 const HOLDS: readonly RequestHold[] = ['info', 'amount', 'call', 'missed_call', 'checking'];
@@ -64,7 +64,7 @@ export type RequestCard = {
 export const paperNeedsBorrower = (p: Paper, park: boolean): boolean =>
    p.state === 'missing' ||
    p.state === 'not_enough' ||
-   Boolean(p.ask?.open.length) ||
+   paperMustAnswer(p) ||
    Boolean(p.whose && !p.whose.who) ||
    // With the proof guard off, a send we couldn't read has to be sent again (PapersStep heldBack).
    (p.state === 'waiting_team' && !park && !paperOnlySaid(p));

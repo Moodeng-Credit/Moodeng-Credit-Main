@@ -56,6 +56,7 @@ import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { documentFault, FAULT_COPY } from '@/lib/paperFaults';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
+import { SKIP_IS_AN_ANSWER, SKIPPED_ANSWER } from '@/lib/papersStep';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -972,10 +973,15 @@ export default function DocumentsPage({
                      </button>
                   ) : null}
                   {/* Questions never hold them up: skipping leaves them open (here later, or on Messenger) and
-                      the team just sees no answer yet. */}
+                      the team just sees no answer yet. The two on every payslip are closed by it. */}
                   <button
                      className="text-center text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
                      onClick={() => {
+                        // The two payslip questions: a skip is remembered, or every new payslip would ask them again.
+                        const skipped = docId && !preview ? questions.filter((q) => SKIP_IS_AN_ANSWER.has(q.id)) : [];
+                        void (async () => {
+                           for (const q of skipped) await answerIncomeDocQuestion(docId!, q.id, SKIPPED_ANSWER).catch(() => null);
+                        })();
                         setQuestions([]);
                         setAnswerError(null);
                      }}

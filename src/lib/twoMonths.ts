@@ -11,9 +11,10 @@ export const isTwoMonths = (p: { id: string; label: string }): boolean => p.id =
 export type DayRange = { from: string; to: string };
 /**
  * The days that count, and the ones we have seen (my_papers_for): 62 up to today, or 30. The 30 end where their list ends when that is
- * not too long ago (history_until), so `to` can be a day before today. app = one month: where those came from.
+ * not too long ago (history_until), so `to` can be a day before today. app = one month: where those came from,
+ * as = how the newest file of them was sent.
  */
-export type HistoryWindow = DayRange & { seen: DayRange[]; app?: SawApp };
+export type HistoryWindow = DayRange & { seen: DayRange[]; app?: SawApp; as?: 'photos' | 'pdf' };
 
 const DAY = 86_400_000;
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);

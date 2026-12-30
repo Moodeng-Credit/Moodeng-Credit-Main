@@ -10,7 +10,7 @@ export type WhyPaper = {
    days?: number | null;
    none?: 'offer' | 'said';
    cash?: 'offer' | 'said';
-   ask?: { open?: Array<{ q: string }> };
+   ask?: { open?: Array<{ q: string; optional?: boolean }> };
    checking?: boolean;
    whose?: { who?: string | null; name?: string | null };
 };
@@ -90,7 +90,8 @@ const dueDay = (iso: string | null | undefined) => (iso ? day(iso.slice(0, 10)) 
 
 /** Where one paper stands. `checks` = what the paper checks found, so a held paper says why. Pure. */
 export function paperLine(p: WhyPaper, checks?: readonly PaperCheck[]): PaperLine {
-   const open = p.ask?.open?.length ?? 0;
+   // (one they may leave open holds nothing up)
+   const open = p.ask?.open?.filter((q) => q.optional !== true).length ?? 0;
    if (open > 0) return { label: p.label, words: `Our AI asked ${open} question${open === 1 ? '' : 's'}, not answered`, tone: 'warn' };
    if (p.whose && !p.whose.who) return { label: p.label, words: "In another name: they haven't said whose", tone: 'warn' };
    if (p.state === 'done') return { label: p.label, words: p.checking ? 'OK (a newer send is being read)' : 'OK', tone: 'good' };
@@ -169,7 +170,12 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
          return { ...base, headline: `${sent}. Off the board until their call is marked done.`, tone: 'wait', sentId: why.sent.id };
       }
       if (why.sent.hold === 'awaiting_yes') {
-         return { ...base, headline: `${sent}. Off the board: they came to the call and wait for our yes or no.`, tone: 'warn', sentId: why.sent.id };
+         return {
+            ...base,
+            headline: `${sent}. Off the board: they came to the call and wait for our yes or no.`,
+            tone: 'warn',
+            sentId: why.sent.id
+         };
       }
       if (why.sent.hold === 'over_cap') {
          return { ...base, headline: `${sent}. Off the board: more than their cap.`, tone: 'warn', sentId: why.sent.id };

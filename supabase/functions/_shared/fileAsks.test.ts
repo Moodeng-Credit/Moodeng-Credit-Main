@@ -134,8 +134,9 @@ Deno.test('the pay paper (p4): not asked with a payslip on file, on the list, af
    assert(payPaperHeld(onFile({ needed: list([paper('papers_payslips', { state: 'waiting_team' })]) })));
    assert(payPaperHeld(onFile({ asks: [asked('p4', 'I am paid in cash, no payslip')] })));
    assert(payPaperHeld(null));
-   // Half a month on the list is not "held" by the list; the payslip itself is, through `payslip`.
-   assertEquals(payPaperHeld(onFile({ needed: list([paper('papers_payslips', { state: 'not_enough' })]) })), null);
+   // The list has the row: the row asks, whatever its state. Another paper's row says nothing.
+   for (const state of ['missing', 'not_enough', 'reading']) assert(payPaperHeld(onFile({ needed: list([paper('papers_payslips', { state })]) })), state);
+   assertEquals(payPaperHeld(onFile({ needed: list([paper('papers_history', { state: 'missing' })]) })), null);
 });
 
 Deno.test(
@@ -154,6 +155,8 @@ Deno.test(
       );
       assert(paydayHistoryHeld(onFile({ needed: list([paper('papers_history', { done: true })]) }), covers));
       assert(paydayHistoryHeld(onFile({ needed: list([paper('papers_pay_lands', { state: 'waiting_team' })]) }), covers));
+      assert(paydayHistoryHeld(onFile({ needed: list([paper('papers_history', { state: 'missing' })]) }), covers));
+      assertEquals(paydayHistoryHeld(onFile({ needed: list([paper('papers_payslips', { state: 'missing' })]) }), covers), null);
       assert(paydayHistoryHeld(onFile({ asks: [asked('p3', 'cash')] }), covers));
       assert(paydayHistoryHeld(null, covers));
    }
@@ -268,6 +271,7 @@ Deno.test('the payslip questions: the screenshot once for all payslips, the hist
       payslipProofQuestions('Philippines', { askSource: false }).map((q) => q.id),
       ['p1']
    );
+   assertEquals(payslipProofQuestions('Philippines', { askSource: false, askEdited: false }), []);
    assertEquals(
       payslipProofQuestions('Philippines', { askSource: false, askHistory: true }).map((q) => q.id),
       ['p1', 'p3']

@@ -6,6 +6,8 @@
 //   - the ONE list of what is still needed (stillNeeded.ts, public.still_needed_for);
 //   - the papers the pay landing check loads from every door (payLanding.ts loadPayLandingInputs): the app, Messenger,
 //     sign-up, the history step, proof links.
+// ONE asker for a paper (George, 2026-12-29): when the list has a row for it, that row and its card ask, whatever its state, and no
+// question here asks for it too. The list has no rows for some people (another country, the rule off): they are asked here as before.
 // Could not look = the paper asks (p3, p4) are not made: we cannot say we do not hold it. Reads only; writes nothing.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -45,6 +47,10 @@ export const holdsPayslip = (reads: StoredRead[], signUpSlips: unknown[]): boole
 /** The list has this paper on file, or it waits with us: sent, answered about, or an unread file that is or may be it. Pure. */
 export const listHolds = (needed: StillNeeded | null | undefined, paper: string): boolean => weHold(needed, paper) || waitsWithUs(needed, paper);
 
+/** The list has a row for this paper, in whatever state: the row asks for it, or it is done. Pure. */
+export const listAsks = (needed: StillNeeded | null | undefined, paper: string): boolean =>
+   needed?.papers.some((p) => p.id === paper) === true;
+
 /**
  * The list without the send we are reading right now. Until its read is saved it is an unread file on the list too, and
  * it would answer our questions about itself: "the pay paper may be in", when this is that file. Pure.
@@ -61,7 +67,10 @@ export const withoutThisSend = (needed: StillNeeded | null, sendId: string): Sti
    };
 
 const rowsOf = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
-/** They already answered this fixed question on another send: the team has it, and it is not put to them again. Pure. */
+/**
+ * They already answered this fixed question on another send, or skipped it (the app saves that as an answer: paperQuestions.ts
+ * SKIPPED_ANSWER): it is not put to them again. Pure.
+ */
 export const answeredBefore = (questionId: string, rows: AskRow[]): boolean =>
    rows.some(
       (r) =>
@@ -77,9 +86,11 @@ export const payPaperHeld = (onFile: OnFile | null): string | null =>
         ? 'a payslip is on file'
         : listHolds(onFile.needed, 'papers_payslips')
           ? 'the list has their pay paper'
-          : answeredBefore('p4', onFile.asks)
-            ? 'they answered this on another send'
-            : null;
+          : listAsks(onFile.needed, 'papers_payslips')
+            ? 'the list asks for it'
+            : answeredBefore('p4', onFile.asks)
+              ? 'they answered this on another send'
+              : null;
 
 /**
  * Why the history with this payday (p3) is not asked for, for the log. Null = ask. `covers` = the salary check itself
@@ -94,9 +105,11 @@ export const paydayHistoryHeld = (onFile: OnFile | null, covers: (histories: His
           ? 'the list has their history'
           : listHolds(onFile.needed, 'papers_pay_lands')
             ? 'the list has where their pay arrives'
-            : answeredBefore('p3', onFile.asks)
-              ? 'they answered this on another send'
-              : null;
+            : listAsks(onFile.needed, 'papers_history') || listAsks(onFile.needed, 'papers_pay_lands')
+              ? 'the list asks for it'
+              : answeredBefore('p3', onFile.asks)
+                ? 'they answered this on another send'
+                : null;
 
 /**
  * What we hold for one person, from every door. Null = it could not be read whole (a source failed, more papers than are

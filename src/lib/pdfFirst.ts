@@ -33,6 +33,13 @@ export function readSentAs(person: string | null | undefined, doc: string | null
    }
 }
 
+/**
+ * How the file this card speaks of was sent: the server's word, for a file from any door (a link, Messenger, another phone), else
+ * what this phone kept. `held` = the days we have of a month, with no fault on a file: the window says it then.
+ */
+export const paperSentAs = (paper: Pick<FaultPaper, 'saw' | 'window' | 'late'>, kept: SentAs | null): SentAs | null =>
+   (paper.late ? paper.window?.as : paper.saw?.as) ?? kept;
+
 // ── the line on the card ────────────────────────────────────────────────────────────────────────────────────────────
 const LINE_ON: ReadonlySet<string> = new Set(['dates', 'gap', 'so_far']);
 /**
