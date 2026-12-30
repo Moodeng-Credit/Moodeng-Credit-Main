@@ -1348,7 +1348,7 @@ function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (op
          >
             <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]" id="evidence-card">
                <div className="min-w-0 space-y-5">
-                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} onPaperOpen={onPaperOpen} userId={userId} />
+                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} onPaperOpen={onPaperOpen} userId={userId} withWebPay />
                   <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                </div>
                <div className="min-w-0 space-y-5">
