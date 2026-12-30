@@ -812,7 +812,7 @@ function PaperRow({
       if (how === 'closed' && toPassword.current) passwordInput.current?.focus();
       toPassword.current = false;
    }, [how]);
-   const knownApp = paperApp(paper);
+   const knownApp = paperApp({ ...shown, code: cardCode });
    const card = fault ?? before;
    const guideAt: GuideAt | null = card && { place: 'loan_request', paper: paper.id, code: card.code, variant: card.variant };
    const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;

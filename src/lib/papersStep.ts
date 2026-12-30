@@ -304,6 +304,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            : 'missing';
       const ask = parsePaperAsk(p.ask);
       const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
+      const from = window && oneOf(Object.keys(SAW_APPS) as SawApp[], (p.window as Record<string, unknown>).app);
       const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
       const paid = p.id === 'papers_payslips' ? oneOf(PAID, p.paid) : undefined;
       const want = (paid === 'twice' || paid === 'month') && state !== 'done' ? parsePayslipWant(p.want) : undefined;
@@ -323,7 +324,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
          ...(whose ? { whose } : {}),
-         ...(window ? { window } : {}),
+         ...(window ? { window: from ? { ...window, app: from } : window } : {}),
          ...(saw ? { saw } : {}),
          ...(paid ? { paid } : {}),
          ...(paid && p.paid_tap === true ? { paidTap: true as const } : {}),
