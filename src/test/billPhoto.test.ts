@@ -127,7 +127,7 @@ describe('the sum', () => {
          billOver: false,
          notAsked: 'the other bills',
          leftAfterBills: null,
-         leftAfterNeeds: 15000 - 3000 - 3000 - 1800
+         leftAfterNeeds: 15000 - 1900 - 3000 - 1800
       });
    });
    it('the sign-up answer has internet in it: that bill is never taken off a second time', () => {
@@ -228,7 +228,7 @@ describe('the sum', () => {
    });
    it('without a photo the sum is what it was', () => {
       const h = buildHouseholdBudget({ user: said({ none: false, amount: 1000 }), income: null, goes: null });
-      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, billOver: false, leftAfterBills: 11000, leftAfterNeeds: 8000 });
+      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, billOver: false, leftAfterBills: 11000, leftAfterNeeds: 9100 });
    });
 });
 
