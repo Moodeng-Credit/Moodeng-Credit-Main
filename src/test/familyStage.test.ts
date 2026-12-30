@@ -95,7 +95,8 @@ describe('the movements', () => {
       expect(box.bottom).toBeGreaterThan(-1);
       expect(box.height / height).toBeGreaterThanOrEqual(1);
       expect(box.height / height).toBeLessThan(1.03);
-      expect(box.left).toBeLessThan(1);
+      // The aunt's frames are 3 px narrower than her still (her handbag sits closer), so her box starts 1.3 px in.
+      expect(box.left).toBeLessThan(1.5);
       expect(box.left + box.width).toBeGreaterThan(height * ratio - 2);
    });
 
