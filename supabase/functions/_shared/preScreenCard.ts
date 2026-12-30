@@ -239,7 +239,7 @@ const gamblingCheck = (row: PreScreenCardRow): { found: string | null; notChecke
    return { found: null, notChecked: Boolean(open && (open.error || open.checked?.unread_scans || open.checked?.skipped)) };
 };
 
-/** "Web Pay" with no name again and again on one day (webPays.ts). Pesos only, and not on a paper in another person's name. */
+/** "Web Pay" with no name again and again (webPays.ts). Pesos only, and not on a paper in another person's name. */
 const webPaysCheck = (row: PreScreenCardRow): string | null => {
    const own = [row.intake_reads?.gcash, row.intake_reads?.proof].filter((r) => (r?.currency ?? 'PHP').toUpperCase() === 'PHP' && !(r?.holder_name?.trim() && namesDiffer(r.holder_name, row.name)));
    const runs = mostWebRuns(own.map((r) => savedWebRuns(r?.history?.web_pays)));
