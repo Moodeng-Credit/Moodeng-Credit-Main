@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { paperLine } from '@/app/admin/unsentWhy';
+import { papersPill } from '@/lib/papersPill';
 import { type MyPapers, paperMaySkip, papersCanSend, papersStepNeeded, parseMyPapers, SKIPPED_ANSWER } from '@/lib/papersStep';
 import { paperSentAs } from '@/lib/pdfFirst';
 import { paperNeedsBorrower } from '@/lib/requestStatus';
@@ -57,6 +58,11 @@ describe('a question they may leave', () => {
       const p = row([Q1, P1]);
       expect([papersCanSend(p), papersStepNeeded(p), paperNeedsBorrower(p.papers[0], true)]).toEqual([false, true, true]);
       expect(paperLine(p.papers[0] as never).words).toBe('Our AI asked 1 question, not answered');
+   });
+   it('the progress pill goes on to "send", and stops only for a question that needs an answer', () => {
+      const pill = (open: unknown[]) => papersPill(row(open).papers, { lang: 'en', park: true })!;
+      expect([pill([P1, P2]).ready, pill([P1, P2]).jump]).toEqual([true, { to: 'send' }]);
+      expect([pill([Q1, P1]).ready, pill([Q1, P1]).jump]).toEqual([false, { to: 'paper', id: 'papers_payslips' }]);
    });
    it('an older database does not say so: every question holds it, as before', () => {
       expect(papersCanSend(row([{ ...P1, optional: undefined }]))).toBe(false);
