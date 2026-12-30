@@ -353,5 +353,13 @@ export const filBoardRequest: Record<string, string> = {
    'Hold on. No need to tap again.': 'Sandali lang. Hindi na kailangang i-tap ulit.',
    'Still working. Your line may be slow. Please stay here.':
       'Gumagana pa rin ito. Baka mabagal ang internet mo. Huwag munang umalis dito.',
-   'Send request': 'Ipadala ang request'
+   'Send request': 'Ipadala ang request',
+   // The last question of a loan request: WhatsApp or Viber.
+   'Which do you use most?': 'Alin ang mas madalas mong gamitin?',
+   'Your WhatsApp number': 'WhatsApp number mo',
+   'Your Viber number': 'Viber number mo',
+   'We’ll save': 'Ise-save namin ang',
+   'Check the number, like 0917 123 4567.': 'Pakitingnan ang number, tulad ng 0917 123 4567.',
+   'I use neither': 'Wala sa dalawa',
+   'WhatsApp or Viber': 'WhatsApp o Viber'
 };

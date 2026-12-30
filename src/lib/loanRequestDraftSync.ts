@@ -25,6 +25,7 @@ export type LoanRequestStopStep =
    | 'left_for_id_check'
    | 'papers'
    | 'video_answers'
+   | 'second_contact'
    | 'sick';
 
 export const LOAN_REQUEST_STOP_STEP_LABEL: Record<LoanRequestStopStep, string> = {
@@ -42,6 +43,7 @@ export const LOAN_REQUEST_STOP_STEP_LABEL: Record<LoanRequestStopStep, string> =
    left_for_id_check: 'Left for the ID check',
    papers: 'Papers (the form wants a paper first)',
    video_answers: 'Video questions',
+   second_contact: 'Second contact (WhatsApp or Viber)',
    sick: 'Questions about the illness'
 };
 
@@ -60,9 +62,10 @@ export interface LoanRequestScreenFlags {
    showVideoCallStep: boolean;
    showBorrowerContextStep: boolean;
    bioPage: 1 | 2;
-   /** The papers step / the video questions / the illness questions: all shown only after Send was tapped. */
+   /** The papers step / the video questions / WhatsApp or Viber / the illness questions: all shown only after Send was tapped. */
    showPapersStep?: boolean;
    showVideoAnswers?: boolean;
+   showSecondContact?: boolean;
    showSickStep?: boolean;
 }
 
@@ -75,6 +78,7 @@ export function loanRequestStopStep(f: LoanRequestScreenFlags): LoanRequestStopS
    // were here, every one of them showed as "Amount & terms".
    if (f.showPapersStep) return 'papers';
    if (f.showVideoAnswers) return 'video_answers';
+   if (f.showSecondContact) return 'second_contact';
    if (f.showIncomeGate) return 'income';
    if (f.showReferralStep) return 'referral';
    if (f.isLoanAccessGated) return 'access_gated';

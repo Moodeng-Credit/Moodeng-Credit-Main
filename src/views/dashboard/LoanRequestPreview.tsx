@@ -103,6 +103,8 @@ export default function LoanRequestPreview() {
    const withReferral = params.has('referral');
    // ?linked: Messenger + WhatsApp already on the account, so the flow skips the contacts step (it needs live keys).
    const linked = params.has('linked');
+   // ?second: "Which do you use most?" (WhatsApp or Viber) before the request goes out. Nothing is saved here.
+   const second = params.has('second');
    // ?locked: still setting up (no wallet yet), so the form shows but can't be filled in.
    const locked = params.has('locked');
    const previewUser: User = {
@@ -175,6 +177,7 @@ export default function LoanRequestPreview() {
                // ?short: nothing is asked after the terms, so the terms send the request.
                requireBorrowerContextStep={!params.has('short')}
                startOnReferralStep={withReferral}
+               previewSecondContact={second}
                loanFlow={flow}
             />
          ) : null}

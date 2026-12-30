@@ -637,5 +637,13 @@ export const thBoardRequest: Record<string, string> = {
    'Sending your request…': 'กำลังส่งคำขอของคุณ…',
    'Getting your request ready…': 'กำลังเตรียมคำขอของคุณ…',
    'Hold on. No need to tap again.': 'รอสักครู่ ไม่ต้องแตะซ้ำ',
-   'Still working. Your line may be slow. Please stay here.': 'ยังทำงานอยู่ อินเทอร์เน็ตของคุณอาจช้า โปรดอยู่ที่หน้านี้'
+   'Still working. Your line may be slow. Please stay here.': 'ยังทำงานอยู่ อินเทอร์เน็ตของคุณอาจช้า โปรดอยู่ที่หน้านี้',
+   // The last question of a loan request: WhatsApp or Viber.
+   'Which do you use most?': 'คุณใช้แอปไหนบ่อยที่สุด?',
+   'Your WhatsApp number': 'เบอร์ WhatsApp ของคุณ',
+   'Your Viber number': 'เบอร์ Viber ของคุณ',
+   'We’ll save': 'เราจะบันทึก',
+   'Check the number, like 0917 123 4567.': 'ตรวจสอบเบอร์อีกครั้ง เช่น 0917 123 4567',
+   'I use neither': 'ไม่ได้ใช้ทั้งสองแอป',
+   'WhatsApp or Viber': 'WhatsApp หรือ Viber'
 };

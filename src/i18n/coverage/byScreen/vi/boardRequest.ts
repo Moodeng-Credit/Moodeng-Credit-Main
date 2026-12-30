@@ -634,5 +634,13 @@ export const viBoardRequest: Record<string, string> = {
    'Sending your request…': 'Đang gửi yêu cầu của bạn…',
    'Getting your request ready…': 'Đang chuẩn bị yêu cầu của bạn…',
    'Hold on. No need to tap again.': 'Chờ một chút. Không cần nhấn lại.',
-   'Still working. Your line may be slow. Please stay here.': 'Vẫn đang xử lý. Mạng của bạn có thể chậm. Vui lòng ở lại đây.'
+   'Still working. Your line may be slow. Please stay here.': 'Vẫn đang xử lý. Mạng của bạn có thể chậm. Vui lòng ở lại đây.',
+   // The last question of a loan request: WhatsApp or Viber.
+   'Which do you use most?': 'Bạn dùng ứng dụng nào nhiều nhất?',
+   'Your WhatsApp number': 'Số WhatsApp của bạn',
+   'Your Viber number': 'Số Viber của bạn',
+   'We’ll save': 'Chúng tôi sẽ lưu',
+   'Check the number, like 0917 123 4567.': 'Hãy kiểm tra lại số, ví dụ 0917 123 4567.',
+   'I use neither': 'Tôi không dùng cả hai',
+   'WhatsApp or Viber': 'WhatsApp hoặc Viber'
 };
