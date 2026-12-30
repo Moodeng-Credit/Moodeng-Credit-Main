@@ -303,3 +303,27 @@ describe('the loan form while a paper waits to be read', () => {
       expect(container.textContent).toContain('This amount needs proof of income');
    });
 });
+
+describe('the repayment date', () => {
+   it('a second quick tap neither closes the calendar nor picks a day; a later tap does', async () => {
+      const handleDays = vi.fn();
+      await open(modalProps({ handleDays }));
+      const calendar = () => document.querySelector('[role=dialog][aria-label="Choose repayment date"]') as HTMLElement | null;
+      const day = () => calendar()?.querySelector('[role=gridcell] button:not([disabled])') as HTMLButtonElement;
+      const now = vi.spyOn(Date, 'now');
+      const start = new Date('2026-11-30T03:00:00Z').getTime();
+      now.mockReturnValue(start);
+      await act(async () => (container.querySelector('#repaymentDate') as HTMLElement).click());
+      expect(calendar()).not.toBeNull();
+      handleDays.mockClear();
+      now.mockReturnValue(start + 180);
+      await act(async () => day().click());
+      await act(async () => calendar()?.click());
+      expect(calendar()).not.toBeNull();
+      expect(handleDays).not.toHaveBeenCalled();
+      now.mockReturnValue(start + 900);
+      await act(async () => day().click());
+      expect(handleDays).toHaveBeenCalled();
+      now.mockRestore();
+   });
+});

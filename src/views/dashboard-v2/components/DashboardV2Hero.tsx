@@ -177,6 +177,22 @@ export default function DashboardV2Hero({
    const panelId = useId();
    const chipRef = useRef<HTMLButtonElement>(null);
    const browsedTier = MOODENG_TIERS[browsedTierIndex] ?? MOODENG_TIERS[0];
+   // An arrow with nothing behind it was dimmed and dead, and got tapped again and again. It shakes and says why instead.
+   const [end, setEnd] = useState<{ n: number; side: 'first' | 'last' } | null>(null);
+   useEffect(() => {
+      if (!end) return undefined;
+      const timer = window.setTimeout(() => setEnd(null), 3000);
+      return () => window.clearTimeout(timer);
+   }, [end]);
+   const browse = (step: -1 | 1) => {
+      const next = browsedTierIndex + step;
+      if (next < 0 || next >= MOODENG_TIERS.length) {
+         setEnd((had) => ({ n: (had?.n ?? 0) + 1, side: step < 0 ? 'first' : 'last' }));
+         return;
+      }
+      setEnd(null);
+      setBrowsedTierIndex(next);
+   };
    const markerX = getPandesalMarkerX(model.pandesal);
    const dressed = outfit && browsedTierIndex === currentTierIndex ? outfit : null;
    const moodengBox = tiersOpen ? MOODENG_BOX.open : MOODENG_BOX.closed;
@@ -290,22 +306,40 @@ export default function DashboardV2Hero({
                   </button>
                   <button
                      type="button"
-                     onClick={() => setBrowsedTierIndex((index) => Math.max(index - 1, 0))}
-                     disabled={browsedTierIndex === 0}
-                     className="absolute left-0 top-[130px] h-16 w-16 transition-transform duration-150 enabled:hover:-translate-x-0.5 enabled:hover:scale-105 enabled:active:scale-90 disabled:opacity-40"
+                     onClick={() => browse(-1)}
+                     aria-disabled={browsedTierIndex === 0}
+                     className="absolute left-0 top-[130px] h-16 w-16 touch-manipulation transition-transform duration-150 active:scale-90 aria-disabled:opacity-40"
                      aria-label="Previous Moodeng tier"
                   >
-                     <DesignImage src={DASHBOARD_V2_ASSETS.arrowLeft} className="h-16 w-16" />
+                     <span className={end?.side === 'first' ? 'blocked-tap-shake block' : 'block'} key={end?.side === 'first' ? end.n : 0}>
+                        <DesignImage src={DASHBOARD_V2_ASSETS.arrowLeft} className="h-16 w-16" />
+                     </span>
                   </button>
                   <button
                      type="button"
-                     onClick={() => setBrowsedTierIndex((index) => Math.min(index + 1, MOODENG_TIERS.length - 1))}
-                     disabled={browsedTierIndex === MOODENG_TIERS.length - 1}
-                     className="absolute right-0 top-[130px] h-16 w-16 transition-transform duration-150 enabled:hover:translate-x-0.5 enabled:hover:scale-105 enabled:active:scale-90 disabled:opacity-40"
+                     onClick={() => browse(1)}
+                     aria-disabled={browsedTierIndex === MOODENG_TIERS.length - 1}
+                     className="absolute right-0 top-[130px] h-16 w-16 touch-manipulation transition-transform duration-150 active:scale-90 aria-disabled:opacity-40"
                      aria-label="Next Moodeng tier"
                   >
-                     <DesignImage src={DASHBOARD_V2_ASSETS.arrowRight} className="h-16 w-16" />
+                     <span className={end?.side === 'last' ? 'blocked-tap-shake block' : 'block'} key={end?.side === 'last' ? end.n : 0}>
+                        <DesignImage src={DASHBOARD_V2_ASSETS.arrowRight} className="h-16 w-16" />
+                     </span>
                   </button>
+
+                  <div aria-live="polite">
+                     {end ? (
+                        <p
+                           className={clsx(
+                              'absolute top-[186px] z-10 max-w-[112px] rounded-[12px] bg-white px-2.5 py-1.5 text-[14px] font-semibold leading-[18px] text-[#3b2f4a] shadow-[0_2px_8px_rgba(40,30,80,0.18)]',
+                              end.side === 'first' ? 'left-3' : 'right-3'
+                           )}
+                           data-testid="tier-end"
+                        >
+                           {end.side === 'first' ? copy.firstStage(MOODENG_TIERS[0].label) : copy.lastStage(MOODENG_TIERS[MOODENG_TIERS.length - 1].label)}
+                        </p>
+                     ) : null}
+                  </div>
 
                   <DesignImage src={getTierTrackAsset(model.tier)} className="absolute left-0 top-[236px] h-7 w-full" />
                   {/* Designer: the dot of the tier being browsed with the arrows lights up red and slides along the track. */}

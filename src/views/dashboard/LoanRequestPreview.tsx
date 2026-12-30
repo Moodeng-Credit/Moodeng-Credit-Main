@@ -82,7 +82,7 @@ export default function LoanRequestPreview() {
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const params = new URLSearchParams(window.location.search);
    // ?unverified renders the not-yet-verified state (verify blocker + inert submit button).
-   const showVerify = params.has('unverified');
+   const showVerify = params.has('unverified') || params.has('locked');
    // ?flow=open|call|approval picks the borrower flow (default open). In call/approval,
    // ?access=none|pending|rejected renders the Connect gate (PART 1 / the "reviewing" card) — a
    // gated flow defaults to 'none', i.e. a brand-new borrower. ?referral adds the referral card.
@@ -91,8 +91,11 @@ export default function LoanRequestPreview() {
    const withReferral = params.has('referral');
    // ?linked: Messenger + WhatsApp already on the account, so the flow skips the contacts step (it needs live keys).
    const linked = params.has('linked');
+   // ?locked: still setting up (no wallet yet), so the form shows but can't be filled in.
+   const locked = params.has('locked');
    const previewUser: User = {
       ...PREVIEW_BORROWER,
+      ...(locked ? { isWorldId: 'INACTIVE', walletAddress: undefined } : {}),
       loanAccessStatus: access,
       ...(linked ? { hasMessengerLink: true, whatsappVerified: true } : {})
    };
