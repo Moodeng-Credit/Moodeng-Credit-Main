@@ -44,7 +44,7 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    side: { title: t('Any other money coming in?', 'May iba ka pa bang kita?') },
    proof: { title: t('Show your payslips', 'Ipakita ang payslips mo') }, // FIL: native check
    rent: {
-      title: t('How much is your rent each month?', 'Magkano ang renta mo kada buwan?'), // FIL: native check
+      title: t('Do you pay rent?', 'Nagrerenta ka ba?'), // FIL: native check
       sub: t('Thanks. A few more so your loan fits you.', 'Salamat. Ilan pa para tama ang loan mo.')
    },
    bills: {
