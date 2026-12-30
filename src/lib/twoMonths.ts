@@ -9,7 +9,10 @@ export const isTwoMonths = (p: { id: string; label: string }): boolean => p.id =
 
 /** Days, first and last included, YYYY-MM-DD. */
 export type DayRange = { from: string; to: string };
-/** The days that count (62, or the last 30), and the ones we have seen (my_papers_for). app = one month: where those came from. */
+/**
+ * The days that count, and the ones we have seen (my_papers_for): 62 up to today, or 30. The 30 end where their list ends when that is
+ * the end of last month or later (history_month_seen), so `to` can be a day before today. app = one month: where those came from.
+ */
 export type HistoryWindow = DayRange & { seen: DayRange[]; app?: SawApp };
 
 const DAY = 86_400_000;
@@ -32,8 +35,10 @@ export function parseHistoryWindow(raw: unknown): HistoryWindow | null {
 
 /** A hole of one or two days (a quiet weekend) is not worth asking for: 56 of the 62 days are enough. */
 const SMALL_HOLE = 2;
-/** The days still to send, oldest first. Pure. */
-export function missingDays(w: HistoryWindow): DayRange[] {
+/** One month: 28 of its 30 days are enough, so two days in all may stay out. More, and what we ask for would not finish it. */
+export const MONTH_SPARE = 2;
+/** The days still to send, oldest first. spare = how many days may be left out in all; none given = every small hole. Pure. */
+export function missingDays(w: HistoryWindow, spare = Infinity): DayRange[] {
    const out: DayRange[] = [];
    let next = w.from;
    for (const s of w.seen) {
@@ -41,12 +46,24 @@ export function missingDays(w: HistoryWindow): DayRange[] {
       if (s.to >= next) next = plus(s.to, 1);
    }
    if (next <= w.to) out.push({ from: next, to: w.to });
+   let left = spare;
+   const leaveOut = (days: number) => {
+      if (days > left) return false;
+      left -= days;
+      return true;
+   };
+   const small = new Set(
+      out
+         .filter((r) => length(r) <= SMALL_HOLE)
+         .sort((a, b) => length(a) - length(b))
+         .filter((r) => leaveOut(length(r)))
+   );
    return out
-      .filter((r) => length(r) > SMALL_HOLE)
+      .filter((r) => !small.has(r))
       .map((r) => {
          // 62 days back from 30 Nov is 30 Sep: "1 Oct to 31 Oct" is the statement they can send.
          const first = plus(r.from, 1);
-         return first.endsWith('-01') && r.from === w.from ? { ...r, from: first } : r;
+         return first.endsWith('-01') && r.from === w.from && r.from < r.to && leaveOut(1) ? { ...r, from: first } : r;
       });
 }
 

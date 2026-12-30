@@ -236,9 +236,9 @@ describe('without `saw`: only what the row tells today', () => {
       expect(text({ days: 5, saw, window: window(['2026-12-01', '2026-12-07'], ['2026-12-10', '2026-12-14']) })).toContain(
          'shows 12 days so far | Send 15 Dec to today too.'
       );
-      // Only small holes left, but too many: all of it again.
-      expect(text({ days: 5, window: window(['2026-12-03', '2026-12-14'], ['2026-12-17', '2026-12-30']) })).toContain(
-         'Send the last 30 days'
+      // Only small holes left, but four days in all: one of them is asked, and then it is enough.
+      expect(text({ days: 5, window: window(['2026-12-03', '2026-12-14'], ['2026-12-17', '2026-12-30']) })).toBe(
+         'Your history is missing some days | Send 15 Dec to 16 Dec too. | add'
       );
    });
 
