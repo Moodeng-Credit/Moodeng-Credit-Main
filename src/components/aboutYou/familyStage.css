@@ -53,6 +53,11 @@
 .fs-shape.is-off {
    opacity: 0;
 }
+/* A tap on someone makes them move. */
+.fs-spot[data-person] {
+   cursor: pointer;
+   -webkit-tap-highlight-color: transparent;
+}
 .fs-person {
    display: block;
    max-width: none;

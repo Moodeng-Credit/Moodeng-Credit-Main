@@ -300,6 +300,43 @@ describe('FamilyStage', () => {
       expect(host.innerHTML).not.toContain('/moves/');
    });
 
+   const tap = (key: PersonKey) => fire(host.querySelector(`[data-person="${key}"]`), new MouseEvent('click', { bubbles: true }));
+
+   it('lets a tap on someone start their movement at once, whoever was moving', () => {
+      show('female', 1, 1);
+      loadStills();
+      wait(260 + 2 * 70 + 410);
+      expect(mover()).toBe('you-woman');
+      tap('lola');
+      expect(host.querySelectorAll('[data-move]')).toHaveLength(1);
+      expect(mover()).toBe('lola');
+      // A second tap on the one who is moving changes nothing.
+      fire(sheet(), new Event('load'));
+      tap('lola');
+      expect(film()?.dataset.move).toBe('playing');
+      playOut();
+      expect(film()).toBeNull();
+      // Grandmother has had her turn: the kid, who has not moved yet, is next.
+      wait(410);
+      expect(mover()).toBe('kid1');
+   });
+
+   it('moves the one they tapped also when motion is off or data is saved', () => {
+      vi.stubGlobal('navigator', { connection: { saveData: true } });
+      show('female', 1, 0);
+      loadStills();
+      wait(5000);
+      expect(film()).toBeNull();
+      tap('kid1');
+      expect(mover()).toBe('kid1');
+      fire(sheet(), new Event('load'));
+      expect(film()?.dataset.move).toBe('playing');
+      playOut();
+      expect(film()).toBeNull();
+      wait(30_000);
+      expect(film()).toBeNull();
+   });
+
    it('fetches the others 1.2 s after opening, but not on a phone that saves data', () => {
       const fetched: string[] = [];
       vi.stubGlobal(

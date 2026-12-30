@@ -23,13 +23,16 @@ const onVisibility = (changed: () => void) => {
 };
 const pageHidden = () => document.hidden;
 
-/** `wave` counts the taps. `newcomers` have not moved yet. `moving.shown`: the sheet is there and covers the still. */
+/**
+ * `wave` counts the taps on the numbers. `newcomers` have not moved yet. `moving.shown`: the sheet is there and covers the
+ * still. `moving.asked`: they tapped this person themselves.
+ */
 type Stage = {
    answers: string;
    wave: number;
    cast: CastMember[];
    newcomers: PersonKey[];
-   moving: { key: PersonKey; shown: boolean } | null;
+   moving: { key: PersonKey; shown: boolean; asked?: boolean } | null;
 };
 
 /** One movement, laid exactly over the still picture. Invisible until its sheet is on the phone. */
@@ -113,7 +116,7 @@ export default function FamilyStage({ gender, kids, others }: { gender: AboutGen
          // Someone on the way out who is counted again hops in anew, and moves after that.
          moving: stage.moving && newcomers.includes(stage.moving.key) ? null : stage.moving
       });
-   } else if (still && stage.moving) setStage({ ...stage, moving: null });
+   } else if (still && stage.moving && !stage.moving.asked) setStage({ ...stage, moving: null });
 
    const { cast, newcomers, moving, wave } = stage;
    const someoneLeaves = cast.some(({ leaving }) => leaving);
@@ -158,6 +161,18 @@ export default function FamilyStage({ gender, kids, others }: { gender: AboutGen
       return () => window.clearTimeout(timer);
    }, [calm, still, moving, canMove, newcomers]);
 
+   // A tap on someone: they do their movement now, whoever's turn it was. Also with motion off or Data Saver on, because
+   // this one small movement is what the person just asked for.
+   const tapped = (key: PersonKey) => {
+      if (noSheet.has(key) || !loaded.has(key)) return;
+      setStage((now) => {
+         const there = now.cast.some((one) => one.key === key && !one.leaving);
+         if (!there || now.moving?.key === key) return now;
+         last.current = { key, repeat: true, endedAt: Date.now() + MOVE.totalMs };
+         return { ...now, newcomers: now.newcomers.filter((one) => one !== key), moving: { key, shown: false, asked: true } };
+      });
+   };
+
    const moveOver = () => {
       if (last.current) last.current.endedAt = Date.now();
       setStage((now) => ({ ...now, moving: null }));
@@ -180,7 +195,7 @@ export default function FamilyStage({ gender, kids, others }: { gender: AboutGen
    return (
       <div aria-hidden="true" className="fs-hold bg-white dark:bg-dv2-card">
          <div className="fs-stage bg-[#F8F4FC] dark:bg-dv2-card-tint" data-testid="family-stage">
-            {still ? null : <style>{`${MOVE.css} ${LIFT.css}`}</style>}
+            {still && !moving?.asked ? null : <style>{`${MOVE.css} ${LIFT.css}`}</style>}
             <div className="fs-group" style={{ transform: `scale(${scale})` }}>
                <span
                   className={`fs-spot fs-shape${gender && loaded.has(you.key) ? ' is-off' : ''}`}
@@ -202,6 +217,7 @@ export default function FamilyStage({ gender, kids, others }: { gender: AboutGen
                         className={`fs-spot fs-${member.row}`}
                         data-person={member.key}
                         key={member.key}
+                        onClick={() => tapped(member.key)}
                         style={{ transform: `translateX(calc(-50% + ${member.x}px))`, zIndex: depth(member) }}
                      >
                         <img
@@ -229,7 +245,7 @@ export default function FamilyStage({ gender, kids, others }: { gender: AboutGen
                                  moveOver();
                               }}
                               onReady={() => setStage((now) => (now.moving ? { ...now, moving: { ...now.moving, shown: true } } : now))}
-                              paused={!calm}
+                              paused={!calm && move.asked !== true}
                               person={member.key}
                               shown={move.shown}
                            />
