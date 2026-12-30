@@ -1,5 +1,5 @@
 // The fix cards of the papers (George, 2026-12-30: "we need screens for each one of them, and what the explainers of what is
-// wrong"). One card per fix code, one picture per card (/papers-faults/<code>.webp), several variants per card: the one fact
+// wrong"). One card per fix code, several variants per card, each with a picture (faultPicture): the one fact
 // (what we saw), then the one thing to send. Rules every line keeps:
 // - no blame: what the paper shows, never "you sent the wrong one";
 // - the paper is named in the title, so two cards on one screen are clear;
@@ -71,13 +71,51 @@ export type FaultVariant =
  * password = open the locked file · message = write to us.
  */
 export type FaultAction = 'add' | 'again' | 'password' | 'message';
-export type PaperFault = { code: PaperCode; variant: FaultVariant; title: string; send: string; action: FaultAction };
+export type PaperFault = {
+   code: PaperCode;
+   variant: FaultVariant;
+   /** Which picture: the variant, or the paper where one variant speaks of several ("ends": a payslip, earnings). */
+   picture: string;
+   title: string;
+   send: string;
+   action: FaultAction;
+};
 export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
    label?: string;
    hint?: string;
 };
 
-export const faultPicture = (code: PaperCode): string => `/papers-faults/${code}.webp`;
+/**
+ * The cards with a picture of their own, as "<code>-<picture>": the files in public/papers-faults (a test compares the two).
+ * Every other card shows its fault's plain picture, <code>.webp.
+ */
+export const FAULT_PICTURES: ReadonlySet<string> = new Set([
+   'short_history-dates',
+   'short_history-so_far',
+   'short_history-one_screen',
+   'short_history-no_dates',
+   'old_history-payslip',
+   'old_history-earnings',
+   'old_history-lands',
+   'half_month-second_half',
+   'half_month-weekly',
+   'half_month-same',
+   'wrong_paper-payslip',
+   'wrong_paper-receipt',
+   'wrong_paper-home_screen',
+   'wrong_paper-history',
+   'wrong_paper-other_name',
+   'wrong_paper-earnings',
+   'wrong_paper-lands',
+   'wrong_paper-bill',
+   'wrong_paper-medical',
+   'wrong_paper-electric',
+   'wrong_paper-gscore'
+]);
+export const faultPicture = (fault: Pick<PaperFault, 'code' | 'picture'>): string => {
+   const own = `${fault.code}-${fault.picture}`;
+   return `/papers-faults/${FAULT_PICTURES.has(own) ? own : fault.code}.webp`;
+};
 
 /** The card's buttons and links. "Add the missing days" and "Open" are words the step already has. */
 export const FAULT_COPY = {
@@ -162,7 +200,7 @@ const noun = (p: FaultPaper, fil: boolean): string => {
    }
 };
 
-type Words = Omit<PaperFault, 'code'>;
+type Words = Omit<PaperFault, 'code' | 'picture'>;
 const say = (variant: FaultVariant, title: string, send: string, action: FaultAction = 'again'): Words => ({
    variant,
    title,
@@ -174,7 +212,27 @@ const say = (variant: FaultVariant, title: string, send: string, action: FaultAc
 export function paperFault(paper: FaultPaper, lang: PapersLanguage, now = new Date()): PaperFault | null {
    if (!paper.code) return null;
    const fil = lang === 'fil';
-   return { code: paper.code, ...WORDS[paper.code](paper, fil, now) };
+   const words = WORDS[paper.code](paper, fil, now);
+   return { code: paper.code, picture: pictureOf(paper, words.variant), ...words };
+}
+
+/** The variant's own picture; where one variant speaks of several papers, the paper's. */
+function pictureOf(paper: FaultPaper, variant: FaultVariant): string {
+   const pay = paper.id === 'papers_payslips' ? (isEarnings(paper) ? 'earnings' : 'payslip') : null;
+   if (variant === 'ends') return pay ?? (paper.id === 'papers_pay_lands' ? 'lands' : variant);
+   if (paper.code !== 'wrong_paper' || variant !== 'plain') return variant;
+   switch (paper.id) {
+      case 'papers_pay_lands':
+         return 'lands';
+      case 'papers_bill':
+         return paper.kind === 'medical' ? 'medical' : 'bill';
+      case 'papers_electric':
+         return 'electric';
+      case 'papers_gscore':
+         return 'gscore';
+      default:
+         return pay === 'earnings' ? pay : variant;
+   }
 }
 
 const WORDS: Record<PaperCode, (p: FaultPaper, fil: boolean, now: Date) => Words> = {
@@ -686,7 +744,7 @@ function shortEarnings(paper: FaultPaper, fil: boolean): Words {
 /** The check's reason (incomeDocs.ts ResendReason) as a card. The page does not know which paper was asked. Pure. */
 export function documentFault(reason: string | null, lang: PapersLanguage): PaperFault {
    const fil = lang === 'fil';
-   const card = (code: PaperCode, ...words: Parameters<typeof say>): PaperFault => ({ code, ...say(...words) });
+   const card = (code: PaperCode, ...words: Parameters<typeof say>): PaperFault => ({ code, picture: words[0], ...say(...words) });
    switch (reason) {
       case 'password_protected':
          return card(
