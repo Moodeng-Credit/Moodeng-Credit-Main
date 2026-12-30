@@ -96,6 +96,8 @@ export type Paper = {
     * (app_private.payslip_ask). Not there = we do not know: never guess.
     */
    paid?: PayslipPaid;
+   /** `paid` is their own tap on this card (save_paid_often), so it can be changed there. */
+   paidTap?: true;
    /** Not done: the payslips that make the month, the newest first; `have` = we hold that one. Not there = not sure which. */
    want?: PayslipWant[];
    /** A file for this paper came in by another door (a link, Messenger, Documents) and is not read yet. */
@@ -324,6 +326,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(window ? { window } : {}),
          ...(saw ? { saw } : {}),
          ...(paid ? { paid } : {}),
+         ...(paid && p.paid_tap === true ? { paidTap: true as const } : {}),
          ...(want ? { want } : {}),
          ...(received ? { received } : {}),
          ...(p.checking === true ? { checking: true } : {})

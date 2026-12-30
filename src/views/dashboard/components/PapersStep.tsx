@@ -37,6 +37,7 @@ import { notesSettled } from '@/lib/paperNotesQueue';
 import {
    answerPaperQuestion,
    fetchMyPapers,
+   savePaidOften,
    sayBillName,
    sayCantGetPaper,
    sayNoElectricBill,
@@ -83,7 +84,7 @@ import {
    type PayslipPaid,
    SAW_APPS
 } from '@/lib/papersStep';
-import { beforeGuide, PAID_COPY, PAID_OFTEN, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
+import { beforeGuide, dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
@@ -768,12 +769,27 @@ function PaperRow({
    // The guide for this paper and this mistake; asking = which app or kind is still theirs to say.
    const [how, setHow] = useState<'closed' | 'open' | 'asking'>('closed');
    // Nothing sent yet for the payslips: which ones we need, or first the one question that decides it.
-   const [paidOften, setPaidOften] = useState(() => paidPick(person));
+   const [paidPhone, setPaidPhone] = useState(() => paidPick(person));
+   const [paidTapped, setPaidTapped] = useState<PayslipPaid | null>(null);
+   const paid = paidOften(paper, paidPhone, paidTapped);
    const [askOften, setAskOften] = useState(false);
    const before =
       canUpload && !closed && !paper.ask && !(language !== 'fil' && otherLanguage(locale))
-         ? payslipsBefore(askOften ? { ...paper, paid: undefined } : paper, language, askOften ? null : paidOften)
+         ? payslipsBefore(askOften ? { ...paper, paid: undefined, want: undefined } : paid.row, language, askOften ? null : paid.picked)
          : null;
+   // Tapped before the server kept it, or with no signal then: sent once more, once a visit.
+   const paidSent = useRef(false);
+   useEffect(() => {
+      if (preview) return;
+      if (paid.drop && paidPhone) {
+         dropPaidPick(person, paidPhone);
+         setPaidPhone(null);
+      }
+      if (paid.send && !paidSent.current) {
+         paidSent.current = true;
+         void savePaidOften(paid.send);
+      }
+   }, [paid.drop, paid.send, paidPhone, person, preview]);
    const [picks, setPicks] = useState(() => guidePicks(person));
    const opens =
       fault && !filling
@@ -1113,10 +1129,16 @@ function PaperRow({
                   <>
                      <PaidOftenAnswers
                         language={language}
-                        onPick={(paid) => {
-                           track('papers_paid_often', { paid });
-                           if (!preview) savePaidPick(person, paid);
-                           setPaidOften(paid);
+                        onPick={(often) => {
+                           if (preview) track('papers_paid_often', { paid: often });
+                           else {
+                              savePaidPick(person, often);
+                              // In the background: the card has changed already, and the phone's copy is sent again next time.
+                              paidSent.current = true;
+                              void savePaidOften(often).then((saved) => track('papers_paid_often', { paid: often, saved }));
+                           }
+                           setPaidPhone(often);
+                           setPaidTapped(often);
                            setAskOften(false);
                         }}
                      />
@@ -1175,8 +1197,8 @@ function PaperRow({
                   tall
                />
             ) : null}
-            {/* Only their own tap can be wrong: what the server says comes from their papers. */}
-            {before && before.variant !== 'ask' && !howTo && paidOften && !paper.paid && !before.more ? (
+            {/* Only their own tap can be wrong: the rest comes from their payday answer or their papers (paidOften). */}
+            {before && before.variant !== 'ask' && !howTo && paid.change && !before.more ? (
                <button
                   className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                   data-testid="paper-paid-change"

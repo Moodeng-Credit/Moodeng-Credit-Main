@@ -3,7 +3,7 @@
 // cards (@/lib/paperFaults): one fact, one thing to send. We do not know how often they are paid = one question first, on the card.
 // Dates only when they come from a payslip we hold: more than half of the payslips do not start on the 1st or the 16th, so
 // "1 to 15 Dec" would be the wrong paper for most people. English and Filipino; the other languages keep today's hint.
-// Pure, but for paidPick / savePaidPick.
+// Pure, but for paidPick / savePaidPick / dropPaidPick.
 import type { FaultCardWords } from '@/lib/paperFaults';
 import { type GuideOpen, otherGuide, type PickGroup, type PickId } from '@/lib/papersHowTo';
 import { dayMonthOf, type Paper, type PapersLanguage, type PayslipPaid, type PayslipWant } from '@/lib/papersStep';
@@ -11,7 +11,7 @@ import type { DayRange } from '@/lib/twoMonths';
 
 export const PAID_OFTEN = ['twice', 'month', 'week', 'day'] as const satisfies readonly PayslipPaid[];
 /** `received`: a file that may be this paper is with us, not read yet. Then nothing is asked here. */
-export type PayslipsRow = Pick<Paper, 'id' | 'label' | 'state' | 'paid' | 'want' | 'received'>;
+export type PayslipsRow = Pick<Paper, 'id' | 'label' | 'state' | 'paid' | 'paidTap' | 'want' | 'received'>;
 
 export type BeforeVariant = 'ask' | 'twice' | 'have_one' | 'month' | 'week' | 'day';
 export type BeforeCard = Omit<FaultCardWords, 'code' | 'variant'> & {
@@ -25,6 +25,8 @@ export type BeforeCard = Omit<FaultCardWords, 'code' | 'variant'> & {
    halves: boolean;
 };
 
+const isPayslipsRow = (row: Pick<PayslipsRow, 'id' | 'label'>): boolean =>
+   row.id === 'papers_payslips' && row.label === 'Payslips for the whole month';
 const isPaid = (v: unknown): v is PayslipPaid => (PAID_OFTEN as readonly unknown[]).includes(v);
 const dayNo = (day: string) => Number(day.slice(8, 10));
 
@@ -46,9 +48,10 @@ const halfHeld = (want: PayslipWant[] | undefined): { held: PayslipWant; other: 
  * tapped on the question before; the server's own word goes first. Pure.
  */
 export function payslipsBefore(row: PayslipsRow, lang: PapersLanguage, picked: PayslipPaid | null = null): BeforeCard | null {
-   if (row.id !== 'papers_payslips' || row.label !== 'Payslips for the whole month' || row.state !== 'missing' || row.received) return null;
+   if (!isPayslipsRow(row) || row.state !== 'missing' || row.received) return null;
    // Paid once a month and the server does not say which: what we hold may be half of it. The half-month card speaks then.
-   if (row.paid === 'month' && !row.want) return null;
+   // Their own tap never comes with days, and the server does not call it a tap when we do hold a half (payslip_ask).
+   if (row.paid === 'month' && !row.want && !row.paidTap) return null;
    const fil = lang === 'fil';
    const card = (variant: BeforeVariant, title: string, send: string): BeforeCard => ({
       code: 'payslips_before',
@@ -124,6 +127,27 @@ export function beforeGuide(card: BeforeCard, lang: PapersLanguage, picks: Parti
    return { guide: otherGuide(way, card.what ? 'dates' : 'newest', card.what, lang), asked: 'payslip' };
 }
 
+/**
+ * What they tapped, on this phone and on the server. `tapped` = just now, on this page: it stands until the server's row says it too.
+ * Else the server's word goes first, whatever it comes from, and a phone that says something else forgets it.
+ * row = for payslipsBefore. change = "Not right? Change it": only a tap can be wrong here, never a payday answer or a payslip.
+ * send = the phone has an answer the server never got. drop = the phone's copy is out of date. Pure.
+ */
+export function paidOften<R extends PayslipsRow>(
+   row: R,
+   phone: PayslipPaid | null,
+   tapped: PayslipPaid | null = null
+): { row: R; picked: PayslipPaid | null; change: boolean; send: PayslipPaid | null; drop: boolean } {
+   if (!isPayslipsRow(row)) return { row, picked: null, change: false, send: null, drop: false };
+   if (tapped && (!row.paid || row.paidTap)) {
+      // The days on the row went with the answer before.
+      const now = row.paid === tapped ? row : { ...row, paid: undefined, paidTap: undefined, want: undefined };
+      return { row: now, picked: tapped, change: true, send: null, drop: false };
+   }
+   if (row.paid) return { row, picked: null, change: row.paidTap === true, send: null, drop: phone !== null && phone !== row.paid };
+   return { row, picked: phone, change: phone !== null, send: phone, drop: false };
+}
+
 // ── what they tapped, kept on this phone for this person ────────────────────────────────────────────────────────────
 const PAID_KEY = (person: string) => `papers_paid_often:${person}`;
 export function paidPick(person: string | null | undefined): PayslipPaid | null {
@@ -142,6 +166,15 @@ export function savePaidPick(person: string | null | undefined, paid: PayslipPai
       window.localStorage.setItem(PAID_KEY(person), paid);
    } catch {
       // Storage blocked: it holds until the page closes.
+   }
+}
+/** Only when it is still that answer: a tap made meanwhile stays. */
+export function dropPaidPick(person: string | null | undefined, paid: PayslipPaid): void {
+   if (!person || paidPick(person) !== paid) return;
+   try {
+      window.localStorage.removeItem(PAID_KEY(person));
+   } catch {
+      // Storage blocked: the server's word goes first anyway.
    }
 }
 

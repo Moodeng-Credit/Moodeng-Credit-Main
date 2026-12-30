@@ -2,7 +2,7 @@ import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } fr
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
 import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
+import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes, type PayslipPaid } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The loan form's papers step talking to the server (pure logic: @/lib/papersStep). Every send goes through a
@@ -14,6 +14,16 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 export async function sayPaidInCash(): Promise<boolean> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('say_paid_in_cash' as never);
+      return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+   } catch {
+      return false;
+   }
+}
+
+/** How often they are paid, tapped on the payslips card: true when the server saved it. Never throws. */
+export async function savePaidOften(paid: PayslipPaid): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('save_paid_often' as never, { p_paid: paid } as never);
       return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
    } catch {
       return false;
