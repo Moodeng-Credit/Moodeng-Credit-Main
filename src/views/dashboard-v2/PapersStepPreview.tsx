@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { type MyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
+import { MONTH_STATES } from '@/views/dashboard-v2/monthStates';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 import PapersStep from '@/views/dashboard/components/PapersStep';
@@ -12,6 +13,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
  * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
+ * ?state=history-month-<1–12> (monthStates.ts): days of that month are missing. Clock at the 28th of it, 2026.
  * &as=photos|pdf: how that history was sent ("Easier: get the PDF …" shows after photos only).
  * &app=<id of SAW_APPS>: the card's history comes from that app.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
@@ -74,11 +76,13 @@ const MEDICAL = {
 
 const BEFORE = 'payslips-before-';
 const HELD = 'history-held-';
+const MONTH = 'history-month-';
 /** A fix card (papersFaultStates.ts) or a "which payslips" card (payslipsBeforeStates.ts), with the other pay paper already in. */
 const faultState = (key: string | null, app: string | null): Extract<MyPapers, { on: true }> | null => {
    const before = key?.startsWith(BEFORE) ? BEFORE_STATES[key.slice(BEFORE.length)]?.paper : undefined;
    const held = key?.startsWith(HELD) ? HELD_STATES[key.slice(HELD.length)] : undefined;
-   const found = before ?? held ?? (key ? FAULT_STATES[key]?.paper : undefined);
+   const month = key?.startsWith(MONTH) ? MONTH_STATES[key.slice(MONTH.length)]?.paper : undefined;
+   const found = before ?? held ?? month ?? (key ? FAULT_STATES[key]?.paper : undefined);
    // &app=bpi: the same paper from another app.
    const paper = found && app && app in SAW_APPS ? { ...found, saw: { ...found.saw, provider: app as SawApp } } : found;
    if (!paper) return null;
