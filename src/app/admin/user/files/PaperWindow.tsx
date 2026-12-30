@@ -393,7 +393,8 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
          <div className="pw-foot">
             <span className="pw-tools">
                <button aria-pressed={on} className="pw-btn" data-kind="labels" onClick={() => show(!on)} type="button">
-                  {on ? 'Hide labels' : 'Show labels'}
+                  <span className="pw-word">{on ? 'Hide ' : 'Show '}</span>
+                  labels
                </button>
                <button
                   aria-label="Magnifying glass"
