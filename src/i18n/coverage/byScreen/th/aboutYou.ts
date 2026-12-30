@@ -89,7 +89,7 @@ export const thAboutYou: Record<string, string> = {
    '4/5 · What you owe.': '4/5 · หนี้ของคุณ',
    '5/5 · This loan.': '5/5 · เงินกู้ครั้งนี้',
    'Still the same?': 'ยังเหมือนเดิมไหม?',
-   'What do you do?': 'คุณทำงานอะไร?',
+   'What is your main income?': 'รายได้หลักของคุณคืออะไร?',
    'I sell things': 'ฉันขายของ',
    'No work now': 'ตอนนี้ไม่มีงาน',
    'How long in this job?': 'ทำงานนี้มานานแค่ไหน?',
