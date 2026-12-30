@@ -38,6 +38,43 @@ select pg_temp.ok(app_private.link_stop(pg_temp.u(301), 'papers_history', now(),
 select public.typed_ask_note('30000000301', now() - interval '25 hours', array['papers_history'], 'm4') \g /dev/null
 select pg_temp.ok(pg_temp.asked(301, 'papers_history') = 1, 'older than 24 hours: not counted');
 
+-- messages in a row are one ask
+insert into public.users (id, market, messenger_psid) select pg_temp.u(n), 'PH', (30000000000 + n)::text from generate_series(311, 319) n;
+insert into public.rule select pg_temp.u(n), false, '[{"id": "papers_history", "label": "H", "done": false}, {"id": "papers_payslips", "label": "P", "done": false}]', null from generate_series(311, 319) n;
+-- typed so many minutes ago, each for these papers
+create function pg_temp.typed(n int, p_papers text[], variadic p_minutes numeric[]) returns void language sql as $$
+  select public.typed_ask_note((30000000000 + n)::text, now() - m * interval '1 minute', p_papers, 'r' || n || '-' || m || p_papers::text) from unnest(p_minutes) m $$;
+create function pg_temp.minutes_ago(n int, p_paper text) returns numeric[] language sql stable as $$
+  select array_agg(round(extract(epoch from now() - a.at) / 60, 1)::numeric order by a.at) from app_private.paper_asks(pg_temp.u(n)) a where a.paper = p_paper and a.words = 'typed in the chat' $$;
+select pg_temp.typed(311, '{papers_payslips}', 60, 59.7, 59.4) \g /dev/null
+select pg_temp.ok(pg_temp.kept(311) = 3 and pg_temp.asked(311, 'papers_payslips') = 1 and pg_temp.minutes_ago(311, 'papers_payslips') = '{60.0}', 'three inside a minute: one ask, at the time of the first');
+select pg_temp.typed(311, '{papers_payslips}', 50.4) \g /dev/null
+select pg_temp.ok(pg_temp.asked(311, 'papers_payslips') = 1, 'a fourth 9 minutes after the third: still that ask');
+select pg_temp.typed(311, '{papers_payslips}', 39.4) \g /dev/null
+select pg_temp.ok(pg_temp.minutes_ago(311, 'papers_payslips') = '{60.0, 39.4}', '11 minutes after the last one: a new ask');
+select pg_temp.typed(312, '{papers_payslips}', 60), pg_temp.typed(312, '{papers_history,papers_payslips}', 55) \g /dev/null
+select pg_temp.ok(pg_temp.asked(312, 'papers_payslips') = 1 and pg_temp.minutes_ago(312, 'papers_history') = '{55.0}', 'another paper in the second message is its own ask');
+select pg_temp.typed(313, '{papers_payslips}', 60, 60) \g /dev/null
+insert into public.typed_asks (user_id, at, papers) select t.user_id, t.at, t.papers from public.typed_asks t where t.user_id = pg_temp.u(313);
+select pg_temp.ok(pg_temp.kept(313) = 2 and pg_temp.asked(313, 'papers_payslips') = 1, 'two at the very same moment: one ask');
+select pg_temp.typed(314, '{papers_payslips}', 1445, 1436) \g /dev/null
+select pg_temp.ok(pg_temp.asked(314, 'papers_payslips') = 0, 'its first message is older than 24 hours: the ask is that old too');
+
+-- typed next to a link that asks for the same paper
+create function pg_temp.link(n int, p_item text, p_minutes numeric, p_via text[] default '{Messenger}') returns void language sql as $$
+  insert into public.proof_requests (id, user_id, items, created_by, sent_at, created_at, sent_via)
+  values (gen_random_uuid(), pg_temp.u(n), jsonb_build_array(jsonb_build_object('id', p_item, 'kind', 'proof', 'label', 'L')), 'Tess', now() - p_minutes * interval '1 minute', now() - p_minutes * interval '1 minute', p_via) $$;
+select pg_temp.link(315, 'cf_payslips', 60), pg_temp.typed(315, '{papers_payslips}', 69, 51) \g /dev/null
+select pg_temp.ok(pg_temp.asked(315, 'papers_payslips') = 1 and pg_temp.minutes_ago(315, 'papers_payslips') is null, '9 minutes before and 9 minutes after the link: the link''s ask');
+select pg_temp.link(316, 'cf_payslips', 60), pg_temp.typed(316, '{papers_payslips}', 71, 49) \g /dev/null
+select pg_temp.ok(pg_temp.asked(316, 'papers_payslips') = 3, '11 minutes before and 11 minutes after: asks of their own');
+select pg_temp.link(317, 'wallet', 60), pg_temp.typed(317, '{papers_payslips,papers_history}', 58) \g /dev/null
+select pg_temp.ok(pg_temp.asked(317, 'papers_payslips') = 1 and pg_temp.asked(317, 'papers_history') = 1 and pg_temp.minutes_ago(317, 'papers_payslips') = '{58.0}', 'a link for another paper takes only its own paper');
+select pg_temp.link(318, 'cf_payslips', 60, '{}'), pg_temp.typed(318, '{papers_payslips}', 58) \g /dev/null
+select pg_temp.ok(pg_temp.minutes_ago(318, 'papers_payslips') = '{58.0}', 'a link nothing went out for: the typed one is the ask');
+select pg_temp.link(319, 'cf_payslips', 1445), pg_temp.typed(319, '{papers_payslips}', 1438) \g /dev/null
+select pg_temp.ok(pg_temp.asked(319, 'papers_payslips') = 0, 'next to a link sent more than 24 hours ago: that old as well');
+
 -- who it is
 select public.typed_ask_note('30000000302', now(), array['papers_bill_medical'], 'm5') \g /dev/null
 select pg_temp.ok(pg_temp.kept(302) = 1 and pg_temp.asked(302, 'papers_bill') = 1, 'found by the link row; the hospital bill counts on its own row');

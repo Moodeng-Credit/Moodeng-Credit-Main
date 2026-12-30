@@ -136,9 +136,18 @@ as $$
     ) r
     cross join lateral jsonb_array_elements(case when jsonb_typeof(r.questions) = 'array' then r.questions else '[]'::jsonb end) k
   union all
-  -- typed by hand in the Page inbox (typed_ask_note): one message is one ask, also when it names two papers
+  -- typed by hand in the Page inbox (typed_ask_note): one message is one ask, also when it names two papers.
+  -- "payslip po", "yung payslip po", "pasend payslip" in a row are ONE ask, at the time of the first: a message counts for
+  -- a paper only when none asked for it in the 10 minutes before. Typed within 10 minutes of a link sent to them that asks
+  -- for the same paper: that is the link's ask, counted above.
   select t.at, 'team', p.paper, 'typed in the chat', t.id
     from public.typed_asks t cross join lateral unnest(t.papers) p(paper)
-   where t.user_id = p_user and t.at >= p_since;
+   where t.user_id = p_user and t.at >= p_since
+     and not exists (select 1 from public.typed_asks e
+                      where e.user_id = p_user and p.paper = any(e.papers)
+                        and e.at >= t.at - interval '10 minutes' and (e.at, e.id) < (t.at, t.id))
+     and not exists (select 1 from links l join proofs q on q.id = l.id
+                      where q.paper = p.paper and l.told and not l.resent and not l.moved
+                        and l.sent_at between t.at - interval '10 minutes' and t.at + interval '10 minutes');
 $$;
 revoke all on function app_private.paper_asks(uuid, timestamptz) from public, anon, authenticated;
