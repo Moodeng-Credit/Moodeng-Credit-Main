@@ -80,6 +80,8 @@ export type PaperFault = {
    send: string;
    action: FaultAction;
 };
+/** A card's words. 'web_pay' is no fault code: a link's own ask, in the same card (webPayCard). */
+export type FaultCardWords = Pick<PaperFault, 'variant' | 'picture' | 'title' | 'send'> & { code: PaperCode | 'web_pay' };
 export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
    label?: string;
    hint?: string;
@@ -112,9 +114,36 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'wrong_paper-electric',
    'wrong_paper-gscore'
 ]);
-export const faultPicture = (fault: Pick<PaperFault, 'code' | 'picture'>): string => {
+export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;
    return `/papers-faults/${FAULT_PICTURES.has(own) ? own : fault.code}.webp`;
+};
+
+/** The row of a link that asks for the GCash PDF, because GCash's screenshots do not name who got a payment (webPayAsk.ts). It
+ * says nothing more than that. Pure. */
+export const WEB_PAY_ROW = 'web_pay_pdf';
+export const webPayCard = (lang: PapersLanguage): FaultCardWords & { button: string } =>
+   lang === 'fil'
+      ? {
+           code: 'web_pay',
+           variant: 'plain',
+           picture: 'plain',
+           title: 'Hindi kita sa ibang bayad kung sino ang nakatanggap', // FIL: native check
+           send: 'I-send ang GCash history mo bilang PDF, huling 30 araw.', // FIL: native check
+           button: 'I-add ang PDF' // FIL: native check
+        }
+      : {
+           code: 'web_pay',
+           variant: 'plain',
+           picture: 'plain',
+           title: 'Some payments don’t show who got the money',
+           send: 'Send your GCash history as a PDF, last 30 days.',
+           button: 'Add the PDF'
+        };
+/** The dates to pick in GCash: the last 30 days, and further back when the link was opened late. Pure. */
+export const webPayDays = (from: string | undefined, now = new Date()): { ranges: DayRange[]; today: string } => {
+   const month = lastMonthTo(now);
+   return { ranges: [isDay(from) && from < month.from ? { from, to: month.to } : month], today: month.to };
 };
 
 /** The card's buttons and links. "Add the missing days" and "Open" are words the step already has. */
