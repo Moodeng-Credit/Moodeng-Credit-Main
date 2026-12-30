@@ -12,6 +12,7 @@ import type { MyPapers, Paper } from '@/lib/papersStep';
 import {
    cardAsks,
    cardOnlyAsks,
+   changedElsewhere,
    continueRequest,
    type DraftRequest,
    parseMyRequestStatus,
@@ -132,7 +133,15 @@ describe('the one state of an unsent request', () => {
       expect(requestCard(draft(), papers([paper({ state: 'waiting_team' })]), null)).toEqual({ key: 'ready', now: 1, items: [] });
       expect(requestCard(draft(), { on: false }, null)?.key).toBe('ready');
       // Nobody has read the paper yet, so the form would stop it: with us, never "Send my request".
-      expect(requestCard(draft(), papers([paper({}), paper({ id: 'papers_payslips', label: 'Payslips', state: 'waiting_team' })]), null, false, true)).toEqual({
+      expect(
+         requestCard(
+            draft(),
+            papers([paper({}), paper({ id: 'papers_payslips', label: 'Payslips', state: 'waiting_team' })]),
+            null,
+            false,
+            true
+         )
+      ).toEqual({
          key: 'team',
          now: 1,
          items: [{ kind: 'paper', label: 'Payslips' }],
@@ -273,11 +282,18 @@ describe('going on from the card', () => {
    });
    it('changed on another phone since: amount, pay back, reason and day are the team’s copy; what only this phone has stays', () => {
       const referral = { id: 'r1', code: 'SAMPLE', boostAmount: 5 };
-      const old = local({ referral, terms: { loanAmount: '80', totalRepaymentAmount: '88', reason: 'Rent', days: '2027-01-05', payInParts: true } });
+      const old = local({
+         referral,
+         terms: { loanAmount: '80', totalRepaymentAmount: '88', reason: 'Rent', days: '2027-01-05', payInParts: true }
+      });
       const back = continueRequest(draft(), old, now);
       // "In 2 parts" was chosen for another amount.
       expect(back.terms).toEqual({ loanAmount: '20', totalRepaymentAmount: '23', reason: 'Electric bill', days: '2027-01-10' });
-      expect(back.draft).toMatchObject({ referral, profileName: 'Sample', flow: { contactsStepDone: true, borrowerContextPromptSeen: true } });
+      expect(back.draft).toMatchObject({
+         referral,
+         profileName: 'Sample',
+         flow: { contactsStepDone: true, borrowerContextPromptSeen: true }
+      });
       expect(back.check).toBeNull();
    });
    it('the team’s copy has no day or pay back: this phone’s', () => {
@@ -299,8 +315,34 @@ describe('going on from the card', () => {
       expect(continueRequest(draft({ dueDate: '2026-12-28' }), null, Date.parse('2026-12-21T22:00:00Z')).check).toEqual({ date: true });
    });
    it('over their limit today: the amount first; no limit known is no reason to stop', () => {
-      expect(continueRequest(draft(), local(), now, 15)).toMatchObject({ check: { amount: true }, draft: { flow: { showPapersStep: false } } });
+      expect(continueRequest(draft(), local(), now, 15)).toMatchObject({
+         check: { amount: true },
+         draft: { flow: { showPapersStep: false } }
+      });
       for (const limit of [20, 0, null]) expect(continueRequest(draft(), local(), now, limit).check).toBeNull();
+   });
+});
+
+describe('before a kept request goes out by itself', () => {
+   const mine = local().terms;
+   it('the same, no answer, the card off, or nothing there: it goes', () => {
+      for (const status of [null, { on: false } as const, { on: true, request: null } as const, { on: true, request: draft() } as const])
+         expect(changedElsewhere(status, mine)).toBeNull();
+      expect(changedElsewhere({ on: true, request: draft({ dueDate: '2027-01-10T00:00:00.000Z', repay: 23.0 }) }, mine)).toBeNull();
+   });
+   it.each([
+      ['amount', { amount: 15, repay: 16.5 }, { loanAmount: '15', totalRepaymentAmount: '16.5' }],
+      ['pay back', { repay: 22 }, { totalRepaymentAmount: '22' }],
+      ['reason', { reason: 'Rent' }, { reason: 'Rent' }],
+      ['day', { dueDate: '2027-01-15' }, { days: '2027-01-15' }]
+   ])('another %s on another phone: that one, and it stops', (_name, over, terms) => {
+      expect(changedElsewhere({ on: true, request: draft(over) }, mine)).toMatchObject(terms);
+   });
+   it('this request was sent from another phone: it stops; another request on the board is no reason to', () => {
+      const status = (reason: string) =>
+         ({ on: true, request: { ...draft({ reason }), stage: 'sent', loanId: 'l1', hold: null } }) as never;
+      expect(changedElsewhere(status('Electric bill'), mine)).toEqual(mine);
+      expect(changedElsewhere(status('Rent'), mine)).toBeNull();
    });
 });
 

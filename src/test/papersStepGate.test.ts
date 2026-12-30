@@ -249,9 +249,14 @@ describe('the IncomeAskStep ("show your income", Not now)', () => {
    it('switch off: as today, at the front of the form', async () => {
       journey.done = true;
       ask.value = { dashboard: false, loanRequest: true, required: false, reason: 'no_proof' };
-      await open(modalProps());
+      const onLeaveForDocuments = vi.fn();
+      await open(modalProps({ onLeaveForDocuments }));
       expect(container.querySelector('[data-testid=income-ask-step]')).not.toBeNull();
       expect(container.textContent).toContain('Not now');
+      // Before the terms were on the screen: what they send there never makes the request go out by itself.
+      const add = [...container.querySelectorAll('[data-testid=income-ask-step] button')].find((b) => !b.textContent?.includes('Not now'));
+      await act(async () => (add as HTMLElement).click());
+      expect(onLeaveForDocuments).toHaveBeenCalledExactlyOnceWith(false);
    });
    it('switch on: replaced by the papers step (no "Not now" for these people)', async () => {
       journey.done = true;

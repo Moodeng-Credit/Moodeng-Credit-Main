@@ -160,6 +160,28 @@ const dueStillFits = (day: string, now: number): boolean => {
    return ahead >= PICK_MIN_DAYS && ahead <= PICK_MAX_DAYS + PICK_MIN_DAYS;
 };
 
+/**
+ * Before a kept request goes out by itself: what the team's copy says when it was changed on another phone or in another
+ * browser, or this same request was sent there. Null = nothing we know of (also when the answer did not come, and while it
+ * waits for the ID check: that copy is not in this answer). Pure.
+ */
+export function changedElsewhere(status: MyRequestStatus | null, mine: LoanRequestTerms): LoanRequestTerms | null {
+   const request = status?.on ? status.request : null;
+   if (!request) return null;
+   const isSameRequest = request.amount === Number(mine.loanAmount) && request.reason === mine.reason.trim();
+   if (request.stage === 'sent') return isSameRequest ? mine : null;
+   const isSameRepay = request.repay === null || Math.abs(request.repay - Number(mine.totalRepaymentAmount)) < 0.005;
+   const isSameDay = !request.dueDate || request.dueDate.slice(0, 10) === mine.days.slice(0, 10);
+   if (isSameRequest && isSameRepay && isSameDay) return null;
+   return {
+      loanAmount: String(request.amount),
+      totalRepaymentAmount: request.repay === null ? mine.totalRepaymentAmount : String(request.repay),
+      reason: request.reason || mine.reason,
+      days: request.dueDate || mine.days,
+      ...(mine.payInParts && request.amount === Number(mine.loanAmount) ? { payInParts: true } : {})
+   };
+}
+
 /** What no longer holds, so the form opens on it first: over their limit today, or a pay-back day they can't pick any more. */
 export type ContinueCheck = { amount?: true; date?: true };
 
