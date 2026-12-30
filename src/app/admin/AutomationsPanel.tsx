@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { type Automation, type AutomationStep, listAutomations, saveAutomation } from '@/app/admin/adminSupabase';
+import PersonLink from '@/app/admin/trail/PersonLink';
 
 // Admin → Campaigns → Automations: journeys that run by themselves every day at 10:00 Manila
 // (campaign-automations). Today: "Repaid → come back". Switch it on/off, edit each step's day and
@@ -179,7 +180,9 @@ export default function AutomationsPanel() {
                      {automation.recentSends.map((r) => (
                         <li key={`${r.user_id}-${r.step}-${r.channel}-${r.created_at}`}>
                            <span className="text-[#7a6b8f]">{shortDateTime(r.created_at)}</span>{' '}
-                           <span className="font-bold">{r.users?.display_name || r.users?.username || r.users?.email || r.user_id}</span>
+                           <PersonLink className="font-bold text-inherit no-underline hover:underline" userId={r.user_id}>
+                              {r.users?.display_name || r.users?.username || r.users?.email || r.user_id}
+                           </PersonLink>
                            {` · step ${r.step} · ${CHANNEL_LABEL[r.channel]} · `}
                            <span className={r.status === 'sent' ? 'text-emerald-300' : r.status === 'failed' ? 'text-red-300' : 'text-[#a89bb8]'}>
                               {r.status}

@@ -582,7 +582,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       return (
          <article key={row.userId} id={`call-${row.userId}`} data-flip={row.userId} className="bento-tray calls-hero" data-kind={kind}>
             <div className="bento-box calls-hero-top" data-tone={row.userId === topId ? 'nori' : undefined}>
-               <BentoPhoto className="calls-hero-photo" face={face} name={personName(row)} />
+               <BentoPhoto className="calls-hero-photo" face={face} name={personName(row)} trail={trail} userId={row.userId} />
                <div className="calls-hero-who">
                   <p className="calls-hero-state">
                      <BentoState pill tone={kind === 'now' ? 'good' : 'plain'}>
@@ -657,7 +657,15 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                         : formatClock(Date.parse(row.callStartsAt))}
                   </span>
                ) : null}
-               {tab === 'upcoming' ? <BentoPhoto className="calls-row-photo" face={faces[row.userId]} name={personName(row)} /> : null}
+               {tab === 'upcoming' ? (
+                  <BentoPhoto
+                     className="calls-row-photo"
+                     face={faces[row.userId]}
+                     name={personName(row)}
+                     trail={trail}
+                     userId={row.userId}
+                  />
+               ) : null}
                <span className="calls-row-who">
                   <span className="calls-row-name">
                      {nameLink(row)}
