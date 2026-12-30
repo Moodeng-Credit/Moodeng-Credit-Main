@@ -145,7 +145,7 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
          .eq('status', p.status)
          .is('decision', null)
          .select('id');
-   for (const p of todo.drop) await settle(p, `${settledError(p.error)}${closed.has(p.user_id) ? ' (their account is closed)' : ' (they sent the same files again later)'}`);
+   for (const p of todo.drop) await settle(p, `${settledError(p.error)}${closed.has(p.user_id) && !waitsForClaude(p.error) ? ' (their account is closed)' : ' (they sent the same files again later)'}`);
    const chat = ((settings ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'kyc_alert_chat_id')?.value;
    for (const p of todo.giveUp) {
       const { data: done } = await settle(p, settledError(p.error));
