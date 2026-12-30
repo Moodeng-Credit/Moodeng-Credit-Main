@@ -2,7 +2,7 @@ import { faultPicture, type PaperFault } from '@/lib/paperFaults';
 import { keepDates } from '@/lib/papersStep';
 
 // What is wrong with the paper they sent, where they sent it: the picture, the one fact, the one thing to send. What comes
-// after it (the way to the guide, the one button) belongs to the page: PapersStep, /documents. One picture per fix code, and
+// after it (the way to the guide, the one button) belongs to the page: PapersStep, /documents. Each variant has its picture, and
 // only the card on screen loads its own.
 
 export default function FaultCard({
@@ -32,7 +32,7 @@ export default function FaultCard({
             decoding="async"
             draggable={false}
             height={96}
-            src={faultPicture(fault.code)}
+            src={faultPicture(fault)}
             width={96}
          />
          <div className="min-w-0 flex-1">
