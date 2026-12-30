@@ -82,7 +82,7 @@ export default function PersonRow({ user, who, cells, late, plan, tags, face, tr
       >
          <AdminLiveRow ids={[user.id]}>
             <div className="bento-ur-line">
-               <BentoPhoto className="bento-ur-photo" face={face} name={name} />
+               <BentoPhoto className="bento-ur-photo" face={face} name={name} trail={trail} userId={user.id} />
                <div className="bento-ur-who">
                   <h3>
                      <PersonLink title={name} trail={trail} userId={user.id}>

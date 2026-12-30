@@ -8,7 +8,7 @@ import {
    rentCheck,
    sideCheck
 } from '@/app/admin/scorecard/answerChecks';
-import { householdMoney as php, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
+import { householdMoney as php, sendMonthOf, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import { idNameOf, profileBand } from '@/app/admin/user/evidenceInput';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
@@ -283,6 +283,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    const pay = payAnswersFrom(u?.pay_answers);
    const slip = input.income?.payslip ?? null;
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
+   const sendMonth = sendMonthOf(input.income);
    const band = str(r.get('band')?.v) as BandId | null;
    const profile = d ? profileBand(d as unknown as Parameters<typeof profileBand>[0]) : null;
    const q1 = pay
@@ -292,14 +293,14 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
              'pay',
              'Monthly pay',
              `${
-                slip.month
-                   ? `${php(slip.month.net)} after deductions a month${slip.month.count > 1 ? ` (${slip.month.count} payslips added up)` : ''}`
+                sendMonth
+                   ? `${php(sendMonth.net)} after deductions a month${sendMonth.count > 1 ? ` (${sendMonth.count} payslips added up)` : ''}`
                    : perMonth === 1
                      ? `${php(slip.net)} after deductions`
                      : perMonth != null
                        ? `${php(slip.net)} after deductions per payslip (${slip.periodDays} days)`
                        : `${php(slip.net)} after deductions on one payslip`
-             }${!slip.month && slip.oneTime ? `, ${php(slip.oneTime.php)} of it 13th-month or bonus pay` : ''}`,
+             }${!sendMonth && slip.oneTime ? `, ${php(slip.oneTime.php)} of it 13th-month or bonus pay` : ''}`,
              'payslip'
           )
         : band && BANDS[band]

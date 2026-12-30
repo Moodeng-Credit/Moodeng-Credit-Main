@@ -1,6 +1,6 @@
 import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { basicsFor, billsWords, householdMoney, signedMoney } from '@/app/admin/scorecard/householdBudget';
+import { afterBasicsText, basicsFor, billsWords, fromPay, householdMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
@@ -481,23 +481,31 @@ function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: Evidenc
 
 const PAY_FROM = { payslip: 'on the payslip', seen: 'seen landing', said: 'as they say' } as const;
 
+const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 function leftRow(card: Scorecard): EvidenceRow {
    const h = card.household;
    if (!h || h.payMonth == null)
       return row('left', LABEL.left, 'missing', 'Cannot be worked out: we do not know their pay', { word: 'Not known' });
-   const from = `${householdMoney(h.payMonth)} a month (${PAY_FROM[h.payFrom ?? 'said']})`;
+   const from = `${fromPay(h, h.payMonth)} a month (${PAY_FROM[h.payFrom ?? 'said']})`;
    const slip = card.income?.payslip;
    const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
    const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
+   const range = afterBasicsText(h);
+   const basics = range ? `${upFirst(range)} after basics for ${basicsFor(h)}` : null;
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
-      return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it`, { word: 'Nothing left', quote });
-   const fact =
+      return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it${basics ? `. ${basics}` : ''}`, {
+         word: 'Nothing left',
+         quote
+      });
+   const bills =
       h.leftAfterBills == null
          ? `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`
-         : `${householdMoney(h.leftAfterBills)} of ${from}, after ${costs}`;
-   // By how much comes first: a closed row is one line. The same figure as the box in the details and the one on top.
+         : `${upFirst(fromPay(h, h.leftAfterBills))} of ${from}, after ${costs}`;
+   // What is left comes first: a closed row is one line. The same range as the box in the details and the one on top.
+   const fact = basics ? `${basics}. ${bills}` : bills;
    if (h.leftAfterNeeds != null && h.leftAfterNeeds < 0)
-      return row('left', LABEL.left, 'ask', `${signedMoney(h.leftAfterNeeds)} after basics for ${basicsFor(h)}. ${fact}`, {
+      return row('left', LABEL.left, 'ask', fact, {
          word: 'Ask about it',
          quote
       });

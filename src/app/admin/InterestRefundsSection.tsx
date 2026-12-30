@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { type AdminInterestRefund, listInterestRefunds, logAdminAction, setInterestRefundSent } from '@/app/admin/adminSupabase';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import PersonLink from '@/app/admin/trail/PersonLink';
 
 const personLabel = (p: { username: string | null; display_name: string | null } | null | undefined) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -98,7 +99,10 @@ export default function InterestRefundsSection() {
                      <div className="min-w-0">
                         <p className="text-base font-black text-white">
                            {r.status === 'pending' ? '💸 ' : ''}
-                           Send ${Number(r.amount_usd).toFixed(2)} to {personLabel(r.user)}{' '}
+                           Send ${Number(r.amount_usd).toFixed(2)} to{' '}
+                           <PersonLink className="text-inherit underline underline-offset-4 hover:decoration-2" userId={r.user?.id}>
+                              {personLabel(r.user)}
+                           </PersonLink>{' '}
                            {r.status === 'sent' ? <span className="text-emerald-300">sent</span> : null}
                            {r.status === 'voucher' ? <span className="text-emerald-300">took a voucher</span> : null}
                         </p>
