@@ -189,3 +189,10 @@ Deno.test('small change is left out and counted; two small papers are not added 
    assertEquals(who([small, small]), [[], 1]);
    assertEquals(who([small, enough]), [['2026-12-17'], 0]);
 });
+
+Deno.test('one a day for a week: the team is told (webPays.ts), but nobody gets a link for it', () => {
+   const rows = ['2026-12-15', '2026-12-16', '2026-12-17'].map((d) => row(d, '8:00 PM', -500));
+   assertEquals(webRuns(rows), [{ d: '2026-12-15', to: '2026-12-17', n: 3, php: 1500 }]);
+   const scan = { user_id: 'u1', origin: 'statement', created_at: '2026-12-18T00:00:00Z', web_pays: webRuns(rows) };
+   assertEquals(webPayPapers([], [scan], Date.parse('2026-12-19')).size, 0);
+});

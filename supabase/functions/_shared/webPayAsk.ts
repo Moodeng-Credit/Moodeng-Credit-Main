@@ -85,6 +85,9 @@ export type WebPayAsk = { user_id: string; contact_id: string | null; run: WebRu
 export const WEB_ASK_DAYS = 7;
 const DAY = 86_400_000;
 
+/** The link asks about one day. A run over a week (webPays.ts, 2026-12-30) only tells the team, it asks nobody. Pure. */
+const oneDay = (r: WebRun) => !r.to;
+
 /** Whose papers show such a run, the newest paper first. Pure. */
 export const webPayPapers = (docs: readonly DocRow[], scans: readonly ScanRow[], now: number): Map<string, WebPaper[]> => {
    const lately = (r: { created_at: string }) => Date.parse(r.created_at) > now - WEB_ASK_DAYS * DAY;
@@ -92,12 +95,12 @@ export const webPayPapers = (docs: readonly DocRow[], scans: readonly ScanRow[],
    for (const d of docs) {
       if (!d.user_id || d.status !== 'done' || d.decision === 'declined' || !lately(d) || !flagsOf(d.flags).some(isWebPayFind)) continue;
       const rows = (Array.isArray(d.transactions) ? d.transactions : []) as Row[];
-      found.push({ user: d.user_id, at: d.created_at, rows, runs: webRuns(rows) });
+      found.push({ user: d.user_id, at: d.created_at, rows, runs: webRuns(rows).filter(oneDay) });
    }
    for (const s of scans) {
       // The copy of a paper from the list above: that row decides, also when it was declined.
       if (!s.user_id || s.origin === 'income_doc' || !lately(s)) continue;
-      found.push({ user: s.user_id, at: s.created_at, rows: null, runs: savedWebRuns(s.web_pays) });
+      found.push({ user: s.user_id, at: s.created_at, rows: null, runs: savedWebRuns(s.web_pays).filter(oneDay) });
    }
    const by = new Map<string, WebPaper[]>();
    for (const { user, runs, rows } of found.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)))
