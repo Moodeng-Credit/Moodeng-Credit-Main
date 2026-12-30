@@ -52,7 +52,7 @@ import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
-import { type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
+import { dayMonthOf, type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
 import {
    approxIdr,
    clipRepayIdr,
@@ -91,6 +91,7 @@ import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushS
 import { type QuickQuestion } from '@/lib/quickQuestions';
 import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import type { ContinueCheck } from '@/lib/requestStatus';
 import { saveSecondContact, type SecondContactApp } from '@/lib/secondContact';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
 // HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
@@ -250,6 +251,8 @@ export interface LoanRequestResume {
    referral: AppliedReferralCode | null;
    borrowerContext: BorrowerContextState;
    profileName: string;
+   /** From their card: what no longer holds, shown on the first screen before the papers. */
+   check?: ContinueCheck | null;
    /** The screen they're on, for the team's "Started, not sent" list. Not used to resume. */
    stopStep?: LoanRequestStopStep;
 }
@@ -1090,6 +1093,8 @@ export default function LoanRequestModal({
    const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
    // Reopened to go back to the papers step, and the server has not said yet what is on it (slow or no signal).
    const [papersBack, setPapersBack] = useState(false);
+   // The day they had picked before, when it can't be picked any more: said next to the new one.
+   const [oldDay, setOldDay] = useState<string | null>(null);
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
    const papersCheckingRef = useRef(false);
@@ -1534,7 +1539,15 @@ export default function LoanRequestModal({
          setIsApplyingReferralCode(false);
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
-         setPapersBack(resume.flow.showPapersStep === true && !isIdLoan);
+         // Something to look at first: they are still on their way to the papers.
+         setPapersBack((resume.flow.showPapersStep === true || Boolean(resume.check)) && !isIdLoan);
+         // Their own day stays, while it is one they can pick.
+         datePickedRef.current = true;
+         if (resume.check) {
+            if (resume.check.amount) setTermErrors({ amount: overLimitText });
+            const first = resume.check.amount ? 'borrow-amount' : 'repaymentDate';
+            window.requestAnimationFrame(() => document.getElementById(first)?.scrollIntoView?.({ block: 'center' }));
+         }
          if (resume.flow.showPapersStep && !isIdLoan) {
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                // No answer: still the place to come back to, so the draft keeps it.
@@ -1849,17 +1862,24 @@ export default function LoanRequestModal({
    const pickMaxDate = lastPickDay(paydays, today);
    const datePickedRef = useRef(false);
    useEffect(() => {
-      if (!isOpen) datePickedRef.current = false;
+      if (isOpen) return;
+      datePickedRef.current = false;
+      setOldDay(null);
    }, [isOpen]);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
+      // Their own day from before may be a payday + 1 past the usual last day: only once we know their paydays.
+      if (datePickedRef.current && selectedDate && paydayPending) return;
       const inRange = selectedDate >= pickMinDate && selectedDate <= pickMaxDate;
       if (datePickedRef.current && inRange) return;
+      if (datePickedRef.current && parseIsoDate(selectedDate)) setOldDay(selectedDate);
+      datePickedRef.current = false;
       if (selectedDate !== fixedTermDate) selectCalendarDate(parseIsoDate(fixedTermDate) ?? undefined);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- selectCalendarDate is recreated every render
-   }, [isOpen, isIdLoan, selectedDate, fixedTermDate, pickMinDate, pickMaxDate]);
+   }, [isOpen, isIdLoan, selectedDate, fixedTermDate, pickMinDate, pickMaxDate, paydayPending]);
    const pickDate = (date: Date | undefined) => {
       if (date) datePickedRef.current = true;
+      setOldDay(null);
       selectCalendarDate(date);
    };
    // Their payday answer (PaydayPicker): saved for next time, and the date follows it unless they pick one later.
@@ -3708,6 +3728,17 @@ export default function LoanRequestModal({
                                           </button>
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
+                                       {oldDay ? (
+                                          <p
+                                             className="text-pretty text-[14px] font-[590] leading-[19px] text-md-heading"
+                                             data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
+                                             data-testid="loan-old-day"
+                                          >
+                                             {reasonLocale === 'fil'
+                                                ? `${dayMonthOf(oldDay)} ang pinili mo dati. Hindi na puwede ang araw na iyon, kaya bago na ito.` // FIL: native check
+                                                : `You picked ${dayMonthOf(oldDay)} before. That day no longer works, so this is a new one.`}
+                                          </p>
+                                       ) : null}
                                        {paydaySuggestion ? (
                                           <PaydayDateAdvice
                                              paydays={paydays}

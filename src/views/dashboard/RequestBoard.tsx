@@ -1321,7 +1321,7 @@ function RequestBoard$() {
    };
 
    /** Every check the "Apply" button makes, then the form. `beforeOpen` runs only when the form really opens. */
-   const openLoanForm = async (beforeOpen?: () => void) => {
+   const openLoanForm = async (beforeOpen?: (available: number) => void) => {
       if (isOpeningLoanRequest) return;
       if (idNeedsOnboarding) {
          navigate(ID_PATHS.onboarding);
@@ -1344,7 +1344,7 @@ function RequestBoard$() {
 
          // Not ID-checked yet: that is the last step of sending, so the request they started opens filled in here too.
          if (!isWorldIdVerified) {
-            beforeOpen?.();
+            beforeOpen?.(freshAvailable);
             setShowModal(true);
             return;
          }
@@ -1365,7 +1365,7 @@ function RequestBoard$() {
          if (!(await ensureCanCreateLoanRequest())) {
             return;
          }
-         beforeOpen?.();
+         beforeOpen?.(freshAvailable);
          setShowModal(true);
       } finally {
          window.setTimeout(() => setIsOpeningLoanRequest(false), 180);
@@ -1379,23 +1379,24 @@ function RequestBoard$() {
       const request = myRequest.read?.request;
       if (request?.stage !== 'draft' || !effectiveUser?.id) return;
       const isReady = myRequest.card?.key === 'ready' || myRequest.card?.items.some((item) => item.kind === 'video') === true;
-      await openLoanForm(() => {
-         const { terms, draft } = continueRequest(request, loadLoanRequestDraft(effectiveUser.id));
+      await openLoanForm((available) => {
+         const { terms, draft, check } = continueRequest(request, loadLoanRequestDraft(effectiveUser.id), Date.now(), available);
          setLoanAmount(terms.loanAmount);
          setTotalRepaymentAmount(terms.totalRepaymentAmount);
          setReason(terms.reason);
          setDays(terms.days);
          setPayInParts(Boolean(terms.payInParts));
          setSkipWhichLoan(true);
-         if (!draft) return;
          setAppliedReferral(draft.referral);
          setLoanRequestResume({
-            flow: { ...draft.flow, showPapersStep: !isReady },
+            flow: { ...draft.flow, showPapersStep: !isReady && !check },
+            check,
             referral: draft.referral,
             borrowerContext: draft.borrowerContext,
             profileName: draft.profileName
          });
-         if (isReady) setAutoSendLoanRequest(true);
+         // Never by itself with an amount or a day that no longer holds.
+         if (isReady && !check) setAutoSendLoanRequest(true);
       });
    };
    const continueMyRequestRef = useRef(continueMyRequest);
