@@ -449,3 +449,47 @@ describe('whose name is on the bill (20261218020000)', () => {
       expect(sql).toContain(`who in (${BILL_WHO.map((w) => `'${w}'`).join(', ')})`);
    });
 });
+
+describe('payslips: how they are paid, and which ones to send', () => {
+   const rowOf = (extra: Record<string, unknown>) => {
+      const row = on([paper('papers_payslips', 'missing', extra)]) as { papers: Array<{ paid?: string; want?: unknown }> };
+      const { paid, want } = row.papers[0];
+      return { paid, want };
+   };
+   const newer = { from: '2026-12-01', to: '2026-12-15' };
+   const older = { from: '2026-11-16', to: '2026-11-30' };
+   it('the values we know, the newest first', () => {
+      expect(rowOf({ paid: 'twice', want: [older, { ...newer, have: true, name: 'x' }] })).toEqual({
+         paid: 'twice',
+         want: [{ ...newer, have: true }, older]
+      });
+      expect(rowOf({ paid: 'month', want: [{ from: '2026-11-01', to: '2026-11-30' }] }).want).toHaveLength(1);
+      for (const paid of ['week', 'day']) expect(rowOf({ paid, want: [newer] })).toEqual({ paid, want: undefined });
+   });
+   it('anything else is dropped; one bad payslip drops both', () => {
+      for (const paid of [undefined, null, 'changes', 'Twice', 2, {}])
+         expect(rowOf({ paid, want: [newer] })).toEqual({ paid: undefined, want: undefined });
+      for (const want of [
+         undefined,
+         null,
+         [],
+         'x',
+         [newer, null],
+         [newer, { from: older.to, to: older.from }],
+         [newer, { from: 'soon', to: '2026-12-15' }],
+         [newer, older, older]
+      ])
+         expect(rowOf({ paid: 'twice', want })).toEqual({ paid: 'twice', want: undefined });
+      expect(rowOf({ paid: 'twice', want: [{ ...newer, have: 'yes' }] }).want).toEqual([newer]);
+   });
+   it('only on the payslips, and nothing to send when they are done', () => {
+      const p = on([
+         paper('papers_history', 'missing', { paid: 'twice', want: [newer] }),
+         paper('papers_payslips', 'done', { paid: 'twice', want: [newer] })
+      ]) as {
+         papers: Array<Record<string, unknown>>;
+      };
+      expect(p.papers[0]).not.toHaveProperty('paid');
+      expect([p.papers[1].paid, p.papers[1].want]).toEqual(['twice', undefined]);
+   });
+});
