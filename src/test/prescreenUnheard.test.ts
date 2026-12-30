@@ -196,7 +196,7 @@ describe('"I couldn’t hear you" on the pre-screening page', () => {
       expect(text()).toContain('I still can’t hear you. No problem! Type your answer.');
       expect([button('Record again'), button('Try the camera again')]).toEqual([null, null]);
       await type('I am Test Person, 30 years old, a cashier in a grocery.');
-      await click('Send my video');
+      await click('Next');
       expect(savedAnswers().at(-1)).toMatchObject({
          q: 'intro',
          text: 'I am Test Person, 30 years old, a cashier in a grocery.',
