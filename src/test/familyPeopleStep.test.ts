@@ -4,6 +4,7 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import FamilyPeopleStep from '@/components/aboutYou/FamilyPeopleStep';
 import PayStep from '@/components/aboutYou/PayStep';
 
@@ -188,5 +189,25 @@ describe('"Your pay" after it', () => {
       pay(2000, 'JPY');
       await toLast();
       expect(at('pay-remit')).not.toBeNull();
+   });
+});
+
+describe('"About you" with the card on', () => {
+   const about = async (on: boolean) => {
+      server.rpc.mockResolvedValue({ data: on, error: null });
+      await act(async () => root.render(h(AboutYouStep, { onDone, signedIn: true, source: 'signup' })));
+   };
+   it('leaves out the other people, says 3 taps, and the family band is still there', async () => {
+      await about(true);
+      expect(server.rpc).toHaveBeenCalledWith('family_people_on');
+      expect(at('about-others')).toBeNull();
+      expect(at('about-kids')).not.toBeNull();
+      expect(host.textContent).toContain('3 quick taps.');
+      expect(at('family-stage')).not.toBeNull();
+   });
+   it('off: asks both, as before', async () => {
+      await about(false);
+      expect(at('about-others')).not.toBeNull();
+      expect(host.textContent).toContain('4 quick taps.');
    });
 });
