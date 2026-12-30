@@ -19,7 +19,7 @@ import {
    paperFault,
    shortHistoryDays
 } from '@/lib/paperFaults';
-import { appGuide, hasAppGuide, stepWithDays } from '@/lib/papersHowTo';
+import { appGuide, hasAppGuide, howToId, stepWithDays } from '@/lib/papersHowTo';
 import { type Paper, type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HOWTO } from '@/lib/statement/howto';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
@@ -225,17 +225,103 @@ describe('without `saw`: only what the row tells today', () => {
       expect(text({ code: 'old_history', from: '2026-10-30' })).toBe('Your history is too old | Send it from 30 Oct to today. | again');
    });
 
-   it('names the app only when we know it; the server’s answer does not carry `saw` yet', () => {
+   it('one month over several files: the days of all of them, and only the missing ones are asked', () => {
+      const window = (...seen: Array<[string, string]>) => ({
+         from: '2026-12-01',
+         to: '2026-12-30',
+         seen: seen.map(([from, to]) => ({ from, to }))
+      });
+      const saw = { provider: 'gcash', from: '2026-12-10', to: '2026-12-14', adds_up: true } as const;
+      expect(text({ days: 5, saw, window: window(['2026-12-01', '2026-12-14']) })).toBe(
+         'Your history shows 1 Dec to 14 Dec | Send 15 Dec to today too. Same GCash. | add'
+      );
+      expect(text({ days: 5, saw, window: window(['2026-12-01', '2026-12-05'], ['2026-12-20', '2026-12-30']) })).toBe(
+         'Your history is missing some days | Send 6 Dec to 19 Dec too. Same GCash. | add'
+      );
+      // Not the days of the newest file alone.
+      expect(text({ days: 5, saw, window: window(['2026-12-01', '2026-12-07'], ['2026-12-10', '2026-12-14']) })).toContain(
+         'shows 12 days so far | Send 15 Dec to today too.'
+      );
+      // Only small holes left, but too many: all of it again.
+      expect(text({ days: 5, window: window(['2026-12-03', '2026-12-14'], ['2026-12-17', '2026-12-30']) })).toContain(
+         'Send the last 30 days'
+      );
+   });
+
+   it('names the app only when we know it', () => {
       expect(paperApp({ hint: 'From the same Maya as last time, from 30 Oct to today' })).toBe('maya');
       expect(paperApp({ hint: 'The last 30 days' })).toBeNull();
-      for (const id of Object.keys(SAW_APPS) as SawApp[]) expect(HOWTO[id].name).toBe(SAW_APPS[id]);
-      const parsed = parseMyPapers({
-         on: true,
-         papers: [
-            { id: 'papers_history', state: 'not_enough', code: 'short_history', days: 12, saw: { from: '2026-12-03', to: '2026-12-14' } }
-         ]
-      });
-      expect(parsed?.on && parsed.papers[0]).not.toHaveProperty('saw');
+      for (const id of Object.keys(SAW_APPS) as SawApp[]) expect(HOWTO[howToId(id)].name).toContain(SAW_APPS[id]);
+   });
+
+   it('the server’s answer: what we saw, and only the values we know', () => {
+      const sawOf = (saw: unknown, state = 'not_enough', code = 'short_history') => {
+         const parsed = parseMyPapers({ on: true, papers: [{ id: 'papers_history', state, code, days: 12, saw }] });
+         return parsed?.on ? parsed.papers[0].saw : null;
+      };
+      const all = {
+         provider: 'maribank',
+         kind: 'receipt',
+         from: '2026-12-03',
+         to: '2026-12-14',
+         adds_up: true,
+         slips: [{ from: '2026-12-01', to: '2026-12-15' }],
+         same: true,
+         shape: 'one_day',
+         cut: 'amounts',
+         pages: { missing: [2], of: 3 },
+         why: 'blur',
+         flow: 'empty',
+         other_name: true,
+         is_file: true,
+         files: 2,
+         tries: 1
+      };
+      expect(sawOf(all)).toEqual(all);
+      expect(sawOf(all, 'done')).toBeUndefined();
+      for (const bad of [
+         undefined,
+         null,
+         'blur',
+         [],
+         {},
+         { name: 'Juana Sample', provider: 'Juana Sample', kind: 'x', why: 'too blurry', cut: 1, flow: null, shape: 'toString' },
+         { from: '2026-12-14', to: '2026-12-03' },
+         { same: 'true', adds_up: 1, other_name: {}, is_file: 'yes', files: 0, tries: 1.5 },
+         {
+            slips: [
+               { from: '2026-12-01', to: '2026-12-15' },
+               { from: null, to: '2026-12-31' }
+            ]
+         },
+         { pages: { missing: [4], of: 3 } },
+         { pages: { missing: [], of: 3 } }
+      ])
+         expect(sawOf(bad)).toBeUndefined();
+      expect(sawOf({ why: 'dark', note: 'Juana Sample' })).toEqual({ why: 'dark' });
+   });
+
+   it('the cards read what the database sends', () => {
+      const card = (id: string, code: string, saw: unknown) => {
+         const parsed = parseMyPapers({ on: true, papers: [{ id, state: 'not_enough', code, saw }] });
+         const f = parsed?.on ? paperFault(parsed.papers[0], 'en', NOW) : null;
+         return f && `${f.variant} | ${f.title}`;
+      };
+      expect(
+         card('papers_history', 'short_history', { provider: 'maribank', from: '2026-12-03', to: '2026-12-14', adds_up: true })
+      ).toContain('dates |');
+      expect(card('papers_history', 'wrong_paper', { kind: 'home_screen' })).toBe('home_screen | This is the app’s home screen');
+      expect(card('papers_payslips', 'wrong_paper', { kind: 'history', provider: 'maya' })).toBe('history | This is a Maya history');
+      expect(card('papers_payslips', 'half_month', { slips: [{ from: '2026-12-01', to: '2026-12-15' }] })).toContain('first_half |');
+      expect(card('papers_payslips', 'half_month', { slips: [{ from: '2026-12-01', to: '2026-12-15' }], same: true })).toContain('same |');
+      expect(card('papers_payslips', 'unreadable', { why: 'glare' })).toContain('glare |');
+      expect(card('papers_history', 'unreadable', { why: 'file' })).toContain('file |');
+      expect(card('papers_history', 'locked_pdf', { files: 2 })).toContain('many |');
+      expect(card('papers_history', 'locked_pdf', { tries: 1, files: 2 })).toContain('tried |');
+      expect(card('papers_history', 'cut_off', { cut: 'amounts', provider: 'gcash' })).toContain('plain |');
+      expect(card('papers_history', 'garbled_print', { is_file: true })).toContain('file |');
+      expect(card('papers_payslips', 'old_history', { from: '2026-08-01', to: '2026-08-31' })).toBe('ends | This payslip is from August');
+      expect(card('papers_payslips', 'short_earnings', { from: '2026-12-01', to: '2026-12-28', adds_up: true })).toContain('months |');
    });
 });
 

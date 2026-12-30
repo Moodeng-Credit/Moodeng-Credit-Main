@@ -4,7 +4,7 @@
 // The card: @/components/papersGuide/AppGuide.
 import type { FaultVariant } from '@/lib/paperFaults';
 import { dayMonthOf, type PapersLanguage, type SawApp } from '@/lib/papersStep';
-import { HOWTO, type HowToPic, type HowToRoute, type HowToStep } from '@/lib/statement/howto';
+import { HOWTO, type HowToPic, type HowToRoute, type HowToStep, type ProviderId } from '@/lib/statement/howto';
 import { type DayRange, rangeWords } from '@/lib/twoMonths';
 
 export type GuideStep = {
@@ -18,6 +18,9 @@ export type GuideStep = {
    note?: string;
 };
 export type AppGuideSpec = { app: SawApp; name: string; logo: string; steps: GuideStep[] };
+
+/** The app's id in the how-to table: MariBank still has its old name there. */
+export const howToId = (app: SawApp): Exclude<ProviderId, 'other'> => (app === 'maribank' ? 'seabank' : app);
 
 const LOGOS: Partial<Record<SawApp, string>> = { gcash: '/bank-logos/gcash.webp' };
 export const hasAppGuide = (app: SawApp | null): app is SawApp => app !== null && app in LOGOS;
@@ -60,7 +63,7 @@ export function appGuide(
 ): AppGuideSpec | null {
    const logo = app ? LOGOS[app] : undefined;
    if (!app || !logo) return null;
-   const routes: readonly HowToRoute[] = HOWTO[app].routes;
+   const routes: readonly HowToRoute[] = HOWTO[howToId(app)].routes;
    const shots = variant === 'one_screen';
    const route = routes.find((r) => (r.output === 'screenshots') === shots) ?? routes[0];
    const range = { from: days.ranges[0].from, to: days.ranges[days.ranges.length - 1].to };
@@ -76,7 +79,7 @@ export function appGuide(
          ? { pic: s.pic, text, fix: true, ...note }
          : { pic: s.pic, text: text.slice(cut + 2), first: text.slice(0, cut), fix: true, ...note };
    });
-   return { app, name: HOWTO[app].name, logo, steps };
+   return { app, name: HOWTO[howToId(app)].name, logo, steps };
 }
 
 export const APP_GUIDE_COPY = {

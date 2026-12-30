@@ -84,16 +84,19 @@ export type Paper = {
    checking?: boolean;
    /** A bill in another name: who that is to them (migration 20261218020000). */
    whose?: BillWhose;
-   /** Two months of history (over $20): the days we have so far, from every file they sent. */
+   /** The days of history we have so far, from every file that counts together: of the two months, or of the last 30 days. */
    window?: HistoryWindow;
    /**
-    * not_enough: what we saw on the newest send. The server does not send it yet and parseMyPapers does not read it: only the
-    * dev preview fills it in. Without it the fix card says what `days`, `from` and `window` already tell.
+    * not_enough: what we saw on the send with the fault (app_private.paper_saw). An older database does not send it: then the fix
+    * card says what `days`, `from` and `window` already tell.
     */
    saw?: PaperSaw;
 };
 
-/** The apps `saw.provider` can name: the ids of @/lib/statement/howto, with the names it gives them. */
+/**
+ * The apps `saw.provider` can name (app_private.bank_id has the same list): the ids of @/lib/statement/howto with the names it
+ * gives them, but for MariBank, which is `seabank` there.
+ */
 export const SAW_APPS = {
    gcash: 'GCash',
    maya: 'Maya',
@@ -102,7 +105,10 @@ export const SAW_APPS = {
    unionbank: 'UnionBank',
    landbank: 'Landbank',
    gotyme: 'GoTyme',
-   cimb: 'CIMB'
+   cimb: 'CIMB',
+   maribank: 'MariBank',
+   metrobank: 'Metrobank',
+   securitybank: 'Security Bank'
 } as const;
 export type SawApp = keyof typeof SAW_APPS;
 /**
@@ -192,6 +198,50 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    return { doc: r.doc, total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length, open };
 };
 
+const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'other'] as const;
+const SAW_SHAPES = ['one_screen', 'one_day'] as const;
+const SAW_CUTS = ['amounts', 'top', 'corners'] as const;
+const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file'] as const;
+const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
+const countOf = (v: unknown, max = 50): number | undefined =>
+   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : undefined;
+
+/** What we saw: the values we know, everything else is dropped. Undefined = nothing to say. Pure. */
+export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+   const r = raw as Record<string, unknown>;
+   const [from, to] = [dayOf(r.from), dayOf(r.to)];
+   const slips = (Array.isArray(r.slips) ? r.slips : []).map((s: unknown) => {
+      const x = s && typeof s === 'object' ? (s as Record<string, unknown>) : {};
+      const [a, b] = [dayOf(x.from), dayOf(x.to)];
+      return a && b && a <= b ? { from: a, to: b } : null;
+   });
+   const p = r.pages && typeof r.pages === 'object' ? (r.pages as Record<string, unknown>) : {};
+   const of = countOf(p.of, 200);
+   const missing = (Array.isArray(p.missing) ? p.missing : []).map((n: unknown) => countOf(n, of ?? 0));
+   const saw: PaperSaw = {
+      provider: oneOf(Object.keys(SAW_APPS) as SawApp[], r.provider),
+      kind: oneOf(SAW_KINDS, r.kind),
+      ...(from && to && from > to ? {} : { from: from ?? undefined, to: to ?? undefined }),
+      adds_up: r.adds_up === true || undefined,
+      // One payslip we can't read the days of = the others alone would be the wrong ask.
+      slips: slips.length && slips.length <= 10 && slips.every((s) => s !== null) ? (slips as DayRange[]) : undefined,
+      same: r.same === true || undefined,
+      shape: oneOf(SAW_SHAPES, r.shape),
+      cut: oneOf(SAW_CUTS, r.cut),
+      pages: of && missing.length && missing.every((n) => n !== undefined) ? { missing: missing as number[], of } : undefined,
+      why: oneOf(SAW_WHYS, r.why),
+      flow: oneOf(SAW_FLOWS, r.flow),
+      other_name: r.other_name === true || undefined,
+      is_file: r.is_file === true || undefined,
+      files: countOf(r.files),
+      tries: countOf(r.tries)
+   };
+   const known = Object.fromEntries(Object.entries(saw).filter(([, v]) => v !== undefined)) as PaperSaw;
+   return Object.keys(known).length ? known : undefined;
+}
+
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -211,6 +261,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            : 'missing';
       const ask = parsePaperAsk(p.ask);
       const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
+      const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -227,6 +278,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(ask ? { ask } : {}),
          ...(whose ? { whose } : {}),
          ...(window ? { window } : {}),
+         ...(saw ? { saw } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }

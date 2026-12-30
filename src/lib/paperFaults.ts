@@ -1,5 +1,5 @@
 // The fix cards of the papers (George, 2026-12-30: "we need screens for each one of them, and what the explainers of what is
-// wrong"). One card per fix code, one picture per card (/papers-faults/<code>.webp), several variants per card: the one fact
+// wrong"). One card per fix code, several variants per card, each with a picture (faultPicture): the one fact
 // (what we saw), then the one thing to send. Rules every line keeps:
 // - no blame: what the paper shows, never "you sent the wrong one";
 // - the paper is named in the title, so two cards on one screen are clear;
@@ -149,15 +149,20 @@ const sawDays = (saw: PaperSaw | undefined): DayRange | null =>
    saw && isDay(saw.from) && isDay(saw.to) && saw.from <= saw.to ? { from: saw.from, to: saw.to } : null;
 
 /**
- * The days a history still has to show, oldest first. rest = only the missing ones, what we hold stays: for two months (the
- * server counts all their files together), or when it says so (`saw.adds_up`). Else all of them, in one go. Pure.
+ * The days a history still has to show, oldest first. rest = only the missing ones, what we hold stays: when the server gives
+ * the days it counts together (`window`), or says that this file adds up (`saw.adds_up`). Else all of them, in one go. Pure.
  */
 export function shortHistoryDays(
    paper: Pick<Paper, 'from' | 'window' | 'saw'>,
    now = new Date()
 ): { ranges: DayRange[]; today: string; rest: boolean } {
-   if (paper.from || paper.window) return daysToSend(paper, now);
+   if (paper.from) return daysToSend(paper, now);
    const month = lastMonthTo(now);
+   // One month: the days we have of it, from all their files of that account.
+   if (paper.window) {
+      const missing = missingDays(paper.window);
+      return missing.length ? { ranges: missing, today: month.to, rest: true } : { ranges: [month], today: month.to, rest: false };
+   }
    const seen = paper.saw?.adds_up === true ? sawDays(paper.saw) : null;
    // Dates outside the last 30 days tell nothing about them: ask for all 30.
    if (seen && seen.to >= month.from && seen.from <= month.to) {
@@ -264,8 +269,21 @@ function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
       const { seen } = paper.window;
       // Days on both sides of the hole = "missing"; a hole at one end = we simply have not seen that far.
       const middle = ranges.some((r) => seen.some((s) => s.to < r.from) && seen.some((s) => s.from > r.to));
-      if (middle || !paper.days) return say('gap', fil ? `May kulang na araw sa ${it} mo` : `Your ${it} is missing some days`, add, 'add'); // FIL: native check
-      return say('so_far', soFar(paper.days), add, 'add');
+      if (!middle && !paper.from && seen.length === 1) {
+         const [has] = seen;
+         return say(
+            'dates',
+            fil
+               ? `${dayMonthOf(has.from)}–${dayMonthOf(has.to)} lang ang ${it} mo` // FIL: native check
+               : `Your ${it} shows ${dayMonthOf(has.from)} to ${dayMonthOf(has.to)}`,
+            add,
+            'add'
+         );
+      }
+      // One month: `days` is only the newest file's, the window has them all.
+      const held = paper.from ? paper.days : seen.reduce((n, r) => n + spanDays(r), 0);
+      if (middle || !held) return say('gap', fil ? `May kulang na araw sa ${it} mo` : `Your ${it} is missing some days`, add, 'add'); // FIL: native check
+      return say('so_far', soFar(held), add, 'add');
    }
    if (saw?.shape === 'one_screen')
       return say(
