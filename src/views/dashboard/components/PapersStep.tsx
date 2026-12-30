@@ -28,7 +28,7 @@ import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import type { GuideAt } from '@/lib/guideEvents';
+import { type GuideAt, trackGuide } from '@/lib/guideEvents';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
@@ -56,7 +56,7 @@ import {
    sheetOnUpload,
    stripFor
 } from '@/lib/papersGuide';
-import { APP_GUIDE_COPY, guidePicks, openGuide, saveGuidePick } from '@/lib/papersHowTo';
+import { APP_GUIDE_COPY, guidePicks, type GuideWay, openGuide, saveGuidePick } from '@/lib/papersHowTo';
 import {
    afterCantGet,
    cardReplyCode,
@@ -85,6 +85,7 @@ import {
    SAW_APPS
 } from '@/lib/papersStep';
 import { beforeGuide, dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
+import { easierPdf, PDF_COPY, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
@@ -145,6 +146,7 @@ export default function PapersStep({
    sendsNow = false,
    preview = false,
    previewChoice,
+   previewSentAs,
    person
 }: {
    language: PapersLanguage;
@@ -166,6 +168,8 @@ export default function PapersStep({
    /** Dev preview: no calls. */
    preview?: boolean;
    previewChoice?: LimitChoiceState;
+   /** Dev preview: how the history was sent (else what this phone kept). */
+   previewSentAs?: SentAs;
    /** Their id: the app they pick in a guide is kept for them on this phone. */
    person?: string;
 }) {
@@ -298,6 +302,7 @@ export default function PapersStep({
       if (!aliveRef.current) return;
       setSent((s) => ({ ...s, [paper.id]: undefined }));
       // What went in leaves the tray; the rest stays, so "try again" is one tap.
+      if (paper.id === 'papers_history' && result.ok && 'id' in result) saveSentAs(person, result.id ?? null, sentAs(files));
       if (fromTray) setTray(result.ok ? [] : files.slice(result.sent ?? 0));
       if (!result.ok) {
          const text =
@@ -544,6 +549,7 @@ export default function PapersStep({
                   onSaveWords={() => void written.save(paper.id)}
                   onGuideShown={guideShown}
                   person={person}
+                  previewSentAs={previewSentAs}
                   onGuideSheet={(from) => track('papers_guide_sheet', { paper: paper.id, from })}
                />
             ))}
@@ -657,7 +663,8 @@ function PaperRow({
    onSaveWords,
    onGuideShown,
    onGuideSheet,
-   person
+   person,
+   previewSentAs
 }: {
    paper: Paper;
    /** Another paper is the open one. */
@@ -702,6 +709,7 @@ function PaperRow({
    onGuideShown: (guide: GuideKey) => void;
    onGuideSheet: (from: 'upload' | 'fix' | 'strip') => void;
    person?: string;
+   previewSentAs?: SentAs;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const locale = useOptionalLocalization()?.locale;
@@ -797,9 +805,14 @@ function PaperRow({
       }
    }, [paid.drop, paid.send, paidPhone, person, preview]);
    const [picks, setPicks] = useState(() => guidePicks(person));
+   // The way in the guide, when they tapped one: the other way, or "Easier: get the PDF".
+   const [way, setWay] = useState<GuideWay | 'easier' | undefined>(undefined);
+   useEffect(() => {
+      if (how === 'closed') setWay(undefined);
+   }, [how]);
    const opens =
       fault && !filling
-         ? openGuide({ ...shown, code: cardCode }, fault, language, picks)
+         ? openGuide({ ...shown, code: cardCode }, fault, language, picks, undefined, way)
          : before
            ? beforeGuide(before, language, picks)
            : null;
@@ -814,6 +827,7 @@ function PaperRow({
    }, [how]);
    const knownApp = paperApp({ ...shown, code: cardCode });
    const card = fault ?? before;
+   const easier = fault && !filling ? easierPdf({ ...shown, code: cardCode }, fault, previewSentAs ?? readSentAs(person, paper.doc)) : null;
    const guideAt: GuideAt | null = card && { place: 'loan_request', paper: paper.id, code: card.code, variant: card.variant };
    const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;
    const guideCopy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
@@ -891,6 +905,7 @@ function PaperRow({
                   setHow('closed');
                }}
                onChange={howTo.asked ? () => setHow('asking') : undefined}
+               onWay={setWay}
                spec={howTo.guide}
             />
          ) : fault ? (
@@ -996,7 +1011,9 @@ function PaperRow({
                      className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}
                   >
                      {two && over && paper.state === 'missing' ? <span className="block font-semibold">{twoWords.why(over)}</span> : null}
-                     {rest ?? paperText(paper.hint, language, locale)}
+                     {rest ??
+                        (other ? null : paper.state === 'missing' ? pdfHint(paper.hint, language) : null) ??
+                        paperText(paper.hint, language, locale)}
                   </p>
                )}
                {!reading && !closed && paperTakesPlatformPay(paper) ? (
@@ -1083,7 +1100,21 @@ function PaperRow({
             ) : null}
             {fault && !filling && !howTo ? (
                <>
-                  {opens ? (
+                  {easier && guideAt ? (
+                     // The same guide, said as the reason to open it: one link, not two.
+                     <button
+                        className={`${cardLink} text-pretty text-left leading-[20px]`}
+                        data-testid="paper-easier-pdf"
+                        onClick={() => {
+                           trackGuide('paper_easier_pdf', guideAt, { guide: easier });
+                           setWay('easier');
+                           setHow('open');
+                        }}
+                        type="button"
+                     >
+                        {(PDF_COPY[language] ?? PDF_COPY.en).easier(easier)}
+                     </button>
+                  ) : opens ? (
                      <button className={cardLink} data-testid="paper-how" onClick={() => setHow('open')} type="button">
                         {opens.guide?.button === 'password' || (opens.pick && action === 'password')
                            ? guideCopy.password
@@ -1315,7 +1346,11 @@ function PaperRow({
                   picker.open(input.current);
                }}
                spec={
-                  two ? { title: rest ? twoWords.sheetRest : twoWords.sheetTitle, helper: twoWords.sheetHelper } : sheetFor(guide, language)
+                  two
+                     ? { title: rest ? twoWords.sheetRest : twoWords.sheetTitle, helper: twoWords.sheetHelper }
+                     : guide === 'history' && !other
+                       ? { ...sheetFor(guide, language), helper: PDF_SHEET[language] }
+                       : sheetFor(guide, language)
                }
             >
                {two ? <TwoMonthsBody language={language} max={HISTORY_MAX_FILES} paper={paper} /> : undefined}

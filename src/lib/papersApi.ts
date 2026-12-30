@@ -118,7 +118,8 @@ export async function savePaperNote(id: PaperId, note: string, who: string | nul
 }
 
 export type PaperSendResult =
-   | { ok: true }
+   /** id = the send, as the row's `doc` will name it. */
+   | { ok: true; id?: string | null }
    | {
         ok: false;
         error: 'too_many' | 'too_many_files' | 'too_big' | 'failed' | 'signin' | 'limit';
@@ -181,7 +182,7 @@ export async function sendPaper(
          repay: terms.repay ?? null,
          onFileDone: terms.onFileDone
       });
-      return result.ok ? { ok: true } : result;
+      return result.ok ? { ok: true, id: result.id } : result;
    }
    // The bill / GScore read takes one file at a time: read each until one is good.
    let last: SendReply | null = null;

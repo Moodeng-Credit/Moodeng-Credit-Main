@@ -19,7 +19,7 @@ import {
 import { guideFor } from '@/lib/papersGuide';
 import { dayMonthOf, type PapersLanguage, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HOWTO, type HowToRoute, type HowToStep, type ProviderId } from '@/lib/statement/howto';
-import { type DayRange, rangeWords } from '@/lib/twoMonths';
+import { type DayRange, lastMonthTo, rangeWords } from '@/lib/twoMonths';
 
 export type GuideStep = {
    pic: GuidePicName;
@@ -30,6 +30,8 @@ export type GuideStep = {
    first?: string;
    /** A screenshot in an app we do not know: the card shows which two buttons to press. */
    press?: true;
+   /** The file is in an email: the card shows how to save it on this phone. */
+   save?: true;
    /** One short line per app or company. */
    lines?: string[];
    /** Only on the last step: the guide's own note (how long the email takes). */
@@ -48,9 +50,16 @@ export type AppGuideSpec = {
    loose: boolean;
    /** The plain steps: "Still stuck? …" goes under them. */
    plain: boolean;
+   /** A money history: which way this is. */
+   way?: GuideWay;
+   /** The other way there is, a tap away. */
+   other?: GuideWay;
+   /** The PDF way is one file for all the days (else one a month). */
+   oneFile?: boolean;
    /** What the one button does: send · go back to the password box. */
    button: 'send' | 'password';
 };
+export type GuideWay = 'pdf' | 'shots';
 export type PickGroup = 'app' | 'payslip' | 'earnings';
 export type PickId = SawApp | 'other' | (typeof PAYSLIP_WAYS)[number] | (typeof EARNING_WAYS)[number];
 /** What the link opens: the question which one, or the guide. `asked` = they told us which one, so it can be changed. */
@@ -103,8 +112,12 @@ export function monthsToPick(paper: Pick<FaultPaper, 'id' | 'from'>, days: Days,
 }
 
 // ── which guide, for which mistake ──────────────────────────────────────────────────────────────────────────────────
-/** What the guide has to fix. shots = the screenshots way; other = the account they sent from is not the one we need. */
-type Plan = { fix: GuideFix; shots?: true; other?: true };
+/**
+ * What the guide has to fix. shots = it is about screenshots: an app with a PDF still opens on the PDF, from its first step, and
+ * the screenshots way says what to fix; only = never the PDF (they could not open it); other = the account they sent from is not
+ * the one we need.
+ */
+type Plan = { fix: GuideFix; shots?: true; only?: true; other?: true };
 
 /** A money history. Null = no guide: write to us. Pure. */
 function historyPlan(paper: Pick<FaultPaper, 'id'>, { code, variant }: Pick<PaperFault, 'code' | 'variant'>): Plan | null {
@@ -116,9 +129,9 @@ function historyPlan(paper: Pick<FaultPaper, 'id'>, { code, variant }: Pick<Pape
       case 'cut_off':
          return variant === 'top' ? { fix: 'whole', shots: true } : { fix: 'file' };
       case 'unreadable':
-         return { fix: 'clear', shots: true };
+         return { fix: 'clear', shots: true, ...(variant === 'file' ? { only: true as const } : {}) };
       case 'locked_pdf':
-         return variant === 'give_up' ? { fix: 'whole', shots: true } : { fix: 'password' };
+         return variant === 'give_up' ? { fix: 'whole', shots: true, only: true } : { fix: 'password' };
       case 'no_money':
          return { fix: 'list', other: true };
       case 'wrong_paper':
@@ -192,8 +205,12 @@ const DO_IT_RIGHT: Partial<Record<GuideFix, Record<PapersLanguage, string>>> = {
    file: { en: 'The whole screen, nothing cut off', fil: 'Buong screen, walang putol' } // FIL: native check
 };
 
-/** Two steps in a row on the same kind of screen are one line, so a guide is at most four. Pure. */
-const joined = (steps: readonly HowToStep[], lang: PapersLanguage): Array<{ pic: GuidePicName; text: string }> => {
+/**
+ * Two steps in a row on the same kind of screen are one line, so a guide is at most four. The PDF way keeps the table's own steps
+ * (at most five): one thing to do in each. Pure.
+ */
+const joined = (steps: readonly HowToStep[], lang: PapersLanguage, own: boolean): Array<{ pic: GuidePicName; text: string }> => {
+   if (own) return steps.map((s) => ({ pic: s.pic, text: s[lang] }));
    const out: Array<{ pic: GuidePicName; text: string }> = [];
    for (const step of steps) {
       const last = out[out.length - 1];
@@ -204,6 +221,36 @@ const joined = (steps: readonly HowToStep[], lang: PapersLanguage): Array<{ pic:
    if (out.length > 4) out.splice(0, 2, { pic: out[1].pic, text: `${out[0].text}. ${out[1].text}` });
    return out;
 };
+
+/** The PDF comes by email: the step where they have it open and must save it. */
+const EMAIL_STEP: Partial<Record<SawApp, GuidePicName>> = { gcash: 'file', gotyme: 'mail' };
+/** The password of an app's PDF, on its last step. GoTyme's is in its own step. */
+const PDF_PASSWORD: Partial<Record<SawApp, Record<PapersLanguage, string>>> = {
+   gcash: {
+      en: 'Password: your surname in small letters + last 4 numbers of your mobile. Like this: delacruz1234',
+      fil: 'Password: apelyido sa maliliit na letra + huling 4 na numero ng mobile mo. Ganito: delacruz1234' // FIL: native check
+   },
+   metrobank: {
+      en: 'Password: last 4 digits of your account number + your birthday. Like this: 123401Jun2001',
+      fil: 'Password: huling 4 na numero ng account mo + birthday mo. Ganito: 123401Jun2001' // FIL: native check
+   }
+};
+
+const fileRoute = (app: SawApp | 'other'): HowToRoute | null =>
+   (HOWTO[howToId(app)].routes as readonly HowToRoute[]).find((r) => r.verified && r.output !== 'screenshots') ?? null;
+/** All the days again, for an app that only makes whole-month files: a full last month is enough by itself. */
+const wholeAsk = (now: Date): Days => {
+   const month = lastMonthTo(now);
+   return { ranges: [month], today: month.to, rest: false };
+};
+/** Can this app make the PDF for this ask? one = one file, two = one a month, null = no. Pure. */
+export function hasPdf(app: SawApp | 'other', paper: Pick<FaultPaper, 'id' | 'from'>, now = new Date()): 'one' | 'two' | null {
+   const route = fileRoute(app);
+   if (!route) return null;
+   if (!route.by_month) return 'one';
+   if (!monthsToPick(paper, wholeAsk(now), 'en')) return null;
+   return paper.from ? 'two' : 'one';
+}
 
 const FIX_PICS: Partial<Record<GuideFix, readonly GuidePicName[]>> = {
    dates: ['range'],
@@ -221,16 +268,23 @@ export function historyGuide(
    paper: FaultPaper,
    lang: PapersLanguage,
    now = new Date(),
-   days: Days = shortHistoryDays(paper, now)
+   days: Days = shortHistoryDays(paper, now),
+   way?: GuideWay | 'easier'
 ): AppGuideSpec {
    const provider = HOWTO[howToId(app)];
    const own: readonly HowToRoute[] = provider.routes;
-   const months = monthsToPick(paper, days, lang);
-   const sure = own.filter((r) => r.verified && !(r.by_month && !months));
-   const route =
-      sure.find((r) => (r.output === 'screenshots') === (plan.shots === true)) ?? sure.find((r) => r.output === 'screenshots') ?? null;
+   const pdf = hasPdf(app, paper, now);
+   const asked = way === 'pdf' || way === 'easier';
+   const months = monthsToPick(paper, days, lang) ?? (asked ? monthsToPick(paper, wholeAsk(now), lang) : null);
+   const file = fileRoute(app);
+   const shots = own.find((r) => r.verified && r.output === 'screenshots') ?? null;
+   const wants = way ? way !== 'shots' : !plan.only;
+   const route = wants && file && !(file.by_month && !months) ? file : shots;
+   const isPdf = route !== null && route === file;
+   // The mistake was in the screenshots, or they never made this PDF: from its first step.
+   const fromStart = isPdf && (way === 'easier' || plan.shots === true);
    const range = { from: days.ranges[0].from, to: days.ranges[days.ranges.length - 1].to };
-   const lines = joined((route ?? HOWTO.other.routes[0]).steps, lang).map((s) => ({
+   const lines = joined((route ?? HOWTO.other.routes[0]).steps, lang, isPdf).map((s) => ({
       ...s,
       text: stepWithDays(s.text, range, days.today, lang),
       ...(!route && s.pic === 'shot' ? { press: true as const } : {})
@@ -243,15 +297,23 @@ export function historyGuide(
 
    const at = (pics: readonly GuidePicName[]) => pics.map((p) => lines.findIndex((s) => s.pic === p)).find((i) => i >= 0);
    // No screen for it in this way (screenshots have no dates to pick, some files neither): the step that carries the days.
-   const fixAt = at(FIX_PICS[plan.fix] ?? []) ?? at(['shot', 'file']) ?? 0;
-   const noDates = plan.fix === 'dates' && lines[fixAt].pic === 'file';
+   const fixAt = fromStart ? 0 : (at(FIX_PICS[plan.fix] ?? []) ?? at(['shot', 'file']) ?? 0);
+   const noDates = !fromStart && plan.fix === 'dates' && lines[fixAt].pic === 'file';
    const note = (route ?? own.find((r) => r.note))?.note?.[lang];
    const steps = lines.map((s, i): GuideStep => {
-      const end = i === lines.length - 1 && note && (route?.output !== 'screenshots' || !route) ? { note } : {};
+      const last = i === lines.length - 1;
+      const password = app === 'other' ? undefined : PDF_PASSWORD[app]?.[lang];
+      const end = {
+         ...(isPdf && app !== 'other' && EMAIL_STEP[app] === s.pic ? { save: true as const } : {}),
+         ...(last && isPdf && password ? { lines: [password] } : {}),
+         ...(last && note && (route?.output !== 'screenshots' || !route) ? { note } : {})
+      };
+      if (fromStart && i === 0) return { ...s, fix: true, ...end };
       if (i !== fixAt) return { ...s, fix: false, ...end };
       if (noDates) {
          const ask = rangeWords(range, days.today, lang);
-         return { ...s, fix: true, lines: [lang === 'fil' ? `Kung may petsa: ${ask}` : `If it asks for dates: ${ask}`], ...end }; // FIL: native check
+         const asks = lang === 'fil' ? `Kung may petsa: ${ask}` : `If it asks for dates: ${ask}`; // FIL: native check
+         return { ...s, fix: true, ...end, lines: [asks, ...(end.lines ?? [])] };
       }
       const said = s.pic === 'shot' ? DO_IT_RIGHT[plan.fix]?.[lang] : undefined;
       if (said) return { ...s, first: said, fix: true, ...end };
@@ -277,6 +339,12 @@ export function historyGuide(
       steps,
       loose: false,
       plain: route === null,
+      way: isPdf ? 'pdf' : 'shots',
+      ...(isPdf
+         ? { other: 'shots' as const, oneFile: pdf !== 'two' }
+         : pdf && !plan.only
+           ? { other: 'pdf' as const, oneFile: pdf === 'one' }
+           : {}),
       button: 'send'
    };
 }
@@ -340,7 +408,9 @@ export function openGuide(
    fault: Pick<PaperFault, 'code' | 'variant'>,
    lang: PapersLanguage,
    picks: Partial<Record<PickGroup, PickId>> = {},
-   now = new Date()
+   now = new Date(),
+   /** Their own tap: the other way, or "Easier: get the PDF" on the card (from its first step). */
+   way?: GuideWay | 'easier'
 ): GuideOpen | null {
    if (fault.code === 'garbled_print') return null;
    if (paper.id === 'papers_history' || paper.id === 'papers_pay_lands') {
@@ -353,7 +423,7 @@ export function openGuide(
       const app = known ?? (plan.other && told === seen ? null : told);
       if (!app) return { pick: 'app' };
       const asked = known ? null : ('app' as const);
-      if (plan.fix !== 'password') return { guide: historyGuide(app, plan, paper, lang, now), asked };
+      if (plan.fix !== 'password') return { guide: historyGuide(app, plan, paper, lang, now, undefined, way), asked };
       const id = app === 'gcash' ? 'pdf_gcash' : app === 'metrobank' ? 'pdf_metrobank' : 'pdf_bank';
       return { guide: otherGuide(id, 'password', null, lang, app === 'other' ? null : appLogo(app)), asked };
    }
@@ -424,6 +494,12 @@ export const APP_GUIDE_COPY = {
          iphone: 'Press these two buttons at the same time: side button and volume up.'
       },
       phone: { android: 'Android?', iphone: 'iPhone?' },
+      save: {
+         android: 'Tap the download arrow on the PDF.',
+         iphone: 'Tap the PDF, then Share, then Save to Files.'
+      },
+      best: { one: 'Best: one file. Nothing gets skipped.', two: 'Best: one file a month. Nothing gets skipped.' },
+      way: { shots: 'Or take screenshots: every screen, no skipping', pdf: 'Better: get the PDF. Nothing gets skipped' },
       otherApp: 'Another app',
       ask: { app: 'Which app does your money come into?', payslip: 'How do you get your payslip?', earnings: 'How do you earn?' },
       ways: {
@@ -451,6 +527,15 @@ export const APP_GUIDE_COPY = {
          iphone: 'Sabay pindutin ang dalawang button na ito: side button at volume up.'
       },
       phone: { android: 'Android?', iphone: 'iPhone?' },
+      save: {
+         android: 'I-tap ang download arrow sa PDF.',
+         iphone: 'I-tap ang PDF, tapos Share, tapos Save to Files.'
+      },
+      best: {
+         one: 'Pinakasigurado: isang file. Walang nalalaktawan.',
+         two: 'Pinakasigurado: isang file bawat buwan. Walang nalalaktawan.'
+      },
+      way: { shots: 'O screenshots: bawat screen, walang laktaw', pdf: 'Mas maganda: ang PDF. Walang nalalaktawan' },
       otherApp: 'Ibang app',
       ask: {
          app: 'Saang app pumapasok ang pera mo?',

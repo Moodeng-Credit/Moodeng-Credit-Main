@@ -68,11 +68,11 @@ describe('the events', () => {
       await show('short_history-dates');
       expect(guideEvents()).toEqual([]);
       await tap('paper-how');
-      expect(guideEvents()).toEqual([['paper_guide_open', { ...GCASH, guide: 'gcash', step: 2, steps: 4 }]]);
+      expect(guideEvents()).toEqual([['paper_guide_open', { ...GCASH, guide: 'gcash', step: 3, steps: 5, way: 'pdf' }]]);
       const rows = [...host.querySelectorAll('[data-testid=app-guide] li')];
       act(() => onSeen(rows.slice(0, 2)));
       act(() => onSeen(rows.slice(0, 3)));
-      expect(guideEvents().slice(1)).toEqual([1, 2, 3].map((step) => ['paper_guide_step', { ...GCASH, guide: 'gcash', step, steps: 4 }]));
+      expect(guideEvents().slice(1)).toEqual([1, 2, 3].map((step) => ['paper_guide_step', { ...GCASH, guide: 'gcash', step, steps: 5 }]));
       sent.events = [];
       await tap('app-guide-send');
       expect(guideEvents()).toEqual([['paper_guide_send', { ...GCASH, guide: 'gcash', button: 'send' }]]);

@@ -25,10 +25,10 @@ import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 
 const NOW = new Date('2026-12-30T04:00:00Z');
 type Picks = Partial<Record<PickGroup, PickId>>;
-const from = (paper: FaultPaper, picks: Picks = {}, lang: PapersLanguage = 'en') => {
+const from = (paper: FaultPaper, picks: Picks = {}, lang: PapersLanguage = 'en', way?: 'pdf' | 'shots' | 'easier') => {
    const fault = paperFault(paper, lang, NOW);
    if (!fault) throw new Error('no fault');
-   return openGuide(paper, fault, lang, picks, NOW);
+   return openGuide(paper, fault, lang, picks, NOW, way);
 };
 const open = (state: string, picks: Picks = {}, lang: PapersLanguage = 'en') => from(FAULT_STATES[state].paper, picks, lang);
 const guide = (...args: Parameters<typeof open>): AppGuideSpec => {
@@ -36,6 +36,7 @@ const guide = (...args: Parameters<typeof open>): AppGuideSpec => {
    if (!got?.guide) throw new Error(`${args[0]}: no guide`);
    return got.guide;
 };
+const shots = (state: string, picks: Picks = {}) => from(FAULT_STATES[state].paper, picks, 'en', 'shots')?.guide as AppGuideSpec;
 const fix = (g: AppGuideSpec): GuideStep | undefined => g.steps.find((s) => s.fix);
 /** Too few days, from this app, the last 30 days all missing. */
 const short = (provider: SawApp): FaultPaper => ({ ...FAULT_STATES['short_history-plain'].paper, saw: { provider } });
@@ -44,23 +45,24 @@ const shortGuide = (provider: SawApp, lang: PapersLanguage = 'en') => from(short
 describe('money histories: the step that fixes it, with the days', () => {
    it('GCash: too few days opens at the dates', () => {
       const g = guide('short_history-dates');
-      expect(g.steps).toHaveLength(4);
+      expect(g.steps).toHaveLength(5);
       expect(fix(g)).toEqual({ pic: 'range', first: 'Check your email address', text: 'Pick 15 Dec to today', fix: true });
-      expect(g.steps[3].note).toContain('Spam');
+      expect(g.steps[4].note).toContain('Spam');
       expect(fix(guide('short_history-dates-in-one-go'))?.text).toBe('Pick 1 Dec to today');
    });
-   it('one screen of a long list: the screenshots way, to the end', () => {
-      expect(guide('short_history-one_screen').steps.map((s) => s.text)).toEqual([
+   it('one screen of a long list: the screenshots way, to the end, one tap from the PDF', () => {
+      expect(shots('short_history-one_screen').steps.map((s) => s.text)).toEqual([
          'Open GCash. Tap Transactions',
          'Tap Load More until you see 1 Dec',
          'Screenshot every page from 1 Dec to today'
       ]);
-      const mari = from({ ...short('maribank'), saw: { provider: 'maribank', shape: 'one_screen' } })?.guide as AppGuideSpec;
+      const mari = from({ ...short('maribank'), saw: { provider: 'maribank', shape: 'one_screen' } }, {}, 'en', 'shots')
+         ?.guide as AppGuideSpec;
       expect(fix(mari)).toMatchObject({ pic: 'shot', first: 'Scroll down to the end of the list' });
    });
    it('cut off = the file; glare = a screenshot; the wrong paper = the list', () => {
       expect(fix(guide('cut_off-plain', { app: 'gcash' }))?.pic).toBe('file');
-      expect(fix(guide('unreadable-glare', { app: 'maribank' }))).toMatchObject({ pic: 'shot', first: 'Not a photo of the screen' });
+      expect(fix(shots('unreadable-glare', { app: 'maribank' }))).toMatchObject({ pic: 'shot', first: 'Not a photo of the screen' });
       expect(fix(guide('wrong_paper-receipt', { app: 'gcash' }))?.pic).toBe('menu');
    });
    it('an app with whole-month files: last month when all is asked, screenshots when it is about days of this month', () => {
@@ -86,11 +88,11 @@ describe('money histories: the step that fixes it, with the days', () => {
       expect(GUIDE_APPS.filter((app) => shortGuide(app).plain)).toEqual(['maya', 'landbank']);
       expect(shortGuide('landbank').steps[0].text).toBe('Open Landbank');
    });
-   it('every app, both languages: at most four steps, one open, no "30 days" left, a logo', () => {
+   it('every app, both languages: at most five steps for a PDF and four else, one open, no "30 days" left, a logo', () => {
       for (const app of GUIDE_APPS)
          for (const lang of ['en', 'fil'] as const) {
             const g = shortGuide(app, lang);
-            expect(g.steps.length, app).toBeLessThanOrEqual(4);
+            expect(g.steps.length, app).toBeLessThanOrEqual(g.way === 'pdf' ? 5 : 4);
             expect(
                g.steps.filter((s) => s.fix),
                app
