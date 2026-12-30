@@ -25,7 +25,8 @@ const PAPER_CHECKS = ['_shared/incomeDocs.ts', '_shared/preScreening.ts', '_shar
 /** Freed functions, and the most each may carry (bytes of the files it runs). Measured when freed, with room to grow. */
 const FREED: Record<string, number> = {
    'person-update': 1_500_000,
-   'close-people': 1_600_000
+   'close-people': 1_600_000,
+   'loan-request-telegram-notification': 1_500_000
 };
 
 /** The chain of imports from a function's index.ts to one file, so the failure names the import to change. */

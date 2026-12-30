@@ -12,7 +12,7 @@
 // so each answer reaches the team exactly once. The save usually lands while the card is still being built,
 // so the follow-up waits a few seconds for the card's id before falling back to a standalone line, and
 // only then works out the verdict (so the card's own verdict, saved before its id, can't overwrite it).
-import { loadCountedLinks } from './linkedAccounts.ts';
+import { loadCountedLinks } from './linkedRead.ts';
 import type { CapStatus } from './loanCap.ts';
 import { statementForRequest } from './statementTeam.ts';
 import {
