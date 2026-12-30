@@ -1,0 +1,29 @@
+#!/bin/bash
+# Runs history_window_app.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins and the real
+# functions of papers_say_what_we_saw.sh with 20261230140000, then 20261231030000 twice.
+set -euo pipefail
+export PGOPTIONS='--client-min-messages=warning'
+cd "$(dirname "$0")/../.."
+db=history_app_$$
+createdb "$db"
+trap 'dropdb "$db"' EXIT
+M=supabase/migrations; T=supabase/tests; t=$T/history_window_app.test.sql
+run() { psql -qX -v ON_ERROR_STOP=1 -d "$db" "$@"; }
+# one function exactly as it is in its own migration
+cut_fn() { awk -v f="create or replace function $2(" 'index(tolower($0), f) == 1 { on = 1; tag = "" } on { print; if (tag == "" && match($0, /\$[a-z]*\$/)) { tag = substr($0, RSTART, RLENGTH); next } if (tag != "" && index($0, tag) == 1) { exit } }' $M/"$1"_*.sql; echo ';'; }
+run -v stand_ins=1 -f supabase/tests/still_needed.test.sql
+run -f $M/20261230010000_still_needed.sql
+run -f $M/20261230020000_asks_counted_exactly.sql
+run -v stand_ins=1 -f supabase/tests/received_counts_everywhere.test.sql
+run -v stand_ins=1 -f $T/papers_say_what_we_saw.test.sql
+{ echo "set check_function_bodies = off;"; cut_fn 20261207170000 app_private.evidence_try_date; cut_fn 20261129100000 app_private.safe_num
+  for f in paper_shown paper_unseen_days paper_days_in_window paper_span_days; do cut_fn 20261216230000 app_private.$f; done
+  for f in history_days_list history_days_together history_two_months_seen; do cut_fn 20261223221000 app_private.$f; done
+  cut_fn 20261223221000 public.my_papers_for
+  cut_fn 20261215250000 app_private.paper_link_items; cut_fn 20261215250000 app_private.paper_link_scans
+} | run
+run -f $M/20261230080000_received_counts_everywhere.sql
+run --single-transaction -f $M/20261230140000_papers_say_what_we_saw.sql
+run -c "do \$\$ begin execute replace(pg_get_functiondef('public.my_papers_for(text,numeric)'::regprocedure), 'public.my_papers_for(', 'public.my_papers_for_before('); end \$\$"
+for _ in 1 2; do run --single-transaction -f $M/20261231030000_history_window_app.sql; done
+run -At -v run_tests=1 -f $t

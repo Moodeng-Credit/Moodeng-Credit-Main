@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { heldMonth, heldMonthLine, paperFault } from '@/lib/paperFaults';
+import { heldMonth, heldMonthLine, paperApp, paperFault } from '@/lib/paperFaults';
 import { openGuide } from '@/lib/papersHowTo';
 import { missingDaysLine, type Paper, parseMyPapers } from '@/lib/papersStep';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
@@ -36,7 +36,15 @@ describe('the days we hold, the days to send', () => {
       ['last-22', 'Your history shows 10 Dec to 31 Dec | Send 2 Dec to 9 Dec too. | dates | add'],
       ['middle-10', 'Your history shows 8 Dec to 17 Dec | Send 2 Dec to 7 Dec and 18 Dec to today too. | dates | add'],
       ['two-stretches', 'Your history is missing some days | Send 11 Dec to 17 Dec too. | gap | add'],
-      ['four-holes', 'Your history is missing some days | Send 2 Dec to today too. | gap | add']
+      ['four-holes', 'Your history is missing some days | Send 2 Dec to today too. | gap | add'],
+      // The server names the app the days came from; a few days only are asked all over again, from any account.
+      ['gcash-first-22', 'Your history shows 2 Dec to 23 Dec | Send 24 Dec to today too. Same GCash. | dates | add'],
+      ['gotyme-two-stretches', 'Your history is missing some days | Send 11 Dec to 17 Dec too. Same GoTyme. | gap | add'],
+      [
+         'unionbank-middle-10',
+         'Your history shows 8 Dec to 17 Dec | Send 2 Dec to 7 Dec and 18 Dec to today too. Same UnionBank. | dates | add'
+      ],
+      ['gcash-late-3', 'Your history shows 3 days so far | Send 2 Dec to today. | so_far | add']
    ])('%s', (name, words) => {
       expect(say(HELD_STATES[name])).toBe(words);
       const [en, fil] = [card(HELD_STATES[name]), card(HELD_STATES[name], 'fil')];
@@ -50,6 +58,25 @@ describe('the days we hold, the days to send', () => {
       const same = { ...ROW, hint: 'From the same GCash as last time: all of the last 30 days, with the dates showing' };
       expect(say(same)).toContain('Send 24 Dec to today too. Same GCash.');
       expect(say({ ...HELD_STATES['late-3'], hint: same.hint })).toContain('Send 2 Dec to today. Same GCash.');
+   });
+
+   it('the app in Filipino, and right after a send too', () => {
+      expect(card(HELD_STATES['gcash-first-22'], 'fil')?.send).toBe('I-send din ang 24 Dec hanggang ngayon. Sa parehong GCash.');
+      expect(card(HELD_STATES['gcash-late-3'], 'fil')?.send).not.toContain('parehong');
+      const fresh = { ...HELD_STATES['gcash-first-22'], state: 'not_enough', code: 'short_history' } as Paper;
+      expect(paperFault(fresh, 'en', NOW)?.send).toContain('Same GCash.');
+      // A blurry photo says nothing about where the days before came from.
+      expect(paperApp({ ...fresh, code: 'unreadable' })).toBeNull();
+   });
+
+   it('the server’s window: an app we know is kept, anything else is dropped', () => {
+      const appOf = (app: unknown) => {
+         const parsed = parseMyPapers({ on: true, papers: [{ ...ROW, window: { ...ROW.window, app } }] });
+         return parsed?.on ? parsed.papers[0].window : null;
+      };
+      expect(appOf('maribank')).toEqual({ ...ROW.window, app: 'maribank' });
+      for (const bad of [undefined, null, '', 'GCash', 'bank samplebank PHP', 'toString', 1, ['gcash'], { app: 'gcash' }])
+         expect(appOf(bad), String(bad)).toEqual(ROW.window);
    });
 
    it('no card: nothing held, nothing left to ask, a file not read yet, another state or paper, two months', () => {
@@ -95,12 +122,25 @@ describe('the days we hold, the days to send', () => {
       };
       expect(guide('first-22')).toContain('Pick 24 Dec to today');
       expect(guide('late-3')).toContain('Pick 2 Dec to today');
+      // The app is known: its guide at once, whatever they told us before. A few days only: which app is still theirs to say.
+      const opens = (name: string, picks = {}) => {
+         const held = heldMonth(HELD_STATES[name])!;
+         return openGuide(held, paperFault(held, 'en', NOW)!, 'en', picks, NOW);
+      };
+      expect(opens('first-22')).toEqual({ pick: 'app' });
+      const gcash = opens('gcash-first-22', { app: 'maya' });
+      expect([gcash?.asked, JSON.stringify(gcash?.guide)]).toEqual([null, expect.stringContaining('GCash')]);
+      expect(JSON.stringify(gcash?.guide?.steps)).toContain('Pick 24 Dec to today');
+      expect(JSON.stringify(opens('gotyme-two-stretches')?.guide)).toContain('GoTyme');
+      expect(opens('gcash-late-3')).toEqual({ pick: 'app' });
    });
 
    it('Indonesian, Thai and Vietnamese get the line two months have', () => {
       const line = (name: string, lang: 'id' | 'th' | 'vi') => heldMonthLine(heldMonth(HELD_STATES[name])!, lang, NOW);
       expect(line('first-22', 'id')).toBe('Sekarang tambahkan 24 Des sampai hari ini.');
       expect(line('late-3', 'id')).toBe('Sekarang tambahkan 2 Des sampai hari ini.');
+      expect(line('gcash-first-22', 'id')).toBe('Sekarang tambahkan 24 Des sampai hari ini, dari GCash yang sama.');
+      expect(line('gcash-late-3', 'id')).toBe('Sekarang tambahkan 2 Des sampai hari ini.');
       expect(line('first-22', 'th')).toContain('24 ธ.ค.');
       expect(line('first-22', 'vi')).toContain('hôm nay');
    });
@@ -141,6 +181,12 @@ describe('on the loan form', () => {
          }
       await show('history-held-first-22');
       expect(said('paper-fault-send')).toBe('Add the missing days');
+      expect(said('paper-how')).toBe('How to get it');
+      await show('history-held-gcash-first-22');
+      expect(said('paper-how')).toBe('How to get it from GCash');
+      await act(async () => at('paper-how')?.click());
+      expect(said('app-guide')).toContain('Pick 24 Dec to today');
+      await show('history-held-gcash-late-3');
       expect(said('paper-how')).toBe('How to get it');
       const clicks = vi.spyOn(at('paper-input-papers_history') as HTMLInputElement, 'click').mockImplementation(() => undefined);
       await act(async () => at('paper-fault-send')?.click());

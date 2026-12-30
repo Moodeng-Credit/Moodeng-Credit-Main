@@ -1,6 +1,6 @@
 // Dev preview and tests: a one-month history that says plain "missing" while we hold some of its days (heldMonth in
 // @/lib/paperFaults). The shapes are from live, the dates are made up. Look at them with the clock at 31 Dec 2026.
-import type { Paper } from '@/lib/papersStep';
+import type { Paper, SawApp } from '@/lib/papersStep';
 import type { DayRange } from '@/lib/twoMonths';
 
 const ASKED = { from: '2026-12-02', to: '2026-12-31' };
@@ -19,6 +19,8 @@ const dec = (from: number, to: number): DayRange => ({
    to: `2026-12-${String(to).padStart(2, '0')}`
 });
 
+const from = (app: SawApp, paper: Paper): Paper => ({ ...paper, window: { ...paper.window!, app } });
+
 export const HELD_STATES: Record<string, Paper> = {
    'first-22': row(dec(2, 23)),
    'first-8': row(dec(2, 9)),
@@ -29,5 +31,10 @@ export const HELD_STATES: Record<string, Paper> = {
    'last-22': row(dec(10, 31)),
    'middle-10': row(dec(8, 17)),
    'two-stretches': row(dec(2, 10), dec(18, 31)),
-   'four-holes': row(dec(6, 8), dec(13, 15), dec(20, 22))
+   'four-holes': row(dec(6, 8), dec(13, 15), dec(20, 22)),
+   // The server says which app the days came from.
+   'gcash-first-22': from('gcash', row(dec(2, 23))),
+   'gotyme-two-stretches': from('gotyme', row(dec(2, 10), dec(18, 31))),
+   'unionbank-middle-10': from('unionbank', row(dec(8, 17))),
+   'gcash-late-3': from('gcash', row(dec(23, 25)))
 };

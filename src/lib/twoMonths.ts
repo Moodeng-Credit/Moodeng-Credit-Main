@@ -2,15 +2,15 @@
 // The pure part of how the screens explain it: which days we have, which are missing, and the words.
 // Several files count together, so somebody who sent one month is asked for the missing days only, never to start over.
 import { dayMonthIn, type OtherLanguage } from '@/lib/otherLanguages';
-import type { PapersLanguage } from '@/lib/papersStep';
+import type { PapersLanguage, SawApp } from '@/lib/papersStep';
 
 export const TWO_MONTHS_LABEL = 'Two months of GCash or bank history';
 export const isTwoMonths = (p: { id: string; label: string }): boolean => p.id === 'papers_history' && p.label === TWO_MONTHS_LABEL;
 
 /** Days, first and last included, YYYY-MM-DD. */
 export type DayRange = { from: string; to: string };
-/** The 62 days that count, and the ones we have seen (my_papers_for). */
-export type HistoryWindow = DayRange & { seen: DayRange[] };
+/** The days that count (62, or the last 30), and the ones we have seen (my_papers_for). app = one month: where those came from. */
+export type HistoryWindow = DayRange & { seen: DayRange[]; app?: SawApp };
 
 const DAY = 86_400_000;
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);

@@ -216,8 +216,14 @@ export const FAULT_COPY = {
    }
 } as const satisfies Record<PapersLanguage, unknown>;
 
-/** The app they sent it from: read on the paper, or the one the rule asks for again ("From the same GCash as last time"). Pure. */
-export const paperApp = (paper: Pick<Paper, 'saw'> & { hint?: string }): SawApp | null => {
+/**
+ * The app they sent it from: where the days we hold came from (only those add up), read on the paper, or the one the rule asks for
+ * again ("From the same GCash as last time"). A few days are asked all over again: any account will do then. Pure.
+ */
+export const paperApp = (
+   paper: Pick<Paper, 'saw'> & Partial<Pick<FaultPaper, 'code' | 'window' | 'late'>> & { hint?: string }
+): SawApp | null => {
+   if (paper.code === 'short_history' && paper.window?.app && !isCrumb(paper)) return paper.window.app;
    if (paper.saw?.provider) return paper.saw.provider;
    const same = sameApp(paper.hint ?? '');
    return same === 'GCash' ? 'gcash' : same === 'Maya' ? 'maya' : null;
@@ -273,13 +279,14 @@ export function heldMonth(paper: Paper): (Paper & { code: 'short_history'; late:
    if (!daysHeld(paper.window) || !missingDays(paper.window).length) return null;
    return { ...paper, state: 'not_enough', code: 'short_history', late: true };
 }
-const isCrumb = (paper: Pick<FaultPaper, 'late' | 'window'>): boolean =>
+const isCrumb = (paper: Partial<Pick<FaultPaper, 'late' | 'window'>>): boolean =>
    paper.late === true && paper.window !== undefined && daysHeld(paper.window) < CRUMB;
 
 /** heldMonth in the languages without a card: the line two months have there, "Now add 24 Dec to today." Pure. */
 export function heldMonthLine(paper: FaultPaper & { window?: HistoryWindow }, lang: OtherLanguage, now = new Date()): string {
    const { ranges, today } = shortHistoryDays(paper, now);
-   return addNowIn(fewRanges(ranges), today, sameApp(paper.hint ?? ''), lang);
+   const app = paperApp(paper);
+   return addNowIn(fewRanges(ranges), today, app && SAW_APPS[app], lang);
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
