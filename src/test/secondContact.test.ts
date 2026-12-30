@@ -161,7 +161,7 @@ const open = async (user: object, extra: Record<string, unknown> = {}) => {
       setTotalRepaymentAmount: vi.fn(),
       reason: 'Rice and school fees for my two kids before the next payday',
       setReason: vi.fn(),
-      days: '30',
+      days: '2026-12-30',
       today: '2026-11-30',
       handleDays: vi.fn(),
       handleSubmit: vi.fn(),

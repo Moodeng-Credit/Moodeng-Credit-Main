@@ -138,7 +138,7 @@ const open = async (user: object, extra: Record<string, unknown> = {}) => {
       setTotalRepaymentAmount: vi.fn(),
       reason: 'Rice and school fees for my two kids before the next payday',
       setReason: vi.fn(),
-      days: '30',
+      days: '2026-12-30',
       today: '2026-11-30',
       handleDays: vi.fn(),
       handleSubmit: vi.fn(),
@@ -291,11 +291,75 @@ describe('stopped halfway, then back', () => {
       expect(at('papers-step')).toBeNull();
       expect(props.handleSubmit).toHaveBeenCalledTimes(1);
    });
+   describe('kept while the ID check ran, then something in it no longer holds', () => {
+      const note = () => at('loan-old-day')?.textContent ?? null;
+      it('done the same day, or two days later with a day that still fits: sent, as always', async () => {
+         supa.state.papers = papers('done');
+         for (const today of ['2026-11-30', '2026-12-02']) {
+            const props = await open(VERIFIED, { resume: back(), autoSubmit: true, today, days: '2026-12-15' });
+            await wait();
+            expect(props.handleSubmit, today).toHaveBeenCalledTimes(1);
+            expect(props.handleDays, today).not.toHaveBeenCalled();
+            act(() => root.unmount());
+            root = createRoot(container);
+         }
+      });
+      it.each([
+         ['passed', '2026-12-08', '2026-12-07'],
+         ['too close', '2026-12-02', '2026-12-07']
+      ])('the day is %s: the first screen with the note, and their own tap sends it, nothing asked again', async (_name, today, days) => {
+         supa.state.papers = papers('waiting_team');
+         const onFlowStateChange = vi.fn();
+         const props = await open(VERIFIED, { resume: back(), autoSubmit: true, today, days, onFlowStateChange });
+         await wait();
+         expect(props.handleSubmit).not.toHaveBeenCalled();
+         expect(props.onAutoSubmitStarted).toHaveBeenCalledTimes(1);
+         expect(container.querySelector('form')).not.toBeNull();
+         expect(note()).toBe('You picked 7 Dec before. That day no longer works, so this is a new one.');
+         expect(onFlowStateChange.mock.calls.at(-1)![0].flow).toMatchObject({
+            contactsStepDone: true,
+            videoCallStepDone: true,
+            showPapersStep: true
+         });
+         await send();
+         expect(at('papers-step')).toBeNull();
+         expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      });
+      it('over their limit today: stops, and a tap does not send it either', async () => {
+         supa.state.papers = papers('done');
+         const props = await open(VERIFIED, { resume: back(), autoSubmit: true, availableCreditLimit: 10, days: '2026-12-15' });
+         await wait();
+         expect(container.textContent).toContain('above your current limit of $10');
+         await send();
+         expect(props.handleSubmit).not.toHaveBeenCalled();
+      });
+      it('changed or sent on another phone: stops and says so, with the day picked there', async () => {
+         supa.state.papers = papers('done');
+         const props = await open(VERIFIED, { resume: back(), autoSubmit: true, changedElsewhere: true, days: '2026-12-18' });
+         await wait();
+         expect(props.handleSubmit).not.toHaveBeenCalled();
+         expect(at('loan-changed-elsewhere')).not.toBeNull();
+         expect(props.handleDays).not.toHaveBeenCalled();
+         await send();
+         expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      });
+      it('a day that had to change under the papers step: "Send" there shows the new day first', async () => {
+         supa.state.papers = papers('waiting_team');
+         const props = await open(VERIFIED, { resume: back({ showPapersStep: true }), today: '2026-12-08', days: '2026-12-07' });
+         expect(at('papers-step')).not.toBeNull();
+         await tap(at('papers-send'));
+         expect(props.handleSubmit).not.toHaveBeenCalled();
+         expect(note()).toContain('You picked 7 Dec before.');
+      });
+   });
    it('"About you" answered before the ID check: the answers go out with the request, not asked again', async () => {
       supa.state.papers = papers('done');
       const about = { incomeSetup: 'full_time', paydayWindow: 'days:15,31', cashGaps: ['family_needs'], profession: 'Teacher' };
       const resume = { ...back({ borrowerContextPromptSeen: true }), borrowerContext: about };
-      const props = await open({ ...VERIFIED, incomeType: undefined }, { resume, autoSubmit: true, showVerify: false, requireBorrowerContextStep: true });
+      const props = await open(
+         { ...VERIFIED, incomeType: undefined },
+         { resume, autoSubmit: true, showVerify: false, requireBorrowerContextStep: true }
+      );
       await wait();
       expect(props.handleSubmit).toHaveBeenCalledTimes(1);
       expect(props.handleSubmit.mock.calls[0][1]).toMatchObject(about);

@@ -198,9 +198,11 @@ interface LoanRequestModalProps {
     */
    onVerifyToSend?: (done?: LoanRequestStepsDone) => void;
    /** "Send proof of income" leaves for /documents: keep what they typed for when they come back. */
-   onLeaveForDocuments?: () => void;
+   onLeaveForDocuments?: (seen: boolean) => void;
    /** Back from the ID check, verified, with saved terms: send the request without another tap. */
    autoSubmit?: boolean;
+   /** The request was changed or sent on another phone since: never sent by itself, they look at it first. */
+   changedElsewhere?: boolean;
    /** The "Your request" card is on: closing while papers are read loses nothing, so the papers step offers it. */
    keepsChecking?: boolean;
    /** Fired once when the auto-submit is triggered, so the parent can stop asking for it. */
@@ -932,6 +934,7 @@ export default function LoanRequestModal({
    onVerifyToSend,
    onLeaveForDocuments,
    autoSubmit = false,
+   changedElsewhere = false,
    keepsChecking = false,
    onAutoSubmitStarted,
    onBackdropPress,
@@ -1619,6 +1622,11 @@ export default function LoanRequestModal({
    // on screen). Once per open; waits a frame so the restored terms are on the form first. Also before the
    // ID check (back from /documents, or "Send my request" on their card): the same path ends at the ID check.
    const autoSubmittedRef = useRef(false);
+   // It was going to send itself, and something in it is not what they saw: the first screen instead, and their own tap sends.
+   const autoStoppedRef = useRef(false);
+   // The note about their old day has been on the screen (not under the cover).
+   const oldDaySeenRef = useRef(false);
+   const oldDayNote = useRef<HTMLParagraphElement>(null);
    // Always the newest submit handler: the one captured by the effect's render can carry stale
    // derived state (the typed date is synced from `days` by an effect, one render later).
    const submitHandlerRef = useRef<((event: FormEvent<HTMLFormElement>) => void) | null>(null);
@@ -1644,9 +1652,11 @@ export default function LoanRequestModal({
    useEffect(() => {
       if (!isOpen) {
          autoSubmittedRef.current = false;
+         autoStoppedRef.current = false;
+         oldDaySeenRef.current = false;
          return;
       }
-      if (!autoSubmit || !(isVerified || verifyAtSubmit) || autoSubmittedRef.current) return;
+      if (!autoSubmit || !(isVerified || verifyAtSubmit) || autoSubmittedRef.current || autoStoppedRef.current) return;
       if (!loanAmount || !totalRepaymentAmount || !reason) return;
       // Wait until the restored date is on the form, or validation says "Choose when you will repay."
       if (!isRepaymentDateFilled) return;
@@ -1655,6 +1665,15 @@ export default function LoanRequestModal({
       if (!incomeDocFacts.fresh) return;
       // And for their payday (the due date and the first of 2 parts come from it).
       if (paydayPending) return;
+      // Never with terms they did not see: a day that had to change, an amount over today's limit, or changed on another phone.
+      const isOver = !isIdLoan && Number(loanAmount) > limitAmount;
+      const isDayFine = isIdLoan || (Boolean(parseIsoDate(selectedDate)) && selectedDate >= pickMinDate && selectedDate <= pickMaxDate);
+      if (changedElsewhere || oldDay || !isDayFine || isOver) {
+         autoStoppedRef.current = true;
+         onAutoSubmitStarted?.();
+         lookAtTermsFirst(isOver);
+         return;
+      }
       autoSubmittedRef.current = true;
       onAutoSubmitStarted?.();
       // They answered the "a little low" question before the ID check (or weren't asked) — don't
@@ -1678,6 +1697,24 @@ export default function LoanRequestModal({
       verifyAtSubmit
    ]);
 
+   /** The first screen, on what changed; everything else they answered stays, and their own tap sends it from there. */
+   const lookAtTermsFirst = (isOver: boolean) => {
+      papersPassRef.current = false;
+      setPapersStep(null);
+      setShowVideoAnswers(false);
+      setShowSecondContact(false);
+      setShowBorrowerContextStep(false);
+      setShowContactsStep(false);
+      setShowVideoCallStep(false);
+      setPapersBack(!isIdLoan);
+      setGoingOn(false);
+      look(false);
+      if (isOver) setTermErrors({ amount: overLimitText });
+      trackLoanFormRule('loan_form_look_first', { over: isOver, changed: changedElsewhere });
+      const first = isOver || changedElsewhere ? 'borrow-amount' : 'repaymentDate';
+      window.requestAnimationFrame(() => document.getElementById(first)?.scrollIntoView?.({ block: 'center' }));
+   };
+
    // "OK" on "We have your paper" (their paper waits to be read): the filled request is kept the same way as when they
    // leave for /documents (3 days), so it goes on by itself when they come back after the read. They land on Home, which
    // says it is our turn. Without a parent that keeps it (the preview), OK only closes.
@@ -1687,7 +1724,7 @@ export default function LoanRequestModal({
          onClose();
          return;
       }
-      onLeaveForDocuments();
+      onLeaveForDocuments(true);
       navigate('/dashboard');
    };
 
@@ -1866,6 +1903,12 @@ export default function LoanRequestModal({
       datePickedRef.current = false;
       setOldDay(null);
    }, [isOpen]);
+   useEffect(() => {
+      // The day they picked there is theirs too.
+      if (!changedElsewhere) return;
+      datePickedRef.current = true;
+      setOldDay(null);
+   }, [changedElsewhere]);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
       // Their own day from before may be a payday + 1 past the usual last day: only once we know their paydays.
@@ -2391,6 +2434,12 @@ export default function LoanRequestModal({
          event.preventDefault();
          return;
       }
+      // Their day had to change while a later step was on the screen: they see the new one before anything goes out.
+      if (oldDay && !oldDaySeenRef.current) {
+         event.preventDefault();
+         lookAtTermsFirst(false);
+         return;
+      }
       // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included). While
       // the answer is still coming, wait for it, then try once more (the step shows instead if it is required).
       if (showStatement) {
@@ -2530,7 +2579,7 @@ export default function LoanRequestModal({
                // step already and nothing on it is left for them, so it isn't shown again.
                // Or their paper waits to be read and nothing on the step is left for them: it would only show a "Send request"
                // that cannot send, so the form goes straight to "We have your paper".
-               const alreadySent = (autoSubmittedRef.current || idCheckReached || paperWaitsRef.current) && papersCanSend(res);
+               const alreadySent = (autoSubmittedRef.current || autoStoppedRef.current || idCheckReached || paperWaitsRef.current) && papersCanSend(res);
                if (res && res.on && papersStepNeeded(res) && !alreadySent) {
                   look(false);
                   setShowBorrowerContextStep(false);
@@ -2581,7 +2630,7 @@ export default function LoanRequestModal({
 
       // "Which do you use most?" (WhatsApp or Viber): the very last question, before the ID check or the send. Not when the
       // form is sending by itself (back from the ID check or /documents): that request goes out without another tap.
-      if (secondContactAsked && !secondContactDoneRef.current && !autoSubmittedRef.current) {
+      if (secondContactAsked && !secondContactDoneRef.current && !autoSubmittedRef.current && !autoStoppedRef.current) {
          event.preventDefault();
          setShowBorrowerContextStep(false);
          setShowContactsStep(false);
@@ -2634,6 +2683,10 @@ export default function LoanRequestModal({
    useEffect(() => {
       if (goingOn && !working) setGoingOn(false);
    }, [goingOn, working]);
+   useEffect(() => {
+      if (!oldDay) oldDaySeenRef.current = false;
+      else if (oldDayNote.current && !covered && !looking) oldDaySeenRef.current = true;
+   });
    usePreloadFilms([WAIT_FILMS.send], isOpen && isVerified && !working);
 
    // Synchronous guard — prevents double-tap on "Save bio info" from firing twice
@@ -3329,7 +3382,7 @@ export default function LoanRequestModal({
                   required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
                   fresh={incomeAsk.reason === 'refresh'}
                   onAdd={() => {
-                     onLeaveForDocuments?.();
+                     onLeaveForDocuments?.(true);
                      navigate(
                         `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
                      );
@@ -3379,7 +3432,7 @@ export default function LoanRequestModal({
                         <>
                            <PrimaryButton
                               onClick={() => {
-                                 onLeaveForDocuments?.();
+                                 onLeaveForDocuments?.(true);
                                  navigate(
                                     `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
                                  );
@@ -3446,7 +3499,7 @@ export default function LoanRequestModal({
                         required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
                         fresh={incomeAsk.reason === 'refresh'}
                         onAdd={() => {
-                           onLeaveForDocuments?.();
+                           onLeaveForDocuments?.(false);
                            navigate(
                               `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
                            );
@@ -3472,6 +3525,17 @@ export default function LoanRequestModal({
                      <WhichLoanCard view={whichLoanView} onChoose={chooseWhichLoan} />
                   ) : (
                      <>
+                        {changedElsewhere ? (
+                           <p
+                              className="text-pretty text-[15px] font-[590] leading-[20px] text-md-heading"
+                              data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
+                              data-testid="loan-changed-elsewhere"
+                           >
+                              {reasonLocale === 'fil'
+                                 ? 'Nabago o na-send na ang request na ito sa ibang phone o browser. I-check muna bago i-send.' // FIL: native check
+                                 : 'This request was changed or sent on another phone or browser. Check it before you send.'}
+                           </p>
+                        ) : null}
                         {whichLoanView && whichLoanChoice ? (
                            <button
                               type="button"
@@ -3733,6 +3797,7 @@ export default function LoanRequestModal({
                                              className="text-pretty text-[14px] font-[590] leading-[19px] text-md-heading"
                                              data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
                                              data-testid="loan-old-day"
+                                             ref={oldDayNote}
                                           >
                                              {reasonLocale === 'fil'
                                                 ? `${dayMonthOf(oldDay)} ang pinili mo dati. Hindi na puwede ang araw na iyon, kaya bago na ito.` // FIL: native check
