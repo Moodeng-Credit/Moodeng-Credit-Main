@@ -350,6 +350,16 @@ t('a paper that came in another way and waits with us is not asked for; one sent
    assertEquals((await ask('down', { needed: wait('papers_pay_lands')!, files: file('wallet'), read: own })).got.length, 1);
 });
 
+t('typed in the chat: the AI hears of every paper it asked for', async () => {
+   const typed = { at: 'x', by: 'team', words: 'typed in the chat', ref: 't1' };
+   const SLIP = { id: 'papers_payslips', label: 'Payslips', done: false, have: [], missing: [], asked: 1 };
+   const needed = parseStillNeeded({ ...raw({}, [SLIP]), asks: [{ ...typed, paper: 'papers_history' }, { ...typed, paper: 'papers_payslips' }, { ...typed, ref: 't2', paper: 'papers_payslips' }] })!;
+   assertEquals((await ask([], { needed })).input.asked_today, [
+      { by: 'team', words: 'typed in the chat', paper: 'Two months of GCash or bank history' },
+      { by: 'team', words: 'typed in the chat', paper: 'Payslips' }
+   ]);
+});
+
 t('no list: the same questions and the same words to the AI as before; forbidden words stay out with a list too', async () => {
    const answer = [q('Please send 2 months of history', { item: 'wallet' }), q('Was this edited?')];
    const before = await ask(answer);
