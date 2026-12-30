@@ -320,17 +320,23 @@ describe('MoneyLeftBlock', () => {
       act(() => root.render(h(MoneyLeftBlock, { household: household(user, pictureOf([newer(GOV)])) })));
       openMore();
    };
+   // Without the marks that keep a minus and a "to" next to their amount.
+   const needs = () =>
+      host
+         .querySelector('[data-line="needs"]')
+         ?.textContent?.replace(/\u2060/g, '')
+         .replace(/\u00a0/g, ' ');
    it('kids answered, other people not: at least that many, and never "null"', () => {
       draw({ about_kids: 2 });
-      expect(host.querySelector('[data-line="needs"]')?.textContent).toBe(
-         'Basics for at least 3 people−₱9,000our estimate, ₱3,000 each; other people not asked yet'
+      expect(needs()).toBe(
+         'Basics for at least 3 people−₱4,560 to −₱7,200our estimate, each person after the first counts for less; other people not asked yet'
       );
       expect(text('household-who')).toBe('Them + 2 kids. Other people: not asked yet');
       expect(host.textContent).not.toMatch(/null|undefined|NaN/);
    });
    it('both answered: the exact number', () => {
       draw({ about_kids: 2, about_others: 1 });
-      expect(host.querySelector('[data-line="needs"]')?.textContent).toBe('Basics for 4 people−₱12,000our estimate, ₱3,000 each');
+      expect(needs()).toBe('Basics for 4 people−₱5,890 to −₱9,300our estimate, each person after the first counts for less');
    });
    it('only the other people answered, or nobody asked', () => {
       draw({ about_others: 2 });
@@ -365,7 +371,7 @@ describe('MoneyLeftBlock', () => {
          ['who', 'Who lives on this money']
       ]);
       expect(box('after-bills')).toBe('Left after bills₱18,700of ₱22,900 pay');
-      expect(box('after-basics')).toBe('Left after basics₱9,700for at least 3 people');
+      expect(box('after-basics')).toBe('Left after basics₱11,500 to ₱14,140for at least 3 people');
       both({ about_kids: 2, ...paid({}) }, true);
       expect(columns()[0]).toBe('fit');
    });
@@ -373,19 +379,33 @@ describe('MoneyLeftBlock', () => {
       both({ about_kids: 2, ...paid({}) });
       openMore();
       const lines = [...host.querySelectorAll<HTMLElement>('[data-box="sum"] [data-line]')];
-      expect(lines.map((l) => [l.dataset.line, l.querySelector('.ev-fig')?.textContent, l.querySelector('img')?.dataset.art])).toEqual([
+      expect(
+         lines.map((l) => [
+            l.dataset.line,
+            l
+               .querySelector('.ev-fig')
+               ?.textContent?.replace(/\u2060/g, '')
+               .replace(/\u00a0/g, ' '),
+            l.querySelector('img')?.dataset.art
+         ])
+      ).toEqual([
          ['pay', '₱22,900', 'pay'],
          ['rent', '−₱3,000', 'home'],
          ['bills', '−₱1,200', 'home'],
          ['debts', '₱0', 'loan'],
-         ['needs', '−₱9,000', 'family']
+         ['needs', '−₱4,560 to −₱7,200', 'family']
       ]);
    });
    it('below zero is butter, else the last figure is the dark one', () => {
       const tones = () => ['after-bills', 'after-basics'].map((n) => host.querySelector<HTMLElement>(`[data-box="${n}"]`)?.dataset.tone);
       both({ about_kids: 2, ...paid({}) });
       expect(tones()).toEqual(['rice', 'nori']);
-      both({ about_kids: 4, ...paid({ rent: 9000 }) });
+      // 5 people: −₱1,700 to ₱2,480 left. Not below zero for sure, so nothing alarming.
+      both({ about_kids: 4, ...paid({ rent: 12000 }) });
+      expect(box('after-basics')).toBe('Left after basics−₱1,700 to ₱2,480for at least 5 people');
+      expect(tones()).toEqual(['rice', 'nori']);
+      both({ about_kids: 4, ...paid({ rent: 15000 }) });
+      expect(box('after-basics')).toBe('Left after basics−₱4,700 to −₱520for at least 5 people');
       expect(tones()).toEqual(['rice', 'butter']);
       both(paid({}));
       expect(tones()).toEqual(['nori', 'white']);
@@ -394,10 +414,19 @@ describe('MoneyLeftBlock', () => {
       both({ about_kids: 2, ...paid({ debts: false }) });
       expect(box('after-bills')).toBe('Left after billsNot worked out: debts not asked yet');
       // Not "after basics": the debts are not off it yet.
-      expect(box('after-basics')).toBe('Left before debts₱9,700basics for at least 3 people');
+      expect(box('after-basics')).toBe('Left before debts₱11,500 to ₱14,140basics for at least 3 people');
       both(paid({}));
       expect(box('after-basics')).toBe('Left after basicsNot worked out: kids not asked yet');
       expect(names()).toEqual(['after-bills', 'after-basics']);
+   });
+   it('one half-month payslip, doubled: "about" on every figure made from it, and the source under the pay', () => {
+      const pay = () => host.querySelector('[data-line="pay"]')?.textContent;
+      draw({ about_kids: 2, ...paid({}) });
+      expect(box('after-bills')).toBe('Left after billsabout ₱17,600of about ₱21,800 pay');
+      expect(box('after-basics')).toBe('Left after basicsabout ₱10,400 to ₱13,040for at least 3 people');
+      expect(pay()).toBe('Pay after deductionsabout ₱21,800one half-month payslip, doubled');
+      both({ about_kids: 2, ...paid({}) });
+      expect(pay()).toBe('Pay after deductions₱22,900from 2 payslips of one month');
    });
    it('the hidden-loan question is in the box "To ask", word for word', () => {
       const b = household({ about_kids: 0, ...paid({}) }, month);
