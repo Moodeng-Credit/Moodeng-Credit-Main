@@ -155,16 +155,22 @@ export function onFileLine(paper: NeededPaper): string {
 /** One line under "Waiting for one of you". Pure. */
 export const waitingLine = (paper: NeededPaper): string => `${paper.label}: sent or answered in the app`;
 const DOOR: Record<string, string> = { form: 'the loan form', documents: 'the Documents page', messenger_file: 'Messenger', messenger: 'Messenger' };
-/** An unread file that may be this paper, for the team. Empty = there is none. */
-const mayBeIn = ({ received }: NeededPaper, now: Date): string => {
-   if (!received || !DOOR[received.door]) return '';
+/** The unread file of this paper: "by Messenger yesterday at 21:32". Null = there is none, or it came by a door we do not know. */
+const cameIn = ({ received }: NeededPaper, now: Date): string | null => {
+   if (!received || !DOOR[received.door]) return null;
    const came = new Date(received.at);
    const at = came.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
    const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
    const daysAgo = Math.round((Date.parse(manilaDay(now)) - Date.parse(manilaDay(came))) / 86_400_000);
    const [month, date] = day(received.at).split(' ');
    const when = daysAgo === 0 ? '' : daysAgo === 1 ? 'yesterday ' : `on ${date} ${month} `;
-   return `. A file came in by ${DOOR[received.door]} ${when}at ${at} and is not read yet. It may be this paper.`;
+   return `by ${DOOR[received.door]} ${when}at ${at}`;
+};
+const mayBeWords = (came: string) => `A file came in${came} and is not read yet. It may be this paper.`;
+/** The same on a paper that is still missing: that file may be it. Empty = there is none. */
+const mayBeIn = (paper: NeededPaper, now: Date): string => {
+   const came = cameIn(paper, now);
+   return came ? `. ${mayBeWords(` ${came}`)}` : '';
 };
 /** One line under "Still missing". Pure. */
 export const missingLine = (paper: NeededPaper, now: Date = new Date()): string => `${missingWords(paper)}${mayBeIn(paper, now)}`;
@@ -190,24 +196,47 @@ export function askLine(ask: PastAsk): string {
    return [askTime(ask.at), WHO[ask.by], short].filter(Boolean).join(' · ');
 }
 
-const WAITS = 'They sent or answered this in the app already. It waits for one of you: look at it before you ask again.';
+/** Asked this often in 24 hours: a person decides, with a reason. */
+const ASKED_ENOUGH = 3;
+export type WhyAgain = 'have' | 'came' | 'often';
+/**
+ * Why asking for this paper again needs a reason: we have it, it came in and nobody has looked at it yet, or it was asked
+ * for 3 times in 24 hours. Null = just ask. The database has the same rule in the same order (create_proof_request). Pure.
+ */
+export const whyAgain = (paper: NeededPaper): WhyAgain | null =>
+   paper.done ? 'have' : paper.waits || paper.received ? 'came' : paper.asked >= ASKED_ENOUGH ? 'often' : null;
+/** The words for it under a row. Pure. */
+export const whyAgainText = (why: WhyAgain, paper: NeededPaper | undefined, now: Date = new Date()): string => {
+   if (why === 'have') return 'We already have this.';
+   if (why === 'often') return `Asked for ${Math.max(paper?.asked ?? 0, ASKED_ENOUGH)} times in the last 24 hours. A person decides: say why.`;
+   // No file: "paid in cash", "I have no electric bill" and "I can't get this" wait for a person too.
+   if (!paper?.received) return 'Sent or answered already. It waits for a look.';
+   const by = cameIn(paper, now);
+   const came = by ? ` ${by}` : '';
+   return paper.received.unsure ? mayBeWords(came) : `Came in${came} and is being read.`;
+};
+
 export type AskWarning = { level: 'info' | 'have' | 'asked' | 'stop'; text: string };
 /** What to say next to each chosen item, by item id. Nothing for a paper we do not know, or that nobody asked for. Pure. */
-export function warningFor(chosenItemIds: string[], needed: StillNeeded | null | undefined): Record<string, AskWarning> {
+export function warningFor(
+   chosenItemIds: string[],
+   needed: StillNeeded | null | undefined,
+   now: Date = new Date()
+): Record<string, AskWarning> {
    const warnings: Record<string, AskWarning> = {};
    for (const id of chosenItemIds) {
       const near = NEAR_PAPER[id];
       const nearPaper = near && needed?.papers.find((p) => p.id === near.paper);
       if (near && nearPaper?.done) warnings[id] = { level: 'info', text: near.onFile };
-      else if (nearPaper?.waits) warnings[id] = { level: 'have', text: WAITS };
+      else if (nearPaper && whyAgain(nearPaper) === 'came') warnings[id] = { level: 'have', text: whyAgainText('came', nearPaper, now) };
       const paper = needed?.papers.find((p) => p.id === paperOfItem(id));
       if (!paper) continue;
       const { asked } = paper;
       // Asked as well as the history the list counts, so it is never "we have this".
       const also = id === ALSO_WALLET_ITEM;
-      if (paper.done && !also) warnings[id] = { level: 'have', text: 'We already have this.' };
-      else if (paper.waits && !also) warnings[id] = { level: 'have', text: WAITS };
-      else if (asked >= 3)
+      const why = also ? null : whyAgain(paper);
+      if (why) warnings[id] = { level: why === 'often' ? 'stop' : 'have', text: whyAgainText(why, paper, now) };
+      else if (asked >= ASKED_ENOUGH)
          warnings[id] = {
             level: 'stop',
             text: `Asked ${asked} times in the last 24 hours. The app no longer asks by itself: a chat or a call may work better.`
@@ -258,10 +287,10 @@ export const presetHint = (
    if (preset.id === ALSO_WALLET_ITEM) return alsoWalletHint(chosen.includes(PAY_ACCOUNT_ITEM) || history?.account === 'bank');
    return preset.hint ?? null;
 };
-/** "Ask only for what is missing": the form's own item for each paper that is not done. Pure. */
+/** "Ask only for what is missing": the form's own item for each paper that can be asked for without a reason. Pure. */
 export const onlyMissing = (needed: StillNeeded, today: Date = new Date()): ProofItem[] =>
    needed.papers
-      .filter((p) => !p.done && !p.waits)
+      .filter((p) => !whyAgain(p))
       .flatMap((paper) =>
          PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label }) => ({
             id,

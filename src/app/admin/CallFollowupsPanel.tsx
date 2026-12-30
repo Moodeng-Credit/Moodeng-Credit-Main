@@ -6,8 +6,8 @@ import { Check } from 'lucide-react';
 
 import { type CallFollowupSuggestion, createProofRequest, getCallFollowups, openProofLinks } from '@/app/admin/adminSupabase';
 import { AskWarningNote } from '@/app/admin/proof/BeforeYouAsk';
-import { alreadyAsked, blockingLinks, heldRows, linkAsksLine, ON_LINK, refusedAsHeld } from '@/app/admin/proof/sameAsk';
-import type { AskWarning } from '@/app/admin/proof/stillNeeded';
+import { alreadyAsked, blockingLinks, linkAsksLine, ON_LINK, reasonRows, refusedForReason } from '@/app/admin/proof/sameAsk';
+import { type AskWarning, type NeededPaper, type WhyAgain, whyAgainText } from '@/app/admin/proof/stillNeeded';
 import { useStillNeeded } from '@/app/admin/proof/useStillNeeded';
 import { LinkBox, SendLinkAgain } from '@/app/admin/ProofRequestComposer';
 import StillOwesNote from '@/app/admin/StillOwesNote';
@@ -18,7 +18,8 @@ import { type OpenProofLink, openProofLinkStatus } from '@/lib/proofRequests';
 // whole-month payslips, GScore, the bill when needed) and adds the host's own "ask:" lines word for
 // word. The host sees why each one is ticked, changes the ticks, and taps Send — nothing goes out by
 // itself. When they send it back, the AI reads it and posts to the KYC chat (see callFollowups.ts).
-// What an open link of theirs already asks for, and a paper we hold, can not be ticked (proof/sameAsk.ts).
+// What an open link of theirs already asks for, and a paper that needs a reason (we hold it, it waits for a look, or it was
+// asked for 3 times in 24 hours), can not be ticked (proof/sameAsk.ts).
 
 const FROM_LABEL: Record<CallFollowupSuggestion['from'], string> = {
    always: 'Asked every time',
@@ -28,7 +29,11 @@ const FROM_LABEL: Record<CallFollowupSuggestion['from'], string> = {
    skipped: 'Your skip line'
 };
 
-const HELD: AskWarning = { level: 'have', text: 'We already have this. Need it again? Use “Ask for proof” and say why.' };
+/** This box has no place for a reason, the "Ask for proof" form has. */
+const needsReason = (why: WhyAgain, paper?: NeededPaper): AskWarning => ({
+   level: why === 'often' ? 'stop' : 'have',
+   text: `${whyAgainText(why, paper).replace(' A person decides: say why.', '')} Need it again? Use “Ask for proof” and say why.`
+});
 
 export default function CallFollowupsPanel({
    userId,
@@ -63,8 +68,8 @@ export default function CallFollowupsPanel({
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [made, setMade] = useState<{ token: string } | null>(null);
-   // Rows (by id) the database says we hold, when our own read of the list did not know it.
-   const [heldThere, setHeldThere] = useState<string[]>([]);
+   // Rows (by id) the database wants a reason for, when our own read of the list did not know it.
+   const [reasonThere, setReasonThere] = useState<Record<string, WhyAgain>>({});
 
    useEffect(() => {
       let live = true;
@@ -97,8 +102,12 @@ export default function CallFollowupsPanel({
    // The link to send again is the one that asks for a row below, not always the newest.
    const blocking = blockingLinks(onLink, links ?? []);
    const shownLinks = blocking.length ? blocking : (links ?? []).slice(0, 1);
-   const held = new Set([...heldRows(offered, needed).map((i) => i.id), ...heldThere]);
-   const blockedBy = (id: string) => (onLink[id] ? ON_LINK : held.has(id) ? HELD : undefined);
+   const reasonHere = reasonRows(offered, needed);
+   const blockedBy = (id: string): AskWarning | undefined => {
+      if (onLink[id]) return ON_LINK;
+      const here = reasonHere[id];
+      return here ? needsReason(here.why, here.paper) : reasonThere[id] ? needsReason(reasonThere[id]) : undefined;
+   };
    const items = offered.filter((i) => ticked.has(i.id) && !blockedBy(i.id));
 
    const send = async () => {
@@ -109,8 +118,8 @@ export default function CallFollowupsPanel({
          setMade({ token: result.token });
       } catch (err) {
          const text = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
-         const refused = refusedAsHeld(text, items);
-         if (refused) setHeldThere((ids) => [...ids, ...refused.map((i) => i.id)]);
+         const refused = refusedForReason(text, items);
+         if (refused) setReasonThere((there) => ({ ...there, ...Object.fromEntries(refused.rows.map((i) => [i.id, refused.why])) }));
          setError(text);
       } finally {
          setBusy(false);

@@ -133,6 +133,42 @@ describe('the link form', () => {
       expect(api.createProofRequest.mock.calls[0][0].why).toBe('The file stops too early.');
       expect(host.textContent).not.toContain('Your reason was not saved');
    });
+   const received = { at: '2026-04-08T13:32:00Z', door: 'documents', files: 1, unsure: true };
+   it.each([
+      ['is being read', { state: 'reading' }, `${PAY}: Sent or answered already. It waits for a look.`],
+      ['may have come in', { state: 'missing', received }, `${PAY}: A file came in by the Documents page on 8 Apr at 21:32 and is not read yet. It may be this paper.`],
+      ['was asked 3 times', { asked: 3 }, `Asked for 3 times in the last 24 hours: ${PAY}.`]
+   ])('a paper that %s: only with a reason, and then one tap', async (_name, over, line) => {
+      rpc.mockResolvedValue(history(over));
+      await open();
+      await press(PAY);
+      expect(host.textContent).toContain(`${line}Why do you need it again?`);
+      expect(button('Say why you need it again').disabled).toBe(true);
+      await type(WHY, 'The file stops too early.');
+      await press('Make the link for 1 thing');
+      expect(api.createProofRequest.mock.calls.map(([sent]) => sent.why)).toEqual(['The file stops too early.']);
+   });
+   it('their GCash or Maya as well, asked 3 times: no reason, one more tap as before', async () => {
+      rpc.mockResolvedValue(history({ asked: 3 }));
+      await open();
+      await press(ALSO_WALLET_LABEL);
+      expect(host.querySelector(WHY)).toBeNull();
+      await press('Make the link for 1 thing');
+      expect(api.createProofRequest).not.toHaveBeenCalled();
+      await press('Send anyway');
+      expect(api.createProofRequest).toHaveBeenCalledTimes(1);
+   });
+   it('we could not read the list, the database says it came in: the box opens with its words', async () => {
+      rpc.mockRejectedValue(new Error('down'));
+      api.createProofRequest.mockRejectedValueOnce(
+         new Error(`Already with us and not looked at yet, or a file that may be it is not read yet: ${PAY}. Say why it is asked for again (10 letters or more).`)
+      );
+      await open();
+      await press(PAY);
+      await press('Make the link for 1 thing');
+      expect(host.textContent).toContain(`Already with us and not looked at yet, or a file that may be it is not read yet: ${PAY}.Why do you need it again?`);
+      expect(host.textContent).not.toContain('10 letters or more');
+   });
    it('the database does not take the reason yet: it says so', async () => {
       rpc.mockResolvedValue(history({ done: true }));
       api.createProofRequest.mockResolvedValue({ id: 'r1', token: 'made-up-token', whySaved: false });
@@ -303,6 +339,17 @@ describe('the box after a call', () => {
       await open();
       expect(button('Your GCash or bank statement').disabled).toBe(true);
       expect(host.textContent).toContain('We already have this. Need it again? Use “Ask for proof” and say why.');
+      expect(button('Send to them (1)').disabled).toBe(false);
+   });
+   it.each([
+      ['waits for a look', { state: 'waiting_team' }, 'Sent or answered already. It waits for a look. Need it again?'],
+      ['was asked 3 times', { asked: 3 }, 'Asked for 3 times in the last 24 hours. Need it again?']
+   ])('a paper that %s is not ticked, with its own words', async (_name, over, words) => {
+      rpc.mockResolvedValue(history(over));
+      await open();
+      expect(button('Your GCash or bank statement').getAttribute('aria-pressed')).toBe('false');
+      expect(button('Your GCash or bank statement').disabled).toBe(true);
+      expect(host.textContent).toContain(`${words} Use “Ask for proof” and say why.`);
       expect(button('Send to them (1)').disabled).toBe(false);
    });
    it('nothing goes out before we have looked at their links', async () => {

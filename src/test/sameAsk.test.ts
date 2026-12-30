@@ -9,7 +9,9 @@ import {
    linkAskedOften,
    linkAsksLine,
    manyQuestions,
-   refusedAsHeld,
+   reasonLine,
+   reasonRows,
+   refusedForReason,
    whyEnough
 } from '@/app/admin/proof/sameAsk';
 import { parseStillNeeded, presetHint } from '@/app/admin/proof/stillNeeded';
@@ -96,6 +98,40 @@ describe('a paper we hold', () => {
       expect(heldRows([row('papers_bill', medical.label)], needed({ ...medical, done: true }))).toHaveLength(1);
       expect(heldRows([row('papers_history')], null)).toEqual([]);
    });
+   it('needs a reason: held, came in, or asked 3 times; the first that applies', () => {
+      const received = { at: '2026-04-08T03:00:00Z', door: 'messenger', files: 1, unsure: true };
+      const why = (over: Record<string, unknown>, item = row('cf_bank')) => reasonRows([item], needed({ ...history, ...over }))[item.id]?.why;
+      expect(why({})).toBeUndefined();
+      expect(why({ asked: 2, state: 'missing' })).toBeUndefined();
+      expect(why({ done: true, asked: 3 })).toBe('have');
+      expect([{ state: 'reading' }, { state: 'waiting_team', asked: 5 }, { state: 'missing', received }].map((o) => why(o))).toEqual(
+         Array(3).fill('came')
+      );
+      expect(why({ asked: 3 })).toBe('often');
+      // Its own ask, a question, and a row that is no paper of the list.
+      expect([also, row('papers_history', 'x', 'question'), row('work')].map((i) => why({ done: true }, i))).toEqual(Array(3).fill(undefined));
+   });
+   it('the line over the box: each kind with its own rows, in the order the database looks', () => {
+      const why: Record<string, 'have' | 'came' | 'often'> = { a: 'often', b: 'have', c: 'came', d: 'have' };
+      expect(reasonLine(['a', 'b', 'c', 'd', 'e'].map((id) => row(id, id.toUpperCase())), (i) => (why[i.id] ? { why: why[i.id] } : undefined))).toBe(
+         'We already have: B, D. Already with us and not looked at yet, or a file that may be it is not read yet: C. Asked for 3 times in the last 24 hours: A.'
+      );
+   });
+   it('what came in is said row by row, in the words under the row', () => {
+      const received = { at: '2026-04-08T13:32:00Z', door: 'messenger', files: 1 };
+      const papers = needed(
+         { ...history, state: 'waiting_team', received },
+         { ...history, id: 'papers_payslips', state: 'missing', received: { ...received, unsure: true } },
+         { ...history, id: 'papers_gscore', state: 'waiting_team' }
+      );
+      const rows = [row('cf_bank', 'History'), row('cf_payslips', 'Payslips'), row('cf_gscore', 'GScore')];
+      const reasons = reasonRows(rows, papers);
+      expect(reasonLine(rows, (i) => reasons[i.id], new Date('2026-04-08T14:00:00Z'))).toBe(
+         'History: Came in by Messenger at 21:32 and is being read. ' +
+            'Payslips: A file came in by Messenger at 21:32 and is not read yet. It may be this paper. ' +
+            'GScore: Sent or answered already. It waits for a look.'
+      );
+   });
    it('a reason has 10 letters, spaces around it do not count', () => {
       expect([whyEnough('123456789'), whyEnough('  123456789  '), whyEnough('1234567890')]).toEqual([false, false, true]);
    });
@@ -140,29 +176,36 @@ describe('the links to send again', () => {
    });
 });
 
-describe('the database refused: we hold it', () => {
+describe('the database refused: it wants a reason', () => {
    const refusal = (names: string) => `We already have: ${names}. Say why it is needed again (10 letters or more).`;
    const pay = row('papers_history', 'The account your pay goes into');
    const bill = row('papers_bill', 'A bill, with your name');
-   const ids = (rows: ProofItem[] | null) => rows?.map((r) => r.id);
+   const ids = (rows: ProofItem[] | undefined) => rows?.map((r) => r.id);
    it('the rows it named, also with a comma in the name', () => {
-      expect(ids(refusedAsHeld(refusal('A bill, with your name'), [pay, bill]))).toEqual(['papers_bill']);
-      expect(ids(refusedAsHeld(refusal(`${bill.label}, ${pay.label}`), [pay, bill, row('q_1', 'Who is Ben?', 'question')]))).toEqual([
+      expect(ids(refusedForReason(refusal('A bill, with your name'), [pay, bill])?.rows)).toEqual(['papers_bill']);
+      expect(ids(refusedForReason(refusal(`${bill.label}, ${pay.label}`), [pay, bill, row('q_1', 'Who is Ben?', 'question')])?.rows)).toEqual([
          'papers_history',
          'papers_bill'
       ]);
    });
    it('a name that is only a part of another one is not that row', () => {
-      expect(ids(refusedAsHeld(refusal('Your payslip in full'), [row('a', 'Your payslip'), row('b', 'Your payslip in full')]))).toEqual([
+      expect(ids(refusedForReason(refusal('Your payslip in full'), [row('a', 'Your payslip'), row('b', 'Your payslip in full')])?.rows)).toEqual([
          'b'
       ]);
    });
    it('no row found by name: every paper on the link. Another refusal: null', () => {
-      expect(ids(refusedAsHeld(refusal('Something else'), [pay, row('q_1', 'Who is Ben?', 'question')]))).toEqual(['papers_history']);
-      expect(refusedAsHeld('admins only', [pay])).toBeNull();
+      expect(ids(refusedForReason(refusal('Something else'), [pay, row('q_1', 'Who is Ben?', 'question')])?.rows)).toEqual(['papers_history']);
+      expect(refusedForReason('admins only', [pay])).toBeNull();
    });
    it('the sentence is the one the database says', () => {
-      const sql = readFileSync('supabase/migrations/20261230070000_team_link_no_repeat.sql', 'utf8');
-      expect(sql).toContain(`'${refusal('%')}'`);
+      const sql = readFileSync('supabase/migrations/20261230090000_team_link_knows_waiting.sql', 'utf8');
+      for (const [why, words] of [
+         ['have', refusal('%')],
+         ['came', 'Already with us and not looked at yet, or a file that may be it is not read yet: %. Say why it is asked for again (10 letters or more).'],
+         ['often', 'Asked for 3 times in the last 24 hours: %. Say why it is asked for again (10 letters or more).']
+      ]) {
+         expect(sql).toContain(`'${words}'`);
+         expect(refusedForReason(words.replace('%', pay.label), [bill, pay])).toEqual({ why, rows: [pay] });
+      }
    });
 });

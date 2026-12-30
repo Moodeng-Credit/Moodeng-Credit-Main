@@ -185,11 +185,21 @@ describe('the warnings', () => {
       expect(at(0)).toBeUndefined();
       expect(at(1)).toEqual({ level: 'asked', text: 'Asked 1 time in the last 24 hours. Ask only for what is still missing.' });
       expect(at(2)?.text).toBe('Asked 2 times in the last 24 hours. Ask only for what is still missing.');
-      expect(at(3)).toEqual({
-         level: 'stop',
-         text: 'Asked 3 times in the last 24 hours. The app no longer asks by itself: a chat or a call may work better.'
-      });
+      expect(at(3)).toEqual({ level: 'stop', text: 'Asked for 3 times in the last 24 hours. A person decides: say why.' });
+      expect(at(4)?.text).toContain('Asked for 4 times');
       expect(warningFor(['papers_history', 'work'], null)).toEqual({});
+   });
+   it('it came in and nobody looked at it yet: how and when, on its own row and on the row near it', () => {
+      const at = (over: Record<string, unknown>, id = 'papers_history') =>
+         warningFor([id], parsed([paper({ asked: 0, ...over })]), new Date('2026-04-09T03:00:00Z'))[id];
+      const received = { at: '2026-04-08T13:32:00Z', door: 'messenger', files: 1 };
+      const came = { level: 'have', text: 'Came in by Messenger yesterday at 21:32 and is being read.' };
+      const mayBe = { level: 'have', text: 'A file came in by Messenger yesterday at 21:32 and is not read yet. It may be this paper.' };
+      expect(at({ state: 'waiting_team', received })).toEqual(came);
+      expect(at({ state: 'missing', asked: 3, received: { ...received, unsure: true } })).toEqual(mayBe);
+      expect(at({ state: 'reading' })).toEqual({ level: 'have', text: 'Sent or answered already. It waits for a look.' });
+      expect(at({ state: 'reading', received: { ...received, door: 'new door' } })?.text).toBe('Came in and is being read.');
+      expect(at({ id: 'papers_payslips', state: 'waiting_team', received }, 'work')).toEqual(came);
    });
    it('their GCash or Maya is asked as well as the history: never "we have this", the count stays', () => {
       const at = (over: Record<string, unknown>) => warningFor(['wallet'], parsed([paper(over)])).wallet;
@@ -202,7 +212,7 @@ describe('the warnings', () => {
 
 describe('ask only for what is missing', () => {
    it('the form’s own item with the exact days; what we have and what has no item are left out', () => {
-      expect(onlyMissing(parsed([paper(), payslips, paper({ id: 'papers_gscore', label: 'GScore' })]))).toEqual([
+      expect(onlyMissing(parsed([paper({ asked: 2 }), payslips, paper({ id: 'papers_gscore', label: 'GScore' })]))).toEqual([
          {
             id: 'papers_history',
             kind: 'proof',
@@ -212,12 +222,12 @@ describe('ask only for what is missing', () => {
       ]);
    });
    it('one whole month is asked for: the last 30 days, no single days', () =>
-      expect(onlyMissing(parsed([paper({ missing: [] })]), new Date('2026-04-08T03:00:00Z'))[0]).toMatchObject({
+      expect(onlyMissing(parsed([paper({ missing: [], asked: 0 })]), new Date('2026-04-08T03:00:00Z'))[0]).toMatchObject({
          id: 'papers_history',
          hint: 'GCash, Maya or your bank. Every day from Mar 9 to today, with the dates showing.'
       }));
    it('payslips and the electric bill: the nearest item, with the paper as its hint', () =>
-      expect(onlyMissing(parsed([{ ...payslips, done: false }, electric]))).toMatchObject([
+      expect(onlyMissing(parsed([{ ...payslips, done: false }, { ...electric, asked: 0 }]))).toMatchObject([
          { id: 'work', hint: 'Payslips for the whole month' },
          { id: 'address', hint: 'Electric bill' }
       ]));
@@ -230,8 +240,13 @@ describe('ask only for what is missing', () => {
       expect(waitingLine(parsed([said]).papers[0])).toBe('Electric bill: sent or answered in the app');
       expect(warningFor(['address'], parsed([said])).address).toEqual({
          level: 'have',
-         text: 'They sent or answered this in the app already. It waits for one of you: look at it before you ask again.'
+         text: 'Sent or answered already. It waits for a look.'
       });
+   });
+   it('a file that may be it came in, or it was asked 3 times: left out too', () => {
+      const received = { at: '2026-04-08T13:32:00Z', door: 'documents', files: 1, unsure: true };
+      expect(onlyMissing(parsed([paper({ asked: 0, state: 'missing', received })]))).toEqual([]);
+      expect(onlyMissing(parsed([paper({ asked: 3 })]))).toEqual([]);
    });
 });
 
@@ -258,20 +273,19 @@ describe('the form', () => {
       return act(async () => found.click());
    };
 
-   it('asked four times: only the missing days, and one more tap', async () => {
-      rpc.mockResolvedValue({ data: raw(), error: null });
+   it('asked twice: only the missing days', async () => {
+      const papers = [paper({ asked: 2 }), payslips];
+      rpc.mockResolvedValue({ data: raw(papers), error: null });
       await open();
       expect(host.textContent).toContain('They already have 2 links waiting');
       await press('Proof you work at your company');
       expect(host.textContent).toContain('On file: payslips for the whole month.');
       expect(host.textContent).not.toContain('We already have this.');
       await press('Ask only for what is missing');
-      expect(host.textContent).toContain('Asked 4 times in the last 24 hours.');
+      expect(host.textContent).toContain('Asked 2 times in the last 24 hours.');
       expect(host.textContent).not.toContain('today');
       await press('Make the link for 1 thing');
-      expect(api.createProofRequest).not.toHaveBeenCalled();
-      await press('Send anyway');
-      expect(api.createProofRequest.mock.calls[0][0].items).toEqual(onlyMissing(parsed()));
+      expect(api.createProofRequest.mock.calls[0][0].items).toEqual(onlyMissing(parsed(papers)));
    });
    it.each([
       ['an error', () => Promise.resolve({ data: null, error: { message: 'no such function' } })],
