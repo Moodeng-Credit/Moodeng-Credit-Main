@@ -635,5 +635,13 @@ export const idBoardRequest: Record<string, string> = {
    'Sending your request…': 'Mengirim permintaanmu…',
    'Getting your request ready…': 'Menyiapkan permintaanmu…',
    'Hold on. No need to tap again.': 'Tunggu sebentar. Tidak perlu ketuk lagi.',
-   'Still working. Your line may be slow. Please stay here.': 'Masih diproses. Internetmu mungkin lambat. Tetap di sini, ya.'
+   'Still working. Your line may be slow. Please stay here.': 'Masih diproses. Internetmu mungkin lambat. Tetap di sini, ya.',
+   // The last question of a loan request: WhatsApp or Viber.
+   'Which do you use most?': 'Mana yang paling sering kamu pakai?',
+   'Your WhatsApp number': 'Nomor WhatsApp kamu',
+   'Your Viber number': 'Nomor Viber kamu',
+   'We’ll save': 'Kami simpan',
+   'Check the number, like 0917 123 4567.': 'Periksa nomornya, contohnya 0917 123 4567.',
+   'I use neither': 'Aku tidak pakai keduanya',
+   'WhatsApp or Viber': 'WhatsApp atau Viber'
 };
