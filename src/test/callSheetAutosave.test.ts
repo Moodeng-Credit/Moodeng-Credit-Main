@@ -162,7 +162,7 @@ describe('the call sheet saves what was typed', () => {
 
 it('papers lie over the left side and leave the form where it is; only the wide window takes more room', async () => {
    await mount();
-   const wide = () => host.querySelector('aside')?.parentElement?.className.includes('44rem');
+   const wide = () => host.querySelector('aside')?.parentElement?.className.includes('54rem');
    const under = () => host.querySelector('[data-part-scroller]')?.classList.contains('invisible');
    const close = vi.fn();
    expect([wide(), under()]).toEqual([false, false]);

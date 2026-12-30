@@ -8,14 +8,16 @@ import {
    useState
 } from 'react';
 
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Maximize, Minus, Plus, Search } from 'lucide-react';
 
+import { Magnifier, useMagnifierSwitch } from '@/app/admin/user/files/Magnifier';
 import {
    fitView,
    keepIn,
    MARK_LOOK,
    type Size,
    spreadTags,
+   startView,
    TAG_ROOM,
    type View,
    viewOf,
@@ -24,7 +26,8 @@ import {
 
 import type { PaperMark } from '../../../../../supabase/functions/_shared/paperMarkKinds';
 
-// One page on the dark stage: wheel, pinch, double-click or the buttons bring it closer, dragging moves it. The marks are
+// One page on the dark stage, as wide as the stage. The wheel or dragging moves it; pinch, Ctrl and the wheel, double-click or
+// the buttons bring it closer, and the magnifying glass shows one spot large. The marks are
 // drawn over it in screen pixels, so the lines stay thin however close it is. A picked mark is zoomed to and the rest of
 // the page goes dark around it.
 
@@ -40,14 +43,18 @@ export function PaperStage({
    alt,
    marks,
    picked,
-   onPick
+   onPick,
+   names = false
 }: {
    src: string;
    alt: string;
    marks: StageMark[];
    picked: string | null;
    onPick: (id: string | null) => void;
+   /** The list with the names of the marks is hidden: room for them beside the page. */
+   names?: boolean;
 }) {
+   const [glass, flipGlass] = useMagnifierSwitch();
    const box = useRef<HTMLDivElement>(null);
    const [stage, setStage] = useState<Size | null>(null);
    const [page, setPage] = useState<Size | null>(null);
@@ -59,7 +66,8 @@ export function PaperStage({
       viewNow.current = v;
       setView(v);
    }, []);
-   const fit = stage && page ? fitView(stage, page, true) : null;
+   const fit = stage && page ? fitView(stage, page, names) : null;
+   const start = stage && page ? startView(stage, page, names) : null;
 
    useLayoutEffect(() => {
       const el = box.current;
@@ -94,13 +102,13 @@ export function PaperStage({
    );
    useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-   // A new page or a new window size starts from the whole page; a picked mark brings it closer.
+   // A new page or a new window size starts from the top, as wide as it goes; a picked mark brings it closer.
    const target = marks.find((m) => m.id === picked)?.mark;
    const placed = useRef('');
    useEffect(() => {
-      if (!stage || !fit) return;
+      if (!stage || !start) return;
       const at = `${stage.w}x${stage.h}:${page?.w}x${page?.h}`;
-      const to = target ? viewOf(target, stage, fit) : fit;
+      const to = target ? viewOf(target, stage, start) : start;
       if (placed.current === at) glide(to);
       else show(to);
       placed.current = at;
@@ -117,10 +125,33 @@ export function PaperStage({
          show(to);
       }
    };
+   const pan = (dx: number, dy: number) => {
+      const v = viewNow.current;
+      if (!v || !stage) return;
+      cancelAnimationFrame(frame.current);
+      show(keepIn({ ...v, x: v.w > stage.w ? v.x + dx : v.x, y: v.h > stage.h ? v.y + dy : v.y }, stage));
+   };
    const zoomRef = useRef(zoom);
+   const panRef = useRef(pan);
+   const flipRef = useRef(flipGlass);
    useEffect(() => {
       zoomRef.current = zoom;
+      panRef.current = pan;
+      flipRef.current = flipGlass;
    });
+   useEffect(() => {
+      const onKey = (e: KeyboardEvent) => {
+         if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element | null)?.closest?.('input, textarea, select')) return;
+         const far = (box.current?.clientHeight ?? 0) * 0.85;
+         const by = { ArrowDown: -90, ArrowUp: 90, PageDown: -far, PageUp: far }[e.key];
+         if (by) panRef.current(0, by);
+         else if (e.key === 'm' || e.key === 'M') flipRef.current();
+         else return;
+         e.preventDefault();
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+   }, []);
    const spot = (e: { clientX: number; clientY: number }) => {
       const r = (box.current as HTMLDivElement).getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -132,6 +163,12 @@ export function PaperStage({
       if (!el) return undefined;
       const wheel = (e: WheelEvent) => {
          e.preventDefault();
+         // A trackpad says a pinch as Ctrl and the wheel. Without it the wheel moves the page, as everywhere else.
+         if (!e.ctrlKey && !e.metaKey) {
+            const px = e.deltaMode === 1 ? 24 : 1;
+            panRef.current(-(e.shiftKey ? e.deltaY : e.deltaX) * px, e.shiftKey ? 0 : -e.deltaY * px);
+            return;
+         }
          zoomRef.current(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.0045)), spotRef.current(e));
       };
       el.addEventListener('wheel', wheel, { passive: false });
@@ -186,7 +223,8 @@ export function PaperStage({
       : [];
    const roomRight = view && stage ? stage.w - (view.x + view.w) : 0;
    const beside = roomRight >= TAG_ROOM - 8;
-   const tagged = boxes.filter((b) => b.main);
+   // The page goes on below the stage: only what can be seen has its name beside it.
+   const tagged = boxes.filter((b) => b.main && stage !== null && b.y + b.h / 2 > 0 && b.y + b.h / 2 < stage.h);
    const tagX = view ? view.x + view.w + 30 : 0;
    const tagY =
       beside && stage
@@ -204,7 +242,9 @@ export function PaperStage({
       <div
          className="pt-stage"
          onDoubleClick={(e) => {
-            if (!(e.target as Element).closest('button')) zoom(view && fit && view.w > fit.w * 1.05 ? 0.01 : 2.4, spot(e), true);
+            if ((e.target as Element).closest('button')) return;
+            if (view && start && view.w > start.w * 1.05) glide(start);
+            else zoom(2, spot(e), true);
          }}
          onPointerCancel={up}
          onPointerDown={down}
@@ -250,7 +290,7 @@ export function PaperStage({
                      style={{ '--i': i } as CSSProperties}
                   >
                      <rect height={b.h} pathLength={1} rx={round(b)} width={b.w} x={b.x} y={b.y} />
-                     {b.main && arrow(b) ? (
+                     {tagged.includes(b) && arrow(b) ? (
                         <path
                            className="pt-arrow"
                            d={(() => {
@@ -296,7 +336,23 @@ export function PaperStage({
                  </button>
               ))
             : null}
+         {glass ? (
+            <Magnifier
+               find={(at) => (at.closest('button') ? null : box.current?.querySelector<HTMLImageElement>('.pt-page'))}
+               scope={box}
+            />
+         ) : null}
          <div className="pt-zoom">
+            <button
+               aria-label="Magnifying glass"
+               aria-pressed={glass}
+               className="pt-only-wide"
+               onClick={flipGlass}
+               title="Magnifying glass: move over the paper (M)"
+               type="button"
+            >
+               <Search aria-hidden="true" />
+            </button>
             <button aria-label="Closer" className="pt-only-wide" onClick={() => zoom(1.6, undefined, true)} title="Closer" type="button">
                <Plus aria-hidden="true" />
             </button>
@@ -310,12 +366,12 @@ export function PaperStage({
                <Minus aria-hidden="true" />
             </button>
             <button
-               aria-label="Whole page"
+               aria-label="Whole page, or as wide as it goes"
                onClick={() => {
                   if (picked) onPick(null);
-                  else if (fit) glide(fit);
+                  else if (fit && start) glide(view && view.w <= fit.w * 1.02 ? start : fit);
                }}
-               title="Whole page"
+               title="Whole page, or as wide as it goes"
                type="button"
             >
                <Maximize aria-hidden="true" />

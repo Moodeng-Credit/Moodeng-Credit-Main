@@ -28,7 +28,7 @@ const A4 = 210 / 297;
 /** A page this many times as tall as it is wide is a phone screenshot (the longest paper sold, legal, is 1.65). */
 const PHONE = 1.7;
 /** Drawn about as wide as a phone, never wider: as readable as on the phone, and not taller than it has to be. */
-const PHONE_WIDTH = 'mx-auto max-w-[420px]';
+const PHONE_WIDTH = 'pw-phone mx-auto max-w-[420px]';
 
 /** What scrolls this element; null = the window. The look-ahead only works measured from there. */
 function scrollerOf(el: Element): Element | null {
