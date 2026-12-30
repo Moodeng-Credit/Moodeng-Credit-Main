@@ -11,8 +11,8 @@
 //   pictureLook     the answer for one file: drawn, plain or unread. PNG only for now
 //   hasCameraData   a JPEG that says it came out of a camera (for the later JPEG step, not used by pictureLook)
 //
-// It decides nothing by itself, and it is NOT wired into any reader yet. Try it first on many real good papers with
-// scripts/picture-kind/trial.ts.
+// It decides nothing. It is used in the AI line of the three lines on a file (fileChecks.ts), as a look for the team. Try it
+// on real papers with scripts/picture-kind/trial.ts.
 
 /** Share of 8×8 blocks that are one single grey (flat) and that are nearly one grey (nearFlat, standard deviation under 1). */
 export type Smooth = { flat: number; nearFlat: number; blocks: number };

@@ -9,13 +9,14 @@ borrower sees them.
 
 | | Tick: nothing found | Look | Can't be real |
 | --- | --- | --- | --- |
-| **AI** | No AI stamp found | A stamp alone (photo enhancers like Remini leave one too), or saved by a photo editor | The maker's own name in the file (ChatGPT, Midjourney) |
+| **AI** | No AI stamp found | A stamp alone (photo enhancers like Remini leave one too), saved by a photo editor, or a picture with no perfectly flat part, as one drawn or redrawn by a tool is | The maker's own name in the file (ChatGPT, Midjourney) |
 | **Address and numbers** | No fake address or number found | One soft "sample" sign, a GCash reference without 13 digits | A test name or employee number, an example address, "SAMPLE" printed on it, one GCash reference on two rows |
 | **Dates** | No fake date found | A find on one of several files sent together | A day that does not exist, paid or issued on a day still to come |
 
 - **A tick says what we did not find.** It never says "not AI" or "real": there is no way to prove that.
 - **"Can't tell"** = looked at, not readable. A photo that came through Messenger always says it for AI, because Messenger takes the stamp out.
 - **"Not checked yet"** = nobody looked. Never a tick. The checks could not be loaded = it says so, with "Try again".
+- **A drawn picture:** in a real screenshot large parts are one exact colour, in a drawn one none is. A photo enhancer gives the same, so it is only ever "look", with "ask for the original". PNG only for now, at most 3 pictures of a send are opened, and a picture re-saved at lower quality (Messenger) no longer shows it. Code: `_shared/pictureKind.ts`; try it on real files with `scripts/picture-kind/trial.ts`.
 - A **due date still to come is normal** and never a find.
 - The same file from another account, and papers that contradict each other, are about more than one file. They stay warnings on the paper (docs/SAMPLE_PAPERS.md) and are not in the three lines.
 
