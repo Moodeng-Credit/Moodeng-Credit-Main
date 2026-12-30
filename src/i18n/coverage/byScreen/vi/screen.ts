@@ -312,7 +312,7 @@ export const viScreen: Record<string, string> = {
    'paid by other family': 'người thân khác trả',
    'paid by philhealth / free program': 'PhilHealth / chương trình miễn phí trả',
    'paid by not sure': 'chưa chắc ai trả',
-   'What do you do for money?': 'Bạn kiếm tiền bằng cách nào?',
+   'What do you mainly do for money?': 'Bạn kiếm tiền chủ yếu bằng cách nào?',
    'How often does it come?': 'Bao lâu tiền về một lần?',
    'When does it usually arrive?': 'Tiền thường về khi nào?',
    'When is your payday?': 'Ngày lương của bạn là ngày nào?',

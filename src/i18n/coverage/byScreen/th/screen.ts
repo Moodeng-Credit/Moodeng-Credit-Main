@@ -309,7 +309,7 @@ export const thScreen: Record<string, string> = {
    'paid by other family': 'ญาติคนอื่นเป็นคนจ่าย',
    'paid by philhealth / free program': 'PhilHealth / โครงการฟรีเป็นคนจ่าย',
    'paid by not sure': 'ไม่แน่ใจว่าใครจ่าย',
-   'What do you do for money?': 'คุณหาเงินจากอะไร?',
+   'What do you mainly do for money?': 'รายได้หลักของคุณมาจากอะไร?',
    'How often does it come?': 'เงินเข้ามาบ่อยแค่ไหน?',
    'When does it usually arrive?': 'ปกติเงินเข้าเมื่อไร?',
    'When is your payday?': 'วันเงินเดือนออกของคุณคือวันไหน?',
