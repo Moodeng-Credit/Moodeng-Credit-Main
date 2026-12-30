@@ -8,11 +8,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { faultPicture } from '@/lib/paperFaults';
 import { type MyPapers, type Paper, PAPERS_COPY, parseMyPapers, type PayslipPaid } from '@/lib/papersStep';
-import { beforeGuide, PAID_COPY, PAID_OFTEN, paidPick, payslipsBefore, type PayslipsRow, savePaidPick } from '@/lib/payslipsBefore';
+import {
+   beforeGuide,
+   dropPaidPick,
+   PAID_COPY,
+   PAID_OFTEN,
+   paidOften,
+   paidPick,
+   payslipsBefore,
+   type PayslipsRow,
+   savePaidPick
+} from '@/lib/payslipsBefore';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 import PapersStep from '@/views/dashboard/components/PapersStep';
+
+const server = vi.hoisted(() => ({ ok: true, saves: [] as string[], events: [] as Array<[string, Record<string, unknown>]> }));
+vi.mock('@/lib/papersApi', async (original) => ({
+   ...(await original<object>()),
+   savePaidOften: (paid: string) => {
+      server.saves.push(paid);
+      return Promise.resolve(server.ok);
+   }
+}));
+vi.mock('posthog-js', () => ({
+   default: { capture: (event: string, props: Record<string, unknown>) => server.events.push([event, props]) }
+}));
 
 const NOW = new Date('2026-12-30T04:00:00Z');
 const NAMES = Object.keys(BEFORE_STATES);
@@ -224,5 +246,144 @@ describe('on the loan form', () => {
       expect(paidPick(null)).toBeNull();
       window.localStorage.setItem('papers_paid_often:one', 'yearly');
       expect(paidPick('one')).toBeNull();
+   });
+});
+
+describe('the tap is kept by the server too', () => {
+   const of = (row: Partial<PayslipsRow>, phone: PayslipPaid | null = null, tapped: PayslipPaid | null = null) => {
+      const { row: now, ...rest } = paidOften({ ...ROW, ...row }, phone, tapped);
+      return { ...rest, paid: now.paid };
+   };
+   const want = [
+      { from: '2026-12-01', to: '2026-12-15', have: true as const },
+      { from: '2026-11-16', to: '2026-11-30' }
+   ];
+
+   it('the server’s word goes first, and a phone that says something else forgets it', () => {
+      expect(of({})).toEqual({ paid: undefined, picked: null, change: false, send: null, drop: false });
+      // Only on the phone: used, and sent once more.
+      expect(of({}, 'week')).toEqual({ paid: undefined, picked: 'week', change: true, send: 'week', drop: false });
+      expect(of({ paid: 'twice', paidTap: true }, 'week')).toEqual({ paid: 'twice', picked: null, change: true, send: null, drop: true });
+      expect(of({ paid: 'twice', paidTap: true }, 'twice')).toMatchObject({ change: true, send: null, drop: false });
+   });
+   it('“Not right? Change it” only for a tap, never for a payday answer or a payslip', () => {
+      expect(of({ paid: 'twice', paidTap: true }).change).toBe(true);
+      expect(of({ paid: 'twice' }).change).toBe(false);
+      expect(of({ paid: 'twice' }, 'twice').change).toBe(false);
+      expect(of({ paid: 'twice' }, 'week')).toMatchObject({ change: false, drop: true });
+   });
+   it('just tapped: it stands until the server’s row says it too, but not over a payday answer', () => {
+      expect(of({ paid: 'twice', paidTap: true, want }, 'week', 'week')).toEqual({
+         paid: undefined,
+         picked: 'week',
+         change: true,
+         send: null,
+         drop: false
+      });
+      expect(paidOften({ ...ROW, paid: 'twice', paidTap: true, want }, 'twice', 'twice').row.want).toEqual(want);
+      expect(of({ paid: 'month' }, 'week', 'week')).toMatchObject({ paid: 'month', picked: null, change: false });
+   });
+   it('no other paper has an answer to save', () => {
+      for (const row of [{ id: 'papers_history' as const }, { label: 'Proof of what you earn' }])
+         expect(of(row, 'week')).toMatchObject({ picked: null, send: null, drop: false });
+   });
+   it('once a month by a tap keeps its card; the same from sign-up without days does not', () => {
+      expect(payslipsBefore({ ...ROW, paid: 'month', paidTap: true }, 'en')?.variant).toBe('month');
+      expect(payslipsBefore({ ...ROW, paid: 'month' }, 'en')).toBeNull();
+   });
+   it('the row from the server: only a real true, only next to an answer', () => {
+      const tapOf = (extra: Record<string, unknown>, id = 'papers_payslips') => {
+         const p = parseMyPapers({ on: true, papers: [{ ...ROW, id, ...extra }] });
+         return p?.on ? p.papers[0].paidTap : null;
+      };
+      expect(tapOf({ paid: 'week', paid_tap: true })).toBe(true);
+      for (const extra of [
+         { paid: 'week', paid_tap: 'true' },
+         { paid: 'week', paid_tap: 1 },
+         { paid: 'week' },
+         { paid: 'changes', paid_tap: true },
+         { paid_tap: true }
+      ])
+         expect(tapOf(extra), JSON.stringify(extra)).toBeUndefined();
+      expect(tapOf({ paid: 'week', paid_tap: true }, 'papers_history')).toBeUndefined();
+   });
+   it('an old answer is only dropped when it is still that one', () => {
+      savePaidPick('one', 'day');
+      dropPaidPick('one', 'week');
+      expect(paidPick('one')).toBe('day');
+      dropPaidPick('one', 'day');
+      expect(paidPick('one')).toBeNull();
+   });
+});
+
+describe('on the loan form', () => {
+   let box: HTMLDivElement;
+   let root: Root;
+   beforeEach(() => {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      Element.prototype.scrollIntoView = () => undefined;
+      window.localStorage.clear();
+      Object.assign(server, { ok: true, saves: [], events: [] });
+      box = document.createElement('div');
+      document.body.append(box);
+      root = createRoot(box);
+   });
+   afterEach(() => {
+      act(() => root.unmount());
+      box.remove();
+   });
+   let visit = 0;
+   const open = (row: Partial<Paper>) =>
+      act(async () =>
+         root.render(
+            h(PapersStep, {
+               key: `visit-${++visit}`,
+               person: 'one',
+               language: 'en',
+               reason: 'food',
+               amount: 15,
+               repay: 16.5,
+               initial: { on: true, park: true, papers: [{ ...ROW, ...row } as Paper] } as Extract<MyPapers, { on: true }>,
+               onSend: vi.fn()
+            })
+         )
+      );
+   const at = (id: string) => box.querySelector(`[data-testid="${id}"]`);
+   const tap = (id: string) => act(async () => (at(id) as HTMLElement).click());
+   const taps = () => server.events.filter(([e]) => e === 'papers_paid_often').map(([, p]) => [p.paid, p.saved]);
+
+   it('a tap: the card changes, the phone keeps it, the server gets it once', async () => {
+      await open({});
+      await tap('paid-often-twice');
+      expect(at('paper-fault')?.textContent).toContain('You are paid twice a month');
+      expect([paidPick('one'), server.saves, taps()]).toEqual(['twice', ['twice'], [['twice', true]]]);
+      await tap('paper-paid-change');
+      await tap('paid-often-week');
+      expect([paidPick('one'), server.saves]).toEqual(['week', ['twice', 'week']]);
+   });
+   it('not saved: no word about it, and the next visit sends it once more', async () => {
+      server.ok = false;
+      await open({});
+      await tap('paid-often-week');
+      expect(at('paper-fault')?.textContent).toContain('You are paid every week');
+      expect([box.querySelector('[role="alert"]'), taps()]).toEqual([null, [['week', false]]]);
+      await open({});
+      expect(server.saves).toEqual(['week', 'week']);
+      expect(taps()).toHaveLength(1);
+   });
+   it('another phone: never asked, and it can be changed there', async () => {
+      await open({ paid: 'month', paidTap: true });
+      expect(at('paid-often')).toBeNull();
+      expect(at('paper-fault')?.textContent).toContain('You are paid once a month');
+      await tap('paper-paid-change');
+      await tap('paid-often-twice');
+      expect(at('paper-fault')?.textContent).toContain('You are paid twice a month');
+      expect(server.saves).toEqual(['twice']);
+   });
+   it('the server knows better: the phone’s copy goes, and nothing is sent', async () => {
+      savePaidPick('one', 'week');
+      await open({ paid: 'twice' });
+      expect(at('paper-fault')?.textContent).toContain('You are paid twice a month');
+      expect([paidPick('one'), server.saves, at('paper-paid-change')]).toEqual([null, [], null]);
    });
 });
