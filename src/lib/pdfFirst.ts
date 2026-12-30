@@ -61,13 +61,13 @@ export function pdfHint(hint: string, lang: PapersLanguage): string | null {
    const fil = lang === 'fil';
    if (hint === 'The last 30 days, or last month’s full statement, with the dates showing')
       return fil
-         ? 'Pinakasigurado: PDF ng huling 30 araw o ng nakaraang buwan. O screenshots na may petsa.' // FIL: native check
+         ? 'Mas sigurado ang PDF: huling 30 araw o buong nakaraang buwan. O screenshots.' // FIL: native check
          : 'Best: a PDF of the last 30 days or all of last month. Or screenshots with the dates.';
    const same = /^From the same (GCash|Maya) as last time: all of the last 30 days, with the dates showing$/.exec(hint)?.[1];
    // Maya makes no PDF on the day itself.
    if (same !== 'GCash') return null;
    return fil
-      ? 'Sa parehong GCash tulad ng dati. Pinakasigurado: PDF ng huling 30 araw. O screenshots na may petsa.' // FIL: native check
+      ? 'Sa parehong GCash tulad ng dati. Mas sigurado ang PDF ng huling 30 araw. O screenshots.' // FIL: native check
       : 'From the same GCash as last time. Best: a PDF of the last 30 days. Or screenshots with the dates.';
 }
 /** The example sheet's line under its title, for one month. */

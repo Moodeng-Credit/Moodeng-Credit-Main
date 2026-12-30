@@ -227,12 +227,12 @@ const EMAIL_STEP: Partial<Record<SawApp, GuidePicName>> = { gcash: 'file', gotym
 /** The password of an app's PDF, on its last step. GoTyme's is in its own step. */
 const PDF_PASSWORD: Partial<Record<SawApp, Record<PapersLanguage, string>>> = {
    gcash: {
-      en: 'Password: your surname in small letters + last 4 numbers of your mobile. Like this: delacruz1234',
-      fil: 'Password: apelyido sa maliliit na letra + huling 4 na numero ng mobile mo. Ganito: delacruz1234' // FIL: native check
+      en: 'Password: surname + last 4 numbers of your mobile, like delacruz1234',
+      fil: 'Password: apelyido + huling 4 na numero ng mobile mo, gaya ng delacruz1234' // FIL: native check
    },
    metrobank: {
-      en: 'Password: last 4 digits of your account number + your birthday. Like this: 123401Jun2001',
-      fil: 'Password: huling 4 na numero ng account mo + birthday mo. Ganito: 123401Jun2001' // FIL: native check
+      en: 'Password: last 4 digits of your account + birthday, like 123401Jun2001',
+      fil: 'Password: huling 4 na numero ng account + birthday, gaya ng 123401Jun2001' // FIL: native check
    }
 };
 
@@ -286,7 +286,8 @@ export function historyGuide(
    const range = { from: days.ranges[0].from, to: days.ranges[days.ranges.length - 1].to };
    const lines = joined((route ?? HOWTO.other.routes[0]).steps, lang, isPdf).map((s) => ({
       ...s,
-      text: stepWithDays(s.text, range, days.today, lang),
+      // "Use the PDF": how to save it is said under it (EMAIL_STEP).
+      text: stepWithDays(s.text, range, days.today, lang).replace(/\. (?:Use the PDF|Gamitin ang PDF)$/, ''),
       ...(!route && s.pic === 'shot' ? { press: true as const } : {})
    }));
    // The plain steps still name the app when we know it.
@@ -300,13 +301,16 @@ export function historyGuide(
    const fixAt = fromStart ? 0 : (at(FIX_PICS[plan.fix] ?? []) ?? at(['shot', 'file']) ?? 0);
    const noDates = !fromStart && plan.fix === 'dates' && lines[fixAt].pic === 'file';
    const note = (route ?? own.find((r) => r.note))?.note?.[lang];
+   // "The email can take a few minutes" belongs to the step after which they wait for it.
+   const wait = app === 'gcash' && isPdf ? lines.findIndex((s) => s.pic === 'mail') : -1;
+   const noteAt = wait >= 0 ? wait : lines.length - 1;
    const steps = lines.map((s, i): GuideStep => {
       const last = i === lines.length - 1;
       const password = app === 'other' ? undefined : PDF_PASSWORD[app]?.[lang];
       const end = {
          ...(isPdf && app !== 'other' && EMAIL_STEP[app] === s.pic ? { save: true as const } : {}),
          ...(last && isPdf && password ? { lines: [password] } : {}),
-         ...(last && note && (route?.output !== 'screenshots' || !route) ? { note } : {})
+         ...(i === noteAt && note && (route?.output !== 'screenshots' || !route) ? { note } : {})
       };
       if (fromStart && i === 0) return { ...s, fix: true, ...end };
       if (i !== fixAt) return { ...s, fix: false, ...end };
@@ -532,10 +536,10 @@ export const APP_GUIDE_COPY = {
          iphone: 'I-tap ang PDF, tapos Share, tapos Save to Files.'
       },
       best: {
-         one: 'Pinakasigurado: isang file. Walang nalalaktawan.',
-         two: 'Pinakasigurado: isang file bawat buwan. Walang nalalaktawan.'
+         one: 'Pinakasigurado: isang file, walang kulang.',
+         two: 'Pinakasigurado: isang file bawat buwan.'
       },
-      way: { shots: 'O screenshots: bawat screen, walang laktaw', pdf: 'Mas maganda: ang PDF. Walang nalalaktawan' },
+      way: { shots: 'O screenshots: bawat screen, walang laktaw', pdf: 'Mas maganda: ang PDF. Walang kulang' },
       otherApp: 'Ibang app',
       ask: {
          app: 'Saang app pumapasok ang pera mo?',

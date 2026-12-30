@@ -47,7 +47,7 @@ describe('money histories: the step that fixes it, with the days', () => {
       const g = guide('short_history-dates');
       expect(g.steps).toHaveLength(5);
       expect(fix(g)).toEqual({ pic: 'range', first: 'Check your email address', text: 'Pick 15 Dec to today', fix: true });
-      expect(g.steps[4].note).toContain('Spam');
+      expect(g.steps[3].note).toContain('Spam');
       expect(fix(guide('short_history-dates-in-one-go'))?.text).toBe('Pick 1 Dec to today');
    });
    it('one screen of a long list: the screenshots way, to the end, one tap from the PDF', () => {

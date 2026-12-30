@@ -1103,7 +1103,7 @@ function PaperRow({
                   {easier && guideAt ? (
                      // The same guide, said as the reason to open it: one link, not two.
                      <button
-                        className={`${cardLink} text-pretty text-left leading-[20px]`}
+                        className={`${cardLink} text-pretty py-1.5 text-left leading-[20px]`}
                         data-testid="paper-easier-pdf"
                         onClick={() => {
                            trackGuide('paper_easier_pdf', guideAt, { guide: easier });
