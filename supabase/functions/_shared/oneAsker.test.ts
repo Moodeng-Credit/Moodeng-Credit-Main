@@ -12,7 +12,7 @@ const D1 = '00000000-0000-4000-8000-0000000000d1';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
-const fake = (tables: Record<string, Any[]>, needed: Any) => {
+const fake = (tables: Record<string, Any[]>, needed: Any, file: Uint8Array) => {
    const from = (table: string) => {
       const tests: Array<(r: Any) => boolean> = [];
       let patch: Any = null;
@@ -41,7 +41,7 @@ const fake = (tables: Record<string, Any[]>, needed: Any) => {
       from,
       rpc: (fn: string) => Promise.resolve({ data: fn === 'still_needed_for' ? needed : null, error: null }),
       auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
-      storage: { from: () => ({ download: () => Promise.resolve({ data: new Blob([PNG]), error: null }), upload: () => Promise.resolve({ error: null }), createSignedUrl: () => Promise.resolve({ data: null, error: null }) }) }
+      storage: { from: () => ({ download: () => Promise.resolve({ data: new Blob([new Uint8Array(file)]), error: null }), upload: () => Promise.resolve({ error: null }), createSignedUrl: () => Promise.resolve({ data: null, error: null }) }) }
    } as Any;
 };
 
@@ -54,7 +54,7 @@ const AI_ASKS = [
    { team: 'Who is Ana', en: 'Who is Ana to you?', local: null, kind: 'text' }
 ];
 /** Reads one send. `list` = the rows of the ONE list, null = this person has none. */
-const read = async (paper: Any, list: string[] | null, before: Any[] = []) => {
+const read = async (paper: Any, list: Array<string | { id: string; label: string }> | null, before: Any[] = [], file = PNG) => {
    const doc: Any = { id: D1, user_id: U, status: 'pending', note: null, decision: null, requested_amount: 60, requested_repay: 66, created_at: new Date().toISOString(), files: [{ path: `${U}/a.png`, name: 'a.png', mime: 'image/png' }] };
    const tables = {
       users: [{ id: U, username: 'ana', display_name: 'Ana Cruz', market: 'PH', loan_access_status: 'approved', account_status: 'active' }],
@@ -78,7 +78,7 @@ const read = async (paper: Any, list: string[] | null, before: Any[] = []) => {
       return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}'));
    }) as Any;
    try {
-      await analyseIncomeDocument(fake(tables, list && { papers: list.map((id) => ({ id, label: id, done: false, state: 'missing', have: [], missing: [], asked: 0 })), asks: [] }), D1, 'key');
+      await analyseIncomeDocument(fake(tables, list && { papers: list.map((x) => ({ ...(typeof x === 'string' ? { id: x, label: x } : x), done: false, state: 'missing', have: [], missing: [], asked: 0 })), asks: [] }, file), D1, 'key');
       await new Promise((r) => setTimeout(r, 50));
    } finally {
       globalThis.fetch = real;
@@ -114,10 +114,25 @@ t('a history with no pay paper: the payslips’ row asks, or p4 when there is no
    assertEquals((await read(HISTORY, null)).ids.includes('p4'), true);
 });
 
-t('an earnings screen keeps the AI’s question: words are the way on there', async () => {
-   const r = await read({ ...HISTORY, doc_type: 'freelance_earnings', institution: 'Deel' }, ROWS);
-   assert(r.ids.includes('q1'));
-   assertEquals(r.wanted, null);
+const months = (n: number) => ({ ...HISTORY, doc_type: 'freelance_earnings', institution: 'Deel', period_start: day(n), period_end: day(1), transactions: [n - 1, 2].map((d) => ({ date: day(d), description: 'Payment', amount: 9000, balance: null, page: 1, source_text: `${d}` })) });
+t('an earnings screen of half a month: the row asks for the rest, or p6 where no row does; the AI’s wish is for the team', async () => {
+   const PAY = { id: 'papers_payslips', label: 'Payslips for the whole month' };
+   const on = await read(months(12), [PAY]);
+   assertEquals([on.ids, on.wanted], [['q2'], [AI_ASKS[0].en]]);
+   // Somebody who sells: their row is done with one screen. And nobody has a list for them.
+   for (const list of [[{ id: 'papers_payslips', label: 'Proof of what you earn' }], null]) assertEquals((await read(months(12), list)).ids, ['p6', 'q2']);
+});
+
+const STAMP = new Uint8Array([...PNG, ...new TextEncoder().encode('trainedAlgorithmicMedia Google Generative AI SynthId')]);
+t('an AI stamp: the original is asked for; "I do not have it" about the same kind of paper is not asked again for a month', async () => {
+   const first = await read(PAYSLIP, ROWS, [], STAMP);
+   assert(first.doc.flags.some((f: Any) => f.code === 'ai_label'), JSON.stringify(first.doc.flags));
+   assert(first.ids.includes('p8'), String(first.ids));
+   const said = (more: Any = {}) => [{ extracted: { doc_type: 'payslip' }, questions: [{ id: 'p8' }], answers: [{ id: 'p8', a: 'I do not have the original, it was sent to me like this' }], ...more }];
+   const again = await read(PAYSLIP, ROWS, said(), STAMP);
+   assertEquals([again.ids.includes('p8'), again.doc.risk], [false, 'red']);
+   for (const other of [{ extracted: { doc_type: 'bank_statement' } }, { answers: [] }, { created_at: new Date(Date.now() - 31 * 86_400_000).toISOString() }])
+      assert((await read(PAYSLIP, ROWS, said(other), STAMP)).ids.includes('p8'), JSON.stringify(other));
 });
 
 t('the two payslip questions: not again after an answer or a skip on another send, still there when left open', async () => {

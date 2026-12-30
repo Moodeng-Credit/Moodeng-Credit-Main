@@ -26,7 +26,9 @@ const PAPER_CHECKS = ['_shared/incomeDocs.ts', '_shared/preScreening.ts', '_shar
 const FREED: Record<string, number> = {
    'person-update': 1_500_000,
    'close-people': 1_600_000,
-   'loan-request-telegram-notification': 1_500_000
+   'loan-request-telegram-notification': 1_500_000,
+   'admin-fund-loan': 2_100_000,
+   'loan-weekly-digest': 2_000_000
 };
 
 /** The chain of imports from a function's index.ts to one file, so the failure names the import to change. */

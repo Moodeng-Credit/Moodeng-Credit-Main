@@ -398,6 +398,8 @@ export default function PapersStep({
       const note = preview ? `Can't get this: ${why}` : await sayCantGetPaper(paper.id, why);
       track('papers_step_cant_get_said', { paper: paper.id, ok: note !== null });
       if (note !== null && aliveRef.current) written.said(paper.id, note);
+      // A row that asks for more payments then waits for a person (20261231070000): show it at once.
+      if (note !== null) void refresh();
       return note !== null;
    };
 

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { dropInterestTable, type Extracted, type Flag, type Metrics, otherAccountFlags, reconcilePayslip, payslipAddsUp, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { dropInterestTable, type Extracted, type Flag, type Metrics, otherAccountFlags, riskOf, runChecks, scoreOf } from './incomeDocChecks.ts';
+import { payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 
 // Saved income documents, their sums checked again with today's rules (2026-12-15).
 //
