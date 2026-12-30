@@ -140,7 +140,8 @@ export default function AppGuide({
    onBack,
    onButton,
    onChange,
-   onWay
+   onWay,
+   saved = false
 }: {
    spec: AppGuideSpec;
    /** For the events: where this is, and what was wrong. */
@@ -153,6 +154,8 @@ export default function AppGuide({
    onChange?: () => void;
    /** The PDF or the screenshots: they want the other one. */
    onWay?: (way: GuideWay) => void;
+   /** The page keeps what they filled in (the loan form): said where the PDF sends them to the app and their email. */
+   saved?: boolean;
 }) {
    const copy = APP_GUIDE_COPY[language];
    const [card, title] = useTakeOver(`${spec.id}:${spec.way ?? ''}`);
@@ -274,6 +277,11 @@ export default function AppGuide({
          {spec.plain ? (
             <p className="text-[14px] leading-[19px] text-[#594d65] dark:text-[#d9cfe8]" data-testid="app-guide-stuck">
                {copy.stuck}
+            </p>
+         ) : null}
+         {saved && spec.way === 'pdf' ? (
+            <p className="text-pretty text-[14px] leading-[19px] text-[#594d65] dark:text-[#d9cfe8]" data-testid="app-guide-saved">
+               {copy.saved}
             </p>
          ) : null}
          <PrimaryButton

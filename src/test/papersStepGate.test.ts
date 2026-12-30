@@ -427,6 +427,20 @@ describe('papers step: back after a reload (draft resume)', () => {
       expect(container.querySelector('[data-testid=paper-papers_payslips]')?.getAttribute('data-state')).toBe('reading');
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
+   it.each([
+      ['no answer (no signal): the draft and the team’s copy still say the papers step', undefined, true],
+      ['nothing left on it: they no longer do', { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] }, false]
+   ])('%s', async (_name, answer, kept) => {
+      supa.state.papers = answer as typeof supa.state.papers;
+      const onFlowStateChange = vi.fn();
+      const props = modalProps({ resume, onFlowStateChange });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      const last = onFlowStateChange.mock.calls.at(-1)![0];
+      expect(last.flow.showPapersStep).toBe(kept);
+      expect(last.stopStep === 'papers').toBe(kept);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
    it('everything done meanwhile: the filled-in form, not sent until they tap', async () => {
       supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
       const props = modalProps({ resume });
@@ -453,6 +467,16 @@ describe('papers step: switched on', () => {
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
       // Its progress is in the form's own top bar, next to the close button.
       expect(container.querySelector('header [data-testid=papers-pill-words]')?.textContent).toBe('0 of 2 in. Next: your history');
+      // The strip on the left edge that closes the form by a swipe lies under the pill, and is still there for the rest of the edge.
+      const layer = (el: Element | null | undefined) =>
+         Number(
+            /(?:^|\s)z-(?:\[(\d+)\]|(\d+))/
+               .exec(el?.className ?? '')
+               ?.slice(1)
+               .find(Boolean)
+         );
+      const strip = container.querySelector('[aria-label="Swipe right to close loan form"]');
+      expect(layer(container.querySelector('[data-testid=papers-pill]')?.parentElement)).toBeGreaterThan(layer(strip));
       expect(container.textContent).toContain('Before you send');
       expect(container.textContent).toContain('Send these and your request can go out.');
       expect(container.textContent).not.toContain('Not now');

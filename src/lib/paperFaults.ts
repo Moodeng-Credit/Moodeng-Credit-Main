@@ -307,6 +307,24 @@ export function heldDays(paper: FaultPaper, now = new Date()): { held: number; a
    return paper.from && paper.days ? { held: Math.min(paper.days, total), asked: total, more: null } : null;
 }
 
+/**
+ * One hole with days we hold on both sides: a quiet account has nothing to send for it, and our rule takes one screenshot that
+ * shows the two days around it together. Null = no such hole, or more than one. Pure.
+ */
+export function quietDays(paper: FaultPaper, lang: PapersLanguage, now = new Date()): string | null {
+   if (paper.id !== 'papers_history' || paper.code !== 'short_history' || !paper.window || isCrumb(paper)) return null;
+   const { ranges, rest } = shortHistoryDays(paper, now);
+   if (!rest || ranges.length !== 1) return null;
+   const [hole] = ranges;
+   const before = paper.window.seen.map((s) => s.to).filter((day) => day < hole.from);
+   const after = paper.window.seen.map((s) => s.from).filter((day) => day > hole.to);
+   if (!before.length || !after.length) return null;
+   const [a, b] = [before.sort()[before.length - 1], after.sort()[0]].map(dayMonthOf);
+   return lang === 'fil'
+      ? `Walang transaction noon? I-send ang isang screenshot na magkasama ang ${a} at ${b}.` // FIL: native check
+      : `Nothing on those days? Send one screenshot that shows ${a} and ${b} together.`;
+}
+
 /** heldMonth in the languages without a card: the line two months have there, "Now add 24 Dec to today." Pure. */
 export function heldMonthLine(paper: FaultPaper & { window?: HistoryWindow }, lang: OtherLanguage, now = new Date()): string {
    const { ranges, today } = shortHistoryDays(paper, now);
