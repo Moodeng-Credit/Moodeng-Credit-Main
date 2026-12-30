@@ -477,6 +477,7 @@ describe('papers step: switched on', () => {
          );
       const strip = container.querySelector('[aria-label="Swipe right to close loan form"]');
       expect(layer(container.querySelector('[data-testid=papers-pill]')?.parentElement)).toBeGreaterThan(layer(strip));
+      expect(container.querySelector('[data-testid=papers-pill]')?.hasAttribute('data-no-press')).toBe(true);
       expect(container.textContent).toContain('Before you send');
       expect(container.textContent).toContain('Send these and your request can go out.');
       expect(container.textContent).not.toContain('Not now');
