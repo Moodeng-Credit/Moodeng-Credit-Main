@@ -87,6 +87,8 @@ create temp table answer (id uuid);
 create function pg_temp.ask(k int, p_pre uuid default null) returns void language sql as $$
   delete from answer; insert into answer select app_private.papers_ask(pg_temp.u(k), '', p_pre) $$;
 create function pg_temp.answered() returns uuid language sql stable as $$ select id from answer $$;
+create function pg_temp.ids(q public.proof_requests) returns text[] language sql stable as $$
+  select array_agg(i ->> 'id' order by o) from jsonb_array_elements(q.items) with ordinality t(i, o) $$;
 insert into public.users (id, market, messenger_psid) select pg_temp.u(k), 'PH', 'chat' || k from generate_series(1, 30) k;
 \set HISTORY '{"id": "papers_history", "label": "One month of GCash or bank history", "hint": "The last 30 days", "state": "missing"}'
 \set PAYSLIPS '{"id": "papers_payslips", "label": "Payslips for the whole month", "hint": "Paid twice a month? Send both payslips. A COE with your pay also works", "state": "missing"}'
@@ -240,6 +242,68 @@ select pg_temp.ok(pg_temp.answered() = (pg_temp.link(16)).id and (pg_temp.link(1
   and not (pg_temp.link(16)).items -> 0 ? 'later' and pg_temp.calls(16) = array['papers_waiting'], 'the paper kept for later came in: the team is told about the one asked 3 times');
 select pg_temp.ask(16);
 select pg_temp.ok(pg_temp.answered() is null and pg_temp.calls(16) = array['papers_waiting'], 'told once');
+-- 17: the same link with two papers on it; the payslips come in another way: their row goes, silently.
+select pg_temp.rule(17, jsonb_build_array(:'HISTORY'::jsonb, :'PAYSLIPS'::jsonb));
+insert into public.proof_requests (user_id, items, status, created_by, sent_at, sent_via, review, reviewed_at, reviewed_by) values
+  (pg_temp.u(17), '[{"id": "wallet", "kind": "proof", "label": "GCash history"}]', 'reviewed', 'A team member', now() - interval '5 hours', '{push}', 'ok', now() - interval '4 hours', 'Papers rule'),
+  (pg_temp.u(17), '[{"id": "cf_bank", "kind": "proof", "label": "Bank history"}]', 'reviewed', 'A team member', now() - interval '3 hours', '{push}', 'ok', now() - interval '2 hours', 'Papers rule');
+select pg_temp.ask(17);
+create temp table was as select (pg_temp.link(17)).sent_at as at;
+select pg_temp.rule(17, jsonb_build_array(:'HISTORY'::jsonb, :'PAYSLIPS'::jsonb || '{"state": "done", "done": true}'));
+select pg_temp.ask(17);
+select pg_temp.ok((pg_temp.link(17)).status = 'open' and pg_temp.ids(pg_temp.link(17)) = array['papers_history'] and (pg_temp.link(17)).papers -> 1 ->> 'state' = 'done'
+  and (pg_temp.link(17)).sent_at = (select at from was) and pg_temp.calls(17) = array['proof_request_send'],
+  'three asks, then a paper on that link comes in: it is off the link, nothing is sent, no time moves');
+
+-- ── a wait, and they have an open link ──
+-- 18: a file is unread, and a paper of their open link came in another way: off the link now, not when the wait is over.
+select pg_temp.rule(18, jsonb_build_array(:'HISTORY'::jsonb, :'PAYSLIPS'::jsonb));
+select pg_temp.ask(18);
+insert into public.income_documents (user_id, status, created_at) values (pg_temp.u(18), 'pending', now() - interval '10 minutes');
+select pg_temp.rule(18, jsonb_build_array(:'HISTORY'::jsonb, :'PAYSLIPS'::jsonb || '{"state": "done", "done": true}'));
+select pg_temp.ask(18);
+select pg_temp.ok(pg_temp.links(18) = 1 and (pg_temp.link(18)).status = 'open' and pg_temp.ids(pg_temp.link(18)) = array['papers_history'] and (pg_temp.link(18)).papers -> 1 ->> 'state' = 'done'
+  and pg_temp.calls(18) = array['proof_request_send'], 'waiting: a paper we hold is off their open link, nothing is sent');
+-- all they were asked for is here, and another paper is missing: no empty link, it is kept for later and not counted as an ask
+select pg_temp.rule(18, jsonb_build_array(:'HISTORY'::jsonb || '{"state": "done", "done": true}', :'BILL'::jsonb));
+select pg_temp.ask(18);
+select pg_temp.ok(pg_temp.links(18) = 1 and (pg_temp.link(18)).status = 'submitted' and pg_temp.ids(pg_temp.link(18)) = array['papers_bill'] and (pg_temp.link(18)).items -> 0 ->> 'later' = 'unread'
+  and app_private.papers_link_parks(pg_temp.u(18)) and pg_temp.calls(18) = array['proof_request_send'], 'waiting, and nothing on their link is wanted any more: the same link is kept for later');
+select pg_temp.ok(not exists (select 1 from app_private.paper_asks(pg_temp.u(18)) a where a.paper = 'papers_bill'), 'the paper kept for later is no ask yet');
+update public.income_documents set status = 'done' where user_id = pg_temp.u(18);
+select pg_temp.ask(18);
+select pg_temp.ok(pg_temp.links(18) = 1 and (pg_temp.link(18)).status = 'open' and pg_temp.ids(pg_temp.link(18)) = array['papers_bill'] and pg_temp.calls(18) = array['proof_request_send', 'proof_request_send'],
+  'read: that link is opened and they are told about the new paper');
+-- 19: night; their open link is not their newest one (a newer link of the team was reviewed), so it does not hold the request.
+select pg_temp.rule(19, jsonb_build_array(:'HISTORY'::jsonb));
+select pg_temp.ask(19);
+update public.proof_requests set sent_at = now() - interval '6 hours', created_at = now() - interval '6 hours' where user_id = pg_temp.u(19);
+insert into public.proof_requests (user_id, items, status, created_by, sent_at, sent_via, review, reviewed_at, reviewed_by) values
+  (pg_temp.u(19), '[{"id": "work", "kind": "proof", "label": "Proof of work"}]', 'reviewed', 'A team member', now() - interval '2 hours', '{push}', 'ok', now() - interval '1 hour', 'A team member');
+select pg_temp.ok(not app_private.papers_link_parks(pg_temp.u(19)), 'nothing holds the request');
+set t.clock = 'night';
+select pg_temp.ask(19);
+set t.clock = 'day';
+select pg_temp.ok(pg_temp.answered() is null and pg_temp.links(19) = 2 and (pg_temp.link(19)).status = 'open' and pg_temp.ids(pg_temp.link(19)) = array['papers_history']
+  and app_private.papers_link_parks(pg_temp.u(19)) and pg_temp.calls(19) = array['proof_request_send'], 'night: the open link holds the request, no second link, nothing sent');
+select pg_temp.ask(19);
+select pg_temp.ok(pg_temp.links(19) = 2 and pg_temp.calls(19) = array['proof_request_send'], 'morning: they were told already, no second message');
+select pg_temp.ok((select count(distinct (a.ref, a.at)) from app_private.paper_asks(pg_temp.u(19)) a where a.paper = 'papers_history') = 1, 'one ask');
+select pg_temp.rule(19, jsonb_build_array(:'HISTORY'::jsonb, :'BILL'::jsonb));
+select pg_temp.ask(19);
+select pg_temp.ok(pg_temp.links(19) = 2 and pg_temp.ids(pg_temp.link(19)) = array['papers_history', 'papers_bill'] and (select array_agg(i ? 'added_at' order by o) from jsonb_array_elements((pg_temp.link(19)).items) with ordinality t(i, o)) = array[false, true]
+  and pg_temp.calls(19) = array['proof_request_send', 'proof_request_send'], 'a new paper is added to that link and only that one is told');
+-- 23: the same at night, but they were funded anyway on that link: a later request is asked anew, so a link is filed.
+select pg_temp.rule(23, jsonb_build_array(:'HISTORY'::jsonb));
+select pg_temp.ask(23);
+update public.proof_requests set sent_at = now() - interval '6 hours', created_at = now() - interval '6 hours', funded_anyway_loan = gen_random_uuid() where user_id = pg_temp.u(23);
+insert into public.proof_requests (user_id, items, status, created_by, sent_at, sent_via, review, reviewed_at, reviewed_by) values
+  (pg_temp.u(23), '[{"id": "work", "kind": "proof", "label": "Proof of work"}]', 'reviewed', 'A team member', now() - interval '2 hours', '{push}', 'ok', now() - interval '1 hour', 'A team member');
+set t.clock = 'night';
+select pg_temp.ask(23);
+set t.clock = 'day';
+select pg_temp.ask(23);
+select pg_temp.ok(pg_temp.links(23) = 3 and pg_temp.calls(23) = array['proof_request_send', 'proof_request_send'], 'funded anyway before: the later request is asked in the morning, once');
 -- 10: asks of an earlier request do not stop a new one.
 select pg_temp.rule(10, jsonb_build_array(:'HISTORY'::jsonb));
 insert into public.proof_requests (user_id, items, status, created_by, created_at, sent_at, sent_via, review, reviewed_at, reviewed_by)

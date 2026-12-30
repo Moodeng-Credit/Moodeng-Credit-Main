@@ -140,6 +140,18 @@ as $$
 $$;
 revoke all on function app_private.paper_link_ok(uuid) from public, anon, authenticated;
 
+-- The rows of a link whose paper is among these. Pure.
+create or replace function app_private.papers_rows_wanted(p_items jsonb, p_wanted jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(i order by o), '[]'::jsonb) from jsonb_array_elements(p_items) with ordinality a(i, o)
+   where exists (select 1 from jsonb_array_elements(p_wanted) x where app_private.paper_of_item(x) = app_private.paper_of_item(i));
+$$;
+revoke all on function app_private.papers_rows_wanted(jsonb, jsonb) from public, anon, authenticated;
+
 -- ── 5 ── the rule itself ────────────────────────────────────────────────────────────────────────────────────────────
 -- As 20261219000000 (papers_forgotten), with the stops above. What is new is marked "20261230064000".
 create or replace function app_private.papers_ask(p_user uuid, p_reason text, p_pre_screening uuid default null)
@@ -237,10 +249,29 @@ begin
     if v_id is not null then
       select * into t from public.proof_requests p where p.id = v_id for update skip locked;
       if not found then return null; end if;                        -- they are sending it right now: the next look settles it
-      -- 20261230064000: not now, and a link already holds their request. Nothing is added to it and nothing is sent;
-      -- only what we have is kept up to date. The next look does the rest.
-      if v_later is not null and v_parks then
-        if t.papers is distinct from v_papers then update public.proof_requests p set papers = v_papers where p.id = t.id; end if;
+      -- 20261230064000: not now, and they have a link. Nothing is said to them and no second link is made: that link holds
+      -- their request (its time moves when it did not, as in the daytime) and the next look adds what is new and sends
+      -- only that. On the rule's own open link a paper that came in since is taken off now: taking a row off tells nobody
+      -- anything. When none of its rows is left, the link itself is kept for later, like the one filed below (it no
+      -- longer counts as told: what it showed them is off it). Not a link somebody was funded anyway on: a later request
+      -- is asked anew, so that one is filed below.
+      if v_later is not null and (v_parks or p_pre_screening is not null or t.funded_anyway_loan is null) then
+        v_own := t.status = 'open' and app_private.papers_own_link(t);
+        v_keep := case when v_own then app_private.papers_rows_wanted(t.items, v_items || v_enough) else t.items end;
+        if v_own and v_keep = '[]'::jsonb then
+          update public.proof_requests p
+          set items = (select jsonb_agg(x || jsonb_build_object('waiting', true, 'later', v_later) order by o)
+                         from jsonb_array_elements(v_items) with ordinality a(x, o)) || v_waiting,
+              papers = v_papers, status = 'submitted', submitted_at = now(), sent_via = '{}',
+              sent_at = case when v_parks or p_pre_screening is not null then p.sent_at else now() end
+          where p.id = t.id;
+        elsif not v_parks and p_pre_screening is null then
+          update public.proof_requests p
+          set items = v_keep, papers = v_papers, sent_at = now(), expires_at = greatest(p.expires_at, now() + interval '7 days')
+          where p.id = t.id;
+        elsif v_keep is distinct from t.items or t.papers is distinct from v_papers then
+          update public.proof_requests p set items = v_keep, papers = v_papers where p.id = t.id;
+        end if;
         return null;
       end if;
     end if;
@@ -319,6 +350,13 @@ begin
   -- none of these papers any more (nothing of theirs is on it) is filed for a person: its reminders stop and the team
   -- is told. A link that still shows them such a paper IS the third ask: it stays open, so they can still answer it.
   if jsonb_array_length(v_enough) > 0 then
+    -- On that open link only those papers stay: one that came in since is taken off (nothing is sent, no time moves).
+    update public.proof_requests p set items = app_private.papers_rows_wanted(p.items, v_enough), papers = v_papers
+    where p.id in (select q.id from public.proof_requests q
+                   where q.user_id = p_user and q.status = 'open' and app_private.papers_own_link(q)
+                     and app_private.papers_rows_wanted(q.items, v_enough) <> '[]'::jsonb
+                     and (app_private.papers_rows_wanted(q.items, v_enough) <> q.items or q.papers is distinct from v_papers)
+                   for update skip locked);
     select * into t from public.proof_requests p
     where p.user_id = p_user and app_private.papers_own_link(p)
       and ((p.status = 'open'
