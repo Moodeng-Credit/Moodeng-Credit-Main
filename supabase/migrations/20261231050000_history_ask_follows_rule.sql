@@ -1,16 +1,23 @@
 -- One month of history: the days we ask for are now days of the month the rule looks at.
 --
+-- WHAT COUNTS CHANGES IN ONE PLACE (history_until, 2026-12-31): the newest day shown is also the end of the month when it is at most 14
+-- days before the day it was sent. An account with no rows for some days cannot send those days. Until now that was so only when the
+-- newest day was the end of last month or later: fine all through a month, and gone on the 1st. Somebody quiet since the 23rd was
+-- done with "24 Nov to 1 Dec" on the 31st, and asked for "24 Dec to today" on the 1st.
+-- It only lets more through, never less: the month then ends earlier and keeps every day it had. The two months (history_two_months)
+-- end by the same day, so the same goes for them. Nothing else about what counts changes.
+--
 -- The rule (history_month_ok) takes the 30 days up to the newest day SHOWN, when that is the end of last month or later: a list with
 -- nothing since the 23rd is a month up to the 23rd. The card, still_needed and the team's asks (history_month_seen) always took the 30
 -- days up to TODAY. So somebody with a quiet account was asked for "24 Dec to today", days that are on no list, while the days
 -- before would have made the month.
 --
--- 1) history_until: which day the month ends on. One place, for the rule (history_days_list) and for the ask.
--- 2) history_month_seen: the month as the rule will see it when they send something TODAY: the end of last month is then today's.
+-- 1) history_until: which day the month ends on, with the 14 days. One place, for the rule (history_days_list) and for the ask.
+-- 2) history_month_seen: the month as the rule will see it when they send something TODAY.
 --    The account with the most days of its own month.
 -- 3) still_needed: the missing days end where that month ends, no longer today.
 --
--- What counts does not change: history_month_ok is not touched, and history_days_list gives the same list. Nothing is sent. Safe to run again.
+-- history_month_ok is not touched. Nothing is sent. Safe to run again.
 -- ROLLBACK: history_month_seen and history_days_list from 20261230140000, the two pieces of still_needed back, drop history_until.
 
 create or replace function app_private.history_until(p_shown date, p_sent date)
@@ -18,7 +25,7 @@ returns date
 language sql
 immutable
 set search_path = ''
-as $$ select case when p_shown >= date_trunc('month', p_sent::timestamp)::date - 1 then p_shown else p_sent end $$;
+as $$ select case when p_shown >= least(date_trunc('month', p_sent::timestamp)::date - 1, p_sent - 14) then p_shown else p_sent end $$;
 revoke all on function app_private.history_until(date, date) from public, anon, authenticated;
 
 -- {"kind", "account", "from", "to", "seen": [{"from","to"}]}: what we have of the month to send. Null = no day of it in an account whose

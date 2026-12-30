@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs history_ask_follows_rule.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins and the real
-# functions of papers_say_what_we_saw.sh with 20261230140000 and 20261231030000, then 20261231040000 twice. The functions as they were are
+# functions of papers_say_what_we_saw.sh with 20261230140000 and 20261231030000, then 20261231050000 twice. The functions as they were are
 # kept as *_before, to compare. The clock is a stand-in: "today" is the setting t.today.
 set -euo pipefail
 export PGOPTIONS='--client-min-messages=warning'
@@ -35,5 +35,6 @@ run -c "do \$\$ declare r record; begin
   for r in select p.oid, p.proname from pg_proc p where p.pronamespace = 'app_private'::regnamespace and p.proname in ('history_days_list', 'history_month_seen', 'still_needed') loop
     execute replace(pg_get_functiondef(r.oid), 'app_private.' || r.proname || '(', 'app_private.' || r.proname || '_before('); end loop; end \$\$"
 run -c "do \$\$ begin execute replace(pg_get_functiondef('app_private.still_needed_before(uuid)'::regprocedure), 'app_private.history_month_seen(', 'app_private.history_month_seen_before('); end \$\$"
-for _ in 1 2; do clock < $M/20261231040000_history_ask_follows_rule.sql | run --single-transaction; done
+run -c "do \$\$ begin execute replace(pg_get_functiondef('app_private.history_month_seen_before(uuid)'::regprocedure), 'app_private.history_days_list(', 'app_private.history_days_list_before('); end \$\$"
+for _ in 1 2; do clock < $M/20261231050000_history_ask_follows_rule.sql | run --single-transaction; done
 run -At -v run_tests=1 -f $t
