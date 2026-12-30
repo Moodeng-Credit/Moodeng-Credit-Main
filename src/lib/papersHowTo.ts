@@ -490,6 +490,7 @@ export const APP_GUIDE_COPY = {
       from: (app: string) => `How to get it from ${app}`,
       password: 'Where is the password?',
       now: 'Send it now',
+      saved: 'You can leave this page. Your request is saved. Open Moodeng again to go on.',
       type: 'Type it now',
       back: 'Back',
       change: 'Change',
@@ -523,6 +524,7 @@ export const APP_GUIDE_COPY = {
       from: (app: string) => `Paano ito kunin sa ${app}`,
       password: 'Nasaan ang password?',
       now: 'I-send na ngayon',
+      saved: 'Puwede kang umalis dito. Naka-save ang request mo. Buksan ulit ang Moodeng para ituloy.', // FIL: native check
       type: 'I-type na ngayon',
       back: 'Bumalik',
       change: 'Palitan',

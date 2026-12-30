@@ -34,7 +34,7 @@ import { type GuideAt, trackGuide } from '@/lib/guideEvents';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { FAULT_COPY, heldMonth, heldMonthLine, paperApp, paperFault } from '@/lib/paperFaults';
+import { FAULT_COPY, heldMonth, heldMonthLine, paperApp, paperFault, quietDays } from '@/lib/paperFaults';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
    answerPaperQuestion,
@@ -63,6 +63,7 @@ import { papersPill } from '@/lib/papersPill';
 import {
    afterCantGet,
    cardReplyCode,
+   keepDates,
    missingDaysLine,
    type MyPapers,
    NO_BILL_MIN,
@@ -862,6 +863,7 @@ function PaperRow({
    const knownApp = paperApp({ ...shown, code: cardCode });
    const card = fault ?? before;
    const easier = fault && !filling ? easierPdf({ ...shown, code: cardCode }, fault, previewSentAs ?? readSentAs(person, paper.doc)) : null;
+   const quiet = fault && !filling && !howTo ? quietDays({ ...shown, code: cardCode }, language) : null;
    const guideAt: GuideAt | null = card && { place: 'loan_request', paper: paper.id, code: card.code, variant: card.variant };
    const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;
    const guideCopy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
@@ -940,6 +942,7 @@ function PaperRow({
                }}
                onChange={howTo.asked ? () => setHow('asking') : undefined}
                onWay={setWay}
+               saved
                spec={howTo.guide}
             />
          ) : fault ? (
@@ -1134,6 +1137,15 @@ function PaperRow({
             ) : null}
             {fault && !filling && !howTo ? (
                <>
+                  {quiet ? (
+                     <p
+                        className="text-pretty text-[14px] leading-[19px] text-[#594d65] dark:text-[#d9cfe8]"
+                        data-i18n-skip={language === 'fil' ? true : undefined}
+                        data-testid="paper-quiet-days"
+                     >
+                        {keepDates(quiet)}
+                     </p>
+                  ) : null}
                   {easier && guideAt ? (
                      // The same guide, said as the reason to open it: one link, not two.
                      <button
