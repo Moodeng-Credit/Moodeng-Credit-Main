@@ -2,7 +2,15 @@ import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } fr
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
 import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes, type PayslipPaid } from '@/lib/papersStep';
+import {
+   type MyPapers,
+   type PaperId,
+   paperRoute,
+   parseMyPapers,
+   parsePaperNotes,
+   type PayslipPaid,
+   SKIPPED_ANSWER
+} from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The loan form's papers step talking to the server (pure logic: @/lib/papersStep). Every send goes through a
@@ -66,6 +74,11 @@ export async function answerPaperQuestion(doc: string, questionId: string, answe
    } catch {
       return false;
    }
+}
+
+/** The request goes out with these left open: saved as skipped, one after the other (the last one starts the read of their answers). Never throws. */
+export async function skipPaperQuestions(open: ReadonlyArray<{ doc: string; id: string }>): Promise<void> {
+   for (const q of open) await answerPaperQuestion(q.doc, q.id, SKIPPED_ANSWER);
 }
 
 /** The notes they can still change (my_paper_notes), by paper. Nothing on any error: the box just starts empty. */
