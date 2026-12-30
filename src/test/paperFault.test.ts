@@ -9,18 +9,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentsPreview } from '@/app/documents/page';
-import {
-   documentFault,
-   FAULT_COPY,
-   FAULT_PICTURES,
-   type FaultPaper,
-   faultPicture,
-   paperApp,
-   paperFault,
-   shortHistoryDays
-} from '@/lib/paperFaults';
-import { appGuide, hasAppGuide, howToId, stepWithDays } from '@/lib/papersHowTo';
-import { type Paper, type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
+import { documentFault, FAULT_COPY, FAULT_PICTURES, type FaultPaper, faultPicture, paperApp, paperFault } from '@/lib/paperFaults';
+import { howToId } from '@/lib/papersHowTo';
+import { type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HOWTO } from '@/lib/statement/howto';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
@@ -344,46 +335,6 @@ describe('/documents: a card for every reason the checks give', () => {
    });
 });
 
-describe('the GCash guide', () => {
-   const days = (extra: Partial<Paper>) => shortHistoryDays(row(extra), NOW);
-
-   it('opens at the dates, filled in, in at most four steps of the table', () => {
-      const g = appGuide('gcash', 'dates', days({ saw: { from: '2026-12-03', to: '2026-12-14', adds_up: true } }), 'en');
-      expect(g?.name).toBe('GCash');
-      expect(g?.steps).toHaveLength(4);
-      expect(g?.steps.filter((s) => s.fix)).toEqual([
-         { pic: 'range', first: 'Check your email address', text: 'Pick 15 Dec to today', fix: true }
-      ]);
-      expect(g?.steps[0].text).toBe('Open GCash. Tap Transactions or Activity. Scroll down. Tap “Request transaction history”');
-      expect(g?.steps[3].note).toContain('Spam');
-      // One go: all 30 days.
-      const all = appGuide('gcash', 'dates', days({ saw: { from: '2026-12-03', to: '2026-12-14' } }), 'en');
-      expect(all?.steps[1].text).toBe('Pick 1 Dec to today');
-   });
-
-   it('one screen of a long list opens the screenshots way', () => {
-      const g = appGuide('gcash', 'one_screen', days({}), 'en');
-      expect(g?.steps.map((s) => s.text)).toEqual([
-         'Open GCash. Tap Transactions',
-         'Tap Load More until you see 1 Dec',
-         'Screenshot every page from 1 Dec to today'
-      ]);
-      expect(g?.steps[1].fix).toBe(true);
-   });
-
-   it('Filipino gets the dates too: no "30 araw" is left; no guide for an app without one', () => {
-      for (const variant of ['dates', 'one_screen'] as const) {
-         const steps = JSON.stringify(appGuide('gcash', variant, days({ from: '2026-10-30' }), 'fil')?.steps);
-         expect(steps).toContain('30 Oct');
-         expect(steps).not.toContain('30 araw');
-      }
-      expect(stepWithDays('I-tap ang Submit Request', days({}).ranges[0], '2026-12-30', 'fil')).toBe('I-tap ang Submit Request');
-      expect(hasAppGuide('maya')).toBe(false);
-      expect(hasAppGuide(null)).toBe(false);
-      expect(appGuide('maya', 'dates', days({}), 'en')).toBeNull();
-   });
-});
-
 describe('the card on the page', () => {
    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
    let host: HTMLDivElement;
@@ -444,14 +395,51 @@ describe('the card on the page', () => {
       expect(at('paper-fault')).not.toBeNull();
    });
 
-   it('app not known: the link opens the example sheet; a fault without pictures has no link', async () => {
+   it('app not known: they pick it once, then the guide; the example sheet stays one tap away', async () => {
       await show('short_history-plain');
       expect(said('paper-how')).toBe('How to get it');
       await act(async () => at('paper-how')?.click());
+      expect(at('guide-pick')).not.toBeNull();
+      await act(async () => at('guide-pick-maribank')?.click());
+      expect(at('app-guide')?.dataset.guide).toBe('maribank');
+      await act(async () => at('app-guide-change')?.click());
+      expect(at('guide-pick')).not.toBeNull();
+      // Back from "Change" = the guide they had; back from there = the card.
+      await act(async () => at('app-guide-back')?.click());
+      expect(at('app-guide')?.dataset.guide).toBe('maribank');
+      await act(async () => at('app-guide-back')?.click());
+      expect(at('paper-fault')).not.toBeNull();
+      await act(async () => at('guide-strip')?.click());
       expect(document.querySelector('[data-testid=guide-sheet]')).not.toBeNull();
-      await show('unreadable-plain');
-      expect(at('paper-how')).toBeNull();
-      expect(said('paper-fault-send')).toBe(FAULT_COPY.en.again);
+   });
+
+   it('every card but "write to us" has a guide: one button, its own pictures only, no picture twice', async () => {
+      for (const [key, { code }] of STATES) {
+         await show(key, 'fil');
+         if (code === 'garbled_print') {
+            expect(at('paper-how'), key).toBeNull();
+            continue;
+         }
+         await act(async () => at('paper-how')?.click());
+         const pick = host.querySelector<HTMLElement>('[data-testid^="guide-pick-"]');
+         if (pick) await act(async () => pick.click());
+         expect(at('app-guide'), key).not.toBeNull();
+         expect(at('paper-fault'), key).toBeNull();
+         expect(filled().length, key).toBe(1);
+         const pictures = [...host.querySelectorAll<HTMLElement>('[data-testid=app-guide] [data-pic]')].map((i) => i.dataset.pic);
+         expect(pictures.length, key).toBeGreaterThan(0);
+         expect(new Set(pictures).size, key).toBe(pictures.length);
+      }
+   }, 60_000);
+
+   it('"Where is the password?" goes back into the box', async () => {
+      await show('locked_pdf-gcash');
+      expect(said('paper-how')).toBe('Where is the password?');
+      await act(async () => at('paper-how')?.click());
+      expect(at('app-guide')?.dataset.guide).toBe('pdf_gcash');
+      expect(host.querySelector('input[name=income-file-code]')).toBeNull();
+      await act(async () => at('app-guide-send')?.click());
+      expect(document.activeElement).toBe(host.querySelector('input[name=income-file-code]'));
    });
 
    it('the locked PDF: the box stays out of recordings, its button is the one button, screenshots are a link', async () => {

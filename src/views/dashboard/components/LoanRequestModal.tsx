@@ -3205,6 +3205,7 @@ export default function LoanRequestModal({
                   amount={Number(loanAmount) || null}
                   repay={Number(totalRepaymentAmount) || null}
                   initial={papersStep}
+                  person={user.id}
                   onBack={() => setPapersStep(null)}
                   onKeepChecking={keepsChecking ? onClose : undefined}
                   // Only when the ID check really is what comes next.

@@ -28,7 +28,7 @@ export const langOf = (locale: string): Lang => (locale === 'fil' ? 'fil' : 'en'
 export const wholeSentences = (): boolean => typeof document !== 'undefined' && /^(id|th|vi)\b/.test(document.documentElement.lang);
 
 export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
-   work: { title: t('What do you do for money?', 'Saan galing ang pera mo?') },
+   work: { title: t('What do you mainly do for money?', 'Saan pangunahing galing ang pera mo?') },
    famwho: { title: t('Who sends it?', 'Sino ang nagpapadala?') },
    famoften: { title: t('How often does it come?', 'Gaano kadalas ito dumarating?') },
    famwhen: { title: t('When does it usually arrive?', 'Kailan ito kadalasang dumarating?') },

@@ -64,6 +64,10 @@ export const idPapers: Record<string, string> = {
    'From your employer': 'Dari tempat kerjamu',
    'Screenshot from the My.SSS app': 'Screenshot dari aplikasi My.SSS',
    'GCash or Maya history': 'Riwayat GCash atau Maya',
+   'Your GCash history as a PDF, last 30 days': 'Riwayat GCash kamu dalam PDF, 30 hari terakhir',
+   'Some payments don’t show who got the money': 'Sebagian pembayaran tidak menunjukkan siapa penerima uangnya',
+   'Send your GCash history as a PDF, last 30 days.': 'Kirim riwayat GCash kamu dalam PDF, 30 hari terakhir.',
+   'Add the PDF': 'Tambahkan PDF',
    'Your GCash or Maya, last 30 days': 'GCash atau Maya kamu, 30 hari terakhir',
    'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
       'Kami perlu ini juga, selain riwayat bankmu. Tidak punya GCash atau Maya? Ketuk “Aku tidak punya ini” dan beri tahu kami.',

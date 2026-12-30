@@ -6,6 +6,8 @@ import { useParams } from 'react-router-dom';
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import AppGuide from '@/components/papersGuide/AppGuide';
+import FaultCard from '@/components/papersGuide/FaultCard';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
@@ -26,8 +28,10 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { askedCode, trackProofLink } from '@/lib/analytics/proofLink';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
+import { WEB_PAY_ROW, webPayCard, webPayDays } from '@/lib/paperFaults';
 import { addMoreProof, answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
 import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
+import { APP_GUIDE_COPY, gcashPdfGuide } from '@/lib/papersHowTo';
 import { type PaperAsk, PAPERS_COPY, paperText } from '@/lib/papersStep';
 import {
    asksWhoseName,
@@ -319,6 +323,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [pickFor, setPickFor] = useState<string | null>(null);
    // The papers guide's example sheet for one ask (the same pictures as the loan form), or null.
    const [guideSheet, setGuideSheet] = useState<{ item: string; guide: Exclude<GuideKey, 'lands'>; twoMonths?: true } | null>(null);
+   /** The GCash guide is open in place of the PDF row's card. */
+   const [howOpen, setHowOpen] = useState(false);
    /** They picked more than fits one ask: said, never dropped quietly. */
    const [overFull, setOverFull] = useState<string | null>(null);
    const camera = useRef<HTMLInputElement | null>(null);
@@ -1020,32 +1026,55 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      const isDone = !isMissing && (!askedAgain || changedIds.includes(item.id));
                      const mine = picked.filter((p) => p.item === item.id);
                      const earlier = request.file_counts?.[item.id] ?? 0;
+                     const pdfCard = item.id === WEB_PAY_ROW ? webPayCard(ownLang) : null;
+                     const AddIcon = pdfCard ? FileText : ImagePlus;
+                     const howTo = pdfCard && howOpen && !a.missing ? gcashPdfGuide(webPayDays(item.run?.from), ownLang) : null;
                      return (
                         <section
                            className={`${card} border-2 ${flagged ? 'border-[#f2b8b5]' : isDone ? 'border-[#bfe6c6] dark:border-[#24502f]' : 'border-transparent'}`}
                            id={`item-${item.id}`}
                            key={item.id}
                         >
-                           <div className="flex items-start gap-3">
-                              <span
-                                 className={`grid size-8 shrink-0 place-items-center rounded-full text-[15px] font-bold ${isDone ? 'bg-[#4aa256] text-white' : 'bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a2140]'}`}
-                              >
-                                 {isDone ? <Check aria-hidden="true" className="size-4" strokeWidth={3} /> : index + 1}
-                              </span>
-                              <div className="min-w-0">
-                                 <h2
-                                    className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]"
-                                    id={`item-${item.id}-label`}
+                           {pdfCard ? (
+                              howTo ? (
+                                 <AppGuide
+                                    language={ownLang}
+                                    onBack={() => setHowOpen(false)}
+                                    onButton={() => {
+                                       setHowOpen(false);
+                                       setPickFor(item.id);
+                                       picker.setBlocked(false);
+                                       picker.open(inputs.current[item.id]);
+                                    }}
+                                    spec={howTo}
+                                 />
+                              ) : (
+                                 <div id={`item-${item.id}-label`}>
+                                    <FaultCard fault={pdfCard} skipTranslate={ownLang === 'fil'} />
+                                 </div>
+                              )
+                           ) : (
+                              <div className="flex items-start gap-3">
+                                 <span
+                                    className={`grid size-8 shrink-0 place-items-center rounded-full text-[15px] font-bold ${isDone ? 'bg-[#4aa256] text-white' : 'bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a2140]'}`}
                                  >
-                                    {paperText(item.label, ownLang, locale)}
-                                 </h2>
-                                 {item.hint ? (
-                                    <p className="mt-0.5 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                                       {paperText(item.hint, ownLang, locale)}
-                                    </p>
-                                 ) : null}
+                                    {isDone ? <Check aria-hidden="true" className="size-4" strokeWidth={3} /> : index + 1}
+                                 </span>
+                                 <div className="min-w-0">
+                                    <h2
+                                       className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]"
+                                       id={`item-${item.id}-label`}
+                                    >
+                                       {paperText(item.label, ownLang, locale)}
+                                    </h2>
+                                    {item.hint ? (
+                                       <p className="mt-0.5 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                                          {paperText(item.hint, ownLang, locale)}
+                                       </p>
+                                    ) : null}
+                                 </div>
                               </div>
-                           </div>
+                           )}
                            {listOf(item).length ? <PickedPayments list={listOf(item)} locale={locale} /> : null}
 
                            {item.kind === 'question' ? (
@@ -1080,7 +1109,19 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  </button>
                               </div>
                            ) : (
-                              <div className="flex flex-col gap-3">
+                              // Behind the guide it is only hidden: the guide's button opens this row's own file picker.
+                              <div className={howTo ? 'hidden' : 'flex flex-col gap-3'}>
+                                 {pdfCard && !mine.length ? (
+                                    <button
+                                       className="-my-1.5 min-h-11 self-start pr-4 text-left text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
+                                       data-i18n-skip={ownLang === 'fil' ? true : undefined}
+                                       data-testid="web-pay-how"
+                                       onClick={() => setHowOpen(true)}
+                                       type="button"
+                                    >
+                                       {APP_GUIDE_COPY[ownLang].from('GCash')}
+                                    </button>
+                                 ) : null}
                                  {earlier ? (
                                     <p
                                        className={`text-[14px] font-semibold ${askedAgain ? 'text-[#7b6b8c] dark:text-[#b9abcc]' : 'text-[#2f8a3c]'}`}
@@ -1166,13 +1207,15 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                           {picker.checking && pickFor === item.id ? (
                                              <Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
                                           ) : (
-                                             <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />
+                                             <AddIcon aria-hidden="true" className="size-5" strokeWidth={2.2} />
                                           )}
                                           {mine.length || (earlier && !askedAgain)
                                              ? 'Add more'
-                                             : earlier
-                                               ? 'Add a new photo or PDF'
-                                               : 'Add photo or PDF'}
+                                             : pdfCard
+                                               ? pdfCard.button
+                                               : earlier
+                                                 ? 'Add a new photo or PDF'
+                                                 : 'Add photo or PDF'}
                                        </button>
                                        <input
                                           accept={ACCEPT}
@@ -1204,7 +1247,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        ) : null}
                                     </>
                                  ) : null}
-                                 {asksWhoseName(item) ? (
+                                 {pdfCard ? null : asksWhoseName(item) ? (
                                     mine.length || earlier ? (
                                        <WhoseName onChange={(text) => setAnswer(item.id, { text })} text={a.text} />
                                     ) : null
@@ -1261,7 +1304,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                   {/* Send stays on the screen (2026-12-25): the page is 2 to 2.5 phone screens long, the button was at the
                       very end, and 5 of 21 people who opened a link in two weeks sent nothing. What it says when
                       something is missing shows with it. */}
-                  {items.length ? (
+                  {/* The open guide has its own button. */}
+                  {items.length && !howOpen ? (
                      <div
                         className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-[20px] bg-white p-3 shadow-[0_2px_18px_rgba(59,47,74,0.18)] dark:bg-dv2-card dark:shadow-[0_2px_18px_rgba(0,0,0,0.5)]"
                         data-testid="proof-send-bar"

@@ -9,7 +9,15 @@ import { isCallFollowup } from '../../supabase/functions/_shared/callLink';
 /** 'promise' (made by the betting rule, migration 20261223150000): read it and sign with their full name, on its own card. */
 export type ProofItemKind = 'proof' | 'question' | 'promise';
 /** list = the payments of their own history that this ask is about (proof that they are an agent, agentProof.ts). */
-export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?: string | null; list?: PickedPayment[] };
+export type ProofItem = {
+   id: string;
+   kind: ProofItemKind;
+   label: string;
+   hint?: string | null;
+   list?: PickedPayment[];
+   /** Only on the GCash PDF row (webPayAsk.ts): the days it has to show. */
+   run?: { from?: string; to?: string };
+};
 export type ProofAnswer = { text?: string; missing?: boolean };
 export type ProofAnswers = Record<string, ProofAnswer>;
 

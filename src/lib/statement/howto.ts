@@ -11,6 +11,8 @@
 // - provider.sources: where each route came from (URL + content date when the page shows one). Never shown to
 //   borrowers.
 // - video: only a video on the provider's OWN YouTube channel (linked from its site); opens in a new tab.
+// - 2026-12-30: MariBank, Metrobank, GoTyme's file, BPI, BDO, UnionBank and Security Bank read again on their own pages (the
+//   date is in each source). Landbank and Maya still have no page of their own that says where to tap.
 // - Filipino text marked "FIL: native check" was written 2026-12-01 and still needs a native speaker's read.
 // scripts/check-statement-howto.ts checks the table (≤ 5 steps, ≤ 10 words, both languages, https links, no banned
 // words, verified only with a matching confidence and a source).
@@ -35,6 +37,8 @@ export type HowToRoute = {
    note: HowToText | null;
    password_note: HowToText | null;
    password_rule?: 'gcash_surname_last4' | null;
+   /** The file is one whole calendar month, made after the month ends: it can't show "15 Dec to today". */
+   by_month?: true;
 };
 export type HowToProvider = {
    name: string | null;
@@ -230,7 +234,7 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
       help_url: 'https://www.bpi.com.ph/about-bpi/sustainability/sustainable-with-you/products-and-services/e-statement',
       video: null,
@@ -240,7 +244,7 @@ export const HOWTO = {
             url: 'https://www.bpi.com.ph/about-bpi/sustainability/sustainable-with-you/products-and-services/e-statement',
             date: null,
             kind: 'official',
-            about: 'BPI app: "Other Services" > "My Statements" > deposit account > date range > "Download". Page undated (no sitemap date) and the current entry point is unconfirmed, so the route stays unverified.'
+            about: 'Read in full 2026-12-30: BPI app "Other Services" > "My Statements" > pick a deposit account > date range > "Download". The page shows no date.'
          },
          {
             url: 'https://apps.apple.com/app/id6443950982',
@@ -260,8 +264,8 @@ export const HOWTO = {
             id: 'pdf',
             output: 'pdf',
             try_first: true,
-            verified: false,
-            confidence: 'weak',
+            verified: true,
+            confidence: 'official',
             // FIL: native check
             steps: [
                {
@@ -333,7 +337,7 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
       help_url: 'https://www.bdo.com.ph/personal/digital/bdo-online',
       video: null,
@@ -343,7 +347,7 @@ export const HOWTO = {
             url: 'https://www.bdo.com.ph/personal/digital/bdo-online',
             date: null,
             kind: 'official',
-            about: 'Search snippet only (site timed out): statements for Checking and Credit Cards only; savings get transaction details; about 90 days of history.'
+            about: 'Read in full 2026-12-30: "tap/click Accounts to see all your accounts", then the account; "View transaction details (Checking and Savings Accounts…)"; "View and download Statements (Checking Accounts and Credit Cards)" only.'
          },
          {
             url: 'https://apps.apple.com/ph/app/bdo-online/id1551584630',
@@ -357,8 +361,8 @@ export const HOWTO = {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
-            verified: false,
-            confidence: 'weak',
+            verified: true,
+            confidence: 'official',
             // FIL: native check
             steps: [
                {
@@ -393,12 +397,18 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
       sources: [
+         {
+            url: 'https://www.unionbankph.com/unionbankonline/terms-and-conditions',
+            date: null,
+            kind: 'official',
+            about: 'Read 2026-12-30: "You may view your recent transactions and download them in Excel or PDF formats"; scroll through the past 3 months; a download goes back a year, "choose the period that you want through the filter function". It names no buttons, so the steps name none.'
+         },
          {
             url: 'https://www.unionbankph.com/accounts/faq',
             date: null,
@@ -414,11 +424,47 @@ export const HOWTO = {
       ],
       routes: [
          {
+            id: 'pdf',
+            output: 'pdf',
+            try_first: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open UnionBank Online and log in',
+                  fil: 'Buksan ang UnionBank Online at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap your account to see transactions',
+                  fil: 'I-tap ang account mo para makita ang transactions'
+               },
+               {
+                  pic: 'range',
+                  en: 'Use the filter. Pick the dates: last 30 days',
+                  fil: 'Gamitin ang filter. Piliin ang petsa: huling 30 araw'
+               },
+               {
+                  pic: 'file',
+                  en: 'Download it as a PDF',
+                  fil: 'I-download ito bilang PDF'
+               }
+            ],
+            note: {
+               en: 'If your app looks different, use Screenshots.',
+               fil: 'Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
+            },
+            password_note: null,
+            password_rule: null
+         },
+         {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
-            verified: false,
-            confidence: 'weak',
+            verified: true,
+            confidence: 'official',
             // FIL: native check
             steps: [
                {
@@ -500,7 +546,7 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
       help_url: 'https://www.gotyme.com.ph/help/send-transfer/transaction-limits-and-confirmation',
       video: { url: 'https://www.youtube.com/watch?v=EOlNdz_-aX8', title: 'Generate bank documents in-app #GoTymeBank' },
@@ -510,7 +556,7 @@ export const HOWTO = {
             url: 'https://web.archive.org/web/20250622105418/https://www2.gotyme.com.ph/faqs/',
             date: '2025-06-22',
             kind: 'official',
-            about: 'Archived FAQ: Profile or All Recent Transactions > Bank statement > email > password-protected PDF within an hour, 3 a day. Gone from the current help centre, so it stays unverified.'
+            about: "Archived FAQ: Profile or All Recent Transactions > Bank statement > email > password-protected PDF within an hour, 3 a day. The bank's own video shows the same taps."
          },
          {
             url: 'https://www.gotyme.com.ph/help/send-transfer/transaction-limits-and-confirmation',
@@ -522,7 +568,7 @@ export const HOWTO = {
             url: 'https://www.youtube.com/watch?v=EOlNdz_-aX8',
             date: '2024-09-13',
             kind: 'video',
-            about: 'GoTyme Bank PH channel (@gotymebank = UCHW0F8VKQ9hSFZxxWNsjfLw, linked from gotyme.com.ph). 31 s; not watched, no labels taken from it.'
+            about: 'GoTyme Bank PH channel (@gotymebank = UCHW0F8VKQ9hSFZxxWNsjfLw, linked from gotyme.com.ph). 31 s, watched 2026-12-30: Profile > "Bank statement" > email address > the details > Continue.'
          }
       ],
       routes: [
@@ -530,8 +576,8 @@ export const HOWTO = {
             id: 'pdf',
             output: 'emailed_file',
             try_first: false,
-            verified: false,
-            confidence: 'weak',
+            verified: true,
+            confidence: 'official',
             steps: [
                {
                   pic: 'open',
@@ -545,8 +591,8 @@ export const HOWTO = {
                },
                {
                   pic: 'range',
-                  en: 'Check your email address. Fill in the details',
-                  fil: 'I-check ang email address mo. I-fill up ang details'
+                  en: 'Check your email. Fill in the details for 30 days',
+                  fil: 'I-check ang email. Ilagay ang details para sa 30 araw'
                },
                {
                   pic: 'mail',
@@ -673,7 +719,8 @@ export const HOWTO = {
                fil: 'Kada buwan ang statement. Sapat na ang buong nakaraang buwan.'
             },
             password_note: null,
-            password_rule: null
+            password_rule: null,
+            by_month: true
          },
          {
             id: 'shots',
@@ -777,7 +824,8 @@ export const HOWTO = {
                fil: 'Kada buwan ang statement. Sapat na ang buong nakaraang buwan.'
             },
             password_note: null,
-            password_rule: null
+            password_rule: null,
+            by_month: true
          },
          {
             id: 'shots',
@@ -937,9 +985,9 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
-      help_url: null,
+      help_url: 'https://www.metrobank.com.ph/help/accounts-and-banking-services/statements-of-account',
       video: null,
       own_video: false,
       sources: [
@@ -953,7 +1001,13 @@ export const HOWTO = {
             url: 'https://x.com/Metrobank/status/1853965561195368598',
             date: '2024-11-05',
             kind: 'official',
-            about: 'Search snippet only: log in > deposit account > "Download Statement" > choose the download format. Password for app files not published.'
+            about: 'Metrobank\'s own post, its whole text read 2026-12-30: log in > choose the deposit account > "Download Statement" > choose the download format. It says nothing about dates.'
+         },
+         {
+            url: 'https://www.metrobank.com.ph/help/accounts-and-banking-services/statements-of-account',
+            date: null,
+            kind: 'official',
+            about: 'Read in full 2026-12-30: statements.metrobank.com.ph gives the statement as a PDF, by day or by month. Password: last 4 digits of the account number + date of birth DDMmmYYYY ("123401Jun2001").'
          }
       ],
       routes: [
@@ -961,8 +1015,8 @@ export const HOWTO = {
             id: 'pdf',
             output: 'pdf',
             try_first: true,
-            verified: false,
-            confidence: 'weak',
+            verified: true,
+            confidence: 'official',
             // FIL: native check
             steps: [
                {
@@ -990,7 +1044,11 @@ export const HOWTO = {
                en: 'If your app looks different, use Screenshots.',
                fil: 'Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
             },
-            password_note: null,
+            password_note: {
+               en: 'The PDF password is the last 4 digits of your account number + your birthday. Example: 123401Jun2001',
+               // FIL: native check
+               fil: 'Ang password ng PDF: huling 4 na numero ng account number mo + birthday mo. Halimbawa: 123401Jun2001'
+            },
             password_rule: null
          },
          {
@@ -1029,7 +1087,7 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
       help_url: 'https://help.securitybank.com/terms-and-conditions/terms-and-conditions-as-of-october-04-2026',
       video: null,
@@ -1039,7 +1097,13 @@ export const HOWTO = {
             url: 'https://help.securitybank.com/terms-and-conditions/terms-and-conditions-as-of-october-04-2026',
             date: '2026-09-10',
             kind: 'official',
-            about: 'App terms: "Account Summary and Account Details (listing of all transactions up to the past 90days)"; deposit eSOA viewable in the app, uploaded the banking day after cut-off (monthly; no path, file type or password).'
+            about: 'App terms: "Account Summary and Account Details (listing of all transactions up to the past 90days)"; deposit eSOA viewable in the app, uploaded the banking day after cut-off (monthly; no path, file type or password). Read again 2026-12-30.'
+         },
+         {
+            url: 'https://help.securitybank.com/salary-credit-notifications-/how-do-i-check-how-much-was-credited-',
+            date: '2025-07-14',
+            kind: 'official',
+            about: '"Just open the app and check your transaction history to see the credited amount."'
          }
       ],
       routes: [
@@ -1047,8 +1111,8 @@ export const HOWTO = {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
-            verified: false,
-            confidence: 'weak',
+            verified: true,
+            confidence: 'official',
             // FIL: native check
             steps: [
                {
@@ -1080,39 +1144,83 @@ export const HOWTO = {
       name: 'MariBank (SeaBank)',
       mark: 'M',
       in_first_list: false,
-      generic: true,
+      generic: false,
       verified: false,
       verified_on: null,
-      researched_on: '2026-11-30',
+      researched_on: '2026-12-30',
       hint_source: null,
-      help_url: null,
+      help_url: 'https://www.maribank.ph/help-center/article/10053-how-can-i-retrieve-my-e-statements',
       video: null,
       own_video: false,
       sources: [
          {
-            url: 'https://www.maribank.ph/sitemap.xml',
+            url: 'https://www.maribank.ph/help-center/article/10053-how-can-i-retrieve-my-e-statements',
             date: null,
             kind: 'official',
-            about: 'SeaBank PH is now MariBank PH. Help titles exist ("How do I see my transaction history", "How can I retrieve my e-Statements") but their text loads by script and could not be read.'
+            about: 'Read in full 2026-12-30: "e-Statement icon at the top-right corner of the Transaction History page", or e-Statement on the Me page > the month > Share icon, top right. Made at the end of each month, sent by the 3rd.'
+         },
+         {
+            url: 'https://www.maribank.ph/help-center/article/10046-how-do-i-see-my-transaction-history',
+            date: null,
+            kind: 'official',
+            about: 'Read in full 2026-12-30: homepage > "Scroll down and tap Transaction History". How far back is not stated.'
          }
       ],
       routes: [
          {
-            id: 'shots',
-            output: 'screenshots',
+            id: 'pdf',
+            output: 'pdf',
             try_first: false,
-            verified: false,
-            confidence: 'not_found',
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
             steps: [
                {
                   pic: 'open',
-                  en: 'Open your app',
-                  fil: 'Buksan ang app mo'
+                  en: 'Open MariBank. Scroll down. Tap Transaction History',
+                  fil: 'Buksan ang MariBank. Mag-scroll pababa. I-tap ang Transaction History'
                },
                {
                   pic: 'menu',
-                  en: 'Tap History or Transactions',
-                  fil: 'I-tap ang History o Transactions'
+                  en: 'Tap the e-Statement icon at the top right',
+                  fil: 'I-tap ang e-Statement icon sa kanan sa itaas'
+               },
+               {
+                  pic: 'range',
+                  en: 'Pick the month',
+                  fil: 'Piliin ang buwan'
+               },
+               {
+                  pic: 'file',
+                  en: 'Tap the Share icon. Save the file',
+                  fil: 'I-tap ang Share icon. I-save ang file'
+               }
+            ],
+            note: {
+               en: 'Statements are by month. Last month’s full one is enough.',
+               fil: 'Kada buwan ang statement. Sapat na ang buong nakaraang buwan.'
+            },
+            password_note: null,
+            password_rule: null,
+            by_month: true
+         },
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open MariBank',
+                  fil: 'Buksan ang MariBank'
+               },
+               {
+                  pic: 'menu',
+                  en: 'On Home, scroll down. Tap Transaction History',
+                  fil: 'Sa Home, mag-scroll pababa. I-tap ang Transaction History'
                },
                {
                   pic: 'shot',
@@ -1120,11 +1228,7 @@ export const HOWTO = {
                   fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
-            // FIL: native check
-            note: {
-               en: 'Have a PDF statement? Last month’s full one is enough.',
-               fil: 'May PDF statement ka? Sapat na ang buong nakaraang buwan.'
-            },
+            note: null,
             password_note: null,
             password_rule: null
          }
@@ -1407,7 +1511,8 @@ export const HOWTO = {
                en: 'The password is your birthday: day, first 3 letters of the month, year. Example: 25Dec1990',
                fil: 'Ang password ay birthday mo: araw, unang 3 letra ng buwan, at taon. Halimbawa: 25Dec1990'
             },
-            password_rule: null
+            password_rule: null,
+            by_month: true
          },
          {
             id: 'shots',
