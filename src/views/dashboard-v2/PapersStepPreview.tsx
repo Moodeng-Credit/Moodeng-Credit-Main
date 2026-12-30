@@ -1,13 +1,16 @@
 import { useSearchParams } from 'react-router-dom';
 
 import type { MyPapers } from '@/lib/papersStep';
+import type { BeforeVariant } from '@/lib/payslipsBefore';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
+import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
  * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
+ * ?state=payslips-before-<ask|twice|have_one|month|week|day>: which payslips to send, before the first one goes.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -66,9 +69,11 @@ const MEDICAL = {
    kind: 'medical'
 } as const;
 
-/** A fix card (papersFaultStates.ts), with the other pay paper already in. */
+const BEFORE = 'payslips-before-';
+/** A fix card (papersFaultStates.ts) or a "which payslips" card (payslipsBeforeStates.ts), with the other pay paper already in. */
 const faultState = (key: string | null): Extract<MyPapers, { on: true }> | null => {
-   const paper = key ? FAULT_STATES[key]?.paper : undefined;
+   const before = key?.startsWith(BEFORE) ? BEFORE_STATES[key.slice(BEFORE.length) as BeforeVariant] : undefined;
+   const paper = before ?? (key ? FAULT_STATES[key]?.paper : undefined);
    if (!paper) return null;
    return {
       on: true,

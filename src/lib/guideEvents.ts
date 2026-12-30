@@ -9,8 +9,8 @@ import type { PaperCode, PaperId } from '@/lib/papersStep';
 export type GuideAt = {
    place: 'loan_request' | 'proof';
    paper: PaperId;
-   /** The fix card's code; web_pay = the ask on /proof that is not a paper row. */
-   code: PaperCode | 'web_pay';
+   /** The fix card's code; web_pay = the ask on /proof that is not a paper row; payslips_before = nothing was sent yet. */
+   code: PaperCode | 'web_pay' | 'payslips_before';
    variant: string;
 };
 type GuideEvents = {
