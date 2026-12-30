@@ -27,7 +27,7 @@ export default function FaultCard({
          data-variant={fault.variant}
       >
          <img
-            alt=""
+            alt={fault.alt ?? ''}
             className="size-24 shrink-0 select-none object-contain"
             decoding="async"
             draggable={false}

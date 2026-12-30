@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentsPreview } from '@/app/documents/page';
+import { MONTH_PICTURES } from '@/lib/monthPicture';
 import { documentFault, FAULT_COPY, FAULT_PICTURES, type FaultPaper, faultPicture, paperApp, paperFault } from '@/lib/paperFaults';
 import { howToId } from '@/lib/papersHowTo';
 import { type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
@@ -141,7 +142,11 @@ describe('every variant', () => {
 
    it('the pictures: the list is the folder, 15 KB at most, and every one of them is shown by some card', () => {
       const files = readdirSync('public/papers-faults').sort();
-      expect(files).toEqual([...CODES, 'web_pay', ...FAULT_PICTURES].map((name) => `${name}.webp`).sort());
+      expect(files).toEqual(
+         [...CODES, 'web_pay', ...FAULT_PICTURES, ...[...MONTH_PICTURES].map((m) => `month-${String(m).padStart(2, '0')}`)]
+            .map((name) => `${name}.webp`)
+            .sort()
+      );
       for (const file of files) expect(statSync(`public/papers-faults/${file}`).size, file).toBeLessThanOrEqual(15_000);
       const shown = new Set(STATES.map(([, s]) => paperFault(s.paper, 'en', NOW)).map((f) => `${f?.code}-${f?.picture}`));
       // Which payslips to send, before the first one goes: payslipsBefore.test.ts.

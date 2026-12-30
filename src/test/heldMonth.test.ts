@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { heldMonth, heldMonthLine, paperApp, paperFault } from '@/lib/paperFaults';
+import { faultPicture, heldMonth, heldMonthLine, paperApp, paperFault } from '@/lib/paperFaults';
 import { openGuide } from '@/lib/papersHowTo';
 import { missingDaysLine, type Paper, parseMyPapers } from '@/lib/papersStep';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
@@ -176,7 +176,7 @@ describe('on the loan form', () => {
             const c = card(HELD_STATES[name], lang);
             expect(said('paper-fault'), name).toContain(c?.title);
             expect(said('paper-fault'), name).toContain(c?.send);
-            expect(at('paper-fault')?.querySelector('img')?.getAttribute('src')).toBe(`/papers-faults/short_history-${c?.picture}.webp`);
+            expect(at('paper-fault')?.querySelector('img')?.getAttribute('src')).toBe(c && faultPicture(c));
             expect(at('guide-strip')?.innerHTML, name).toContain('history-one-screen');
          }
       await show('history-held-first-22');

@@ -7,6 +7,7 @@
 // - "send the rest too" only where the server really adds files together (shortHistoryDays);
 // - a paper we cannot use (garbled_print) gives no reason, ever.
 // English and Filipino. The other languages keep paperFixLine. The cards: @/components/papersGuide/FaultCard.
+import { MONTH_PICTURES, monthAlt, monthOfDays, monthPicture } from '@/lib/monthPicture';
 import { type OtherLanguage } from '@/lib/otherLanguages';
 import {
    dayMonthOf,
@@ -87,6 +88,9 @@ export type PaperFault = {
    variant: FaultVariant;
    /** Which picture: the variant, or the paper where one variant speaks of several ("ends": a payslip, earnings). */
    picture: string;
+   /** The month's picture instead (@/lib/monthPicture), and what it says to a screen reader. */
+   month?: number;
+   alt?: string;
    title: string;
    send: string;
    action: FaultAction;
@@ -95,7 +99,7 @@ export type PaperFault = {
  * A card's words. Two that are no fault code, in the same card: 'web_pay', a link's own ask (webPayCard), and 'payslips_before',
  * which payslips to send before the first one (@/lib/payslipsBefore).
  */
-export type FaultCardWords = Pick<PaperFault, 'picture' | 'title' | 'send'> & {
+export type FaultCardWords = Pick<PaperFault, 'picture' | 'month' | 'alt' | 'title' | 'send'> & {
    code: PaperCode | 'web_pay' | 'payslips_before';
    variant: string;
 };
@@ -163,7 +167,8 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'payslips_before-week',
    'payslips_before-day'
 ]);
-export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
+export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture' | 'month'>): string => {
+   if (fault.month) return monthPicture(fault.month);
    const own = `${fault.code}-${fault.picture}`;
    // Which payslips to send has no plain picture: the half-month slipper stands in.
    const plain = fault.code === 'payslips_before' ? 'half_month' : fault.code;
@@ -330,7 +335,15 @@ export function paperFault(paper: FaultPaper, lang: PapersLanguage, now = new Da
    if (!paper.code) return null;
    const fil = lang === 'fil';
    const words = WORDS[paper.code](paper, fil, now);
-   return { code: paper.code, picture: pictureOf(paper, words.variant), ...words };
+   const month = askedMonth(paper, words.variant, now);
+   return { code: paper.code, picture: pictureOf(paper, words.variant), ...(month ? { month, alt: monthAlt(month, lang) } : {}), ...words };
+}
+
+/** Too few days: the month most of the asked days are in, when it has a picture. A gap in the middle keeps its own picture. */
+function askedMonth(paper: FaultPaper, variant: FaultVariant, now: Date): number | null {
+   if (paper.id !== 'papers_history' || paper.code !== 'short_history' || (variant !== 'dates' && variant !== 'so_far')) return null;
+   const month = monthOfDays(shortHistoryDays(paper, now).ranges);
+   return month && MONTH_PICTURES.has(month) ? month : null;
 }
 
 /** The variant's own picture; where one variant speaks of several papers, the paper's. */
