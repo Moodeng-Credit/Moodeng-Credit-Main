@@ -3,7 +3,7 @@ export const thCreator: Record<string, string> = {
    Apply: 'สมัคร',
    'My status': 'สถานะของฉัน',
    'BE A MOODENG CREATOR': 'มาเป็นครีเอเตอร์ MOODENG',
-   'Share Moodeng. Earn for every friend we fund.': 'แชร์ Moodeng รับรางวัลสำหรับเพื่อนทุกคนที่เราให้กู้',
+   'Share Moodeng. Earn for every friend who repays.': 'แชร์ Moodeng รับรางวัลสำหรับเพื่อนทุกคนที่ชำระคืน',
    'Use another video': 'ใช้วิดีโออื่น',
    'Record or pick a video': 'อัดหรือเลือกวิดีโอ',
    'Why do you want to work with Moodeng? Under 1 minute.': 'ทำไมคุณอยากร่วมงานกับ Moodeng? ไม่เกิน 1 นาที',
