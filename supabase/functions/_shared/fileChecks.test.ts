@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { fileResults, saveFileChecks, type SendRead } from './fileChecks.ts';
+import { DRAWN_LOOKS, DRAWN_MS, fileResults, saveFileChecks, type SendFile, type SendRead, withDrawn } from './fileChecks.ts';
 import type { Printed } from './paperFake.ts';
 import type { PaperPrint, SampleFound } from './samplePaper.ts';
 
@@ -123,5 +123,93 @@ Deno.test('saving: one call with every file, and a failure is only logged', asyn
    assertEquals(calls, [
       ['save_file_checks', 'code', 1, 1],
       ['save_file_checks', 'code', 1, 1]
+   ]);
+});
+
+// ---- A drawn picture (pictureKind.ts). The pictures are made here, 320 × 320 pixels. ----
+
+const DRAWN = 'No AI stamp, but no part of this picture is perfectly flat, as it is in a real screenshot: it looks drawn or redrawn by a tool. A photo enhancer does that too: ask for the original.';
+
+const SIDE = 320;
+/** A colour PNG from one value a byte, with `words` after its end. The checksums stay empty: we do not read them. */
+const png = async (value: (i: number) => number, words = '') => {
+   const row = SIDE * 3 + 1;
+   const raw = Uint8Array.from({ length: SIDE * row }, (_, i) => (i % row ? value(i) : 0));
+   const packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+   const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+   const chunk = (type: string, data: Uint8Array | number[]) => [...u32(data.length), ...new TextEncoder().encode(type), ...data, 0, 0, 0, 0];
+   const parts = [chunk('IHDR', [...u32(SIDE), ...u32(SIDE), 8, 2, 0, 0, 0]), chunk('IDAT', packed), chunk('IEND', [])];
+   return new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...parts.flat(), ...new TextEncoder().encode(words)]);
+};
+/** A tiny wobble everywhere, the same each time the test runs. */
+const drawnPage = (words = '') => {
+   let s = 7;
+   return png(() => 244 + (((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 16) % 3), words);
+};
+const flatPage = () => png((i) => (Math.floor(i / 961) % 40 < 4 ? 30 : 255));
+const shot = (path: string, b: Uint8Array): SendFile => ({ path, mime: 'image/png', bytes: b });
+const sendOf = (files: SendFile[]): SendRead => ({ files, docType: 'payslip', extracted: slip, print: print(files.map((_f, file) => ({ file }))), sentDay: '2026-11-27' });
+const drawnIn = async (files: SendFile[]) => (await withDrawn(sendOf(files))).files.map((f) => f.drawn);
+
+Deno.test('a drawn picture is for a look, an editor is said too, a stamp or a maker’s name keeps its own answer', () => {
+   const ai = (words: string, drawn?: boolean) => run({ files: [{ ...photo('a.jpg', words), drawn }] })[0].ai;
+   assertEquals(ai('', true), { state: 'look', reason: DRAWN });
+   assertEquals(ai('Adobe Photoshop', true), { state: 'look', reason: `${DRAWN} It was also saved by Photoshop, a photo editor.` });
+   assertEquals(ai('trainedAlgorithmicMedia', true), { state: 'look', reason: 'The file has an AI stamp. A photo enhancer like Remini leaves the same stamp: ask for the original.' });
+   assertEquals(ai('Midjourney', true), { state: 'bad', reason: 'The file itself says it was made with Midjourney.' });
+   for (const words of ['trainedAlgorithmicMedia', 'Midjourney']) assertEquals(ai(words, true), ai(words));
+});
+
+Deno.test('looking at the pictures: a drawn page is marked, a flat screenshot, a PDF and broken bytes are left as they are', async () => {
+   const drawn = await drawnPage();
+   const files = [shot('a.png', drawn), shot('b.png', await flatPage()), { ...pdf('c.pdf'), bytes: drawn }, shot('d.png', drawn.subarray(0, 200)), shot('e.png', new Uint8Array(0)), photo('f.jpg')];
+   const before = files.map((f) => ({ ...f }));
+   const send = sendOf(files);
+   const after = await withDrawn(send);
+   assertEquals(after.files.map((f) => f.drawn), [true, undefined, undefined, undefined, undefined, undefined]);
+   assertEquals(after.files.slice(1).every((f, i) => f === files[i + 1]), true);
+   // What was handed in is not touched.
+   assertEquals(send.files, files);
+   assertEquals(files, before);
+   // Not even bytes at all: no error.
+   const none = shot('g.png', undefined as unknown as Uint8Array);
+   assertEquals(await drawnIn([none, shot('a.png', drawn)]), [undefined, true]);
+});
+
+Deno.test('at most 3 pictures of a send are opened, and only the opened ones count', async () => {
+   const drawn = await drawnPage();
+   const flat = await flatPage();
+   assertEquals(DRAWN_LOOKS, 3);
+   assertEquals(await drawnIn(Array.from({ length: 5 }, (_, i) => shot(`${i}.png`, drawn))), [true, true, true, undefined, undefined]);
+   const last = await drawnIn([...Array.from({ length: 6 }, (_, i) => shot(`${i}.png`, flat)), shot('last.png', drawn)]);
+   assertEquals(last, [...Array(6).fill(undefined), true]);
+   // A stamp or a maker's name: the answer is there, so it is not opened and does not count.
+   const stamped = shot('s.png', await drawnPage('trainedAlgorithmicMedia'));
+   const named = shot('n.png', await drawnPage('Midjourney'));
+   const page = shot('p.png', drawn);
+   assertEquals(await drawnIn([stamped, named, stamped, page, page, page]), [undefined, undefined, undefined, true, true, true]);
+});
+
+Deno.test('the looks stop when the time is used up: the pictures after that are left as they are', async () => {
+   const drawn = await drawnPage();
+   const flat = await flatPage();
+   const files = [shot('a.png', flat), shot('b.png', drawn), shot('c.png', drawn)];
+   // The clock jumps past the limit after it was read three times: at the start, before the first and before the second file.
+   let reads = 0;
+   const clock = () => (reads++ < 3 ? 0 : DRAWN_MS);
+   assertEquals((await withDrawn(sendOf(files), clock)).files.map((f) => f.drawn), [undefined, true, undefined]);
+   // With time left, both are found.
+   assertEquals((await withDrawn(sendOf(files), () => 0)).files.map((f) => f.drawn), [undefined, true, true]);
+});
+
+Deno.test('saving a drawn picture: the row says look, with the words', async () => {
+   const rows: unknown[] = [];
+   const svc = { rpc: (_name: string, args: Record<string, unknown>) => (rows.push(...(args.p_rows as unknown[])), Promise.resolve({ error: null })) };
+   const files = [shot('a.png', await drawnPage()), shot('b.png', await flatPage())];
+   await saveFileChecks(svc, () => sendOf(files));
+   const rest = { numbers: { state: 'ok' }, dates: { state: 'ok' } };
+   assertEquals(rows, [
+      { path: 'a.png', ai: { state: 'look', reason: DRAWN }, ...rest },
+      { path: 'b.png', ai: { state: 'ok' }, ...rest }
    ]);
 });

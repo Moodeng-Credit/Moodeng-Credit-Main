@@ -22,6 +22,9 @@ export const INCOME_ICONS = [
    'full-time',
    'growing',
    'health',
+   'home-family',
+   'home-job',
+   'home-own',
    'job',
    'lender',
    'long',
@@ -105,6 +108,8 @@ const CARD_ICONS: Partial<Record<CardId, AnswerIcons>> = {
    payday: { d1530: 'twice-month', end: 'month-end', week: 'week', day: 'day', changes: 'changes' },
    worktime: ANSWER_ICONS.worktime,
    side: ANSWER_ICONS.sidefrom,
+   // Paying is money, not another house beside "I own my home".
+   rent: { pay: 'cash', share: 'relatives', own: 'home-own', family: 'home-family', job: 'home-job' },
    billsby: { family: 'parents', partner: 'partner', rent: 'rent', employer: 'company', other: 'explain' },
    debts: ANSWER_ICONS.owe,
    mismatch: { proof_right: 'proof-right', not_right: 'explain', sales: 'customers', cash: 'cash', other_account: 'other-account' },

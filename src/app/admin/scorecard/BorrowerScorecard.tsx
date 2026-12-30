@@ -29,6 +29,8 @@ import {
    toStoredRow
 } from '@/app/admin/scorecard/scorecardStore';
 import { useRowPapers } from '@/app/admin/scorecard/useRowPapers';
+import { useWebPay } from '@/app/admin/scorecard/useWebPay';
+import { WebPayBlock } from '@/app/admin/scorecard/WebPayBlock';
 import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import { type PaperOpen, useRoomAtSide } from '@/app/admin/user/files/paperRoom';
@@ -42,6 +44,7 @@ import { getLoanSickInfo } from '@/lib/sickReasonApi';
 import { trackPageLoad } from '@/lib/staleChunkReload';
 
 import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supabase/functions/_shared/notAddingUp';
+import { WEB_PAYS } from '../../../../supabase/functions/_shared/webPays';
 
 // What the team has on a borrower (call sheet, top left; Admin → Users → a person): the evidence card, then Emma's list
 // of answers. Team only. It also works out the 11 numbers the Users tab sorts by (scorecardModel.ts) and saves them, but
@@ -83,7 +86,8 @@ export default function BorrowerScorecard({
    jobTimeOverride,
    onPaperOpen,
    paperSlot,
-   glanceSlot
+   glanceSlot,
+   withWebPay = false
 }: {
    userId: string;
    dossier?: Dossier | null;
@@ -99,6 +103,8 @@ export default function BorrowerScorecard({
    paperSlot?: HTMLElement | null;
    /** Where the page wants the four main figures (GlanceTiles.tsx). Left out, they are not drawn. */
    glanceSlot?: HTMLElement | null;
+   /** The person page: who got each "Web Pay" payment (WebPayBlock.tsx). Left out, it is not read and not drawn. */
+   withWebPay?: boolean;
 }) {
    const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
    /** The last row this card saved (as JSON): the same numbers again are not written twice. */
@@ -248,6 +254,18 @@ export default function BorrowerScorecard({
       }
    }, [loaded, video, paperNotes, userId]);
 
+   const webPay = useWebPay(userId, !withWebPay);
+   // Drawn once it is known whether "What doesn't add up" has its own Web Pay line, so no sentence comes and goes.
+   const doubtsKnown = loaded?.userId === userId && video?.userId === userId;
+   const webPayBlock = withWebPay ? (
+      <WebPayBlock
+         key={`web-pay-${userId}`}
+         onAgain={webPay.again}
+         saidAbove={doubts?.lines.some((l) => l.key === WEB_PAYS) ?? false}
+         state={doubtsKnown || webPay.state === null ? webPay.state : 'loading'}
+      />
+   ) : null;
+
    const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
    const { rows, about, order, files, isOpen } = useRowPapers(userId, { cardReady: loaded?.userId === userId, evidenceLoad });
@@ -354,9 +372,11 @@ export default function BorrowerScorecard({
                      <p className="mt-1 text-[13px] text-[#cfc6dd]" data-testid="scorecard-failed">
                         Could not work this out for this person. Everything else on the page is unchanged.
                      </p>
+                     {webPayBlock}
                   </>
                ) : (
                   <EvidenceCardBody
+                     afterMoney={webPayBlock}
                      card={card}
                      checklist={checklist}
                      landed={landed}

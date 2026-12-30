@@ -332,7 +332,8 @@ export function EvidenceCardBody({
    landed,
    payslipInOtherName = false,
    notes,
-   papers
+   papers,
+   afterMoney
 }: {
    card: Scorecard;
    checklist: EmmaChecklist | null;
@@ -348,6 +349,8 @@ export function EvidenceCardBody({
    notes?: TeamPaperNote[];
    /** Shows the papers behind a row, in a window or under it (useRowPapers.ts); left out, the rows have no such button. */
    papers?: RowPapers;
+   /** Drawn under "Where the money goes", the block with the Gambling row. */
+   afterMoney?: ReactNode;
 }) {
    const view = buildEvidenceCard(card, checklist, user, landed, payslipInOtherName);
    const weak = weakMustText(view.weakMusts);
@@ -430,6 +433,7 @@ export function EvidenceCardBody({
                </ul>
             </FoldBox>
          ))}
+         {afterMoney}
          {loose.length ? (
             <div className="mt-3 px-3">
                {loose.map((n) => (

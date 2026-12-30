@@ -18,7 +18,7 @@ import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
-import { OPTIONS } from '@/lib/intake/cards';
+import { isRentHome, OPTIONS, RENT_HOMES } from '@/lib/intake/cards';
 import { ANSWER_ICONS, type AnswerIcons, BACKUP_ICONS, paybackIcons } from '@/lib/intake/icons';
 import {
    CHECKIN_HOURS,
@@ -219,7 +219,7 @@ export default function MoneyNowStep({
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             {/* overflow-clip, not hidden: the button row below must stay sticky above the phone's keyboard. */}
             <div className="flex flex-col gap-5 overflow-clip rounded-[20px] bg-white px-5 pt-5 dark:bg-dv2-card">
-               <ConnectHero image="/hippos/about-you/family.webp" subtitle={subtitle} title={copy.title} />
+               <ConnectHero image="/hippos/about-you/money-now.webp" subtitle={subtitle} title={copy.title} />
 
                {step === -1 ? (
                   <ul className="flex flex-col gap-2" data-testid="money-recheck">
@@ -300,10 +300,12 @@ export default function MoneyNowStep({
                   <>
                      <ChoiceChips
                         label={copy.rent}
-                        onPick={(rentMode) => set({ rentMode, rentAmt: rentMode === 'none' ? '' : d.rentAmt })}
-                        options={(['pay', 'share', 'none'] as const).map((id) => ({ id, text: copy.rentOpt[id] }))}
+                        onPick={(id) =>
+                           set(isRentHome(id) ? { rentMode: 'none', rentHome: id, rentAmt: '' } : { rentMode: id, rentHome: null })
+                        }
+                        options={(['pay', 'share', ...RENT_HOMES] as const).map((id) => ({ id, text: copy.rentOpt[id] }))}
                         testId="money-rent"
-                        value={d.rentMode}
+                        value={d.rentMode === 'none' ? d.rentHome : d.rentMode}
                      />
                      {paysRent ? (
                         <Peso
@@ -507,7 +509,7 @@ export default function MoneyNowStep({
                      </>
                   ) : (
                      <>
-                        <PrimaryButton data-testid="money-next" disabled={!ready || busy} onClick={() => void finish()}>
+                        <PrimaryButton busy={busy} data-testid="money-next" disabled={!ready || busy} onClick={() => void finish()}>
                            {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
                         </PrimaryButton>
                         {step > 0 || canRecheck ? (

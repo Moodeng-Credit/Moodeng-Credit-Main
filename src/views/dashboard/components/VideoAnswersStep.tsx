@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { CheckCircle2, Languages, Loader2, Sun, Timer } from 'lucide-react';
+import { CheckCircle2, Languages, Sun, Timer } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { browserHint, canRecordHere, useClip } from '@/app/screen/intake/interviewCards/useClip';
@@ -23,6 +23,8 @@ import {
    type VideoLanguage,
    type VideoSet
 } from '@/lib/videoQuestions';
+import SlideAcross from '@/components/slide/SlideAcross';
+import { SLIDE_WORDS } from '@/components/slide/slideWords';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 import LoadFilm from '@/components/waiting/LoadFilm';
 import { EXCUSE_COPY, type ExcuseId, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
@@ -485,9 +487,14 @@ export default function VideoAnswersStep({
                <div className="h-[260px] w-full rounded-[22px] bg-[#1b1426]" />
             )}
             {note}
-            <PrimaryButton busy={sending} disabled={sending} onClick={send}>
-               {sending ? <Loader2 aria-hidden="true" className="mx-auto size-6 animate-spin" /> : problem ? t.sendAgain : t.send}
-            </PrimaryButton>
+            <SlideAcross
+               busy={sending}
+               button={problem ? t.sendAgain : t.send}
+               doing={SLIDE_WORDS[language].sendingVideo}
+               label={SLIDE_WORDS[language].slideVideo}
+               onGo={send}
+               onTry={(end) => track('video_question_slide', { context, end })}
+            />
             {sending || left <= 0 ? null : viaCamera ? (
                <GhostButton onClick={() => camApp.current?.click()}>{t.again}</GhostButton>
             ) : (

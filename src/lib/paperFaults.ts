@@ -1,0 +1,855 @@
+// The fix cards of the papers (George, 2026-12-30: "we need screens for each one of them, and what the explainers of what is
+// wrong"). One card per fix code, several variants per card, each with a picture (faultPicture): the one fact
+// (what we saw), then the one thing to send. Rules every line keeps:
+// - no blame: what the paper shows, never "you sent the wrong one";
+// - the paper is named in the title, so two cards on one screen are clear;
+// - what we do not know is not said: without `saw` a card says only what the row tells today (code, days, from, window);
+// - "send the rest too" only where the server really adds files together (shortHistoryDays);
+// - a paper we cannot use (garbled_print) gives no reason, ever.
+// English and Filipino. The other languages keep paperFixLine. The cards: @/components/papersGuide/FaultCard.
+import {
+   dayMonthOf,
+   fewRanges,
+   type Paper,
+   type PaperCode,
+   type PaperSaw,
+   type PapersLanguage,
+   SAW_APPS,
+   type SawApp
+} from '@/lib/papersStep';
+import { type DayRange, daysToSend, lastMonthTo, missingDays, rangeWords, sameApp } from '@/lib/twoMonths';
+
+export type FaultVariant =
+   | 'plain'
+   // short_history
+   | 'dates'
+   | 'gap'
+   | 'so_far'
+   | 'one_screen'
+   | 'no_dates'
+   // old_history
+   | 'ends'
+   // half_month
+   | 'first_half'
+   | 'second_half'
+   | 'weekly'
+   | 'same'
+   // wrong_paper
+   | 'payslip'
+   | 'receipt'
+   | 'home_screen'
+   | 'history'
+   | 'other_name'
+   // cut_off
+   | 'top'
+   | 'corners'
+   | 'pages'
+   // unreadable
+   | 'blur'
+   | 'dark'
+   | 'glare'
+   | 'small'
+   | 'file'
+   // locked_pdf
+   | 'gcash'
+   | 'bank'
+   | 'tried'
+   | 'give_up'
+   | 'many'
+   // no_money
+   | 'out_only'
+   | 'small_in'
+   | 'empty'
+   | 'cash'
+   // short_earnings
+   | 'months'
+   | 'one_day'
+   | 'orders';
+
+/**
+ * What the card's one button does. add = the missing part joins what we have · again = a new one takes its place ·
+ * password = open the locked file · message = write to us.
+ */
+export type FaultAction = 'add' | 'again' | 'password' | 'message';
+export type PaperFault = {
+   code: PaperCode;
+   variant: FaultVariant;
+   /** Which picture: the variant, or the paper where one variant speaks of several ("ends": a payslip, earnings). */
+   picture: string;
+   title: string;
+   send: string;
+   action: FaultAction;
+};
+/** A card's words. 'web_pay' is no fault code: a link's own ask, in the same card (webPayCard). */
+export type FaultCardWords = Pick<PaperFault, 'variant' | 'picture' | 'title' | 'send'> & { code: PaperCode | 'web_pay' };
+export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
+   label?: string;
+   hint?: string;
+};
+
+/**
+ * The cards with a picture of their own, as "<code>-<picture>": the files in public/papers-faults (a test compares the two).
+ * Every other card shows its fault's plain picture, <code>.webp.
+ */
+export const FAULT_PICTURES: ReadonlySet<string> = new Set([
+   'short_history-dates',
+   'short_history-so_far',
+   'short_history-one_screen',
+   'short_history-no_dates',
+   'old_history-payslip',
+   'old_history-earnings',
+   'old_history-lands',
+   'half_month-second_half',
+   'half_month-weekly',
+   'half_month-same',
+   'wrong_paper-payslip',
+   'wrong_paper-receipt',
+   'wrong_paper-home_screen',
+   'wrong_paper-history',
+   'wrong_paper-other_name',
+   'wrong_paper-earnings',
+   'wrong_paper-lands',
+   'wrong_paper-bill',
+   'wrong_paper-medical',
+   'wrong_paper-electric',
+   'wrong_paper-gscore',
+   'locked_pdf-gcash',
+   'locked_pdf-bank',
+   'locked_pdf-tried',
+   'locked_pdf-give_up',
+   'locked_pdf-many'
+]);
+export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
+   const own = `${fault.code}-${fault.picture}`;
+   return `/papers-faults/${FAULT_PICTURES.has(own) ? own : fault.code}.webp`;
+};
+
+/** The row of a link that asks for the GCash PDF, because GCash's screenshots do not name who got a payment (webPayAsk.ts). It
+ * says nothing more than that. Pure. */
+export const WEB_PAY_ROW = 'web_pay_pdf';
+export const webPayCard = (lang: PapersLanguage): FaultCardWords & { button: string } =>
+   lang === 'fil'
+      ? {
+           code: 'web_pay',
+           variant: 'plain',
+           picture: 'plain',
+           title: 'Hindi kita sa ibang bayad kung sino ang nakatanggap', // FIL: native check
+           send: 'I-send ang GCash history mo bilang PDF, huling 30 araw.', // FIL: native check
+           button: 'I-add ang PDF' // FIL: native check
+        }
+      : {
+           code: 'web_pay',
+           variant: 'plain',
+           picture: 'plain',
+           title: 'Some payments don’t show who got the money',
+           send: 'Send your GCash history as a PDF, last 30 days.',
+           button: 'Add the PDF'
+        };
+/** The dates to pick in GCash: the last 30 days, and further back when the link was opened late. Pure. */
+export const webPayDays = (from: string | undefined, now = new Date()): { ranges: DayRange[]; today: string } => {
+   const month = lastMonthTo(now);
+   return { ranges: [isDay(from) && from < month.from ? { from, to: month.to } : month], today: month.to };
+};
+
+/** The card's buttons and links. "Add the missing days" and "Open" are words the step already has. */
+export const FAULT_COPY = {
+   en: {
+      again: 'Send it again',
+      shots: 'Send screenshots instead',
+      password: 'Try a password again',
+      message: 'Message us on Facebook',
+      other: 'Send another document'
+   },
+   // FIL: native check
+   fil: {
+      again: 'I-send ulit',
+      shots: 'Screenshots na lang ang i-send',
+      password: 'Subukan ulit ang password',
+      message: 'I-message kami sa Facebook',
+      other: 'Mag-send ng ibang document'
+   }
+} as const satisfies Record<PapersLanguage, unknown>;
+
+/** The app they sent it from: read on the paper, or the one the rule asks for again ("From the same GCash as last time"). Pure. */
+export const paperApp = (paper: Pick<Paper, 'saw'> & { hint?: string }): SawApp | null => {
+   if (paper.saw?.provider) return paper.saw.provider;
+   const same = sameApp(paper.hint ?? '');
+   return same === 'GCash' ? 'gcash' : same === 'Maya' ? 'maya' : null;
+};
+
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** Both days, in order, or null. */
+const sawDays = (saw: PaperSaw | undefined): DayRange | null =>
+   saw && isDay(saw.from) && isDay(saw.to) && saw.from <= saw.to ? { from: saw.from, to: saw.to } : null;
+
+/**
+ * The days a history still has to show, oldest first. rest = only the missing ones, what we hold stays: when the server gives
+ * the days it counts together (`window`), or says that this file adds up (`saw.adds_up`). Else all of them, in one go. Pure.
+ */
+export function shortHistoryDays(
+   paper: Pick<Paper, 'from' | 'window' | 'saw'>,
+   now = new Date()
+): { ranges: DayRange[]; today: string; rest: boolean } {
+   if (paper.from) return daysToSend(paper, now);
+   const month = lastMonthTo(now);
+   // One month: the days we have of it, from all their files of that account.
+   if (paper.window) {
+      const missing = missingDays(paper.window);
+      return missing.length ? { ranges: missing, today: month.to, rest: true } : { ranges: [month], today: month.to, rest: false };
+   }
+   const seen = paper.saw?.adds_up === true ? sawDays(paper.saw) : null;
+   // Dates outside the last 30 days tell nothing about them: ask for all 30.
+   if (seen && seen.to >= month.from && seen.from <= month.to) {
+      const missing = missingDays({ ...month, seen: [seen] });
+      if (missing.length) return { ranges: missing, today: month.to, rest: true };
+   }
+   return { ranges: [month], today: month.to, rest: false };
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+const monthName = (index: number) => MONTHS[((index % 12) + 12) % 12];
+const dayNo = (day: string) => Number(day.slice(8, 10));
+const lastDayOf = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).getUTCDate();
+const shortMonth = (day: string) => dayMonthOf(day).split(' ')[1];
+const spanDays = (r: DayRange) => Math.round((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000) + 1;
+
+const isEarnings = (p: FaultPaper) => p.id === 'papers_payslips' && p.label === 'Proof of what you earn';
+
+/** The paper in a title: "Your payslip is blurry". */
+const noun = (p: FaultPaper, fil: boolean): string => {
+   switch (p.id) {
+      case 'papers_history':
+         return 'history';
+      case 'papers_payslips':
+         return isEarnings(p) ? 'earnings screen' : 'payslip';
+      case 'papers_pay_lands':
+         return fil ? 'history ng sahod' : 'pay history'; // FIL: native check
+      case 'papers_electric':
+         return 'electric bill';
+      case 'papers_bill':
+         return p.kind === 'medical' ? (fil ? 'papel ng ospital' : 'medical paper') : 'bill'; // FIL: native check
+      default:
+         return 'GScore';
+   }
+};
+
+type Words = Omit<PaperFault, 'code' | 'picture'>;
+const say = (variant: FaultVariant, title: string, send: string, action: FaultAction = 'again'): Words => ({
+   variant,
+   title,
+   send,
+   action
+});
+
+/** The card for a paper that was read and needs one fix, or null (no fix code). Pure. */
+export function paperFault(paper: FaultPaper, lang: PapersLanguage, now = new Date()): PaperFault | null {
+   if (!paper.code) return null;
+   const fil = lang === 'fil';
+   const words = WORDS[paper.code](paper, fil, now);
+   return { code: paper.code, picture: pictureOf(paper, words.variant), ...words };
+}
+
+/** The variant's own picture; where one variant speaks of several papers, the paper's. */
+function pictureOf(paper: FaultPaper, variant: FaultVariant): string {
+   const pay = paper.id === 'papers_payslips' ? (isEarnings(paper) ? 'earnings' : 'payslip') : null;
+   if (variant === 'ends') return pay ?? (paper.id === 'papers_pay_lands' ? 'lands' : variant);
+   if (paper.code !== 'wrong_paper' || variant !== 'plain') return variant;
+   switch (paper.id) {
+      case 'papers_pay_lands':
+         return 'lands';
+      case 'papers_bill':
+         return paper.kind === 'medical' ? 'medical' : 'bill';
+      case 'papers_electric':
+         return 'electric';
+      case 'papers_gscore':
+         return 'gscore';
+      default:
+         return pay === 'earnings' ? pay : variant;
+   }
+}
+
+const WORDS: Record<PaperCode, (p: FaultPaper, fil: boolean, now: Date) => Words> = {
+   short_history: shortHistory,
+   old_history: oldHistory,
+   half_month: halfMonth,
+   wrong_paper: wrongPaper,
+   cut_off: cutOff,
+   unreadable,
+   locked_pdf: lockedPdf,
+   no_money: noMoney,
+   garbled_print: cannotUse,
+   short_earnings: shortEarnings
+};
+
+// ── 1 ── too few days ───────────────────────────────────────────────────────────────────────────────────────────────
+function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
+   const { saw } = paper;
+   const it = noun(paper, fil);
+   const lang = fil ? 'fil' : 'en';
+   const { ranges, today, rest } = shortHistoryDays(paper, now);
+   const list = fewRanges(ranges)
+      .map((r) => rangeWords(r, today, lang))
+      .join(fil ? ' at ' : ' and ');
+   const app = paperApp(paper);
+   const same = app ? (fil ? ` Sa parehong ${SAW_APPS[app]}.` : ` Same ${SAW_APPS[app]}.`) : ''; // FIL: native check
+   const add = (fil ? `I-send din ang ${list}.` : `Send ${list} too.`) + same; // FIL: native check
+   const soFar = (days: number) =>
+      fil
+         ? `${days} araw pa lang ang nasa ${it} mo` // FIL: native check
+         : `Your ${it} shows ${days} ${days === 1 ? 'day' : 'days'} so far`;
+
+   if (rest && paper.window) {
+      const { seen } = paper.window;
+      // Days on both sides of the hole = "missing"; a hole at one end = we simply have not seen that far.
+      const middle = ranges.some((r) => seen.some((s) => s.to < r.from) && seen.some((s) => s.from > r.to));
+      if (!middle && !paper.from && seen.length === 1) {
+         const [has] = seen;
+         return say(
+            'dates',
+            fil
+               ? `${dayMonthOf(has.from)}–${dayMonthOf(has.to)} lang ang ${it} mo` // FIL: native check
+               : `Your ${it} shows ${dayMonthOf(has.from)} to ${dayMonthOf(has.to)}`,
+            add,
+            'add'
+         );
+      }
+      // One month: `days` is only the newest file's, the window has them all.
+      const held = paper.from ? paper.days : seen.reduce((n, r) => n + spanDays(r), 0);
+      if (middle || !held) return say('gap', fil ? `May kulang na araw sa ${it} mo` : `Your ${it} is missing some days`, add, 'add'); // FIL: native check
+      return say('so_far', soFar(held), add, 'add');
+   }
+   if (saw?.shape === 'one_screen')
+      return say(
+         'one_screen',
+         fil ? `Isang screen lang ito ng ${it} mo` : `This is one screen of your ${it}`, // FIL: native check
+         fil
+            ? 'Mag-scroll pababa at i-screenshot ang bawat screen, o i-send ang PDF.' // FIL: native check
+            : 'Scroll down and screenshot every screen, or send the PDF.'
+      );
+   const all = fil ? 'I-send ang huling 30 araw, o ang buong nakaraang buwan.' : 'Send the last 30 days, or all of last month.';
+   const days = sawDays(saw);
+   if (days && !paper.from) {
+      const title = fil
+         ? `${dayMonthOf(days.from)}–${dayMonthOf(days.to)} lang ang ${it} mo` // FIL: native check
+         : `Your ${it} shows ${dayMonthOf(days.from)} to ${dayMonthOf(days.to)}`;
+      return rest
+         ? say('dates', title, add, 'add')
+         : say(
+              'dates',
+              title,
+              fil
+                 ? 'I-send ang huling 30 araw nang isang bagsakan, o ang buong nakaraang buwan.' // FIL: native check
+                 : 'Send the last 30 days in one go, or all of last month.'
+           );
+   }
+   if (paper.from) {
+      const since = fil ? `I-send mula ${dayMonthOf(paper.from)} hanggang ngayon.` : `Send it from ${dayMonthOf(paper.from)} to today.`; // FIL: native check
+      return paper.days
+         ? say('so_far', soFar(paper.days), since)
+         : say('no_dates', fil ? `Wala sa ${it} mo ang tamang petsa` : `Your ${it} misses the dates we need`, since); // FIL: native check
+   }
+   if (paper.days)
+      return say(
+         'plain',
+         fil
+            ? `${paper.days} araw lang ang nasa ${it} mo` // FIL: native check
+            : `Your ${it} shows ${paper.days} ${paper.days === 1 ? 'day' : 'days'}`,
+         all
+      );
+   return say('plain', fil ? `Kulang ang araw sa ${it} mo` : `Your ${it} is too short`, all); // FIL: native check
+}
+
+// ── 2 ── too old ────────────────────────────────────────────────────────────────────────────────────────────────────
+function oldHistory(paper: FaultPaper, fil: boolean): Words {
+   const { from } = paper;
+   const to = isDay(paper.saw?.to) ? paper.saw.to : null;
+   if (paper.id === 'papers_payslips') {
+      const month = to && monthName(monthIndex(to));
+      if (isEarnings(paper))
+         return say(
+            month ? 'ends' : 'plain',
+            month
+               ? fil
+                  ? `Noong ${month} pa ang kita na ito` // FIL: native check
+                  : `These earnings are from ${month}`
+               : fil
+                 ? 'Luma na ang kita na ito' // FIL: native check
+                 : 'These earnings are too old',
+            fil ? 'I-send ang kita mo ngayong buwan.' : 'Send this month’s earnings.'
+         );
+      return say(
+         month ? 'ends' : 'plain',
+         month
+            ? fil
+               ? `Noong ${month} pa ang payslip na ito` // FIL: native check
+               : `This payslip is from ${month}`
+            : fil
+              ? 'Luma na ang payslip na ito' // FIL: native check
+              : 'This payslip is too old',
+         fil ? 'I-send ang pinakabagong payslips mo.' : 'Send your latest payslips.'
+      );
+   }
+   const it = noun(paper, fil);
+   // "Where your pay arrives": it must reach from their payday to today, not the last 30 days.
+   if (paper.id === 'papers_pay_lands') {
+      const title = to
+         ? fil
+            ? `Hanggang ${dayMonthOf(to)} lang ang history na ito` // FIL: native check
+            : `Your ${it} stops on ${dayMonthOf(to)}`
+         : fil
+           ? `Kulang ang ${it} mo` // FIL: native check
+           : `Your ${it} stops too early`;
+      if (!from) return say(to ? 'ends' : 'plain', title, fil ? 'I-send hanggang ngayon.' : 'Send it up to today.'); // FIL: native check
+      const since = fil ? `I-send mula ${dayMonthOf(from)} hanggang ngayon` : `Send it from ${dayMonthOf(from)} to today`; // FIL: native check
+      return to
+         ? say('ends', title, fil ? `${since}, para kita ang sahod mo.` : `${since}, so your pay shows.`) // FIL: native check
+         : say('plain', title, `${since}.`);
+   }
+   const title = to
+      ? fil
+         ? `Hanggang ${dayMonthOf(to)} lang ang ${it} mo` // FIL: native check
+         : `Your ${it} ends on ${dayMonthOf(to)}`
+      : fil
+        ? `Luma na ang ${it} mo` // FIL: native check
+        : `Your ${it} is too old`;
+   // Two months are asked: the last 30 days would not be enough.
+   const send = from
+      ? fil
+         ? `I-send mula ${dayMonthOf(from)} hanggang ngayon.` // FIL: native check
+         : `Send it from ${dayMonthOf(from)} to today.`
+      : to
+        ? fil
+           ? 'I-send ang huling 30 araw, hanggang ngayon.' // FIL: native check
+           : 'Send the last 30 days, up to today.'
+        : fil
+          ? 'I-send ang huling 30 araw, o ang buong nakaraang buwan.'
+          : 'Send the last 30 days, or all of last month.';
+   return say(to ? 'ends' : 'plain', title, send);
+}
+
+// ── 3 ── half a month ───────────────────────────────────────────────────────────────────────────────────────────────
+/** "16 to 31 Dec". */
+const halfWords = (a: number, b: number, day: string, fil: boolean) => `${a} ${fil ? 'hanggang' : 'to'} ${b} ${shortMonth(day)}`;
+function halfMonth(paper: FaultPaper, fil: boolean): Words {
+   const slips = (paper.saw?.slips ?? []).filter((r) => isDay(r?.from) && isDay(r?.to) && r.from <= r.to);
+   const [first] = slips;
+   const oneMonth =
+      first && slips.every((r) => monthIndex(r.from) === monthIndex(first.from) && monthIndex(r.to) === monthIndex(first.from));
+   const month = oneMonth ? monthName(monthIndex(first.from)) : null;
+   if (paper.saw?.same)
+      return say(
+         'same',
+         fil ? 'Magkapareho ang dalawang payslip' : 'These two payslips are the same', // FIL: native check
+         month
+            ? fil
+               ? `I-send ang isa pa para sa ${month}.` // FIL: native check
+               : `Send the other one for ${month}.`
+            : fil
+              ? 'I-send ang isa pa.' // FIL: native check
+              : 'Send the other one.',
+         'add'
+      );
+   if (oneMonth) {
+      const last = lastDayOf(first.from);
+      const [a, b] = [dayNo(first.from), dayNo(first.to)];
+      const has = fil
+         ? `${halfWords(a, b, first.from, fil)} ang payslip na ito`
+         : `This payslip is for ${halfWords(a, b, first.from, fil)}`; // FIL: native check
+      const ask = (x: number, y: number) =>
+         fil ? `I-send din ang ${halfWords(x, y, first.from, fil)}.` : `Send ${halfWords(x, y, first.from, fil)} too.`; // FIL: native check
+      if (slips.length === 1 && a <= 2 && b >= 14 && b <= 16) return say('first_half', has, ask(b + 1, last), 'add');
+      if (slips.length === 1 && a >= 15 && a <= 17 && b >= last - 1) return say('second_half', has, ask(1, a - 1), 'add');
+      if (slips.every((r) => spanDays(r) <= 8)) {
+         const n = slips.length;
+         return say(
+            'weekly',
+            fil
+               ? `${n} linggo lang ng ${shortMonth(first.from)} ang payslip` // FIL: native check
+               : `Your ${n === 1 ? 'payslip covers' : 'payslips cover'} ${n} ${n === 1 ? 'week' : 'weeks'} of ${month}`,
+            fil ? 'I-send din ang ibang linggo.' : 'Send the other weeks too.', // FIL: native check
+            'add'
+         );
+      }
+   }
+   return say(
+      'plain',
+      fil ? 'Kalahating buwan lang ang payslip' : 'This payslip is half a month', // FIL: native check
+      fil ? 'I-send din ang isa pang payslip.' : 'Send the other payslip too.',
+      'add'
+   );
+}
+
+// ── 4 ── not this paper ─────────────────────────────────────────────────────────────────────────────────────────────
+function wrongPaper(paper: FaultPaper, fil: boolean): Words {
+   const { id, saw } = paper;
+   const own = id === 'papers_history' || id === 'papers_payslips' || id === 'papers_pay_lands';
+   if (own && saw?.other_name)
+      return say(
+         'other_name',
+         fil ? `Ibang pangalan ang nasa ${noun(paper, fil)}` : `Another name is on this ${noun(paper, fil)}`, // FIL: native check
+         fil ? 'I-send ang nakapangalan sa iyo.' : 'Send the one in your name.' // FIL: native check
+      );
+   if (id === 'papers_pay_lands')
+      return say(
+         'plain',
+         fil ? 'Wala sa account na ito ang sahod mo' : 'Your pay isn’t on this account', // FIL: native check
+         fil ? 'I-send ang account kung saan ito pumapasok.' : 'Send the account it goes into.'
+      );
+   if (id === 'papers_history') {
+      if (saw?.kind === 'payslip')
+         return say(
+            'payslip',
+            fil ? 'Payslip ito' : 'This is a payslip', // FIL: native check
+            fil ? 'GCash o bank history mo ang kailangan dito.' : 'Here we need your GCash or bank history.' // FIL: native check
+         );
+      if (saw?.kind === 'receipt')
+         return say(
+            'receipt',
+            fil ? 'Isang resibo lang ito' : 'This is one receipt', // FIL: native check
+            fil ? 'I-send ang listahan ng lahat ng transactions mo.' : 'Send the list of all your transactions.' // FIL: native check
+         );
+      if (saw?.kind === 'home_screen')
+         return say(
+            'home_screen',
+            fil ? 'Home screen ito ng app' : 'This is the app’s home screen', // FIL: native check
+            fil ? 'Buksan ang Transactions at i-send ang listahan.' : 'Open Transactions and send that list.' // FIL: native check
+         );
+      return say(
+         'plain',
+         fil ? 'Hindi ito GCash o bank history' : 'This isn’t a GCash or bank history',
+         fil ? 'I-send ang GCash o bank history mo.' : 'Send your GCash or bank history.' // FIL: native check
+      );
+   }
+   if (id === 'papers_payslips') {
+      if (isEarnings(paper))
+         return say(
+            'plain',
+            fil ? 'Hindi nito pinapakita ang kita mo' : 'This doesn’t show what you earn',
+            fil ? 'I-send ang earnings o sales mo.' : 'Send your earnings or sales.'
+         );
+      if (saw?.kind === 'history') {
+         const app = saw.provider ? SAW_APPS[saw.provider] : fil ? 'GCash o bank' : 'GCash or bank';
+         return say(
+            'history',
+            fil ? `${app} history ito` : `This is a ${app} history`, // FIL: native check
+            fil
+               ? 'Payslip mo ang kailangan dito: ang papel na nagsasabi ng sahod mo.' // FIL: native check
+               : 'Here we need your payslip: the paper that says your pay.'
+         );
+      }
+      return say('plain', fil ? 'Hindi ito payslip' : 'This isn’t a payslip', fil ? 'I-send ang payslips mo.' : 'Send your payslips.');
+   }
+   // The same four sentences as paperFixLine.
+   if (id === 'papers_bill' && paper.kind === 'medical')
+      return say(
+         'plain',
+         fil ? 'Hindi ito reseta o hospital bill' : 'This isn’t a prescription or hospital bill',
+         fil ? 'I-send iyon.' : 'Send that.'
+      );
+   if (id === 'papers_electric')
+      return say(
+         'plain',
+         fil ? 'Hindi ito electric bill' : 'This isn’t an electric bill',
+         fil ? 'I-send ang electric bill mo.' : 'Send your electric bill.'
+      );
+   if (id === 'papers_bill') return say('plain', fil ? 'Hindi ito bill' : 'This isn’t a bill', fil ? 'I-send ang bill.' : 'Send the bill.');
+   return say(
+      'plain',
+      fil ? 'Hindi ito ang GScore mo' : 'This isn’t your GScore',
+      fil ? 'I-send ang screenshot nito.' : 'Send a screenshot of it.'
+   );
+}
+
+// ── 5 ── cut off ────────────────────────────────────────────────────────────────────────────────────────────────────
+function cutOff(paper: FaultPaper, fil: boolean): Words {
+   const it = noun(paper, fil);
+   const { cut, pages } = paper.saw ?? {};
+   if (pages && pages.missing.length && pages.missing.every((n) => n >= 1 && n <= pages.of)) {
+      const { missing, of } = pages;
+      const send = fil ? `I-send ang lahat ng ${of} page.` : `Send all ${of} pages.`; // FIL: native check
+      if (missing.length > 2)
+         return say('pages', fil ? `May kulang na page sa ${it} mo` : `Your ${it} is missing ${missing.length} pages`, send); // FIL: native check
+      const list = missing.join(fil ? ' at ' : ' and ');
+      return say(
+         'pages',
+         fil
+            ? `Kulang ng page ${list} ang ${it} mo` // FIL: native check
+            : `Your ${it} is missing ${missing.length === 1 ? 'page' : 'pages'} ${list}`,
+         send
+      );
+   }
+   if (cut === 'top')
+      return say(
+         'top',
+         fil ? `Kulang ang itaas ng ${it} mo` : `The top of your ${it} is missing`, // FIL: native check
+         fil ? 'I-send ang buong screen, kita ang mga petsa.' : 'Send the whole screen, with the dates.' // FIL: native check
+      );
+   if (cut === 'corners')
+      return say(
+         'corners',
+         fil ? `Hindi kasya sa photo ang ${it} mo` : `Your ${it} doesn’t fit in the photo`, // FIL: native check
+         fil ? 'Kunan ulit, kita ang apat na sulok.' : 'Take it again with all four corners in.' // FIL: native check
+      );
+   return say(
+      'plain',
+      fil ? `Putol ang mga halaga sa ${it} mo` : `The amounts on your ${it} are cut off`, // FIL: native check
+      fil ? 'I-send ang PDF file mismo, o ang buong page.' : 'Send the PDF file itself, or the whole page.' // FIL: native check
+   );
+}
+
+// ── 6 ── cannot read it ─────────────────────────────────────────────────────────────────────────────────────────────
+function unreadable(paper: FaultPaper, fil: boolean): Words {
+   const it = noun(paper, fil);
+   switch (paper.saw?.why) {
+      case 'blur':
+         return say(
+            'blur',
+            fil ? `Malabo ang ${it} mo` : `Your ${it} is blurry`, // FIL: native check
+            fil ? 'Huwag igalaw ang phone at kunan ulit.' : 'Hold the phone still and take it again.' // FIL: native check
+         );
+      case 'dark':
+         return say(
+            'dark',
+            fil ? `Madilim ang ${it} mo` : `Your ${it} is too dark`, // FIL: native check
+            fil ? 'Kunan ito malapit sa bintana o ilaw.' : 'Take it near a window or a light.' // FIL: native check
+         );
+      case 'glare':
+         return say(
+            'glare',
+            fil ? `May silaw sa ${it} mo` : `There’s a glare on your ${it}`, // FIL: native check
+            fil ? 'Mag-screenshot, huwag kunan ng photo ang screen.' : 'Take a screenshot, not a photo of the screen.' // FIL: native check
+         );
+      case 'small':
+         return say(
+            'small',
+            fil ? `Maliit ang sulat sa ${it} mo` : `The words on your ${it} are too small`, // FIL: native check
+            fil ? 'Lumapit pa. Isang page bawat photo.' : 'Come closer. One page a photo.' // FIL: native check
+         );
+      case 'file':
+         return say(
+            'file',
+            fil ? `Hindi mabuksan ang file ng ${it} mo` : `We can’t open your ${it} file`, // FIL: native check
+            paper.id === 'papers_history' || paper.id === 'papers_pay_lands'
+               ? fil
+                  ? 'Mag-send ng screenshots, o ang PDF mula sa app.' // FIL: native check
+                  : 'Send screenshots, or the PDF from the app.'
+               : fil
+                 ? 'Mag-send ng photo o PDF.' // FIL: native check
+                 : 'Send a photo or a PDF.'
+         );
+      default:
+         return say(
+            'plain',
+            fil ? `Hindi namin mabasa ang ${it} mo` : `We can’t read your ${it}`, // FIL: native check
+            fil ? 'Mag-send ng mas malinaw.' : 'Send a clearer one.'
+         );
+   }
+}
+
+// ── 7 ── locked PDF ─────────────────────────────────────────────────────────────────────────────────────────────────
+function lockedPdf(paper: FaultPaper, fil: boolean): Words {
+   const it = noun(paper, fil);
+   const { tries = 0, files = 1, provider } = paper.saw ?? {};
+   if (tries >= 2)
+      return say(
+         'give_up',
+         fil ? `Ayaw bumukas ng PDF ng ${it} mo?` : `Can’t open your ${it} PDF?`, // FIL: native check
+         fil ? 'Screenshots ng bawat page na lang ang i-send.' : 'Send screenshots of every page instead.' // FIL: native check
+      );
+   if (tries === 1)
+      return say(
+         'tried',
+         fil ? `Hindi nabuksan ang PDF ng ${it} mo` : `That didn’t open your ${it} PDF`, // FIL: native check
+         fil ? 'Tingnan kung may space, tapos subukan ulit.' : 'Check for spaces and try once more.', // FIL: native check
+         'password'
+      );
+   if (files > 1)
+      return say(
+         'many',
+         fil ? `Naka-lock ang ${files} PDF ng ${it} mo` : `${files} ${it} PDFs are locked`, // FIL: native check
+         fil ? 'Isang password lang, susubukan namin sa lahat.' : 'One password, we try it on all of them.', // FIL: native check
+         'password'
+      );
+   const locked = fil ? `Naka-lock ang PDF ng ${it} mo` : `Your ${it} PDF is locked`; // FIL: native check
+   if (provider === 'gcash')
+      return say(
+         'gcash',
+         locked,
+         fil ? 'I-type ang GCash number mo para mabuksan.' : 'Type your GCash number to open it.', // FIL: native check
+         'password'
+      );
+   // A payslip never comes from GCash.
+   if (provider || paper.id === 'papers_payslips')
+      return say(
+         'bank',
+         locked,
+         fil
+            ? 'I-type ang password ng file. Kasama ito sa email o text.' // FIL: native check
+            : 'Type the file’s password. It came in the same email or text.',
+         'password'
+      );
+   return say(
+      'plain',
+      locked,
+      fil
+         ? 'Galing sa GCash? I-type ang GCash number mo. Kung hindi, ang password ng file.'
+         : 'From GCash? Type your GCash number. If not, type the file’s password.',
+      'password'
+   );
+}
+
+// ── 8 ── no money coming in ─────────────────────────────────────────────────────────────────────────────────────────
+function noMoney(paper: FaultPaper, fil: boolean): Words {
+   const most = fil ? 'I-send ang account na mas ginagamit mo.' : 'Send the account you use most.';
+   switch (paper.saw?.flow) {
+      case 'out_only':
+         return say(
+            'out_only',
+            fil ? 'Puro palabas ang pera sa history mo' : 'Money only goes out on your history', // FIL: native check
+            fil ? 'I-send ang account na pinapasukan ng sahod o benta mo.' : 'Send the account your pay or sales go into.' // FIL: native check
+         );
+      case 'small':
+         return say('small_in', fil ? 'Maliit lang ang pasok sa history mo' : 'Only small cash-ins on your history', most); // FIL: native check
+      case 'empty':
+         return say('empty', fil ? 'Walang galaw ang account na ito' : 'Nothing happened on this account', most); // FIL: native check
+   }
+   if (paper.cash === 'offer')
+      return say(
+         'cash',
+         fil ? 'Cash ba ang sahod mo?' : 'Paid in cash?',
+         fil ? 'I-tap ang “Cash ang sahod ko”.' : 'Tap “I’m paid in cash”.'
+      ); // FIL: native check
+   return say('plain', fil ? 'Walang pumapasok na pera sa history mo' : 'No money comes in on your history', most); // FIL: native check
+}
+
+// ── 9 ── a paper we cannot use: no reason, ever ─────────────────────────────────────────────────────────────────────
+function cannotUse(paper: FaultPaper, fil: boolean): Words {
+   const it = noun(paper, fil);
+   const file = paper.saw?.is_file === true;
+   return say(
+      file ? 'file' : 'plain',
+      fil
+         ? `Hindi magamit ang ${file ? 'file' : 'photo'} ng ${it}` // FIL: native check
+         : `We can’t use your ${it} ${file ? 'file' : 'photo'}`,
+      fil ? 'I-message kami sa Facebook para makapagpatuloy.' : 'Message us on Facebook to continue.', // FIL: native check
+      'message'
+   );
+}
+
+// ── 10 ── too few months of earnings ────────────────────────────────────────────────────────────────────────────────
+function shortEarnings(paper: FaultPaper, fil: boolean): Words {
+   const { saw } = paper;
+   const and = fil ? ' at ' : ' and ';
+   if (saw?.kind === 'orders')
+      return say(
+         'orders',
+         fil ? 'Orders ito, hindi kita' : 'These are orders, not earnings', // FIL: native check
+         fil ? 'I-send ang payouts o earnings page.' : 'Send the payouts or earnings page.' // FIL: native check
+      );
+   if (saw?.shape === 'one_day')
+      return say(
+         'one_day',
+         fil ? 'Isang araw lang ng kita ito' : 'This is one day of earnings', // FIL: native check
+         fil ? 'I-send ang month view, 2 hanggang 3 buwan.' : 'Send the month view, 2 to 3 months.' // FIL: native check
+      );
+   const days = sawDays(saw);
+   const first = days && monthIndex(days.from);
+   const last = days && monthIndex(days.to);
+   if (first !== null && last !== null && last - first <= 1) {
+      const have = Array.from({ length: last - first + 1 }, (_, i) => monthName(first + i)).join(and);
+      const need = Array.from({ length: 3 - (last - first + 1) }, (_, i) => monthName(last - 2 + i)).join(and);
+      return say(
+         'months',
+         fil ? `${have} pa lang ang kita na ito` : `These earnings are for ${have}`, // FIL: native check
+         fil ? `I-send din ang ${need}.` : `Send ${need} too.`, // FIL: native check
+         'add'
+      );
+   }
+   return say(
+      'plain',
+      fil ? 'Kailangan ang 2–3 buwan ng kita' : 'We need 2–3 months of payments',
+      fil ? 'I-send din ang mas luma.' : 'Send the older ones too.',
+      'add'
+   );
+}
+
+// ── /documents: the same cards, for a paper sent without a row ──────────────────────────────────────────────────────
+/** The check's reason (incomeDocs.ts ResendReason) as a card. The page does not know which paper was asked. Pure. */
+export function documentFault(reason: string | null, lang: PapersLanguage): PaperFault {
+   const fil = lang === 'fil';
+   const card = (code: PaperCode, ...words: Parameters<typeof say>): PaperFault => ({ code, picture: words[0], ...say(...words) });
+   switch (reason) {
+      case 'password_protected':
+         return card(
+            'locked_pdf',
+            'give_up',
+            fil ? 'Naka-lock pa rin ang PDF mo' : 'Your PDF is still locked', // FIL: native check
+            fil ? 'Screenshots ng bawat page na lang ang i-send.' : 'Send screenshots of every page instead.' // FIL: native check
+         );
+      case 'scanned_pdf':
+         return card(
+            'unreadable',
+            'file',
+            fil ? 'Hindi namin mabasa ang PDF mo' : 'We can’t read your PDF', // FIL: native check
+            fil ? 'Screenshots na lang ang i-send.' : 'Send screenshots instead.' // FIL: native check
+         );
+      case 'unsupported_file':
+         return card(
+            'unreadable',
+            'file',
+            fil ? 'Hindi namin mabuksan ang file na ito' : 'We can’t open this file', // FIL: native check
+            fil ? 'Mag-send ng screenshot o photo.' : 'Send a screenshot or a photo.' // FIL: native check
+         );
+      case 'cut_off':
+         return card(
+            'cut_off',
+            'plain',
+            fil ? 'Putol ang mga halaga' : 'The amounts are cut off', // FIL: native check
+            fil ? 'I-send ang PDF file mismo, o ang buong page.' : 'Send the PDF file itself, or the whole page.' // FIL: native check
+         );
+      case 'garbled_print':
+         return card(
+            'garbled_print',
+            'plain',
+            fil ? 'Hindi namin magamit ang photo na ito' : 'We can’t use this photo', // FIL: native check
+            fil ? 'I-message kami sa Facebook para makapagpatuloy.' : 'Message us on Facebook to continue.', // FIL: native check
+            'message'
+         );
+      case 'not_financial':
+         return card(
+            'wrong_paper',
+            'plain',
+            fil ? 'Hindi ito papel tungkol sa pera' : 'This isn’t a money paper', // FIL: native check
+            fil ? 'I-send ang payslip mo, o ang GCash o bank history mo.' : 'Send your payslip, or your GCash or bank history.' // FIL: native check
+         );
+      case 'old_document':
+         return card(
+            'old_history',
+            'plain',
+            fil ? 'Lampas 2 buwan na ang papel na ito' : 'This is more than 2 months old', // FIL: native check
+            fil ? 'I-send ang pinakabago.' : 'Send your latest one.' // FIL: native check
+         );
+      case 'short_history':
+         return card(
+            'short_history',
+            'plain',
+            fil ? 'Wala pang 2 buwan ang history na ito' : 'This history shows less than 2 months', // FIL: native check
+            fil ? 'I-send ang huling 2–3 buwan.' : 'Send your last 2–3 months.' // FIL: native check
+         );
+      case 'no_income':
+         return card(
+            'no_money',
+            'plain',
+            fil ? 'Walang pumapasok na pera rito' : 'We can’t see money coming in', // FIL: native check
+            fil ? 'I-send ang history na kita ang perang natatanggap mo.' : 'Send a history that shows the money you receive.' // FIL: native check
+         );
+      default:
+         return card(
+            'unreadable',
+            'plain',
+            fil ? 'Hindi namin ito mabasa' : 'We can’t read this', // FIL: native check
+            fil ? 'Kunan ulit sa maliwanag, kita ang apat na sulok.' : 'Take it again in good light, with all four corners in.' // FIL: native check
+         );
+   }
+}

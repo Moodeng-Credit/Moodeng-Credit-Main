@@ -250,7 +250,7 @@ export default function LoanExplorerSection({ top }: { /** Shown under the title
                            data-tone={overdue && !mark ? 'late' : undefined}
                            key={l.id}
                         >
-                           <BentoPhoto className="money-row-lead money-row-photo" name={name} />
+                           <BentoPhoto className="money-row-lead money-row-photo" name={name} trail={trail} userId={l.borrower_user_id} />
                            <div className="money-row-who">
                               <h3>
                                  <PersonLink trail={trail} userId={l.borrower_user_id}>

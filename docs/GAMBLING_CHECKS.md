@@ -324,16 +324,31 @@ betting by name in other papers, and for the others we do not know. So it is **a
 website and does not say who got the money; online betting sites are often paid this way. **3 or more on one day, whatever the
 amounts**, gives the paper the orange `gambling_maybe` mark: no automatic yes, no automatic no, no points off, and the pesos are
 not added to what was bet. The team is told (the paper, the statement card, the sign-up card, "What doesn't add up").
+Since 2026-12-30 a paper with no such day gets the same mark for **3 or more within 7 days** (one or two every day). That only
+tells the team: the link below still asks about single days with three.
 
-**Asking them for one of those payments** (`_shared/webPayAsk.ts`, `webPayAskRun.ts`, `public.start_web_pay_proof`, job
-`web-pay-ask-30min`). They get one proof link, made by "Web Pay check", that asks for a screenshot of one of the payments of the
-day with the most of them: that screen names who got the money. The page lists up to five of them. Fixed words that never name
-betting. Every 30 minutes from 8:00 to 21:00 in Manila, for papers of the last 7 days, once in 60 days, 5 people a run. Only when
-the days with 3 or more add up to ₱1,000 or more in one paper. Not to a closed account, not when betting was already found by
-name, not while the team is in the chat, and not while a loan request or another link of theirs is waiting. The link never puts a
-request on hold and never removes one (`proof_hold_needed` and `proof_guard_rows` leave it out). Switch
-`telegram_bot_settings.web_pay_ask` = `on`; no row = off. `{"web_pay_ask": true, "dry": true}` to kyc-cross-check shows who and
-the words and sends nothing.
+**What each "Web Pay" payment was** (2026-12-30, `_shared/webPayRead.ts`, `src/app/admin/user/webPayApi.ts`,
+`public.admin_web_pay_papers`). A GCash screenshot hides the name, GCash's own PDF prints it. So over everything we hold of one
+person, a Web Pay payment is matched with the named line of the same payment in another GCash paper: same day, same amount, 0 to
+3 minutes earlier on the PDF. Then it is traced: to a betting site, or to a shop. No such line = "name not found", never
+"betting". Five answers: `betting` (at least one traced to a betting site), `likely` (none traced, 3 in 7 days, betting by name
+elsewhere), `maybe` (the same without betting by name), `few`, `named` (all traced, none to a betting site). Worked out when the
+page asks, nothing is saved. For the team only, it decides nothing. What settles an open one is the PDF of their GCash history.
+Measured on 2026-12-30: all 11 payments that could be traced went to betting sites, but they are from two people only.
+
+**Asking them for the PDF** (`_shared/webPayAsk.ts`, `webPayAskRun.ts`, `public.start_web_pay_proof`, job
+`web-pay-ask-30min`). They get one proof link, made by "Web Pay check", that asks for their GCash history of the last 30 days as
+a PDF: a GCash screenshot does not say who got the money, the PDF does. Fixed words that never name betting. Anybody with a run
+(3 on one day, or 3 within 7 days), whatever the amounts, in a paper of the last 7 days; a run that started more than 25 days
+ago is left out, because the PDF would not show it. Every 30 minutes from 8:00 to 21:00 in Manila, once in 60 days, 5 people a
+run. Not to a closed account, not when betting was already found by name, not while the team is in the chat, and not while a loan
+request or another link of theirs is waiting. Not either (`app_private.web_pay_ask_stop`, 2026-12-30) when we hold a GCash PDF
+that shows those days, when a PDF of theirs waits for its password, when they were asked for a history 3 times in a day, or when
+a file of theirs is not read yet. The row (`web_pay_pdf`) is a history row for the one list, but "looks good" on it never stands for the
+month of history. The PDF by another door closes the link (`web_pay_settle`). The link never puts a request on hold and never
+removes one (`proof_hold_needed`, `proof_guard_rows`), and the papers rule looks past it. Switch
+`telegram_bot_settings.web_pay_ask` = `on`; no row = off. `{"web_pay_ask": true, "dry": true}` to kyc-cross-check shows who, why
+and the words, and who is not asked and why. It sends nothing.
 
 ## Transfers with no name
 

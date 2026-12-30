@@ -97,15 +97,25 @@ export const FUTURE_AMOUNT: Record<'once' | 'monthly', string[]> = {
 };
 export const PAYER = ['Me', 'Other family', 'PhilHealth / free program', 'Not sure'];
 
-/** Enough to send: who, where, what (a tap or a few words) and since when. */
-export const medicalReady = (m: MedicalPick) =>
-   (m.who === 'me' || (m.who === 'family' && !!m.relation)) &&
-   m.parts.length > 0 &&
-   (m.conditions.length > 0 || m.detail.trim().length >= MIN_DETAIL) &&
-   !!m.since &&
-   !!m.future &&
-   (m.future === 'done' || m.future === 'unsure' || (!!m.futureAmount && !!m.payer)) &&
-   m.confirmed;
+/** The parts of the card a yes still has to answer, from the top down. */
+export type MedicalMissing = 'who' | 'where' | 'what' | 'since' | 'costs' | 'amount' | 'payer' | 'confirm';
+
+/** The first part a yes still has to answer: who, where, what (a tap or a few words), since when, costs. null = ready. Pure. */
+export const medicalMissing = (m: MedicalPick): MedicalMissing | null => {
+   if (m.who !== 'me' && !(m.who === 'family' && m.relation)) return 'who';
+   if (!m.parts.length) return 'where';
+   if (!m.conditions.length && m.detail.trim().length < MIN_DETAIL) return 'what';
+   if (!m.since) return 'since';
+   if (!m.future) return 'costs';
+   if (m.future === 'once' || m.future === 'monthly') {
+      if (!m.futureAmount) return 'amount';
+      if (!m.payer) return 'payer';
+   }
+   return m.confirmed ? null : 'confirm';
+};
+
+/** Enough to send. */
+export const medicalReady = (m: MedicalPick) => medicalMissing(m) === null;
 
 /** The answer text the server grades. '' until it's complete (so Next stays off). Pure. */
 export const medicalAnswerText = (m: MedicalPick): string => {

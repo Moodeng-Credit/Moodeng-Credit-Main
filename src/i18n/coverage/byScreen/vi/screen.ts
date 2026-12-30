@@ -160,7 +160,7 @@ export const viScreen: Record<string, string> = {
    'Not at work right now?': 'Hiện không ở chỗ làm?',
    'We can’t see you in this photo yet. A photo of you at your farm, or your crops, works great 🙂':
       'Chúng tôi chưa thấy bạn trong ảnh này. Ảnh bạn ở nông trại, hoặc ảnh cây trồng của bạn là rất ổn 🙂',
-   'No, we’re all okay 🙂': 'Không, cả nhà tôi đều ổn 🙂',
+   'No, we’re all okay': 'Không, cả nhà tôi đều ổn',
    'Yes, me': 'Có, tôi',
    'Yes, someone in my family': 'Có, người trong gia đình tôi',
    'Who is it?': 'Đó là ai?',
@@ -182,10 +182,9 @@ export const viScreen: Record<string, string> = {
    Skin: 'Da',
    'Feelings / stress': 'Cảm xúc / căng thẳng',
    'Inside the body': 'Bên trong cơ thể',
-   '🫀 Inside the body': '🫀 Bên trong cơ thể',
    'Which part inside?': 'Bộ phận nào bên trong?',
    'Up to 3': 'Tối đa 3',
-   'Pick up to 3: the main ones only 🙂': 'Chọn tối đa 3: chỉ những cái chính thôi 🙂',
+   'Pick up to 3: the main ones only': 'Chọn tối đa 3: chỉ những cái chính thôi',
    ': what is it?': ': bị gì?',
    'Tap any': 'Nhấn những mục đúng',
    'Since when?': 'Từ khi nào?',
@@ -203,9 +202,9 @@ export const viScreen: Record<string, string> = {
    'What is it? Like what the doctor said': 'Bị gì? Ví dụ bác sĩ đã nói gì',
    'So you’re telling us:': 'Vậy ý bạn là:',
    'Is that right?': 'Đúng không?',
-   '✅ Yes, that’s right': '✅ Đúng rồi',
-   '✏️ Change it': '✏️ Sửa lại',
-   'Oh no, we’re so sorry to hear that 💜': 'Ôi, chúng tôi rất buồn khi biết chuyện này 💜',
+   'Yes, that’s right': 'Đúng rồi',
+   'Change it': 'Sửa lại',
+   'Oh no, we’re so sorry to hear that.': 'Ôi, chúng tôi rất buồn khi biết chuyện này.',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'Cảm ơn bạn đã cho chúng tôi biết. Nhiều gia đình cũng trải qua điều này. Nhờ vậy chúng tôi hiểu hơn.',
    'Headaches / migraine': 'Đau đầu / đau nửa đầu',
@@ -313,7 +312,7 @@ export const viScreen: Record<string, string> = {
    'paid by other family': 'người thân khác trả',
    'paid by philhealth / free program': 'PhilHealth / chương trình miễn phí trả',
    'paid by not sure': 'chưa chắc ai trả',
-   'What do you do for money?': 'Bạn kiếm tiền bằng cách nào?',
+   'What do you mainly do for money?': 'Bạn kiếm tiền chủ yếu bằng cách nào?',
    'How often does it come?': 'Bao lâu tiền về một lần?',
    'When does it usually arrive?': 'Tiền thường về khi nào?',
    'When is your payday?': 'Ngày lương của bạn là ngày nào?',
@@ -324,7 +323,6 @@ export const viScreen: Record<string, string> = {
    'Your best guess is fine. You’ll show proof soon.': 'Ước lượng là được. Lát nữa bạn sẽ gửi bằng chứng.',
    'Any other money coming in?': 'Có khoản tiền nào khác về không?',
    'Show your payslips': 'Cho xem phiếu lương của bạn',
-   'How much is your rent each month?': 'Tiền thuê nhà của bạn mỗi tháng là bao nhiêu?',
    'Thanks. A few more so your loan fits you.': 'Cảm ơn bạn. Thêm vài câu nữa để khoản vay phù hợp với bạn.',
    'About how much are your bills each month?': 'Hóa đơn của bạn mỗi tháng khoảng bao nhiêu?',
    'Electricity, water, internet, phone.': 'Điện, nước, internet, điện thoại.',
@@ -1225,5 +1223,8 @@ export const viScreen: Record<string, string> = {
    'Another account': 'Tài khoản khác',
    'Both': 'Cả hai',
    'Some payments went out to apps and sites. About how much a month?':
-      'Có một số khoản chuyển đến các ứng dụng và trang web. Khoảng bao nhiêu mỗi tháng?'
+      'Có một số khoản chuyển đến các ứng dụng và trang web. Khoảng bao nhiêu mỗi tháng?',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'Trượt để gửi video của bạn',
+   'Send my video': 'Gửi video của tôi'
 };

@@ -9,23 +9,22 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { APP_GUIDE_COPY } from '@/lib/papersHowTo';
 import { FIRST_LIST, HOWTO, type HowToRoute, MORE_LIST, type ProviderId } from '@/lib/statement/howto';
 
 type Lang = 'en' | 'fil';
 export const GUIDE_COPY = {
    title: { en: 'How to send your money history', fil: 'Paano i-send ang money history mo' },
    sub: { en: 'The last 30 days. Every page.', fil: 'Huling 30 araw. Bawat page.' },
-   which: { en: 'Which app does your money come into?', fil: 'Saang app pumapasok ang pera mo?' },
-   other: { en: 'Another app', fil: 'Ibang app' },
+   // The same words as the guides on the loan form.
+   which: { en: APP_GUIDE_COPY.en.ask.app, fil: APP_GUIDE_COPY.fil.ask.app },
+   other: { en: APP_GUIDE_COPY.en.otherApp, fil: APP_GUIDE_COPY.fil.otherApp },
    more: { en: 'More apps', fil: 'Iba pang apps' },
    shots: { en: 'Screenshots', fil: 'Screenshots' },
    file: { en: 'A file (PDF)', fil: 'File (PDF)' },
    easiest: { en: 'Easiest', fil: 'Pinakamadali' },
    add: { en: 'Add it now', fil: 'Ilagay na ngayon' },
-   stuck: {
-      en: 'Still stuck? Reply in our Messenger chat. A person will help.',
-      fil: 'May problema pa rin? Mag-reply sa Messenger chat natin. May taong tutulong.'
-   }
+   stuck: { en: APP_GUIDE_COPY.en.stuck, fil: APP_GUIDE_COPY.fil.stuck }
 } as const;
 
 /** The routes in the order shown: the one to try first on top, then screenshots (what the chat asked for). Pure. */

@@ -10,7 +10,8 @@ export const MONEY_NOW_COPY = {
       title: 'Your money now',
       steps: ['Your work.', 'Home costs.', 'Extra income.', 'What you owe.', 'This loan.'],
       recheckStep: 'Still the same?',
-      work: 'What do you do?',
+      // "Main": somebody with a job who also sells picks the job here; the selling comes on the Extra income screen.
+      work: 'What is your main income?',
       workOpt: { job: 'I have a job', sell: 'I sell things', family: 'Family sends money', none: 'No work now' },
       jobHowLong: 'How long in this job?',
       sellHowLong: 'How long selling?',
@@ -20,7 +21,13 @@ export const MONEY_NOW_COPY = {
       hoursLow: '4 or less',
       hoursHigh: '12 or more',
       rent: 'Do you pay rent?',
-      rentOpt: { pay: 'Yes', share: 'I share it', none: 'I don’t pay rent' },
+      rentOpt: {
+         pay: 'Yes, I pay rent',
+         share: 'I share the rent',
+         own: 'I own my home',
+         family: 'I live with family',
+         job: 'My job gives me a place'
+      },
       rentAmount: 'Rent a month',
       shareAmount: 'Your share a month',
       guess: 'A guess is fine.',
@@ -70,6 +77,7 @@ export const MONEY_NOW_COPY = {
       hoursShort: (n: number) => (n <= 4 ? '4 hrs or less' : n >= 12 ? '12+ hrs' : `${n} hrs`),
       rentLine: (php: string, shared: boolean) => `Rent ${php}${shared ? ' (shared)' : ''}`,
       noRent: 'No rent',
+      noRentWhy: { own: 'No rent: I own my home', family: 'No rent: I live with family', job: 'No rent: my job gives me a place' },
       billsLine: (php: string) => `Water and electricity ${php}`,
       billsPaidBy: 'Someone else pays the bills',
       none: 'None',
@@ -82,7 +90,7 @@ export const MONEY_NOW_COPY = {
       title: 'Ang pera mo ngayon',
       steps: ['Ang trabaho mo.', 'Gastos sa bahay.', 'Dagdag na kita.', 'Mga utang mo.', 'Itong loan.'],
       recheckStep: 'Pareho pa rin ba?',
-      work: 'Ano ang trabaho mo?',
+      work: 'Ano ang pangunahing kita mo?',
       workOpt: { job: 'May trabaho', sell: 'Nagtitinda', family: 'May nagpapadala', none: 'Walang work ngayon' },
       jobHowLong: 'Gaano ka na katagal dito?',
       sellHowLong: 'Gaano ka na katagal nagtitinda?',
@@ -92,7 +100,13 @@ export const MONEY_NOW_COPY = {
       hoursLow: '4 pababa',
       hoursHigh: '12 pataas',
       rent: 'Nagrerenta ka ba?',
-      rentOpt: { pay: 'Oo', share: 'May kahati sa renta', none: 'Walang renta' },
+      rentOpt: {
+         pay: 'Oo, may renta',
+         share: 'May kahati sa renta',
+         own: 'Sarili kong bahay',
+         family: 'Nakatira sa pamilya',
+         job: 'Libreng tirahan sa trabaho'
+      },
       rentAmount: 'Renta kada buwan',
       shareAmount: 'Ang hati mo kada buwan',
       guess: 'Kahit tantya lang.',
@@ -142,6 +156,11 @@ export const MONEY_NOW_COPY = {
       hoursShort: (n: number) => (n <= 4 ? '4 oras pababa' : n >= 12 ? '12 oras pataas' : `${n} oras`),
       rentLine: (php: string, shared: boolean) => `Renta ${php}${shared ? ' (hati)' : ''}`,
       noRent: 'Walang renta',
+      noRentWhy: {
+         own: 'Walang renta: sarili kong bahay',
+         family: 'Walang renta: nakatira sa pamilya',
+         job: 'Walang renta: libreng tirahan sa trabaho'
+      },
       billsLine: (php: string) => `Tubig at kuryente ${php}`,
       billsPaidBy: 'May ibang nagbabayad ng bills',
       none: 'Wala',
@@ -182,7 +201,11 @@ export function recheckLines(a: CheckinAnswers, lang: Lang): Array<{ key: keyof 
          : null
    ];
    const home = [
-      a.rent.mode === 'none' ? copy.noRent : copy.rentLine(peso(a.rent.amount ?? 0), a.rent.mode === 'share'),
+      a.rent.mode === 'none'
+         ? a.rent.home
+            ? copy.noRentWhy[a.rent.home]
+            : copy.noRent
+         : copy.rentLine(peso(a.rent.amount ?? 0), a.rent.mode === 'share'),
       a.bills.none ? copy.billsPaidBy : copy.billsLine(peso(a.bills.amount ?? 0))
    ];
    const side = a.side.has === 'yes' ? [copy.aMonthShort(peso(a.side.amount ?? 0)), words(OPTIONS.sidefrom, a.side.from)] : [copy.none];

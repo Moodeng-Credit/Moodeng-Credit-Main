@@ -536,6 +536,7 @@ export const filipinoCoverageI: Record<string, string> = {
    'GCash or Maya history': 'GCash o Maya history',
    // FIL: native check
    'The account your pay goes into': 'Ang account kung saan pumapasok ang sahod mo',
+   'Your GCash history as a PDF, last 30 days': 'Ang GCash history mo bilang PDF, huling 30 araw',
    'Your GCash or Maya, last 30 days': 'Ang GCash o Maya mo, huling 30 araw',
    'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
       'Kailangan din namin ito, bukod sa bank history mo. Walang GCash o Maya? I-tap ang “Wala ako nito” at sabihin sa amin.',
@@ -610,7 +611,7 @@ export const filipinoCoverageI: Record<string, string> = {
    'Add my COE': 'Idagdag ang COE ko',
    'Add my work permit': 'Idagdag ang work permit ko',
    'I don’t have one': 'Wala ako nito',
-   'No, we’re all okay 🙂': 'Wala, okay kaming lahat 🙂',
+   'No, we’re all okay': 'Wala, okay kaming lahat',
    'Yes, me': 'Oo, ako',
    'Yes, someone in my family': 'Oo, isa sa pamilya ko',
    'Can’t add a file right now?': 'Hindi makapagdagdag ng file ngayon?',

@@ -37,6 +37,9 @@ export type HomeCopy = {
    myInsights: string;
    close: string;
    liveFor: (days: number) => string;
+   /** The arrows beside Moodeng, at either end: why nothing moves. */
+   firstStage: (stage: string) => string;
+   lastStage: (stage: string) => string;
    aboutLimit: string;
    meter: (available: string, limit: string) => string;
    meterHold: string;
@@ -79,6 +82,8 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       myInsights: 'My insights',
       close: 'Close',
       liveFor: (days) => `Live for ${days} ${days === 1 ? 'day' : 'days'}`,
+      firstStage: (s) => `${s} is the first one.`,
+      lastStage: (s) => `${s} is the last one.`,
       aboutLimit: 'About your limit',
       meter: (available, limit) => `${available} available of your ${limit} limit`,
       meterHold: 'On hold. Pay your late loan to borrow again.'
@@ -120,6 +125,8 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       myInsights: 'Insights ko',
       close: 'Isara',
       liveFor: (days) => `${days} araw nang live`,
+      firstStage: (s) => `${s} ang una.`,
+      lastStage: (s) => `${s} ang huli.`,
       aboutLimit: 'Tungkol sa limit mo',
       meter: (available, limit) => `${available} ang puwedeng hiramin sa ${limit} mong limit`,
       meterHold: 'Naka-hold. Bayaran ang late mong loan para makahiram ulit.'
@@ -161,6 +168,8 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       myInsights: 'Wawasanku',
       close: 'Tutup',
       liveFor: (days) => `Aktif selama ${days} hari`,
+      firstStage: (s) => `${s} yang pertama.`,
+      lastStage: (s) => `${s} yang terakhir.`,
       aboutLimit: 'Tentang limitmu',
       meter: (available, limit) => `${available} bisa dipinjam dari limit ${limit}`,
       meterHold: 'Ditahan. Bayar pinjamanmu yang terlambat untuk meminjam lagi.'
@@ -202,6 +211,8 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       myInsights: 'ข้อมูลเชิงลึกของฉัน',
       close: 'ปิด',
       liveFor: (days) => `ใช้งานมาแล้ว ${days} วัน`,
+      firstStage: (s) => `${s} คือขั้นแรก`,
+      lastStage: (s) => `${s} คือขั้นสุดท้าย`,
       aboutLimit: 'เกี่ยวกับวงเงินของคุณ',
       meter: (available, limit) => `ยืมได้ ${available} จากวงเงิน ${limit}`,
       meterHold: 'พักไว้ ชำระเงินกู้ที่เกินกำหนดเพื่อยืมได้อีก'
@@ -243,6 +254,8 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       myInsights: 'Phân tích của tôi',
       close: 'Đóng',
       liveFor: (days) => `Hoạt động ${days} ngày`,
+      firstStage: (s) => `${s} là bậc đầu tiên.`,
+      lastStage: (s) => `${s} là bậc cuối cùng.`,
       aboutLimit: 'Về hạn mức của bạn',
       meter: (available, limit) => `Có thể vay ${available} trong hạn mức ${limit}`,
       meterHold: 'Tạm giữ. Hãy trả khoản vay quá hạn để vay lại.'

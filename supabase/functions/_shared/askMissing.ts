@@ -218,7 +218,7 @@ export const missingNote = (
             ? days
             : m.need === 'part' && isPayslipRow(item) && more.payslips
               ? more.payslips
-              : m.need === 'other_paper' && isHistory
+              : m.need === 'other_paper' && isHistory && item.id !== 'web_pay_pdf' // its own name says it: the PDF
                 ? otherHistory(item, days, more.months ?? null)
                 : m.need === 'other_paper' && isPayslipRow(item)
                   ? OTHER_PAYSLIPS

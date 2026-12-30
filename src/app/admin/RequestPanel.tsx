@@ -212,7 +212,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
          }}
       >
          <div className="bento-opened">
-            <RequestWho row={row} face={face} d={d} again={again} now={now} nameRef={nameRef} />
+            <RequestWho row={row} face={face} d={d} again={again} now={now} nameRef={nameRef} trail={trail} />
 
             <section aria-label="The request" className="bento-box bento-ask" data-tone="nori">
                <p className="bento-ask-label">{closed ? 'Asked for' : 'Asks for'}</p>

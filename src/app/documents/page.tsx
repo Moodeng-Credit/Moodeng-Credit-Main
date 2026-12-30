@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircle, Plus, X } from 'lucide-react';
+import posthog from 'posthog-js';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
+import FaultCard from '@/components/papersGuide/FaultCard';
 import '@/components/papersGuide/papersGuide.css';
+import DropToSend from '@/components/slide/DropToSend';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import KeepFilm from '@/components/waiting/KeepFilm';
@@ -50,6 +53,8 @@ import type { LocaleCode } from '@/i18n/translations';
 import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
+import { otherLanguage } from '@/lib/otherLanguages';
+import { documentFault, FAULT_COPY } from '@/lib/paperFaults';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
@@ -76,6 +81,8 @@ import { GoldButton } from '@/views/indonesia/ui';
 // team. Borrowers never see scores or flags — only the stage and, if declined, the team's reason.
 
 const POLL_MS = 3000;
+const faultLink =
+   'flex min-h-[44px] items-center justify-center self-center text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]';
 // The AI read usually takes about a minute (its questions are written last); after this the card moves on
 // to "in review" anyway. Matches the 150 s the database gives the check.
 const CHECKING_MAX_MS = 150_000;
@@ -554,6 +561,8 @@ export default function DocumentsPage({
    };
    // The password box shows while tries are left; after the last wrong one the card asks for screenshots.
    const askPdfPassword = phase === 'resend' && reason === 'password_protected' && pdfWrongLeft !== 0;
+   // The card has words in English and Filipino; the other languages keep the page they had.
+   const fault = phase === 'resend' && !otherLanguage(locale) ? documentFault(reason, ownLang) : null;
 
    const facebookButton = (
       <a
@@ -764,7 +773,14 @@ export default function DocumentsPage({
                   {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
 
                   {good.length ? (
-                     <GoldButton onClick={() => void send()}>{`Send ${good.length} ${good.length === 1 ? 'photo' : 'photos'}`}</GoldButton>
+                     <DropToSend
+                        button={`Send ${good.length} ${good.length === 1 ? 'photo' : 'photos'}`}
+                        count={good.length}
+                        doing="Sending your papers…"
+                        label={good.length === 1 ? 'Drag your paper into the folder' : 'Drag your papers into the folder'}
+                        onGo={send}
+                        onTry={(end) => posthog.capture('papers_drop', { at: 'documents', end, files: good.length })}
+                     />
                   ) : (
                      <>
                         <GoldButton busy={picker.checking} onClick={openPicker}>
@@ -1141,7 +1157,43 @@ export default function DocumentsPage({
                </form>
             ) : null}
 
-            {phase === 'resend' && !askPdfPassword ? (
+            {/* The same card as on the loan form (@/lib/paperFaults). Garbled print: a person helps them on, no reason is given; a
+                new paper can still be sent, and a person looks at it. */}
+            {phase === 'resend' && !askPdfPassword && fault ? (
+               <div
+                  className="flex flex-col gap-3 rounded-[20px] bg-white px-4 py-4 dark:bg-dv2-card"
+                  data-i18n-skip={ownLang === 'fil' ? true : undefined}
+                  data-testid="documents-fault"
+               >
+                  <FaultCard fault={fault} skipTranslate={ownLang === 'fil'} />
+                  {fault.action === 'message' ? (
+                     <a
+                        className="mb-1 flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-center text-[17px] font-bold tracking-[0.01em] text-white shadow-[0_4px_0_#4a35c9] transition duration-100 ease-out active:translate-y-[4px] active:shadow-none"
+                        href={facebookHref()}
+                        rel="noreferrer"
+                        target="_blank"
+                     >
+                        <MessageCircle aria-hidden="true" className="size-5" strokeWidth={2.2} />
+                        {FAULT_COPY[ownLang].message}
+                     </a>
+                  ) : (
+                     <PrimaryButton className="mb-1" onClick={startOver}>
+                        {FAULT_COPY[ownLang].again}
+                     </PrimaryButton>
+                  )}
+                  {fault.action === 'message' ? (
+                     <button className={faultLink} onClick={startOver} type="button">
+                        {FAULT_COPY[ownLang].other}
+                     </button>
+                  ) : (
+                     <a className={faultLink} href={facebookHref()} rel="noreferrer" target="_blank">
+                        {FAULT_COPY[ownLang].message}
+                     </a>
+                  )}
+               </div>
+            ) : null}
+
+            {phase === 'resend' && !askPdfPassword && !fault ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.missed}

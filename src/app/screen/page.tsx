@@ -10,6 +10,8 @@ import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+import DropToSend from '@/components/slide/DropToSend';
+import SlideAcross from '@/components/slide/SlideAcross';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
@@ -30,6 +32,8 @@ import WaitingCard from '@/app/screen/WaitingCard';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import HeroFilm from '@/components/waiting/HeroFilm';
 import LoadFilm from '@/components/waiting/LoadFilm';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -389,7 +393,7 @@ export function AnswerRecorder({
    /** A required video, and the language: "I can't record this" answers their reason, with no skip (src/lib/videoExcuses.ts). */
    neededIn?: ExcuseLang | null;
    busy: boolean;
-   onUse: (clip: Clip) => void;
+   onUse: (clip: Clip) => unknown;
    previewState?: RecorderState;
    maxSeconds?: number;
    /** "Use this one" after the AI's tip on this clip. */
@@ -735,15 +739,22 @@ export function AnswerRecorder({
          ) : null}
          {state === 'review' ? (
             <>
-               <PrimaryButton
-                  aria-busy={busy}
-                  aria-label={busy ? 'Sending your answer' : undefined}
-                  busy={busy}
-                  disabled={busy || !clip}
-                  onClick={() => clip && onUse(clip)}
-               >
-                  {busy ? 'Sending…' : useLabel}
-               </PrimaryButton>
+               {useLabel === 'Next' ? (
+                  <SlideAcross
+                     busy={busy}
+                     button="Send my video"
+                     disabled={!clip}
+                     doing="Sending your video…"
+                     label="Slide to send your video"
+                     onGo={() => clip && onUse(clip)}
+                     onTry={(end) => trackPrescreenStep('video_slide', { at: 'question', end })}
+                  />
+               ) : (
+                  // "Use this one", after the AI's tip: a choice next to "Record again", and the clip is up already.
+                  <PrimaryButton busy={busy} disabled={busy || !clip} onClick={() => clip && onUse(clip)}>
+                     {busy ? 'Sending…' : useLabel}
+                  </PrimaryButton>
+               )}
                {busy ? null : (
                   <GhostButton
                      onClick={() => {
@@ -1694,7 +1705,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       }
       if ((!answer.audio && !answer.video) || askAgain) {
          setBusy(false);
-         setError('Could not send. Check your connection and tap Next again.');
+         setError('Could not send. Check your connection and try again.');
          return;
       }
       // From here the answer holds the paths: a clip the server asks for again later goes up fresh.
@@ -2259,7 +2270,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            busy={busy || !!preview?.send}
                            maxSeconds={videoSeconds}
                            neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
-                           onUse={(clip) => void acceptClip(clip)}
+                           onUse={(clip) => acceptClip(clip)}
                            previewState={preview?.send || (preview?.coach && clipTip[question.id]) ? 'review' : undefined}
                            unheard={
                               unheardTimes && !clipTip[question.id]
@@ -2376,18 +2387,19 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   />
                   {docs.length ? (
                      <>
-                        <PrimaryButton busy={busy} disabled={busy} onClick={() => void sendProof()}>
-                           {busy ? (
-                              <span className="flex items-center justify-center gap-2">
-                                 <Loader2 aria-hidden className="size-5 animate-spin" />
-                                 {uploadProgress
-                                    ? `Uploading ${Math.min(uploadProgress.done + 1, uploadProgress.total)} of ${uploadProgress.total}…`
-                                    : 'Sending…'}
-                              </span>
-                           ) : (
-                              `Send ${docs.length} file${docs.length === 1 ? '' : 's'}`
-                           )}
-                        </PrimaryButton>
+                        <DropToSend
+                           busy={busy}
+                           button={`Send ${docs.length} file${docs.length === 1 ? '' : 's'}`}
+                           count={docs.length}
+                           doing={
+                              uploadProgress
+                                 ? `Uploading ${Math.min(uploadProgress.done + 1, uploadProgress.total)} of ${uploadProgress.total}…`
+                                 : 'Sending your papers…'
+                           }
+                           label={docs.length === 1 ? 'Drag your paper into the folder' : 'Drag your papers into the folder'}
+                           onGo={sendProof}
+                           onTry={(end) => trackPrescreenStep('papers_drop', { end, files: docs.length })}
+                        />
                         {busy || docs.length >= MAX_DOCS ? null : (
                            <GhostButton onClick={() => proofPicker.open(docInput.current)}>Add more</GhostButton>
                         )}
@@ -2477,8 +2489,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'sending' ? (
                <div className={card}>
                   <ConnectHero image={CONNECT_HIPPOS.waiting} title="Sending your answers…" trail={trail('Done')} />
-                  <div className="flex justify-center py-4">
-                     <Loader2 className="size-7 animate-spin text-[#7661f9]" />
+                  <div className="flex flex-col items-center gap-2 py-4" role="status">
+                     <MoodengFilm scene={WAIT_FILMS.send} size={190} />
+                     <p className="text-[16px] font-semibold text-[#594d65] dark:text-[#d9cfe8]">Hold on. No need to tap again.</p>
                   </div>
                </div>
             ) : null}

@@ -536,4 +536,17 @@ describe('RequestPipelineSection', () => {
       expect(host.textContent).not.toContain('Decide on their page');
       expect(host.textContent).not.toContain('Our move');
    });
+
+   it('the face, the name and the state of an opened request each open that part of their page', async () => {
+      await show();
+      await tap('Bea Cruz');
+      const who = host.querySelector('.bento-who')!;
+      const to = (selector: string) => who.querySelector(selector)?.getAttribute('href');
+      expect(to('a.bento-photo')).toBe('/admin/user/u-bea');
+      expect(to('h2 a')).toBe('/admin/user/u-bea');
+      expect(who.querySelector('h2')?.textContent).toBe('Bea Cruz');
+      expect(to('.bento-who-state a')).toBe('/admin/user/u-bea#s-decided');
+      // The card on the board is one button that opens the request: no link inside it.
+      expect(host.querySelector('#request-u-bea a')).toBeNull();
+   });
 });

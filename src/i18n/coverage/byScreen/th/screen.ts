@@ -157,7 +157,7 @@ export const thScreen: Record<string, string> = {
    'Not at work right now?': 'ตอนนี้ไม่ได้อยู่ที่ทำงานใช่ไหม?',
    'We can’t see you in this photo yet. A photo of you at your farm, or your crops, works great 🙂':
       'เรายังไม่เห็นคุณในรูปนี้ รูปคุณที่ไร่นาหรือรูปพืชผลของคุณก็ใช้ได้ดี 🙂',
-   'No, we’re all okay 🙂': 'ไม่มี พวกเราสบายดีทุกคน 🙂',
+   'No, we’re all okay': 'ไม่มี พวกเราสบายดีทุกคน',
    'Yes, me': 'มี ฉันเอง',
    'Yes, someone in my family': 'มี คนในครอบครัวของฉัน',
    'Who is it?': 'เป็นใคร?',
@@ -179,10 +179,9 @@ export const thScreen: Record<string, string> = {
    Skin: 'ผิวหนัง',
    'Feelings / stress': 'อารมณ์ / ความเครียด',
    'Inside the body': 'ภายในร่างกาย',
-   '🫀 Inside the body': '🫀 ภายในร่างกาย',
    'Which part inside?': 'อวัยวะภายในส่วนไหน?',
    'Up to 3': 'ไม่เกิน 3',
-   'Pick up to 3: the main ones only 🙂': 'เลือกได้ไม่เกิน 3 อย่าง: เฉพาะที่สำคัญ 🙂',
+   'Pick up to 3: the main ones only': 'เลือกได้ไม่เกิน 3 อย่าง: เฉพาะที่สำคัญ',
    ': what is it?': ': เป็นอะไร?',
    'Tap any': 'แตะข้อที่ใช่',
    'Since when?': 'ตั้งแต่เมื่อไร?',
@@ -200,9 +199,9 @@ export const thScreen: Record<string, string> = {
    'What is it? Like what the doctor said': 'เป็นอะไร? เช่น หมอบอกว่าอย่างไร',
    'So you’re telling us:': 'สรุปที่คุณบอกเรา:',
    'Is that right?': 'ถูกต้องไหม?',
-   '✅ Yes, that’s right': '✅ ใช่ ถูกต้อง',
-   '✏️ Change it': '✏️ แก้ไข',
-   'Oh no, we’re so sorry to hear that 💜': 'เราเสียใจด้วยนะที่ได้ยินแบบนี้ 💜',
+   'Yes, that’s right': 'ใช่ ถูกต้อง',
+   'Change it': 'แก้ไข',
+   'Oh no, we’re so sorry to hear that.': 'เราเสียใจด้วยนะที่ได้ยินแบบนี้',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'ขอบคุณที่บอกเรา หลายครอบครัวก็เจอเรื่องแบบนี้ ข้อมูลนี้ช่วยให้เราเข้าใจ',
    'Headaches / migraine': 'ปวดหัว / ไมเกรน',
@@ -310,7 +309,7 @@ export const thScreen: Record<string, string> = {
    'paid by other family': 'ญาติคนอื่นเป็นคนจ่าย',
    'paid by philhealth / free program': 'PhilHealth / โครงการฟรีเป็นคนจ่าย',
    'paid by not sure': 'ไม่แน่ใจว่าใครจ่าย',
-   'What do you do for money?': 'คุณหาเงินจากอะไร?',
+   'What do you mainly do for money?': 'รายได้หลักของคุณมาจากอะไร?',
    'How often does it come?': 'เงินเข้ามาบ่อยแค่ไหน?',
    'When does it usually arrive?': 'ปกติเงินเข้าเมื่อไร?',
    'When is your payday?': 'วันเงินเดือนออกของคุณคือวันไหน?',
@@ -321,7 +320,6 @@ export const thScreen: Record<string, string> = {
    'Your best guess is fine. You’ll show proof soon.': 'ประมาณเอาก็ได้ อีกสักครู่คุณจะได้แสดงหลักฐาน',
    'Any other money coming in?': 'มีเงินเข้าจากทางอื่นอีกไหม?',
    'Show your payslips': 'แสดงสลิปเงินเดือนของคุณ',
-   'How much is your rent each month?': 'ค่าเช่าของคุณเดือนละเท่าไหร่?',
    'Thanks. A few more so your loan fits you.': 'ขอบคุณ อีกไม่กี่ข้อเพื่อให้เงินกู้เหมาะกับคุณ',
    'About how much are your bills each month?': 'บิลของคุณเดือนละประมาณเท่าไหร่?',
    'Electricity, water, internet, phone.': 'ค่าไฟ ค่าน้ำ ค่าอินเทอร์เน็ต ค่าโทรศัพท์',
@@ -1200,5 +1198,8 @@ export const thScreen: Record<string, string> = {
    'Another account': 'บัญชีอื่น',
    'Both': 'ทั้งสองอย่าง',
    'Some payments went out to apps and sites. About how much a month?':
-      'มีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ ประมาณเดือนละเท่าไหร่?'
+      'มีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ ประมาณเดือนละเท่าไหร่?',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'เลื่อนเพื่อส่งวิดีโอของคุณ',
+   'Send my video': 'ส่งวิดีโอของฉัน'
 };

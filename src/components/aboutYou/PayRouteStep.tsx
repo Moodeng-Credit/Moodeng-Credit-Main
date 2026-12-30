@@ -562,7 +562,7 @@ export default function PayRouteStep({
 
          {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
 
-         <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+         <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
             {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
          </PrimaryButton>
          {step > 0 ? (

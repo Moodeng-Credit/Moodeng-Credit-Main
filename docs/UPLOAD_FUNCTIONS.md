@@ -110,6 +110,25 @@ The 20 MB is counted on the packed function, with the outside packages it uses (
 Measured 2026-12-30, packed and compressed: `kyc-cross-check` about 7 to 8 MB, `telegram-webhook` about 14 to
 19 MB. So `telegram-webhook` has little room left also this way.
 
+## When Supabase does not give a function back
+
+Seen on 2026-12-30: for hours Supabase answered `500 Failed to retrieve function bundle` to every download of one
+live version of `kyc-cross-check`, while the function itself ran fine. The script needs a copy of live to build
+on, so nobody could upload that function.
+
+Since then the script keeps its own record of every upload in `~/.claude/moodeng-uploads/sent/<function>/v<N>/`
+(last 3): the files it sent, and the version and fingerprint (`ezbr_sha256`) Supabase showed right after.
+
+- **The download fails at the start.** If the record has the version and the fingerprint live has now, the
+  record is what is live, and the script builds on it. It says so with `LOOK`. No record, or another
+  fingerprint (live was changed by something else), and it stops. Nothing is uploaded.
+- **The read back fails after an upload** (exit 8, journal `ok-unread`). The upload went through, the script
+  could not compare it. What speaks for it: the version went up by exactly one while the script held the lock.
+  Check that the function answers. Do not upload by hand: the next run builds on the record.
+- **No record at all** (a version uploaded before this existed, or by hand): `--live-copy <function>@<version>=<folder>`
+  builds on a copy a person vouches for. The script cannot check it, uses it only when the download fails and
+  live has exactly that version, and writes it to the journal. Only with George's yes.
+
 ## What it never does
 
 - Upload code that is not on staging (`--unmerged-ok` exists for an emergency George asked for).

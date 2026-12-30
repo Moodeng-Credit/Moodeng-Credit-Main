@@ -30,6 +30,7 @@ import {
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   isRentHome,
    type Lang,
    MAX_FILES,
    OPTIONS,
@@ -548,29 +549,40 @@ export default function IntakeCard({
          );
       }
       case 'rent': {
-         const v = (draft ?? {}) as { mode?: string; amount?: number | null };
+         const v = (draft ?? {}) as { mode?: string; amount?: number | null; home?: string };
+         const pays = v.mode === 'pay' || v.mode === 'share';
+         const open = pays && folded;
          return (
             <>
-               <PesoBox
-                  id="intake-rent"
-                  label={v.mode === 'share' ? UI.rentPart : UI.rentMonth}
+               <Fold
                   lang={lang}
-                  onChange={(n) => set({ mode: v.mode === 'share' ? 'share' : 'pay', amount: n })}
-                  value={v.mode === 'none' ? null : v.amount}
-               />
-               <Chips
-                  lang={lang}
-                  onChange={(id) =>
-                     id === 'none'
-                        ? pick({ mode: 'none', amount: null })
-                        : set({ mode: v.mode === 'share' ? 'pay' : 'share', amount: v.mode === 'none' ? null : (v.amount ?? null) })
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) =>
+                           isRentHome(id)
+                              ? pick({ mode: 'none', amount: null, home: id })
+                              : openWith({ mode: id, amount: v.amount ?? null })
+                        }
+                        options={OPTIONS.rentmode}
+                        pictures={icons}
+                        value={v.mode === 'none' ? v.home : v.mode}
+                     />
                   }
-                  options={OPTIONS.rentmode}
-                  tall={rentHow.how.on}
-                  value={v.mode === 'none' || v.mode === 'share' ? v.mode : null}
-               />
-               {rentAmountIn ? <RentHow lang={lang} look="signup" rent={rentHow} /> : null}
-               <NextButton lang={lang} ok={ok} onClick={next} />
+                  picked={label(OPTIONS.rentmode, v.mode)}
+               >
+                  <PesoBox
+                     id="intake-rent"
+                     label={v.mode === 'share' ? UI.rentPart : UI.rentMonth}
+                     lang={lang}
+                     onChange={(n) => set({ mode: v.mode, amount: n })}
+                     value={v.amount}
+                  />
+                  {rentAmountIn ? <RentHow lang={lang} look="signup" rent={rentHow} /> : null}
+               </Fold>
+               {pays ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
             </>
          );
       }

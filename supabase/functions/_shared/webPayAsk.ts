@@ -1,63 +1,51 @@
-// "Web Pay" again and again on one day (webPays.ts): the link that asks them for a screenshot of one of those payments, and
-// who gets it (George, 2026-12-28: can't you just send them a Messenger message about it).
+// "Web Pay" again and again (webPays.ts): the link that asks them for their GCash history as a PDF, and who gets it.
 //
-// GCash's own list does not say who got the money. The screen of one payment does. Before this only the team was told, and a
-// person had to ask. A link and not "send it here": photos in the chat are not asked for any more (messengerPhotoIntake.ts),
-// and one receipt there is answered with "this is not proof of income" (receiptBets.ts).
+// A GCash screenshot prints "Online Payment - Web Pay" and does not say who got the money. GCash's own PDF of the same days
+// does (George, 2026-12-30; before, the link asked for a screenshot of one payment, and only for one day of ₱1,000 or more).
+// Any run counts: three on one day or three within a week, whatever the amounts.
 //
 // The words are fixed, English only, never the AI's. They never name betting: it may just as well be three small bills.
-// The runner is webPayAskRun.ts, the link is made by public.start_web_pay_proof, the switch is off by default.
-// Pure: no I/O, no clock.
-import type { PickedPayment } from './agentProof.ts';
+// The runner is webPayAskRun.ts, the link is made by public.start_web_pay_proof, the switch is off by default. What stops an ask
+// because we hold the PDF or asked enough: app_private.web_pay_ask_stop. Pure: no I/O, no clock.
 import { GAMBLING_FLAG } from './incomeDocs.ts';
-import { paysOnce, type Row } from './unnamedPays.ts';
-import { isWebPay, isWebPayFind, mostWebRuns, savedWebRuns, type WebRun, webRuns } from './webPays.ts';
+import type { Row } from './unnamedPays.ts';
+import { isWebPayFind, mostWebRuns, savedWebRuns, type WebRun, webRuns } from './webPays.ts';
 
 type Flag = { code?: unknown; severity?: unknown; detail?: unknown };
 const flagsOf = (v: unknown): Flag[] => (Array.isArray(v) ? v.filter((f) => !!f && typeof f === 'object') : []);
 
-export const WEB_PAY_ITEM = 'web_pay_screen';
-export type WebPayItem = { id: string; kind: 'proof'; label: string; hint: string; list?: PickedPayment[] };
-const MOST_LISTED = 5;
+/** A history row for the one list (app_private.paper_of_item, stillNeeded.ts paperOf). */
+export const WEB_PAY_ITEM = 'web_pay_pdf';
+/** `run` = the days the PDF has to cover: the database settles the link by them. Never shown. */
+export type WebPayItem = { id: string; kind: 'proof'; label: string; hint: string; run: { from: string; to: string } };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayForThem = (d: string): string => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
-
-/** What the link asks for. No list = we only know the day, not the payments. Pure. */
-export const webPayItem = (day: string, list: PickedPayment[]): WebPayItem => ({
+/** What the link asks for. Pure. */
+export const webPayItem = (run: { from: string; to: string }): WebPayItem => ({
    id: WEB_PAY_ITEM,
    kind: 'proof',
-   label: 'Screenshot of one Web Pay payment',
-   hint: list.length
-      ? 'Your GCash history shows online payments (“Web Pay”) but not who got the money. Open one of the payments below in your GCash app and send a screenshot of it.'
-      : `Your GCash history shows online payments (“Web Pay”) on ${dayForThem(day)} but not who got the money. Open one of them in your GCash app and send a screenshot of it.`,
-   ...(list.length ? { list } : {})
+   label: 'Your GCash history as a PDF, last 30 days',
+   hint: 'Some payments in your GCash screenshots do not show who got the money. The PDF from GCash does. In GCash: Transactions, then Request transaction history. GCash emails it to you.',
+   run
 });
 
-/** The Web Pay payments of one day in one history, the largest first, at most five. Pure. */
-export const webPaysOf = (rows: readonly Row[] | null | undefined, day: string): PickedPayment[] =>
-   paysOnce(rows, (amount, r) => amount < 0 && isWebPay(r))
-      .filter((p) => p.d === day)
-      .sort((a, b) => b.php - a.php)
-      .slice(0, MOST_LISTED)
-      // k starts with the printed time when there is one (unnamedPays.ts). The page needs a name: the line has only this one.
-      .map((p) => ({ php: p.php, who: 'Web Pay', day: p.d, at: /^t(\d\d:\d\d)/.exec(p.k)?.[1] ?? null }));
+export type WebPayPaper = { runs: WebRun[]; from: 'income' | 'read' };
 
-/** `rows` null = only the runs were saved, not the lines. */
-export type WebPaper = { runs: WebRun[]; rows: readonly Row[] | null };
-/** Less than this on all such days of a paper together is small change: they are not asked. */
-export const WEB_PAY_ASK_MIN_PHP = 1000;
-/** Is it enough money to ask about? Every day with a run in this one paper counts. Pure. */
-export const isEnough = (paper: Pick<WebPaper, 'runs'>): boolean =>
-   paper.runs.reduce((sum, r) => sum + Math.round(r.php * 100), 0) >= WEB_PAY_ASK_MIN_PHP * 100;
+/** The link asks for the last 30 days, and they need a few days to send it: an older run would not be on that PDF. */
+export const WEB_RUN_DAYS = 25;
+const manilaDay = (at: number) => new Date(at + 8 * 3_600_000).toISOString().slice(0, 10);
 
-/** The day to ask about: the most payments, then the most money. With it what the link asks for. Pure. */
-export const pickWebPay = (papers: readonly WebPaper[]): { run: WebRun; item: WebPayItem } | null => {
-   const run = mostWebRuns(papers.map((p) => p.runs)).sort((a, b) => b.n - a.n)[0];
+/** The runs to ask about: the one with the most payments, and the days of all of them. Null = none. Pure. */
+export const pickWebPay = (papers: readonly WebPayPaper[]): { run: WebRun; paper: WebPayPaper['from']; item: WebPayItem } | null => {
+   const runs = mostWebRuns(papers.map((p) => p.runs)).sort((a, b) => b.n - a.n);
+   const [run] = runs;
    if (!run) return null;
-   const same = (r: WebRun) => r.d === run.d && r.n === run.n && r.php === run.php;
-   const paper = papers.find((p) => p.rows && p.runs.some(same));
-   return { run, item: webPayItem(run.d, webPaysOf(paper?.rows, run.d)) };
+   const same = (r: WebRun) => r.d === run.d && r.to === run.to && r.n === run.n && r.php === run.php;
+   const days = runs.flatMap((r) => [r.d, r.to ?? r.d]).sort();
+   return {
+      run,
+      paper: papers.find((p) => p.runs.some(same))?.from ?? 'read',
+      item: webPayItem({ from: days[0], to: days[days.length - 1] })
+   };
 };
 
 export type DocRow = {
@@ -79,29 +67,31 @@ export type UserRow = {
    ghosted_at: string | null;
    messenger_psid: string | null;
 };
-export type WebPayAsk = { user_id: string; contact_id: string | null; run: WebRun; item: WebPayItem };
+export type WebPayAsk = { user_id: string; contact_id: string | null; run: WebRun; paper: WebPayPaper['from']; item: WebPayItem };
 
 /** Papers of this age count. */
 export const WEB_ASK_DAYS = 7;
 const DAY = 86_400_000;
 
-/** Whose papers show such a run, the newest paper first. Pure. */
-export const webPayPapers = (docs: readonly DocRow[], scans: readonly ScanRow[], now: number): Map<string, WebPaper[]> => {
+/** Whose papers show such a run, lately enough for the PDF to show it, the newest paper first. Pure. */
+export const webPayPapers = (docs: readonly DocRow[], scans: readonly ScanRow[], now: number): Map<string, WebPayPaper[]> => {
    const lately = (r: { created_at: string }) => Date.parse(r.created_at) > now - WEB_ASK_DAYS * DAY;
-   const found: Array<WebPaper & { user: string; at: string }> = [];
+   const since = manilaDay(now - WEB_RUN_DAYS * DAY);
+   const recent = (runs: WebRun[]) => runs.filter((r) => r.d >= since);
+   const found: Array<WebPayPaper & { user: string; at: string }> = [];
    for (const d of docs) {
       if (!d.user_id || d.status !== 'done' || d.decision === 'declined' || !lately(d) || !flagsOf(d.flags).some(isWebPayFind)) continue;
       const rows = (Array.isArray(d.transactions) ? d.transactions : []) as Row[];
-      found.push({ user: d.user_id, at: d.created_at, rows, runs: webRuns(rows) });
+      found.push({ user: d.user_id, at: d.created_at, from: 'income', runs: recent(webRuns(rows)) });
    }
    for (const s of scans) {
       // The copy of a paper from the list above: that row decides, also when it was declined.
       if (!s.user_id || s.origin === 'income_doc' || !lately(s)) continue;
-      found.push({ user: s.user_id, at: s.created_at, rows: null, runs: savedWebRuns(s.web_pays) });
+      found.push({ user: s.user_id, at: s.created_at, from: 'read', runs: recent(savedWebRuns(s.web_pays)) });
    }
-   const by = new Map<string, WebPaper[]>();
-   for (const { user, runs, rows } of found.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)))
-      if (runs.length) by.set(user, [...(by.get(user) ?? []), { runs, rows }]);
+   const by = new Map<string, WebPayPaper[]>();
+   for (const { user, runs, from } of found.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)))
+      if (runs.length) by.set(user, [...(by.get(user) ?? []), { runs, from }]);
    return by;
 };
 
@@ -116,24 +106,12 @@ const isOpen = (u: UserRow) =>
 /** Betting found by name on a paper: other questions already ask about it. Pure. */
 export const hasNamedBets = (flags: unknown): boolean => flagsOf(flags).some((f) => f.code === GAMBLING_FLAG && f.severity === 'red');
 
-/**
- * Who can be asked, and for what. `skip` = betting by name, or asked before. `small` = how many are left out because no paper
- * of theirs shows enough money. Pure.
- */
-export const whoToAsk = (
-   papers: ReadonlyMap<string, WebPaper[]>,
-   users: readonly UserRow[],
-   skip: ReadonlySet<string>
-): { asks: WebPayAsk[]; small: number } => {
+/** Who can be asked, and for what. `skip` = betting by name, or asked before. Pure. */
+export const whoToAsk = (papers: ReadonlyMap<string, WebPayPaper[]>, users: readonly UserRow[], skip: ReadonlySet<string>): WebPayAsk[] => {
    const byId = new Map(users.map((u) => [u.id, u]));
-   const asks: WebPayAsk[] = [];
-   let small = 0;
-   for (const [user_id, theirs] of papers) {
+   return [...papers].flatMap(([user_id, theirs]) => {
       const u = byId.get(user_id);
-      if (!u || !isOpen(u) || skip.has(user_id)) continue;
-      const pick = pickWebPay(theirs.filter(isEnough));
-      if (pick) asks.push({ user_id, contact_id: u.messenger_psid, ...pick });
-      else small++;
-   }
-   return { asks, small };
+      const pick = u && isOpen(u) && !skip.has(user_id) ? pickWebPay(theirs) : null;
+      return u && pick ? [{ user_id, contact_id: u.messenger_psid, ...pick }] : [];
+   });
 };

@@ -61,6 +61,10 @@ export const thPapers: Record<string, string> = {
    'From your employer': 'จากนายจ้างของคุณ',
    'Screenshot from the My.SSS app': 'ภาพหน้าจอจากแอป My.SSS',
    'GCash or Maya history': 'ประวัติ GCash หรือ Maya',
+   'Your GCash history as a PDF, last 30 days': 'ประวัติ GCash ของคุณเป็น PDF 30 วันล่าสุด',
+   'Some payments don’t show who got the money': 'บางรายการไม่แสดงว่าใครได้รับเงิน',
+   'Send your GCash history as a PDF, last 30 days.': 'ส่งประวัติ GCash ของคุณเป็น PDF 30 วันล่าสุด',
+   'Add the PDF': 'เพิ่ม PDF',
    'Your GCash or Maya, last 30 days': 'GCash หรือ Maya ของคุณ 30 วันล่าสุด',
    'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
       'เราต้องการสิ่งนี้ด้วย นอกเหนือจากประวัติธนาคารของคุณ ไม่มี GCash หรือ Maya? แตะ “ฉันไม่มีสิ่งนี้” แล้วบอกเรา',
@@ -861,5 +865,9 @@ export const thPapers: Record<string, string> = {
    'Keep my limit': 'ใช้วงเงินเดิม',
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'ดูแลตัวเองด้วยนะ',
-   'Delete my account': 'ลบบัญชีของฉัน'
+   'Delete my account': 'ลบบัญชีของฉัน',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'ลากเอกสารของคุณใส่แฟ้ม',
+   'Drag your papers into the folder': 'ลากเอกสารทั้งหมดของคุณใส่แฟ้ม',
+   'Slide to send to the team': 'เลื่อนเพื่อส่งให้ทีมงาน'
 };

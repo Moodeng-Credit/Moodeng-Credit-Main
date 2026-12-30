@@ -1,5 +1,5 @@
 import type { EvidenceKey, EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
-import { type HouseholdBudget, signedMoney as money } from '@/app/admin/scorecard/householdBudget';
+import { afterBasicsText, fromPay, type HouseholdBudget, signedMoney as money, sendMonthOf } from '@/app/admin/scorecard/householdBudget';
 import { type IncomePicture, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { Scorecard } from '@/app/admin/scorecard/scorecardModel';
 
@@ -24,7 +24,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** How many payslips the month of pay was made of: the same order as buildHouseholdBudget picks them in. */
 function payslipsLine(income: IncomePicture | null): string {
    const slip = income?.payslip;
-   const count = slip?.month?.count ?? income?.payslipsMonth?.count;
+   const count = sendMonthOf(income)?.count ?? income?.payslipsMonth?.count;
    if (count) return plural(count, 'payslip');
    if (income?.monthShort) return `${income.monthShort.have} of ${income.monthShort.need} payslips`;
    const need = Math.round(slipsPerMonth(slip?.periodDays ?? null) ?? 0);
@@ -35,7 +35,7 @@ function payTile(h: HouseholdBudget | null, income: IncomePicture | null): Glanc
    const tile = { key: 'pay', label: 'Pay a month', row: 'payslip' } as const;
    if (h?.payMonth == null) return { ...tile, value: 'Not known', line: income?.payslip ? 'see the payslip' : 'no payslip yet' };
    const line = h.payFrom === 'payslip' ? payslipsLine(income) : h.payFrom === 'seen' ? 'seen landing' : 'they say';
-   return { ...tile, value: money(h.payMonth), line };
+   return { ...tile, value: fromPay(h, h.payMonth), line };
 }
 
 /** "₱4,200 rent and bills": all that was taken off apart from the basics; null = nothing was. */
@@ -59,7 +59,7 @@ function leftTile(h: HouseholdBudget | null, row: EvidenceRow | undefined): Glan
       return {
          ...tile,
          label: 'Left after basics',
-         value: money(h.leftAfterNeeds),
+         value: afterBasicsText(h) ?? money(h.leftAfterNeeds),
          line: h.notAsked ? `before ${h.notAsked}` : costs ? `and ${costs}` : 'no rent or bills to pay',
          warn: warn || h.leftAfterNeeds < 0
       };
@@ -68,7 +68,7 @@ function leftTile(h: HouseholdBudget | null, row: EvidenceRow | undefined): Glan
       return {
          ...tile,
          label: 'Left after bills',
-         value: money(h.leftAfterBills),
+         value: fromPay(h, h.leftAfterBills),
          line: costsLine(h, h.payMonth - h.leftAfterBills) ?? 'no rent or bills to pay',
          warn: warn || h.leftAfterBills < 0
       };

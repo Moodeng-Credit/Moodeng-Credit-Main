@@ -1,29 +1,41 @@
 // Is this file real? Three answers for every photo and PDF, shown when the team opens it (George, 2026-12-29: "when i tap
 // on it, it should have 1) not ai 2) not fake address or numbers 3) not fake due dates").
 //
-//   ai        a stamp or a maker's name in the file (fileForensics.ts)
+//   ai        a stamp or a maker's name in the file (fileForensics.ts), or a picture that looks drawn (pictureKind.ts)
 //   numbers   the name, employee number and address (paperFake.ts), "SAMPLE" printed on it (samplePaper.ts), GCash references
 //   dates     days that can't be (paperFake.ts). A due date in the future is normal
 //
 // The paper checks (paperChecks.ts) judge a SEND: a payslip in three photos is one paper. Here every FILE gets its own answer:
 //   ok       only when this very file was looked at. Not looked at = no answer, and the page says "Not checked yet"
 //   bad      the find is on this file
-//   look     the find is on one of the files sent together and nobody knows which, or an AI stamp alone (Remini leaves one too)
+//   look     the find is on one of the files sent together and nobody knows which, or an AI stamp or a drawn look alone (Remini
+//            leaves both too)
 //   cannot   looked at, could not tell
 //
-// No new AI call: it only sorts what the readers of that send already found. For the team's eyes, it decides nothing, and it
-// is never for the borrower. Saved by content in public.file_checks (20261229230000). What the team reads for each state is in
-// src/app/admin/user/files/fileChecksModel.ts. Pure but for saveFileChecks.
+// No new AI call: it sorts what the readers of that send already found, and looks at the pixels of a few pictures.
+// For the team's eyes, it decides nothing, and it is never for the borrower. Saved by content in public.file_checks
+// (20261229230000). What the team reads for each state is in src/app/admin/user/files/fileChecksModel.ts. Pure but for
+// withDrawn and saveFileChecks.
 import type { CheckKind, CheckState, OneCheck } from './fileCheckKinds.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues } from './fileForensics.ts';
 import { type MadeUpFind, type MadeUpKind, madeUpFinds, type Printed } from './paperFake.ts';
+import { pictureLook } from './pictureKind.ts';
 import type { PaperPrint, SampleFound } from './samplePaper.ts';
 
 export type FileResult = Partial<Record<CheckKind, OneCheck>>;
 /** A new number lets a later, better rule take back what this one said (save_file_checks). */
+// Still 1 with the drawn look: a higher one lets a re-read clean a day once "still to come", and a worse answer is saved anyway.
 export const FILE_CHECKS_VERSION = 1;
 
-export type SendFile = { path: string; mime: string; bytes: Uint8Array; /** It came with a password on it. */ locked?: boolean };
+export type SendFile = {
+   path: string;
+   mime: string;
+   bytes: Uint8Array;
+   /** It came with a password on it. */
+   locked?: boolean;
+   /** The pixels were looked at and it is smooth like a page, but nowhere perfectly flat (pictureKind.ts). Not looked at = left out. */
+   drawn?: boolean;
+};
 export type SendRead = {
    files: readonly SendFile[];
    docType: string | null;
@@ -51,10 +63,23 @@ const worst = (found: readonly OneCheck[]): OneCheck | null => {
    return reason ? { state, reason: reason.length > 400 ? `${reason.slice(0, 399).trimEnd()}…` : reason } : { state };
 };
 
+const DRAWN_NOTE =
+   'No AI stamp, but no part of this picture is perfectly flat, as it is in a real screenshot: it looks drawn or redrawn by a tool. A photo enhancer does that too: ask for the original.';
+
+/** What was found in a file, kept for as long as its bytes are: withDrawn and aiOf both ask. */
+const marks = new WeakMap<Uint8Array, ReturnType<typeof fileMarkers>>();
+const marksOf = (b: Uint8Array) => {
+   const m = marks.get(b) ?? fileMarkers(b);
+   marks.set(b, m);
+   return m;
+};
+
+/** The stronger find wins: a maker's name, a stamp, a drawn look, an editor. */
 const aiOf = (f: SendFile): OneCheck => {
-   const m = fileMarkers(f.bytes);
+   const m = marksOf(f.bytes);
    if (m.generator) return { state: 'bad', reason: `The file itself says it was made with ${m.generator}.` };
    if (m.aiLabel) return { state: 'look', reason: `The file has an AI stamp. ${ENHANCER_NOTE}.` };
+   if (f.drawn) return { state: 'look', reason: m.editor ? `${DRAWN_NOTE} It was also saved by ${m.editor}, a photo editor.` : DRAWN_NOTE };
    if (m.editor) return { state: 'look', reason: `No AI stamp, but the file was saved by ${m.editor}, a photo editor.` };
    return f.locked ? { state: 'cannot', reason: 'The PDF is locked with a password, so a stamp in it can’t be seen.' } : { state: 'ok' };
 };
@@ -127,13 +152,43 @@ export const fileResults = (s: SendRead): Array<{ path: string } & FileResult> =
    });
 };
 
+/** At most this many pictures of one send are opened: an edge worker has 2 s of processor time for everything. */
+export const DRAWN_LOOKS = 3;
+/** And never longer than this many milliseconds in all, whatever the files are: a look that stops half-way has cost time too. */
+export const DRAWN_MS = 600;
+/**
+ * The same send, with `drawn` set on the pictures that are (pictureKind.ts). Never throws: a picture that can't be opened is
+ * left as it is. `now` is the clock, for tests.
+ */
+export const withDrawn = async (s: SendRead, now: () => number = () => performance.now()): Promise<SendRead> => {
+   const files = [...s.files];
+   const start = now();
+   let opened = 0;
+   for (let i = 0; i < files.length && opened < DRAWN_LOOKS && now() - start < DRAWN_MS; i++) {
+      const f = files[i];
+      if (isPdf(f)) continue;
+      try {
+         const m = marksOf(f.bytes);
+         // The answer is already there, and a drawn look can't change it.
+         if (m.generator || m.aiLabel) continue;
+         const look = await pictureLook(f.bytes);
+         // A screenshot that packs well is told by its size alone: that costs nothing and does not count.
+         if (look.smooth) opened++;
+         if (look.kind === 'drawn') files[i] = { ...f, drawn: true };
+      } catch {
+         // Left as it is: the other checks still count.
+      }
+   }
+   return { ...s, files };
+};
+
 type Rpc = { rpc: (name: string, args: Json) => PromiseLike<{ error: { message: string } | null }> };
 /** Saves the answers in the background: never throws, and the read of the paper does not wait for it (returned for tests). */
 export const saveFileChecks = (svc: unknown, send: () => SendRead): Promise<void> => {
    const work = (async () => {
       try {
          await Promise.resolve();
-         const { error } = await (svc as Rpc).rpc('save_file_checks', { p_rows: fileResults(send()), p_by: 'code', p_version: FILE_CHECKS_VERSION });
+         const { error } = await (svc as Rpc).rpc('save_file_checks', { p_rows: fileResults(await withDrawn(send())), p_by: 'code', p_version: FILE_CHECKS_VERSION });
          if (error) console.warn('file checks: not saved', error.message);
       } catch (err) {
          console.warn('file checks: not saved', err instanceof Error ? err.message : String(err));

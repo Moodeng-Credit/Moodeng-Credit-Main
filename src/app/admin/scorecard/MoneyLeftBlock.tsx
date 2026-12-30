@@ -7,10 +7,11 @@ import {
    signedMoney as amount,
    basicsFor,
    billsWords,
+   fromPay,
    type HouseholdBudget,
    householdMoney,
    householdText,
-   NEEDS_PER_PERSON_PHP
+   unbroken
 } from '@/app/admin/scorecard/householdBudget';
 import { Stat, StatGrid, StatGroup, TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
 
@@ -25,13 +26,19 @@ const LEFT_TEXT = {
    gt12: 'over a year left',
    unsure: 'not sure how long is left'
 } as const;
-const PAY_FROM = { payslip: 'payslip', seen: 'seen landing', said: 'they say' } as const;
 
-type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string };
+const NO_RENT = {
+   own: 'No rent: owns their home',
+   family: 'No rent: lives with family',
+   job: 'No rent: the job gives a place'
+} as const;
+
+/** `text` = the figure in words when it is not one plain amount: "about ₱18,000", a range. */
+type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string; text?: string };
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
-   const { rentPhp, rentShared, billsPhp, debtsPhp } = h.costs;
+   const { rentPhp, rentShared, rentHome, billsPhp, debtsPhp } = h.costs;
    const cost = (key: string, art: BentoIconName, label: string, php: number | null, from = 'they say'): Line => ({
       key,
       art,
@@ -44,8 +51,15 @@ function linesOf(h: HouseholdBudget): Line[] {
       ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
       : undefined;
    const lines: Line[] = [
-      { key: 'pay', art: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
-      cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
+      {
+         key: 'pay',
+         art: 'pay',
+         label: 'Pay after deductions',
+         php: h.payMonth,
+         from: h.paySource ?? '',
+         text: fromPay(h, h.payMonth)
+      },
+      cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp, rentHome && NO_RENT[rentHome]),
       cost('bills', 'home', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
       ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
       cost('debts', 'loan', 'Debts', debtsPhp)
@@ -53,13 +67,14 @@ function linesOf(h: HouseholdBudget): Line[] {
    if (h.sendsPhp > 0) lines.push(cost('sends', 'family', 'Family and paluwagan', h.sendsPhp));
    // What is left is not said again here: it is in the two boxes above.
    // Kids answered, other people not: at least this many live on it.
-   if (h.needsPhp != null && h.leftAfterNeeds != null)
+   if (h.needsPhp != null && h.needsHighPhp != null && h.leftAfterNeeds != null)
       lines.push({
          key: 'needs',
          art: 'family',
          label: `Basics for ${basicsFor(h)}`,
          php: -h.needsPhp,
-         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}`
+         text: unbroken(`${amount(-h.needsPhp)} to ${amount(-h.needsHighPhp)}`),
+         from: `our estimate${h.peopleMin === 1 ? '' : ', each person after the first counts for less'}${h.needsAtLeast ? '; other people not asked yet' : ''}`
       });
    return lines;
 }
@@ -82,13 +97,19 @@ function Answer({
    name,
    title,
    php,
+   low = null,
+   about,
    of,
    missing,
    tone
 }: {
    name: string;
    title: string;
+   /** The figure, or the high end of a range: the colour goes by this one. */
    php: number | null;
+   /** The low end of a range, said first. */
+   low?: number | null;
+   about: boolean;
    of: ReactNode;
    missing: string;
    /** Its colour when there is something left. */
@@ -114,7 +135,16 @@ function Answer({
             <>
                <p className="ev-fig-row">
                   <span className="ev-fig">
-                     <Peso>{amount(php)}</Peso>
+                     {about ? <span className="text-[15px]">about </span> : null}
+                     <Peso>{amount(low ?? php)}</Peso>
+                     {low == null ? null : (
+                        <>
+                           {' '}
+                           <span className="whitespace-nowrap">
+                              <span className="text-[15px]">to</span> <Peso>{amount(php)}</Peso>
+                           </span>
+                        </>
+                     )}
                   </span>
                </p>
                <p className="ev-note">{of}</p>
@@ -154,7 +184,7 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                         // The pay the rest is taken from, and the last one when it is alone in its row.
                         wide={i === 0 || (lines.length % 2 === 0 && i === lines.length - 1)}
                      >
-                        {l.php == null ? '?' : amount(l.php)}
+                        {l.php == null ? '?' : (l.text ?? amount(l.php))}
                      </Stat>
                   ))}
                </StatGrid>
@@ -197,15 +227,18 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
          {h.payMonth != null ? (
             <AnswerPair>
                <Answer
+                  about={h.payAbout}
                   missing={h.notAsked ?? 'bills'}
                   name="after-bills"
-                  of={`of ${householdMoney(h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
+                  of={`of ${fromPay(h, h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
                   php={h.leftAfterBills}
                   title="Left after bills"
                   // One dark box: the last figure that could be worked out.
                   tone={h.leftAfterNeeds == null ? 'nori' : 'rice'}
                />
                <Answer
+                  about={h.payAbout}
+                  low={h.leftAfterNeedsLow}
                   missing="kids"
                   name="after-basics"
                   of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}`}

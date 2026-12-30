@@ -7,6 +7,7 @@ import { type BillWhose, parseBillWhose } from '@/lib/billName';
 import { dayMonthWords, type OtherLanguage, otherLanguage } from '@/lib/otherLanguages';
 import {
    addNowIn,
+   type DayRange,
    daysToSend,
    type HistoryWindow,
    isTwoMonths,
@@ -83,8 +84,64 @@ export type Paper = {
    checking?: boolean;
    /** A bill in another name: who that is to them (migration 20261218020000). */
    whose?: BillWhose;
-   /** Two months of history (over $20): the days we have so far, from every file they sent. */
+   /** The days of history we have so far, from every file that counts together: of the two months, or of the last 30 days. */
    window?: HistoryWindow;
+   /**
+    * not_enough: what we saw on the send with the fault (app_private.paper_saw). An older database does not send it: then the fix
+    * card says what `days`, `from` and `window` already tell.
+    */
+   saw?: PaperSaw;
+};
+
+/**
+ * The apps `saw.provider` can name (app_private.bank_id has the same list): the ids of @/lib/statement/howto with the names it
+ * gives them, but for MariBank, which is `seabank` there.
+ */
+export const SAW_APPS = {
+   gcash: 'GCash',
+   maya: 'Maya',
+   bpi: 'BPI',
+   bdo: 'BDO',
+   unionbank: 'UnionBank',
+   landbank: 'Landbank',
+   gotyme: 'GoTyme',
+   cimb: 'CIMB',
+   maribank: 'MariBank',
+   metrobank: 'Metrobank',
+   securitybank: 'Security Bank'
+} as const;
+export type SawApp = keyof typeof SAW_APPS;
+/**
+ * What we saw on the newest send, for the fix card (@/lib/paperFaults). Fixed values only: never the model's own words, a name
+ * or an amount. Every field is optional; without it the card says what the row already tells.
+ */
+export type PaperSaw = {
+   /** The app or bank it comes from (a history, a locked PDF). */
+   provider?: SawApp;
+   /** wrong_paper: what it is. `orders`: short_earnings. */
+   kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
+   /** First and last day on it, YYYY-MM-DD. */
+   from?: string;
+   to?: string;
+   /** The newest file and the ones before it are counted together, so only the missing days are asked. Two months always are. */
+   adds_up?: boolean;
+   /** half_month: the days of each payslip we hold for that month. */
+   slips?: DayRange[];
+   /** half_month: the same payslip twice. */
+   same?: true;
+   shape?: 'one_screen' | 'one_day';
+   cut?: 'amounts' | 'top' | 'corners';
+   /** cut_off: the page numbers that are not in the file, out of how many. */
+   pages?: { missing: number[]; of: number };
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file';
+   flow?: 'out_only' | 'small' | 'empty';
+   /** Only when the own-name check already says so. */
+   other_name?: true;
+   /** garbled_print: it is a file, not a photo. */
+   is_file?: true;
+   /** locked_pdf: how many files are locked, and how many passwords were tried. */
+   files?: number;
+   tries?: number;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -124,6 +181,10 @@ const dayOf = (v: unknown): string | null => {
 /** "25 Nov" from 2026-11-25, as the server's hint says it (to_char FMDD Mon). Pure. */
 export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
+/** "3 Dec" stays on one line on a narrow card: the space in it does not break. For the screen only. Pure. */
+export const keepDates = (text: string): string =>
+   text.replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0');
+
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
@@ -136,6 +197,50 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    if (!open.length) return null;
    return { doc: r.doc, total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length, open };
 };
+
+const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'other'] as const;
+const SAW_SHAPES = ['one_screen', 'one_day'] as const;
+const SAW_CUTS = ['amounts', 'top', 'corners'] as const;
+const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file'] as const;
+const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
+const countOf = (v: unknown, max = 50): number | undefined =>
+   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : undefined;
+
+/** What we saw: the values we know, everything else is dropped. Undefined = nothing to say. Pure. */
+export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+   const r = raw as Record<string, unknown>;
+   const [from, to] = [dayOf(r.from), dayOf(r.to)];
+   const slips = (Array.isArray(r.slips) ? r.slips : []).map((s: unknown) => {
+      const x = s && typeof s === 'object' ? (s as Record<string, unknown>) : {};
+      const [a, b] = [dayOf(x.from), dayOf(x.to)];
+      return a && b && a <= b ? { from: a, to: b } : null;
+   });
+   const p = r.pages && typeof r.pages === 'object' ? (r.pages as Record<string, unknown>) : {};
+   const of = countOf(p.of, 200);
+   const missing = (Array.isArray(p.missing) ? p.missing : []).map((n: unknown) => countOf(n, of ?? 0));
+   const saw: PaperSaw = {
+      provider: oneOf(Object.keys(SAW_APPS) as SawApp[], r.provider),
+      kind: oneOf(SAW_KINDS, r.kind),
+      ...(from && to && from > to ? {} : { from: from ?? undefined, to: to ?? undefined }),
+      adds_up: r.adds_up === true || undefined,
+      // One payslip we can't read the days of = the others alone would be the wrong ask.
+      slips: slips.length && slips.length <= 10 && slips.every((s) => s !== null) ? (slips as DayRange[]) : undefined,
+      same: r.same === true || undefined,
+      shape: oneOf(SAW_SHAPES, r.shape),
+      cut: oneOf(SAW_CUTS, r.cut),
+      pages: of && missing.length && missing.every((n) => n !== undefined) ? { missing: missing as number[], of } : undefined,
+      why: oneOf(SAW_WHYS, r.why),
+      flow: oneOf(SAW_FLOWS, r.flow),
+      other_name: r.other_name === true || undefined,
+      is_file: r.is_file === true || undefined,
+      files: countOf(r.files),
+      tries: countOf(r.tries)
+   };
+   const known = Object.fromEntries(Object.entries(saw).filter(([, v]) => v !== undefined)) as PaperSaw;
+   return Object.keys(known).length ? known : undefined;
+}
 
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
@@ -156,6 +261,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            : 'missing';
       const ask = parsePaperAsk(p.ask);
       const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
+      const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -172,6 +278,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(ask ? { ask } : {}),
          ...(whose ? { whose } : {}),
          ...(window ? { window } : {}),
+         ...(saw ? { saw } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }
@@ -555,6 +662,10 @@ export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 
    p.label === 'Payslips for the whole month' &&
    (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
 
+/** Many small holes: the whole of it says it better than a list of dates. Pure. */
+export const fewRanges = (ranges: DayRange[]): DayRange[] =>
+   ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+
 /** "Now add 23 Oct to 22 Nov.": two months are asked and we have some of them. Null = nothing seen yet. Pure. */
 export function missingDaysLine(
    paper: Pick<Paper, 'id' | 'label' | 'hint' | 'from' | 'window'>,
@@ -565,8 +676,7 @@ export function missingDaysLine(
    const { ranges, today, rest } = daysToSend(paper);
    if (!rest) return null;
    const and = lang === 'fil' ? ' at ' : ' and ';
-   // Many small holes: the whole of it says it better than a list of dates.
-   const list = ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+   const list = fewRanges(ranges);
    const other = lang === 'fil' ? null : otherLanguage(locale);
    if (other) return addNowIn(list, today, sameApp(paper.hint), other);
    return TWO_MONTHS_COPY[lang].addNow(list.map((r) => rangeWords(r, today, lang)).join(and), sameApp(paper.hint));

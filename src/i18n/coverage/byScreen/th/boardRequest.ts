@@ -631,5 +631,11 @@ export const thBoardRequest: Record<string, string> = {
    'Step 1 of 4: Your goal': 'ขั้นตอนที่ 1 จาก 4: เป้าหมายของคุณ',
    'Step 1 of 4: Book call': 'ขั้นตอนที่ 1 จาก 4: นัดวิดีโอคอล',
    'Step 1 of 4: Messenger': 'ขั้นตอนที่ 1 จาก 4: Messenger',
-   'Please add a little more — at least 40 characters (12/41).': 'เขียนเพิ่มอีกนิด อย่างน้อย 40 ตัวอักษร (12/41)'
+   'Please add a little more — at least 40 characters (12/41).': 'เขียนเพิ่มอีกนิด อย่างน้อย 40 ตัวอักษร (12/41)',
+   // The slide that sends the request, and the cover while it goes out.
+   'Slide to send your request': 'เลื่อนเพื่อส่งคำขอของคุณ',
+   'Sending your request…': 'กำลังส่งคำขอของคุณ…',
+   'Getting your request ready…': 'กำลังเตรียมคำขอของคุณ…',
+   'Hold on. No need to tap again.': 'รอสักครู่ ไม่ต้องแตะซ้ำ',
+   'Still working. Your line may be slow. Please stay here.': 'ยังทำงานอยู่ อินเทอร์เน็ตของคุณอาจช้า โปรดอยู่ที่หน้านี้'
 };

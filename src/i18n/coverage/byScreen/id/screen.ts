@@ -159,7 +159,7 @@ export const idScreen: Record<string, string> = {
    'Not at work right now?': 'Sedang tidak di tempat kerja?',
    'We can’t see you in this photo yet. A photo of you at your farm, or your crops, works great 🙂':
       'Kami belum bisa melihatmu di foto ini. Foto kamu di kebun, atau tanamanmu, sudah bagus 🙂',
-   'No, we’re all okay 🙂': 'Tidak, kami semua baik-baik saja 🙂',
+   'No, we’re all okay': 'Tidak, kami semua baik-baik saja',
    'Yes, me': 'Ya, aku',
    'Yes, someone in my family': 'Ya, ada anggota keluargaku',
    'Who is it?': 'Siapa orangnya?',
@@ -181,10 +181,9 @@ export const idScreen: Record<string, string> = {
    Skin: 'Kulit',
    'Feelings / stress': 'Perasaan / stres',
    'Inside the body': 'Di dalam tubuh',
-   '🫀 Inside the body': '🫀 Di dalam tubuh',
    'Which part inside?': 'Bagian dalam yang mana?',
    'Up to 3': 'Maksimal 3',
-   'Pick up to 3: the main ones only 🙂': 'Pilih maksimal 3: yang utama saja 🙂',
+   'Pick up to 3: the main ones only': 'Pilih maksimal 3: yang utama saja',
    ': what is it?': ': apa masalahnya?',
    'Tap any': 'Ketuk yang sesuai',
    'Since when?': 'Sejak kapan?',
@@ -202,9 +201,9 @@ export const idScreen: Record<string, string> = {
    'What is it? Like what the doctor said': 'Apa masalahnya? Misalnya apa kata dokter',
    'So you’re telling us:': 'Jadi, kamu memberi tahu kami:',
    'Is that right?': 'Benar begitu?',
-   '✅ Yes, that’s right': '✅ Ya, benar',
-   '✏️ Change it': '✏️ Ubah',
-   'Oh no, we’re so sorry to hear that 💜': 'Aduh, kami ikut sedih mendengarnya 💜',
+   'Yes, that’s right': 'Ya, benar',
+   'Change it': 'Ubah',
+   'Oh no, we’re so sorry to hear that.': 'Aduh, kami ikut sedih mendengarnya.',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'Terima kasih sudah memberi tahu kami. Banyak keluarga mengalaminya. Ini membantu kami memahaminya.',
    'Headaches / migraine': 'Sakit kepala / migrain',
@@ -312,7 +311,7 @@ export const idScreen: Record<string, string> = {
    'paid by other family': 'dibayar keluarga lain',
    'paid by philhealth / free program': 'dibayar PhilHealth / program gratis',
    'paid by not sure': 'belum yakin siapa yang membayar',
-   'What do you do for money?': 'Dari mana kamu dapat uang?',
+   'What do you mainly do for money?': 'Dari mana penghasilan utamamu?',
    'How often does it come?': 'Seberapa sering uangnya datang?',
    'When does it usually arrive?': 'Biasanya kapan masuknya?',
    'When is your payday?': 'Kapan hari gajianmu?',
@@ -323,7 +322,6 @@ export const idScreen: Record<string, string> = {
    'Your best guess is fine. You’ll show proof soon.': 'Perkiraanmu saja sudah cukup. Sebentar lagi kamu akan menunjukkan bukti.',
    'Any other money coming in?': 'Ada uang lain yang masuk?',
    'Show your payslips': 'Tunjukkan slip gajimu',
-   'How much is your rent each month?': 'Berapa sewamu setiap bulan?',
    'Thanks. A few more so your loan fits you.': 'Terima kasih. Beberapa lagi supaya pinjamanmu cocok untukmu.',
    'About how much are your bills each month?': 'Kira-kira berapa tagihanmu setiap bulan?',
    'Electricity, water, internet, phone.': 'Listrik, air, internet, telepon.',
@@ -1203,5 +1201,8 @@ export const idScreen: Record<string, string> = {
    'Another account': 'Rekening lain',
    'Both': 'Dua-duanya',
    'Some payments went out to apps and sites. About how much a month?':
-      'Ada beberapa pembayaran ke aplikasi dan situs. Kira-kira berapa sebulan?'
+      'Ada beberapa pembayaran ke aplikasi dan situs. Kira-kira berapa sebulan?',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'Geser untuk kirim videomu',
+   'Send my video': 'Kirim videoku'
 };

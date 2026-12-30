@@ -1,4 +1,4 @@
-/* The money slide (SlideToSend): only the coin takes the touch, so the page still scrolls everywhere else. */
+/* The slides (SlideToSend, SlideAcross, DropToSend): only the coin takes the touch, so the page still scrolls everywhere else. */
 .money-slide-coin {
    touch-action: none;
    -webkit-touch-callout: none;
@@ -55,7 +55,48 @@
    }
 }
 
+/* SlideAcross: a tap shows the way, to the right. */
+.slide-across-key[data-phase='dip'] {
+   animation-name: slideAcrossDip;
+}
+
+@keyframes slideAcrossDip {
+   0%,
+   100% {
+      transform: translateX(0);
+   }
+
+   45% {
+      transform: translateX(26px);
+   }
+}
+
+/* DropToSend: the paper goes down into the folder; the front of the folder leans open while it is near. */
+.drop-paper[data-phase='dip'] {
+   animation-name: slideAcrossDip;
+}
+
+.drop-paper-in {
+   animation: dropPaperIn 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drop-folder-front {
+   transform-origin: 50% 100%;
+   transform-box: fill-box;
+   transition: transform 180ms ease-out;
+}
+
+@keyframes dropPaperIn {
+   from {
+      transform: translateY(-16px) rotate(-3deg);
+   }
+}
+
 @media (prefers-reduced-motion: reduce) {
+   .drop-paper-in {
+      animation: none;
+   }
+
    .money-slide-coin[data-phase] {
       transition: none;
       animation: none;
