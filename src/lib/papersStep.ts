@@ -7,6 +7,7 @@ import { type BillWhose, parseBillWhose } from '@/lib/billName';
 import { dayMonthWords, type OtherLanguage, otherLanguage } from '@/lib/otherLanguages';
 import {
    addNowIn,
+   type DayRange,
    daysToSend,
    type HistoryWindow,
    isTwoMonths,
@@ -85,6 +86,56 @@ export type Paper = {
    whose?: BillWhose;
    /** Two months of history (over $20): the days we have so far, from every file they sent. */
    window?: HistoryWindow;
+   /**
+    * not_enough: what we saw on the newest send. The server does not send it yet and parseMyPapers does not read it: only the
+    * dev preview fills it in. Without it the fix card says what `days`, `from` and `window` already tell.
+    */
+   saw?: PaperSaw;
+};
+
+/** The apps `saw.provider` can name: the ids of @/lib/statement/howto, with the names it gives them. */
+export const SAW_APPS = {
+   gcash: 'GCash',
+   maya: 'Maya',
+   bpi: 'BPI',
+   bdo: 'BDO',
+   unionbank: 'UnionBank',
+   landbank: 'Landbank',
+   gotyme: 'GoTyme',
+   cimb: 'CIMB'
+} as const;
+export type SawApp = keyof typeof SAW_APPS;
+/**
+ * What we saw on the newest send, for the fix card (@/lib/paperFaults). Fixed values only: never the model's own words, a name
+ * or an amount. Every field is optional; without it the card says what the row already tells.
+ */
+export type PaperSaw = {
+   /** The app or bank it comes from (a history, a locked PDF). */
+   provider?: SawApp;
+   /** wrong_paper: what it is. `orders`: short_earnings. */
+   kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
+   /** First and last day on it, YYYY-MM-DD. */
+   from?: string;
+   to?: string;
+   /** The newest file and the ones before it are counted together, so only the missing days are asked. Two months always are. */
+   adds_up?: boolean;
+   /** half_month: the days of each payslip we hold for that month. */
+   slips?: DayRange[];
+   /** half_month: the same payslip twice. */
+   same?: true;
+   shape?: 'one_screen' | 'one_day';
+   cut?: 'amounts' | 'top' | 'corners';
+   /** cut_off: the page numbers that are not in the file, out of how many. */
+   pages?: { missing: number[]; of: number };
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file';
+   flow?: 'out_only' | 'small' | 'empty';
+   /** Only when the own-name check already says so. */
+   other_name?: true;
+   /** garbled_print: it is a file, not a photo. */
+   is_file?: true;
+   /** locked_pdf: how many files are locked, and how many passwords were tried. */
+   files?: number;
+   tries?: number;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -123,6 +174,10 @@ const dayOf = (v: unknown): string | null => {
 };
 /** "25 Nov" from 2026-11-25, as the server's hint says it (to_char FMDD Mon). Pure. */
 export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+
+/** "3 Dec" stays on one line on a narrow card: the space in it does not break. For the screen only. Pure. */
+export const keepDates = (text: string): string =>
+   text.replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0');
 
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
@@ -555,6 +610,10 @@ export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 
    p.label === 'Payslips for the whole month' &&
    (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
 
+/** Many small holes: the whole of it says it better than a list of dates. Pure. */
+export const fewRanges = (ranges: DayRange[]): DayRange[] =>
+   ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+
 /** "Now add 23 Oct to 22 Nov.": two months are asked and we have some of them. Null = nothing seen yet. Pure. */
 export function missingDaysLine(
    paper: Pick<Paper, 'id' | 'label' | 'hint' | 'from' | 'window'>,
@@ -565,8 +624,7 @@ export function missingDaysLine(
    const { ranges, today, rest } = daysToSend(paper);
    if (!rest) return null;
    const and = lang === 'fil' ? ' at ' : ' and ';
-   // Many small holes: the whole of it says it better than a list of dates.
-   const list = ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+   const list = fewRanges(ranges);
    const other = lang === 'fil' ? null : otherLanguage(locale);
    if (other) return addNowIn(list, today, sameApp(paper.hint), other);
    return TWO_MONTHS_COPY[lang].addNow(list.map((r) => rangeWords(r, today, lang)).join(and), sameApp(paper.hint));
