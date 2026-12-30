@@ -382,7 +382,7 @@ describe('on the loan form', () => {
       expect(circle('papers_pay_lands')).toBeNull();
    });
 
-   it('a fix with a picture opens the sheet every time; an unreadable one goes straight to the picker', async () => {
+   it('a fix card goes straight to the picker; its link opens the sheet, only where there are pictures', async () => {
       window.localStorage.setItem('papers_guide_seen:papers_payslips', '1');
       await mount(
          papers([
@@ -393,14 +393,18 @@ describe('on the loan form', () => {
       expect(host.querySelector('[data-testid=paper-papers_history] [data-testid=guide-strip]')).toBeNull();
       const history = host.querySelector('[data-testid=paper-input-papers_history]') as HTMLInputElement;
       const historyClicks = vi.spyOn(history, 'click').mockImplementation(() => undefined);
-      await act(async () => uploadOf('papers_history').click());
+      const inRow = (id: string, button: string) =>
+         host.querySelector(`[data-testid=paper-${id}] [data-testid=${button}]`) as HTMLButtonElement | null;
+      expect(inRow('papers_history', 'paper-how')).toBeNull();
+      await act(async () => inRow('papers_history', 'paper-fault-send')?.click());
       expect(sheet()).toBeNull();
       expect(historyClicks).toHaveBeenCalledTimes(1);
-      await act(async () => uploadOf('papers_payslips').click());
+      await act(async () => (host.querySelector('[data-testid=paper-open-papers_payslips]') as HTMLButtonElement).click());
+      await act(async () => inRow('papers_payslips', 'paper-how')?.click());
       expect(sheet()?.textContent).toContain('Send a new one');
       await act(async () => (sheet()?.querySelector('button[aria-label=Close]') as HTMLButtonElement).click());
       expect(sheet()).toBeNull();
-      await act(async () => uploadOf('papers_payslips').click());
+      await act(async () => inRow('papers_payslips', 'paper-how')?.click());
       expect(sheet()).not.toBeNull();
       await act(async () => (sheet()?.querySelector('button[aria-label=Close]') as HTMLButtonElement).click());
    });

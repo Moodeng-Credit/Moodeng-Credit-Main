@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
 
 import type { MyPapers } from '@/lib/papersStep';
+import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
  * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -63,6 +65,18 @@ const MEDICAL = {
    hint: 'A photo of what this loan will pay for',
    kind: 'medical'
 } as const;
+
+/** A fix card (papersFaultStates.ts), with the other pay paper already in. */
+const faultState = (key: string | null): Extract<MyPapers, { on: true }> | null => {
+   const paper = key ? FAULT_STATES[key]?.paper : undefined;
+   if (!paper) return null;
+   return {
+      on: true,
+      park: true,
+      ...(paper.label === TWO_MONTHS.label ? { twoMonths: OVER_20 } : {}),
+      papers: [paper, paper.id === 'papers_payslips' ? { ...HISTORY, state: 'done' } : { ...PAYSLIPS, state: 'done' }]
+   };
+};
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
    // Over $20: nothing sent yet · one month sent · the same app as last time (they signed a betting limit).
@@ -340,7 +354,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
 
 export default function PapersStepPreview() {
    const [params] = useSearchParams();
-   const state = STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
+   const state = faultState(params.get('state')) ?? STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
    const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
    const noop = () => undefined;
    return (

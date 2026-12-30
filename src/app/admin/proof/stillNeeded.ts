@@ -24,7 +24,7 @@ export type NeededPaper = {
    /** Only on the history; null = not known. */
    account: HistoryAccount | null;
    have: DayRange[];
-   /** Empty on a history that is not done = the rule wants one month, all of it in one file, so no single days are named. */
+   /** Empty on a history that is not done = nothing we have adds up with another file, so no single days are named. */
    missing: DayRange[];
    /** Asks of the last 24 hours only. */
    asked: number;

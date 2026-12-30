@@ -44,6 +44,7 @@ import { checkPapersOnFile, trySamplePapers } from '../_shared/paperChecksRun.ts
 import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { retryPapers, wakeClaudePapers } from '../_shared/paperRetry.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '../_shared/payLanding.ts';
+import { tryPictureLook } from '../_shared/pictureKindTry.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
@@ -445,6 +446,8 @@ serve(async (req) => {
       proof_bets?: string;
       /** A photo in income-docs: the betting look a Messenger receipt gets (receiptBets.ts). Saves and sends nothing. */
       receipt_bets_try?: string;
+      /** Saved files as "bucket/path": what the drawn-picture look says and how long it takes (pictureKindTry.ts). Reads only. */
+      picture_look_try?: unknown;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
       refresh_checks?: boolean;
@@ -1058,6 +1061,12 @@ serve(async (req) => {
          : [];
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse({ ok: true, dry: true, papers: await trySamplePapers(svc, ids) });
+   }
+   // {"picture_look_try": ["income-docs/<path>"]}: what the drawn-picture look says for saved files, and how long it took here.
+   if (Array.isArray(body.picture_look_try)) {
+      const list = body.picture_look_try.filter((x): x is string => typeof x === 'string');
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse({ ok: true, files: await tryPictureLook(svc, list) });
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.

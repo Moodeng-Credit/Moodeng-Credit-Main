@@ -584,7 +584,7 @@ export const RULES: Rule[] = [
          [
             'papers_history',
             'GCash or bank history',
-            '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
+            '$20 or less: one month (28 days or more), in one file or several of the same account. Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
          ],
          [
             'papers_payslips',
@@ -924,7 +924,7 @@ export const RULES: Rule[] = [
       name: 'Asking for missing days of a history',
       when: 'Part of a two-month history is on file.',
       effect: 'ask',
-      then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month no days are named: the month must be in one file.'
+      then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month too, when the files are of one account we can name. If not, no days are named: we ask for one file with the whole month.'
    },
    {
       id: 'w_same_link',

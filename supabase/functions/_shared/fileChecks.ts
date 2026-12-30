@@ -154,11 +154,17 @@ export const fileResults = (s: SendRead): Array<{ path: string } & FileResult> =
 
 /** At most this many pictures of one send are opened: an edge worker has 2 s of processor time for everything. */
 export const DRAWN_LOOKS = 3;
-/** The same send, with `drawn` set on the pictures that are (pictureKind.ts). Never throws: a picture that can't be opened is left as it is. */
-export const withDrawn = async (s: SendRead): Promise<SendRead> => {
+/** And never longer than this many milliseconds in all, whatever the files are: a look that stops half-way has cost time too. */
+export const DRAWN_MS = 600;
+/**
+ * The same send, with `drawn` set on the pictures that are (pictureKind.ts). Never throws: a picture that can't be opened is
+ * left as it is. `now` is the clock, for tests.
+ */
+export const withDrawn = async (s: SendRead, now: () => number = () => performance.now()): Promise<SendRead> => {
    const files = [...s.files];
+   const start = now();
    let opened = 0;
-   for (let i = 0; i < files.length && opened < DRAWN_LOOKS; i++) {
+   for (let i = 0; i < files.length && opened < DRAWN_LOOKS && now() - start < DRAWN_MS; i++) {
       const f = files[i];
       if (isPdf(f)) continue;
       try {

@@ -249,8 +249,8 @@ describe('Documents page ?send=', () => {
       supa.setStatus([{ ...APPROVED, stage: 'resend', reason: 'garbled_print' }]);
       const text = await open('/documents');
       expect(text).toContain('We can’t use this photo');
-      expect(text).toContain('Please message us on Facebook to continue');
-      expect(text).not.toMatch(/try that again|\bAI\b|fake/);
+      expect(text).toContain('Message us on Facebook to continue');
+      expect(text).not.toMatch(/try that again|\bAI\b|fake|came out wrong|Why:/);
       const taps = [...container.querySelectorAll('a, button')].map((b) => b.textContent?.trim());
       expect(taps.indexOf('Message us on Facebook')).toBeGreaterThan(-1);
       expect(taps.indexOf('Message us on Facebook')).toBeLessThan(taps.indexOf('Send another document'));
