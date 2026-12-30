@@ -639,7 +639,13 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
          {/* The keyboard has the button around the name. */}
          <div className="bento-sr-line" onClick={onCard}>
             <span className="bento-sr-face">
-               <BentoPhoto className="bento-sr-photo" face={face} name={row.name.replace(/^@/, '')} />
+               <BentoPhoto
+                  className="bento-sr-photo"
+                  face={face}
+                  name={row.name.replace(/^@/, '')}
+                  trail={{ label: 'Stuck people', ids: listed }}
+                  userId={row.userId}
+               />
                {rank ? (
                   <span className="bento-sr-rank">
                      <span className="sr-only">Number </span>

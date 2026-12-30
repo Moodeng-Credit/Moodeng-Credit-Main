@@ -218,7 +218,13 @@ export default function CloseCard(props: CloseCardProps) {
       >
          <article aria-label={p.name} className="bento-box bento-close-card" data-kind={kind} data-size={size} data-tone={tone}>
             <header className="bento-close-who">
-               <BentoPhoto className={`bento-close-photo bento-close-tint-${tintOf(p.userId)}`} face={props.face} name={p.name} />
+               <BentoPhoto
+                  className={`bento-close-photo bento-close-tint-${tintOf(p.userId)}`}
+                  face={props.face}
+                  name={p.name}
+                  trail={{ label: 'Home', ids: props.trailIds }}
+                  userId={p.userId}
+               />
                <span className="bento-close-name">
                   <span className="bento-close-first-row">
                      <PersonLink

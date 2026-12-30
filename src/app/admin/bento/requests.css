@@ -277,6 +277,17 @@
    outline: none;
    overflow-wrap: anywhere;
 }
+/* The name, the state and the loans count each open that part of their page. They look as before, and say so on hover. */
+.bento-who-go {
+   color: inherit;
+   text-decoration: none;
+}
+.bento-who-go:hover,
+.bento-who-go:hover .bento-state > span {
+   text-decoration: underline;
+   text-decoration-thickness: 2px;
+   text-underline-offset: 4px;
+}
 .bento-who-state {
    display: grid;
    justify-items: start;
