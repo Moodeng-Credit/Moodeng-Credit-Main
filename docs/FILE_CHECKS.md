@@ -43,6 +43,6 @@ check out = not checked. Instead of `etag` a row can have `path` (and `bucket`).
 - **The worse answer stays.** A file sent again weeks later has no day "still to come" any more: that must not clean it. Only the same checker with a higher version takes its own answer back. A wrong red: `delete from file_checks where etag = '…' and kind = '…'`.
 - A row goes in the night after the last copy of its file is gone (job `file-checks-gone`).
 - A locked PDF also shows what was found on its copy without the password.
-- A better rule in the code: raise `FILE_CHECKS_VERSION`, else old answers of the app stay.
+- A rule in the code that must take back what the app said before: raise `FILE_CHECKS_VERSION`, else its old answers stay. A rule that only finds more (the drawn picture) needs no raise: the worse answer is kept anyway, and a raise would let a re-read clean an old find.
 
 Tests: `_shared/fileChecks.test.ts`, `src/test/fileChecks.test.ts`, `supabase/tests/file_checks.test.sql`.

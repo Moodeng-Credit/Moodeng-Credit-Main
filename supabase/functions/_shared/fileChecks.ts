@@ -14,7 +14,8 @@
 //
 // No new AI call: it sorts what the readers of that send already found, and looks at the pixels of a few pictures.
 // For the team's eyes, it decides nothing, and it is never for the borrower. Saved by content in public.file_checks
-// (20261229230000). What the team reads for each state is in src/app/admin/user/files/fileChecksModel.ts. Pure but for withDrawn and saveFileChecks.
+// (20261229230000). What the team reads for each state is in src/app/admin/user/files/fileChecksModel.ts. Pure but for
+// withDrawn and saveFileChecks.
 import type { CheckKind, CheckState, OneCheck } from './fileCheckKinds.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues } from './fileForensics.ts';
 import { type MadeUpFind, type MadeUpKind, madeUpFinds, type Printed } from './paperFake.ts';
