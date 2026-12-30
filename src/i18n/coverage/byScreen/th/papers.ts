@@ -869,5 +869,27 @@ export const thPapers: Record<string, string> = {
    // Papers go into the folder, or are slid over to the team.
    'Drag your paper into the folder': 'ลากเอกสารของคุณใส่แฟ้ม',
    'Drag your papers into the folder': 'ลากเอกสารทั้งหมดของคุณใส่แฟ้ม',
-   'Slide to send to the team': 'เลื่อนเพื่อส่งให้ทีมงาน'
+   'Slide to send to the team': 'เลื่อนเพื่อส่งให้ทีมงาน',
+   // The answers to tap under a question about a paper (src/lib/paperQuestionCard.ts)
+   Yes: 'ใช่',
+   No: 'ไม่ใช่',
+   Skip: 'ข้าม',
+   'Skip for now': 'ข้ามไปก่อน',
+   'It’s mine': 'ของฉันเอง',
+   'My employer': 'นายจ้างของฉัน',
+   'They know, and it’s OK': 'เขารู้แล้ว และตกลง',
+   'They don’t know yet': 'เขายังไม่รู้',
+   'They know, but it’s not OK': 'เขารู้แล้ว แต่ไม่ตกลง',
+   'Something else': 'อย่างอื่น',
+   'Another one': 'ที่อื่น',
+   Lowest: 'ต่ำสุด',
+   'Highest, if it changes': 'สูงสุด ถ้าไม่เท่ากัน',
+   'All paid': 'จ่ายครบแล้ว',
+   Daily: 'รายวัน',
+   Weekly: 'รายสัปดาห์',
+   Monthly: 'รายเดือน',
+   'Nobody helps me': 'ไม่มีใครช่วย',
+   'Only me': 'ฉันคนเดียว',
+   'No side income': 'ไม่มีรายได้เสริม',
+   'Answer in words': 'ตอบเป็นข้อความ'
 };

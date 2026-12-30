@@ -484,7 +484,6 @@ export const PAPERS_COPY = {
       wrongPassword: (left: number) =>
          left > 0 ? `That didn’t open it. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That didn’t open it. Send screenshots instead.',
       platformPay: 'Paid on Deel or Upwork? Send 2–3 months of payments.',
-      questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
       answerLabel: 'Your answer',
       answerHint: 'Type your answer',
       answerHintFile: 'Can’t send it? Tell us why',
@@ -556,7 +555,6 @@ export const PAPERS_COPY = {
       wrongPassword: (left: number) =>
          left > 0 ? `Hindi nabuksan. ${left} na subok pa.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
       platformPay: 'Sa Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
-      questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} sa ${total}` : 'Isang tanong'),
       answerLabel: 'Sagot mo',
       answerHint: 'I-type ang sagot mo',
       answerHintFile: 'Hindi ma-send? Sabihin kung bakit',

@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import { type MyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
 import { MONTH_STATES } from '@/views/dashboard-v2/monthStates';
+import { sampleQuestions } from '@/views/dashboard-v2/paperQuestionStates';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 import PapersStep from '@/views/dashboard/components/PapersStep';
@@ -16,6 +17,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
  * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
+ * ?state=question-<name>+<name> (paperQuestionStates.ts): what we ask about a paper that is in.
  * ?state=history-month-<1–12> (monthStates.ts): days of that month are missing. Clock at the 28th of it, 2026.
  * &as=photos|pdf: how that history was sent ("Easier: get the PDF …" shows after photos only).
  * &app=<id of SAW_APPS>: the card's history comes from that app.
@@ -372,10 +374,30 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
    }
 };
 
+const ASKS = 'question-';
+/** question-<name>+<name>: a payslip that is in, with those questions open (paperQuestionStates.ts). */
+function asked(key: string | null, lang: 'en' | 'fil'): Extract<MyPapers, { on: true }> | null {
+   const open = key?.startsWith(ASKS) ? sampleQuestions(key.slice(ASKS.length), lang) : [];
+   if (!open.length) return null;
+   const ask = { doc: 'made-up', total: open.length, open };
+   return {
+      on: true,
+      park: true,
+      papers: [
+         { ...PAYSLIPS, state: 'done', ask },
+         { ...HISTORY, state: 'done' }
+      ]
+   };
+}
+
 export default function PapersStepPreview() {
    const [params] = useSearchParams();
-   const state = faultState(params.get('state'), params.get('app')) ?? STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
    const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
+   const state =
+      asked(params.get('state'), language) ??
+      faultState(params.get('state'), params.get('app')) ??
+      STATES[params.get('state') ?? 'missing'] ??
+      STATES.missing;
    const noop = () => undefined;
    const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
    // &form=1: in the form's own frame (LoanRequestModal), with its top bar: there the progress pill shows.

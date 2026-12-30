@@ -929,5 +929,27 @@ export const viPapers: Record<string, string> = {
    // Papers go into the folder, or are slid over to the team.
    'Drag your paper into the folder': 'Kéo giấy tờ của bạn vào thư mục',
    'Drag your papers into the folder': 'Kéo các giấy tờ của bạn vào thư mục',
-   'Slide to send to the team': 'Trượt để gửi cho đội ngũ'
+   'Slide to send to the team': 'Trượt để gửi cho đội ngũ',
+   // The answers to tap under a question about a paper (src/lib/paperQuestionCard.ts)
+   Yes: 'Có',
+   No: 'Không',
+   Skip: 'Bỏ qua',
+   'Skip for now': 'Tạm bỏ qua',
+   'It’s mine': 'Của tôi',
+   'My employer': 'Nơi tôi làm việc',
+   'They know, and it’s OK': 'Họ biết và đồng ý',
+   'They don’t know yet': 'Họ chưa biết',
+   'They know, but it’s not OK': 'Họ biết nhưng không đồng ý',
+   'Something else': 'Điều khác',
+   'Another one': 'Nơi khác',
+   Lowest: 'Thấp nhất',
+   'Highest, if it changes': 'Cao nhất, nếu thay đổi',
+   'All paid': 'Đã trả hết',
+   Daily: 'Hằng ngày',
+   Weekly: 'Hằng tuần',
+   Monthly: 'Hằng tháng',
+   'Nobody helps me': 'Không ai giúp tôi',
+   'Only me': 'Chỉ mình tôi',
+   'No side income': 'Không có thu nhập phụ',
+   'Answer in words': 'Trả lời bằng chữ'
 };
