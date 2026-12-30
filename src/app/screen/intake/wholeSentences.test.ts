@@ -108,9 +108,9 @@ describe('the sick question', () => {
       }
    );
 
-   it('English: the body part is plain "Back", like "Head" and "Skin"', () => {
+   it('English: "The back" too, because the screen’s own Back button sits right under it', () => {
       const nodes = nodesIn('en');
-      expect(nodes).toContain('Back');
-      expect(nodes).not.toContain('The back');
+      expect(nodes).toContain('The back');
+      expect(nodes).not.toContain('Back');
    });
 });

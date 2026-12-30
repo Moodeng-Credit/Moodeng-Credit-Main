@@ -610,7 +610,7 @@ export const filipinoCoverageI: Record<string, string> = {
    'Add my COE': 'Idagdag ang COE ko',
    'Add my work permit': 'Idagdag ang work permit ko',
    'I don’t have one': 'Wala ako nito',
-   'No, we’re all okay 🙂': 'Wala, okay kaming lahat 🙂',
+   'No, we’re all okay': 'Wala, okay kaming lahat',
    'Yes, me': 'Oo, ako',
    'Yes, someone in my family': 'Oo, isa sa pamilya ko',
    'Can’t add a file right now?': 'Hindi makapagdagdag ng file ngayon?',
