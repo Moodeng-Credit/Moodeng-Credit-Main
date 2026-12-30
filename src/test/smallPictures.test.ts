@@ -20,6 +20,7 @@ const APP_SCREENS = [
    'src/components/MenuGuide.tsx',
    'src/components/BrandedVideo.tsx',
    'src/components/aboutYou/AboutYouStep.tsx',
+   'src/components/aboutYou/familyPeople.ts',
    'src/components/aboutYou/HouseholdPledgeStep.tsx',
    'src/components/feeDiscount/FeeDiscountLine.tsx',
    'src/components/invite/InviteCodeStep.tsx',
