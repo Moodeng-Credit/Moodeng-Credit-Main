@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { askMissing, missingNote } from './askMissing.ts';
 import { writeProofQuestions } from './proofQuestions.ts';
 import { noteNotAsked } from './proofRequests.ts';
-import { askedTooOften, dayRanges, fetchStillNeeded, historyAccount, historyAsk, historyMonths, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedLine, paperOf, parseStillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
+import { askedTooOften, dayRanges, fetchStillNeeded, historyAccount, historyAsk, historyMonths, isNotAskedLine, itemTakes, mayBeIn, neededForAi, type NotAsked, notAskedLine, paperOf, parseStillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
 
 const r = (from: string, to: string) => ({ from: `2026-${from}`, to: `2026-${to}` });
 const HAVE = [r('11-28', '12-16')];
@@ -31,6 +31,24 @@ Deno.test('dayRanges: one, two, three; a single day; four are too many', () => {
       null
    ]);
    assertEquals([2, 3, 4].map((n) => dayRanges(four.slice(0, n), 'at')), ['Oct 1–Oct 5 at Oct 10–Oct 12', 'Oct 1–Oct 5, Oct 10–Oct 12 at Nov 2', null]);
+});
+
+Deno.test('a file our reader has: the new fields come through, and the paper is not asked for', () => {
+   const received = { at: '2026-01-02T03:04:05Z', door: 'messenger', files: 1 };
+   const needed = list({ state: 'waiting_team', wait: 'claude', received });
+   assertEquals([needed.papers[0].wait, needed.papers[0].code, needed.papers[0].received], ['claude', undefined, received]);
+   assert(waitsWithUs(needed, 'papers_history'));
+   assertEquals(neededForAi(needed, true).still_missing, []);
+   // A file that may be it: the paper is still missing, and still nobody asks for it now.
+   const maybe = list({ state: 'missing', received: { ...received, unsure: true } });
+   assertEquals(maybe.papers[0].received?.unsure, true);
+   assert(waitsWithUs(maybe, 'papers_history'));
+   assert(!weHold(maybe, 'papers_history'));
+   assertEquals(neededForAi(maybe, true).still_missing, []);
+   assert(!waitsWithUs(list({ state: 'missing' }), 'papers_history'));
+   const h = 'papers_history';
+   assertEquals([mayBeIn(maybe, h), mayBeIn(needed, h), mayBeIn(list({ state: 'missing' }), h), mayBeIn(list({ done: true, received }), h), mayBeIn(null, h)], [true, false, false, false, false]);
+   assertEquals(Object.keys(list().papers[0]).filter((k) => ['wait', 'code', 'received'].includes(k)), []);
 });
 
 Deno.test('historyAsk: the fixed sentences', () => {
@@ -301,6 +319,35 @@ t('asked 3 times in 24 hours: no question about it from anyone, and one line for
    const medical: NotAsked[] = [];
    const m = await ask([q('Please send a clear photo of the whole prescription.', { item: 'papers_bill' })], { items: [RX], needed: rx, notAsked: medical, read: { lines: ['x'], worry: 'some' } as never });
    assertEquals([m.got, medical.map(notAskedLine)], [[], ['Not asked again: asked 3 times in the last 24 hours (The prescription or hospital bill). A person decides.']]);
+});
+
+t('a paper that came in another way and waits with us is not asked for; one sent on this very link is', async () => {
+   const read = { lines: ['x'], worry: 'some' } as never;
+   const file = (item: string) => [{ item, path: 'a.jpg' }];
+   const SEND_HISTORY = q('Please send your GCash history', { item: 'wallet' });
+   const asked = async (question: unknown, needed: unknown, files: unknown, over: Partial<Input> = {}) =>
+      (await ask([question], { needed: needed as never, files, read, ...over })).got.length;
+   const received = { at: '2026-01-02T03:04:05Z', door: 'documents', files: 1, unsure: true };
+   for (const over of [{ state: 'waiting_team' }, { state: 'reading' }, { state: 'missing', received }]) {
+      assertEquals(await asked(SEND_HISTORY, list(over), []), 0);
+      assertEquals(await asked(SEND_HISTORY, list(over), file('papers_bill')), 0);
+      assertEquals(await asked(SEND_HISTORY, list(over), file('wallet')), 1);
+      // The caller did not say which files are here: as before.
+      assertEquals(await asked(SEND_HISTORY, list(over), undefined), 1);
+      // A question that asks for no paper is not touched.
+      assertEquals(await asked(q('What was the big payment for?', { kind: 'text', item: 'wallet' }), list(over), []), 1);
+   }
+   assertEquals(await asked(SEND_HISTORY, list({ state: 'missing' }), []), 1);
+   assertEquals(await asked(SEND_HISTORY, list({ done: true }), file('wallet')), 0);
+   // The history sent here is what "where the pay arrives" waits on, and a payslip can come under "proof of your job".
+   const wait = (id: string) => parseStillNeeded({ papers: [{ id, label: id, done: false, state: 'waiting_team', have: [], missing: [], asked: 0 }] });
+   assertEquals([await asked(q(PAY_ASK), wait('papers_pay_lands'), file('wallet')), await asked(q(PAY_ASK), wait('papers_pay_lands'), [])], [1, 0]);
+   const SLIP = q('Please send the other payslip');
+   assertEquals([await asked(SLIP, wait('papers_payslips'), file('work')), await asked(SLIP, wait('papers_payslips'), file('ai_1_q1')), await asked(SLIP, wait('papers_payslips'), file('wallet'))], [1, 1, 0]);
+   // Our own check's words are held the same way, also when the AI is down.
+   const own = { lines: ['x'], worry: 'some', checks: [{ tone: 'warn', text: 'o', ask: PAY_ASK }] } as never;
+   assertEquals((await ask('down', { needed: wait('papers_pay_lands')!, files: [], read: own })).got, []);
+   assertEquals((await ask('down', { needed: wait('papers_pay_lands')!, files: file('wallet'), read: own })).got.length, 1);
 });
 
 t('no list: the same questions and the same words to the AI as before; forbidden words stay out with a list too', async () => {

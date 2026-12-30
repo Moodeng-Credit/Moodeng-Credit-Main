@@ -11,7 +11,8 @@ import {
    type OnFile,
    otherReads,
    paydayHistoryHeld,
-   payPaperHeld
+   payPaperHeld,
+   withoutThisSend
 } from './fileAsks.ts';
 import { hasHistoryForPayday, payPeriodLabel, payslipProofQuestions } from './incomeDocs.ts';
 import type { StoredRead } from './payLanding.ts';
@@ -102,6 +103,19 @@ Deno.test('listHolds: on file, or sent on the loan form and waiting for a person
    assert(!listHolds(list([paper('papers_payslips', { state: 'not_enough' })]), 'papers_payslips'));
    assert(!listHolds(list([paper('papers_history', { done: true })]), 'papers_payslips'));
    assert(!listHolds(null, 'papers_payslips'));
+});
+
+Deno.test('listHolds: an unread file that is the paper, or may be it; not the send we are reading right now', () => {
+   const file = { at: '2026-01-02T03:04:05Z', door: 'documents', files: 1, ref: SEND };
+   const sure = list([paper('papers_payslips', { state: 'waiting_team', wait: 'claude', received: file })]);
+   const maybe = list([paper('papers_payslips', { state: 'missing', received: { ...file, unsure: true } })]);
+   for (const needed of [sure, maybe]) {
+      assert(listHolds(needed, 'papers_payslips'));
+      assert(listHolds(withoutThisSend(needed, 'another-send'), 'papers_payslips'));
+      assert(!listHolds(withoutThisSend(needed, SEND), 'papers_payslips'));
+   }
+   assert(!listHolds(list([paper('papers_payslips', { state: 'missing' })]), 'papers_payslips'));
+   assertEquals(withoutThisSend(null, SEND), null);
 });
 
 Deno.test('answeredBefore: only a real answer to that very question counts', () => {

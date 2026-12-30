@@ -7,6 +7,16 @@ import { ALSO_WALLET_ITEM, alsoWalletHint, PAY_ACCOUNT_ITEM, payAccountHint, PRO
 export type DayRange = { from: string; to: string };
 /** The one account whose days the rule counts; days of another account do not fill the gaps. */
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
+/** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
+export type ReceivedFile = {
+   at: string;
+   door: string;
+   files: number;
+   /** The row it is saved in. */
+   ref?: string;
+   /** We do not know which paper it is: the paper is still 'missing', and this file may be it. */
+   unsure?: boolean;
+};
 export type NeededPaper = {
    id: string;
    label: string;
@@ -23,6 +33,12 @@ export type NeededPaper = {
     * it waits for one of you. Not missing: there is nothing more to ask them for.
     */
    waits: boolean;
+   /** 'claude' = sent, and our reader has it: nobody of you has to look. Left out when the database does not say. */
+   wait?: string;
+   /** With "not enough": the one thing to fix ('cut_off', 'short_history', …). */
+   code?: string;
+   /** The unread file that is this paper, or may be it (`unsure`). */
+   received?: ReceivedFile;
 };
 export type PastAsk = { at: string; by: 'team' | 'app' | 'ai'; words: string };
 export type StillNeeded = { papers: NeededPaper[]; asks: PastAsk[]; openLinks: number };
@@ -38,6 +54,23 @@ const ranges = (v: unknown): DayRange[] | null => {
    );
    return list.every((r) => r !== null) ? list : null;
 };
+
+/** The fields an older database does not send: only there when they are. A shape we don't know is left out. */
+const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code' | 'received'> => ({
+   ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
+   ...(typeof p.code === 'string' ? { code: p.code } : {}),
+   ...(isObject(p.received) && typeof p.received.at === 'string' && typeof p.received.door === 'string'
+      ? {
+           received: {
+              at: p.received.at,
+              door: p.received.door,
+              files: count(p.received.files),
+              ...(typeof p.received.ref === 'string' ? { ref: p.received.ref } : {}),
+              ...(p.received.unsure === true ? { unsure: true } : {})
+           }
+        }
+      : {})
+});
 
 /** The answer of admin_still_needed; a broken row is left out. Null = not the shape we know, so show nothing. Pure. */
 export function parseStillNeeded(raw: unknown): StillNeeded | null {
@@ -56,7 +89,8 @@ export function parseStillNeeded(raw: unknown): StillNeeded | null {
          have,
          missing,
          asked: count(p.asked),
-         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading')
+         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading'),
+         ...extrasOf(p)
       });
    }
    return {
@@ -120,8 +154,21 @@ export function onFileLine(paper: NeededPaper): string {
 }
 /** One line under "Waiting for one of you". Pure. */
 export const waitingLine = (paper: NeededPaper): string => `${paper.label}: sent or answered in the app`;
+const DOOR: Record<string, string> = { form: 'the loan form', documents: 'the Documents page', messenger_file: 'Messenger', messenger: 'Messenger' };
+/** An unread file that may be this paper, for the team. Empty = there is none. */
+const mayBeIn = ({ received }: NeededPaper, now: Date): string => {
+   if (!received || !DOOR[received.door]) return '';
+   const came = new Date(received.at);
+   const at = came.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+   const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+   const daysAgo = Math.round((Date.parse(manilaDay(now)) - Date.parse(manilaDay(came))) / 86_400_000);
+   const [month, date] = day(received.at).split(' ');
+   const when = daysAgo === 0 ? '' : daysAgo === 1 ? 'yesterday ' : `on ${date} ${month} `;
+   return `. A file came in by ${DOOR[received.door]} ${when}at ${at} and is not read yet. It may be this paper.`;
+};
 /** One line under "Still missing". Pure. */
-export function missingLine(paper: NeededPaper): string {
+export const missingLine = (paper: NeededPaper, now: Date = new Date()): string => `${missingWords(paper)}${mayBeIn(paper, now)}`;
+function missingWords(paper: NeededPaper): string {
    if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
    if (!paper.missing.length) return 'history: one file that shows the whole month (28 days)';
    if (!paper.have.length) return `GCash or bank history: ${daysText(paper.missing)}`;

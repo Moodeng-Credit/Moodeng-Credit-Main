@@ -622,6 +622,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
       ? await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
            items: readable(row.items),
            answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+           files: row.files,
            read,
            market: user?.market ?? null,
            needed,
@@ -667,6 +668,7 @@ export const askOnceMore = async (
    const list = await write(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+      files: row.files,
       read: { worry: 'some', lines: open } as FollowupRead,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
@@ -752,6 +754,7 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+      files: row.files,
       read,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
