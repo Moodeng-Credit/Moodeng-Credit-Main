@@ -74,7 +74,7 @@ const rowClass = 'flex flex-col gap-3 rounded-[16px] bg-[#f8f1ff] px-4 py-3.5 da
 const labelClass = 'text-[16px] font-bold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]';
 const hintClass = 'mt-0.5 break-words text-[14px] leading-[19px] text-[#6b5c7c] dark:text-[#b9abcc]';
 const buttonClass =
-   'flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white transition-transform duration-150 active:scale-[0.98] disabled:opacity-50';
+   'flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white transition-transform duration-150 active:scale-[0.98] disabled:opacity-50 aria-busy:!opacity-100';
 
 /** Straight to the upload screen (a plain ?again=1 lands on the password card again). */
 const SCREENSHOTS_HREF = '/documents?again=1&send=bank_statement';
@@ -217,7 +217,7 @@ export function LockedPdfBox({
          ) : (
             <p className="text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.privacy}</p>
          )}
-         <button className={buttonClass} disabled={!password.trim() || busy} type="submit">
+         <button aria-busy={busy || undefined} className={buttonClass} disabled={!password.trim() || busy} type="submit">
             {busy ? copy.opening : copy.open}
          </button>
          {shotsButton(

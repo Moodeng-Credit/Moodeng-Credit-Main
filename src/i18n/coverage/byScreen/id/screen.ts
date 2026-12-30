@@ -1201,5 +1201,8 @@ export const idScreen: Record<string, string> = {
    'Another account': 'Rekening lain',
    'Both': 'Dua-duanya',
    'Some payments went out to apps and sites. About how much a month?':
-      'Ada beberapa pembayaran ke aplikasi dan situs. Kira-kira berapa sebulan?'
+      'Ada beberapa pembayaran ke aplikasi dan situs. Kira-kira berapa sebulan?',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'Geser untuk kirim videomu',
+   'Send my video': 'Kirim videoku'
 };

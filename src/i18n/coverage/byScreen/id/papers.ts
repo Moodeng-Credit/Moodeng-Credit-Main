@@ -919,5 +919,9 @@ export const idPapers: Record<string, string> = {
    'Keep my limit': 'Pertahankan limitku',
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Jaga dirimu baik-baik.',
-   'Delete my account': 'Hapus akunku'
+   'Delete my account': 'Hapus akunku',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'Seret dokumenmu ke dalam folder',
+   'Drag your papers into the folder': 'Seret semua dokumenmu ke dalam folder',
+   'Slide to send to the team': 'Geser untuk kirim ke tim'
 };

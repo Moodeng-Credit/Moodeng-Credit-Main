@@ -31,7 +31,7 @@ export default function InterviewStartCard({
                <div role="alert">
                   <ConnectHero image={CONNECT_HIPPOS.waiting} subtitle={L('startSaved')} title={L('startFail')} />
                </div>
-               <PrimaryButton disabled={busy} onClick={onRetry}>
+               <PrimaryButton busy={busy} disabled={busy} onClick={onRetry}>
                   {busy ? <Loader2 aria-label={L('checking')} className="mx-auto size-5 animate-spin" /> : L('vAgain')}
                </PrimaryButton>
                {onGoOn && fails >= GO_ON_AFTER && !busy ? <GhostButton onClick={onGoOn}>{L('startGoOn')}</GhostButton> : null}

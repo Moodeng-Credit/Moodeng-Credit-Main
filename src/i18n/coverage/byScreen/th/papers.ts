@@ -861,5 +861,9 @@ export const thPapers: Record<string, string> = {
    'Keep my limit': 'ใช้วงเงินเดิม',
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'ดูแลตัวเองด้วยนะ',
-   'Delete my account': 'ลบบัญชีของฉัน'
+   'Delete my account': 'ลบบัญชีของฉัน',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'ลากเอกสารของคุณใส่แฟ้ม',
+   'Drag your papers into the folder': 'ลากเอกสารทั้งหมดของคุณใส่แฟ้ม',
+   'Slide to send to the team': 'เลื่อนเพื่อส่งให้ทีมงาน'
 };

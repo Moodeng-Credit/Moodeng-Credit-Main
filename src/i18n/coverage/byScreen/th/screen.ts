@@ -1198,5 +1198,8 @@ export const thScreen: Record<string, string> = {
    'Another account': 'บัญชีอื่น',
    'Both': 'ทั้งสองอย่าง',
    'Some payments went out to apps and sites. About how much a month?':
-      'มีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ ประมาณเดือนละเท่าไหร่?'
+      'มีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ ประมาณเดือนละเท่าไหร่?',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'เลื่อนเพื่อส่งวิดีโอของคุณ',
+   'Send my video': 'ส่งวิดีโอของฉัน'
 };

@@ -92,7 +92,7 @@ export function SocialHandlesStep({
          </div>
          {errorText ? <p className="text-[14px] text-red-600 dark:text-red-400">{errorText}</p> : null}
          <div className="mt-auto flex flex-col gap-1 pt-1">
-            <PrimaryButton disabled={!hasOne || save.isPending} onClick={() => save.mutate(false)}>
+            <PrimaryButton busy={save.isPending} disabled={!hasOne || save.isPending} onClick={() => save.mutate(false)}>
                {save.isPending ? 'Saving…' : 'Continue'}
             </PrimaryButton>
             <GhostButton disabled={save.isPending} onClick={() => save.mutate(true)}>

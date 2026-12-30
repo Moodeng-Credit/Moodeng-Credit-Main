@@ -11,6 +11,7 @@ import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { SignPromise } from '@/components/SignPromise';
+import SlideAcross from '@/components/slide/SlideAcross';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
@@ -1301,9 +1302,19 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                               ) : null}
                            </div>
                         ) : null}
-                        <PrimaryButton onClick={() => void send()}>
-                           {leftCount ? `Send (${leftCount} left)` : papers ? 'Send now' : 'Send to the team'}
-                        </PrimaryButton>
+                        {leftCount ? (
+                           // Something is missing: a tap takes them to it.
+                           <PrimaryButton onClick={() => void send()}>{`Send (${leftCount} left)`}</PrimaryButton>
+                        ) : (
+                           // A slide, not the folder: the bar stays low on a small phone.
+                           <SlideAcross
+                              button={papers ? 'Send now' : 'Send to the team'}
+                              doing={good.length ? 'Sending your papers…' : 'Sending your answers…'}
+                              label="Slide to send to the team"
+                              onGo={send}
+                              onTry={(end) => trackProofLink('proof_send_slide', { end, files: good.length })}
+                           />
+                        )}
                      </div>
                   ) : null}
                </>

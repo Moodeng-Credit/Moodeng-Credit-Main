@@ -276,7 +276,7 @@ export default function LimitChoiceStep({
                      {copy.failed}
                   </p>
                ) : null}
-               <PrimaryButton disabled={!picked || state === 'busy'} onClick={() => void choose()}>
+               <PrimaryButton busy={state === 'busy'} disabled={!picked || state === 'busy'} onClick={() => void choose()}>
                   {picked === 'keep' ? copy.keep.button(money) : picked === 'new' ? copy.new.button() : copy.pick}
                </PrimaryButton>
             </div>

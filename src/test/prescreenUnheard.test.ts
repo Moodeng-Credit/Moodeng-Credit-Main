@@ -183,15 +183,15 @@ describe('"I couldn’t hear you" on the pre-screening page', () => {
       await start();
       server.invoke.mockResolvedValue(UNHEARD);
       await record();
-      await click('Next');
+      await click('Send my video');
       expect(text()).toContain('I couldn’t hear you. Turn off the TV, hold the phone close and record again.');
       // Ready to record again: the silent clip is gone and can't be used.
-      expect([Boolean(button('Record again')), button('Use this one'), button('Next')]).toEqual([true, null, null]);
+      expect([Boolean(button('Record again')), button('Use this one'), button('Send my video')]).toEqual([true, null, null]);
       expect(savedAnswers()).toEqual([]);
       await record('Record again');
       // Watching the new one back: the old message is gone.
       expect(text()).not.toContain('hear you');
-      await click('Next');
+      await click('Send my video');
       expect(filters()).toEqual([true, false]);
       expect(text()).toContain('I still can’t hear you. No problem! Type your answer.');
       expect([button('Record again'), button('Try the camera again')]).toEqual([null, null]);
@@ -213,9 +213,9 @@ describe('"I couldn’t hear you" on the pre-screening page', () => {
       await start();
       server.invoke.mockResolvedValueOnce(UNHEARD).mockResolvedValueOnce(FINE);
       await record();
-      await click('Next');
+      await click('Send my video');
       await record('Record again');
-      await click('Next');
+      await click('Send my video');
       expect(text()).toContain('What is this loan for?');
       expect(events('clip_unheard_again')).toEqual([{ q: 'intro', heard: true, filter: 'filter_off' }]);
       expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: expect.any(String) });
@@ -225,9 +225,9 @@ describe('"I couldn’t hear you" on the pre-screening page', () => {
       await start();
       server.invoke.mockResolvedValueOnce(UNHEARD).mockResolvedValueOnce(TIP);
       await record();
-      await click('Next');
+      await click('Send my video');
       await record('Record again');
-      await click('Next');
+      await click('Send my video');
       expect(text()).toContain('We can’t quite see your face yet.');
       expect(text()).not.toContain('hear you');
       await click('Use this one');
@@ -238,7 +238,7 @@ describe('"I couldn’t hear you" on the pre-screening page', () => {
       await start();
       server.invoke.mockRejectedValueOnce(new Error('down'));
       await record();
-      await click('Next');
+      await click('Send my video');
       expect(text()).toContain('What is this loan for?');
    });
    it('the page says it can ask again; only a clear "heard: false" counts', async () => {

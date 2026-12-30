@@ -157,7 +157,8 @@ export function PaperQuestionBox({
                   value={text}
                />
                <button
-                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-[12px] bg-[#6b55f7] px-4 text-[15px] font-bold text-white disabled:opacity-40"
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-[12px] bg-[#6b55f7] px-4 text-[15px] font-bold text-white disabled:opacity-40 aria-busy:!opacity-100"
+                  aria-busy={busy || undefined}
                   disabled={busy || !text.trim()}
                   onClick={() => void send(text)}
                   type="button"

@@ -618,7 +618,7 @@ export default function ReachStep({
                ))}
             </ul>
             {alert}
-            <PrimaryButton disabled={busy} onClick={() => void agree()}>
+            <PrimaryButton busy={busy} disabled={busy} onClick={() => void agree()}>
                {busy ? spin : copy.agree}
             </PrimaryButton>
          </>
@@ -712,7 +712,7 @@ export default function ReachStep({
                      {codeError}
                   </p>
                ) : null}
-               <PrimaryButton disabled={code.length < SMS_CODE_LENGTH || busy} onClick={() => void confirmCode()}>
+               <PrimaryButton busy={busy} disabled={code.length < SMS_CODE_LENGTH || busy} onClick={() => void confirmCode()}>
                   {busy ? spin : copy.confirm}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : link(copy.change, changeNumber)}
@@ -745,7 +745,7 @@ export default function ReachStep({
                   </span>
                </label>
                {alert}
-               <PrimaryButton disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
+               <PrimaryButton busy={busy} disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
                   {busy ? spin : signInPhone ? copy.next : copy.send}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : null}

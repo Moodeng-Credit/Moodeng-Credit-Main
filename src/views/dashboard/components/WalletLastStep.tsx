@@ -63,7 +63,7 @@ export default function WalletLastStep({ onDone, onClose }: { onDone: (address: 
                   Quick face check
                </PrimaryButton>
             ) : (
-               <PrimaryButton disabled={busy || !openfort.isConfigured} onClick={() => void create()}>
+               <PrimaryButton busy={busy} disabled={busy || !openfort.isConfigured} onClick={() => void create()}>
                   {busy ? <Loader2 aria-label="Making your wallet" className="mx-auto size-5 animate-spin" /> : 'Make my wallet & send'}
                </PrimaryButton>
             )}

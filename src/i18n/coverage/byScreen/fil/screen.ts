@@ -419,5 +419,8 @@ export const filScreen: Record<string, string> = {
    'Whose account does the money go through?': 'Kaninong account dumadaan ang pera?',
    'My own': 'Sa akin',
    'Another account': 'Sa ibang account',
-   'Both': 'Pareho'
+   'Both': 'Pareho',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'I-slide para ipadala ang video',
+   'Send my video': 'Ipadala ang video ko'
 };
