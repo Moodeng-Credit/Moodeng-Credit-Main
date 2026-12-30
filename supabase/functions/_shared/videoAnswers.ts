@@ -16,7 +16,7 @@ import { withToday } from './aiToday.ts';
 import { APPS_MAX_INLINE_BYTES, readVideoWithGemini } from './appsGemini.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Heard, hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
-import { preScreeningChat } from './preScreening.ts';
+import { preScreeningChat } from './preScreeningChat.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { needsAuthenticatorCode } from './secondStep.ts';
 import { callTelegramApi } from './telegram.ts';

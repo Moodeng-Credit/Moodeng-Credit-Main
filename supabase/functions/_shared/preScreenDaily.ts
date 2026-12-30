@@ -7,7 +7,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { settledUsers } from './heldAgain.ts';
 import { gaveUpRows, preScreenCatchUp } from './preScreenCatchUp.ts';
 import { bkk, loopOf } from './preScreenLoop.ts';
-import { preScreeningChat } from './preScreening.ts';
+import { preScreeningChat } from './preScreeningChat.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 const DAY = 86_400_000;

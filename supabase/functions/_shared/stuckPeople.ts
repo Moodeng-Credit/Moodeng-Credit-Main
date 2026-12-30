@@ -13,7 +13,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
-import { preScreeningChat } from './preScreening.ts';
+import { preScreeningChat } from './preScreeningChat.ts';
 import { LIST_DAYS, looksLikeNo, onList, quietAtBottom, warningsOf } from './stuckList.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';

@@ -81,6 +81,7 @@ import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
 import { MAX_TRIES } from './preScreenCatchUp.ts';
+import { preScreeningChat } from './preScreeningChat.ts';
 
 // The team's decision buttons (handled in telegram-webhook via preScreeningDecision.ts).
 export const preScreeningDecisionRow = (id: string): TelegramInlineKeyboard[number] => [
@@ -716,17 +717,8 @@ async function gradeWithModel(
    return gradeOnce(apiKey, MODEL, user, definitions);
 }
 
-// The "Pre Screening" Telegram group (telegram_bot_settings.prescreen_chat_id, George 2026-11-18);
-// the KYC group until it's set.
-export const preScreeningChat = async (svc: SupabaseClient) => {
-   const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['prescreen_chat_id', 'kyc_alert_chat_id']);
-   const rows = (data ?? []) as Array<{ key: string; value: string | null }>;
-   return (
-      rows.find((r) => r.key === 'prescreen_chat_id')?.value?.trim() ||
-      rows.find((r) => r.key === 'kyc_alert_chat_id')?.value?.trim() ||
-      null
-   );
-};
+// preScreeningChat lives in preScreeningChat.ts, a file with nothing of the paper checks behind it; passed on here for old imports.
+export { preScreeningChat };
 const teamChat = preScreeningChat;
 
 // Telegram's limit is 4096 characters; a refused card means no ✅/❌ and no auto-decide, so trim instead.
