@@ -943,7 +943,7 @@ export default function CallSheet({
                </p>
             ) : null}
             <div
-               className={`grid gap-5 lg:items-start ${paper?.wide ? 'lg:grid-cols-[minmax(0,min(44rem,55%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
+               className={`grid gap-5 lg:items-start ${paper?.wide ? 'lg:grid-cols-[minmax(0,min(54rem,60%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
             >
                {/* Left: who they are and what we can prove. Stays in view while the host fills in the right side. */}
                <aside

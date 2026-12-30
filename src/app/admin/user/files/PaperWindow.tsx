@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 
 import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { STATE_LOOK } from '@/app/admin/scorecard/stateLook';
@@ -8,6 +8,7 @@ import { PAPER_WINDOW_ID } from '@/app/admin/scorecard/useRowPapers';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelLine } from '@/app/admin/user/files/LabelLine';
 import { isLine, labelGroups, type LabelStep, labelSteps, quotedStep } from '@/app/admin/user/files/labelSteps';
+import { Magnifier, useMagnifierSwitch } from '@/app/admin/user/files/Magnifier';
 import { PaperList } from '@/app/admin/user/files/PaperInline';
 import { LabelsContext } from '@/app/admin/user/files/PaperLabels';
 import '@/app/admin/user/files/paperWindow.css';
@@ -161,7 +162,8 @@ export type PaperWindowProps = {
    items: SentItem[];
    urls: Record<string, string>;
    quoted: { key: string; file: number; page?: number } | null;
-   onBig: (key: string, file: number, page?: number) => void;
+   /** `here` = the page they are reading: the big view opens on it. */
+   onBig: (key: string, file: number, page?: number, here?: boolean) => void;
    /** `back` = they were in the window: the row's button gets the focus back. */
    onClose: (back: boolean) => void;
    /** At the right of the screen, or over the column it is drawn in. */
@@ -177,7 +179,15 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
    const { list, at, go: goPage } = usePages();
    const { kinds, none } = ROW_LOOK[row.key];
    const files = useMemo(() => items.flatMap((i) => i.files.map((f, n) => ({ f, key: i.key, n, group: i.group }))), [items]);
-   const now = files.find(({ f }) => f.path === at.path)?.f;
+   const reading = files.find(({ f }) => f.path === at.path);
+   const now = reading?.f;
+   const [glass, flipGlass] = useMagnifierSwitch();
+   /** "Open big" of the paper being read opens the page being read; of another one, that paper as before. */
+   const openBig = (key: string, file: number, page?: number) => {
+      const first = quoted?.key === key ? quoted.file : 0;
+      if (reading?.key === key && (file === reading.n || file === first)) onBig(key, reading.n, at.page, true);
+      else onBig(key, file, page);
+   };
    const [on, setOn] = useState(labelsWereOn);
    const [picked, setPicked] = useState<string | null>(null);
    // What is saved is free to ask for. New labels cost money: made only while they are shown.
@@ -318,6 +328,7 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
       if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'l' || e.key === 'L') show(!on);
+      else if (e.key === 'm' || e.key === 'M') flipGlass();
       else if (on && (e.key === 'n' || e.key === 'N')) next(e.shiftKey ? -1 : 1);
       else if (e.key === 'Escape' && pickedNow) {
          // The first one lets go of the label, the next one closes the window.
@@ -360,7 +371,7 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
          {/* Its own scrolling: at either end the page behind stays where it is. Focusable, so the arrow keys work in it. */}
          <div aria-label="Pages" className="pw-body" ref={list} role="group" tabIndex={0}>
             <LabelsContext.Provider value={labels}>
-               <PaperList items={items} onBig={onBig} quoted={quoted} urls={urls} whole />
+               <PaperList items={items} onBig={openBig} quoted={quoted} urls={urls} whole />
             </LabelsContext.Provider>
          </div>
          {on ? (
@@ -378,10 +389,24 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
                steps={steps}
             />
          ) : null}
+         {glass ? <Magnifier find={(at) => at.closest('[data-sheet]')?.querySelector('img')} scope={list} /> : null}
          <div className="pw-foot">
-            <button aria-pressed={on} className="pw-btn" data-kind="labels" onClick={() => show(!on)} type="button">
-               {on ? 'Hide labels' : 'Show labels'}
-            </button>
+            <span className="pw-tools">
+               <button aria-pressed={on} className="pw-btn" data-kind="labels" onClick={() => show(!on)} type="button">
+                  {on ? 'Hide labels' : 'Show labels'}
+               </button>
+               <button
+                  aria-label="Magnifying glass"
+                  aria-pressed={glass}
+                  className="pw-btn"
+                  data-kind="glass"
+                  onClick={flipGlass}
+                  title="Magnifying glass: move over the paper (M)"
+                  type="button"
+               >
+                  <Search aria-hidden="true" size={18} strokeWidth={2.6} />
+               </button>
+            </span>
             <span className="pw-steps">
                <button aria-label="Page before" className="pw-btn" disabled={at.n <= 1} onClick={() => go(-1)} type="button">
                   <ChevronLeft aria-hidden="true" size={20} strokeWidth={2.6} />

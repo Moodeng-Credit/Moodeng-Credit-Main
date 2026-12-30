@@ -87,6 +87,10 @@
    width: 1.25rem;
    height: 1.25rem;
 }
+.pt-zoom button[aria-pressed='true'] {
+   background: #f4f0fb;
+   color: #1b1526;
+}
 .pt-icon:hover:not(:disabled),
 .pt-zoom button:hover {
    background: #2b2338;
