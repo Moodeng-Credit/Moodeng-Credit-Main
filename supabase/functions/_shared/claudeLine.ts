@@ -12,6 +12,8 @@
 //              a Gemini answer, so everything after it (rules, flags, questions, posts) is the code that ran before.
 //   failed     Claude could not answer it: Gemini is asked, as before.
 //   waiting for more than 20 hours (no batch ran): Gemini is asked, so nobody's paper waits on a Mac that is off.
+//   closed     their account was closed meanwhile: the paper is still read, for the team only (paperRetry.ts sortPapers).
+//   no wait    where a paper can't wait (the switch paper_retry is off) the line is not asked at all: Gemini, at once.
 //   broken     the line can't be reached: Gemini is asked, as before.
 //   only for   a call that names its line (geminiFetch's last argument). Videos, sound and chat never do, and a
 //              question with a video or a sound in it is never taken.
