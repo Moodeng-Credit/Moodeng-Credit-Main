@@ -68,13 +68,19 @@ describe('what shows', () => {
    });
 
    it('the busiest days say when, how many and how much, and what is not in them', () => {
-      expect(webPayView(webPayFixture('maybe')).week).toBe('4 in 7 days, 5 Oct to 10 Oct (₱270)');
+      expect(webPayView(webPayFixture('maybe'), true).week).toBe('4 in 7 days, 5 Oct to 10 Oct (₱270)');
+      expect(webPayView(webPayFixture('likely'), true).week).toBe('7 in 7 days, 5 Oct to 11 Oct (₱500)');
       expect(webPayView(webPayFixture('betting')).week).toBe('4 in 7 days, 5 Oct to 10 Oct (₱270), without those traced to somebody else');
       expect(webPayView(webPayFixture('few')).week).toBeNull();
       const maybe = webPayFixture('maybe');
-      expect(webPayView({ ...maybe, week: { from: '2026-10-05', to: '2026-10-05', n: 3, php: 90 } }).week).toBe(
+      expect(webPayView({ ...maybe, week: { from: '2026-10-05', to: '2026-10-05', n: 3, php: 90 } }, true).week).toBe(
          '3 on one day, 5 Oct (₱90)'
       );
+   });
+
+   it('the busiest days are left out where the sentence has them already', () => {
+      expect(webPayView(webPayFixture('maybe')).week).toBeNull();
+      expect(webPayView(webPayFixture('likely')).week).toBeNull();
    });
 
    it('betting sites come first, whatever order they arrive in', () => {
@@ -102,11 +108,13 @@ describe('the block', () => {
             .join(' · ')
       );
       expect(host.querySelectorAll('tbody tr')).toHaveLength(Math.min(r.n, WEB_PAY_FIRST));
-      expect(Boolean(part('week'))).toBe(r.week !== null);
+      expect(Boolean(part('week'))).toBe(level === 'betting');
       expect(Boolean(part('names'))).toBe(r.names.length > 0);
       expect(part('ask')?.textContent ?? null).toBe(r.ask ? `What would settle it${r.ask}` : null);
-      expect(host.querySelector('[data-testid="web-pay"]')?.getAttribute('data-tone')).toBe(
-         level === 'likely' || level === 'maybe' ? 'butter' : null
+      // The same pale panel for all: only the sentence has the colour.
+      expect(host.querySelector('[data-testid="web-pay"]')?.hasAttribute('data-tone')).toBe(false);
+      expect([...host.querySelectorAll('[class*="--bento-warn"]')].map((x) => x.textContent)).toEqual(
+         level === 'likely' || level === 'maybe' ? [r.line] : []
       );
       // It decides nothing.
       expect(host.textContent).not.toMatch(/reject|approve/i);
@@ -141,15 +149,19 @@ describe('the block', () => {
       expect(button(/^Show/)).toBeUndefined();
    });
 
-   it('no Web Pay: nothing. Not read: it says so and can be tried again. Loading: it says so', () => {
+   it('no Web Pay: nothing. Loading: nothing. Not read: it says so and can be tried again', () => {
       block(null);
       expect(host.innerHTML).toBe('');
       block('loading');
-      expect(host.textContent).toBe('Web Pay payments · Loading…');
+      expect(host.innerHTML).toBe('');
       block('failed');
       expect(host.textContent).toBe('Web Pay: not checked. The papers could not be read.Try again');
       act(() => button(/^Try again$/)?.click());
       expect(again).toHaveBeenCalledTimes(1);
+      // Still "not checked" while it is read again.
+      block('retrying');
+      expect(host.textContent).toBe('Web Pay: not checked. The papers could not be read.Trying again…');
+      expect(button(/^Trying again/)?.disabled).toBe(true);
    });
 });
 

@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, TriangleAlert } from 'lucide-react';
 
 import { FoldBox, FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { LINK_BTN } from '@/app/admin/scorecard/scorecardLook';
@@ -15,22 +15,18 @@ const Bet = ({ children }: { children: ReactNode }) => <span className="font-bol
 /** A name a payment was traced to. */
 const Name = ({ name, bet }: { name: string; bet: boolean }) => (bet ? <Bet>{name}, betting site</Bet> : name);
 
-/** Nothing at all when there is no Web Pay in their papers. `saidAbove`: "What doesn't add up" has its Web Pay line. */
+const SIGN = '-mt-0.5 mr-1 inline size-4';
+
+/** Nothing at all when there is no Web Pay in their papers, and nothing while it is read. `saidAbove`: "What doesn't add up" has its Web Pay line. */
 export function WebPayBlock({ state, saidAbove, onAgain }: { state: WebPayState; saidAbove: boolean; onAgain: () => void }) {
    const [all, setAll] = useState(false);
-   if (state === null) return null;
-   if (state === 'loading')
-      return (
-         <p aria-busy="true" className="mt-3 text-[13px] text-[#a89bb8]" data-testid="web-pay-loading">
-            <span className="font-bold text-white">Web Pay payments</span> · Loading…
-         </p>
-      );
-   if (state === 'failed')
+   if (state === null || state === 'loading') return null;
+   if (state === 'failed' || state === 'retrying')
       return (
          <p className="mt-3 text-[13px] text-[#cfc6dd]" data-testid="web-pay-failed" role="alert">
             <span className="font-bold text-white">Web Pay: not checked.</span> The papers could not be read.
-            <button className={LINK_BTN} onClick={onAgain} type="button">
-               Try again
+            <button className={LINK_BTN} disabled={state === 'retrying'} onClick={onAgain} type="button">
+               {state === 'retrying' ? 'Trying again…' : 'Try again'}
             </button>
          </p>
       );
@@ -38,19 +34,21 @@ export function WebPayBlock({ state, saidAbove, onAgain }: { state: WebPayState;
    const pays = all ? v.pays : v.pays.slice(0, WEB_PAY_FIRST);
    return (
       <FoldBox className="mt-3" name="web-pay" title="Web Pay payments">
-         <div
-            className="ev-tile ev-box ph-no-capture space-y-2.5 break-words"
-            data-clarity-mask="true"
-            data-testid="web-pay"
-            data-tone={v.tone === 'ask' ? 'butter' : undefined}
-         >
+         <div className="ev-tile ev-box ph-no-capture space-y-2.5 break-words" data-clarity-mask="true" data-testid="web-pay">
             <div className="space-y-1">
                {v.line ? (
                   <p className="max-w-[75ch]" data-part="line">
                      {v.tone === 'good' ? (
-                        <CircleCheck aria-hidden="true" className="-mt-0.5 mr-1 inline size-4 text-[var(--bento-ok)]" strokeWidth={2.6} />
+                        <CircleCheck aria-hidden="true" className={`${SIGN} text-[var(--bento-ok)]`} strokeWidth={2.6} />
                      ) : null}
-                     {v.line}
+                     {v.tone === 'ask' ? (
+                        <span className="text-[var(--bento-warn)]">
+                           <TriangleAlert aria-hidden="true" className={SIGN} strokeWidth={2.6} />
+                           {v.line}
+                        </span>
+                     ) : (
+                        v.line
+                     )}
                   </p>
                ) : null}
                <p className="tabular-nums first-letter:uppercase" data-part="counts">

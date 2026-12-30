@@ -9,7 +9,8 @@ import type { WebPayRead } from '../../../../supabase/functions/_shared/webPayRe
 /** Payments shown before "Show all". */
 export const WEB_PAY_FIRST = 10;
 
-export type WebPayState = 'loading' | 'failed' | WebPayRead | null;
+/** `retrying` = it failed and is being read again: still not checked. */
+export type WebPayState = 'loading' | 'failed' | 'retrying' | WebPayRead | null;
 
 type Count = { key: 'bet' | 'other' | 'open'; text: string };
 export type WebPayView = {
@@ -44,8 +45,9 @@ function lineOf(r: WebPayRead, saidAbove: boolean): string | null {
    return r.level === 'likely' ? 'There is betting by name in their papers too.' : r.line;
 }
 
-function weekOf(r: WebPayRead): string | null {
-   if (!r.week) return null;
+function weekOf(r: WebPayRead, saidAbove: boolean): string | null {
+   // Their own sentence has the same days, count and pesos.
+   if (!r.week || (!saidAbove && (r.level === 'likely' || r.level === 'maybe'))) return null;
    const { from, to, n, php } = r.week;
    const when = from === to ? `${n} on one day, ${dayWords(from)}` : `${n} in 7 days, ${dayWords(from)} to ${dayWords(to)}`;
    return `${when} (${pesos(php)})${r.other.n ? ', without those traced to somebody else' : ''}`;
@@ -56,7 +58,7 @@ export function webPayView(r: WebPayRead, saidAbove = false): WebPayView {
       tone: TONE[r.level],
       line: lineOf(r, saidAbove),
       counts: COUNTS.flatMap(([key, words]) => (r[key].n ? [{ key, text: `${words}: ${r[key].n} (${pesos(r[key].php)})` }] : [])),
-      week: weekOf(r),
+      week: weekOf(r, saidAbove),
       names: [...r.names]
          .sort((a, b) => Number(b.bet) - Number(a.bet))
          .map((x) => ({ name: x.name, bet: x.bet, times: `${x.n} payment${x.n === 1 ? '' : 's'}`, php: pesos(x.php) })),

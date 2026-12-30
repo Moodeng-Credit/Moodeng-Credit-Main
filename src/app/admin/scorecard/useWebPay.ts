@@ -10,7 +10,6 @@ export function useWebPay(userId: string, off: boolean): { state: WebPayState; a
    useEffect(() => {
       if (off) return undefined;
       let live = true;
-      setGot(null);
       loadWebPay(userId).then(
          (state) => live && setGot({ userId, state }),
          () => live && setGot({ userId, state: 'failed' })
@@ -19,6 +18,9 @@ export function useWebPay(userId: string, off: boolean): { state: WebPayState; a
          live = false;
       };
    }, [userId, off, turn]);
-   const again = useCallback(() => setTurn((n) => n + 1), []);
+   const again = useCallback(() => {
+      setGot({ userId, state: 'retrying' });
+      setTurn((n) => n + 1);
+   }, [userId]);
    return { state: off ? null : got?.userId === userId ? got.state : 'loading', again };
 }
