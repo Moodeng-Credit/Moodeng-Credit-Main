@@ -239,4 +239,39 @@ Deno.test('papers that wait for a person: the team is told at once, the borrower
    link({ status: 'open' }, true);
    assertEquals((await postPapersWaiting(svc, 'p1', out)).ok, false);
    assertEquals(sent.length, 3);
+   // asked for 3 times and still not here: said in its own line, next to the paper they did send
+   link(
+      {
+         items: [
+            { id: 'papers_payslips', label: 'Payslips for the whole month', waiting: true },
+            { id: 'papers_history', label: 'One month of GCash or bank history', waiting: true, enough: true }
+         ]
+      },
+      false
+   );
+   await postPapersWaiting(svc, 'p1', out);
+   assertStringIncludes(sent[3].text, 'Papers: Payslips for the whole month\n');
+   assertStringIncludes(
+      sent[3].text,
+      'Asked for 3 times and still not here: One month of GCash or bank history. The app does not ask again. "Looks good" lets the request go on without it.'
+   );
+   // only that paper: no empty "Papers:" line
+   link({ items: [{ id: 'papers_history', label: 'One month of GCash or bank history', waiting: true, enough: true }] }, false);
+   await postPapersWaiting(svc, 'p1', out);
+   assert(!sent[4].text.includes('Papers:'));
+   // a row the rule only keeps for later is nobody's work: not listed, and alone it is nothing to tell
+   link(
+      {
+         items: [
+            { id: 'papers_payslips', label: 'Payslips for the whole month', waiting: true },
+            { id: 'papers_bill', label: 'The bill', waiting: true, later: 'night' }
+         ]
+      },
+      false
+   );
+   await postPapersWaiting(svc, 'p1', out);
+   assert(!sent[5].text.includes('The bill'));
+   link({ items: [{ id: 'papers_bill', label: 'The bill', waiting: true, later: 'unread' }] }, false);
+   assertEquals((await postPapersWaiting(svc, 'p1', out)).ok, false);
+   assertEquals(sent.length, 6);
 });
