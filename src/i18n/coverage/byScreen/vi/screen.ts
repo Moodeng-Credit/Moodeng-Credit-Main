@@ -324,7 +324,6 @@ export const viScreen: Record<string, string> = {
    'Your best guess is fine. You’ll show proof soon.': 'Ước lượng là được. Lát nữa bạn sẽ gửi bằng chứng.',
    'Any other money coming in?': 'Có khoản tiền nào khác về không?',
    'Show your payslips': 'Cho xem phiếu lương của bạn',
-   'How much is your rent each month?': 'Tiền thuê nhà của bạn mỗi tháng là bao nhiêu?',
    'Thanks. A few more so your loan fits you.': 'Cảm ơn bạn. Thêm vài câu nữa để khoản vay phù hợp với bạn.',
    'About how much are your bills each month?': 'Hóa đơn của bạn mỗi tháng khoảng bao nhiêu?',
    'Electricity, water, internet, phone.': 'Điện, nước, internet, điện thoại.',

@@ -20,7 +20,13 @@ export const MONEY_NOW_COPY = {
       hoursLow: '4 or less',
       hoursHigh: '12 or more',
       rent: 'Do you pay rent?',
-      rentOpt: { pay: 'Yes', share: 'I share it', none: 'I don’t pay rent' },
+      rentOpt: {
+         pay: 'Yes, I pay rent',
+         share: 'I share the rent',
+         own: 'I own my home',
+         family: 'I live with family',
+         job: 'My job gives me a place'
+      },
       rentAmount: 'Rent a month',
       shareAmount: 'Your share a month',
       guess: 'A guess is fine.',
@@ -70,6 +76,7 @@ export const MONEY_NOW_COPY = {
       hoursShort: (n: number) => (n <= 4 ? '4 hrs or less' : n >= 12 ? '12+ hrs' : `${n} hrs`),
       rentLine: (php: string, shared: boolean) => `Rent ${php}${shared ? ' (shared)' : ''}`,
       noRent: 'No rent',
+      noRentWhy: { own: 'No rent: I own my home', family: 'No rent: I live with family', job: 'No rent: my job gives me a place' },
       billsLine: (php: string) => `Water and electricity ${php}`,
       billsPaidBy: 'Someone else pays the bills',
       none: 'None',
@@ -92,7 +99,13 @@ export const MONEY_NOW_COPY = {
       hoursLow: '4 pababa',
       hoursHigh: '12 pataas',
       rent: 'Nagrerenta ka ba?',
-      rentOpt: { pay: 'Oo', share: 'May kahati sa renta', none: 'Walang renta' },
+      rentOpt: {
+         pay: 'Oo, may renta',
+         share: 'May kahati sa renta',
+         own: 'Sarili kong bahay',
+         family: 'Nakatira sa pamilya',
+         job: 'Libreng tirahan sa trabaho'
+      },
       rentAmount: 'Renta kada buwan',
       shareAmount: 'Ang hati mo kada buwan',
       guess: 'Kahit tantya lang.',
@@ -142,6 +155,11 @@ export const MONEY_NOW_COPY = {
       hoursShort: (n: number) => (n <= 4 ? '4 oras pababa' : n >= 12 ? '12 oras pataas' : `${n} oras`),
       rentLine: (php: string, shared: boolean) => `Renta ${php}${shared ? ' (hati)' : ''}`,
       noRent: 'Walang renta',
+      noRentWhy: {
+         own: 'Walang renta: sarili kong bahay',
+         family: 'Walang renta: nakatira sa pamilya',
+         job: 'Walang renta: libreng tirahan sa trabaho'
+      },
       billsLine: (php: string) => `Tubig at kuryente ${php}`,
       billsPaidBy: 'May ibang nagbabayad ng bills',
       none: 'Wala',
@@ -182,7 +200,11 @@ export function recheckLines(a: CheckinAnswers, lang: Lang): Array<{ key: keyof 
          : null
    ];
    const home = [
-      a.rent.mode === 'none' ? copy.noRent : copy.rentLine(peso(a.rent.amount ?? 0), a.rent.mode === 'share'),
+      a.rent.mode === 'none'
+         ? a.rent.home
+            ? copy.noRentWhy[a.rent.home]
+            : copy.noRent
+         : copy.rentLine(peso(a.rent.amount ?? 0), a.rent.mode === 'share'),
       a.bills.none ? copy.billsPaidBy : copy.billsLine(peso(a.bills.amount ?? 0))
    ];
    const side = a.side.has === 'yes' ? [copy.aMonthShort(peso(a.side.amount ?? 0)), words(OPTIONS.sidefrom, a.side.from)] : [copy.none];

@@ -321,7 +321,6 @@ export const thScreen: Record<string, string> = {
    'Your best guess is fine. You’ll show proof soon.': 'ประมาณเอาก็ได้ อีกสักครู่คุณจะได้แสดงหลักฐาน',
    'Any other money coming in?': 'มีเงินเข้าจากทางอื่นอีกไหม?',
    'Show your payslips': 'แสดงสลิปเงินเดือนของคุณ',
-   'How much is your rent each month?': 'ค่าเช่าของคุณเดือนละเท่าไหร่?',
    'Thanks. A few more so your loan fits you.': 'ขอบคุณ อีกไม่กี่ข้อเพื่อให้เงินกู้เหมาะกับคุณ',
    'About how much are your bills each month?': 'บิลของคุณเดือนละประมาณเท่าไหร่?',
    'Electricity, water, internet, phone.': 'ค่าไฟ ค่าน้ำ ค่าอินเทอร์เน็ต ค่าโทรศัพท์',

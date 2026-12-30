@@ -1,3 +1,4 @@
+import type { RentHome } from '@/lib/intake/cards';
 import {
    CHECKIN_MAX_PESOS,
    CHECKIN_VALID,
@@ -21,6 +22,8 @@ export type MoneyNowDraft = {
    sideFrom: string[];
    sideAmt: string;
    rentMode: 'none' | 'pay' | 'share' | null;
+   /** Why there is no rent; null with mode 'none' = an older answer, so it is asked. */
+   rentHome: RentHome | null;
    rentAmt: string;
    /** null = not answered; true = someone else pays (no amount). */
    billsNone: boolean | null;
@@ -48,6 +51,7 @@ export const EMPTY_DRAFT: MoneyNowDraft = {
    sideFrom: [],
    sideAmt: '',
    rentMode: null,
+   rentHome: null,
    rentAmt: '',
    billsNone: null,
    billsAmt: '',
@@ -84,6 +88,7 @@ export function draftFrom(known: Partial<CheckinAnswers>): MoneyNowDraft {
    }
    if (known.rent) {
       d.rentMode = known.rent.mode;
+      d.rentHome = known.rent.home ?? null;
       d.rentAmt = text(known.rent.amount);
    }
    if (known.bills) {
@@ -122,7 +127,11 @@ export function answersFrom(d: MoneyNowDraft): Partial<CheckinAnswers> {
          from: d.sideHas === 'yes' ? d.sideFrom : [],
          amount: d.sideHas === 'yes' ? pesos(d.sideAmt) : null
       },
-      rent: { mode: d.rentMode as 'none', amount: d.rentMode && d.rentMode !== 'none' ? pesos(d.rentAmt) : null },
+      rent: {
+         mode: d.rentMode as 'none',
+         amount: d.rentMode && d.rentMode !== 'none' ? pesos(d.rentAmt) : null,
+         ...(d.rentMode === 'none' && d.rentHome ? { home: d.rentHome } : {})
+      },
       bills: { none: d.billsNone as boolean, amount: d.billsNone === false ? pesos(d.billsAmt) : null },
       debts: {
          has: d.debtsHas as 'yes' | 'no',
@@ -161,6 +170,8 @@ export const SCREEN_PARTS: ReadonlyArray<ReadonlyArray<keyof CheckinAnswers>> = 
 /** Pure: is this screen complete (so its button turns on)? */
 export const screenReady = (d: MoneyNowDraft, screen: number): boolean => {
    const a = answersFrom(d);
+   // "No rent" from before the reason was asked: no answer looks picked, so the button waits for one.
+   if (screen === 1 && d.rentMode === 'none' && !d.rentHome) return false;
    return (SCREEN_PARTS[screen] ?? []).every((k) => CHECKIN_VALID[k](a));
 };
 
