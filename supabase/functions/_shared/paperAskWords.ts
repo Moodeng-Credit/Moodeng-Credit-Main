@@ -81,6 +81,10 @@ const LABEL = 'A paper the AI would like';
 export const wantedLine = (team: readonly WordsOfAsk[]): string | null =>
    team.length ? `📄 ${LABEL}. Not asked: what is missing is asked in one place, their list.\n${team.map((q) => `• ${q.en}`).join('\n')}` : null;
 
+/** The same on a link's read, one note a paper. Never given to an AI that writes to them (stillNeeded.ts isNotAskedLine). Pure. */
+export const wantedNote = (words: string): string => `${LABEL} (not asked, their list asks for what is missing): “${words}”`;
+export const isWantedNote = (words: string): boolean => words.startsWith(`${LABEL} (`);
+
 type Check = { key: string; label: string; status: 'pass' | 'warn' | 'fail' | 'skip'; notes: string[] };
 export const PAPER_WANTED = 'paper_wanted';
 /**

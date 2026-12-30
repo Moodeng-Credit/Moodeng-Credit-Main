@@ -52,6 +52,13 @@ export const listAsks = (needed: StillNeeded | null | undefined, paper: string):
    needed?.papers.some((p) => p.id === paper) === true;
 
 /**
+ * The row that asks for two months of pay, also from an earnings screen (Deel, Grab): the rest of the pay (p6). A seller's "Proof of what
+ * you earn" is done with any one screen, so nobody asks for the rest there but p6. Pure.
+ */
+export const listAsksForPay = (needed: StillNeeded | null | undefined): boolean =>
+   needed?.papers.some((p) => p.id === 'papers_payslips' && p.label === 'Payslips for the whole month') === true;
+
+/**
  * The list without the send we are reading right now. Until its read is saved it is an unread file on the list too, and
  * it would answer our questions about itself: "the pay paper may be in", when this is that file. Pure.
  */

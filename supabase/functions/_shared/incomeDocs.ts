@@ -74,14 +74,14 @@ import { askOnPaper, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
-import { answeredBefore, listAsks, loadOnFile, paydayHistoryHeld, payPaperHeld, withoutThisSend } from './fileAsks.ts';
+import { answeredBefore, FIXED_ASK_DAYS, listAsks, listAsksForPay, loadOnFile, paydayHistoryHeld, payPaperHeld, withoutThisSend } from './fileAsks.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
 import { rowsToPutBack } from './rowsPutBack.ts';
-import { asksForMorePay, holdLend, isEarnings, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
+import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
 import { normalPay, oneTimeLines } from './oneTimePay.ts';
 // (was imported only by what moved to ./incomeDocChecks.ts)
@@ -2753,6 +2753,15 @@ export const payPaperQuestion = (country: 'Philippines' | 'Indonesia'): Borrower
 export const onlyAiStamp = (flags: readonly Pick<Flag, 'code'>[]): boolean =>
    flags.some((f) => f.code === 'ai_label') && !flags.some((f) => f.code === 'ai_generator');
 
+/** They answered p8 in words about this kind of paper in the last 30 days. `rows` = their other sends. Pure. */
+export const originalAnswered = (docType: string, rows: ReadonlyArray<{ extracted?: unknown; answers?: unknown; created_at?: unknown }> | null, now = Date.now()): boolean =>
+   (rows ?? []).some(
+      (r) =>
+         (r.extracted as { doc_type?: string } | null)?.doc_type === docType &&
+         now - Date.parse(String(r.created_at ?? '')) < FIXED_ASK_DAYS * 86_400_000 &&
+         answeredBefore('p8', [{ questions: [{ id: 'p8' }], answers: r.answers }])
+   );
+
 /** "Please send the original photo" (id p8): sent as new files, so the original goes through every check. Pure. */
 export const originalPhotoQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
    id: 'p8',
@@ -4295,7 +4304,7 @@ export const analyseIncomeDocument = async (
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
-         .select('extracted, metrics, decision, risk, verdict, questions, answers')
+         .select('extracted, metrics, decision, risk, verdict, questions, answers, created_at')
          .eq('user_id', row.user_id)
          .neq('id', id)
          .eq('status', 'done')
@@ -4596,14 +4605,16 @@ export const analyseIncomeDocument = async (
            )) ?? [])
          : [];
    // An AI stamp and nothing else from an AI tool: asked for the original (photo enhancers leave it too).
-   const originalAsk = !rejectedNow && onlyAiStamp(flags) ? [originalPhotoQuestion(country)] : [];
+   // Not again for a month once they answered it about the same kind of paper ("I don't have the original"): the team has their words, and
+   // the red mark stays for a person to look at.
+   const originalAsk = !rejectedNow && onlyAiStamp(flags) && !originalAnswered(doc.doc_type, mine) ? [originalPhotoQuestion(country)] : [];
    // What we hold from every door (fileAsks.ts): a payslip from sign-up or a proof link, a history from the history step,
    // what the ONE list says, what they answered on another send. Started here and read below, so it costs the AI's
    // questions no time; only when one of the fixed asks could go out.
    const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
    const payslipAsks = doc.doc_type === 'payslip' && !rejectedNow;
    const payPaperWanted = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs, paperOnFile);
-   const onFileLook = !rejectedNow && !teamOnly && (payslipAsks || payPaperWanted) ? loadOnFile(supabase, row.user_id, id) : Promise.resolve(null);
+   const onFileLook = !rejectedNow && !teamOnly && (payslipAsks || payPaperWanted || missingPapers.some((m) => m.key === 'rest_of_pay')) ? loadOnFile(supabase, row.user_id, id) : Promise.resolve(null);
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
@@ -4634,11 +4645,11 @@ export const analyseIncomeDocument = async (
    if (historyHeld || paperHeld) console.log('income doc: not asked for what is on file', JSON.stringify({ id, history: historyHeld, pay_paper: paperHeld }));
    const payPaper = payPaperWanted && !paperInSend && !paperHeld ? [payPaperQuestion(country)] : [];
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
+   // The rest of their pay not when the list has a row for it: "I can't get this" there takes it to a person (paper_states, 20261231070000).
    const missingAsks =
-      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
-   // A paper the AI would like is for the team, not a question (paperAskWords.ts). Not on an earnings screen: words are the only way on
-   // for somebody who just started and has no older payments (their row waits for a person once they answered).
-   const wanted = isEarnings(doc.doc_type) ? { ask: aiQuestions, team: [] } : splitAsks(aiQuestions);
+      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore) && !(m.key === 'rest_of_pay' && listAsksForPay(onFile?.needed))).map((m) => missingPaperQuestion(m, country)) : [];
+   // A paper the AI would like is for the team, not a question (paperAskWords.ts).
+   const wanted = splitAsks(aiQuestions);
    // The other half of the month (p0): the row asks for it. Its sentence is kept for the links.
    const half = halfHold && risk !== 'red' ? otherHalfAsks(doc, (mine ?? []) as HalfRow[], prescreenSlips, country, manilaToday()) : [];
    const halfOnList = half.length > 0 && listAsks(onFile?.needed, 'papers_payslips');
@@ -5028,7 +5039,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
             already_asked: pairs.map((p) => ({ question: p.asked_them, answer: aboutHelp(p) ? '(answered, for the team)' : p.answer }))
          });
          // A paper the AI would like is for the team (as on the first read). Ours stay: they ask what a paper says.
-         const split = isEarnings(doc?.doc_type as Extracted['doc_type']) ? { ask: still, team: [] } : splitAsks(still);
+         const split = splitAsks(still);
          if (split.team.length) {
             const { error } = await supabase.from('income_documents').update({ checks: withWanted(claimed.checks as CheckSection[] | null, split.team) }).eq('id', id);
             if (error) console.error('income doc: the paper the AI would like was not saved', error.message);

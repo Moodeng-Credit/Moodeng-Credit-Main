@@ -89,7 +89,8 @@ Deno.test('our own check found something open and the model asked nothing: our w
 });
 
 type Row = Record<string, unknown> & { status: string; submit_count: number; ai_ask: ProofAsk | null };
-const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o: { rejected?: boolean; geminiDown?: boolean; deepseekDown?: boolean; worry?: string; decidedMeanwhile?: boolean } = {}) => {
+const PAPER_WISH = { ready: null, team: 'half a month', en: 'Can you send the Nov 1-15 payslip?', local: null, kind: 'file', item: 'papers_bill' };
+const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o: { asks?: unknown[]; rejected?: boolean; geminiDown?: boolean; deepseekDown?: boolean; worry?: string; decidedMeanwhile?: boolean } = {}) => {
    const row: Row = { id: ID, user_id: 'u1', token: 't', items: ITEMS, answers: { q_job: { text: 'Cook' } }, files: [], status: 'submitted', submit_count: 1, created_by: 'Emma', ai_ask: null, ...over };
    const updates: Array<Record<string, unknown>> = [];
    const posts: string[] = [];
@@ -103,7 +104,7 @@ const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o
       const done = () => {
          if (table === 'proof_requests') {
             if (op === 'update') {
-               if (eqs.every(([k, v]) => row[k] === v)) (updates.push(payload), Object.assign(row, payload));
+               if (eqs.every(([k, v]) => (k.includes('->>') ? (row[k.split('->>')[0]] as Record<string, unknown> | null)?.[k.split('->>')[1]] : row[k]) === v)) (updates.push(payload), Object.assign(row, payload));
                return null;
             }
             return { ...row, user: { market: null, loan_access_status: o.rejected ? 'rejected' : 'approved' } };
@@ -140,7 +141,7 @@ const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o
          deepseek.push(String(init.body));
          if (o.decidedMeanwhile) row.status = 'reviewed';
          if (o.deepseekDown) return reply({}, 500);
-         return reply({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ questions: [{ ready: null, team: 'half a month', en: 'Can you send the Nov 1-15 payslip?', local: null, kind: 'file', item: 'papers_bill' }] }) } }] });
+         return reply({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ questions: o.asks ?? [PAPER_WISH, { ready: null, team: 'why', en: 'Why was your pay lower in November?', local: null, kind: 'text', item: 'papers_bill' }] }) } }] });
       }
       posts.push(String(init?.body ?? ''));
       return reply({ ok: true, result: { message_id: 1 } });
@@ -158,9 +159,11 @@ const t = (name: string, fn: () => Promise<void>) => Deno.test({ name, sanitizeO
 
 t('a send: the read is saved first, then one question, once', async () => {
    const w = await world({}, (svc) => pingProofRequest(svc, ID));
-   assertEquals(w.updates.map((u) => Object.keys(u)[0]), ['ai_read', 'ai_ask']);
+   // The read, the question, and what the AI would like them to send: a note on the read, for the team.
+   assertEquals(w.updates.map((u) => Object.keys(u)[0]), ['ai_read', 'ai_ask', 'ai_read']);
    assertEquals(w.row.ai_ask?.for, 1);
-   assertEquals(w.row.ai_ask?.list.map((q) => [q.id, q.kind, q.item]), [['q1', 'file', 'papers_bill']]);
+   assertEquals(w.row.ai_ask?.list.map((q) => [q.id, q.kind, q.item]), [['q1', 'text', 'papers_bill']]);
+   assert(JSON.stringify(w.row.ai_read).includes(PAPER_WISH.en));
    // The same send pinged again (more screenshots of a locked PDF): no new round.
    const again = await world({ ai_ask: w.row.ai_ask }, (svc) => pingProofRequest(svc, ID));
    assertEquals(again.updates.map((u) => Object.keys(u)[0]), ['ai_read']);
@@ -175,6 +178,8 @@ t('nothing is asked: turned down, a clean read, decided meanwhile, or a read tha
    assertEquals([clean.row.ai_ask?.list, clean.deepseek.length], [[], 0]);
    assertEquals((await world({}, (s) => pingProofRequest(s, ID), { decidedMeanwhile: true })).row.ai_ask, null);
    const failed = await world({}, (s) => pingProofRequest(s, ID), { geminiDown: true });
+   // Only a wish for a paper: nothing to ask, so nothing holds the link up.
+   assertEquals((await world({}, (s) => pingProofRequest(s, ID), { asks: [PAPER_WISH] })).row.ai_ask?.list, []);
    // The page stops waiting.
    assertEquals([failed.row.ai_ask?.list, failed.row.ai_ask?.failed], [[], true]);
    const noWriter = await world({}, (s) => pingProofRequest(s, ID), { deepseekDown: true });

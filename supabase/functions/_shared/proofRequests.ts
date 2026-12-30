@@ -24,6 +24,7 @@ import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { wantedNote } from './paperAskWords.ts';
 import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -582,20 +583,22 @@ const startLastCheck = async (supabase: SupabaseClient, userId: string) => {
 };
 
 /**
- * Papers we did not ask for again (asked 3 times in 24 hours): one quiet line each on the read, for the team. Only on the
+ * Papers we did not ask for again (asked 3 times in 24 hours), and what the AI would like them to send (`wanted`): one quiet
+ * line each on the read, for the team. Only on the
  * read we loaded: a newer one that came in meanwhile is never written over. Never throws.
  */
-export const noteNotAsked = async (supabase: SupabaseClient, id: string, notAsked: NotAsked[]): Promise<void> => {
-   if (!notAsked.length) return;
+export const noteNotAsked = async (supabase: SupabaseClient, id: string, notAsked: NotAsked[], wanted: string[] = []): Promise<void> => {
+   if (!notAsked.length && !wanted.length) return;
    try {
       const { data } = await supabase.from('proof_requests').select('ai_read').eq('id', id).maybeSingle();
       const read = (data?.ai_read ?? null) as (FollowupRead & { at?: string }) | null;
       if (!read?.at) return;
       const papers = notAsked.map((n) => `(${n.label}). A person decides.`);
+      const likes = wanted.map(wantedNote).filter((t) => !(read.checks ?? []).some((c) => c.text === t));
       const checks = (read.checks ?? []).filter((c) => !(isNotAskedLine(c.text) && papers.some((p) => c.text.endsWith(p))));
       const { error } = await supabase
          .from('proof_requests')
-         .update({ ai_read: { ...read, checks: [...checks, ...notAsked.map((n) => ({ tone: 'note' as const, text: notAskedLine(n) }))] } })
+         .update({ ai_read: { ...read, checks: [...checks, ...notAsked.map((n) => ({ tone: 'note' as const, text: notAskedLine(n) })), ...likes.map((text) => ({ tone: 'note' as const, text }))] } })
          .eq('id', id)
          .eq('ai_read->>at', read.at);
       if (error) console.error('not asked again: not noted', error.message);
@@ -620,6 +623,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
    // in the background, often after this. So no daysReady here: no day of the list is named (proofQuestions.ts).
    const [row, needed] = await Promise.all([load(), read ? fetchStillNeeded(supabase, userId) : null]);
    const notAsked: NotAsked[] = [];
+   const wanted: string[] = [];
    const asked = (row?.ai_ask ?? null) as ProofAsk | null;
    const sendNo = Number(row?.submit_count) || 1;
    const user = row?.user as unknown as { market?: string | null; loan_access_status?: string | null } | null;
@@ -634,6 +638,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
            market: user?.market ?? null,
            needed,
            notAsked,
+           wanted,
            linkId: id,
            idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
         })
@@ -650,7 +655,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
       .eq('status', 'submitted')
       .eq('submit_count', sendNo);
    if (error) console.error('proof questions not saved', error.message);
-   await noteNotAsked(supabase, id, notAsked);
+   await noteNotAsked(supabase, id, notAsked, wanted);
 };
 
 /**
@@ -672,6 +677,7 @@ export const askOnceMore = async (
    const before = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || row.status !== 'submitted' || !open.length || lastRoundUsed(before) || (before?.list?.length && !before.done_at)) return false;
    const notAsked: NotAsked[] = [];
+   const wanted: string[] = [];
    const list = await write(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
@@ -680,10 +686,11 @@ export const askOnceMore = async (
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
       notAsked,
+      wanted,
       linkId: id,
       idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
-   await noteNotAsked(supabase, id, notAsked);
+   await noteNotAsked(supabase, id, notAsked, wanted);
    if (!list.length) return false;
    const sendNo = Number(row.submit_count) || 1;
    const save = supabase
@@ -758,6 +765,7 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
       ? { ...saved, checks: [...(saved.checks ?? []), ...asks.map((ask) => ({ tone: 'warn' as const, text: ask, ask }))] }
       : saved;
    const notAsked: NotAsked[] = [];
+   const wanted: string[] = [];
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
@@ -766,10 +774,11 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
       notAsked,
+      wanted,
       linkId: id,
       idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
-   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions, ...(notAsked.length ? { not_asked: notAsked.map(notAskedLine) } : {}) };
+   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions, ...(notAsked.length ? { not_asked: notAsked.map(notAskedLine) } : {}), ...(wanted.length ? { for_team: wanted } : {}) };
 };
 
 /** They answered the last question: everything is read again with the answers, and the team gets both. */
