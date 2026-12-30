@@ -5,7 +5,9 @@
 // left out), the version goes up by one, and verify_jwt comes from supabase/config.toml in the work folder.
 // hooks.json in the state folder can make an upload fail, or let "another chat" upload in between.
 // An upload without --use-api stands for the CLI packing the function with Docker: it has its own size limit.
+// The list carries ezbr_sha256, a fingerprint of the stored function, and a download can be made to answer 500.
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -22,6 +24,8 @@ type Hooks = {
    failDeploys?: number;
    maxBytes?: number;
    maxBytesDocker?: number;
+   /** Supabase does not give this function back (500), at these versions or at every version. */
+   downloadFails?: { fn: string; versions?: number[] };
    bumpOnList?: { fn: string; onCall: number; file: string; content: string };
 };
 
@@ -56,7 +60,16 @@ if (args[1] === 'list') {
       const meta = readMeta(fn);
       writeMeta(fn, { ...meta, version: meta.version + 1 });
    }
-   const rows = fs.readdirSync(path.join(STATE, 'fns')).map((slug) => ({ slug, ...readMeta(slug), updated_at: 0 }));
+   // Like the real list: a fingerprint of what is stored, which changes with every byte.
+   const fingerprint = (slug: string): string => {
+      const hash = createHash('sha256');
+      for (const f of walk(path.join(fnDir(slug), 'files')).sort())
+         hash.update(f).update(fs.readFileSync(path.join(fnDir(slug), 'files', f)));
+      return hash.digest('hex');
+   };
+   const rows = fs
+      .readdirSync(path.join(STATE, 'fns'))
+      .map((slug) => ({ slug, ...readMeta(slug), ezbr_sha256: fingerprint(slug), updated_at: 0 }));
    console.log(JSON.stringify(rows));
    process.exit(0);
 }
@@ -65,6 +78,11 @@ if (args[1] === 'download') {
    const fn = args[2];
    const work = flag('--workdir');
    if (!work || !fs.existsSync(fnDir(fn))) process.exit(1);
+   const broken = readHooks().downloadFails;
+   if (broken && broken.fn === fn && (!broken.versions || broken.versions.includes(readMeta(fn).version))) {
+      console.error('Error status 500: {"message":"Failed to retrieve function bundle"}');
+      process.exit(1);
+   }
    for (const f of walk(path.join(fnDir(fn), 'files'))) {
       const target = path.join(work, ROOT, f);
       fs.mkdirSync(path.dirname(target), { recursive: true });

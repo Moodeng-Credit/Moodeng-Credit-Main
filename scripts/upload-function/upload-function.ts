@@ -38,11 +38,13 @@ const HOME = process.env.MOODENG_UPLOAD_HOME || path.join(os.homedir(), '.claude
 const RETRY_WAIT_MS = Number(process.env.UPLOAD_RETRY_WAIT_MS ?? 45_000);
 const LOCK_WAIT_MS = Number(process.env.UPLOAD_LOCK_WAIT_MS ?? 20 * 60_000);
 const LOCK_STALE_MS = 30 * 60_000;
+const DOWNLOAD_RETRY_WAIT_MS = Number(process.env.UPLOAD_DOWNLOAD_RETRY_WAIT_MS ?? 5000);
 const MAX_REBUILDS = 3;
 const KEEP_BEFORE_COPIES = 3;
+const KEEP_SENT_COPIES = 3;
 
 // Exit codes, so a chat can tell what happened without reading the text.
-const EXIT = { ok: 0, usage: 2, moved: 3, conflict: 4, notTheBuild: 5, types: 6, tooBig: 7, failed: 1 } as const;
+const EXIT = { ok: 0, usage: 2, moved: 3, conflict: 4, notTheBuild: 5, types: 6, tooBig: 7, unread: 8, failed: 1 } as const;
 
 // Supabase bundles an upload made with --use-api on its server and refuses a function that is too big
 // ("413 ... exceeds the maximum deployment size (5 MB)"). How it counts is not written down. Seen on
@@ -72,9 +74,12 @@ type Options = {
    work: string;
    /** Files where staging's whole version is wanted, with the earlier merges it carries. */
    withEarlier: Set<string>;
+   /** `--live-copy fn@version=folder`: a copy of live given by a person, for when Supabase does not give the function back. */
+   liveCopy: Map<string, { version: number; folder: string }>;
 };
 
-type Live = { version: number; verifyJwt: boolean } | null;
+/** `sha` is Supabase's own fingerprint of the packed function (ezbr_sha256 in its list). */
+type Live = { version: number; verifyJwt: boolean; sha: string } | null;
 
 type BuildReport = {
    changed: string[]; // files that differ from live in the copy to upload
@@ -158,12 +163,12 @@ function supabase(args: string[], opts: { timeoutMs?: number; env?: Record<strin
    return run([...SUPABASE, ...args], { timeoutMs: opts.timeoutMs ?? 10 * 60_000, env: opts.env });
 }
 
-function liveList(): Map<string, { version: number; verifyJwt: boolean }> {
+function liveList(): Map<string, { version: number; verifyJwt: boolean; sha: string }> {
    for (let attempt = 1; ; attempt++) {
       const r = supabase(['functions', 'list', '--project-ref', PROJECT_REF, '-o', 'json'], { timeoutMs: 120_000 });
       try {
-         const rows = JSON.parse(r.stdout) as Array<{ slug: string; version: number; verify_jwt: boolean }>;
-         return new Map(rows.map((f) => [f.slug, { version: f.version, verifyJwt: f.verify_jwt }]));
+         const rows = JSON.parse(r.stdout) as Array<{ slug: string; version: number; verify_jwt: boolean; ezbr_sha256?: string }>;
+         return new Map(rows.map((f) => [f.slug, { version: f.version, verifyJwt: f.verify_jwt, sha: f.ezbr_sha256 ?? '' }]));
       } catch {
          if (attempt >= 3) throw new Stop(EXIT.failed, `Could not read the list of live functions:\n${r.text.trim().slice(0, 600)}`);
          sleep(5000);
@@ -173,15 +178,119 @@ function liveList(): Map<string, { version: number; verifyJwt: boolean }> {
 const liveOf = (fn: string): Live => liveList().get(fn) ?? null;
 
 /** Download the live function into `dir` (as `dir/supabase/functions/…`). Always with --workdir: without it the CLI writes into the checkout. */
-function download(fn: string, dir: string): void {
+function tryDownload(fn: string, dir: string): { ok: boolean; said: string } {
    fs.rmSync(dir, { recursive: true, force: true });
    fs.mkdirSync(dir, { recursive: true });
    for (let attempt = 1; ; attempt++) {
       const r = supabase(['functions', 'download', fn, '--project-ref', PROJECT_REF, '--use-api', '--workdir', dir]);
-      if (r.code === 0 && fs.existsSync(path.join(dir, ROOT, fn, 'index.ts'))) return;
-      if (attempt >= 3) throw new Stop(EXIT.failed, `${fn}: could not download the live function:\n${r.text.trim().slice(0, 600)}`);
-      sleep(5000);
+      if (r.code === 0 && fs.existsSync(path.join(dir, ROOT, fn, 'index.ts'))) return { ok: true, said: '' };
+      if (attempt >= 3) return { ok: false, said: r.text.trim().slice(0, 600) };
+      sleep(DOWNLOAD_RETRY_WAIT_MS);
    }
+}
+
+// ---------- the script's own record of what it sent ----------
+//
+// Seen 2026-12-30: Supabase answered 500 "Failed to retrieve function bundle" to every download of one live
+// version for hours, while the function itself ran fine. Without a copy of live nothing can be built on top,
+// so nobody could upload that function. So the script keeps what it sent, with the version and the fingerprint
+// (ezbr_sha256) Supabase showed right after. Later, when a download fails and live still has that version and
+// that fingerprint, the record IS what is live, and the script builds on it.
+
+type SentRecord = {
+   fn: string;
+   version: number;
+   sha: string;
+   commit: string;
+   at: string;
+   proof: 'read back' | 'version went up by one under the lock';
+};
+
+const sentDir = (fn: string, version: number): string => path.join(HOME, 'sent', fn, `v${version}`);
+
+function keepSent(fn: string, record: SentRecord, buildDir: string): void {
+   try {
+      const dir = sentDir(fn, record.version);
+      fs.rmSync(dir, { recursive: true, force: true });
+      for (const f of walk(path.join(buildDir, ROOT))) write(path.join(dir, 'files', f), fs.readFileSync(path.join(buildDir, ROOT, f)));
+      write(path.join(dir, 'record.json'), JSON.stringify(record, null, 2));
+      const kept = fs
+         .readdirSync(path.dirname(dir))
+         .filter((n) => /^v\d+$/.test(n))
+         .sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
+      for (const old of kept.slice(KEEP_SENT_COPIES)) fs.rmSync(path.join(path.dirname(dir), old), { recursive: true, force: true });
+   } catch {
+      /* never stops an upload */
+   }
+}
+
+function readSent(fn: string, version: number): SentRecord | null {
+   try {
+      return JSON.parse(fs.readFileSync(path.join(sentDir(fn, version), 'record.json'), 'utf8')) as SentRecord;
+   } catch {
+      return null;
+   }
+}
+
+/**
+ * Put a copy of what is live into `dir`. First by download. When Supabase does not give the function back:
+ * the script's own record, if live still has its version and fingerprint; else a copy a person vouches for
+ * (--live-copy); else stop.
+ */
+function copyOfLive(fn: string, live: NonNullable<Live>, dir: string, opts: Options): void {
+   const got = tryDownload(fn, dir);
+   const given = opts.liveCopy.get(fn);
+   if (got.ok) {
+      if (given) say(`   (the download works: --live-copy is not needed and not used)`);
+      return;
+   }
+   const takeFrom = (from: string): void => {
+      fs.rmSync(dir, { recursive: true, force: true });
+      for (const f of walk(from)) write(path.join(dir, ROOT, f), fs.readFileSync(path.join(from, f)));
+   };
+   const lastLine = got.said.split('\n').pop() ?? '';
+   const record = readSent(fn, live.version);
+   if (record && live.sha && record.sha === live.sha && fs.existsSync(path.join(sentDir(fn, live.version), 'files', fn, 'index.ts'))) {
+      takeFrom(path.join(sentDir(fn, live.version), 'files'));
+      say(
+         `   LOOK: Supabase did not give the live function back (${lastLine}).\n` +
+            `   Building on this script's own record of v${live.version} instead: it sent that version itself (${record.at}, change ${record.commit}),\n` +
+            `   and live still has the same version and the same fingerprint (${live.sha.slice(0, 12)}…). Proof at the time: ${record.proof}.`
+      );
+      return;
+   }
+   if (given && given.version === live.version && fs.existsSync(path.join(given.folder, ROOT, fn, 'index.ts'))) {
+      takeFrom(path.join(given.folder, ROOT));
+      if (!opts.dryRun)
+         journal({
+            at: bangkok(),
+            fn,
+            from: live.version,
+            to: live.version,
+            commit: '',
+            result: 'LIVE-COPY-GIVEN',
+            files: `sha ${live.sha}`,
+            folder: given.folder
+         });
+      say(
+         `   LOOK: Supabase did not give the live function back (${lastLine}), and this script has no record of v${live.version}.\n` +
+            `   Building on the copy a person gave with --live-copy: ${given.folder}\n` +
+            `   The script cannot check that copy. If it is not what is live, live work is lost.${opts.dryRun ? '' : ' Written to the journal.'}`
+      );
+      return;
+   }
+   throw new Stop(
+      EXIT.failed,
+      `${fn}: could not download the live function (v${live.version}), so there is nothing to build on. Nothing uploaded.\n${got.said}\n` +
+         (record
+            ? `This script has a record of v${live.version}, but its fingerprint is not the one live has now: live was changed since, not by this script.\n`
+            : `This script has no record of its own of v${live.version}.\n`) +
+         (given
+            ? `--live-copy was given for v${given.version}${given.version === live.version ? ', but that folder has no ' + ROOT + '/' + fn + '/index.ts' : `, live is v${live.version}`}.\n`
+            : '') +
+         `Do not upload by hand on your own. Try again later; if it stays like this, tell George. With his yes, and a copy that is known\n` +
+         `to be exactly what is live: --live-copy ${fn}@${live.version}=<folder that holds ${ROOT}/…>`
+   );
 }
 
 let yesFlag: boolean | null = null;
@@ -684,7 +793,46 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
                (way === 'docker' ? `\n(It was packed on this computer with Docker. If the error is about Docker: \`colima status\`.)` : '')
          );
       }
-      download(fn, afterDir);
+      // Keep what was sent before anything else can go wrong: it is what the next upload builds on if Supabase
+      // does not give this version back. Without a read back the only proof is "up by exactly one under the lock".
+      const byOne = after!.version === state.version + 1;
+      const sent: SentRecord = {
+         fn,
+         version: after!.version,
+         sha: after!.sha,
+         commit: state.next.slice(0, 9),
+         at: bangkok(),
+         proof: 'version went up by one under the lock'
+      };
+      if (byOne && after!.sha) keepSent(fn, sent, buildDir);
+      const back = tryDownload(fn, afterDir);
+      if (!back.ok) {
+         journal({
+            at: bangkok(),
+            fn,
+            from: state.version,
+            to: after!.version,
+            commit: state.next.slice(0, 9),
+            result: 'ok-unread',
+            files: state.changed.map((f) => f.slice(ROOT.length + 1)).join(';'),
+            folder: process.cwd()
+         });
+         keepBeforeCopy(fn, state.version, beforeDir);
+         throw new Stop(
+            EXIT.unread,
+            `${fn}: UPLOADED, v${state.version} -> v${after!.version}${way === 'docker' ? ' (packed with Docker)' : ''}, but Supabase did not give the function back, so the read back could NOT be made.\n` +
+               `${back.said.split('\n').pop() ?? ''}\n` +
+               (byOne && after!.sha
+                  ? `What speaks for live being the built copy: the version went up by exactly one while this script held the lock.\n` +
+                    `The built copy is kept (${sentDir(fn, after!.version)}) with Supabase's fingerprint ${after!.sha.slice(0, 12)}…: while live stays\n` +
+                    `v${after!.version} with that fingerprint, the next run of this script builds on it, so the function can still be uploaded.\n`
+                  : `The version went up by ${after!.version - state.version}, not 1, so this script cannot say that live is its copy and keeps no record of it.\n`) +
+               (after!.verifyJwt !== wantJwt
+                  ? `ALSO: the login check is verify_jwt = ${after!.verifyJwt} and config.toml says ${wantJwt}. Fix this now.\n`
+                  : '') +
+               `Check now that the function answers. Do not upload it by hand. The copy of live from before is in ${path.join(HOME, 'before', fn, `v${state.version}`)}`
+         );
+      }
       const wrong: string[] = [];
       for (const f of walk(path.join(afterDir, ROOT))) {
          if (!same(readIf(path.join(afterDir, ROOT, f)), readIf(path.join(buildDir, ROOT, f)))) wrong.push(f);
@@ -705,6 +853,9 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
          folder: process.cwd()
       });
       keepBeforeCopy(fn, state.version, beforeDir);
+      // The read back settles it: a record is kept only of a live version that is file for file the built one.
+      if (!wrong.length && after!.sha) keepSent(fn, { ...sent, proof: 'read back' }, buildDir);
+      else fs.rmSync(sentDir(fn, after!.version), { recursive: true, force: true });
       if (wrong.length) {
          throw new Stop(
             EXIT.notTheBuild,
@@ -755,7 +906,7 @@ function uploadOne(fn: string, change: Change, opts: Options): void {
          }
       } else {
          say(`${fn}: live is v${live.version}. Downloading it and putting only the change on top`);
-         download(fn, beforeDir);
+         copyOfLive(fn, live, beforeDir, opts);
       }
       const report = buildOnTop(fn, change, beforeDir, buildDir, opts.withEarlier);
       report.lines.forEach(say);
@@ -879,7 +1030,11 @@ const USAGE = `Upload server functions: the live copy plus only your own merged 
   --no-check         skip the type check (say so to George)
   --jwt-change-ok    the login check (verify_jwt) is meant to change
   --unmerged-ok      the commit is not on staging (only when George asked for it)
-  --work <folder>    where the copies are kept (default: a new folder in the temp directory)`;
+  --work <folder>    where the copies are kept (default: a new folder in the temp directory)
+  --live-copy <function>@<version>=<folder>
+                     only when Supabase does not give the live function back and this script has no record of
+                     that version: build on this copy of live (the folder holds supabase/functions/…). The script
+                     cannot check it. Only with George's yes`;
 
 function parseArgs(argv: string[]): Options {
    const o: Options = {
@@ -892,7 +1047,8 @@ function parseArgs(argv: string[]): Options {
       which: false,
       resume: null,
       work: '',
-      withEarlier: new Set()
+      withEarlier: new Set(),
+      liveCopy: new Map()
    };
    for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
@@ -904,7 +1060,15 @@ function parseArgs(argv: string[]): Options {
       if (a === '--change' || a === '--commit') o.change = value();
       else if (a === '--resume') o.resume = value();
       else if (a === '--work') o.work = value();
-      else if (a === '--with-earlier') {
+      else if (a === '--live-copy') {
+         const m = /^([a-z0-9-]+)@(\d+)=(.+)$/.exec(value());
+         if (!m)
+            throw new Stop(
+               EXIT.usage,
+               `--live-copy wants <function>@<live version>=<folder>, for example kyc-cross-check@405=/Users/me/kept\n\n${USAGE}`
+            );
+         o.liveCopy.set(m[1], { version: Number(m[2]), folder: path.resolve(m[3]) });
+      } else if (a === '--with-earlier') {
          const f = value();
          o.withEarlier.add(f.startsWith(`${ROOT}/`) ? f : `${ROOT}/${f}`);
       } else if (a === '--dry-run') o.dryRun = true;

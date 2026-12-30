@@ -192,6 +192,7 @@ function upload(w: World, ...args: string[]): { code: number; text: string } {
          UPLOAD_MAIN_REF: 'main',
          MOODENG_UPLOAD_HOME: w.home,
          UPLOAD_RETRY_WAIT_MS: '0',
+         UPLOAD_DOWNLOAD_RETRY_WAIT_MS: '0',
          UPLOAD_SKIP_PS: '1',
          UPLOAD_WAY: 'auto',
          ...NO_DOCKER,
@@ -481,6 +482,87 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
       const r = upload(w, '--change', w.mine, '--dry-run', 'hello');
       expect(r.text).toMatch(/size: 0\.00 MB of source in 4 files\n/);
       expect(r.text).not.toContain('Docker');
+   });
+
+   // Seen 2026-12-30: Supabase answered 500 to every download of one live version for hours, while the function ran.
+   describe('Supabase does not give the live function back', () => {
+      const second = (): string =>
+         commit(w.repo, 'my second change', { 'supabase/functions/_shared/b.ts': `export const b = 'second';\n` });
+      const journalText = (): string => fs.readFileSync(path.join(w.home, 'journal.tsv'), 'utf8');
+
+      it('after an upload: says it went live but could not be read back, and keeps its own record', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.code).toBe(8);
+         expect(r.text).toContain('UPLOADED, v5 -> v6');
+         expect(r.text).toContain('read back could NOT be made');
+         expect(liveMeta(w, 'hello').version).toBe(6);
+         expect(journalText()).toMatch(/hello\t5\t6\t\w+\tok-unread\t/);
+         const record = JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v6', 'record.json'), 'utf8'));
+         expect(record.version).toBe(6);
+         expect(record.sha).toMatch(/^[0-9a-f]{64}$/);
+         expect(record.proof).toBe('version went up by one under the lock');
+      });
+
+      it('the next change is built on that record, and both changes end up live', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(8);
+         const r = upload(w, '--change', second(), 'hello');
+         expect(r.text).toContain("Building on this script's own record of v6");
+         expect(r.code).toBe(0);
+         expect(liveMeta(w, 'hello').version).toBe(7);
+         expect(liveFile(w, 'hello', '_shared/b.ts')).toContain('second');
+         expect(liveFile(w, 'hello', '_shared/other.ts')).toBe(OTHER0); // the other chat's unuploaded work did not ride along
+         expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;'); // the first change was not lost
+         // v7 could be read back: its record says so.
+         expect(JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v7', 'record.json'), 'utf8')).proof).toBe('read back');
+      });
+
+      it('no record of its own: stops, uploads nothing, and names the way that needs George', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello' } }));
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.code).toBe(1);
+         expect(r.text).toContain('no record of its own of v5');
+         expect(r.text).toContain('--live-copy hello@5=');
+         expect(liveMeta(w, 'hello').version).toBe(5);
+         expect(deployCalls(w)).toHaveLength(0);
+      });
+
+      it('a record whose fingerprint is not live’s any more is not used: someone else changed live', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(8);
+         // Somebody changes live by hand without the version showing it (same number, other bytes).
+         put(path.join(w.state, 'fns', 'hello', 'files'), '_shared/other.ts', `export const other = 'by hand';\n`);
+         const r = upload(w, '--change', second(), 'hello');
+         expect(r.code).toBe(1);
+         expect(r.text).toContain('its fingerprint is not the one live has now');
+         expect(liveMeta(w, 'hello').version).toBe(6);
+         expect(liveFile(w, 'hello', '_shared/other.ts')).toContain('by hand');
+      });
+
+      it('--live-copy: a copy a person vouches for is used only for the version live has, and written to the journal', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [5] } }));
+         const kept = path.join(w.dir, 'kept');
+         for (const f of ['hello/index.ts', '_shared/a.ts', '_shared/other.ts'])
+            put(kept, `supabase/functions/${f}`, liveFile(w, 'hello', f));
+         const wrongVersion = upload(w, '--change', w.mine, '--live-copy', `hello@4=${kept}`, 'hello');
+         expect(wrongVersion.code).toBe(1);
+         expect(wrongVersion.text).toContain('--live-copy was given for v4, live is v5');
+         expect(deployCalls(w)).toHaveLength(0);
+         const r = upload(w, '--change', w.mine, '--live-copy', `hello@5=${kept}`, 'hello');
+         expect(r.code).toBe(0);
+         expect(r.text).toContain('Building on the copy a person gave with --live-copy');
+         expect(liveMeta(w, 'hello').version).toBe(6);
+         expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;');
+         expect(journalText()).toMatch(/hello\t5\t5\t\tLIVE-COPY-GIVEN\tsha [0-9a-f]{64}\t/);
+      });
+
+      it('a normal upload keeps a record too, proven by the read back', () => {
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(0);
+         const record = JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v6', 'record.json'), 'utf8'));
+         expect(record.proof).toBe('read back');
+         expect(fs.existsSync(path.join(w.home, 'sent', 'hello', 'v6', 'files', 'hello', 'index.ts'))).toBe(true);
+      });
    });
 
    it('refuses code that is not merged', () => {
