@@ -1,4 +1,4 @@
-/* The money slide (SlideToSend): only the coin takes the touch, so the page still scrolls everywhere else. */
+/* The slides (SlideToSend, SlideAcross, DropToSend): only the coin takes the touch, so the page still scrolls everywhere else. */
 .money-slide-coin {
    touch-action: none;
    -webkit-touch-callout: none;
@@ -52,6 +52,22 @@
 
    45% {
       transform: translateY(14px);
+   }
+}
+
+/* SlideAcross: a tap shows the way, to the right. */
+.slide-across-key[data-phase='dip'] {
+   animation-name: slideAcrossDip;
+}
+
+@keyframes slideAcrossDip {
+   0%,
+   100% {
+      transform: translateX(0);
+   }
+
+   45% {
+      transform: translateX(26px);
    }
 }
 

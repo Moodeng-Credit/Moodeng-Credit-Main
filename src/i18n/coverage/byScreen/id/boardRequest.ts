@@ -629,5 +629,11 @@ export const idBoardRequest: Record<string, string> = {
    'Step 1 of 4: Your goal': 'Langkah 1 dari 4: Tujuanmu',
    'Step 1 of 4: Book call': 'Langkah 1 dari 4: Jadwalkan panggilan',
    'Step 1 of 4: Messenger': 'Langkah 1 dari 4: Messenger',
-   'Please add a little more — at least 40 characters (12/41).': 'Tambahkan sedikit lagi — minimal 40 karakter (12/41).'
+   'Please add a little more — at least 40 characters (12/41).': 'Tambahkan sedikit lagi — minimal 40 karakter (12/41).',
+   // The slide that sends the request, and the cover while it goes out.
+   'Slide to send your request': 'Geser untuk kirim permintaanmu',
+   'Sending your request…': 'Mengirim permintaanmu…',
+   'Getting your request ready…': 'Menyiapkan permintaanmu…',
+   'Hold on. No need to tap again.': 'Tunggu sebentar. Tidak perlu ketuk lagi.',
+   'Still working. Your line may be slow. Please stay here.': 'Masih diproses. Internetmu mungkin lambat. Tetap di sini, ya.'
 };

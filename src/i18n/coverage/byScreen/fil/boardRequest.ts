@@ -345,5 +345,13 @@ export const filBoardRequest: Record<string, string> = {
    'Step 1 of 4: Book call': 'Hakbang 1 sa 4: Mag-book ng call',
    'Step 1 of 4: Messenger': 'Hakbang 1 sa 4: Messenger',
    'Please add a little more — at least 40 characters (12/41).': 'Magdagdag pa nang kaunti — kahit 40 character (12/41).',
-   '1 day': '1 araw'
+   '1 day': '1 araw',
+   // The slide that sends the request, and the cover while it goes out.
+   'Slide to send your request': 'I-slide para ipadala ang request',
+   'Sending your request…': 'Ipinapadala ang request mo…',
+   'Getting your request ready…': 'Inihahanda ang request mo…',
+   'Hold on. No need to tap again.': 'Sandali lang. Hindi na kailangang i-tap ulit.',
+   'Still working. Your line may be slow. Please stay here.':
+      'Gumagana pa rin ito. Baka mabagal ang internet mo. Huwag munang umalis dito.',
+   'Send request': 'Ipadala ang request'
 };

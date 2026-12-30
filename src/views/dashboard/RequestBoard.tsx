@@ -548,6 +548,8 @@ function RequestBoard$() {
    const { locale } = useLocalization();
    const [isSubmitting, setIsSubmitting] = useState(false);
    const [isCheckingReason, setIsCheckingReason] = useState(false);
+   // The whole send, from the first check to the saved request: between two checks nothing said so, and the button was live.
+   const [isSendingRequest, setIsSendingRequest] = useState(false);
    const [reasonWarning, setReasonWarning] = useState('');
    // Synchronous guard — prevents a second click from slipping through before
    // setIsSubmitting(true) has a chance to re-render and disable the button.
@@ -2022,6 +2024,7 @@ function RequestBoard$() {
       // This closes the window where a second click can slip through while the first is in-flight.
       if (isSubmittingRef.current || isSubmitting) return;
       isSubmittingRef.current = true;
+      setIsSendingRequest(true);
 
       try {
          const borrowerWallet = walletOverrideRef.current ?? effectiveUser.walletAddress?.trim();
@@ -2265,6 +2268,7 @@ function RequestBoard$() {
          // Always release the synchronous guard when handleSubmit finishes.
          // doCreateLoan manages isSubmitting state separately for the loading UI.
          isSubmittingRef.current = false;
+         setIsSendingRequest(false);
       }
    };
 
@@ -3330,7 +3334,7 @@ function RequestBoard$() {
                         handleSubmit={handleSubmit}
                         onReferralApplied={setAppliedReferral}
                         onReferralRedeemed={handleReferralRedeemed}
-                        isSubmitting={isSubmitting || isCheckingReason}
+                        isSubmitting={isSubmitting || isCheckingReason || isSendingRequest}
                         availableCreditLimit={availableCreditLimit}
                         extraAgreed={!oldLoan?.extra}
                         oldLoanExtra={oldLoanExtra}
