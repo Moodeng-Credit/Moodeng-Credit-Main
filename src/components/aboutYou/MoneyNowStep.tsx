@@ -219,7 +219,7 @@ export default function MoneyNowStep({
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             {/* overflow-clip, not hidden: the button row below must stay sticky above the phone's keyboard. */}
             <div className="flex flex-col gap-5 overflow-clip rounded-[20px] bg-white px-5 pt-5 dark:bg-dv2-card">
-               <ConnectHero image="/hippos/about-you/family.webp" subtitle={subtitle} title={copy.title} />
+               <ConnectHero image="/hippos/about-you/money-now.webp" subtitle={subtitle} title={copy.title} />
 
                {step === -1 ? (
                   <ul className="flex flex-col gap-2" data-testid="money-recheck">
