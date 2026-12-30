@@ -213,8 +213,14 @@ const FIX_PICS: Partial<Record<GuideFix, readonly GuidePicName[]>> = {
 };
 
 /** One app's history. The file way unless the fix is about screenshots; only a way we could confirm, else the plain steps. Pure. */
-export function historyGuide(app: SawApp | 'other', plan: Plan, paper: FaultPaper, lang: PapersLanguage, now = new Date()): AppGuideSpec {
-   const days: Days = shortHistoryDays(paper, now);
+export function historyGuide(
+   app: SawApp | 'other',
+   plan: Plan,
+   paper: FaultPaper,
+   lang: PapersLanguage,
+   now = new Date(),
+   days: Days = shortHistoryDays(paper, now)
+): AppGuideSpec {
    const provider = HOWTO[howToId(app)];
    const own: readonly HowToRoute[] = provider.routes;
    const months = monthsToPick(paper, days, lang);
@@ -271,6 +277,10 @@ export function historyGuide(app: SawApp | 'other', plan: Plan, paper: FaultPape
       button: 'send'
    };
 }
+
+/** The GCash PDF, open at its dates: for an ask that is not a paper row and brings its own days (/proof, "Web Pay"). Pure. */
+export const gcashPdfGuide = (days: Omit<Days, 'rest'>, lang: PapersLanguage): AppGuideSpec =>
+   historyGuide('gcash', { fix: 'dates' }, { id: 'papers_history', code: null, days: null }, lang, undefined, { ...days, rest: false });
 
 /** A payslip, earnings, bill, GScore or password guide, open at the step for `fix`; `what` = the days or month, when known. Pure. */
 export function otherGuide(
