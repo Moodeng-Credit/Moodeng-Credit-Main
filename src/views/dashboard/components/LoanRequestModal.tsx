@@ -1088,6 +1088,8 @@ export default function LoanRequestModal({
    const overTwoMonths = papersAtOpen.twoMonthsOver !== null && Number(loanAmount) > papersAtOpen.twoMonthsOver;
    const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
    const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
+   // Reopened to go back to the papers step, and the server has not said yet what is on it (slow or no signal).
+   const [papersBack, setPapersBack] = useState(false);
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
    const papersCheckingRef = useRef(false);
@@ -1532,8 +1534,11 @@ export default function LoanRequestModal({
          setIsApplyingReferralCode(false);
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
+         setPapersBack(resume.flow.showPapersStep === true && !isIdLoan);
          if (resume.flow.showPapersStep && !isIdLoan) {
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
+               // No answer: still the place to come back to, so the draft keeps it.
+               if (res) setPapersBack(false);
                if (res && res.on && papersStepNeeded(res)) {
                   papersRuleOnRef.current = true;
                   setPapersStep(res);
@@ -1554,6 +1559,7 @@ export default function LoanRequestModal({
       setShowIncomeAsk(false);
       incomeAskSkippedRef.current = false;
       setPapersStep(null);
+      setPapersBack(false);
       papersPassRef.current = false;
       papersRuleOnRef.current = false;
       setShowVideoAnswers(false);
@@ -1708,7 +1714,7 @@ export default function LoanRequestModal({
             videoCallStepDone,
             borrowerContextPromptSeen,
             // The video questions come after the papers: the same draft rule (kept for the day, nothing sent by itself).
-            showPapersStep: papersStep !== null || showVideoAnswers
+            showPapersStep: papersStep !== null || showVideoAnswers || papersBack
          },
          referral: appliedReferral,
          borrowerContext,
@@ -1723,7 +1729,7 @@ export default function LoanRequestModal({
             showVideoCallStep,
             showBorrowerContextStep,
             bioPage,
-            showPapersStep: papersStep !== null,
+            showPapersStep: papersStep !== null || papersBack,
             showVideoAnswers,
             showSecondContact,
             showSickStep
@@ -1746,6 +1752,7 @@ export default function LoanRequestModal({
       videoCallStepDone,
       borrowerContextPromptSeen,
       papersStep,
+      papersBack,
       showVideoAnswers,
       showSecondContact,
       showSickStep,
@@ -2497,6 +2504,7 @@ export default function LoanRequestModal({
             look(true);
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
+               setPapersBack(false);
                papersRuleOnRef.current = res?.on === true;
                // "Send my request" on their card, back from the ID check, or a second tap on it: they sent from the papers
                // step already and nothing on it is left for them, so it isn't shown again.
@@ -3008,8 +3016,8 @@ export default function LoanRequestModal({
                   {papersStep || showVideoAnswers || showSecondContact ? (
                      <>
                         <h2 className="sr-only">Before you send</h2>
-                        {/* The papers step puts its progress here. */}
-                        {papersStep ? <div className="min-w-0 flex-1" ref={setPillSlot} /> : null}
+                        {/* The papers step puts its progress here, above the swipe strip on the left edge: all of it takes a tap. */}
+                        {papersStep ? <div className="relative z-[11] min-w-0 flex-1" ref={setPillSlot} /> : null}
                      </>
                   ) : showPaydayFirst &&
                   !shouldShowReferralStep &&

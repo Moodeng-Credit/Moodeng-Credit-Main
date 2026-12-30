@@ -36,6 +36,7 @@ export const HELD_STATES: Record<string, Paper> = {
    'four-holes': row(dec(6, 8), dec(13, 15), dec(20, 22)),
    // The server says which app the days came from.
    'gcash-first-22': from('gcash', row(dec(2, 23))),
+   'gcash-two-stretches': from('gcash', row(dec(2, 10), dec(18, 31))),
    'gotyme-two-stretches': from('gotyme', row(dec(2, 10), dec(18, 31))),
    'unionbank-middle-10': from('unionbank', row(dec(8, 17))),
    'quiet-since-23': from('gcash', upTo({ from: '2026-11-24', to: '2026-12-23' }, dec(2, 23))),

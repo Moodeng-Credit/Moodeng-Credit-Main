@@ -391,10 +391,11 @@ export default function PapersStepPreview() {
          >
             {form ? (
                <>
+                  <div className="absolute bottom-0 left-0 top-0 z-10 w-8" data-testid="swipe-strip" />
                   <div className="absolute left-1/2 top-2 z-20 h-1 w-11 -translate-x-1/2 rounded-full bg-[#cec6d7]" />
                   <header className="flex items-center justify-between border-b border-[#e7e0ec] px-5 pb-4 pt-6">
                      <div className="flex min-w-0 flex-1 items-center pr-3">
-                        <div className="min-w-0 flex-1" ref={setPillSlot} />
+                        <div className="relative z-[11] min-w-0 flex-1" ref={setPillSlot} />
                      </div>
                      <span className="flex size-10 shrink-0 items-center justify-center text-md-neutral-1200">
                         <X aria-hidden="true" className="h-6 w-6" strokeWidth={2} />

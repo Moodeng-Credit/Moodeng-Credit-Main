@@ -26,6 +26,8 @@ export default function PapersPill({ pill, skipTranslate, onTap }: { pill: Pill;
                : 'border-[#e5ddf0] dark:border-[#3a2d4f]'
          }`}
          data-i18n-skip={skipTranslate ? true : undefined}
+         // No shrinking while pressed (globals.css): on one this wide the edge moves away from the finger, and the tap is lost.
+         data-no-press
          data-ready={pill.ready || undefined}
          data-testid="papers-pill"
          onClick={onTap}
