@@ -1,8 +1,9 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 
 import { ChevronLeft, KeyRound, Upload } from 'lucide-react';
 
-import type { GuidePicName } from '@/lib/paperGuides';
+import { type GuideAt, trackGuide } from '@/lib/guideEvents';
+import { type GuidePicName, phoneKind } from '@/lib/paperGuides';
 import { EARNING_WAYS, PAYSLIP_WAYS } from '@/lib/paperGuides';
 import {
    APP_GUIDE_COPY,
@@ -18,7 +19,7 @@ import { keepDates, type PapersLanguage, SAW_APPS } from '@/lib/papersStep';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // How to get the right paper, in the row, in place of the fix card (no sheet over the page). At most four steps; the one that
-// fixes what was wrong is open. Which guide, which step, which words: @/lib/papersHowTo. Only the open guide loads pictures.
+// fixes what was wrong is open. A step that asks for a screenshot in an app we do not know shows which two buttons to press. Which guide, which step, which words: @/lib/papersHowTo. Only the open guide loads pictures.
 
 /** It takes the fix card's place: keep it in view, and let a screen reader start at its name. */
 function useTakeOver(name: string): [RefObject<HTMLDivElement | null>, RefObject<HTMLHeadingElement | null>] {
@@ -97,14 +98,46 @@ const ownPicture = (steps: readonly GuideStep[], i: number): boolean => {
    return (same.find((s) => s.fix) ?? same[0]).at === i;
 };
 
+/** Open, and each step once it has been on the screen: every time a guide opens. */
+function useGuideEvents(spec: AppGuideSpec, at: GuideAt): RefObject<HTMLOListElement | null> {
+   const list = useRef<HTMLOListElement>(null);
+   // The page behind draws again every few seconds while papers are read: what they are looking at has not changed.
+   const now = useRef({ spec, at });
+   now.current = { spec, at };
+   useEffect(() => {
+      const { spec: guide, at: where } = now.current;
+      const steps = guide.steps.length;
+      const fix = guide.steps.findIndex((s) => s.fix);
+      trackGuide('paper_guide_open', where, { guide: guide.id, step: fix < 0 ? null : fix + 1, steps });
+      if (!list.current || typeof IntersectionObserver === 'undefined') return undefined;
+      const rows = [...list.current.children];
+      const seen = new IntersectionObserver(
+         (entries) => {
+            for (const { target, isIntersecting } of entries) {
+               if (!isIntersecting) continue;
+               seen.unobserve(target);
+               trackGuide('paper_guide_step', where, { guide: guide.id, step: rows.indexOf(target) + 1, steps });
+            }
+         },
+         { threshold: 0.9 }
+      );
+      for (const row of rows) seen.observe(row);
+      return () => seen.disconnect();
+   }, [spec.id]);
+   return list;
+}
+
 export default function AppGuide({
    spec,
+   at,
    language,
    onBack,
    onButton,
    onChange
 }: {
    spec: AppGuideSpec;
+   /** For the events: where this is, and what was wrong. */
+   at: GuideAt;
    language: PapersLanguage;
    onBack: () => void;
    /** Synchronous: the phone's file picker only opens from the tap itself. */
@@ -114,6 +147,12 @@ export default function AppGuide({
 }) {
    const copy = APP_GUIDE_COPY[language];
    const [card, title] = useTakeOver(spec.id);
+   const list = useGuideEvents(spec, at);
+   const phone = phoneKind(typeof navigator === 'undefined' ? undefined : navigator);
+   // We can't tell: Android first, the other one is a tap away.
+   const [tapped, setTapped] = useState<'android' | 'iphone' | null>(null);
+   const shown = tapped ?? (phone === 'iphone' ? 'iphone' : 'android');
+   const other = shown === 'iphone' ? 'android' : 'iphone';
    return (
       <div
          className="flex flex-col gap-2.5"
@@ -141,7 +180,7 @@ export default function AppGuide({
                </button>
             ) : null}
          </Head>
-         <ol className="flex flex-col gap-1">
+         <ol className="flex flex-col gap-1" ref={list}>
             {spec.steps.map((step, i) => (
                <li
                   aria-current={step.fix ? 'step' : undefined}
@@ -175,6 +214,24 @@ export default function AppGuide({
                      >
                         {keep(step.text)}
                      </span>
+                     {step.press ? (
+                        <span
+                           className="mt-0.5 block text-[15px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]"
+                           data-testid="app-guide-press"
+                        >
+                           {copy.press[shown]}{' '}
+                           {phone === 'unknown' ? (
+                              <button
+                                 className="relative font-semibold text-[#6b55f7] underline underline-offset-2 before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[''] dark:text-[#b4a6ff]"
+                                 data-testid="app-guide-phone"
+                                 onClick={() => setTapped(other)}
+                                 type="button"
+                              >
+                                 {copy.phone[other]}
+                              </button>
+                           ) : null}
+                        </span>
+                     ) : null}
                      {step.lines?.map((line) => (
                         <span className="mt-0.5 block text-[14px] leading-[18px] text-[#594d65] dark:text-[#d9cfe8]" key={line}>
                            {keep(line)}
@@ -184,7 +241,11 @@ export default function AppGuide({
                         <span className="mt-0.5 block text-[13px] leading-[17px] text-[#70617f] dark:text-[#b9abcc]">{step.note}</span>
                      ) : null}
                   </span>
-                  {ownPicture(spec.steps, i) ? <Pic name={step.pic} size={step.fix ? 84 : 48} /> : null}
+                  {step.press ? (
+                     <Pic name={`press_${shown}`} size={84} />
+                  ) : ownPicture(spec.steps, i) ? (
+                     <Pic name={step.pic} size={step.fix ? 84 : 48} />
+                  ) : null}
                </li>
             ))}
          </ol>
@@ -193,7 +254,14 @@ export default function AppGuide({
                {copy.stuck}
             </p>
          ) : null}
-         <PrimaryButton className="mb-1 flex items-center justify-center gap-2" data-testid="app-guide-send" onClick={onButton}>
+         <PrimaryButton
+            className="mb-1 flex items-center justify-center gap-2"
+            data-testid="app-guide-send"
+            onClick={() => {
+               trackGuide('paper_guide_send', at, { guide: spec.id, button: spec.button });
+               onButton();
+            }}
+         >
             {spec.button === 'password' ? (
                <KeyRound aria-hidden="true" size={18} strokeWidth={2.5} />
             ) : (
@@ -208,17 +276,22 @@ export default function AppGuide({
 /** "Which app does your money come into?": asked only when the paper did not say it, and once. A tap is the answer. */
 export function GuidePick({
    group,
+   at,
    language,
    onBack,
    onPick
 }: {
    group: PickGroup;
+   at: GuideAt;
    language: PapersLanguage;
    onBack: () => void;
    onPick: (id: PickId) => void;
 }) {
    const copy = APP_GUIDE_COPY[language];
    const [card, title] = useTakeOver(group);
+   const now = useRef(at);
+   now.current = at;
+   useEffect(() => trackGuide('paper_guide_pick', now.current, { group, pick: null }), [group]);
    const ways = group === 'payslip' ? PAYSLIP_WAYS : EARNING_WAYS;
    const options: Array<{ id: PickId; name: string; logo?: string }> =
       group === 'app'
@@ -239,7 +312,10 @@ export function GuidePick({
                   className="flex min-h-[48px] min-w-0 items-center gap-2 rounded-[12px] border-2 border-[#d9d0fb] px-2.5 text-left text-[15px] font-semibold leading-[18px] text-[#3b2f4a] active:bg-[#f3e8ff] dark:border-[#4a3d80] dark:text-[#f5f0ff] dark:active:bg-[#2a1f45]"
                   data-testid={`guide-pick-${id}`}
                   key={id}
-                  onClick={() => onPick(id)}
+                  onClick={() => {
+                     trackGuide('paper_guide_pick', at, { group, pick: id });
+                     onPick(id);
+                  }}
                   type="button"
                >
                   {logo ? <Logo src={logo} /> : null}

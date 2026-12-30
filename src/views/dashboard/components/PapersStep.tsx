@@ -28,6 +28,7 @@ import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
+import type { GuideAt } from '@/lib/guideEvents';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
@@ -775,6 +776,7 @@ function PaperRow({
       toPassword.current = false;
    }, [how]);
    const knownApp = paperApp(paper);
+   const guideAt: GuideAt | null = fault && { place: 'loan_request', paper: paper.id, code: fault.code, variant: fault.variant };
    const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;
    const guideCopy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
    // "I don't have one" on the electric bill: last month's bill is asked for first, how they pay only after a second no.
@@ -826,20 +828,21 @@ function PaperRow({
                type="button"
             />
          ) : null}
-         {howPick ? (
+         {howPick && guideAt ? (
             <GuidePick
+               at={guideAt}
                group={howPick}
                language={language}
                onBack={() => setHow(howTo?.guide ? 'open' : 'closed')}
                onPick={(id) => {
-                  track('papers_guide_pick', { paper: paper.id, group: howPick, id });
                   if (!preview) saveGuidePick(person, howPick, id);
                   setPicks((p) => ({ ...p, [howPick]: id }));
                   setHow('open');
                }}
             />
-         ) : howTo?.guide ? (
+         ) : howTo?.guide && guideAt ? (
             <AppGuide
+               at={guideAt}
                language={language}
                onBack={() => setHow('closed')}
                onButton={() => {
@@ -1033,20 +1036,7 @@ function PaperRow({
             {fault && !filling && !howTo ? (
                <>
                   {opens ? (
-                     <button
-                        className={cardLink}
-                        data-testid="paper-how"
-                        onClick={() => {
-                           track('papers_app_guide', {
-                              paper: paper.id,
-                              guide: opens.guide?.id ?? `ask_${opens.pick}`,
-                              code: fault.code,
-                              fault: fault.variant
-                           });
-                           setHow('open');
-                        }}
-                        type="button"
-                     >
+                     <button className={cardLink} data-testid="paper-how" onClick={() => setHow('open')} type="button">
                         {opens.guide?.button === 'password' || (opens.pick && action === 'password')
                            ? guideCopy.password
                            : opens.guide?.kind === 'history' && opens.asked === null && knownApp

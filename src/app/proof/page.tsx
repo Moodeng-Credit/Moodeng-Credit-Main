@@ -1038,6 +1038,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            {pdfCard ? (
                               howTo ? (
                                  <AppGuide
+                                    at={{ place: 'proof', paper: 'papers_history', code: 'web_pay', variant: 'plain' }}
                                     language={ownLang}
                                     onBack={() => setHowOpen(false)}
                                     onButton={() => {
