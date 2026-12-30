@@ -3004,7 +3004,7 @@ export default function LoanRequestModal({
                onPointerUp={endDismissGesture}
                onPointerCancel={endDismissGesture}
             >
-               <div className={`flex min-w-0 items-center gap-md-1 pr-3 ${papersStep ? 'flex-1' : ''}`}>
+               <div className={`flex min-w-0 items-center gap-md-1 pr-3${papersStep ? ' flex-1' : ''}`}>
                   {papersStep || showVideoAnswers || showSecondContact ? (
                      <>
                         <h2 className="sr-only">Before you send</h2>
