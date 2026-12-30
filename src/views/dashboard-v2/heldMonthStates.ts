@@ -1,0 +1,33 @@
+// Dev preview and tests: a one-month history that says plain "missing" while we hold some of its days (heldMonth in
+// @/lib/paperFaults). The shapes are from live, the dates are made up. Look at them with the clock at 31 Dec 2026.
+import type { Paper } from '@/lib/papersStep';
+import type { DayRange } from '@/lib/twoMonths';
+
+const ASKED = { from: '2026-12-02', to: '2026-12-31' };
+const row = (...seen: DayRange[]): Paper => ({
+   id: 'papers_history',
+   label: 'One month of GCash or bank history',
+   hint: 'The last 30 days, or last month’s full statement, with the dates showing',
+   state: 'missing',
+   code: null,
+   days: null,
+   doc: null,
+   window: { ...ASKED, seen }
+});
+const dec = (from: number, to: number): DayRange => ({
+   from: `2026-12-${String(from).padStart(2, '0')}`,
+   to: `2026-12-${String(to).padStart(2, '0')}`
+});
+
+export const HELD_STATES: Record<string, Paper> = {
+   'first-22': row(dec(2, 23)),
+   'first-8': row(dec(2, 9)),
+   'first-11': row(dec(2, 12)),
+   'middle-4': row(dec(7, 10)),
+   'late-3': row(dec(23, 25)),
+   'late-2': row(dec(23, 24)),
+   'last-22': row(dec(10, 31)),
+   'middle-10': row(dec(8, 17)),
+   'two-stretches': row(dec(2, 10), dec(18, 31)),
+   'four-holes': row(dec(6, 8), dec(13, 15), dec(20, 22))
+};

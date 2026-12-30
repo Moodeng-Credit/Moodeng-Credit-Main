@@ -7,6 +7,7 @@
 // - "send the rest too" only where the server really adds files together (shortHistoryDays);
 // - a paper we cannot use (garbled_print) gives no reason, ever.
 // English and Filipino. The other languages keep paperFixLine. The cards: @/components/papersGuide/FaultCard.
+import { type OtherLanguage } from '@/lib/otherLanguages';
 import {
    dayMonthOf,
    fewRanges,
@@ -17,7 +18,17 @@ import {
    SAW_APPS,
    type SawApp
 } from '@/lib/papersStep';
-import { type DayRange, daysToSend, lastMonthTo, missingDays, rangeWords, sameApp } from '@/lib/twoMonths';
+import {
+   addNowIn,
+   type DayRange,
+   daysToSend,
+   type HistoryWindow,
+   isTwoMonths,
+   lastMonthTo,
+   missingDays,
+   rangeWords,
+   sameApp
+} from '@/lib/twoMonths';
 
 export type FaultVariant =
    | 'plain'
@@ -91,6 +102,8 @@ export type FaultCardWords = Pick<PaperFault, 'picture' | 'title' | 'send'> & {
 export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
    label?: string;
    hint?: string;
+   /** heldMonth: nothing was sent just now, the days we hold are from before. */
+   late?: true;
 };
 
 /**
@@ -220,13 +233,14 @@ const sawDays = (saw: PaperSaw | undefined): DayRange | null =>
  * the days it counts together (`window`), or says that this file adds up (`saw.adds_up`). Else all of them, in one go. Pure.
  */
 export function shortHistoryDays(
-   paper: Pick<Paper, 'from' | 'window' | 'saw'>,
+   paper: Pick<FaultPaper, 'from' | 'window' | 'saw' | 'late'>,
    now = new Date()
 ): { ranges: DayRange[]; today: string; rest: boolean } {
    if (paper.from) return daysToSend(paper, now);
    const month = lastMonthTo(now);
    // One month: the days we have of it, from all their files of that account.
    if (paper.window) {
+      if (isCrumb(paper)) return { ranges: [{ from: paper.window.from, to: paper.window.to }], today: month.to, rest: true };
       const missing = missingDays(paper.window);
       return missing.length ? { ranges: missing, today: month.to, rest: true } : { ranges: [month], today: month.to, rest: false };
    }
@@ -237,6 +251,35 @@ export function shortHistoryDays(
       if (missing.length) return { ranges: missing, today: month.to, rest: true };
    }
    return { ranges: [month], today: month.to, rest: false };
+}
+
+/** The days we hold inside the days that are asked. */
+const daysHeld = (w: HistoryWindow): number =>
+   w.seen.reduce((n, r) => {
+      const inside = { from: r.from > w.from ? r.from : w.from, to: r.to < w.to ? r.to : w.to };
+      return inside.from <= inside.to ? n + spanDays(inside) : n;
+   }, 0);
+/** Fewer days than this are a crumb: two long holes around it are harder to send than all of it at once. */
+const CRUMB = 7;
+
+/**
+ * One month asked, the row says plain "missing", and we hold some of its days (asked again, or the fault is older than a day): the
+ * same row as right after a send that was too short, so it gets the same card, guide and pictures. Null = today's row: nothing
+ * held, nothing left to ask, two months (missingDaysLine has them), or a file that is not read yet. Pure.
+ */
+export function heldMonth(paper: Paper): (Paper & { code: 'short_history'; late: true }) | null {
+   if (paper.id !== 'papers_history' || paper.state !== 'missing' || paper.code || paper.received) return null;
+   if (isTwoMonths(paper) || paper.from || !paper.window) return null;
+   if (!daysHeld(paper.window) || !missingDays(paper.window).length) return null;
+   return { ...paper, state: 'not_enough', code: 'short_history', late: true };
+}
+const isCrumb = (paper: Pick<FaultPaper, 'late' | 'window'>): boolean =>
+   paper.late === true && paper.window !== undefined && daysHeld(paper.window) < CRUMB;
+
+/** heldMonth in the languages without a card: the line two months have there, "Now add 24 Dec to today." Pure. */
+export function heldMonthLine(paper: FaultPaper & { window?: HistoryWindow }, lang: OtherLanguage, now = new Date()): string {
+   const { ranges, today } = shortHistoryDays(paper, now);
+   return addNowIn(fewRanges(ranges), today, sameApp(paper.hint ?? ''), lang);
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -334,6 +377,8 @@ function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
 
    if (rest && paper.window) {
       const { seen } = paper.window;
+      if (isCrumb(paper))
+         return say('so_far', soFar(daysHeld(paper.window)), (fil ? `I-send ang ${list}.` : `Send ${list}.`) + same, 'add'); // FIL: native check
       // Days on both sides of the hole = "missing"; a hole at one end = we simply have not seen that far.
       const middle = ranges.some((r) => seen.some((s) => s.to < r.from) && seen.some((s) => s.from > r.to));
       if (!middle && !paper.from && seen.length === 1) {
