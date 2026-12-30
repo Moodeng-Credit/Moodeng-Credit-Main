@@ -352,7 +352,11 @@ export default function VideoCallStep({
                   I&apos;ll be ready — show times
                </PrimaryButton>
             ) : (
-               <PrimaryButton disabled={!isScheduled || isSubmitting} onClick={() => isScheduled && !isSubmitting && onContinue()}>
+               <PrimaryButton
+                  busy={isSubmitting}
+                  disabled={!isScheduled || isSubmitting}
+                  onClick={() => isScheduled && !isSubmitting && onContinue()}
+               >
                   {isSubmitting ? 'Submitting…' : isScheduled ? continueLabel : phase === 'cooldown' ? 'Booking paused' : phase === 'on_hold' ? 'Not yet' : 'Pick a time above'}
                </PrimaryButton>
             )}

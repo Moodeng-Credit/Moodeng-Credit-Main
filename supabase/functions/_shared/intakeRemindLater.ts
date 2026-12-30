@@ -138,7 +138,8 @@ export const runIntakeRemindLater = async (svc: SupabaseClient, now = Date.now()
       else {
          try {
             const res = await (deps.send ?? sendMessengerMessage)(p.messenger_psid, {
-               text: remindLaterText(p.preferred_locale === 'fil' ? 'fil' : 'en', firstName(p, r.name))
+               text: remindLaterText(p.preferred_locale === 'fil' ? 'fil' : 'en', firstName(p, r.name)),
+               label: 'remind_later'
             });
             // 'send_failed' is what the sender answers outside Messenger's 24 hours (and for a refused send).
             outcome = res.ok ? 'sent' : `not_sent:${res.reason === 'send_failed' ? 'outside_24h_or_refused' : (res.reason ?? 'unknown')}`;

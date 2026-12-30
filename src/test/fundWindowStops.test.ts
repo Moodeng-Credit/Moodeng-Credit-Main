@@ -35,6 +35,7 @@ vi.mock('@/config/loanFundingConfig', () => ({ txExplorerUrl: () => '#' }));
 vi.mock('wagmi', () => ({ useAccount: () => ({ address: '0x1111111111111111111111111111111111111111' }) }));
 
 const { default: FundingMethodModal } = await import('@/components/funding/FundingMethodModal');
+const { EARLY_OK_MS, startFundChecks, takeFundChecks } = await import('@/components/funding/fundChecks');
 
 const verdict = (v: 'go' | 'careful' | 'stop') => ({
    stage: 'pre_fund',
@@ -191,5 +192,64 @@ describe('Fund window: what stops the money', () => {
          amount: 20_000_000n,
          totalDue: 22_000_000n
       });
+   });
+
+   it('shows our own checks at once; the AI’s words come after, and can still bring a red line', async () => {
+      const own = { ...verdict('careful'), pending: true };
+      let finish: (v: unknown) => void = () => undefined;
+      api.getLoanRiskVerdict.mockImplementation((_: string, how?: { quick?: boolean }) =>
+         how?.quick ? Promise.resolve(own) : new Promise((resolve) => (finish = resolve))
+      );
+      await show();
+      expect(box.textContent).toContain('Be careful');
+      expect(canPay()).toBe(3);
+      await tap('Everything we checked');
+      expect(box.textContent).toContain('The AI is still writing');
+      await act(async () => finish({ ...verdict('careful'), ai: { summary: 'Pays on time so far.' } }));
+      expect(box.textContent).toContain('Pays on time so far.');
+      expect(box.textContent).not.toContain('The AI is still writing');
+      // Again, and this time a red one came up in between: it needs its own tick.
+      act(() => root.unmount());
+      root = createRoot(box);
+      await show();
+      await act(async () => finish(verdict('stop')));
+      expect(canPay()).toBe(0);
+      expect(button(TICK)).toBeTruthy();
+   });
+
+   it('the AI not answering changes nothing about our own checks', async () => {
+      api.getLoanRiskVerdict.mockImplementation((_: string, how?: { quick?: boolean }) =>
+         how?.quick ? Promise.resolve({ ...verdict('stop'), pending: true }) : Promise.reject(new Error('down'))
+      );
+      await show();
+      expect(box.textContent).toContain('Same wallet as another account');
+      expect(canPay()).toBe(0);
+      await tap('Everything we checked');
+      expect(box.textContent).not.toContain('The AI is still writing');
+   });
+
+   it('checks asked early are used once, only for that loan, and only while they are new', async () => {
+      const calls = () => api.getLoanRiskVerdict.mock.calls.length;
+      api.getLoanRiskVerdict.mockClear();
+      startFundChecks('loan-1', 1000);
+      startFundChecks('loan-1', 2000);
+      expect(calls()).toBe(1);
+      takeFundChecks('loan-1', 3000);
+      expect(calls()).toBe(1);
+      takeFundChecks('loan-1', 4000);
+      expect(calls()).toBe(2);
+      startFundChecks('loan-1', 5000);
+      takeFundChecks('loan-2', 6000);
+      expect(calls()).toBe(4);
+      startFundChecks('loan-1', 7000);
+      takeFundChecks('loan-1', 7000 + EARLY_OK_MS);
+      expect(calls()).toBe(6);
+   });
+
+   it('an early check that failed is asked again by the window', async () => {
+      api.getLoanCapStatus.mockRejectedValueOnce(new Error('asleep'));
+      startFundChecks('loan-1');
+      await show();
+      expect(canPay()).toBe(3);
    });
 });

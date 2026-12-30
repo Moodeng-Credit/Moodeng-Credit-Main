@@ -76,7 +76,7 @@ export async function sendEarlyRepayPlay(svc: Svc, loanId: string, deps: EarlyPl
       // readable) = the plain thank you.
       const { data: monthUsed } = await svc.rpc('month_growth_used', { p_user: uid });
       const text = monthUsed === false ? earlyRepayPlayText(lang) : monthUsedText(lang);
-      const res = await (deps.send ?? sendMessengerMessage)(psid, { text });
+      const res = await (deps.send ?? sendMessengerMessage)(psid, { text, label: 'early_repay_play' });
       if (!res.ok) return `not_sent:${res.reason ?? '?'}`;
       const { error } = await svc
          .from('loan_notifications')

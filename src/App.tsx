@@ -54,6 +54,7 @@ import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/
 import { decideBottomNav } from '@/lib/bottomNavMode';
 import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
+import { isGoodbye, showsGoodbye } from '@/lib/goodbyeGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { hasStoredSession } from '@/lib/inAppHandoff';
 import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
@@ -102,9 +103,13 @@ const DirectRepay = /* @__PURE__ */ lazyPage(() => import('@/views/repay/DirectR
 const DocumentsPage = /* @__PURE__ */ lazyPage(() => import('@/app/documents/page'));
 const DocumentsPreview = /* @__PURE__ */ lazyPage(() => import('@/app/documents/page').then((m) => ({ default: m.DocumentsPreview })));
 const FollowUpPage = /* @__PURE__ */ lazyPage(() => import('@/app/follow-up/page'));
+const RecruitPage = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/page'));
+const RecruitTeamPreview = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/TeamPreview'));
 const ForgotPassword = /* @__PURE__ */ lazyPage(() => import('@/app/forgot-password/page'));
 const FundWalletPreview = /* @__PURE__ */ lazyPage(() => import('@/views/fund/FundWalletPreview'));
 const Guide = /* @__PURE__ */ lazyPage(() => import('@/app/guide/page'));
+const GoodbyeScreen = /* @__PURE__ */ lazyPage(() => import('@/components/goodbye/GoodbyeScreen'));
+const GoodbyePreview = /* @__PURE__ */ lazyPage(() => import('@/components/goodbye/GoodbyePreview'));
 const HelpPage = /* @__PURE__ */ lazyPage(() => import('@/app/help/page'));
 const Home = /* @__PURE__ */ lazyPage(() => import('@/app/page'));
 const IdLanding = /* @__PURE__ */ lazyPage(() => import('@/views/indonesia/IdLanding'));
@@ -357,7 +362,7 @@ export default function App() {
    // Registers this device for push and keeps the stored subscription current.
    // No-ops on every browser that can't do push, and while signed out.
    // Lenders skip the on-load prompt: they're asked right after funding instead (RepaidPushCard).
-   usePushNotifications(shouldCheckDefaultedBorrower ? user.id : null, { autoPrompt: user?.userRole === 'borrower' });
+   usePushNotifications(shouldCheckDefaultedBorrower ? user.id : null, { autoPrompt: user?.userRole === 'borrower' && !isGoodbye(user) });
    const isAccountRestricted = user?.accountStatus === 'blocked' || user?.accountStatus === 'banned';
    const isDefaultedBorrower = defaultedBorrower.support.overdueAmount > 0;
    const repayReturnTo = (location.state as { returnTo?: string } | null)?.returnTo === 'repay';
@@ -384,8 +389,9 @@ export default function App() {
    // Overdue / blocked borrowers on /repay get no tabs (each one led back to /account-restricted): see decideBottomNav.
    const bottomNavMode = decideBottomNav({
       onNavRoute: isBottomNavRoute,
-      restricted: shouldShowAccountSupport,
-      repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked,
+      // Turned down for good: every tab would lead back to the goodbye screen.
+      restricted: shouldShowAccountSupport || isGoodbye(user),
+      repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked || (isGoodbye(user) && isOnRepayRoute),
       overdueCheckPending: shouldCheckDefaultedBorrower && !defaultedBorrower.checked,
       owes: (defaultedBorrower.support.openAmount ?? 0) > 0,
       onRepay: location.pathname === '/repay'
@@ -490,6 +496,18 @@ export default function App() {
 
    if (shouldShowAccountSupport && !canRepayWhileDefaulted && !canRepayWhileBlocked && location.pathname !== '/account-restricted') {
       return <Navigate to="/account-restricted" replace />;
+   }
+
+   // Turned down for good: one kind goodbye instead of the app. Paying back, cashing out and asking us stay open.
+   if (showsGoodbye(user, location.pathname)) {
+      return (
+         <PageLoadBoundary address={location.pathname}>
+            <LandingSessionCookie />
+            <Suspense fallback={<Loading />}>
+               <GoodbyeScreen />
+            </Suspense>
+         </PageLoadBoundary>
+      );
    }
 
    if (mustConnectLines && MUST_CONNECT_ROUTES.includes(location.pathname)) {
@@ -626,6 +644,7 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
+            {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
             {showPreviewRoutes ? (
                <Route
                   path="/new-user-pause-preview"
@@ -815,6 +834,17 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/follow-up-preview" element={<FollowUpPage sample />} /> : null}
+            {/* Finds and writes to possible affiliates (app_private.recruiters). Shut for everyone without a row there. */}
+            <Route
+               path="/recruit"
+               element={
+                  <ProtectedRoute>
+                     <RecruitPage />
+                  </ProtectedRoute>
+               }
+            />
+            {import.meta.env.DEV ? <Route path="/recruit-preview" element={<RecruitPage sample />} /> : null}
+            {import.meta.env.DEV ? <Route path="/recruit-team-preview" element={<RecruitTeamPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route

@@ -96,7 +96,14 @@ describe('the two buttons', () => {
    });
 
    // One look at "the account they spend from" when the buttons are drawn; the yes is what matters here.
-   const saved = () => rpc.mock.calls.filter(([name]) => name !== 'spending_states');
+   const saved = () => rpc.mock.calls.filter(([name]) => name !== 'spending_states' && name !== 'may_skip_spending');
+
+   const notSeenYet = (name: string, may: boolean) =>
+      name === 'spending_states'
+         ? { data: [{ user_id: 'u1', state: 'missing', words: 'only 9 days of GCash seen' }] }
+         : name === 'may_skip_spending'
+           ? { data: may, error: null }
+           : { error: null };
 
    it('for call: the pre-screening yes, never loan access', async () => {
       await draw();
@@ -117,16 +124,46 @@ describe('the two buttons', () => {
       expect(saved()).toEqual([]);
    });
 
-   it('the account they spend from not seen: said beside the button and in the question, and a person can still say yes', async () => {
-      rpc.mockImplementation((name: string) =>
-         name === 'spending_states' ? { data: [{ user_id: 'u1', state: 'missing', words: 'only 9 days of GCash seen' }] } : { error: null }
-      );
+   it('the account they spend from not seen: said beside the button and in the question, and who may make the exception can say yes', async () => {
+      rpc.mockImplementation((name: string) => notSeenYet(name, true));
       await draw();
       expect(box.textContent).toContain('Account they spend from not seen: only 9 days of GCash seen');
       await press('Approve for call');
       expect(confirm.mock.calls[0][0]).toContain('not seen: only 9 days of GCash seen');
       expect(confirm.mock.calls[0][0]).toContain('for a CALL anyway?');
       expect(saved()).toHaveLength(1);
+   });
+
+   it('and for everybody else the yes for a call is locked', async () => {
+      rpc.mockImplementation((name: string) => notSeenYet(name, false));
+      await draw();
+      expect(box.textContent).toContain('Only George can make an exception');
+      expect(button('Approve for call')?.disabled).toBe(true);
+      expect(button('Approve for loan')?.disabled).toBe(true);
+      expect(saved()).toEqual([]);
+   });
+
+   it('after the call too: the loan waits for the account they spend from, and George can go on', async () => {
+      user = { ...NO_CALL, video_call_outcome: 'attended' };
+      rpc.mockImplementation((name: string) => notSeenYet(name, false));
+      await draw();
+      expect(box.textContent).toContain('No yes for a loan until it is here');
+      expect(button('Approve for loan')?.disabled).toBe(true);
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      rpc.mockImplementation((name: string) => notSeenYet(name, true));
+      await draw();
+      await press('Approve for loan');
+      expect(confirm.mock.calls[0][0]).toContain('for a LOAN anyway?');
+      expect(approveLoan).toHaveBeenCalledWith('u1');
+   });
+
+   it('Indonesia has its own papers: a loan there is not held for this', async () => {
+      user = { ...NO_CALL, market: 'ID', video_call_outcome: 'attended' };
+      rpc.mockImplementation((name: string) => notSeenYet(name, false));
+      await draw();
+      expect(button('Approve for loan')?.disabled).toBe(false);
+      expect(box.textContent).not.toContain('not seen');
    });
 
    it('nothing happens when the question is answered with no', async () => {

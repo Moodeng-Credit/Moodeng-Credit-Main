@@ -1,6 +1,6 @@
 import type { BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import { atHome, type FamilyQuestion, monthFor, namedFamilyMonth } from '@/app/admin/scorecard/familyView';
-import { helperText, type HouseholdBudget, NEEDS_PER_PERSON_PHP, householdMoney as peso } from '@/app/admin/scorecard/householdBudget';
+import { basicsNote, helperText, type HouseholdBudget, householdMoney as peso, unbroken } from '@/app/admin/scorecard/householdBudget';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { Stat, StatGrid, StatGroup, TileBox } from '@/app/admin/scorecard/StatTiles';
 import { type FamilyWho, HELPERS } from '@/lib/familyPeople';
@@ -66,15 +66,15 @@ export function FamilyBlock({
                      {pays ?? ''}
                   </Stat>
                ) : null}
-               {h.needsPhp != null ? (
+               {h.needsPhp != null && h.needsHighPhp != null ? (
                   <Stat
                      art="home"
                      label={h.people === 1 ? 'Basics for one person' : `Basics for ${h.people} people`}
                      name="basics"
-                     note={`our estimate, ${peso(NEEDS_PER_PERSON_PHP)} each${pays ? `; ${pays}` : ''}`}
+                     note={basicsNote(h)}
                      wide
                   >
-                     {peso(h.needsPhp)}
+                     {unbroken(`${peso(h.needsPhp)} to ${peso(h.needsHighPhp)}`)}
                   </Stat>
                ) : null}
             </StatGrid>

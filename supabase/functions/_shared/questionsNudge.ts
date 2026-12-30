@@ -89,7 +89,7 @@ export const tellAboutQuestions = async (svc: Svc, opts: { dry?: boolean } = {},
          }
          // Somebody of the team may have started to write while we read.
          if (await teamIn(i.psid)) continue;
-         const res = await out.send(i.psid, { text: nudgeText(i.question, i.count, langOf(i.locale, i.market), answerUrl(i.token), i.files_only === true, i.request === true) });
+         const res = await out.send(i.psid, { text: nudgeText(i.question, i.count, langOf(i.locale, i.market), answerUrl(i.token), i.files_only === true, i.request === true), label: 'questions_nudge' });
          if (res.ok) {
             sent++;
             const { error: toldError } = await svc.from('income_documents').update({ questions_told_at: new Date().toISOString() }).eq('id', i.doc);

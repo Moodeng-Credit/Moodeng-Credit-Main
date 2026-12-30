@@ -121,5 +121,36 @@ export const filRepay: Record<string, string> = {
    confirm: 'i-confirm',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Hindi bumukas?',
-   'Or use the website': 'O gamitin ang website'
+   'Or use the website': 'O gamitin ang website',
+   // The app they used last time (Repay step 2 and the cash-out list, src/lib/myApp.ts)
+   'You used GCash last time': 'GCash ang huli mong ginamit',
+   'You used PDAX last time': 'PDAX ang huli mong ginamit',
+   'You used Coins.ph last time': 'Coins.ph ang huli mong ginamit',
+   'You used Binance last time': 'Binance ang huli mong ginamit',
+   'You used Maya last time': 'Maya ang huli mong ginamit',
+   'You used Walt last time': 'Walt ang huli mong ginamit',
+   'You used Kraken last time': 'Kraken ang huli mong ginamit',
+   'You used Coinbase last time': 'Coinbase ang huli mong ginamit',
+   'You used Reku last time': 'Reku ang huli mong ginamit',
+   'You used Tokocrypto last time': 'Tokocrypto ang huli mong ginamit',
+   'You used Indodax last time': 'Indodax ang huli mong ginamit',
+   'You used Pintu last time': 'Pintu ang huli mong ginamit',
+   'Continue with GCash': 'Ituloy gamit ang GCash',
+   'Continue with PDAX': 'Ituloy gamit ang PDAX',
+   'Continue with Coins.ph': 'Ituloy gamit ang Coins.ph',
+   'Continue with Binance': 'Ituloy gamit ang Binance',
+   'Continue with Maya': 'Ituloy gamit ang Maya',
+   'Continue with Walt': 'Ituloy gamit ang Walt',
+   'Continue with Kraken': 'Ituloy gamit ang Kraken',
+   'Continue with Coinbase': 'Ituloy gamit ang Coinbase',
+   'Continue with Reku': 'Ituloy gamit ang Reku',
+   'Continue with Tokocrypto': 'Ituloy gamit ang Tokocrypto',
+   'Continue with Indodax': 'Ituloy gamit ang Indodax',
+   'Continue with Pintu': 'Ituloy gamit ang Pintu',
+   'Use another app': 'Gumamit ng ibang app',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Naipadala na ang bayad',
+   'Sent. Our team will check it.': 'Na-send na. Titingnan ito ng team namin.',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Natanggap namin ang bayad mo, huwag nang magbayad ulit. Galing ito sa ibang wallet, hindi sa wallet na pinadalhan namin ng loan mo, kaya titingnan ito ng team namin at mamarkahan nilang bayad na ang loan mo, kadalasan sa loob ng ilang oras.'
 };

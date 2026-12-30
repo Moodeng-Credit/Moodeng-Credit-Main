@@ -8,8 +8,8 @@ import type { About } from '@/app/admin/user/files/FileViewer';
 import { papersForRow, quotedItem, quotedSpot } from '@/app/admin/user/files/theatreModel';
 import { useRequestFiles } from '@/app/admin/useRequestFiles';
 
-// "See the paper" on the evidence card: the papers behind one row drop down under it (PaperInline.tsx), and "Open big" there
-// opens one in the big view. Their files are read once the card is on screen and the browser has nothing else to do, so the
+// "See the paper" on the evidence card: the papers behind one row open in a window at the side (PaperWindow.tsx), on a small
+// screen under the row (PaperInline.tsx), and "Open big" there opens one in the big view. Their files are read once the card is on screen and the browser has nothing else to do, so the
 // tap does not wait; "Files they sent" on the same page needs the same read, and the two share it (filesApi.ts loadFiles).
 
 const NONE: RowPaper[] = [];
@@ -22,14 +22,19 @@ const SEEN: ReadonlySet<EvidenceRow['state']> = new Set(['covered', 'partly', 'a
 /** The family row is their own answers: there is no paper behind it. */
 export const mayHavePaper = (r: EvidenceRow): boolean => r.key !== 'family' && SEEN.has(r.state);
 
+/** The window's id: the row's button says that it opens it. */
+export const PAPER_WINDOW_ID = 'paper-window';
+
 export type RowPapers = {
-   /** Shows the papers of this row under it; on the row that shows them already, puts them away. */
-   see: (r: EvidenceRow) => void;
+   /** Shows the papers of this row; on the row that shows them already, puts them away. `byKey` = with the keyboard. */
+   see: (r: EvidenceRow, byKey?: boolean) => void;
+   /** They are in the window at the side, not under the row. */
+   inWindow?: boolean;
    /** Starts reading their files, a tap is likely. Opens nothing. */
    warm?: () => void;
    /** The row whose papers are being opened. */
    opening: EvidenceRow['key'] | null;
-   /** The row whose papers are on screen, under it. */
+   /** The row whose papers are on screen. */
    openRow: EvidenceRow['key'] | null;
    /** Its papers, the quoted one first. */
    items: SentItem[];
@@ -38,7 +43,7 @@ export type RowPapers = {
    /** Where in the quoted paper the row's number was read. */
    quoted: { key: string; file: number; page?: number } | null;
    /** Opens one of them in the big view. */
-   big: (key: string, file: number, page?: number) => void;
+   big: (key: string, file: number, page?: number, here?: boolean) => void;
    close: () => void;
    /** What to say under a row whose papers could not be shown. */
    say: { row: EvidenceRow['key']; text: string } | null;

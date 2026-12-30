@@ -3,14 +3,19 @@ import { type MouseEvent, type ReactNode, type RefObject, useCallback, useEffect
 import { ChevronUp, ExternalLink, Maximize2 } from 'lucide-react';
 
 import { BOX_EDGE, BOX_TITLE } from '@/app/admin/scorecard/scorecardLook';
+import { FileCheckLines, useFileChecks } from '@/app/admin/user/files/FileCheckLines';
 import { freshLink, listLink } from '@/app/admin/user/files/filesApi';
 import { notSaved, notSavedText, type SentFile, type SentItem } from '@/app/admin/user/files/filesModel';
+import { labelAt } from '@/app/admin/user/files/labelSteps';
+import { LabelLayer, usePageLabels } from '@/app/admin/user/files/PaperLabels';
+import '@/app/admin/user/files/paperTheatre.css';
 import { pdfOf } from '@/app/admin/user/files/pdfOpen';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
-// The papers behind one row of the evidence card, dropped down under that row: every paper and every page one after
-// another, as wide as the card, while the rest of the page stays in view. The page scrolls as always; a click on a page makes
-// it twice as large. No AI marks here (each paper costs money to mark): "Open big" shows it in FileViewer.tsx with them.
+// The papers behind one row of the evidence card: every paper and every page one after another (PaperList). On a computer they
+// are in a window at the side (PaperWindow.tsx); on a small screen they drop down under the row (PaperInline). A click on a
+// page makes it twice as large. The window can lay the AI's labels over the pages (PaperLabels.tsx); under a row there are
+// none, "Open big" shows them there (FileViewer.tsx).
 
 const BTN =
    'inline-flex items-center gap-1 rounded px-1 py-0.5 text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
@@ -20,6 +25,10 @@ const PAGES_FIRST = 12;
 const AHEAD = '900px 0px';
 /** Width by height of a page nobody has drawn yet (A4, upright). */
 const A4 = 210 / 297;
+/** A page this many times as tall as it is wide is a phone screenshot (the longest paper sold, legal, is 1.65). */
+const PHONE = 1.7;
+/** Drawn about as wide as a phone, never wider: as readable as on the phone, and not taller than it has to be. */
+const PHONE_WIDTH = 'pw-phone mx-auto max-w-[420px]';
 
 /** What scrolls this element; null = the window. The look-ahead only works measured from there. */
 function scrollerOf(el: Element): Element | null {
@@ -48,15 +57,45 @@ function useNear(ref: RefObject<HTMLElement | null>, start = false): boolean {
    return near;
 }
 
-/** A page as wide as the card; a click, or Enter, makes it twice as large in a box that scrolls sideways, and back. */
-function PageImage({ src, alt, onError, onRatio }: { src: string; alt: string; onError: () => void; onRatio?: (r: number) => void }) {
+/** A page as wide as the list, a phone screenshot as wide as a phone. A click, or Enter, makes it twice as large in a box that
+ *  scrolls sideways, and back. */
+function PageImage({
+   path,
+   page = 1,
+   src,
+   alt,
+   onError,
+   onRatio,
+   photo = false
+}: {
+   /** The file and the page in it: which labels lie on it. */
+   path: string;
+   page?: number;
+   src: string;
+   alt: string;
+   onError: () => void;
+   onRatio?: (r: number) => void;
+   /** Most photos are phone screenshots: that wide until it is loaded, so none fills the list for a moment. */
+   photo?: boolean;
+}) {
    const box = useRef<HTMLDivElement>(null);
    const button = useRef<HTMLButtonElement>(null);
    const [big, setBig] = useState(false);
+   const [phone, setPhone] = useState(photo);
+   const labels = usePageLabels(path, page);
    /** The spot that was clicked: where on the page (0 to 1), and where on the screen it has to stay. */
    const spot = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
    const flip = (e: MouseEvent) => {
       const r = e.currentTarget.getBoundingClientRect();
+      // On a label: that one is picked. A second press on it makes the page larger, like anywhere else.
+      const label =
+         labels && e.detail && r.width && r.height
+            ? labelAt(labels.steps, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+            : undefined;
+      if (label && label.id !== labels?.picked) {
+         labels?.pick(label.id);
+         return;
+      }
       // A key press has no spot.
       spot.current =
          e.detail && r.width && r.height
@@ -73,10 +112,11 @@ function PageImage({ src, alt, onError, onRatio }: { src: string; alt: string; o
       (scrollerOf(box.current) ?? document.scrollingElement)?.scrollBy?.(0, r.top + s.fy * r.height - s.y);
    }, [big]);
    return (
-      <div className="overflow-x-auto rounded-lg" ref={box}>
+      <div className={`overflow-x-auto rounded-lg ${phone && !big ? PHONE_WIDTH : ''}`} ref={box}>
          <button
             aria-pressed={big}
-            className={`block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#6b55f7] ${big ? 'w-[200%] cursor-zoom-out' : 'w-full cursor-zoom-in'}`}
+            data-sheet=""
+            className={`relative block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#6b55f7] ${big ? 'w-[200%] cursor-zoom-out' : 'w-full cursor-zoom-in'}`}
             onClick={flip}
             ref={button}
             title={big ? 'Click to make it fit' : 'Click to make it larger'}
@@ -87,9 +127,14 @@ function PageImage({ src, alt, onError, onRatio }: { src: string; alt: string; o
                className="block h-auto w-full bg-white"
                draggable={false}
                onError={onError}
-               onLoad={({ currentTarget: i }) => i.naturalHeight > 0 && onRatio?.(i.naturalWidth / i.naturalHeight)}
+               onLoad={({ currentTarget: i }) => {
+                  if (!i.naturalHeight || !i.naturalWidth) return;
+                  setPhone(i.naturalHeight / i.naturalWidth > PHONE);
+                  onRatio?.(i.naturalWidth / i.naturalHeight);
+               }}
                src={src}
             />
+            {labels?.steps.length ? <LabelLayer picked={labels.picked} quoted={labels.quoted} steps={labels.steps} /> : null}
          </button>
       </div>
    );
@@ -146,7 +191,7 @@ function Photo({ file, url, alt }: { file: SentFile; url: string | undefined; al
          {gone ? (
             <Word>This picture did not load. Open it in a new tab.</Word>
          ) : src && near ? (
-            <PageImage alt={alt} onError={renew} src={src} />
+            <PageImage alt={alt} onError={renew} path={file.path} photo src={src} />
          ) : (
             <Waiting ratio={A4}>Opening the photo…</Waiting>
          )}
@@ -206,7 +251,7 @@ function PdfPage({
          {failed ? (
             <Word>{NO_PDF}</Word>
          ) : src ? (
-            <PageImage alt={alt} onError={again} onRatio={onRatio} src={src} />
+            <PageImage alt={alt} onError={again} onRatio={onRatio} page={n} path={file.path} src={src} />
          ) : (
             <Waiting ratio={ratio}>
                Page {n} of {count}
@@ -216,12 +261,12 @@ function PdfPage({
    );
 }
 
-function Pdf({ file, url, name, first }: { file: SentFile; url: string | undefined; name: string; first: boolean }) {
+function Pdf({ file, url, name, first, whole }: { file: SentFile; url: string | undefined; name: string; first: boolean; whole: boolean }) {
    const ref = useRef<HTMLDivElement>(null);
    const near = useNear(ref, first);
    const [count, setCount] = useState<number | null>(null);
    const [failed, setFailed] = useState(false);
-   const [all, setAll] = useState(false);
+   const [all, setAll] = useState(whole);
    const [ratio, setRatio] = useState(A4);
    const link = useRef(url);
    link.current = url;
@@ -310,17 +355,19 @@ function FileBody({
    url,
    name,
    first,
+   whole,
    onBig
 }: {
    file: SentFile;
    url: string | undefined;
    name: string;
    first: boolean;
+   whole: boolean;
    onBig: () => void;
 }) {
    if (notSaved(file)) return <Word>{notSavedText(file)}</Word>;
    if (file.kind === 'photo') return <Photo alt={name} file={file} url={url} />;
-   if (file.kind === 'pdf') return <Pdf file={file} first={first} name={name} url={url} />;
+   if (file.kind === 'pdf') return <Pdf file={file} first={first} name={name} url={url} whole={whole} />;
    if (file.kind === 'video')
       return (
          <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-[#cfc6dd]">
@@ -339,26 +386,70 @@ function FileBody({
    );
 }
 
-export function PaperInline({
-   id,
-   label,
-   items,
-   urls,
-   quoted,
-   onBig,
-   onClose
-}: {
-   id?: string;
-   /** The row it is under. */
-   label: string;
+type ListProps = {
    /** The row's papers, the quoted one first. */
    items: SentItem[];
    urls: Record<string, string>;
    /** The file and page the row's number was read on: where "Open big" starts for that paper. */
    quoted: { key: string; file: number; page?: number } | null;
    onBig: (key: string, file: number, page?: number) => void;
+   /** Every page of a long PDF at once: for a box that scrolls by itself. Left out, the first 12 and a button. */
+   whole?: boolean;
+};
+
+export function PaperList({ items, urls, quoted, onBig, whole = false }: ListProps) {
+   const checks = useFileChecks(items.flatMap((i) => i.files));
+   return items.map((item, at) => {
+      const many = item.files.length;
+      const start = quoted?.key === item.key ? quoted : { file: 0, page: undefined };
+      const nameOf = (n: number) => (many > 1 ? `${item.name}, file ${n + 1} of ${many}` : item.name);
+      const big = (n: number) => onBig(item.key, n, n === start.file ? start.page : undefined);
+      return (
+         <article
+            aria-label={item.name}
+            className="overflow-hidden rounded-lg border border-[#2a1453] bg-[#1c0a3a]"
+            data-testid="inline-paper"
+            key={item.key}
+         >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-[#2a1453] bg-[#241044] px-2.5 py-1.5">
+               <div className="min-w-0 text-[13px] leading-snug text-[#a89bb8]">
+                  <h5 className="inline text-sm font-bold text-white">{item.name}</h5>
+                  {many > 1 ? `, ${many} files` : ''}. {item.place}, {bkkDateTime(item.at)}
+               </div>
+               <FileButtons file={item.files[start.file] ?? item.files[0]} onBig={() => big(start.file)} what={item.name} />
+            </div>
+            <div className="space-y-2 p-2">
+               {item.files.map((file, n) => (
+                  <div data-file={file.path} key={file.path}>
+                     {n > 0 ? (
+                        <div className="mb-1 mt-3 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] text-[#a89bb8]">
+                           File {n + 1} of {many}
+                           <FileButtons file={file} onBig={() => big(n)} what={nameOf(n)} />
+                        </div>
+                     ) : null}
+                     <FileCheckLines className="fc-page" file={file} load={checks} />
+                     <FileBody file={file} first={at + n === 0} name={nameOf(n)} onBig={() => big(n)} url={urls[file.path]} whole={whole} />
+                  </div>
+               ))}
+            </div>
+         </article>
+      );
+   });
+}
+
+/** Under the row, on a screen with no room at the side. */
+export function PaperInline({
+   id,
+   label,
+   onClose,
+   ...list
+}: ListProps & {
+   id?: string;
+   /** The row it is under. */
+   label: string;
    onClose: () => void;
 }) {
+   const { items } = list;
    return (
       <section
          aria-label={`Papers: ${label}`}
@@ -369,41 +460,7 @@ export function PaperInline({
          id={id}
       >
          <h4 className={BOX_TITLE}>{items.length === 1 ? 'The paper' : `The papers: ${items.length}`}</h4>
-         {items.map((item, at) => {
-            const many = item.files.length;
-            const start = quoted?.key === item.key ? quoted : { file: 0, page: undefined };
-            const nameOf = (n: number) => (many > 1 ? `${item.name}, file ${n + 1} of ${many}` : item.name);
-            const big = (n: number) => onBig(item.key, n, n === start.file ? start.page : undefined);
-            return (
-               <article
-                  aria-label={item.name}
-                  className="overflow-hidden rounded-lg border border-[#2a1453] bg-[#1c0a3a]"
-                  data-testid="inline-paper"
-                  key={item.key}
-               >
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-[#2a1453] bg-[#241044] px-2.5 py-1.5">
-                     <div className="min-w-0 text-[13px] leading-snug text-[#a89bb8]">
-                        <h5 className="inline text-sm font-bold text-white">{item.name}</h5>
-                        {many > 1 ? `, ${many} files` : ''}. {item.place}, {bkkDateTime(item.at)}
-                     </div>
-                     <FileButtons file={item.files[start.file] ?? item.files[0]} onBig={() => big(start.file)} what={item.name} />
-                  </div>
-                  <div className="space-y-2 p-2">
-                     {item.files.map((file, n) => (
-                        <div data-file={file.path} key={file.path}>
-                           {n > 0 ? (
-                              <div className="mb-1 mt-3 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] text-[#a89bb8]">
-                                 File {n + 1} of {many}
-                                 <FileButtons file={file} onBig={() => big(n)} what={nameOf(n)} />
-                              </div>
-                           ) : null}
-                           <FileBody file={file} first={at + n === 0} name={nameOf(n)} onBig={() => big(n)} url={urls[file.path]} />
-                        </div>
-                     ))}
-                  </div>
-               </article>
-            );
-         })}
+         <PaperList {...list} />
          <button className={BTN} onClick={onClose} type="button">
             Hide the paper <ChevronUp aria-hidden="true" className="size-3.5" />
          </button>

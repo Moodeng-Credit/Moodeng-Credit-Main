@@ -10,16 +10,19 @@ import { mayHavePaper, useRowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { freshLink } from '@/app/admin/user/files/filesApi';
 import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
 import FileViewer from '@/app/admin/user/files/FileViewer';
+import { magnifyBy } from '@/app/admin/user/files/Magnifier';
 import { PaperInline } from '@/app/admin/user/files/PaperInline';
 import {
    fitView,
    keepIn,
    MARK_LOOK,
    markFileOf,
+   markName,
    papersForRow,
    ROW_LOOK,
    splitMarks,
    spreadTags,
+   startView,
    viewOf,
    zoomAt
 } from '@/app/admin/user/files/theatreModel';
@@ -94,6 +97,12 @@ describe('marks', () => {
       expect(rest.map((m) => m.kind)).toEqual(['loan']);
    });
 
+   it('the company on a bill is not called their employer', () => {
+      expect(markName('employer', 'bill')).toBe('Company');
+      expect(markName('employer', 'pay')).toBe('Employer');
+      expect(markName('bill_total', 'bill')).toBe('Amount to pay');
+   });
+
    it('a video or an unsaved chat picture has none', () => {
       expect(markFileOf(file('a.mp4', { kind: 'video' }))).toBeNull();
       expect(markFileOf(file('messenger:1'))).toBeNull();
@@ -123,6 +132,20 @@ describe('zoom', () => {
       const far = keepIn({ ...v, x: 9999, y: -99999 }, stage);
       expect(far.x).toBeLessThan(stage.w);
       expect(far.y + far.h).toBeGreaterThan(0);
+   });
+   it('opens as wide as the stage from the top; a phone screenshot no wider than a phone held close; never smaller than whole', () => {
+      const a4 = { w: 1800, h: 2546 };
+      const v = startView(stage, a4, false);
+      expect(v.w).toBeGreaterThan(stage.w * 0.95);
+      expect(v.y).toBeGreaterThanOrEqual(0);
+      expect(v.w / v.h).toBeCloseTo(a4.w / a4.h, 5);
+      expect(startView({ w: 1900, h: 900 }, { w: 1080, h: 2400 }, false).w).toBe(620);
+      expect(startView({ w: 1900, h: 900 }, a4, false).w).toBe(1500);
+      const wide = { w: 2000, h: 500 };
+      expect(startView(stage, wide, false)).toEqual(fitView(stage, wide, false));
+   });
+   it('the magnifying glass shows more than the page does, small pages the most', () => {
+      expect([magnifyBy(500) > 2.5, magnifyBy(1400), magnifyBy(100)]).toEqual([true, 2, 3]);
    });
    it('names never sit on top of each other', () => {
       const ys = spreadTags([100, 102, 104, 795], 30, 800);

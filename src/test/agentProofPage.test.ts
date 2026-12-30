@@ -12,7 +12,12 @@ import { guideForAsk } from '@/lib/papersGuide';
 import { asksWhoseName, proofLinkMessage } from '@/lib/proofRequests';
 
 // Proof that the casino money is their players' (George 2026-12-26). Made-up payments.
-const api = vi.hoisted(() => ({ agentProofPicks: vi.fn(), createProofRequest: vi.fn(), latestOpenProofLink: vi.fn() }));
+const api = vi.hoisted(() => ({
+   agentProofPicks: vi.fn(),
+   createProofRequest: vi.fn(),
+   openProofLinks: vi.fn(),
+   resendProofRequest: vi.fn()
+}));
 vi.mock('@/app/admin/adminSupabase', () => api);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,7 +27,7 @@ beforeEach(() => {
    host = document.body.appendChild(document.createElement('div'));
    root = createRoot(host);
    vi.resetAllMocks();
-   api.latestOpenProofLink.mockResolvedValue(null);
+   api.openProofLinks.mockResolvedValue([]);
    api.createProofRequest.mockResolvedValue({ id: 'r1', token: 'made-up-token' });
 });
 afterEach(async () => {

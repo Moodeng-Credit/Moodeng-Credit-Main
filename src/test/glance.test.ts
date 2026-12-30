@@ -88,8 +88,15 @@ describe('pay a month', () => {
    });
    it('one of the two payslips: the figure the sums use, and it says so', () => {
       const v = see({ docs: [HALF_2] });
-      expect(v.tile('pay')).toMatchObject({ value: '₱22,000', line: '1 of 2 payslips' });
-      expect(v.row('left').fact).toContain('₱22,000 a month');
+      expect(v.tile('pay')).toMatchObject({ value: 'about ₱22,000', line: '1 of 2 payslips' });
+      expect(v.row('left').fact).toContain('about ₱22,000 a month');
+   });
+   it('a send averaged over more than a month is counted as the sum counts it: one half, doubled', () => {
+      const income = pictureOf([HALF_2]) as IncomePicture;
+      const averaged = { ...income, payslip: { ...income.payslip, month: { net: 20000, count: 3 } } } as IncomePicture;
+      const household = buildHouseholdBudget({ user: { about_kids: 0 }, income: averaged, goes: null });
+      expect(household?.paySource).toBe('one half-month payslip, doubled');
+      expect(glanceTiles({ household, income: averaged }, [])[0]).toMatchObject({ value: 'about ₱22,000', line: '1 of 2 payslips' });
    });
    it('four weeks are brought up to a month, as in the sums', () => {
       const v = see({ docs: WEEKS });
@@ -112,8 +119,13 @@ describe('what is left', () => {
    const docs = [HALF_2, HALF_1];
    it('after basics when we know who lives on it, with what else came off', () => {
       const v = see({ docs, user: { about_kids: 2, about_others: 0, loan_checkin: costs(3000, 1200, 'no') } });
-      expect(v.tile('left')).toMatchObject({ label: 'Left after basics', value: '₱8,800', line: 'and ₱4,200 rent and bills', warn: false });
-      expect(v.card.household?.leftAfterNeeds).toBe(8800);
+      expect(v.tile('left')).toMatchObject({
+         label: 'Left after basics',
+         value: '₱10,600 to ₱13,240',
+         line: 'and ₱4,200 rent and bills',
+         warn: false
+      });
+      expect(v.row('left').fact.startsWith('₱10,600 to ₱13,240 after basics for 3 people. ')).toBe(true);
    });
    it('after bills when we do not: the figure of the row', () => {
       const v = see({ docs, user: { loan_checkin: costs(3000, 0, 'no') } });
@@ -125,12 +137,24 @@ describe('what is left', () => {
       expect(see({ docs }).tile('left')).toMatchObject({ value: 'Not known', line: 'rent, bills and debts not asked' });
       expect(see({}).tile('left')).toMatchObject({ value: 'Not known', line: 'pay not known' });
    });
-   it('below zero is amber', () => {
+   it('one of the two payslips: "about" on what is left too', () => {
+      const v = see({ docs: [HALF_2], user: { about_kids: 0, about_others: 0, loan_checkin: costs(3000, 1200, 'no') } });
+      expect(v.tile('left').value).toBe('about ₱14,800 to ₱15,900');
+      expect(v.row('left').fact.startsWith('About ₱14,800 to ₱15,900 after basics for one person. About ₱17,800 of')).toBe(true);
+      expect(see({ docs: [HALF_2], user: { loan_checkin: costs(3000, 1200, 'no') } }).tile('left').value).toBe('about ₱17,800');
+   });
+   it('on both sides of zero: the range, and nothing alarming', () => {
       const v = see({ docs, user: { about_kids: 3, about_others: 1, loan_checkin: costs(9000, 2000, 3000) } });
-      expect(v.tile('left')).toMatchObject({ value: '−₱7,000', line: 'and ₱14,000 monthly costs', warn: true });
+      expect(v.tile('left')).toMatchObject({ value: '−₱3,400 to ₱780', warn: false });
+      expect(v.row('left').state).not.toBe('ask');
+      expect(v.row('left').fact.startsWith('−₱3,400 to ₱780 after basics for ')).toBe(true);
+   });
+   it('below zero is amber', () => {
+      const v = see({ docs, user: { about_kids: 3, about_others: 1, loan_checkin: costs(12000, 2000, 3000) } });
+      expect(v.tile('left')).toMatchObject({ value: '−₱6,400 to −₱2,220', line: 'and ₱17,000 monthly costs', warn: true });
       // The row under it says the same, first and in the same colour, and the bar above marks the part.
       expect(v.row('left')).toMatchObject({ state: 'ask', word: 'Ask about it' });
-      expect(v.row('left').fact.startsWith('−₱7,000 after basics for ')).toBe(true);
+      expect(v.row('left').fact.startsWith('−₱6,400 to −₱2,220 after basics for ')).toBe(true);
       expect(needsAttention([v.row('left')])).toBe(true);
    });
 });
@@ -148,6 +172,38 @@ it('who lives on it', () => {
    expect(who(0)).toBe('Them, no kids / others not asked');
    expect(who(null, 1)).toBe('Them + 1 other / kids not asked');
    expect(who(null)).toBe('Not asked / kids, other people');
+});
+
+describe('with the "Your family" card', () => {
+   const docs = [HALF_2, HALF_1];
+   const NOBODY = { kids: 0, partner: 0, parents: 0, others: 0 };
+   const family = {
+      v: 1,
+      home: { ...NOBODY, kids: 2, partner: 1 },
+      helper: { who: 'partner', share: 'half' },
+      away: [{ who: 'parents', n: 2, php: 2000 }],
+      school: { php: 1000 }
+   };
+   const loan_checkin = costs(3000, 1200, 'no');
+   it('the tile and the closed row say the same range, with the helper, school and the money sent in it', () => {
+      const v = see({ docs, user: { family, loan_checkin } });
+      expect(v.tile('left')).toMatchObject({ value: '₱10,150 to ₱11,855', line: 'and ₱7,200 monthly costs', warn: false });
+      expect(v.row('left').fact).toBe(
+         '₱10,150 to ₱11,855 after basics for 4 people. ₱14,800 of ₱22,000 a month (on the payslip), after rent, bills, debts, school and money to family'
+      );
+      expect(v.tile('who')).toMatchObject({ value: '4 at home', line: '+ 2 somewhere else', row: 'family' });
+   });
+   it('one of the two payslips: still "about"', () => {
+      expect(see({ docs: [HALF_2], user: { family, loan_checkin } }).tile('left').value).toBe('about ₱10,150 to ₱11,855');
+   });
+   it('not sure how much: no figure anywhere, and the reason', () => {
+      const v = see({ docs, user: { family: { ...family, away: [{ who: 'parents', n: 2, php: null }] }, loan_checkin } });
+      expect(v.tile('left')).toMatchObject({ value: 'Not known', line: 'not sure about money to their parents' });
+      expect(v.row('left')).toMatchObject({
+         state: 'partly',
+         fact: 'Pay is ₱22,000 a month (on the payslip). Not known yet: money to their parents'
+      });
+   });
 });
 
 describe('betting: what its row says', () => {

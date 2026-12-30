@@ -6,7 +6,7 @@ import { CAL_BASE, hostApiKey, resolveEventTypeId } from '../_shared/calcomSlots
 import { readCallSecret } from '../_shared/callSecrets.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { loadCallBlocks } from '../_shared/callBooking.ts';
-import { blockedDays, calendlyToCalSchedule, clipToCallDay, type CalendlyRule } from './lib.ts';
+import { blockedDays, calendlyToCalSchedule, clipToCallDay, HOST_DAY_END, type CalendlyRule } from './lib.ts';
 
 const CALENDLY_BASE = 'https://api.calendly.com';
 
@@ -62,7 +62,7 @@ const run = async (svc: any, dryRun: boolean, host: SyncHost): Promise<SyncResul
    if (!scheduleId) return { ok: false, error: 'cal_schedule' };
 
    const today = new Date().toLocaleDateString('en-CA', { timeZone: source.timezone || 'Asia/Bangkok' });
-   const next = calendlyToCalSchedule(source.rules, source.timezone || 'Asia/Bangkok', today);
+   const next = calendlyToCalSchedule(source.rules, source.timezone || 'Asia/Bangkok', today, HOST_DAY_END[host]);
    // Time off (call_blocks): whole days blocked for this host are closed on Cal.com too, so Cal.com's own
    // reschedule page can't put a call there (our slot list already hides them).
    const closed = blockedDays(await loadCallBlocks(svc), host, next.timeZone);
@@ -92,7 +92,7 @@ export const syncCalendlyHours = async (svc: any, host: SyncHost, dryRun = false
    // A silently dead sync means borrowers book a host when they're away — say so where the team looks.
    if (!result.ok && !dryRun) {
       console.error(`calendlySync (${host}): failed`, result.error);
-      await postDiscord({ content: `⚠️ ${NAME[host]}'s Calendly → Cal.com hours sync failed: ${result.error}` });
+      await postDiscord({ content: `⚠️ ${NAME[host]}'s Calendly → Cal.com hours sync failed: ${result.error}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    }
    return result;
 };

@@ -250,5 +250,36 @@ export const thRepay: Record<string, string> = {
    confirm: 'ยืนยัน',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'ไม่เปิดใช่ไหม?',
-   'Or use the website': 'หรือใช้เว็บไซต์'
+   'Or use the website': 'หรือใช้เว็บไซต์',
+   'Slide down to pay': 'เลื่อนลงเพื่อจ่าย',
+   // The app they used last time (Repay step 2 and the cash-out list, src/lib/myApp.ts)
+   'You used GCash last time': 'ครั้งก่อนคุณใช้ GCash',
+   'You used PDAX last time': 'ครั้งก่อนคุณใช้ PDAX',
+   'You used Coins.ph last time': 'ครั้งก่อนคุณใช้ Coins.ph',
+   'You used Binance last time': 'ครั้งก่อนคุณใช้ Binance',
+   'You used Maya last time': 'ครั้งก่อนคุณใช้ Maya',
+   'You used Walt last time': 'ครั้งก่อนคุณใช้ Walt',
+   'You used Kraken last time': 'ครั้งก่อนคุณใช้ Kraken',
+   'You used Coinbase last time': 'ครั้งก่อนคุณใช้ Coinbase',
+   'You used Reku last time': 'ครั้งก่อนคุณใช้ Reku',
+   'You used Tokocrypto last time': 'ครั้งก่อนคุณใช้ Tokocrypto',
+   'You used Indodax last time': 'ครั้งก่อนคุณใช้ Indodax',
+   'You used Pintu last time': 'ครั้งก่อนคุณใช้ Pintu',
+   'Continue with GCash': 'ดำเนินการต่อด้วย GCash',
+   'Continue with PDAX': 'ดำเนินการต่อด้วย PDAX',
+   'Continue with Coins.ph': 'ดำเนินการต่อด้วย Coins.ph',
+   'Continue with Binance': 'ดำเนินการต่อด้วย Binance',
+   'Continue with Maya': 'ดำเนินการต่อด้วย Maya',
+   'Continue with Walt': 'ดำเนินการต่อด้วย Walt',
+   'Continue with Kraken': 'ดำเนินการต่อด้วย Kraken',
+   'Continue with Coinbase': 'ดำเนินการต่อด้วย Coinbase',
+   'Continue with Reku': 'ดำเนินการต่อด้วย Reku',
+   'Continue with Tokocrypto': 'ดำเนินการต่อด้วย Tokocrypto',
+   'Continue with Indodax': 'ดำเนินการต่อด้วย Indodax',
+   'Continue with Pintu': 'ดำเนินการต่อด้วย Pintu',
+   'Use another app': 'ใช้แอปอื่น',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'ส่งเงินแล้ว',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'เราได้รับเงินของคุณแล้ว ไม่ต้องจ่ายอีก เงินนี้มาจากกระเป๋าเงินคนละใบกับใบที่เราส่งเงินกู้ให้คุณ ทีมของเราจะตรวจสอบและบันทึกว่าคุณจ่ายเงินกู้แล้ว ปกติใช้เวลาไม่กี่ชั่วโมง'
 };

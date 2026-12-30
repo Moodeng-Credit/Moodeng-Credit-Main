@@ -266,6 +266,14 @@
    height: 100%;
    object-fit: cover;
 }
+/* A face that opens their page: the frame turns purple under the pointer, as every other thing to tap does. */
+a.bento-photo {
+   text-decoration: none;
+   transition: border-color 120ms ease-out;
+}
+a.bento-photo:hover {
+   border-color: var(--bento-purple);
+}
 .bento-field {
    min-height: 44px;
    width: 100%;

@@ -72,7 +72,17 @@ describe('page stylesheets', () => {
       'src/views/tansan/handoff.css',
       'src/views/tansan/tansan.css',
       // New on 2026-12-23: the Fund window (admins only) loads it, with the admin's bento.css, on top of Tailwind.
-      'src/components/funding/fund.css'
+      'src/components/funding/fund.css',
+      // New on 2026-12-29: the follow-up page (team only). Every class starts with fu, so no other page changes.
+      'src/app/follow-up/followUp.css',
+      // New on 2026-12-29: the slide on cash out and repay. Every class starts with money-slide, so no other page changes.
+      'src/components/slide/slide.css',
+      // New on 2026-12-29: the race track on the home screen. Every class starts with at-, so no other page changes.
+      'src/components/track/track.css',
+      // New on 2026-12-30: the family band on "About you". Every class starts with fs- (is-in, is-out and is-off only together with one), so no other page changes.
+      'src/components/aboutYou/familyStage.css',
+      // New on 2026-12-30: the paw on the guide screenshots. Every class starts with guide-paw or guide-chip, so no other page changes.
+      'src/components/guide/guideShot.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];

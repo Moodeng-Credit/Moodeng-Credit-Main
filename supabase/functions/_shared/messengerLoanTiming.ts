@@ -19,6 +19,13 @@
 //                                                       photos for the next 2 days go straight to the AI read
 //                                                       (users.messenger_photo_intake_until, messengerPhotoIntake)
 //
+//   "let's proceed to repay" / "sorry for the delay"     → (2026-12-29) with an open loan: the repay steps, never "We're
+//                                                       not an illegal OLA". No open loan: no answer here, the team
+//                                                       replies. An old loan we closed for them (oldLoanLeft) has no
+//                                                       due date any more, so those people get no dates at all from us.
+//                                                       Which answer fits: answerFor. In code, not in the AI's words:
+//                                                       the same sentence came back "how" once and "early" the next time.
+//
 // A cheap word check first, then Gemini says which one it is (no AI answer → a person handles it). Early repays
 // and quick re-borrows are flagged to the team (⚠️ may be gaming the limit). Every message still becomes
 // a support ticket; extension / can't-pay / problems aren't answered here at all.
@@ -28,12 +35,12 @@
 import { countsFromAt, fullRaiseFromAt, growthRuleFor, isEarlyRuleForAll, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
-import { nextDayStartAt } from './loanDeadline.ts';
+import { DEFAULT_TIMEZONE, loanTimezone, nextDayStartAt, pastDueAt } from './loanDeadline.ts';
 import { rewardDueDate } from './rewardDueDate.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { isIdTrackUser } from './idTrack.ts';
-import { getAdminChatId } from './loanAccess.ts';
+import { getAdminChatId, oldLoanLeft } from './loanAccess.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -70,6 +77,38 @@ export const guessIntent = (text: string): TimingIntent => {
    if (/\b(early|maaga|agad|now|ngayon|today|bukas|tomorrow)\b/.test(t) && /\b(pay|repay|bayad|bayaran|magbayad|balik)\b/.test(t)) return 'early';
    if (/\b(kailan|when|how long|ilang araw|how many days|deadline|due)\b/.test(t)) return 'term';
    return 'other';
+};
+
+const SORRY = /\b(sorry|apolog(y|ies|ise|ize)|pasens[iy]a|paumanhin)\b/i;
+const READY_TO_REPAY = /\b(let['’]?s|proceed|ready)\b.*\b(re)?pay(ing|ment)?\b|\b(handa|ready)\b.*\b(mag-?bayad|bayaran)\b/i;
+/** They come to repay, or say sorry: not a question about how loans work. "I want to repay now" stays "early". Pure. */
+export const comesToRepay = (text: string) => SORRY.test(text) || READY_TO_REPAY.test(text);
+
+/** The whole message is "sorry for the delay". "Sorry for the late reply" and "sorry for the delay, my son is ill" are not. Pure. */
+export const isBareApology = (text: string) =>
+   /^\W*((i['’]?m|i am|so|very|po) )*(sorry|pasens[iy]a)( na)?( po)? (for|sa|about)( the| my| this)? (delay|late)( po| sir| ma['’]?am)*\W*$/i.test(text);
+
+/** "How long is a loan?", from anybody. Not "how long do I have to pay my loan": that is about one they have. Pure. */
+export const asksLoanLength = (text: string) =>
+   /\b(how long|how many (days|weeks|months)|ilang (araw|linggo|buwan|days|weeks|months)|gaano (katagal|kahaba)|terms?)\b/i.test(text) &&
+   !/\b(my|aking) (?!(next|new|first) )(\w+ )?(loan|utang)\b|\b(loan|utang) ko\b/i.test(text);
+
+/**
+ * Which answer goes out, once their loans are known. Null = none, a person answers (George, 2026-12-29: somebody with no
+ * open loan wrote "let's proceed to repay my loan" and was told "we're not an illegal OLA ... pay by your due date").
+ * `oldLoan` = an old loan we closed for them is still being paid off (or that couldn't be read): no dates. Pure.
+ */
+export const answerFor = (
+   intent: Exclude<TimingIntent, 'other' | 'limit'>,
+   text: string,
+   { open, oldLoan }: { open: boolean; oldLoan: boolean }
+): Exclude<TimingIntent, 'other' | 'limit'> | null => {
+   if (open) {
+      if (intent === 'how' || (intent !== 'again' && comesToRepay(text))) return 'how';
+      return oldLoan ? null : intent;
+   }
+   if (oldLoan || comesToRepay(text)) return null;
+   return intent === 'again' || (intent === 'term' && asksLoanLength(text)) ? intent : null;
 };
 
 export type OpenLoan = {
@@ -255,7 +294,7 @@ export const limitReply = (rule: GrowthRule, locale: Locale, url: string | null 
  * "How do I repay?": what they owe and by when, the Repay screen's steps (the screen picks the top-up app: PDAX
  * while Coins.ph is paused, GCrypto), and a Repay button. Never "send USDC to this address" — vault and shared-wallet
  * loans must be paid through the app. Asked in the first half: the best-time window too, but no team flag.
- * `noFacts` (two-payment loan, or more than one open loan): steps only. Pure.
+ * `noFacts` (two-payment loan, more than one open loan, or an old loan we closed for them): steps only. Pure.
  */
 export const howToRepayReply = (loan: OpenLoan, locale: Locale, now: number, noFacts = false): string => {
    const fil = locale === 'fil';
@@ -330,12 +369,13 @@ export type TimingDeps = typeof real;
 /** Answers loan-timing questions. Always false, so the message still becomes a support ticket for the team. */
 export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactId: string, text: string, deps: TimingDeps = real): Promise<boolean> => {
    try {
-      if (text.trim().length < 6 || !mentionsLoanTiming(text)) return false;
+      const sorry = isBareApology(text);
+      if (!sorry && (text.trim().length < 6 || !mentionsLoanTiming(text))) return false;
       const { data: switchRow } = await svc.from('telegram_bot_settings').select('value').eq('key', 'bot_loan_timing').maybeSingle();
       if (String((switchRow as { value?: string } | null)?.value ?? 'on').toLowerCase() === 'off') return false;
 
       // No AI answer → leave it to a person (the word check alone would swallow real support questions).
-      const intent = await deps.classify(svc, text);
+      const intent = sorry ? 'how' : await deps.classify(svc, text);
       if (!intent || intent === 'other') return false;
 
       const now = Date.now();
@@ -370,17 +410,22 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             .from('users')
             .update({ messenger_photo_intake_until: new Date(now + 2 * DAY).toISOString() })
             .eq('id', userId);
-         const sent = await deps.send(contactId, { text: limitReply(limitRule, limitLocale, await deps.link(svc, userId)) });
+         const sent = await deps.send(contactId, { text: limitReply(limitRule, limitLocale, await deps.link(svc, userId)), answers: true });
          if (!sent.ok) {
             console.error('messenger-loan-timing: limit reply failed', sent.reason);
             await unsay(svc, contactId, 'loan_limit');
          }
          return false; // still a ticket
       }
-      // "How do I repay?": only with something to pay, and never for Indonesia (other apps; Telegram + Bahasa).
-      if (intent === 'how' && (!openRow || (await isIdTrackUser(svc, userId)))) return false;
+      // "Sorry for the delay" and nothing else: about repaying only when the loan is late (else a late reply, a paper).
+      const late = openRows.some((l) => l.due_date && now >= pastDueAt(l.due_date, loanTimezone(l, DEFAULT_TIMEZONE)).getTime());
+      if (sorry && !late) return false;
+      const oldLoan = (await oldLoanLeft(svc, userId)) !== false;
+      let asked = answerFor(intent, text, { open: Boolean(openRow), oldLoan });
+      // The repay steps are never for Indonesia (other apps; Telegram + Bahasa).
+      if (asked === 'how' && (await isIdTrackUser(svc, userId))) asked = null;
       // Two-payment loans have their own part dates: a person answers those (the "how" steps leave dates out).
-      if (split && intent !== 'how') return false;
+      if (split && asked !== 'how') return false;
       // Their rule for the open loan (or, with none open, for a loan taken today). Not readable: say nothing
       // here and let a person answer, rather than describe a rule that may not be theirs.
       const timing = await loanTimingFor(svc, userId, openRow?.funded_at ?? null, now);
@@ -397,27 +442,25 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
               group: timing?.group ?? null
            }
          : null;
-      // "early" with nothing open to pay: answer the timing rules instead.
-      const asked: Exclude<TimingIntent, 'other'> = intent === 'early' && !open ? 'term' : intent;
       const locale: Locale = ((contact as { locale?: string } | null)?.locale ?? user?.preferred_locale) === 'fil' ? 'fil' : 'en';
       // No loan out: the rules they'd get on a loan taken today (only the rule matters to the reply).
       const reply =
-         asked === 'how'
-            ? open
-               ? howToRepayReply(open, locale, now, split || openRows.length > 1)
-               : null
-            : timingReply(asked, open ?? { funded_at: null, due_date: null, due_timezone: null, owed: 0, rule }, locale, now);
-      if (!reply) return false;
+         asked === null
+            ? null
+            : asked === 'how'
+              ? open && howToRepayReply(open, locale, now, split || oldLoan || openRows.length > 1)
+              : timingReply(asked, open ?? { funded_at: null, due_date: null, due_timezone: null, owed: 0, rule }, locale, now);
       // Quiet = no answer to them; the flag for the team below does not depend on it.
       const key = `loan_${asked}`;
-      const answers = !(await deps.teamStepIn(svc, contactId, new Date(now - TEAM_QUIET_MS).toISOString())) && (await sayOnce(svc, contactId, key, DAY_MIN));
-      if (answers) {
+      const answers = reply !== null && !(await deps.teamStepIn(svc, contactId, new Date(now - TEAM_QUIET_MS).toISOString())) && (await sayOnce(svc, contactId, key, DAY_MIN));
+      if (reply && answers) {
          const res = await deps.send(contactId, {
             text: reply,
             card:
                asked === 'how' || (asked === 'early' && open && !isEarly(open, now))
                   ? { title: 'Repay on Moodeng Credit', button: { title: 'Repay', url: 'https://moodeng.app/repay' } }
-                  : undefined
+                  : undefined,
+            answers: true
          });
          if (!res.ok) {
             console.error('messenger-loan-timing: send failed', res.reason);
@@ -428,23 +471,23 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
 
       // ⚠️ Possible limit-gaming: wants to repay well before the last week, or another loan soon after one.
       const recentRepaid = rows.filter((l) => l.repaid_at && now - Date.parse(l.repaid_at) < 30 * DAY).length;
-      const gaming = (asked === 'early' && isEarly(open, now)) || (asked === 'again' && recentRepaid > 0);
+      const gaming = (intent === 'early' && !split && isEarly(open, now)) || (intent === 'again' && recentRepaid > 0);
       if (gaming) {
          const who = user?.username ? `@${user.username}` : (user?.display_name ?? userId);
          const fundedDays = open?.funded_at ? Math.floor((now - Date.parse(open.funded_at)) / DAY) : null;
          const why =
-            asked === 'early'
+            intent === 'early'
                ? `wants to repay now${fundedDays != null ? `, ${fundedDays} day${fundedDays === 1 ? '' : 's'} after funding` : ''}${open?.due_date ? ` (due ${fmtDate(open.due_date, open.due_timezone, 'en')})` : ''}`
                : `asks for another loan — ${recentRepaid} repaid in the last 30 days`;
          // Stored too (2026-11-29): the repeat-request check (repeatAutoEligible) reads it. Never blocks the alert.
-         await Promise.resolve(svc.from('loan_timing_flags').insert({ user_id: userId, kind: asked, detail: why.slice(0, 300) }))
+         await Promise.resolve(svc.from('loan_timing_flags').insert({ user_id: userId, kind: intent, detail: why.slice(0, 300) }))
             .then((r: { error?: { message: string } | null }) => r?.error && console.error('messenger-loan-timing: flag not stored', r.error.message))
             .catch(() => undefined);
          const chat = await deps.adminChat(svc);
          if (chat) {
             await deps.telegram(
                chat,
-               `⚠️ ${who} ${why}. May be gaming the limit.\n${answers ? 'The bot told them their own rule' : 'The bot stayed quiet this time (the team is in the chat, or it told them already). Their rule'} (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
+               `⚠️ ${who} ${why}. May be gaming the limit.\n${answers ? 'The bot told them their own rule' : `The bot stayed quiet this time (${reply ? 'the team is in the chat, or it told them already' : 'this one is for a person to answer'}). Their rule`} (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
             ).catch(() => undefined);
          }
       }

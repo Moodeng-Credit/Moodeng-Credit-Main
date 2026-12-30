@@ -286,12 +286,12 @@ export const runWalletArrivals = async (
       let channel: 'messenger' | 'whatsapp' | null = null;
       if (!recentlyTold) {
          if (messengerOpen && messengerContact) {
-            const r = await sendMessengerMessage(messengerContact.id, { text: arrivalMessengerText(facts, lang), card: REPAY_CARD });
+            const r = await sendMessengerMessage(messengerContact.id, { text: arrivalMessengerText(facts, lang), card: REPAY_CARD, answers: true });
             if (r.ok) channel = 'messenger';
             else details.push(`messenger: ${r.reason}`);
          }
          if (!channel && loggedPsid) {
-            const r = await sendUtilityTemplate(svc, loggedPsid, { name: MONEY_ARRIVED_TEMPLATE, params: arrivalTemplateParams(facts) });
+            const r = await sendUtilityTemplate(svc, loggedPsid, { name: MONEY_ARRIVED_TEMPLATE, params: arrivalTemplateParams(facts), answers: true });
             if (r.ok) channel = 'messenger';
             else details.push(`messenger template: ${r.reason}`);
          }
@@ -310,7 +310,7 @@ export const runWalletArrivals = async (
          if (!channel && !loggedPsid && u.messenger_verified_at && u.facebook_name?.trim()) {
             const psid = await findPsidByName(svc, u.facebook_name);
             if (psid) {
-               const r = await sendUtilityTemplate(svc, psid, { name: MONEY_ARRIVED_TEMPLATE, params: arrivalTemplateParams(facts) });
+               const r = await sendUtilityTemplate(svc, psid, { name: MONEY_ARRIVED_TEMPLATE, params: arrivalTemplateParams(facts), answers: true });
                if (r.ok) channel = 'messenger';
                else details.push(`messenger template (by name): ${r.reason}`);
             }

@@ -2,7 +2,7 @@
 // sent to family somewhere else). Emma and George, 2026-12-29: without it the sum of what is left each month is wrong.
 // Self-reported, pesos a month, for the team's sum only (householdBudget.ts): nothing here approves, rejects, grades or
 // changes a limit. Switch family_people, off by default; when on it takes the place of the two-tap card (aboutYou.ts).
-// Server: family_people_state() / save_family_people() (migration 20261229200000), which checks the same shape.
+// Server: family_people_state() / save_family_people() (migration 20261230200000), which checks the same shape.
 import { MAX_PESOS } from '@/lib/pesos';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 

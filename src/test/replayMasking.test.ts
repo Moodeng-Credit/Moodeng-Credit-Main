@@ -147,7 +147,12 @@ describe('what a recording may carry of a request', () => {
          'log_followup_contact',
          'save_followup_result',
          'sign_followup_contract',
-         'team_followup_updates'
+         'team_followup_updates',
+         'my_recruit_board',
+         'admin_recruit_board',
+         'recruit_add',
+         'recruit_sent',
+         'sign_recruiter_contract'
       ]) {
          expect(redactBody('{"p_key":"abc","p_note":"talked to her mother"}', `${rest}rpc/${fn}`)).toBe('[redacted body]');
       }

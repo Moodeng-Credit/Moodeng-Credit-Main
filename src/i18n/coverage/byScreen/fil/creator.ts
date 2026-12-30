@@ -3,7 +3,7 @@ export const filCreator: Record<string, string> = {
    Apply: 'Mag-apply',
    'My status': 'Status ko',
    'BE A MOODENG CREATOR': 'MAGING MOODENG CREATOR',
-   'Share Moodeng. Earn for every friend we fund.': 'I-share ang Moodeng. Kumita sa bawat kaibigang na-fund namin.',
+   'Share Moodeng. Earn for every friend who repays.': 'I-share ang Moodeng. Kumita sa bawat kaibigang nagbayad ng loan nila.',
    'Use another video': 'Gumamit ng ibang video',
    'Record or pick a video': 'Mag-record o pumili ng video',
    'Why do you want to work with Moodeng? Under 1 minute.': 'Bakit gusto mong maka-work ang Moodeng? Wala pang 1 minuto.',

@@ -840,7 +840,7 @@ const NOTE_MAX = 120;
  * so far · Due day moved once", then her own last note when she has one. New cards skip "Borrowed" (the fact line
  * already says when they were funded).
  */
-export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
+export function summaryFacts(row: FollowUpRow, kind: FollowUpKind): string | null {
    const parts: string[] = [];
    // With several open loans at once, "First loan" and one "Borrowed" amount would not match the card.
    const one = row.loans <= 1;
@@ -856,17 +856,23 @@ export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
    }
    if (row.paid_so_far > 0.005) parts.push(`Paid ${usd(row.paid_so_far)} so far`);
    if (row.extensions > 0) parts.push(row.extensions === 1 ? 'Due day moved once' : `Due day moved ${row.extensions} times`);
-   const lines = parts.length ? [parts.join(' · ')] : [];
-   const note = row.my_last_note?.replace(/\s+/g, ' ').trim();
-   if (note) {
-      // Cut by whole characters, so an emoji is never split in half.
-      const chars = Array.from(note);
-      const cut = chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('').trimEnd()}…` : note;
-      const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
-      lines.push(`${row.note_by && row.note_by !== 'You' ? `${row.note_by}'s` : 'Your'} note${day}: ${cut}`);
-   }
-   return lines;
+   return parts.length ? parts.join(' · ') : null;
 }
+
+/** The last note about this person: "Your note (Dec 26): …", or null. */
+export function noteLine(row: FollowUpRow): string | null {
+   const note = row.my_last_note?.replace(/\s+/g, ' ').trim();
+   if (!note) return null;
+   // Cut by whole characters, so an emoji is never split in half.
+   const chars = Array.from(note);
+   const cut = chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('').trimEnd()}…` : note;
+   const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
+   return `${row.note_by && row.note_by !== 'You' ? `${row.note_by}'s` : 'Your'} note${day}: ${cut}`;
+}
+
+/** Both together, in the order they were always shown. */
+export const summaryLines = (row: FollowUpRow, kind: FollowUpKind): string[] =>
+   [summaryFacts(row, kind), noteLine(row)].filter((l): l is string => l !== null);
 
 /** The main fact on a card, in plain words. */
 export function rowFact(row: FollowUpRow, kind: FollowUpKind): string {
@@ -1122,6 +1128,44 @@ export function todayCounts(rows: FollowUpRow[], kind: FollowUpKind, now: Date =
    const s = splitRows(rows, now);
    const dueNow = s.top.filter((r) => !canWait(r, kind)).length;
    return { left: s.unsaved.length + s.broken.length + dueNow + s.evening.length, done: s.done_today.length };
+}
+
+/**
+ * Her whole day: the three lists together. Drives the ring on top of the page. Done = contacted today and nothing left
+ * to do now: also who gave a day (they wait for it) and who goes to the team after today's try.
+ */
+export function dayTotals(
+   board: Pick<FollowUpBoard, 'overdue' | 'due_soon' | 'new_funded'>,
+   now: Date = new Date()
+): { left: number; done: number } {
+   const lists: [FollowUpRow[], FollowUpKind][] = [
+      [board.overdue, 'overdue'],
+      [board.due_soon, 'soon'],
+      [board.new_funded, 'new']
+   ];
+   let left = 0;
+   let done = 0;
+   for (const [rows, kind] of lists) {
+      left += todayCounts(rows, kind, now).left;
+      const s = splitRows(rows, now);
+      done += s.done_today.length + [...s.waiting, ...s.team].filter((r) => r.contacted_today).length;
+   }
+   return { left, done };
+}
+
+/** One-tap days for "Will pay": today, tomorrow, and the next two pay days (the 15th and the 30th). */
+export function quickPayDays(today: string): { day: string; label: string }[] {
+   const days = [
+      { day: today, label: 'Today' },
+      { day: addDays(today, 1), label: 'Tomorrow' }
+   ];
+   for (let i = 2; i <= 40 && days.length < 4; i++) {
+      const day = addDays(today, i);
+      // February has no 30th: its last day is the pay day.
+      const lastOfFebruary = day.slice(5, 7) === '02' && addDays(day, 1).endsWith('-01');
+      if (day.endsWith('-15') || day.endsWith('-30') || lastOfFebruary) days.push({ day, label: shortDay(day) });
+   }
+   return days;
 }
 
 /** Finds people by any part of a name, @username or number ("0917…" and "+63 917…" both work). Under 2 letters: nobody. */

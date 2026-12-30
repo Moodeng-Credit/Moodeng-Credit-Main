@@ -259,7 +259,7 @@ export const autoRejectForFacebookProfile = async (
          `🚫 AUTO-REJECTED (Facebook profile) — ${who(borrower)}`,
          nameLine,
          `Why: ${reasons}`,
-         `They were sent the "other lenders" message. Wrong call? Tap ✅ Approve after all.`
+         'They get the goodbye message. Wrong call? Tap ✅ Approve after all.'
       ].join('\n');
       if (chat) {
          await sendAdminCard(svc, chat, { kind: 'loan_access', refId: userId, text, keyboard: rejectFollowUpButtons(userId) }).catch((err: unknown) =>

@@ -177,29 +177,31 @@ const capitalize = (day: string) => day.charAt(0).toUpperCase() + day.slice(1).t
 // George 2026-11-15: nothing before 11 AM Bangkok either (was 8 AM).
 export const CALL_DAY_START = '11:00';
 export const CALL_DAY_END = '23:00';
-export const clipToCallDay = (from: string, to: string): { startTime: string; endTime: string } | null => {
+// Emma's day ends at 19:00 (George 2026-12-29), even while her Calendly still has evening hours.
+export const HOST_DAY_END: Record<string, string> = { emma: '19:00' };
+export const clipToCallDay = (from: string, to: string, dayEnd = CALL_DAY_END): { startTime: string; endTime: string } | null => {
    // A window that runs to midnight ends at "00:00" (or "24:00") in Calendly.
    const end = to === '00:00' || to === '24:00' ? '23:59' : to;
    const startTime = from < CALL_DAY_START ? CALL_DAY_START : from;
-   const endTime = end > CALL_DAY_END ? CALL_DAY_END : end;
+   const endTime = end > dayEnd ? dayEnd : end;
    return startTime < endTime ? { startTime, endTime } : null;
 };
 
-export const calendlyToCalSchedule = (rules: CalendlyRule[], timeZone: string, today: string): CalSchedule => {
+export const calendlyToCalSchedule = (rules: CalendlyRule[], timeZone: string, today: string, dayEnd = CALL_DAY_END): CalSchedule => {
    const daysByWindow = new Map<string, string[]>();
    const overrides: CalSchedule['overrides'] = [];
    for (const rule of rules) {
       const intervals = rule.intervals ?? [];
       if (rule.type === 'wday' && rule.wday) {
          for (const iv of intervals) {
-            const window = clipToCallDay(iv.from, iv.to);
+            const window = clipToCallDay(iv.from, iv.to, dayEnd);
             if (!window) continue;
             const key = `${window.startTime}-${window.endTime}`;
             daysByWindow.set(key, [...(daysByWindow.get(key) ?? []), capitalize(rule.wday)]);
          }
       } else if (rule.type === 'date' && rule.date && rule.date >= today) {
-         const windows = intervals.map((iv) => clipToCallDay(iv.from, iv.to)).filter((w) => w !== null);
-         // No hours that day (or none left inside 11 AM–11 PM): the day is closed.
+         const windows = intervals.map((iv) => clipToCallDay(iv.from, iv.to, dayEnd)).filter((w) => w !== null);
+         // No hours that day (or none left inside the call day): the day is closed.
          if (windows.length === 0) overrides.push({ date: rule.date, startTime: '00:00', endTime: '00:00' });
          for (const w of windows) overrides.push({ date: rule.date, ...w });
       }

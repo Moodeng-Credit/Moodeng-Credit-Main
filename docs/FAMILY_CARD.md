@@ -15,10 +15,10 @@ Never asked twice: with the switch on, the older two-tap family card, "Other peo
 
 ## The sum (`householdBudget.ts`)
 
-- Basics: ₱3,000 for each person at home, less the helper's share (a little 25%, about half 50%, most 75%), and never under ₱3,000.
+- Basics are a range: ₱1,900 to ₱3,000 for the first person at home, 70% of that for each further one. The helper's share (a little 25%, about half 50%, most 75%) comes off both ends, and neither end goes under one person's.
 - People somewhere else: only the money sent to them, not the basics as well.
 - School comes off with the bills.
-- "Not sure" about money sent: the amount on "Your pay" is used if it is larger than what they know here. Without one, "Left after bills" is not worked out and says why.
+- "Not sure" about money sent: the amount on "Your pay" is used if it is larger than what they know here. Without one, neither "Left after bills" nor "Left after basics" is worked out, and both say why. The same when they were not sure about school.
 - No answer on this card: the sum is the same as before it.
 
 ## What the team sees
@@ -27,7 +27,7 @@ A row "Family" on the call sheet, not one of the things to cover. Opened: the to
 
 ## Going live
 
-1. Run `20261229200000_family_people.sql`.
+1. Run `20261230200000_family_people.sql`.
 2. Merge the page.
 3. Set `telegram_bot_settings.family_people` to `on`. Everybody without this answer then sees the card once, at the loan form.
 

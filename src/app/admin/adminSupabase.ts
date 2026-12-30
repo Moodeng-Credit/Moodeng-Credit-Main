@@ -1,7 +1,9 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
+import type { AfterCallPerson } from '@/app/admin/calls/afterCall';
 import { isFreshRequest } from '@/app/admin/freshRequest';
+import { tryTwice } from '@/app/admin/home/tryTwice';
 import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
 import { labelOf, type LoanLabels, loanLabelsOrLast, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
@@ -9,7 +11,7 @@ import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
 import { type PaperChecksLoad, withPaperChecks } from '@/app/admin/paperCheckLines';
 import type { PaperMark } from '@/app/admin/proof/linkMarks';
-import type { PipelineFacts } from '@/app/admin/requestPipeline';
+import { isOver, type PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
@@ -554,105 +556,26 @@ async function queryByIdChunks(ids: string[], run: (chunk: string[]) => PromiseL
 // Loads the whole directory (newest sign-ups first) so the panel's sort/verification/country
 // filters see every user, not just a recent slice.
 export async function listAdminDirectoryUsers(search?: string): Promise<AdminDirectoryUser[]> {
-   // One request for the whole directory (admin_directory_bundle, 20261117150000). The per-table
-   // path below stays as the fallback if the function is missing or fails.
-   const { data: bundle, error: bundleError } = await getSupabaseBrowserClient().rpc('admin_directory_bundle', {
-      p_search: search?.trim() || null
-   });
-   if (!bundleError && bundle && typeof bundle === 'object') {
-      const b = bundle as Record<string, AnyRow[] | null>;
-      const rows = (key: string) => (Array.isArray(b[key]) ? (b[key] as AnyRow[]) : []);
-      return buildDirectoryRows(
-         rows('users'),
-         rows('loans'),
-         rows('restrictions'),
-         rows('risk_profiles'),
-         rows('points'),
-         rows('point_events'),
-         rows('trust_points'),
-         rows('trust_point_events'),
-         rows('ip_log')
-      );
-   }
-   return listAdminDirectoryUsersByTable(search);
-}
-
-async function listAdminDirectoryUsersByTable(search?: string): Promise<AdminDirectoryUser[]> {
-   const supabase = getSupabaseBrowserClient();
-   let query = supabase
-      .from('users')
-      .select(
-         'id,username,email,wallet_address,wallet_provider,wallet_connector_name,wallet_chain_id,user_role,account_status,is_world_id,is_didit,messenger_verified_at,messenger_psid,whatsapp_verified_at,loan_access_status,video_call_starts_at,video_call_outcome,didit_id_status,didit_submitted_at,cs,mal,nal,created_at,updated_at,display_name,facebook_name'
-      )
-      .order('created_at', { ascending: false })
-      .limit(2000);
-   const trimmedSearch = search?.trim();
-
-   if (trimmedSearch) {
-      query = query.or(
-         `username.ilike.%${trimmedSearch}%,wallet_address.ilike.%${trimmedSearch}%,email.ilike.%${trimmedSearch}%,display_name.ilike.%${trimmedSearch}%,facebook_name.ilike.%${trimmedSearch}%`
-      );
-   }
-
-   const users = await requireOk<AnyRow[]>(query);
-   const userIds = users.map((user) => user.id);
-   const loanSelect =
-      'id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,repayment_schedule,loan_status,repayment_status,refunded_at,created_at,funded_at';
-   const pointEventSelect = 'id,user_id,event_type,delta,source_type,source_id,created_at,metadata';
-
-   const [loans, restrictions, riskProfiles, points, pointEvents, trustPoints, trustPointEvents, ipLog] = await Promise.all([
-      queryByIdChunks(userIds, async (ids) => {
-         const rows = await requireOk<AnyRow[]>(
-            supabase
-               .from('loans')
-               .select(loanSelect)
-               .or(`borrower_user_id.in.(${ids.join(',')}),lender_user_id.in.(${ids.join(',')})`)
-         );
-         return rows;
-      }).then((rows) => [...new Map(rows.map((loan) => [loan.id, loan])).values()]),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(supabase.from('admin_account_restrictions').select('*').in('user_id', ids), [])
-      ),
-      queryByIdChunks(userIds, (ids) => optionalOk<AnyRow[]>(supabase.from('admin_risk_profiles').select('*').in('user_id', ids), [])),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(supabase.from('user_points').select('user_id,points_total,updated_at,last_event_id').in('user_id', ids), [])
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase.from('point_events').select(pointEventSelect).in('user_id', ids).order('created_at', { ascending: false }).limit(300),
-            []
-         )
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase.from('user_trust_points').select('user_id,points_total,updated_at,last_event_id').in('user_id', ids),
-            []
-         )
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase
-               .from('trust_point_events')
-               .select(pointEventSelect)
-               .in('user_id', ids)
-               .order('created_at', { ascending: false })
-               .limit(300),
-            []
-         )
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase
-               .from('auth_ip_log')
-               .select('user_id,country_iso,city_name,last_seen_at')
-               .in('user_id', ids)
-               .order('last_seen_at', { ascending: false }),
-            []
-         )
-      )
-   ]);
-
-   return buildDirectoryRows(users, loans, restrictions, riskProfiles, points, pointEvents, trustPoints, trustPointEvents, ipLog);
+   // One request for the whole directory (admin_directory_bundle). Stopped on a busy moment, it is asked once more a
+   // little later, and then the page says that it could not load. Never table by table: that was about 65 reads at once,
+   // just when the database could not keep up, and a read that failed there showed as "nothing", also for a restriction.
+   const bundle = await tryTwice(() =>
+      requireOk<unknown>(getSupabaseBrowserClient().rpc('admin_directory_bundle', { p_search: search?.trim() || null }))
+   );
+   if (!bundle || typeof bundle !== 'object') throw new Error('The list of people came back empty.');
+   const b = bundle as Record<string, AnyRow[] | null>;
+   const rows = (key: string) => (Array.isArray(b[key]) ? (b[key] as AnyRow[]) : []);
+   return buildDirectoryRows(
+      rows('users'),
+      rows('loans'),
+      rows('restrictions'),
+      rows('risk_profiles'),
+      rows('points'),
+      rows('point_events'),
+      rows('trust_points'),
+      rows('trust_point_events'),
+      rows('ip_log')
+   );
 }
 
 export async function listAdminLoanRequests(): Promise<AdminLoanRequest[]> {
@@ -2676,6 +2599,12 @@ export async function decideAdminCall(input: AdminCallDecision): Promise<{ ok: b
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'decide', ...input });
 }
 
+/** Everyone after their call, in three groups, with who said yes and when (public.admin_after_call). */
+export async function getAfterCall(): Promise<AfterCallPerson[]> {
+   const data = await tryTwice(() => requireOk(getSupabaseBrowserClient().rpc('admin_after_call' as never)));
+   return (data as { people?: AfterCallPerson[] } | null)?.people ?? [];
+}
+
 // Move a borrower's credit limit one ladder step up or down (fix a mistake / an early repay level-up).
 export async function shiftAdminCreditLevel(
    userId: string,
@@ -2729,6 +2658,15 @@ export async function loadCleanForLoan(
 // closed, they get the rejected message, and any booked call is cancelled.
 export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; summary: string }> {
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'reject_user', userId });
+}
+
+export type OverrideWas = 'call' | 'loan';
+/**
+ * Take back a yes the team already gave, for a call or for a loan. `was` = the yes on the screen: when that changed since,
+ * the server does nothing and says to reload.
+ */
+export async function overrideRejectUser(userId: string, was: OverrideWas): Promise<{ ok: boolean; summary: string }> {
+   return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'override_reject', userId, was });
 }
 
 /** Reject from "Started, not sent": the kind "we can't offer you another loan" message, and no new requests. */
@@ -2967,10 +2905,35 @@ export async function giveRequestPass(userId: string, reason: string, seenAt?: s
    await adminRequestApprove(userId, reason, seenAt);
 }
 
-/** Every request in motion, one row per person (public.admin_request_pipeline). */
-export async function listRequestPipeline(days = 7): Promise<PipelineFacts[]> {
+/** The page and the menu ask for the requests at the same moment: this long one answer is for both. */
+const SAME_REQUESTS_MS = 3_000;
+let requestsAsked: { at: number; days: number; rows: Promise<PipelineFacts[]> } | null = null;
+/** After a decision or a change, and for Refresh: the next one who asks gets a new answer. */
+export const forgetRequests = (): void => {
+   requestsAsked = null;
+};
+
+async function readRequests(days: number): Promise<PipelineFacts[]> {
    const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_pipeline' as never, { p_days: days } as never));
-   const rows = ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+   return ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+}
+
+/**
+ * Every request in motion, one row per person (public.admin_request_pipeline). `openOnly` leaves out who is funded or
+ * removed with nothing new asked: never our move, so the count of the menu does without them, and their papers are not
+ * checked for it.
+ */
+export async function listRequestPipeline(days = 7, { openOnly = false } = {}): Promise<PipelineFacts[]> {
+   if (!requestsAsked || requestsAsked.days !== days || Date.now() - requestsAsked.at >= SAME_REQUESTS_MS) {
+      const mine = { at: Date.now(), days, rows: readRequests(days) };
+      requestsAsked = mine;
+      // A failed read is never given to the next one who asks.
+      mine.rows.catch(() => {
+         if (requestsAsked === mine) requestsAsked = null;
+      });
+   }
+   const all = await requestsAsked.rows;
+   const rows = openOnly ? all.filter((r) => !isOver(r)) : all;
    if (!rows.length) return rows;
    const checks = await adminPaperChecks(rows.map((r) => r.user_id));
    return rows.map((r) => withPaperChecks(r, r.user_id, checks));
@@ -3025,7 +2988,8 @@ export interface AdminProofRequest {
       /** The backup AI's name when it wrote this read; not set = Gemini. */
       by?: string;
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
-      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
+      /** `red` = the strongest: papers that can't all be true, or a file that says an AI made it. Its tone stays 'warn'. */
+      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string; red?: true }>;
       /** One mark for each thing we asked for (edge callFollowups.ts toItemMarks). Not set = an older read. */
       marks?: PaperMark[];
       /** The AI's reasons for its worry, from a fixed list. */
@@ -3082,19 +3046,20 @@ export async function listParkedForInfo(): Promise<Record<string, number>> {
    return Object.fromEntries((rows ?? []).map((l) => [l.borrower_user_id ?? '', Number(l.loan_amount)]));
 }
 
-/** Their newest link that still works (open, not expired), so the admin can copy it again instead of making a new one. */
-export async function latestOpenProofLink(userId: string): Promise<OpenProofLink | null> {
+/** Their links that still work (open, not expired, not turned down), newest first: shown again in place of a second one. */
+export async function openProofLinks(userId: string): Promise<OpenProofLink[]> {
    const rows = await requireOk(
       getSupabaseBrowserClient()
          .from('proof_requests')
          .select('id, token, created_at, sent_at, sent_via, opened_at, expires_at, items')
          .eq('user_id', userId)
          .eq('status', 'open')
+         .is('declined_at', null)
          .gt('expires_at', new Date().toISOString())
          .order('created_at', { ascending: false })
-         .limit(1)
+         .limit(10)
    );
-   return ((rows ?? []) as OpenProofLink[])[0] ?? null;
+   return (rows ?? []) as OpenProofLink[];
 }
 
 /**
@@ -3112,22 +3077,27 @@ export async function agentProofPicks(userId: string): Promise<{ picks: Picked; 
    return { picks: r.picked ?? { paid: [], back: [] }, unsure: r.unsure === true, sites: r.sites };
 }
 
-/** Make the link; with send = true it also goes to them on push / Messenger / Telegram right away. */
+/**
+ * Make the link; with send = true it also goes to them on push / Messenger / Telegram right away. `why` = the reason to ask
+ * again for a paper we hold (the database wants one); whySaved = the database kept it.
+ */
 export async function createProofRequest(input: {
    userId: string;
    items: ProofItem[];
    message: string | null;
    send: boolean;
-}): Promise<{ id: string; token: string }> {
-   const data = await requireOk(
-      getSupabaseBrowserClient().rpc('create_proof_request', {
-         p_user_id: input.userId,
-         p_items: input.items,
-         p_message: input.message,
-         p_send: input.send
-      })
-   );
-   return data as { id: string; token: string };
+   why?: string | null;
+}): Promise<{ id: string; token: string; whySaved: boolean }> {
+   const client = getSupabaseBrowserClient();
+   const args = { p_user_id: input.userId, p_items: input.items, p_message: input.message, p_send: input.send };
+   if (input.why) {
+      const { data, error } = await client.rpc('create_proof_request', { ...args, p_why: input.why });
+      if (!error) return { ...(data as { id: string; token: string }), whySaved: true };
+      if ((error as { code?: string }).code !== 'PGRST202') throw error;
+      // An older database does not know the reason yet (PGRST202 = no function with these names): the link is made as before.
+   }
+   const data = await requireOk(client.rpc('create_proof_request', args));
+   return { ...(data as { id: string; token: string }), whySaved: false };
 }
 
 export type AskDraft = {

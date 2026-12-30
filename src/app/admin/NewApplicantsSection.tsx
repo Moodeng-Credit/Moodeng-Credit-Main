@@ -48,7 +48,7 @@ function Person({ a, face, trail }: { a: Applicant; face?: AdminCallFace; trail:
                   {a.place}
                </span>
             ) : null}
-            <BentoPhoto className="h-14 w-14" face={face} name={a.name} />
+            <BentoPhoto className="h-14 w-14" face={face} name={a.name} trail={trail} userId={a.userId} />
             <div className="min-w-0 flex-1">
                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                   <h3 className="min-w-0 text-xl">

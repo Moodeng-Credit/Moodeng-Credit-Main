@@ -171,7 +171,7 @@ const tellBorrower = async (supabase: SupabaseClient, item: GuardItem, user: Bor
       return r.sent > 0;
    });
    await attempt('Messenger', async () => {
-      const r = await out.messenger(user?.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: BUTTON, url } } });
+      const r = await out.messenger(user?.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: BUTTON, url } }, label: `proof_guard_${item.action}` });
       return r.ok;
    });
    const email = user?.email?.trim();
@@ -290,7 +290,17 @@ export const postFundAnyway = async (supabase: SupabaseClient, id: string, out: 
 export const postPapersWaiting = async (supabase: SupabaseClient, id: string, out: Senders = senders) => {
    const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, status').eq('id', id).maybeSingle();
    if (!row || row.status !== 'submitted') return { ok: false, error: 'not waiting' };
-   const items = (row.items ?? []) as Array<{ id?: string; label?: string }>;
+   // "later": a row the papers rule only keeps until it may ask (a file not read yet, the team in the chat, night). Nobody's work.
+   // "enough": asked for 3 times already and still not here. The app stops asking: a person decides (20261230064000).
+   const items = ((row.items ?? []) as Array<{ id?: string; label?: string; later?: string; enough?: boolean }>).filter((i) => !i.later);
+   if (!items.length) return { ok: false, error: 'nothing to look at yet' };
+   const names = (list: typeof items) =>
+      list
+         .map((i) => i.label?.trim())
+         .filter(Boolean)
+         .join(' · ');
+   const sent = items.filter((i) => !i.enough);
+   const enough = items.filter((i) => i.enough);
    const [{ data: user }, { data: cash }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
       supabase.from('paid_in_cash_says').select('said_at').eq('user_id', row.user_id).maybeSingle()
@@ -300,10 +310,12 @@ export const postPapersWaiting = async (supabase: SupabaseClient, id: string, ou
       supabase,
       [
          `👀 ${personOf(user, row.user_id)}'s papers need a look. No loan request of theirs goes on the board before that.`,
-         `Papers: ${items
-            .map((i) => i.label?.trim())
-            .filter(Boolean)
-            .join(' · ')}`,
+         ...(sent.length ? [`Papers: ${names(sent)}`] : []),
+         ...(enough.length
+            ? [
+                 `Asked for 3 times and still not here: ${names(enough)}. The app does not ask again. "Looks good" lets the request go on without it.`
+              ]
+            : []),
          ...(saidCash ? ['They say they are paid in cash.'] : []),
          'Tap ✅ Looks good, or ↩️ Ask again.'
       ].join('\n'),

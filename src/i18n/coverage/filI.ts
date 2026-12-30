@@ -263,12 +263,20 @@ export const filipinoCoverageI: Record<string, string> = {
    'Finish your application': 'Tapusin ang application mo',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'I-send ang patunay ng sinabi mo sa call. Mga 2 minuto lang.',
+   // FIL: native check
+   'Please send what we ask for below. It takes about 2 minutes.': 'Paki-send ang hinihingi namin sa ibaba. Mga 2 minuto lang.',
    'From the Moodeng team:': 'Mula sa Moodeng team:',
    done: 'tapos na',
    'Ready to send ✓': 'Ready nang i-send ✓',
    'Send now': 'I-send na',
    'Add photo or PDF': 'Mag-add ng photo o PDF',
-   'Did we ask for one more paper?': 'May hiningi pa ba kaming isang papel?',
+   'Sent ✓': 'Na-send na ✓',
+   'What we got from you': 'Ito ang na-send mo sa amin',
+   '1 file': '1 file',
+   '2 files': '2 files',
+   'You told us you can’t get this': 'Sinabi mong hindi mo ito makuha',
+   'Only if the team asked you for one more.': 'Kung humingi lang ang team ng isa pa.',
+   'Added ✓': 'Na-add na ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
       'Hindi na-send. Hanggang 6 na photo o PDF, 10 MB bawat isa, at subukan ulit.',
    'Add a new photo or PDF': 'Magdagdag ng bagong photo o PDF',
@@ -526,6 +534,12 @@ export const filipinoCoverageI: Record<string, string> = {
    'Money you get from abroad': 'Perang natatanggap mo galing abroad',
    'Remittance receipts or GCash history from the last 2–3 months': 'Remittance receipts o GCash history ng huling 2–3 buwan',
    'GCash or Maya history': 'GCash o Maya history',
+   // FIL: native check
+   'The account your pay goes into': 'Ang account kung saan pumapasok ang sahod mo',
+   'Your GCash or Maya, last 30 days': 'Ang GCash o Maya mo, huling 30 araw',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'Kailangan din namin ito, bukod sa bank history mo. Walang GCash o Maya? I-tap ang “Wala ako nito” at sabihin sa amin.',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'Walang GCash o Maya? I-tap ang “Wala ako nito” at sabihin sa amin.',
    'Screenshots of the last 2–3 months': 'Screenshots ng huling 2–3 buwan',
    'School ID or enrollment': 'School ID o enrollment',
    'Your school ID or this term’s registration form': 'School ID mo o registration form ngayong term',
@@ -596,7 +610,7 @@ export const filipinoCoverageI: Record<string, string> = {
    'Add my COE': 'Idagdag ang COE ko',
    'Add my work permit': 'Idagdag ang work permit ko',
    'I don’t have one': 'Wala ako nito',
-   'No, we’re all okay 🙂': 'Wala, okay kaming lahat 🙂',
+   'No, we’re all okay': 'Wala, okay kaming lahat',
    'Yes, me': 'Oo, ako',
    'Yes, someone in my family': 'Oo, isa sa pamilya ko',
    'Can’t add a file right now?': 'Hindi makapagdagdag ng file ngayon?',

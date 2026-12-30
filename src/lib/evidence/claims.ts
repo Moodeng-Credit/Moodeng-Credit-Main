@@ -11,6 +11,7 @@
 // Pure: no I/O, no clock, no browser. It only DESCRIBES what is on file: no rule, limit, score or decision reads it.
 // Undecided rules (under 4 months in this work, gaming, betting apps on the phone) are team flags only and never
 // change any other claim. Gaming is never betting.
+import { billTotalOf } from '@/lib/evidence/billTotal';
 import { stockNote } from '@/lib/evidence/bizStock';
 import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import { BIZ_TYPES, bizNotes, PERMIT_OPTIONS } from '@/lib/intake/business';
@@ -651,7 +652,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const billRow = row(EVIDENCE_KEYS.bill);
    const dashBill = billRow && billRow.value.readable === true ? billRow.value : null;
    const dashBillPath = dashBill ? str(dashBill.path) : null;
-   const dashBillAmount = dashBill ? num(dashBill.amount_due) : null;
+   const dashBillAmount = dashBill ? billTotalOf(dashBill) : null;
    const dashBillDue = dashBill ? dayText(dashBill.due_date) : null;
    // A rent receipt or agreement (bills:rent_paper, server-written): the team can open it; the status stays the bill's.
    const rentPaperRow = row(EVIDENCE_KEYS.rentPaper);

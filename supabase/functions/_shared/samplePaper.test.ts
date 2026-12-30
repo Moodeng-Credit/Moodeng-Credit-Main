@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { rejectedMessageFor } from './loanAccess.ts';
 import { holdWords, withSample } from './paperChecks.ts';
 import { gradeWarnings, plainRedFlags } from './preScreeningAsk.ts';
-import { findSample, inBoth, madeWithChatGpt, sampleFlag, sampleIn, sampleMode, sampleOf, sampleWords, signsIn } from './samplePaper.ts';
+import { inBoth, madeWithChatGpt, readPrint, sampleFlag, sampleIn, sampleMode, sampleOf, sampleWords, signsIn } from './samplePaper.ts';
 import { rejectForSample } from './samplePaperReject.ts';
 
 // Everyone and every company here is made up.
@@ -52,9 +52,11 @@ Deno.test('what honest papers print is nothing', () => {
    ]) assertEquals(level(l), null, l);
 });
 
+const findSample = async (...a: Parameters<typeof readPrint>) => (await readPrint(...a)).sample;
+
 Deno.test('a photo is read twice, and both reads must see it', async () => {
    let n = 0;
-   const reads = (...a: Any[]) => ((n = 0), () => Promise.resolve(a[n++] ?? null));
+   const reads = (...a: Any[]) => ((n = 0), () => { const lines = a[n++]; return Promise.resolve(lines ? { lines, printed: { addresses: [] } } : null); });
    assertEquals((await findSample([photo], [], reads(FAKE, FAKE)))?.level, 'fake');
    assertEquals(await findSample([photo], [], reads(FAKE, [])), null);
    assertEquals(await findSample([photo], [], reads(FAKE, null)), null);
@@ -63,6 +65,39 @@ Deno.test('a photo is read twice, and both reads must see it', async () => {
    // The second read saw the title only.
    assertEquals((await findSample([photo], [], reads(FAKE, ['Sample payslip'])))?.level, 'look');
    assertEquals(inBoth(signsIn(FAKE), signsIn(['nothing'])).lines, []);
+});
+
+Deno.test('an example address is read a second time and never counts as "sample": only a person is asked to look', async () => {
+   const at = (addresses: string[], company: string | null = null, lines: string[] = []) => ({ lines, printed: { addresses, company } });
+   const read = async (...a: Any[]) => {
+      let n = 0;
+      const r = await readPrint([photo], [], () => Promise.resolve(a[n++] ?? null));
+      return [r.sample?.level ?? null, r.printed[0]?.addresses ?? null, n];
+   };
+   const example = '123 Business Avenue, New York, NY';
+   assertEquals(await read(at([example]), at([example])), [null, [example], 2]);
+   assertEquals(await read(at([example]), at(['128 Business Avenue, New York, NY'])), [null, [], 2]); // the second read saw another number
+   assertEquals(await read(at([example]), null), [null, [example], 2]);
+   assertEquals(await read(at(['12 Mabini St, Cebu'], 'Tiny Shop')), [null, ['12 Mabini St, Cebu'], 1]); // a normal paper costs one read, as before
+   // One soft sign and an example address are not two signs of a sample: nobody is turned down by it.
+   assertEquals(await read(at([example], null, ['Sample payslip']), at([example], null, ['Sample payslip'])), ['look', [example], 2]);
+   assertEquals(level('Sample payslip', '123 Main Street, Anytown', 'Company Name'), 'look');
+});
+
+Deno.test('the one reader gives the lines and what is printed, and a broken answer is not "nothing on it"', async () => {
+   const real = globalThis.fetch;
+   let asked = '';
+   const answer = async (text: string) => {
+      globalThis.fetch = ((_u: Any, init: Any) => ((asked += String(init?.body ?? '')), Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text }] } }] })))) as Any;
+      return (await sampleIn([photo], [], () => Promise.resolve('k')))?.printed;
+   };
+   try {
+      assertEquals(await answer('{"lines":[],"addresses":["12 Mabini St"],"company":"Tiny Shop","paid":{"words":"PAID","date":"2026-11-30","printed":"Nov 30, 2026"}}'), [{ addresses: ['12 Mabini St'], company: 'Tiny Shop', paid: { words: 'PAID', date: '2026-11-30', printed: 'Nov 30, 2026' } }]);
+      assertEquals(await answer('not json'), []);
+      assert(asked.includes('addresses') && asked.includes('Copy the lines this paper prints about itself'));
+   } finally {
+      globalThis.fetch = real;
+   }
 });
 
 Deno.test('a PDF is read by its own text', async () => {
@@ -84,6 +119,13 @@ Deno.test('the team sees the printed words, the borrower never does', () => {
    assert(plainRedFlags(grade).includes(line)); // never an automatic yes
 });
 
+Deno.test('a date or address that can not be real, at sign-up: stops the automatic yes, and no question to them is made from it', () => {
+   const line = '🔴 On a paper: The address on it is an example, like in a template: “123 Main Street”. Check that the company on it is real.';
+   const grade = { flags: [line, 'other'], made_up_paper: line } as Any;
+   assertEquals(gradeWarnings(grade), ['other']);
+   assertEquals(plainRedFlags(grade), [line]);
+});
+
 Deno.test('the label on the paper, also when nothing else on it was read', () => {
    const c = withSample(null, FAKE);
    assertEquals(c.hold, ['sample']);
@@ -101,8 +143,8 @@ Deno.test('a photo file that names ChatGPT next to the AI stamp counts as fake; 
    assertEquals(madeWithChatGpt([]), null);
    // It stands in the file: no reader is asked, and none is needed.
    const noKey = () => Promise.reject(new Error('not asked'));
-   assertEquals((await sampleIn([GPT], [], noKey))?.words, ['Made with ChatGPT']);
-   assertEquals(await sampleIn([inFile('plain')], [], noKey), null);
+   assertEquals((await sampleIn([GPT], [], noKey))?.sample?.words, ['Made with ChatGPT']);
+   assertEquals(await sampleIn([inFile('plain')], [], noKey), { sample: null, printed: [], photos: [], texts: [] });
 });
 
 Deno.test('ChatGPT: the team reads it in plain words, not as printed on the paper', () => {

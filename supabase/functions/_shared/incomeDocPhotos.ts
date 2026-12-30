@@ -20,6 +20,7 @@ import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { biggestBet } from './betSize.ts';
 import { betNamedIn } from './freetimeGambling.ts';
 import type { PhotoCheck } from './statementGambling.ts';
+import { MADE_UP_FLAG } from './paperFake.ts';
 import { isWebPayFind } from './webPays.ts';
 
 export const GAMBLING_MAYBE_FLAG = 'gambling_maybe';
@@ -36,10 +37,11 @@ export const isBackupFind = (f: Pick<Flag, 'code' | 'detail'>): boolean => f.cod
 /**
  * The flags as the AI opinion gets them: without anything from the backup reader, so exactly as if there were none. What
  * the opinion asks is sent to the borrower, and a word this reader may have misread is for the team only. The same for
- * “Web Pay” paid again and again (webPays.ts): nothing about it is asked of the borrower. Pure.
+ * “Web Pay” paid again and again (webPays.ts), and for a date or address that can't be real (paperFake.ts): nothing about it is
+ * asked of the borrower. Pure.
  */
 export const flagsForOpinion = <T extends Flag[] | null | undefined>(flags: T): T =>
-   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
+   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f) && f.code !== MADE_UP_FLAG).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
 /**
  * The same photos checked again: a name the backup reader saw the first time, or one they told us themselves, stays, also when Gemini now finds nothing
  * (a person looks at it). Not when betting is found for certain: that decides. Pure.

@@ -56,7 +56,8 @@ export const GROUPS: RuleGroup[] = [
 
 const HELD = 'No automatic yes. A person decides.';
 /** Under the automatic yes line only by this: they are asked (supabase/functions/_shared/heldAsk.ts). */
-const ASKED = 'With a good score and only this against them, the AI asks them on Messenger and reads the answer. A clear answer that fits their papers: yes. Still not clear, or it is true: a person decides. No reply at all, asked twice: a person decides.';
+const ASKED =
+   'With a good score and only this against them, the AI asks them on Messenger and reads the answer. A clear answer that fits their papers: yes. Still not clear, or it is true: a person decides. No reply at all, asked twice: a person decides.';
 
 export const RULES: Rule[] = [
    // --- New people ---
@@ -574,14 +575,22 @@ export const RULES: Rule[] = [
       id: 'call',
       group: 'may',
       name: 'First video call',
-      when: 'Their call is not done, or they missed it.',
+      when: 'Their call is not done, they missed it, or they came and we have not said yes or no.',
       effect: 'hold',
-      then: 'Lenders do not see the request until the call is done.'
+      then: 'Lenders do not see the request until we approve them for a loan.'
    },
    ...(
       [
-         ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
-         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'],
+         [
+            'papers_history',
+            'GCash or bank history',
+            '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
+         ],
+         [
+            'papers_payslips',
+            'Payslips for the month',
+            'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'
+         ],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
          ['papers_gscore', 'GScore', 'They use lending apps, or we see one in their history.'],
@@ -643,9 +652,9 @@ export const RULES: Rule[] = [
       id: 'f_edit',
       group: 'fit',
       name: 'Edited, or used before',
-      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account (their own second account does not count, when it is proven theirs and never borrowed).',
+      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, the same file from another account (their own second account does not count, when it is proven theirs and never borrowed), a payment dated after the day they sent it, a test name (“Testing 3”), or an address that is only an example (“123 Business Avenue”).',
       effect: 'hold',
-      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL.',
+      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL. A name, date or address that can’t be real is red and stops every automatic yes, but nobody is turned down for it.',
       on: isOn('paper_checks')
    },
    {
@@ -757,7 +766,10 @@ export const RULES: Rule[] = [
       when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'no',
       then: 'This request is turned down with kind words. We never say why.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first !== true
+      on: (s) =>
+         json(s.request_decline).mode === 'on' &&
+         json(s.request_decline).gambling === true &&
+         json(s.request_decline).gambling_ask_first !== true
    },
    {
       id: 'd_betask',
@@ -766,7 +778,10 @@ export const RULES: Rule[] = [
       when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'hold',
       then: 'The request waits off the board. We ask on Messenger who the betting was for, once for a person, and a person decides.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first === true
+      on: (s) =>
+         json(s.request_decline).mode === 'on' &&
+         json(s.request_decline).gambling === true &&
+         json(s.request_decline).gambling_ask_first === true
    },
    {
       id: 'd_betsmall',
@@ -775,7 +790,10 @@ export const RULES: Rule[] = [
       when: 'Under ₱1,000 went to betting in all, or the amount could not be read. Not if a person approved it before 23 December 2026.',
       effect: 'hold',
       then: 'The request waits and the app asks who made the payments. The AI reads the answer. If it makes sense, they get the agreement to sign. If not, a person reads it.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
+      on: (s) =>
+         json(s.request_decline).mode === 'on' &&
+         json(s.request_decline).gambling === true &&
+         Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
    },
    {
       id: 'd_betlimit',
@@ -875,6 +893,54 @@ export const RULES: Rule[] = [
       effect: 'note',
       then: 'All in and nothing open: the request goes up by itself, and a person still funds. Betting under ₱1,000: the app asks them about it first. Something only they can answer: the app asks once more. Anything else: the team is told once, with exactly what is open. It never says no.',
       on: isOn('last_check')
+   },
+   {
+      id: 'w_got',
+      group: 'wait',
+      name: 'Proof link after a send',
+      when: 'They sent something on a proof link.',
+      effect: 'note',
+      then: 'The link shows what we got and says not to send it again. The upload rows do not come back by themselves.'
+   },
+   {
+      id: 'w_needed',
+      group: 'wait',
+      name: 'One list of what is still needed',
+      when: 'A paper is still missing.',
+      effect: 'note',
+      then: 'One list says what is on file, which days are missing, what waits for one of us (sent or answered on the loan form) and what was asked in the last 24 hours. The link form of the team and the questions of the AI read it.'
+   },
+   {
+      id: 'w_thrice',
+      group: 'wait',
+      name: 'Asked 3 times in 24 hours',
+      when: 'The same paper was asked for 3 times in 24 hours, by the app, the AI or the team.',
+      effect: 'hold',
+      then: 'The app and the AI do not ask for it again, also not a day later: it stays with a person until they send something new. The team page still says what is missing. One message is one ask, however many questions or files it has. This comes on top of the 2 times the app may ask again on one link.'
+   },
+   {
+      id: 'w_days',
+      group: 'wait',
+      name: 'Asking for missing days of a history',
+      when: 'Part of a two-month history is on file.',
+      effect: 'ask',
+      then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month no days are named: the month must be in one file.'
+   },
+   {
+      id: 'w_same_link',
+      group: 'wait',
+      name: 'No second link for the same papers',
+      when: 'A person of the team asks for something that is already on a link they have not answered.',
+      effect: 'hold',
+      then: 'No new link is made for it. The form offers to send the same link again, and the database refuses a second one.'
+   },
+   {
+      id: 'w_held_why',
+      group: 'wait',
+      name: 'A reason to ask again for a paper we hold',
+      when: 'The one list says a paper is complete, and a person of the team asks for it again.',
+      effect: 'ask',
+      then: 'They type why first. The reason is kept with the link, for the team only.'
    },
    {
       id: 'w_pass',

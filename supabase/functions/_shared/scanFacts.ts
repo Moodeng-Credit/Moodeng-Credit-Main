@@ -57,7 +57,7 @@ export type ScanFacts = {
    sss: null | { employer: string | null; months: number; first: string | null; last: string | null };
    /** The same round amount to a QR code with no name, 3 times or more on one day (unnamedPays.ts). Only when there is one. */
    unnamed_pays?: UnnamedRun[];
-   /** "Web Pay" with no name, 3 times or more on one day (webPays.ts). Team only. Only when there is one. */
+   /** "Web Pay" with no name, 3 times or more on one day or in one week (webPays.ts). Team only. Only when there is one. */
    web_pays?: WebRun[];
 };
 

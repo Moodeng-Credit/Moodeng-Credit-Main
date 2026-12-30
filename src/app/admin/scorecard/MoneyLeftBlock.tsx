@@ -6,13 +6,13 @@ import { AnswerPair, MoreDetail } from '@/app/admin/scorecard/FoldBox';
 import {
    signedMoney as amount,
    basicsFor,
+   basicsNote,
    billsWords,
-   helperText,
+   fromPay,
    type HouseholdBudget,
    householdMoney,
    householdText,
-   NEEDS_PER_PERSON_PHP,
-   notKnown
+   unbroken
 } from '@/app/admin/scorecard/householdBudget';
 import { Stat, StatGrid, StatGroup, TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
 
@@ -27,9 +27,9 @@ const LEFT_TEXT = {
    gt12: 'over a year left',
    unsure: 'not sure how long is left'
 } as const;
-const PAY_FROM = { payslip: 'payslip', seen: 'seen landing', said: 'they say' } as const;
 
-type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string };
+/** `text` = the figure in words when it is not one plain amount: "about ₱18,000", a range. */
+type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string; text?: string };
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
@@ -46,7 +46,14 @@ function linesOf(h: HouseholdBudget): Line[] {
       ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
       : undefined;
    const lines: Line[] = [
-      { key: 'pay', art: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
+      {
+         key: 'pay',
+         art: 'pay',
+         label: 'Pay after deductions',
+         php: h.payMonth,
+         from: h.paySource ?? '',
+         text: fromPay(h, h.payMonth)
+      },
       cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
       cost('bills', 'home', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
       ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
@@ -60,13 +67,14 @@ function linesOf(h: HouseholdBudget): Line[] {
    if (f?.unsure?.includes('money')) lines.push({ ...cost('unsure', 'family', 'More to family', null), from: 'they were not sure' });
    // What is left is not said again here: it is in the two boxes above.
    // Kids answered, other people not: at least this many live on it.
-   if (h.needsPhp != null && h.leftAfterNeeds != null)
+   if (h.needsPhp != null && h.needsHighPhp != null)
       lines.push({
          key: 'needs',
          art: 'family',
          label: `Basics for ${basicsFor(h)}`,
          php: -h.needsPhp,
-         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}${f?.people.helper ? `; ${helperText(f.people)}` : ''}`
+         text: unbroken(`${amount(-h.needsPhp)} to ${amount(-h.needsHighPhp)}`),
+         from: basicsNote(h)
       });
    return lines;
 }
@@ -89,13 +97,19 @@ function Answer({
    name,
    title,
    php,
+   low = null,
+   about,
    of,
    missing,
    tone
 }: {
    name: string;
    title: string;
+   /** The figure, or the high end of a range: the colour goes by this one. */
    php: number | null;
+   /** The low end of a range, said first. */
+   low?: number | null;
+   about: boolean;
    of: ReactNode;
    missing: string;
    /** Its colour when there is something left. */
@@ -121,7 +135,16 @@ function Answer({
             <>
                <p className="ev-fig-row">
                   <span className="ev-fig">
-                     <Peso>{amount(php)}</Peso>
+                     {about ? <span className="text-[15px]">about </span> : null}
+                     <Peso>{amount(low ?? php)}</Peso>
+                     {low == null ? null : (
+                        <>
+                           {' '}
+                           <span className="whitespace-nowrap">
+                              <span className="text-[15px]">to</span> <Peso>{amount(php)}</Peso>
+                           </span>
+                        </>
+                     )}
                   </span>
                </p>
                <p className="ev-note">{of}</p>
@@ -145,6 +168,8 @@ function Question({ text, id }: { text: string; id: string }) {
 export function MoneyLeftBlock({ household: h, narrow = false }: { household: HouseholdBudget; narrow?: boolean }) {
    const lines = linesOf(h);
    const loans = h.pay?.loans.length ? h.pay : null;
+   /** What family costs is not known, so neither answer is worked out. */
+   const notSure = h.family?.unsure ? `not sure about ${h.family.unsure}` : null;
    const later = (
       <>
          {lines.length ? (
@@ -161,7 +186,7 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                         // The pay the rest is taken from, and the last one when it is alone in its row.
                         wide={i === 0 || (lines.length % 2 === 0 && i === lines.length - 1)}
                      >
-                        {l.php == null ? '?' : amount(l.php)}
+                        {l.php == null ? '?' : (l.text ?? amount(l.php))}
                      </Stat>
                   ))}
                </StatGrid>
@@ -204,25 +229,23 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
          {h.payMonth != null ? (
             <AnswerPair>
                <Answer
-                  missing={[
-                     h.notAsked ? `${h.notAsked} not asked yet` : null,
-                     h.family?.unsure ? `not sure about ${h.family.unsure}` : null
-                  ]
-                     .filter(Boolean)
-                     .join(', ')}
+                  about={h.payAbout}
+                  missing={[h.notAsked ? `${h.notAsked} not asked yet` : null, notSure].filter(Boolean).join(', ')}
                   name="after-bills"
-                  of={`of ${householdMoney(h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
+                  of={`of ${fromPay(h, h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
                   php={h.leftAfterBills}
                   title="Left after bills"
                   // One dark box: the last figure that could be worked out.
                   tone={h.leftAfterNeeds == null ? 'nori' : 'rice'}
                />
                <Answer
-                  missing="kids not asked yet"
+                  about={h.payAbout}
+                  low={h.leftAfterNeedsLow}
+                  missing={notSure ?? 'kids not asked yet'}
                   name="after-basics"
-                  of={`${notKnown(h) ? 'basics ' : ''}for ${basicsFor(h)}`}
+                  of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}`}
                   php={h.leftAfterNeeds}
-                  title={notKnown(h) && h.leftAfterNeeds != null ? `Left before ${notKnown(h)}` : 'Left after basics'}
+                  title={h.notAsked && h.leftAfterNeeds != null ? `Left before ${h.notAsked}` : 'Left after basics'}
                   tone="nori"
                />
             </AnswerPair>

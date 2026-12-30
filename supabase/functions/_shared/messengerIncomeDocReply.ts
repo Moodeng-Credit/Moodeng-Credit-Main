@@ -194,7 +194,7 @@ export const askOnMessengerIfWaiting = async (svc: Svc, docId: string) => {
       if (!openQuestions(doc).length) return;
       const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
       if (!user?.messenger_psid) return;
-      const res = await sendMessengerMessage(user.messenger_psid, { text: docsReply(doc, langOf(user.preferred_locale, user.market)).text });
+      const res = await sendMessengerMessage(user.messenger_psid, { text: docsReply(doc, langOf(user.preferred_locale, user.market)).text, answers: true });
       if (!res.ok) return console.error('messenger-income-doc: ask after check failed', res.reason);
       await markAsked(svc, doc.id, reply.asks);
    } catch (err) {
@@ -230,7 +230,7 @@ export const handleIncomeDocMessage = async (svc: Svc, userId: string, contactId
                })
                .eq('id', doc.id);
          }
-         const res = await sendMessengerMessage(contactId, { text: reply.text });
+         const res = await sendMessengerMessage(contactId, { text: reply.text, answers: true });
          if (!res.ok) console.error('messenger-income-doc: DOCS reply failed', res.reason);
          return true;
       }
@@ -254,7 +254,7 @@ export const handleIncomeDocMessage = async (svc: Svc, userId: string, contactId
       }
       const next = remaining > 0 ? openQuestions({ ...awaited, answers: [...(awaited.answers ?? []), { id: awaited.messenger_asked_id! }] })[0] : null;
       await markAsked(svc, awaited.id, awaitIdFor(next));
-      const res = await sendMessengerMessage(contactId, { text: next ? `${T.next[lang]}\n\n${questionLine(next, lang)}` : T.done[lang] });
+      const res = await sendMessengerMessage(contactId, { text: next ? `${T.next[lang]}\n\n${questionLine(next, lang)}` : T.done[lang], answers: true });
       if (!res.ok) console.error('messenger-income-doc: reply failed', res.reason);
       return true;
    } catch (err) {

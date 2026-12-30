@@ -15,9 +15,14 @@ export const MARK_LOOK: Record<MarkKind, { name: string; tone: MarkTone }> = {
    pay_in: { name: 'Pay comes in', tone: 'pay' },
    net_pay: { name: 'Pay received', tone: 'pay' },
    gross_pay: { name: 'Pay before deductions', tone: 'pay' },
+   deductions: { name: 'Taken off pay', tone: 'owe' },
    big_in: { name: 'Money in', tone: 'pay' },
+   big_out: { name: 'Sent out, no name', tone: 'info' },
    loan: { name: 'Loan', tone: 'owe' },
+   late: { name: 'Late or penalty', tone: 'owe' },
    bill_total: { name: 'Amount to pay', tone: 'owe' },
+   bill_month: { name: 'This month', tone: 'info' },
+   bill_before: { name: 'Not paid before', tone: 'owe' },
    due_date: { name: 'Due date', tone: 'owe' },
    betting: { name: 'Betting', tone: 'bet' },
    employer: { name: 'Employer', tone: 'info' },
@@ -27,20 +32,37 @@ export const MARK_LOOK: Record<MarkKind, { name: string; tone: MarkTone }> = {
    score: { name: 'Score', tone: 'info' }
 };
 
+/** What a mark is called on this paper: on a bill, the company is who they pay, not who pays them. Pure. */
+export const markName = (kind: MarkKind, group: SentItem['group'] | undefined): string =>
+   kind === 'employer' && group === 'bill' ? 'Company' : MARK_LOOK[kind].name;
+
 /** What an evidence row is about: the papers behind it, the marks that answer it, and what to say when there are none. */
 export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; kinds: MarkKind[]; none: string }> = {
-   payslip: { groups: ['pay'], kinds: ['net_pay', 'gross_pay', 'employer', 'name', 'period', 'loan'], none: 'No pay marked on this page.' },
-   history: { groups: ['history'], kinds: ['name', 'period', 'balance'], none: 'No name, dates or totals marked on this page.' },
+   payslip: {
+      groups: ['pay'],
+      kinds: ['net_pay', 'gross_pay', 'deductions', 'loan', 'employer', 'name', 'period'],
+      none: 'No pay marked on this page.'
+   },
+   // A payment with no name is asked about here and in the money left; in the gambling row it would look like betting.
+   history: {
+      groups: ['history'],
+      kinds: ['name', 'period', 'balance', 'late', 'big_out', 'score'],
+      none: 'No name, dates or totals marked on this page.'
+   },
    landing: { groups: ['history'], kinds: ['pay_in', 'big_in'], none: 'No pay marked on this page.' },
    route: { groups: ['history', 'pay'], kinds: ['pay_in', 'employer', 'net_pay'], none: 'No pay marked on this page.' },
    payday: { groups: ['history', 'pay'], kinds: ['pay_in', 'period'], none: 'No pay marked on this page.' },
-   bills: { groups: ['bill'], kinds: ['bill_total', 'due_date', 'name'], none: 'No amount marked on this page.' },
+   bills: {
+      groups: ['bill'],
+      kinds: ['bill_total', 'bill_month', 'bill_before', 'late', 'due_date', 'name'],
+      none: 'No amount marked on this page.'
+   },
    gambling: { groups: ['history'], kinds: ['betting'], none: 'No betting marked on this page.' },
    // Their own answers: the row has no paper to open (useRowPapers.ts).
    family: { groups: [], kinds: [], none: 'Nothing about family marked on this page.' },
    left: {
       groups: ['pay', 'bill', 'history'],
-      kinds: ['net_pay', 'pay_in', 'bill_total', 'loan'],
+      kinds: ['net_pay', 'deductions', 'pay_in', 'bill_total', 'bill_month', 'loan', 'late', 'big_out'],
       none: 'Nothing for the sum marked on this page.'
    }
 };
@@ -134,6 +156,19 @@ export function fitView(stage: Size, page: Size, tags: boolean): View {
    const w = Math.max(1, page.w * s);
    const h = Math.max(1, page.h * s);
    return { x: (stage.w - room - w) / 2, y: (stage.h - h) / 2, w, h };
+}
+
+/** Wider than this a page is no easier to read; a phone screenshot is drawn about as large as a phone held close. */
+const WIDEST = 1500;
+const WIDEST_PHONE = 620;
+/** How it opens: as wide as the stage, from the top, so the print can be read; it goes on below. Pure. */
+export function startView(stage: Size, page: Size, tags: boolean): View {
+   const fit = fitView(stage, page, tags);
+   const room = tags && stage.w >= 720 ? TAG_ROOM : 0;
+   const w = Math.min(stage.w - room - EDGE * 2, page.h / page.w > 1.7 ? WIDEST_PHONE : WIDEST);
+   if (w <= fit.w) return fit;
+   const h = (page.h / page.w) * w;
+   return { x: (stage.w - room - w) / 2, y: h <= stage.h ? (stage.h - h) / 2 : EDGE / 2, w, h };
 }
 
 /** Never lost: a page larger than the stage covers it, a smaller one stays inside. Pure. */

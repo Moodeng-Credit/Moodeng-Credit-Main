@@ -40,13 +40,13 @@ Deno.test('decided card: status header first, then the original card, then who a
 
 Deno.test('decided card: a huge card is cut to Telegram’s 4096 limit, header and footer kept', () => {
    const text = renderDecidedCard('x'.repeat(10_000), {
-      header: '❌ NO-SHOW — Tala was asked to book a new call',
+      header: '🚫 NO-SHOW — Tala was asked to book a new call',
       detail: 'held',
       by: '@george',
       at: AT
    });
    assertEquals(text.length <= TELEGRAM_TEXT_LIMIT, true);
-   assertEquals(text.startsWith('❌ NO-SHOW'), true);
+   assertEquals(text.startsWith('🚫 NO-SHOW'), true);
    assertEquals(text.endsWith('Decided by @george · Oct 11, 3:04 PM Bangkok'), true);
 });
 
@@ -117,7 +117,7 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
       return Promise.resolve(new Response(JSON.stringify({ ok: true, result: true })));
    }) as typeof fetch;
    try {
-      const n = await stampDecisionCards(svc, 'loan_access', USER_ID, '❌ NO-SHOW — Tala was asked to book a new call', {
+      const n = await stampDecisionCards(svc, 'loan_access', USER_ID, '🚫 NO-SHOW — Tala was asked to book a new call', {
          by: '@george',
          at: AT
       });
@@ -130,7 +130,7 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
       ]);
       // Both Telegram cards edited; the Discord ref's webhook env ('kyc') isn't set, so it's skipped.
       assertEquals(edits.map((e) => e.message_id).sort(), [11, 12]);
-      assertEquals(String(edits[0].text).startsWith('❌ NO-SHOW — Tala was asked to book a new call'), true);
+      assertEquals(String(edits[0].text).startsWith('🚫 NO-SHOW — Tala was asked to book a new call'), true);
       assertEquals('reply_markup' in edits[0], false); // no links → keyboard removed
    } finally {
       globalThis.fetch = realFetch;
@@ -139,9 +139,10 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
 });
 
 Deno.test('every card type has a header that says what it means for the person', () => {
-   assertEquals(loanAccessStampHeader('approved', 'Tala', { call: true }), '✅ SHOWED UP → 🔓 CAN BORROW — Tala is approved and can now apply for a loan');
-   assertEquals(loanAccessStampHeader('rejected', 'Tala'), "🚫 REJECTED — Tala's application is closed");
-   assertEquals(loanAccessStampHeader('no_show', 'Tala'), '❌ NO-SHOW — Tala was asked to book a new call');
+   assertEquals(loanAccessStampHeader('approved', 'Tala'), '🔓 CAN BORROW — Tala is approved and can now apply for a loan');
+   assertEquals(loanAccessStampHeader('came', 'Tala'), '✅ SHOWED UP — Tala came to the call. No yes for a loan yet');
+   assertEquals(loanAccessStampHeader('rejected', 'Tala'), "❌ REJECTED — Tala's application is closed");
+   assertEquals(loanAccessStampHeader('no_show', 'Tala'), '🚫 NO-SHOW — Tala was asked to book a new call');
    assertEquals(
       voucherStampHeader('sent', { full_name: 'Tala Cruz', amount_php: '150.00' }),
       '🎟 VOUCHER SENT — Tala Cruz got their ₱150 food voucher'

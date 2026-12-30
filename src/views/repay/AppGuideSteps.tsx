@@ -213,6 +213,7 @@ type Props = {
    renderCopyCard?: (card: ReactNode) => ReactNode;
    memoryKey?: string;
    onStep?: (index: number, key: string) => void;
+   onAway?: (index: number, key: string, seconds: number) => void;
    /** Change to send them back to card 1. */
    resetSignal?: number;
 };
@@ -235,6 +236,7 @@ export default function AppGuideSteps({
    renderCopyCard,
    memoryKey,
    onStep,
+   onAway,
    resetSignal
 }: Props) {
    return (
@@ -248,6 +250,7 @@ export default function AppGuideSteps({
          finalStep={finalStep}
          memoryKey={memoryKey}
          onStep={onStep}
+         onAway={onAway}
          resetSignal={resetSignal}
       />
    );

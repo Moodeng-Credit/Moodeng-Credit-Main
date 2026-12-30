@@ -472,15 +472,20 @@ export const sendBorrowerLoanNotification = async (
    const cashOut: CashOutLang | null = cashOutWho?.market === 'ID' ? null : cashOutWho?.preferred_locale === 'fil' ? 'fil' : 'en';
    const messengerContent = recipient.messenger_psid ? buildMessengerContent(type, loan, aggregate, { firstLoan, cashOut, locale: idRecipient?.preferred_locale ?? cashOutWho?.preferred_locale ?? null }) : null;
    if (recipient.messenger_psid && messengerContent) {
-      const result = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.text, card: messengerContent.card });
+      const result = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.text, card: messengerContent.card, answers: true });
       messengerSent = result.ok;
       // Inside the window only (the send above went out): the closing line, last, so its taps stay under it.
       if (result.ok && answerable) {
-         const taps = await sendMessengerMessage(recipient.messenger_psid, { text: CANT_PAY_LINE, quickReplies: REMINDER_TAP_TITLES });
+         const taps = await sendMessengerMessage(recipient.messenger_psid, {
+            text: CANT_PAY_LINE,
+            quickReplies: REMINDER_TAP_TITLES,
+            sameIsNoise: true,
+            label: 'cant_pay_line'
+         });
          console.log(`[borrowerNotification] Messenger "can't pay" taps → ${taps.ok ? 'sent' : `not sent (${taps.reason})`}`);
       }
       if (result.ok && messengerContent.followUpText) {
-         const followUp = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.followUpText });
+         const followUp = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.followUpText, answers: true });
          console.log(`[borrowerNotification] Messenger cash-out question → ${followUp.ok ? 'sent' : `not sent (${followUp.reason})`}`);
       }
       // Every outcome is logged, so "did the bot tell them?" is one log search (a borrower's funded

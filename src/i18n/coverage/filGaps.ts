@@ -419,6 +419,8 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Have these ready. Then open the form and send your request.': 'Ihanda ang mga ito. Tapos buksan ang form at i-send ang request mo.',
    'Open the form and send it.': 'Buksan ang form at i-send ito.',
    'Open the form': 'Buksan ang form',
+   'Have these ready. Then send your request.': 'Ihanda ang mga ito. Tapos i-send ang request mo.',
+   'Reloan now': 'Mag-reloan na',
    'Your request needs your papers': 'Kailangan ng papers ang request mo',
    'Send papers': 'I-send ang papers',
    'We are checking your papers': 'Chine-check namin ang papers mo',
@@ -448,5 +450,10 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'A request stays open for 7 days. You can send a new one.': 'Bukas ang request nang 7 araw. Puwede kang mag-send ng bago.',
    'You told us you can’t get a paper': 'Sinabi mo sa amin na hindi mo makuha ang isang papel',
    'Our team will tell you what to do.': 'Sasabihin sa iyo ng team namin ang gagawin.',
-   'One more thing for our team': 'Isa pang bagay para sa team namin'
+   'One more thing for our team': 'Isa pang bagay para sa team namin',
+   'Slide down to send': 'I-slide pababa para mag-send',
+   'Slide down to pay': 'I-slide pababa para magbayad',
+   Sent: 'Naipadala',
+   Reading: 'Binabasa',
+   Deciding: 'Nagdedesisyon'
 };

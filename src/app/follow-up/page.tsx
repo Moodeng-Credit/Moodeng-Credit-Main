@@ -2,12 +2,34 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ChevronDown, ChevronLeft, Copy, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, Clock, Facebook, MessageCircle, MessagesSquare, Pencil, Phone } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
 import MahjidCalls from '@/app/follow-up/MahjidCalls';
+import { AnswerTiles, Clay, Fold, Ring, SavedCard, useGlide, useSavedNote } from '@/app/follow-up/parts';
+import { filmFor, getFilmReady } from '@/app/follow-up/savedFilms';
+import {
+   BUTTON,
+   BUTTON_MAIN,
+   BUTTON_QUIET,
+   CARD,
+   ContractGate,
+   ContractPanel,
+   CopyButton,
+   copyText,
+   HelperShell,
+   INK,
+   MUTED,
+   PILL,
+   PILL_TONE,
+   PURPLE,
+   SECTION_TITLE,
+   SOFT_PANEL,
+   TAG,
+   WARN
+} from '@/app/follow-up/shared';
 import { previewHelperCallRows } from '@/lib/callQueue';
 import {
    addDays,
@@ -20,8 +42,7 @@ import {
    canWait,
    contactBy,
    contactLine,
-   type ContractBlock,
-   contractBlocks,
+   dayTotals,
    doneCountsLine,
    extendChoices,
    extendDetails,
@@ -32,7 +53,6 @@ import {
    FOLLOW_UP_SAMPLE_CONTRACT,
    type FollowUpBoard,
    type FollowUpChannel,
-   type FollowUpContract,
    followUpErrorKind,
    type FollowUpKind,
    type FollowUpLogEntry,
@@ -48,27 +68,24 @@ import {
    manilaDay,
    markWrongNumber,
    missedCallComesBack,
+   noteLine,
    payLines,
    prettyPhone,
+   quickPayDays,
    resultWords,
    rowParts,
    saidLine,
    saveFollowUpResult,
    shortDay,
-   signedWhen,
-   signErrorKind,
    signFollowUpContract,
-   signNameProblem,
    SOON_CONTACT_DAYS,
    splitRows,
-   summaryLines,
-   tidyName,
+   summaryFacts,
    todayCounts,
    whatsAppLink,
    whatsAppTextLink
 } from '@/lib/followUpBoard';
 import type { RootState } from '@/store/store';
-import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 
 /**
  * /follow-up: one phone-first page for a team helper (not an admin) who follows up with borrowers by phone,
@@ -79,19 +96,23 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
  * An admin's own page shows everyone's contacts with who made each one.
  * /follow-up?as=<username> (admins): a helper's board, read-only. /follow-up-preview (dev only): made-up people,
  * taps change local state only.
+ *
+ * The look (ChatGPT's design, George 2026-12-29): the people come first. A short header, today's ring with her pay
+ * behind a tap, then one card per person with the long details folded away. Each thing she saves has its own small
+ * Moodeng film (savedFilms.ts).
  */
 
 type Tab = FollowUpKind | 'mahjid' | 'calls' | 'log' | 'contract';
 
-const TABS: { kind: Tab; label: string; title: string; empty: string }[] = [
-   { kind: 'overdue', label: 'Overdue', title: 'Overdue', empty: 'Nobody is overdue' },
-   { kind: 'soon', label: 'Soon', title: 'Due in the next 10 days', empty: 'Nobody is due in the next 10 days' },
-   { kind: 'new', label: 'New', title: 'New, not cashed out yet', empty: 'No new borrowers waiting to cash out' },
+const TABS: { kind: Tab; label: string; title: string; empty: string; icon: string }[] = [
+   { kind: 'overdue', label: 'Overdue', title: 'Overdue', empty: 'Nobody is overdue', icon: 'clock' },
+   { kind: 'soon', label: 'Soon', title: 'Due in the next 10 days', empty: 'Nobody is due in the next 10 days', icon: 'calendar' },
+   { kind: 'new', label: 'New', title: 'New, not cashed out yet', empty: 'No new borrowers waiting to cash out', icon: 'newperson' },
    // The team's "Call today" list (switch call_queue): her own page only, never the admin's read-only view.
-   { kind: 'calls', label: 'Calls', title: 'Call today', empty: '' },
-   { kind: 'log', label: 'Log', title: 'Your contacts', empty: 'No contacts yet' },
+   { kind: 'calls', label: 'Calls', title: 'Call today', empty: '', icon: 'phone' },
+   { kind: 'log', label: 'Log', title: 'Your contacts', empty: 'No contacts yet', icon: 'ledger' },
    // Only shown when there is a contract for this person.
-   { kind: 'contract', label: 'Contract', title: 'Your contract', empty: '' }
+   { kind: 'contract', label: 'Contract', title: 'Your contract', empty: '', icon: 'papers' }
 ];
 
 const TAB_NAME: Record<FollowUpKind, string> = { overdue: 'Overdue', soon: 'Due soon', new: 'New' };
@@ -100,34 +121,41 @@ const LISTS: readonly FollowUpKind[] = ['overdue', 'soon', 'new'];
 const isTab = (v: string | null): v is Tab =>
    v === 'mahjid' || v === 'overdue' || v === 'soon' || v === 'new' || v === 'calls' || v === 'log' || v === 'contract';
 
-const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
-const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
-
-/*
- * The look of /affiliate (the Figma invite screen): purple hero, a gradient card with white tickets, italic section
- * titles, one white list per section with rows and pills. Buttons are purple; gold is not used here.
- */
-const PURPLE_GRADIENT = 'linear-gradient(77deg, #9584ff, #6b55f7)';
-const CARD_GRADIENT = 'linear-gradient(160deg, #8f7dff 0%, #6b55f7 55%, #5a44e6 100%)';
-const HERO_GRADIENT = 'linear-gradient(180deg, #7f86f6 0%, #8c94f7 100%)';
-const SECTION_TITLE = 'text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]';
 const ROW_LINE = 'border-t border-[#ece9f1] dark:border-[#2c2439]';
-const PILL = 'inline-block rounded-full px-3 py-1 text-[13px] font-semibold leading-4';
-const PILL_TONE = {
-   late: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
-   soon: 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#b3a6ff]',
-   quiet: 'bg-[#f1eff4] text-[#7b6b8c] dark:bg-[#2a2235] dark:text-[#cfc4dd]',
-   good: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-} as const;
-const SOFT_PANEL = 'rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]';
-const TAG = 'inline-block -rotate-2 rounded-[6px] bg-[#e6dcff] px-2 py-0.5 text-[12px] font-extrabold italic text-[#6b55f7]';
-const TICKET = 'rounded-[14px] bg-gradient-to-b from-white to-[#ece8ff]';
+const TICKET = 'rounded-[16px] bg-[#f4efff] dark:bg-[#2a2146]';
+
+/** One clear line on a card with its little clock: what they said about paying, or what is wrong. */
+const BAND = 'mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[15px] font-semibold leading-5';
+const BAND_WARN = 'bg-[#fff0cc] text-[#8a3307] dark:bg-[#3d2a14] dark:text-[#ffc58a]';
+const BAND_CALM = 'bg-[#f1ecff] text-[#4b3a78] dark:bg-[#2a2146] dark:text-[#d9cfff]';
+
+/** The colour of the round first letter. Only to tell the cards apart, it says nothing about the person. */
+const FACE = ['bg-[#ffd3e0] text-[#8a2f50]', 'bg-[#ddd0ff] text-[#4a2aa8]', 'bg-[#cfe5ff] text-[#1f4f86]'] as const;
+const faceOf = (key: string) => FACE[Array.from(key).reduce((n, c) => n + (c.codePointAt(0) ?? 0), 0) % FACE.length];
+
+/** The answers of "What happened?", each with its picture. */
+const ANSWER_ICON: Record<FollowUpResult, string> = {
+   no_answer: 'phone-clock',
+   will_pay: 'payday',
+   cant_pay: 'hourglass',
+   wrong_number: 'no',
+   talked: 'chat'
+};
+const ANSWERS = FOLLOW_UP_RESULTS.map((r) => ({ ...r, icon: ANSWER_ICON[r.value] }));
 
 function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
    if (kind === 'overdue') return board.overdue;
    if (kind === 'soon') return board.due_soon;
    return board.new_funded;
 }
+
+const isList = (tab: Tab): tab is FollowUpKind => tab === 'overdue' || tab === 'soon' || tab === 'new';
+
+/** Who sits in which section, in order: changes only when a card really moves. */
+const sectionOrder = (rows: FollowUpRow[]): string =>
+   Object.entries(splitRows(rows))
+      .map(([section, list]) => `${section}:${list.map((r) => r.key).join(',')}`)
+      .join(';');
 
 /** The "What happened?" picker open on one card. getId logs the contact once (or reuses a known id). */
 interface Picker {
@@ -146,139 +174,27 @@ interface Actions {
    onAddResult: (row: FollowUpRow) => void;
    onSave: (id: number, result: FollowUpResult, promiseDate: string | null, note: string | null) => Promise<void>;
    onClose: () => void;
+   /** The card she just saved: it glows green for a moment. */
+   justSaved: string | null;
 }
 
-function Shell({
-   children,
-   banner,
-   onRefresh,
-   refreshing
-}: {
-   children: React.ReactNode;
-   banner?: React.ReactNode;
-   onRefresh?: () => void;
-   refreshing?: boolean;
-}) {
+function Shell(props: { children: React.ReactNode; banner?: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
    return (
-      // Other people's names, numbers and debts: never in session replays or tap tracking
-      // (ph-no-capture: PostHog, data-clarity-mask: Clarity). The RPC bodies are dropped in replayMasking.
-      <div className="ph-no-capture min-h-screen overflow-x-hidden bg-dv2-page" data-clarity-mask="true">
-         <div className="mx-auto max-w-[440px] px-4 pb-20">
-            {banner}
-            <header
-               className="relative -mx-4 overflow-hidden"
-               // Fade the purple out at the bottom so it melts into the page behind the first card (no hard edge).
-               style={{
-                  backgroundImage: HERO_GRADIENT,
-                  maskImage: 'linear-gradient(180deg, #000 72%, transparent 100%)',
-                  WebkitMaskImage: 'linear-gradient(180deg, #000 72%, transparent 100%)'
-               }}
-            >
-               <Link to="/" className="absolute left-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white" aria-label="Home">
-                  <ChevronLeft className="h-7 w-7" strokeWidth={2.4} />
-               </Link>
-               {onRefresh ? (
-                  <button
-                     type="button"
-                     onClick={onRefresh}
-                     disabled={refreshing}
-                     className="absolute right-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white disabled:opacity-60"
-                     aria-label="Refresh"
-                  >
-                     <RefreshCw className={clsx('h-5 w-5', refreshing && 'animate-spin')} strokeWidth={2.4} />
-                  </button>
-               ) : null}
-               <div className="px-6 pt-12 text-center">
-                  <h1
-                     className="text-[40px] font-black uppercase italic leading-none tracking-[-1px] text-white"
-                     style={{ textShadow: '0 3px 0 rgba(91,68,230,0.35)' }}
-                  >
-                     Follow-ups
-                  </h1>
-                  <p className="mt-1 text-[18px] font-extrabold italic leading-6 text-white">Help people pay on time</p>
-               </div>
-               {/* The same picture as /affiliate. Decorative, so no words for screen readers. */}
-               <img
-                  src={DASHBOARD_V2_ASSETS.affiliateHero}
-                  alt=""
-                  className="-mt-2 block w-full"
-                  style={{
-                     maskImage: 'linear-gradient(180deg, transparent 0%, #000 16%)',
-                     WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 16%)'
-                  }}
-               />
-            </header>
-            <div className="relative z-10 -mt-10">{children}</div>
-         </div>
-      </div>
+      <HelperShell
+         title="Follow-ups"
+         line="Help people pay on time"
+         hippo={{ src: '/hippos/hippo-headset.webp', width: 150, height: 96 }}
+         {...props}
+      />
    );
 }
 
-const BUTTON =
-   'inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-extrabold active:scale-[0.98]';
-/** The first contact button on a card: purple, as on /affiliate. The others are quiet. */
-const BUTTON_MAIN = 'text-white';
-const BUTTON_QUIET = 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#b3a6ff]';
+/** Smaller things to do on a card. */
+const BUTTON_LINE =
+   'fu-press inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full whitespace-nowrap border-2 border-[#e2d7ff] px-2.5 text-[14px] font-bold text-[#4b3a78] dark:border-[#443768] dark:text-[#d9cfff]';
 
 const TEXT_BUTTON =
    'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]';
-
-/**
- * Copies text: the clipboard API first, then a hidden textarea (in-app browsers such as Messenger often block the
- * API). False when both fail.
- */
-/** The old way to copy (a hidden text box). It must run inside the tap itself, so it is tried first. */
-function copyWithTextBox(text: string): boolean {
-   try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.setAttribute('readonly', '');
-      // Outside the page wrapper: mask it for session replays too.
-      area.className = 'ph-no-capture';
-      area.setAttribute('data-clarity-mask', 'true');
-      area.style.position = 'fixed';
-      area.style.top = '-1000px';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.focus();
-      area.select();
-      // iOS often selects nothing with select() alone.
-      area.setSelectionRange(0, text.length);
-      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
-      area.remove();
-      return ok;
-   } catch {
-      return false;
-   }
-}
-
-async function copyText(text: string): Promise<boolean> {
-   // In-app browsers (Messenger, Facebook) often refuse the clipboard API, and by the time it refuses the tap
-   // no longer counts. So the text-box way goes first, while the tap is still live.
-   if (copyWithTextBox(text)) return true;
-   try {
-      if (navigator.clipboard?.writeText) {
-         await navigator.clipboard.writeText(text);
-         return true;
-      }
-   } catch {
-      // Both ways failed: the caller tells her to press and hold the text.
-   }
-   return false;
-}
-
-function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void }) {
-   return (
-      <button
-         type="button"
-         onClick={onCopy}
-         className="inline-flex min-h-[44px] min-w-[84px] items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[14px] font-extrabold text-[#6b55f7] shadow-[0_2px_0_rgba(107,85,247,0.18)] active:scale-[0.98] dark:bg-[#2a2448] dark:text-[#b3a6ff]"
-      >
-         <Copy className="h-4 w-4 shrink-0" aria-hidden />
-         <span>{copied ? 'Copied' : 'Copy'}</span>
-      </button>
-   );
-}
 
 /** "Messages": ready texts to copy or send on WhatsApp, what to say on a call, and the number to copy. */
 function MessagesPanel({
@@ -340,8 +256,7 @@ function MessagesPanel({
                            target="_blank"
                            rel="noopener noreferrer"
                            onClick={onWhatsApp}
-                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-extrabold text-white active:scale-[0.98]"
-                           style={{ backgroundImage: PURPLE_GRADIENT }}
+                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-extrabold text-white active:scale-[0.98] bg-[#613def]"
                         >
                            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
                            WhatsApp
@@ -403,8 +318,7 @@ function ContactButtons({
    // One purple button per card (the first way to reach them); the others are quiet.
    const main = quiet ? null : wa ? 'whatsapp' : tel ? 'call' : 'facebook';
    const look = (channel: 'whatsapp' | 'call' | 'facebook') => ({
-      className: clsx(BUTTON, channel === main ? BUTTON_MAIN : BUTTON_QUIET),
-      style: channel === main ? { backgroundImage: PURPLE_GRADIENT } : undefined
+      className: clsx(BUTTON, channel === main ? BUTTON_MAIN : BUTTON_QUIET)
    });
    return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -417,7 +331,7 @@ function ContactButtons({
          ) : null}
          {tel ? (
             <a href={tel} onClick={tap('call')} {...look('call')}>
-               <Phone className="h-5 w-5 shrink-0" aria-hidden />
+               <Phone className="fu-shake h-5 w-5 shrink-0" aria-hidden />
                Call
             </a>
          ) : null}
@@ -440,18 +354,20 @@ function ContactButtons({
                </span>
             </p>
          ) : null}
-         <div className="flex basis-full flex-wrap gap-x-6">
+         <div className="flex basis-full gap-2">
             {!actions.readOnly ? (
-               <button type="button" onClick={tap('logged')} className={TEXT_BUTTON}>
+               <button type="button" onClick={tap('logged')} className={BUTTON_LINE}>
+                  <Pencil className="h-4 w-4 shrink-0" aria-hidden />
                   Log a contact
                </button>
             ) : null}
-            <button type="button" aria-expanded={showMessages} onClick={() => setShowMessages((v) => !v)} className={TEXT_BUTTON}>
+            <button type="button" aria-expanded={showMessages} onClick={() => setShowMessages((v) => !v)} className={BUTTON_LINE}>
+               <MessagesSquare className="h-4 w-4 shrink-0" aria-hidden />
                Messages
             </button>
          </div>
          {showMessages ? (
-            <div className="min-w-0 basis-full">
+            <div className="fu-in min-w-0 basis-full">
                <MessagesPanel row={row} kind={kind} readOnly={actions.readOnly} onWhatsApp={tap('whatsapp')} />
             </div>
          ) : null}
@@ -552,25 +468,9 @@ function ResultPicker({ picker, actions, extend }: { picker: Picker; actions: Ac
    };
 
    return (
-      <div className={clsx('mt-3', SOFT_PANEL)}>
-         <p className="text-[17px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">What happened?</p>
-         <div className="mt-2 flex flex-wrap gap-2">
-            {FOLLOW_UP_RESULTS.map((r) => (
-               <button
-                  key={r.value}
-                  type="button"
-                  aria-pressed={result === r.value}
-                  onClick={() => pick(r.value)}
-                  className={clsx(
-                     'min-h-[44px] rounded-full px-4 text-[15px] font-semibold',
-                     result === r.value ? 'text-white' : 'bg-white text-[#594d65] dark:bg-[#2a2235] dark:text-[#d9cfe6]'
-                  )}
-                  style={result === r.value ? { backgroundImage: PURPLE_GRADIENT } : undefined}
-               >
-                  {r.label}
-               </button>
-            ))}
-         </div>
+      <div className={clsx('fu-in mt-3', SOFT_PANEL)}>
+         <p className={clsx('fu-title text-[20px] leading-6', INK)}>What happened?</p>
+         <AnswerTiles options={ANSWERS} value={result} onPick={pick} />
          {result === 'no_answer' ? (
             <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="What did you hear?">
                {NO_ANSWER_NOTES.map((n) => (
@@ -595,17 +495,35 @@ function ResultPicker({ picker, actions, extend }: { picker: Picker; actions: Ac
             </p>
          ) : null}
          {result === 'will_pay' ? (
-            <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
-               Which day?
-               <input
-                  type="date"
-                  value={day}
-                  min={today}
-                  max={addDays(today, 60)}
-                  onChange={(e) => setDay(e.target.value)}
-                  className="mt-1 block min-h-[44px] w-full rounded-[12px] border border-[#d9d0ff] bg-white px-3 text-[16px] text-[#2f2540] dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
-               />
-            </label>
+            <div className="fu-in mt-3">
+               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Which day?">
+                  {quickPayDays(today).map((d) => (
+                     <button
+                        key={d.day}
+                        type="button"
+                        aria-pressed={day === d.day}
+                        onClick={() => setDay(d.day)}
+                        className={clsx(
+                           'fu-press min-h-[44px] flex-auto rounded-full px-2.5 text-[14px] font-bold transition-colors',
+                           day === d.day ? BUTTON_MAIN : 'bg-white text-[#4b3a78] dark:bg-[#2a2235] dark:text-[#d9cfff]'
+                        )}
+                     >
+                        {d.label}
+                     </button>
+                  ))}
+               </div>
+               <label className="mt-2.5 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
+                  Or pick a day
+                  <input
+                     type="date"
+                     value={day}
+                     min={today}
+                     max={addDays(today, 60)}
+                     onChange={(e) => setDay(e.target.value)}
+                     className="mt-1 block min-h-[46px] w-full rounded-[12px] border border-[#d9d0ff] bg-white px-3 text-[16px] text-[#2f2540] dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
+                  />
+               </label>
+            </div>
          ) : null}
          <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
             Note (optional)
@@ -629,8 +547,7 @@ function ResultPicker({ picker, actions, extend }: { picker: Picker; actions: Ac
                type="button"
                onClick={() => void save()}
                disabled={saving}
-               className="min-h-[46px] flex-1 rounded-full px-4 text-[16px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"
-               style={{ backgroundImage: PURPLE_GRADIENT }}
+               className={clsx(BUTTON, BUTTON_MAIN, 'disabled:opacity-60')}
             >
                {saving ? 'Saving…' : 'Save'}
             </button>
@@ -638,7 +555,7 @@ function ResultPicker({ picker, actions, extend }: { picker: Picker; actions: Ac
                type="button"
                onClick={() => void skip()}
                disabled={saving}
-               className="min-h-[46px] flex-1 rounded-full bg-white px-4 text-[15px] font-extrabold text-[#6b55f7] active:scale-[0.98] dark:bg-[#2a2448] dark:text-[#b3a6ff]"
+               className={clsx(BUTTON, 'bg-white text-[#5126cb] dark:bg-[#33295a] dark:text-[#cbbcff]')}
             >
                {error === NOT_SAVED ? 'Close without saving' : 'Skip'}
             </button>
@@ -651,15 +568,13 @@ function RowCard({
    row,
    kind,
    actions,
-   index,
    done,
    unsaved
 }: {
    row: FollowUpRow;
    kind: FollowUpKind;
    actions: Actions;
-   index: number;
-   /** Contacted today: a calm green row, as "Repaid" rows on /affiliate. */
+   /** Contacted today: a calm green card, its buttons behind "More". */
    done?: boolean;
    /** Called today, no result saved yet: one big button to add it. */
    unsaved?: boolean;
@@ -675,51 +590,87 @@ function RowCard({
    const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
       .filter(Boolean)
       .join(' · ');
+   const name = row.full_name || row.first_name;
+   const note = noteLine(row);
+   const facts = summaryFacts(row, kind);
+   const buttons = <ContactButtons row={row} kind={kind} actions={actions} quiet={unsaved} />;
    return (
       <li
+         data-glide={row.key}
          className={clsx(
+            CARD,
             'px-4 py-3.5',
-            index > 0 && ROW_LINE,
-            line?.warn || said?.warn ? 'bg-orange-50/70 dark:bg-orange-900/10' : done && !open && 'bg-emerald-50/60 dark:bg-emerald-900/10'
+            done && !open && 'bg-[#eefaf2] dark:bg-[#16281f]',
+            actions.justSaved === row.key && 'fu-just'
          )}
       >
-         <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-               <p className="break-words text-[17px] font-medium leading-5 text-[#2f2540] dark:text-[#e6def2]">
-                  {row.full_name || row.first_name}
-               </p>
-               {row.username ? <p className={clsx('break-all text-[13px] leading-4', MUTED)}>@{row.username}</p> : null}
+         <div className="flex items-start gap-3">
+            <span
+               className={clsx(
+                  'fu-title flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[20px]',
+                  done ? 'bg-[#3bb273] text-white' : faceOf(row.key)
+               )}
+               aria-hidden
+            >
+               {done ? <Check className="h-6 w-6" strokeWidth={3} /> : <Initial name={name} />}
+            </span>
+            <div className="min-w-0 flex-1">
+               <p className={clsx('fu-title break-words text-[18px] leading-[22px]', INK)}>{name}</p>
+               {under ? <p className={clsx('mt-0.5 break-words text-[14px] leading-[18px]', MUTED)}>{under}</p> : null}
             </div>
             <div className="shrink-0 text-right">
-               <p className="text-[16px] font-semibold leading-5 tabular-nums text-[#2f2540] dark:text-[#f3edf9]">{parts.amount}</p>
+               <p className={clsx('fu-title text-[18px] leading-[22px] tabular-nums', INK)}>{parts.amount}</p>
                <span className={clsx('mt-1', PILL, PILL_TONE[kind === 'overdue' ? 'late' : kind === 'soon' ? 'soon' : 'quiet'])}>
                   {parts.when}
                </span>
             </div>
          </div>
          {mahjid ? (
-            <span className={clsx('mt-2', PILL, PILL_TONE[row.by_mahjid ? 'late' : 'quiet'])} data-testid="follow-up-mahjid">
+            <span className={clsx('mt-2.5', PILL, PILL_TONE[row.by_mahjid ? 'late' : 'quiet'])} data-testid="follow-up-mahjid">
                {mahjid}
             </span>
          ) : null}
          {row.team_note ? (
             <p
-               className="mt-2 break-words rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-[18px] text-amber-900 dark:bg-amber-900/20 dark:text-amber-200"
+               className="mt-2.5 break-words rounded-[12px] bg-amber-50 px-3 py-2 text-[14px] leading-[19px] text-amber-900 dark:bg-amber-900/20 dark:text-amber-200"
                data-testid="follow-up-team-note"
             >
                <span className="font-semibold">Team note:</span> {row.team_note}
             </p>
          ) : null}
-         <div className="mt-1.5">
-            {under ? <p className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>{under}</p> : null}
-            {summaryLines(row, kind).map((l) => (
-               <p key={l} className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>
-                  {l}
-               </p>
-            ))}
-         </div>
+         {said ? (
+            <p className={clsx(BAND, said.warn ? BAND_WARN : BAND_CALM)} data-testid="follow-up-said">
+               <Clock className="mt-px h-[18px] w-[18px] shrink-0" strokeWidth={2.4} aria-hidden />
+               <span className="min-w-0">{said.text}</span>
+            </p>
+         ) : null}
+         {line ? (
+            <div className={clsx(line.warn && !unsaved ? clsx(BAND, BAND_WARN) : 'mt-2.5 text-[14px] leading-5')}>
+               {line.warn && !unsaved ? <Clock className="mt-px h-[18px] w-[18px] shrink-0" strokeWidth={2.4} aria-hidden /> : null}
+               <div className="min-w-0">
+                  <p className={clsx('font-semibold', !line.warn && 'text-[#45556c] dark:text-[#b9adc9]')}>
+                     {unsaved ? 'Called today · nothing saved yet' : line.text}
+                     {by && !unsaved ? ` · ${by}` : ''}
+                     {line.needsResult && line.canAddResult && resultId !== null && !unsaved && !actions.readOnly && !open ? (
+                        <>
+                           {' · '}
+                           <button
+                              type="button"
+                              onClick={() => actions.onAddResult(row)}
+                              className="inline-flex min-h-[44px] items-center font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]"
+                           >
+                              Add what happened
+                           </button>
+                        </>
+                     ) : null}
+                  </p>
+                  {line.hint ? <p className={clsx('text-[14px]', MUTED)}>{line.hint}</p> : null}
+               </div>
+            </div>
+         ) : null}
+         {note ? <p className="mt-2 break-words text-[14px] leading-[19px] text-[#45556c] dark:text-[#b9adc9]">{note}</p> : null}
          {canExtend.length ? (
-            <div className="mt-2 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]" data-testid="follow-up-extend">
+            <div className="mt-2.5 text-[14px] leading-[19px] text-[#45556c] dark:text-[#b9adc9]" data-testid="follow-up-extend">
                <p className="font-semibold">Can extend in the app until {shortDay(row.due_date)}</p>
                {canExtend.map((l) => (
                   <p key={l} className="tabular-nums">
@@ -728,52 +679,38 @@ function RowCard({
                ))}
             </div>
          ) : null}
-         {said ? (
-            <p
-               className={clsx('mt-2 text-[14px] font-semibold leading-5', said.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}
-               data-testid="follow-up-said"
-            >
-               {said.text}
-            </p>
-         ) : null}
-         {line ? (
-            <div className="mt-2 text-[14px] leading-5">
-               <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
-                  {unsaved ? 'Called today · nothing saved yet' : line.text}
-                  {by && !unsaved ? ` · ${by}` : ''}
-                  {line.needsResult && line.canAddResult && resultId !== null && !unsaved && !actions.readOnly && !open ? (
-                     <>
-                        {' · '}
-                        <button
-                           type="button"
-                           onClick={() => actions.onAddResult(row)}
-                           className="inline-flex min-h-[44px] items-center font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]"
-                        >
-                           Add what happened
-                        </button>
-                     </>
-                  ) : null}
-               </p>
-               {line.hint ? <p className={clsx('text-[13px]', MUTED)}>{line.hint}</p> : null}
-            </div>
-         ) : null}
          {unsaved && !open && !actions.readOnly ? (
-            <button
-               type="button"
-               onClick={() => actions.onAddResult(row)}
-               className={clsx(BUTTON, BUTTON_MAIN, 'mt-3 w-full')}
-               style={{ backgroundImage: PURPLE_GRADIENT }}
-            >
+            <button type="button" onClick={() => actions.onAddResult(row)} className={clsx(BUTTON, BUTTON_MAIN, 'mt-3 w-full')}>
                Add what happened
             </button>
          ) : null}
-         <ContactButtons row={row} kind={kind} actions={actions} quiet={unsaved} />
+         {done ? null : buttons}
          {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} extend={extendChoices(row)} /> : null}
+         {done || facts || row.username ? (
+            <details className="fu-more -mb-2">
+               <summary
+                  className={clsx('flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 text-[14px] font-semibold', MUTED)}
+               >
+                  {done ? 'Contact again' : 'More about them'}
+                  <ChevronDown className="fu-chevron h-4 w-4 shrink-0" aria-hidden />
+               </summary>
+               <div className="pb-1">
+                  {facts ? <p className={clsx('break-words text-[14px] leading-[19px]', MUTED)}>{facts}</p> : null}
+                  {row.username ? <p className={clsx('break-all text-[14px] leading-[19px]', MUTED)}>@{row.username}</p> : null}
+                  {done ? buttons : null}
+               </div>
+            </details>
+         ) : null}
       </li>
    );
 }
 
-/** One section of a list: an italic title and one white card of rows, as "Overdue Friends" on /affiliate. */
+/** The first letter, as one whole character (an emoji in a name is never split). */
+function Initial({ name }: { name: string }) {
+   return <>{(Array.from(name.trim())[0] ?? '?').toUpperCase()}</>;
+}
+
+/** One section of a list: a title and one card per person. */
 function Group({
    title,
    rows,
@@ -797,9 +734,9 @@ function Group({
       <section className="mt-6">
          <h2 className={SECTION_TITLE}>{title}</h2>
          {hint ? <p className={clsx('mt-1 text-[14px] leading-[18px]', MUTED)}>{hint}</p> : null}
-         <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
-            {rows.map((row, i) => (
-               <RowCard key={row.key} row={row} kind={kind} actions={actions} index={i} done={done} unsaved={unsaved} />
+         <ul className="mt-3 flex flex-col gap-3">
+            {rows.map((row) => (
+               <RowCard key={row.key} row={row} kind={kind} actions={actions} done={done} unsaved={unsaved} />
             ))}
          </ul>
       </section>
@@ -812,7 +749,7 @@ const moneyShort = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 function PayBreakdown({ month, finished }: { month: FollowUpPayMonth; finished?: boolean }) {
    const { lines } = payLines(month, finished);
    return (
-      <ul className="flex flex-col gap-0.5 text-[13px] leading-[19px] text-white/95">
+      <ul className="flex flex-col gap-1 text-[14px] leading-[19px] text-[#45556c] dark:text-[#b9adc9]">
          {lines.map((l) => (
             <li key={l}>{l}</li>
          ))}
@@ -820,60 +757,87 @@ function PayBreakdown({ month, finished }: { month: FollowUpPayMonth; finished?:
    );
 }
 
-function PayBox({ board }: { board: FollowUpBoard }) {
+/** Today's ring, and her pay behind a tap. */
+function TodayBox({ board }: { board: FollowUpBoard }) {
+   const [open, setOpen] = useState(false);
    const [showLast, setShowLast] = useState(false);
-   const pay = board.pay;
-   if (pay?.enabled) {
-      const month = pay.this_month;
-      const last = payLines(pay.last_month, true);
-      return (
-         <section
-            className="rounded-[22px] p-4 shadow-[0_12px_30px_rgba(107,85,247,0.28)]"
-            style={{ backgroundImage: CARD_GRADIENT }}
-            aria-label="Your pay"
-         >
-            <h2 className="px-1 text-[22px] font-black italic leading-7 text-white" style={{ textShadow: '0 2px 0 rgba(60,40,140,0.45)' }}>
-               My Pay
-            </h2>
-            <div className="mt-3 flex gap-2.5">
-               <div className={clsx('min-w-0 flex-1 px-3 pb-3 pt-2.5', TICKET)}>
-                  <p className={TAG}>This month so far</p>
-                  <p className="mt-1 text-[30px] font-black leading-9 tabular-nums text-[#3d2f8f]">{money2(month.payable)}</p>
-               </div>
-               {month.cap > 0 ? (
-                  <div className={clsx('flex w-[100px] shrink-0 flex-col items-center justify-center px-2 py-2 text-center', TICKET)}>
-                     <p className="text-[24px] font-black italic leading-7 text-[#6b55f7]">{moneyShort(month.cap)}</p>
-                     <p className="mt-0.5 text-[11px] font-bold uppercase leading-[13px] text-[#8b7fb5]">most in a month</p>
-                  </div>
-               ) : null}
+   const { left, done } = dayTotals(board);
+   const total = left + done;
+   const pay = board.pay?.enabled ? board.pay : null;
+   const month = pay?.this_month;
+   const last = pay ? payLines(pay.last_month, true) : null;
+   const doneWords = total === 0 ? 'Nobody to contact' : left === 0 ? 'All done' : `${done} of ${total} done`;
+   return (
+      <section className={clsx(CARD, 'px-4 py-3')} aria-label="Today">
+         <div className="flex items-center gap-3">
+            <Ring done={done} total={total} />
+            <div className="min-w-0 flex-1" data-testid="follow-up-day">
+               <p className={clsx('fu-title text-[20px] leading-6', INK)}>Today</p>
+               <p className={clsx('text-[15px] font-semibold leading-5 tabular-nums', MUTED)}>
+                  <span key={doneWords} className="fu-count">
+                     {doneWords}
+                  </span>
+               </p>
             </div>
-            <div className="mt-3 px-1">
-               <PayBreakdown month={month} />
-            </div>
-            <div className="mt-3 rounded-[12px] bg-white/10 px-3">
+            {month ? (
                <button
                   type="button"
-                  aria-expanded={showLast}
-                  onClick={() => setShowLast((v) => !v)}
-                  className="flex min-h-[44px] w-full items-center justify-between text-[14px] font-semibold text-white/95"
+                  aria-expanded={open}
+                  aria-controls="follow-up-pay"
+                  onClick={() => setOpen((v) => !v)}
+                  className="fu-press flex min-h-[52px] shrink-0 items-center gap-2.5 border-l-2 border-[#ece5fb] pl-4 text-left dark:border-[#33294f]"
                >
-                  {last.headline}
-                  <ChevronDown className={clsx('h-4 w-4 transition-transform', showLast && 'rotate-180')} aria-hidden />
+                  <span>
+                     <span className={clsx('block text-[14px] font-semibold leading-[18px]', MUTED)}>My pay</span>
+                     <span className={clsx('fu-title block text-[20px] leading-6 tabular-nums', INK)}>{money2(month.payable)}</span>
+                  </span>
+                  <ChevronDown
+                     className={clsx('fu-chevron h-5 w-5 shrink-0 text-[#613def] dark:text-[#b3a6ff]', open && 'rotate-180')}
+                     aria-hidden
+                  />
                </button>
-               {showLast ? (
-                  <div className="pb-3">
-                     <PayBreakdown month={pay.last_month} finished />
+            ) : null}
+         </div>
+         {pay && month && last ? (
+            <Fold open={open} id="follow-up-pay">
+               <div className="pb-1 pt-3" aria-label="Your pay" role="group">
+                  <div className="flex gap-2.5">
+                     <div className={clsx('min-w-0 flex-1 px-3.5 py-2.5', TICKET)}>
+                        <p className={clsx('text-[14px] font-semibold leading-[18px]', MUTED)}>This month so far</p>
+                        <p className="fu-title mt-0.5 text-[28px] leading-8 tabular-nums text-[#5126cb] dark:text-[#cbbcff]">
+                           {money2(month.payable)}
+                        </p>
+                     </div>
+                     {month.cap > 0 ? (
+                        <div className={clsx('flex w-[104px] shrink-0 flex-col items-center justify-center px-2 py-2 text-center', TICKET)}>
+                           <p className={clsx('fu-title text-[22px] leading-6', INK)}>{moneyShort(month.cap)}</p>
+                           <p className={clsx('mt-0.5 text-[13px] font-semibold leading-4', MUTED)}>most in a month</p>
+                        </div>
+                     ) : null}
                   </div>
-               ) : null}
-            </div>
-         </section>
-      );
-   }
-   if (!board.done) return null;
-   return (
-      <p className="rounded-[14px] bg-dv2-card px-4 py-3 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">
-         {doneCountsLine(board.done.this_month)}
-      </p>
+                  <div className="mt-3">
+                     <PayBreakdown month={month} />
+                  </div>
+                  <button
+                     type="button"
+                     aria-expanded={showLast}
+                     onClick={() => setShowLast((v) => !v)}
+                     className={clsx('mt-1 flex min-h-[44px] w-full items-center justify-between text-[15px] font-bold', INK)}
+                  >
+                     {last.headline}
+                     <ChevronDown className={clsx('fu-chevron h-4 w-4', showLast && 'rotate-180')} aria-hidden />
+                  </button>
+                  {showLast ? (
+                     <div className="fu-in pb-2">
+                        <PayBreakdown month={pay.last_month} finished />
+                     </div>
+                  ) : null}
+               </div>
+            </Fold>
+         ) : !pay && board.done ? (
+            <p className={clsx('mt-2 text-[14px] leading-[19px]', MUTED)}>{doneCountsLine(board.done.this_month)}</p>
+         ) : null}
+      </section>
    );
 }
 
@@ -881,7 +845,7 @@ function LogList({ log, everyone }: { log: FollowUpLogEntry[]; everyone: boolean
    return (
       <section className="mt-6">
          <h2 className={SECTION_TITLE}>{everyone ? "Everyone's contacts" : 'Your contacts'}</h2>
-         <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+         <ul className={clsx('mt-3 overflow-hidden', CARD)}>
             {log.map((e, i) => {
                const words = e.result ? resultWords(e.result, e.promise_date) : 'No result saved';
                return (
@@ -891,8 +855,8 @@ function LogList({ log, everyone }: { log: FollowUpLogEntry[]; everyone: boolean
                   >
                      <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                           <p className="break-words text-[17px] font-medium leading-5 text-[#2f2540] dark:text-[#e6def2]">{e.name}</p>
-                           <p className={clsx('text-[13px] leading-[18px]', MUTED)}>
+                           <p className={clsx('fu-title break-words text-[17px] leading-[21px]', INK)}>{e.name}</p>
+                           <p className={clsx('text-[14px] leading-[18px]', MUTED)}>
                               {e.by ? <span className="font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">{e.by}</span> : null}
                               {e.by ? ' · ' : ''}
                               {logWhen(e)}
@@ -914,217 +878,6 @@ function LogList({ log, everyone }: { log: FollowUpLogEntry[]; everyone: boolean
    );
 }
 
-/** The contract text. Part titles, section titles, paragraphs and lists; never HTML from the text. */
-function ContractText({ contract }: { contract: FollowUpContract }) {
-   const blocks: { id: string; block: ContractBlock }[] = [];
-   for (const block of contractBlocks(contract.body)) blocks.push({ id: `b${blocks.length}`, block });
-   return (
-      <div className="text-[15px] leading-[23px] text-[#3d3347] dark:text-[#e6def2]">
-         {blocks.map(({ id, block }) => {
-            if (block.kind === 'part') {
-               return (
-                  <h3 key={id} className="mt-6 text-[19px] font-extrabold italic leading-6 text-[#6b55f7] dark:text-[#b3a6ff]">
-                     {block.text}
-                  </h3>
-               );
-            }
-            if (block.kind === 'section') {
-               return (
-                  <h4 key={id} className="mt-5 text-[16px] font-extrabold leading-[22px] text-[#2f2540] dark:text-white">
-                     {block.text}
-                  </h4>
-               );
-            }
-            if (block.kind === 'list') {
-               const items: { id: string; text: string }[] = [];
-               for (const text of block.items) items.push({ id: `${id}-${items.length}`, text });
-               return (
-                  <ul key={id} className="mt-2 list-disc space-y-2 pl-5">
-                     {items.map((item) => (
-                        <li key={item.id}>{item.text}</li>
-                     ))}
-                  </ul>
-               );
-            }
-            return (
-               <p key={id} className="mt-3">
-                  {block.text}
-               </p>
-            );
-         })}
-      </div>
-   );
-}
-
-const SIGN_FAILED = {
-   changed: 'The contract changed. Read it again, then sign.',
-   name: 'Type your first name and last name',
-   other: 'Not saved. Check your internet and try again.'
-} as const;
-
-/**
- * First visit: the whole contract, then "I agree" + her typed full name. Nothing else on the page until she
- * signs (the server sends no lists before that).
- */
-function ContractGate({
-   contract,
-   onSign,
-   onChanged
-}: {
-   contract: FollowUpContract;
-   onSign: (name: string) => Promise<void>;
-   onChanged: () => void;
-}) {
-   const [agree, setAgree] = useState(false);
-   const [name, setName] = useState('');
-   const [busy, setBusy] = useState(false);
-   const [error, setError] = useState<string | null>(null);
-
-   const submit = async () => {
-      if (busy) return;
-      if (!agree) {
-         setError('Tick the box first');
-         return;
-      }
-      const problem = signNameProblem(name);
-      if (problem) {
-         setError(problem);
-         return;
-      }
-      setBusy(true);
-      setError(null);
-      try {
-         await onSign(tidyName(name));
-      } catch (e) {
-         const kind = signErrorKind(e);
-         setError(SIGN_FAILED[kind]);
-         if (kind === 'changed') {
-            setAgree(false);
-            onChanged();
-         }
-      } finally {
-         setBusy(false);
-      }
-   };
-
-   return (
-      <section className="rounded-[18px] bg-dv2-card p-5 shadow-[0_8px_24px_rgba(107,85,247,0.12)]" aria-label="Your contract">
-         <span className={TAG}>Before you start</span>
-         <h2 className="mt-2 text-[24px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
-         <p className={clsx('mt-1 text-[15px] leading-[21px]', MUTED)}>Read it all. Then sign at the bottom.</p>
-         <ContractText contract={contract} />
-         {contract.company_signer ? (
-            <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
-         ) : null}
-         <form
-            className={clsx(SOFT_PANEL, 'mt-5 p-4')}
-            onSubmit={(e) => {
-               e.preventDefault();
-               void submit();
-            }}
-         >
-            <h3 className="text-[18px] font-extrabold italic leading-6 text-[#2f2540] dark:text-white">Sign</h3>
-            <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-3 text-[15px] font-semibold leading-[21px] text-[#3d3347] dark:text-[#e6def2]">
-               <input
-                  type="checkbox"
-                  checked={agree}
-                  onChange={(e) => {
-                     setAgree(e.target.checked);
-                     setError(null);
-                  }}
-                  className="mt-0.5 h-6 w-6 shrink-0 accent-[#6b55f7]"
-               />
-               <span>I have read this contract and I agree to it.</span>
-            </label>
-            <label className="mt-4 block text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe6]" htmlFor="follow-up-sign-name">
-               Type your full name to sign
-            </label>
-            <input
-               id="follow-up-sign-name"
-               type="text"
-               value={name}
-               onChange={(e) => {
-                  setName(e.target.value);
-                  setError(null);
-               }}
-               maxLength={80}
-               autoComplete="name"
-               autoCapitalize="words"
-               spellCheck={false}
-               placeholder="First name and last name"
-               className="mt-1.5 block min-h-[50px] w-full rounded-[12px] border border-[#d9d2ee] bg-white px-3.5 text-[18px] font-semibold italic text-[#2f2540] placeholder:font-normal placeholder:not-italic placeholder:text-[#a79bb8] focus:border-[#6b55f7] focus:outline-none dark:border-[#3a3150] dark:bg-[#1b1626] dark:text-white"
-            />
-            {error ? (
-               <p role="alert" className={clsx('mt-2 text-[14px] font-semibold leading-5', WARN)}>
-                  {error}
-               </p>
-            ) : null}
-            <button
-               type="submit"
-               disabled={busy}
-               className={clsx(BUTTON, BUTTON_MAIN, 'mt-4 w-full disabled:opacity-60')}
-               style={{ backgroundImage: PURPLE_GRADIENT }}
-            >
-               {busy ? 'Signing…' : 'Sign and start'}
-            </button>
-            <p className={clsx('mt-3 text-[13px] leading-[18px]', MUTED)}>
-               We save your name, the date and this text. You can read it any time in the Contract tab.
-            </p>
-         </form>
-      </section>
-   );
-}
-
-/** The Contract tab: who signed and when, then the text she signed. */
-function ContractPanel({ contract }: { contract: FollowUpContract }) {
-   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
-   const signedLine =
-      contract.signed && contract.signed_name && contract.signed_at
-         ? `Signed by ${contract.signed_name} on ${signedWhen(contract.signed_at)} (Philippine time)`
-         : null;
-   const onCopy = () => {
-      const parts = [contract.title, contract.body];
-      if (contract.company_signer) parts.push(`For Moodeng: ${contract.company_signer}`);
-      if (signedLine) parts.push(signedLine);
-      void copyText(parts.join('\n\n')).then((ok) => setCopied(ok ? 'yes' : 'failed'));
-   };
-   return (
-      <section className="mt-5 rounded-[18px] bg-dv2-card p-5" aria-label="Your contract">
-         {signedLine ? (
-            <div className={clsx(SOFT_PANEL, 'flex items-start gap-2.5')}>
-               <span
-                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
-                  style={{ backgroundImage: PURPLE_GRADIENT }}
-                  aria-hidden
-               >
-                  <Check className="h-4 w-4" strokeWidth={3} />
-               </span>
-               <p className="text-[15px] font-semibold leading-[21px] text-[#3d3347] dark:text-[#e6def2]">
-                  Signed by <span className="italic">{contract.signed_name}</span>
-                  <span className={clsx('block text-[13px] font-normal', MUTED)}>
-                     {signedWhen(contract.signed_at ?? '')} (Philippine time)
-                  </span>
-               </p>
-            </div>
-         ) : (
-            <p className={clsx(SOFT_PANEL, 'text-[15px] font-semibold', WARN)}>Not signed yet</p>
-         )}
-         <h2 className="mt-4 text-[22px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
-         <ContractText contract={contract} />
-         {contract.company_signer ? (
-            <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
-         ) : null}
-         <div className="mt-4 flex items-center gap-3">
-            <CopyButton copied={copied === 'yes'} onCopy={onCopy} />
-            {copied === 'failed' ? (
-               <p className={clsx('text-[13px] leading-[18px]', MUTED)}>Could not copy. Press and hold the text.</p>
-            ) : null}
-         </div>
-      </section>
-   );
-}
-
-/** /follow-up-preview?contract=sign: the made-up contract, not signed yet. */
 const SAMPLE_TO_SIGN: FollowUpBoard = {
    ...FOLLOW_UP_SAMPLE,
    contract_needed: true,
@@ -1150,6 +903,12 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const askedTab: Tab = isTab(tabParam) ? tabParam : who ? 'overdue' : 'mahjid';
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
    const [picker, setPicker] = useState<Picker | null>(null);
+   const saved = useSavedNote();
+   const [justSaved, setJustSaved] = useState<string | null>(null);
+   // When she last saved something: "All done" may only follow a save of hers, never a plain reload.
+   const savedAt = useRef(0);
+   const leftBefore = useRef<number | null>(null);
+   const listBox = useRef<HTMLDivElement>(null);
    const [localBoard, setLocalBoard] = useState<FollowUpBoard>(() =>
       sample && searchParams.get('contract') === 'sign'
          ? SAMPLE_TO_SIGN
@@ -1181,6 +940,29 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       if (tab === 'mahjid') void queryClient.invalidateQueries({ queryKey: ['follow-up-mahjid'] });
    };
 
+   const celebrate = (result: string, line: string) => {
+      savedAt.current = Date.now();
+      saved.show(filmFor(result), 'Saved', line);
+   };
+   // Nobody left today, right after she saved the last one: the big one.
+   const leftToday = board && !readOnly ? dayTotals(board).left : null;
+   const showNote = saved.show;
+   useEffect(() => {
+      const before = leftBefore.current;
+      leftBefore.current = leftToday;
+      if (leftToday === 1) getFilmReady('done');
+      if (leftToday === 0 && before !== null && before > 0 && Date.now() - savedAt.current < 20_000) {
+         showNote('done', 'All done for today', 'Nobody is left on your lists. Well done.');
+      }
+   }, [leftToday, showNote]);
+   useEffect(() => {
+      if (!justSaved) return undefined;
+      const timer = setTimeout(() => setJustSaved(null), 2200);
+      return () => clearTimeout(timer);
+   }, [justSaved]);
+   const order = board && isList(tab) ? sectionOrder(rowsOf(board, tab)) : '';
+   useGlide(listBox, order, `${tab}|${search}`);
+
    const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
       next.set('tab', kind);
@@ -1192,6 +974,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
 
    const actions: Actions = {
       readOnly,
+      justSaved,
       picker,
       onContact: (row, kind, channel) => {
          if (readOnly) return;
@@ -1237,6 +1020,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             }
             void query.refetch();
          }
+         setJustSaved(picker?.key ?? null);
+         celebrate(result, resultWords(result, promiseDate));
          setPicker(null);
       },
       onClose: () => {
@@ -1252,7 +1037,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          <Shell>
             <div className="mt-6 flex flex-col gap-3" aria-busy="true" aria-label="Loading follow-ups">
                {['l1', 'l2', 'l3'].map((id) => (
-                  <div key={id} className="h-[120px] animate-pulse rounded-[14px] bg-[#ece9f1] dark:bg-dv2-card" />
+                  <div key={id} className="h-[120px] animate-pulse rounded-[20px] bg-[#ece9f1] dark:bg-dv2-card" />
                ))}
             </div>
          </Shell>
@@ -1267,7 +1052,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                <button
                   type="button"
                   onClick={() => void query.refetch()}
-                  className="mt-4 min-h-[44px] rounded-[12px] bg-[#6b55f7] px-5 text-[15px] font-semibold text-white"
+                  className="mt-4 min-h-[44px] rounded-full bg-[#613def] px-5 text-[15px] font-semibold text-white"
                >
                   Try again
                </button>
@@ -1304,7 +1089,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      <button
                         type="button"
                         onClick={() => void query.refetch()}
-                        className="mt-4 min-h-[44px] rounded-[12px] bg-[#6b55f7] px-5 text-[15px] font-semibold text-white"
+                        className="mt-4 min-h-[44px] rounded-full bg-[#613def] px-5 text-[15px] font-semibold text-white"
                      >
                         Try again
                      </button>
@@ -1397,22 +1182,21 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          onRefresh={sample ? undefined : refresh}
          refreshing={sample ? false : query.isFetching}
       >
-         <PayBox board={board} />
+         <TodayBox board={board} />
          {readOnly ? null : (
             <button
                type="button"
                aria-pressed={tab === 'mahjid'}
                onClick={() => setTab('mahjid')}
                className={clsx(
-                  'mt-4 flex min-h-[60px] w-full items-center gap-3 rounded-[18px] px-4 py-3 text-left active:scale-[0.99]',
-                  tab === 'mahjid' ? 'text-white' : 'bg-dv2-card text-[#2f2540] dark:text-[#e6def2]'
+                  'fu-press mt-3 flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left',
+                  tab === 'mahjid' ? clsx('rounded-[20px] text-white', PURPLE) : clsx(CARD, INK)
                )}
-               style={tab === 'mahjid' ? { backgroundImage: PURPLE_GRADIENT } : undefined}
             >
-               <Phone className="h-6 w-6 shrink-0" aria-hidden />
+               <Clay name="contacts" size={38} className={clsx(tab === 'mahjid' && 'fu-hop')} />
                <span className="min-w-0">
-                  <span className="block text-[17px] font-extrabold leading-6">Mahjid call list</span>
-                  <span className={clsx('block text-[14px] leading-[19px]', tab === 'mahjid' ? 'text-white' : MUTED)}>
+                  <span className="fu-title block text-[18px] leading-6">Mahjid call list</span>
+                  <span className={clsx('block text-[14px] leading-[18px]', tab === 'mahjid' ? 'text-white' : MUTED)}>
                      Call everyone who joined through Mahjid
                   </span>
                </span>
@@ -1426,13 +1210,12 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          <div
             role="tablist"
             aria-label="Follow-up lists"
-            className={clsx(
-               'mt-5 grid gap-1 rounded-full bg-dv2-card p-1 shadow-[0_4px_14px_rgba(107,85,247,0.10)]',
-               tabs.length >= 6 ? 'grid-cols-6' : tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
-            )}
+            className={clsx(CARD, 'relative mt-3 grid px-1 pb-2 pt-2.5')}
+            style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
          >
             {tabs.map((t) => {
                const active = t.kind === tab;
+               const count = isList(t.kind) ? rowsOf(board, t.kind).length : null;
                return (
                   <button
                      key={t.kind}
@@ -1441,27 +1224,50 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      aria-selected={active}
                      onClick={() => setTab(t.kind)}
                      className={clsx(
-                        'flex min-h-[46px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 font-bold leading-4',
-                        // Five or six tabs on a small phone: a little smaller so "Contract" and "Overdue" fit whole.
-                        tabs.length >= 6 ? 'text-[12px]' : tabs.length === 5 ? 'text-[13px]' : 'text-[14px]',
-                        active ? 'text-white' : 'text-[#594d65] dark:text-[#d9cfe6]'
+                        'fu-press relative flex min-h-[60px] min-w-0 flex-col items-center justify-start gap-1 px-0.5 font-bold leading-4',
+                        // Six tabs on a small phone: a little smaller so "Contract" fits whole.
+                        tabs.length >= 6 ? 'text-[13px] max-[389px]:text-[12px] max-[349px]:text-[10.5px]' : 'text-[14px]',
+                        active ? INK : MUTED
                      )}
-                     style={active ? { backgroundImage: PURPLE_GRADIENT } : undefined}
                   >
-                     <span className="max-w-full truncate">{t.label}</span>
-                     {t.kind !== 'mahjid' && t.kind !== 'log' && t.kind !== 'contract' && t.kind !== 'calls' ? (
-                        <span className={clsx('text-[12px] font-semibold tabular-nums', active ? 'text-white/85' : MUTED)}>
-                           {rowsOf(board, t.kind).length}
+                     <Clay name={t.icon} size={32} className={clsx(active && 'fu-hop')} />
+                     <span className="whitespace-nowrap">{t.label}</span>
+                     {count === null ? null : (
+                        <span
+                           className={clsx(
+                              'absolute left-1/2 top-[-4px] ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] font-bold tabular-nums ring-2 ring-dv2-card',
+                              count > 0 ? clsx('text-white', PURPLE) : 'bg-[#e8e2f3] text-[#6b5c80] dark:bg-[#33294f] dark:text-[#cfc4dd]'
+                           )}
+                        >
+                           {count}
                         </span>
-                     ) : null}
+                     )}
                   </button>
                );
             })}
+            {/* The line under the open tab slides over. On the Mahjid list no tab is open. */}
+            <span
+               aria-hidden
+               className="fu-line pointer-events-none absolute bottom-1 left-1 h-1"
+               style={{
+                  width: `calc((100% - 8px) / ${tabs.length})`,
+                  transform: `translateX(${
+                     Math.max(
+                        0,
+                        tabs.findIndex((t) => t.kind === tab)
+                     ) * 100
+                  }%)`,
+                  opacity: tab === 'mahjid' ? 0 : 1
+               }}
+            >
+               <span className={clsx('mx-auto block h-1 w-9 rounded-full', PURPLE)} />
+            </span>
          </div>
-         <div role="tabpanel" aria-label={tab === 'mahjid' ? 'Mahjid call list' : current.label}>
+         <div key={tab} ref={listBox} className="fu-in" role="tabpanel" aria-label={tab === 'mahjid' ? 'Mahjid call list' : current.label}>
             {badTime && (listTab || tab === 'calls' || tab === 'mahjid') ? (
-               <p className={clsx('mt-5 rounded-[14px] bg-orange-50 px-4 py-3 text-[14px] font-semibold dark:bg-orange-900/20', WARN)}>
-                  Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.
+               <p className={clsx(BAND, BAND_WARN, 'mt-3')}>
+                  <Clock className="mt-px h-[18px] w-[18px] shrink-0" strokeWidth={2.4} aria-hidden />
+                  <span className="min-w-0">Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.</span>
                </p>
             ) : null}
             {canSearch ? (
@@ -1472,13 +1278,17 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   placeholder="Find a name or number"
                   aria-label="Find a name or number"
                   autoComplete="off"
-                  className="mt-4 block min-h-[46px] w-full rounded-full border border-[#d9d0ff] bg-white px-5 text-[16px] text-[#2f2540] placeholder:text-[#8b7fa0] focus:border-[#6b55f7] focus:outline-none dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
+                  className="mt-3 block min-h-[46px] w-full rounded-full border border-[#d9d0ff] bg-white px-5 text-[16px] text-[#2f2540] placeholder:text-[#8b7fa0] focus:border-[#6b55f7] focus:outline-none dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
                />
             ) : null}
             {counts && !searching && !isEmpty ? (
                <p className={clsx('mt-3 px-1 text-[14px] font-semibold tabular-nums', MUTED)} data-testid="follow-up-today">
-                  {counts.left > 0 ? `${counts.left} left today` : counts.done > 0 ? 'All done for today' : 'Nobody left to contact today'}
-                  {counts.done > 0 ? ` · ${counts.done} done` : ''}
+                  {/* The ring on top counts all lists together, this line only the open one. */}
+                  {counts.left > 0
+                     ? `${counts.left} left on this list today`
+                     : counts.done > 0
+                       ? 'This list is done for today'
+                       : 'Nobody left to contact today'}
                </p>
             ) : null}
             {eveningElsewhere > 0 && otherTab && !searching ? (
@@ -1487,14 +1297,24 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                </button>
             ) : null}
             {tab === 'mahjid' ? (
-               <MahjidCalls sample={sample} userId={userId} />
+               <MahjidCalls sample={sample} userId={userId} onSaved={celebrate} />
             ) : tab === 'contract' && board.contract ? (
                <ContractPanel contract={board.contract} />
             ) : tab === 'calls' ? (
-               // The team's call list keeps its own dark look; a tap there is also saved as one of her contacts.
-               <div className="mt-4 rounded-[18px] bg-[#0d0320] p-4" data-testid="follow-up-calls">
+               // The team's call list, in this page's colours (.fu-calls); a tap there is also saved as one of her contacts.
+               <div className="fu-calls mt-4 dark:rounded-[20px] dark:bg-[#0d0320] dark:p-4" data-testid="follow-up-calls">
                   <CallTodaySection
                      helper
+                     onSaved={(outcome, day) =>
+                        celebrate(
+                           outcome,
+                           outcome === 'reached'
+                              ? `Reached${day ? ` · ${shortDay(day)}` : ''}`
+                              : outcome === 'no_answer'
+                                ? 'No answer'
+                                : 'Wrong number'
+                        )
+                     }
                      preview={
                         sample
                            ? { state: { allowed: true, on: true, rows: previewHelperCallRows(new Date()) }, now: new Date() }
@@ -1511,9 +1331,10 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   </p>
                )
             ) : isEmpty ? (
-               <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
-                  {current.empty}
-               </p>
+               <div className={clsx(CARD, 'mt-4 flex flex-col items-center px-5 py-7 text-center')}>
+                  <Clay name={current.icon} size={64} />
+                  <p className={clsx('fu-title mt-3 text-[18px] leading-6', INK)}>{current.empty}</p>
+               </div>
             ) : tab === 'log' ? (
                <LogList log={board.log} everyone={board.team === 'all'} />
             ) : split && listTab ? (
@@ -1568,6 +1389,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          <p className={clsx('mt-6 px-1 text-[13px] leading-[18px]', MUTED)}>
             Be kind and short. Never share anyone&apos;s number or what they owe with anyone else.
          </p>
+         <SavedCard note={saved.note} />
       </Shell>
    );
 }

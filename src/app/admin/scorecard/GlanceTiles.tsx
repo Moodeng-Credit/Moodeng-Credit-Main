@@ -4,6 +4,7 @@ import { Peso } from '@/app/admin/bento/Bento';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import type { GlanceTile } from '@/app/admin/scorecard/glance';
+import { unbroken } from '@/app/admin/scorecard/householdBudget';
 import '@/app/admin/scorecard/tiles.css';
 
 // Four figures on top of the call sheet's left side (glance.ts): the label, the figure, one quiet line. The pay is the dark
@@ -74,7 +75,10 @@ export function GlanceTiles({ tiles, onGo }: { tiles: GlanceTile[] | null; onGo:
                </span>
                <span className="ev-fig-row">
                   <span className="ev-fig">
-                     <Peso>{t.value}</Peso>
+                     {/* A range is longer: a little smaller, so it stays clear of the picture. */}
+                     <span className={/₱.* to /.test(t.value) ? 'text-[17px]' : undefined}>
+                        <Peso>{unbroken(t.value)}</Peso>
+                     </span>
                   </span>
                </span>
                <span className="ev-note">{t.line}</span>

@@ -4,7 +4,15 @@ import { incomeDocumentUrl } from '@/app/admin/adminSupabase';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import { bettingNotes, bettingView, type MarkedFile, unusedPhotoNotes } from '../../../../supabase/functions/_shared/photoGambling';
+import {
+   bettingNotes,
+   bettingView,
+   clashOf,
+   madeUpOnFile,
+   type MarkedFile,
+   stampedFile,
+   unusedPhotoNotes
+} from '../../../../supabase/functions/_shared/photoGambling';
 
 // "Statements" on /admin/user/:id (statement step, spec 3.11 update): every 30-day history the borrower gave,
 // newest first: date range, days covered, money in, betting, other lenders, how a locked file was opened, and
@@ -64,7 +72,7 @@ export function statementText(s: AdminStatement): string {
       // "betting ₱0" only when every photo was checked line by line (photoGambling.ts).
       const bet = bettingNotes(bettingView(s));
       parts.push(
-         `${peso(s.income_in_php)} in`,
+         clashOf(s) ? 'money in not counted' : `${peso(s.income_in_php)} in`,
          bet.instead ??
             `betting ${peso(s.bet_total_php)}${s.bet_days ? ` on ${s.bet_days} days` : ''}${s.bet_names?.length ? ` (${s.bet_names.slice(0, 3).join(', ')})` : ''}`,
          ...bet.more,
@@ -126,6 +134,11 @@ export default function StatementsRow({ userId }: { userId: string }) {
             {error ? `${error}` : rows === null ? '…' : rows.length === 0 ? 'none' : null}
             {rows?.map((s) => (
                <span className="block" key={s.id}>
+                  {clashOf(s) ? <span className="block text-red-400">🔴 {clashOf(s)}</span> : null}
+                  {madeUpOnFile(s) ? <span className="block text-red-400">🔴 {madeUpOnFile(s)}</span> : null}
+                  {stampedFile(s) ? (
+                     <span className="block text-red-400">🔴 AI stamp on a file, maybe a photo enhancer: ask for the original photo</span>
+                  ) : null}
                   {statementText(s)}
                   {s.files.length ? ' · ' : null}
                   {s.files.map((f, i) => (

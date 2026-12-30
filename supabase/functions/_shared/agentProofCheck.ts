@@ -26,6 +26,7 @@ import type { AiPart } from './backupReader.ts';
 import { toBase64 } from './base64.ts';
 import { dayIn } from './betSize.ts';
 import { askPapersAi, type FollowupRead } from './callFollowups.ts';
+import { stampChecks } from './paperFindings.ts';
 import { loadAccountHolderName } from './documentScans.ts';
 import { isLocked } from './lockedPdfs.ts';
 import { nameLevel } from './nameLevel.ts';
@@ -351,11 +352,14 @@ export const readAgentProof = async (
    const rows = (Array.isArray(row.files) ? (row.files as FileRow[]) : []).slice(0, 60);
    const unread: string[] = [];
    const got: Array<{ item: string; answer: boolean; mime: string; data: string; bytes: number }> = [];
+   // A receipt drawn by an AI says so in its file (George, 2026-12-29).
+   const stamps: ProofCheck[] = [];
    for (const f of rows) {
       const name = f.name ?? f.path.split('/').pop() ?? 'file';
       const mime = (f.mime ?? '').toLowerCase();
       const blob = READABLE.test(mime) && got.length < MOST_FILES ? (await svc.storage.from('proof-requests').download(f.path)).data : null;
       const bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      if (bytes) stamps.push(...stampChecks([{ label: name, bytes }]));
       // One locked PDF makes the AI refuse every file next to it.
       if (bytes && mime === 'application/pdf' && isLocked(bytes)) unread.push(`${name} (locked with a password)`);
       else if (!bytes || bytes.length > MOST_BYTES) unread.push(name);
@@ -385,7 +389,7 @@ export const readAgentProof = async (
       shift += group.length;
    }
    if (got.length && !seen.payments.length && !seen.screens.length) return null;
-   return agentRead({
+   const read = agentRead({
       items: row.items,
       answers: (row.answers ?? {}) as Record<string, Answer>,
       files: got.map((f, i) => ({ item: f.item, n: i + 1, answer: f.answer })),
@@ -394,6 +398,7 @@ export const readAgentProof = async (
       theirName,
       unread
    });
+   return stamps.length ? { ...read, worry: read.worry === 'none' ? 'some' : read.worry, checks: [...stamps, ...(read.checks ?? [])] } : read;
 };
 
 /** The asks and files of an agent link, and the rest of it (a payslip the team added by hand). Pure. */

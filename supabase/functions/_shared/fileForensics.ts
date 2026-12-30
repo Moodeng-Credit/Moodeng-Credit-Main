@@ -85,7 +85,7 @@ const GENERATORS: Array<[RegExp, string]> = [
    [/Stable Diffusion|Negative prompt:|Steps: \d+, Sampler:/, 'Stable Diffusion'],
    [/ComfyUI|"class_type"/, 'ComfyUI'],
    [/Adobe Firefly/i, 'Adobe Firefly'],
-   [/Google Gemini|Imagen|SynthID/, 'Google Gemini / Imagen'],
+   [/Google Gemini|Imagen/, 'Google Gemini / Imagen'],
    [/Ideogram/, 'Ideogram'],
    [/black-forest-labs|FLUX\.1/, 'Flux'],
    [/Leonardo\.Ai/i, 'Leonardo'],
@@ -102,6 +102,13 @@ const EDITORS: Array<[RegExp, string]> = [
    [/Lightroom/, 'Lightroom'],
    [/Meitu/, 'Meitu']
 ];
+
+/**
+ * Google's own words for its AI pictures ("Created by Google Generative AI", "Added imperceptible SynthId watermark"),
+ * written in capitals as it likes. They count as the STAMP (aiLabel), never as a maker's name in GENERATORS: a photo enhancer
+ * such as Remini leaves the very same words (ENHANCER_NOTE), and a name in that list turns people down by itself.
+ */
+const GOOGLE_AI = /Google Generative AI|SynthID/i;
 
 /** A picture in a PDF whose short side is under this many pixels is a logo or a banner, never the page itself. */
 const DECORATION_PX = 500;
@@ -145,7 +152,7 @@ const markerText = (b: Uint8Array): string => {
 export const fileMarkers = (b: Uint8Array): FileMarkers => {
    const text = markerText(b);
    // The IPTC "digital source type" that C2PA Content Credentials and Google/OpenAI/Adobe use for AI images.
-   const aiLabel = /trainedAlgorithmicMedia|algorithmicMedia/.test(text) ? 'labelled as AI-made (Content Credentials)' : null;
+   const aiLabel = /trainedAlgorithmicMedia|algorithmicMedia/.test(text) || GOOGLE_AI.test(text) ? 'labelled as AI-made (Content Credentials)' : null;
    const generator = GENERATORS.find(([re]) => re.test(text))?.[1] ?? null;
    const editorIn = (t: string) => EDITORS.find(([re]) => re.test(t))?.[1] ?? null;
    // Only a file that shows an editor is looked at again without its small pictures: that reads the whole file.

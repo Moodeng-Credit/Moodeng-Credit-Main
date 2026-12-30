@@ -9,7 +9,8 @@
 //   bill   → the income reader with the bill note (incomeDocs.readIncomeDoc {bill: true}, as intakeRead.ts does for the
 //            sign-up bill card; document_scans / income_definitions settings honoured the same way). Readable = the
 //            reader could read it AND it shows an amount due or a due date (decided here in code, no prompt change).
-//            Kept as bills:bill {status, readable, name, amount_due, due_date, biller, months_late, path, read_on, model}.
+//            Kept as bills:bill {status, readable, name, amount_due, due_date, biller, months_late, this_month, unpaid_before,
+//            path, read_on, model}. this_month and unpaid_before = the two parts of amount_due, only when printed apart.
 //   gscore → the GScore reader (gscoreRead.ts GSCORE_SYSTEM + normalizeGscore). The DeepSeek call is a copy of the few
 //            lines in intakeRead.ts readGscoreUpload (not exported, and tied to an open pre-screening). Kept as the
 //            same debts:gscore row sign-up writes (gscoreEvidenceValue: {status: 'read', score, …}).
@@ -114,11 +115,14 @@ export type BillFacts = {
    due_date: string | null;
    biller: string | null;
    months_late: number | null;
+   /** The bill's own month, and what was not paid before it: as printed, null when it does not say. */
+   this_month: number | null;
+   unpaid_before: number | null;
 };
 
 /**
  * What a bill read shows, as the sign-up bill card keeps it (intakeRead.ts toIntakeRead 'bill': amount_due, due_date,
- * months_late) plus the name on it and the biller. Readable only when the reader could read it AND an amount due or a
+ * months_late) plus the name on it, the biller and the two parts of the amount. Readable only when the reader could read it AND an amount due or a
  * due date is printed on it (otherwise it is not a bill). Pure.
  */
 export const billFacts = (
@@ -139,7 +143,9 @@ export const billFacts = (
       amount_due: isBill ? amount : null,
       due_date: isBill ? dueDate : null,
       biller: isBill ? ((doc?.institution ?? read?.institution ?? null)?.slice(0, 80) ?? null) : null,
-      months_late: isBill && late != null ? Math.round(late) : null
+      months_late: isBill && late != null ? Math.round(late) : null,
+      this_month: isBill ? numOf(fieldOf(doc, 'this_month')) : null,
+      unpaid_before: isBill ? numOf(fieldOf(doc, 'unpaid_before')) : null
    };
 };
 
@@ -246,6 +252,8 @@ export const billEvidenceValue = (
            due_date: f.due_date,
            biller: f.biller,
            months_late: f.months_late,
+           this_month: f.this_month,
+           unpaid_before: f.unpaid_before,
            path,
            read_on: readOn,
            model: READER_MODEL

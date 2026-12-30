@@ -3,7 +3,7 @@ export const idCreator: Record<string, string> = {
    Apply: 'Daftar',
    'My status': 'Statusku',
    'BE A MOODENG CREATOR': 'JADI KREATOR MOODENG',
-   'Share Moodeng. Earn for every friend we fund.': 'Bagikan Moodeng. Dapat hadiah untuk setiap teman yang kami danai.',
+   'Share Moodeng. Earn for every friend who repays.': 'Bagikan Moodeng. Dapat hadiah untuk setiap teman yang melunasi pinjamannya.',
    'Use another video': 'Pakai video lain',
    'Record or pick a video': 'Rekam atau pilih video',
    'Why do you want to work with Moodeng? Under 1 minute.': 'Kenapa kamu mau kerja sama dengan Moodeng? Di bawah 1 menit.',

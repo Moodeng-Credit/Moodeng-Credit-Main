@@ -3,7 +3,7 @@ import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { startHeldAgain } from './heldAgain.ts';
 import { AI_CHECK_FAILED, FLAG_LABEL, heldDue, heldKind, heldPlan, heldWorries, MEDICAL_MIXED, medicalMixed, personAfter } from './heldAsk.ts';
-import { autoDecideOrAsk, evaluateFollowup, heldPreview, papersMorningForTests, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
+import { AI_STAMP_FLAG, autoDecideOrAsk, evaluateFollowup, heldPreview, PAPERS_NOT_COMPARED, papersMorningForTests, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags, warningsForLoan } from './preScreeningAsk.ts';
 import { loopNext } from './preScreenLoop.ts';
 
 // Made-up people.
@@ -426,4 +426,40 @@ Deno.test('a file the AI refuses never blocks what they wrote, and never ends in
    assertEquals([shut.sent.length, shut.sent[0].files.length, shut.sent[0].input.files_not_opened, shut.done, shut.good], [1, 0, 1, 'red_flag', false]);
    const refused = await go({ [path]: open }, true);
    assertEquals([refused.sent.length, refused.sent[1].files.length, refused.sent[1].input.files_not_opened, refused.done, refused.good], [2, 0, 1, 'red_flag', false]);
+});
+
+// ── papers that can't all be true (paperFindings.ts, George 2026-12-29); all made up ──
+const PAPER = (extracted: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
+   id: crypto.randomUUID(), user_id: 'u1', origin: 'statement', doc_type: 'bank_statement', readable: true, created_at: new Date().toISOString(), file_hashes: [],
+   extracted: { doc_type: 'bank_statement', institution: 'SunnyBank', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-30', ...extracted }, ...more
+});
+const T = (date: string, amount: number, balance: number) => ({ date: `2026-11-${date}`, amount, balance, description: 'x' });
+const TWO = [
+   PAPER({ opening_balance: 60.5, closing_balance: 7.25, transactions: [T('03', -50, 10.5), T('05', -3.25, 7.25)] }),
+   PAPER({ closing_balance: 120000, transactions: [T('10', -8000, 40000), T('12', 20000, 60000), T('28', 60000, 120000)] })
+];
+const flagsWith = async (rows: Record<string, unknown>[]) => {
+   let flags: string[] = [];
+   await play(() => ({ red_flags: [] }), async () => void (flags = await redFlagsForTests(fakeSvc({ document_scans: rows }, { gemini_api_key: 'test-key' }) as never, row() as never)));
+   return flags;
+};
+
+Deno.test('papers that can not all be true hold them for a person, first on the list; nobody is asked and nobody is turned down by it', async () => {
+   const flags = await flagsWith(TWO);
+   assertMatch(flags[0], /can't both be true for one account/);
+   assertEquals([heldKind(flags[0]), heldPlan(flags)], ['person', 'person']);
+   assertEquals(/carries an? .+ tag/i.test(flags[0]), false);
+   assertEquals(await flagsWith(TWO.slice(0, 1)), []);
+});
+
+Deno.test('an AI stamp on a paper our reader could not use is a warning at sign-up too', async () => {
+   const unread = PAPER({ readable: false }, { readable: false, doc_type: 'other', doc_checks: { hold: [], made_with: 'labelled as AI-made (Content Credentials)' } });
+   assertEquals(await flagsWith([unread]), [AI_STAMP_FLAG]);
+});
+
+Deno.test('the papers could not be compared: our own failure, looked at again by itself, and no loan offer meanwhile', async () => {
+   assertEquals([heldKind(PAPERS_NOT_COMPARED), heldPlan([PAPERS_NOT_COMPARED])], ['ours', 'again']);
+   const db = fakeSvc({ pre_screenings: [row()] });
+   assertEquals(await warningsForLoan(db as never, row().id, () => Promise.resolve([PAPERS_NOT_COMPARED])), null);
+   assertEquals(db.writes.length, 0);
 });

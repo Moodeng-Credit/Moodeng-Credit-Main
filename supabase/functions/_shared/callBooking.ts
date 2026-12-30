@@ -671,7 +671,8 @@ export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, n
    const cancelled = oldCancelled || (await cancelCalBooking(oldHost, oldUid, `Same time — moved to ${toHost === 'george' ? 'George' : 'Emma'}. Use the new invite's link.`));
    // The old Zoom link is dead now, and a placeholder-email borrower never sees Cal.com's new invite.
    const told = await sendMessengerMessage(u.messenger_psid, {
-      text: `🔗 Your Moodeng call is still ${formatCallTime(start, u.video_call_timezone)} — but it has a NEW Zoom link. Please use this one:\n${result.joinUrl}`
+      text: `🔗 Your Moodeng call is still ${formatCallTime(start, u.video_call_timezone)} — but it has a NEW Zoom link. Please use this one:\n${result.joinUrl}`,
+      byTeam: true
    });
    return {
       ok: true,

@@ -32,7 +32,10 @@ import { reportSignupStuck } from '@/lib/signupStuck';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
 import { useReplayClass } from '@/components/motion/TapDelight';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, LockedStepCard, OptionCard, PrimaryButton, StepLabel } from '@/views/dashboard/components/connectKit';
+import CopyCodeButton from '@/views/dashboard/components/CopyCodeButton';
 import DesktopMessengerCard from '@/views/dashboard/components/DesktopMessengerCard';
 import NotificationsUnblockGuide from '@/views/dashboard/components/NotificationsUnblockGuide';
 import TelegramRemindersCard from '@/views/dashboard/components/TelegramRemindersCard';
@@ -57,6 +60,13 @@ import WhatsAppRemindersCard from '@/views/dashboard/components/WhatsAppReminder
 // Both stamp the verified-at column plus an id we can message them on. This component polls those
 // columns rather than trusting anything the client says — the point is a line we can prove works.
 type Channel = 'whatsapp' | 'messenger';
+
+/**
+ * Moodeng listens for their message: her place on the "Confirming" card, and in a line of text. On the card she is
+ * smaller on a narrow phone, so its words break where they always did and the card does not get taller.
+ */
+const LISTEN = { width: 'clamp(44px, calc(100vw - 313px), 64px)' };
+const LISTEN_SMALL = { width: 48 };
 
 // Inside TikTok's browser the Messenger button may not switch apps at all, so the paste card also
 // spells out doing it by hand. The code is already copied; the card turns green once it's sent.
@@ -273,7 +283,9 @@ export default function ContactsStep({
    // poll below picks it up exactly like the link path.
    const [messengerCode, setMessengerCode] = useState<string | null>(null);
    const [showTypedCode, setShowTypedCode] = useState(false);
-   const [codeCopied, setCodeCopied] = useState(false);
+   // The code that is on their phone now. It stays, so "Copied" stays too; a new code starts at "Copy" again.
+   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+   const codeCopied = copiedCode !== null && copiedCode === messengerCode;
    // The copy was refused (nothing copied): say so, and show how to copy it by hand.
    const [copyFailed, setCopyFailed] = useState(false);
    // iPhone in Facebook's browser: the "⋯ → Open in external browser" steps are showing.
@@ -908,8 +920,7 @@ export default function ContactsStep({
       track('contact_verify_code_copied', { source, channel: 'messenger', attempts: attemptsRef.current, via, ok: result.ok, method: result.method });
       setCopyFailed(!result.ok);
       if (result.ok) {
-         setCodeCopied(true);
-         window.setTimeout(() => setCodeCopied(false), 2000);
+         setCopiedCode(code);
       }
    };
 
@@ -1448,13 +1459,11 @@ export default function ContactsStep({
                               <code className="flex-1 rounded-lg bg-white px-3 py-2 text-center text-[20px] font-bold tracking-wide text-md-heading">
                                  {messengerCode}
                               </code>
-                              <button
-                                 type="button"
-                                 onClick={() => void copyMessengerCode('copy_button')}
-                                 className="rounded-lg border border-[#c9bdf5] bg-white px-3 py-2 text-[13px] font-bold text-[#6b55f7]"
-                              >
-                                 {codeCopied ? 'Copied' : 'Copy'}
-                              </button>
+                              <CopyCodeButton
+                                 className="border-[#c9bdf5] bg-white text-[#6b55f7]"
+                                 copied={codeCopied}
+                                 onCopy={() => void copyMessengerCode('copy_button')}
+                              />
                            </div>
                            {/* A plain link the borrower taps, as in the Android test: opened from script after the
                                code request, or as m.me, Messenger never comes up. */}
@@ -1580,7 +1589,7 @@ export default function ContactsStep({
                         </>
                      )}
                      <div className="flex items-center gap-2 text-[14px] leading-[18px] text-[#6b5b86]">
-                        <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
+                        <MoodengFilm box={LISTEN_SMALL} scene={WAIT_FILMS.listen} />
                         <span>{inAppCard ? 'Waiting for your code…' : 'Waiting for your message. This turns green on its own.'}</span>
                      </div>
                      {/* Inside Facebook's browser: as little reading as possible (George, 18 Oct). */}
@@ -1615,16 +1624,15 @@ export default function ContactsStep({
                         aria-live="polite"
                         className="flex min-h-[88px] w-full items-center gap-3 rounded-[18px] border-2 border-[#c9bdf5] bg-[#f6f2ff] px-4 py-3"
                      >
-                        <span className="grid size-11 shrink-0 place-items-center">
-                           <Loader2 aria-hidden="true" className="size-7 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
-                        </span>
+                        <MoodengFilm box={LISTEN} scene={WAIT_FILMS.listen} />
                         <div className="flex min-w-0 flex-col gap-0.5 text-left">
                            <span className="text-[18px] font-bold leading-[22px] text-[#4c239f]">Confirming on Messenger…</span>
                            <span className="text-[14px] leading-[18px] text-[#6b5b86]">
                               Keep this screen open — it turns green on its own. Tap <b data-i18n-skip>Get Started</b> in Messenger if it asks.
                            </span>
                            <ReopenMessengerLink
-                              className="mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4"
+                              // The words are one line high; the place to tap is 44 px.
+                              className="relative mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
                               href={iosMessenger ? messengerLink : undefined}
                               onClick={() => reopenMessenger('card')}
                            />
@@ -1651,13 +1659,11 @@ export default function ContactsStep({
                               <code className="flex-1 rounded-lg bg-white px-3 py-2 text-center text-[16px] font-bold tracking-wide text-md-heading">
                                  {messengerCode}
                               </code>
-                              <button
-                                 type="button"
-                                 onClick={() => void copyMessengerCode('copy_button')}
-                                 className="rounded-lg bg-[#6b55f7] px-3 py-2 text-[13px] font-bold text-white"
-                              >
-                                 {codeCopied ? 'Copied' : 'Copy'}
-                              </button>
+                              <CopyCodeButton
+                                 className="border-[#6b55f7] bg-[#6b55f7] text-white"
+                                 copied={codeCopied}
+                                 onCopy={() => void copyMessengerCode('copy_button')}
+                              />
                            </div>
                            <a
                               href={MOODENG_FACEBOOK_PAGE_URL}
@@ -1666,7 +1672,12 @@ export default function ContactsStep({
                               onClick={() =>
                                  track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current })
                               }
-                              className="mt-2 inline-block font-semibold text-md-primary-1200 underline underline-offset-4"
+                              // Copied: the next move is our page, so it becomes the clear button.
+                              className={
+                                 codeCopied
+                                    ? 'mt-3 flex min-h-[48px] items-center justify-center rounded-full bg-[#0866FF] px-4 text-[15px] font-bold text-white'
+                                    : 'mt-2 inline-block font-semibold text-md-primary-1200 underline underline-offset-4'
+                              }
                            >
                               Open our Facebook page
                            </a>
@@ -1826,6 +1837,7 @@ export default function ContactsStep({
                <p className="mb-1 text-center text-md-b2 font-[590] text-[#1f7a3d]">You&apos;re connected ✓</p>
             ) : null}
             <PrimaryButton
+               busy={isSubmitting || (continueTurnsOnPush && push.isBusy)}
                disabled={(!canContinue && !continueTurnsOnPush) || isSubmitting || (continueTurnsOnPush && push.isBusy)}
                onClick={() => void handleContinue()}
             >

@@ -1,6 +1,6 @@
 import { runMoves, type SortResult } from '@/app/admin/applicantSorting';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
-import { loadNotSeen } from '@/app/admin/spendingSeen';
+import { loadNotSeen, maySkipSpending } from '@/app/admin/spendingSeen';
 import { rejectReasonText } from '@/app/admin/user/personFacts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -19,11 +19,15 @@ export type CallUser = {
    video_call_booking_uid: string | null;
    video_call_starts_at: string | null;
    video_call_outcome: string | null;
+   market?: string | null;
 };
-/** ask = the button (`notSeen` = we have not seen the account they spend from: the button says so first); said = no button,
+/** ask = the button; said = no button,
  * and why; none = nothing to say (their call is done). `called` = the call was, or its time passed and nobody marked it, so
- * a loan is not "without a call". */
-export type CallStep = { kind: 'ask'; screenId: string; notSeen?: string } | { kind: 'said'; text: string; called?: boolean } | { kind: 'none' };
+ * a loan is not "without a call". On all three: `notSeen` = we have not seen the account they spend from, `locked` = and
+ * this admin cannot say yes without it, for a call or for a loan. */
+export type CallStep = (
+   { kind: 'ask'; screenId: string } | { kind: 'said'; text: string; called?: boolean } | { kind: 'none' }
+) & { notSeen?: string; locked?: true };
 export const hadCall = (step: CallStep | null) => step?.kind === 'none' || (step?.kind === 'said' && step.called === true);
 
 const bkk = (iso: string, more: Intl.DateTimeFormatOptions = {}) =>
@@ -81,16 +85,18 @@ export const loadCallStep = async (userId: string): Promise<CallStep> => {
          .limit(1),
       supabase
          .from('users')
-         .select('loan_access_status, loan_access_reject_reason, video_call_booking_uid, video_call_starts_at, video_call_outcome')
+         .select('loan_access_status, loan_access_reject_reason, video_call_booking_uid, video_call_starts_at, video_call_outcome, market')
          .eq('id', userId)
          .limit(1)
    ]);
    const user = ((users.data ?? []) as unknown as CallUser[])[0];
    if (screens.error || users.error || !user) return { kind: 'said', text: 'Could not check their call. Reload the page.' };
    const step = callStepOf(((screens.data ?? []) as unknown as CallScreen[])[0] ?? null, user);
-   if (step.kind !== 'ask') return step;
+   // Outside the Philippines a loan has its own papers, so only the yes for a call reads this rule.
+   if (user.loan_access_status === 'approved' || (step.kind !== 'ask' && (user.market ?? 'PH') !== 'PH')) return step;
    const notSeen = (await loadNotSeen([userId])).get(userId);
-   return notSeen ? { ...step, notSeen } : step;
+   if (!notSeen) return step;
+   return (await maySkipSpending()) ? { ...step, notSeen } : { ...step, notSeen, locked: true };
 };
 
 export const approveForCall = async (userId: string, screenId: string, name: string): Promise<{ ok: boolean; summary: string }> => {

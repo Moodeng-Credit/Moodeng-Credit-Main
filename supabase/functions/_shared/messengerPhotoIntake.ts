@@ -258,7 +258,7 @@ export async function handleProofKeyword(svc: Svc, userId: string, contactId: st
       .from('users')
       .update({ messenger_photo_intake_until: new Date(Date.now() + 2 * DAY).toISOString() })
       .eq('id', userId);
-   const sent = await sendMessengerMessage(contactId, { text: proofAsk(langOf(user.preferred_locale, user.market) as Lang, await sendLinkFor(svc, userId)) });
+   const sent = await sendMessengerMessage(contactId, { text: proofAsk(langOf(user.preferred_locale, user.market) as Lang, await sendLinkFor(svc, userId)), answers: true });
    if (!sent.ok) console.error('messenger photo intake: PROOF reply failed', sent.reason);
    return true;
 }
@@ -434,7 +434,7 @@ export async function intakeMessengerPhotos(
       .gte('created_at', new Date(Date.now() - 7 * DAY).toISOString())
       .limit(1)
       .maybeSingle();
-   const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open), open ? null : await sendLinkFor(svc, userId)) });
+   const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open), open ? null : await sendLinkFor(svc, userId)), answers: true });
    if (!sent.ok) console.error('messenger photo intake: reply failed', sent.reason);
 
    // No team post here: the check posts under their pre-screening card once the AI has seen it, and a photo
@@ -475,7 +475,7 @@ async function answerPayslipScreenshot(svc: Svc, userId: string, contactId: stri
       return false;
    }
    const { data: user } = await svc.from('users').select('preferred_locale, market').eq('id', userId).maybeSingle();
-   const sent = await sendMessengerMessage(contactId, { text: SCREENSHOT_REPLY[langOf(user?.preferred_locale, user?.market) as Lang] });
+   const sent = await sendMessengerMessage(contactId, { text: SCREENSHOT_REPLY[langOf(user?.preferred_locale, user?.market) as Lang], answers: true });
    if (!sent.ok) console.error('messenger photo intake: screenshot reply failed', sent.reason);
    return true;
 }

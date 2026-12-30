@@ -31,9 +31,14 @@ export function ConnectHero({
    subtitle,
    trail,
    small = false,
-   below
+   below,
+   film,
+   scene
 }: {
-   image: string;
+   /** Left out (and no `film`): only the words, for a card that has its own film right under them. */
+   image?: string;
+   /** A film in the place of `image`, in the same box: the hippo about 100 px high, 75 when `small`. */
+   film?: ReactNode;
    title: ReactNode;
    subtitle?: ReactNode;
    trail?: ReactNode;
@@ -41,27 +46,37 @@ export function ConnectHero({
    small?: boolean;
    /** One short thing under the hippo that belongs to the hello, like the first loan line. */
    below?: ReactNode;
+   /** A whole picture of its own, above the words, instead of `image` beside them. */
+   scene?: ReactNode;
 }) {
    // Duolingo-style: the step trail on top as the progress bar, then the hippo "saying" the step in
    // a speech bubble — one compact header, so the step's content and its button get the screen.
+   // No hippo beside the words: they take the whole width, and the bubble has no tip.
+   const alone = Boolean(scene) || !(film || image);
    return (
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
-         <div className="flex items-end gap-1">
-            <img
-               alt=""
-               aria-hidden="true"
-               className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
-               draggable={false}
-               src={image}
-            />
+         <div className={alone ? 'flex flex-col gap-3' : 'flex items-end gap-1'}>
+            {scene ??
+               film ??
+               (image ? (
+                  <img
+                     alt=""
+                     aria-hidden="true"
+                     className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
+                     draggable={false}
+                     src={image}
+                  />
+               ) : null)}
             <div
-               className={`connect-bubble-in relative ${small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
+               className={`connect-bubble-in relative ${alone ? '' : small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
             >
-               <span
-                  aria-hidden="true"
-                  className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
-               />
+               {alone ? null : (
+                  <span
+                     aria-hidden="true"
+                     className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
+                  />
+               )}
                <h3 className="relative text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {title}
                </h3>
@@ -323,7 +338,28 @@ export function LockedStepCard({ icon, title, hint, onTap }: { icon: ReactNode; 
 }
 
 // Full-width CTA, Duolingo-style "pressable": a darker bottom edge that squashes down on tap.
-export function PrimaryButton({ children, className = '', disabled, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+// `busy`: the tap was taken and is being handled. The key stays down and purple until the work ends, never the
+// grey of `disabled`, which looked dead and got tapped again. `pb-busy` has no style: tests find it by that name.
+export function PrimaryButton({
+   busy = false,
+   children,
+   className = '',
+   disabled,
+   ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean }) {
+   if (busy) {
+      return (
+         <button
+            type="button"
+            {...rest}
+            aria-busy="true"
+            className={`pb-busy min-h-[54px] w-full translate-y-[4px] cursor-progress rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold tracking-[0.01em] text-white transition duration-100 ease-out ${className}`}
+            disabled
+         >
+            {children}
+         </button>
+      );
+   }
    return (
       <button
          className={`min-h-[54px] w-full rounded-[16px] px-5 text-[17px] font-bold tracking-[0.01em] transition duration-100 ease-out disabled:cursor-not-allowed ${

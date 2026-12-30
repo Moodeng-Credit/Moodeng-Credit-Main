@@ -4,7 +4,7 @@ import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { chatPasswords, noteLockedPdfsLater, openPathOf } from './lockedPdfs.ts';
+import { chatPasswords, noteLockedPdfsLater, onePagePdfs, openPathOf } from './lockedPdfs.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
@@ -22,6 +22,7 @@ import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
+import { saveFileChecks } from './fileChecks.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
@@ -56,7 +57,8 @@ import {
    garbledWordsOn,
    type WordsPhoto
 } from './garbledWords.ts';
-import { SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
+import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
+import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
@@ -70,6 +72,7 @@ import { askOnPaper, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
+import { answeredBefore, loadOnFile, paydayHistoryHeld, payPaperHeld } from './fileAsks.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
@@ -261,6 +264,42 @@ export type Metrics = {
 
 /** Their open request or loan, in USD. */
 export type LoanContext = { amount: number; total_repayment: number; due_date: Nullable<string> };
+
+type OpenLoan = { loan_amount: unknown; total_repayment_amount: unknown; due_date?: string | null; loan_status?: string | null; created_at?: string | null; funded_at?: string | null; on_hold_reason?: string | null };
+/** A request nobody funded closes after 7 days, as in the app (borrowerCreditUsage.ts) and confirm-loan-payment. */
+const REQUEST_OPEN_MS = 7 * 24 * 60 * 60 * 1000;
+/** Still a request of theirs: not funded, not turned down ('not_sent'), not past its 7 days. As loadApprovedFacts (loanAccess.ts). */
+const stillAsked = (l: OpenLoan, now: number): boolean =>
+   l.loan_status === 'Requested' && !l.funded_at && l.on_hold_reason !== 'not_sent' && !(l.created_at && Date.parse(l.created_at) + REQUEST_OPEN_MS <= now);
+/**
+ * The amount, repayment and due date a paper is judged against: what they were asking for when they sent it (loan form),
+ * else their newest unpaid loan. With a request still open (stillAsked), the larger of the two counts, and
+ * the request's due date with it; of several open requests, the largest. A repayment is never below its own amount.
+ * `loans`: their unpaid loans, newest first. Pure.
+ */
+export const judgedAsk = (
+   sent: { requested_amount?: unknown; requested_repay?: unknown },
+   loans: OpenLoan[] | null | undefined,
+   now = Date.now()
+): { amount: number | null; repay: number | null; due_date: string | null } => {
+   const read = (v: unknown) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+   const atLeast = (amount: number | null, repay: number | null) => (amount != null && repay != null ? Math.max(amount, repay) : repay);
+   const amount = read(sent.requested_amount);
+   const repay = atLeast(amount, read(sent.requested_repay));
+   const request = (loans ?? [])
+      .filter((l) => stillAsked(l, now))
+      .reduce<OpenLoan | null>((top, l) => (top && (read(top.loan_amount) ?? 0) >= (read(l.loan_amount) ?? 0) ? top : l), null);
+   const loan = request ?? loans?.[0] ?? null;
+   const [loanAmount, loanRepay, due] = [read(loan?.loan_amount), read(loan?.total_repayment_amount), loan?.due_date ?? null];
+   if (!request) {
+      if (amount != null) return { amount, repay, due_date: null };
+      return { amount: loanAmount, repay: atLeast(loanAmount, repay ?? loanRepay), due_date: due };
+   }
+   const larger = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.max(a, b));
+   const judged = larger(amount, loanAmount);
+   const requestWins = amount == null || (loanAmount ?? 0) > amount || (loanAmount === amount && (loanRepay ?? 0) > (repay ?? 0));
+   return { amount: judged, repay: atLeast(judged, larger(repay, loanRepay)), due_date: requestWins ? due : null };
+};
 
 // DeepSeek's JSON mode has no schema, so the prompt carries an example of the exact shape and
 // normalizeExtracted() fills anything it leaves out.
@@ -1270,7 +1309,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    const pesoHistory = (doc.currency ?? 'PHP').toUpperCase() === 'PHP' && countsForGambling(doc);
    const unnamed = pesoHistory ? unnamedRuns(doc.transactions) : [];
    if (unnamed.length) flags.push({ code: UNNAMED_PAYS, severity: 'info', detail: `${unnamedText(unnamed)} ${UNNAMED_ASK}` });
-   // "Web Pay" with no name, three times or more on one day (webPays.ts): may be betting, so a person looks. No points off.
+   // "Web Pay" with no name, three times or more on one day or in one week (webPays.ts): may be betting, so a person looks. No points off.
    const web = pesoHistory ? webRuns(doc.transactions) : [];
    if (web.length) flags.push({ code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: webMaybeDetail(web) });
    if (money) flags.push({ code: 'money_pattern', severity: 'info', detail: `${moneyReasonLine(money)}${money.ask ? ` Ask: ${money.ask}` : ''}` });
@@ -1714,7 +1753,7 @@ export type CheckSection = {
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
-   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
+   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
@@ -1804,6 +1843,15 @@ export const photosForWords = (files: ReadonlyArray<{ mime: string; bytes: Uint8
                 .map((bytes) => ({ mime: 'image/jpeg', bytes }))
            : []
    );
+
+/**
+ * What the "is this a sample" check looks at: the photos, and the PDFs whose words can't be searched because their text
+ * layer is broken. `texts` = pdfWords(files), one for each PDF. Pure.
+ */
+export const photosForSample = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): PrintPhoto[] => [
+   ...files.flatMap((f, file) => photosForWords([f]).map((photo) => ({ ...photo, file }))),
+   ...files.filter((f) => f.mime === 'application/pdf').filter((_f, i) => brokenPdfText([texts[i] ?? ''])).map((f) => ({ ...f, file: files.indexOf(f) }))
+];
 
 type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
 /**
@@ -2163,6 +2211,27 @@ export const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string,
    }
 };
 
+/** Signs that stand for no letter: control characters, "unknown" and private ones. */
+const noLetter = (c: string): boolean => {
+   const n = c.codePointAt(0) as number;
+   return n < 32 || (n >= 127 && n < 160) || n === 0xfffd || (n >= 0xe000 && n <= 0xf8ff);
+};
+/**
+ * Is a PDF's text layer broken: letters that do not say which letter they are (2026-12-29: a payslip printed with
+ * Ghostscript, clear to the eye, its text one letter in five a control character and the others the wrong letters)? One
+ * stray sign, or an icon on every line, is not that. A newer Ghostscript calls the same nameless letters little pictures
+ * (✁✂✄, up to 60 different ones): many kinds of them, not the same few icons or table lines on every row. Pure.
+ */
+export const brokenPdfText = (pages: readonly string[]): boolean => {
+   const signs = [...pages.join('')].filter((c) => !/[ \t\r\n\u00a0]/.test(c));
+   const pictures = signs.filter((c) => /\p{So}/u.test(c));
+   const over = (n: number) => signs.length > 40 && n > signs.length * 0.05;
+   return over(signs.filter(noLetter).length) || (over(pictures.length) && new Set(pictures).size > 12);
+};
+/** Longer PDFs with a broken text layer are not looked at page by page: they go to the reader as text, as before. */
+export const PICTURE_PDF_PAGES = 12;
+export const BROKEN_TEXT_NOTE = 'The text layer inside this file is broken and gives wrong letters and numbers. Read only what you SEE on the page, as on a photo.';
+
 /**
  * Which of these passwords opens this locked PDF (pdf.js checks it), else null. A wrong one throws
  * PasswordException; each try gets its own copy of the bytes (pdf.js may take the buffer).
@@ -2369,7 +2438,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
 // Income questions (intakeRead.ts): a bill is read for its amount and how late it is, not as proof of income.
 export const BILL_NOTE = `
 
-THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "account_name", "value": the name on the bill}.`;
+THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "this_month", "value": only the charges of this bill's own month or period, when printed apart (Current Charges, Charges for this billing period)}, {"key": "unpaid_before", "value": what is still unpaid from older bills, when printed (Previous Balance, Arrears, Remaining Balance from previous bill), after payments already taken off, 0 when the bill shows none}, {"key": "account_name", "value": the name on the bill}. Leave this_month or unpaid_before out when the bill does not print it, never work it out yourself.`;
 
 // document_scans setting on (documentScans.ts): payslips also give every deduction line, a printed hire date and the
 // year-to-date gross, for the follow-up questions and the "4+ months in this job" check. Payslip keys only; the
@@ -2477,10 +2546,10 @@ export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>, p
 };
 
 /** The picture on a page, or null for a page of PDF text. Pure. */
-const photoOn = (page: ChatPart[], name: string): PagePhoto | null => {
+const photoOn = (page: ChatPart[], name: string, note?: string): PagePhoto | null => {
    const url = page.flatMap((p) => (p.type === 'image_url' ? [p.image_url.url] : []))[0];
    const m = url?.match(/^data:([^;]+);base64,/);
-   return url && m ? { name, mime: m[1], data: url.slice(m[0].length) } : null;
+   return url && m ? { name, mime: m[1], data: url.slice(m[0].length), ...(note ? { note } : {}) } : null;
 };
 /** A picture read alone is one page of the send, whatever number the model gave it. Pure. */
 const onPage = (doc: Extracted, page: number): Extracted => ({
@@ -2573,11 +2642,28 @@ export const WHOLE_PDF_PAGES = 4;
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
-   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean }> = [];
+   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; note?: string }> = [];
    const unreadable: string[] = [];
    for (const [file, f] of files.entries()) {
       if (f.mime === 'application/pdf') {
-         const texts = await pdfText(f.bytes, open.passwords?.[f.name] ?? f.password, open.maxPages).catch(() => [] as string[]);
+         const password = open.passwords?.[f.name] ?? f.password;
+         const texts = await pdfText(f.bytes, password, open.maxPages).catch(() => [] as string[]);
+         // A broken text layer: the photo reader looks at the pages, one at a time, before anybody is asked to send it again.
+         const looks = open.photoReader && texts.length <= PICTURE_PDF_PAGES && brokenPdfText(texts) ? await onePagePdfs(f.bytes, password, texts.length) : null;
+         if (looks) {
+            for (const page of looks) {
+               pages.push({
+                  file,
+                  pdf: true,
+                  note: BROKEN_TEXT_NOTE,
+                  parts: [
+                     { type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, the page itself) ---` },
+                     { type: 'image_url', image_url: { url: `data:application/pdf;base64,${toBase64(page)}`, detail: 'high' } }
+                  ]
+               });
+            }
+            continue;
+         }
          if (texts.some((t) => t.length > 40)) {
             for (const t of texts) pages.push({ file, pdf: true, parts: [{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }] });
             continue;
@@ -2662,7 +2748,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    // full of rows) can run past one answer's length (Nov 11: 5 GoTyme screenshots), so read 2 pages
    // at a time, all at once, splitting a batch that is still too long; then merge the rows.
    const nameOn = (page: number) => files[pages[page].file].name;
-   const photosOf = (from: number, run: ChatPart[][]) => run.map((parts, i) => (open.photoReader ? photoOn(parts, nameOn(from + i)) : null));
+   const photosOf = (from: number, run: ChatPart[][]) => run.map((parts, i) => (open.photoReader ? photoOn(parts, nameOn(from + i), pages[from + i].note) : null));
    const readRun = async (from: number, run: ChatPart[][], system: string): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const photos = photosOf(from, run).filter((p): p is PagePhoto => p !== null);
       if (open.photoReader && photos.length === run.length) {
@@ -3187,13 +3273,22 @@ export const preScreeningContext = (ps: PsRow | null | undefined) => {
    return { name_given: ps.name ?? null, job_typed: job, answers: typed, said_on_video: spoken, job_photo_showed: photo, ai_summary: ps.grade?.summary ?? null };
 };
 
+const readsLine = (votes: readonly string[]): string =>
+   votes.length < 2
+      ? `1 AI read: ${votes.join('')}`
+      : votes.every((v) => v === votes[0])
+        ? `${votes.length} AI reads agree: ${votes[0]}`
+        : `AI reads differ: ${votes.join(', ')}`;
+/** A text for Telegram without the row numbers ("[T2, T7]"): the rows are only on the Admin page. Pure. */
+export const withoutRowCodes = (text: string): string => text.replace(/[ \t]*\[\s*T\d+(?:\s*[,–-]\s*T\d+)*\s*…?\s*\]/g, '');
+
 /**
  * The opinion as it goes out in the Telegram reply and the Discord post. `unproven` = part of the proof is still
  * missing: its notes and questions stay, but not a "lend" next to "not proven yet". Pure.
  */
 export const opinionText = (o: AiDirection, unproven = false) =>
    [
-      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${o.votes.length} reads: ${o.votes.join(', ')} · with their history)`,
+      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${readsLine(o.votes)} · with their history)`,
       o.note,
       ...(o.mismatches ?? []).map((m) => `🔀 Doesn't fit: ${m}`),
       ...o.ask.map((q) => `❓ ${q}`)
@@ -3753,8 +3848,21 @@ export const originalPhotoQuestion = (country: 'Philippines' | 'Indonesia'): Bor
 /** A photo answer is saved as this prefix + its path in the income-docs bucket. */
 export const PHOTO_ANSWER_PREFIX = 'photo:';
 
-/** The fixed payslip questions, in their language (ids p1–p3 — the AI's are q1, q2). Pure. */
-export const payslipProofQuestions = (country: 'Philippines' | 'Indonesia', opts: { askHistory?: boolean } = {}): BorrowerQuestion[] => [
+/** "Dec 1–15": the pay period printed on the payslip, for the question about where that pay arrived. Null = not read. Pure. */
+export const payPeriodLabel = (doc: Pick<Extracted, 'period_start' | 'period_end'>): string | null => {
+   const day = (v: string | null | undefined): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
+   return day(doc.period_start) && day(doc.period_end) && doc.period_start < doc.period_end ? cutoffLabel(doc.period_start, doc.period_end) : null;
+};
+
+/**
+ * The fixed payslip questions, in their language (ids p1–p3 — the AI's are q1, q2). `askSource` false = they already
+ * answered where their payslips come from (one screenshot is enough for all of them). `pay` = the pay period the history
+ * is asked for ("Dec 1–15"). Pure.
+ */
+export const payslipProofQuestions = (
+   country: 'Philippines' | 'Indonesia',
+   opts: { askHistory?: boolean; askSource?: boolean; pay?: string | null } = {}
+): BorrowerQuestion[] => [
    {
       id: 'p1',
       team: 'Did they edit or enhance the payslip photo in any app before sending it?',
@@ -3765,27 +3873,32 @@ export const payslipProofQuestions = (country: 'Philippines' | 'Indonesia', opts
             : 'Na-edit o na-enhance mo ba ang photo na ito sa kahit anong app, gaya ng Remini, bago mo i-send sa amin?',
       kind: 'text'
    },
-   {
-      id: 'p2',
-      team: 'Screenshot of the chat or email where they got this payslip, with the date showing.',
-      en: 'Please send a screenshot of the chat or email where you got this payslip, with the date showing.',
-      local:
-         country === 'Indonesia'
-            ? 'Tolong kirim screenshot chat atau email tempat kamu menerima slip gaji ini, dengan tanggalnya terlihat.'
-            : 'Paki-send ng screenshot ng chat o email kung saan mo natanggap ang payslip na ito, kita dapat ang date.',
-      kind: 'photo'
-   },
+   // Where the payslip came from. A company payslip page counts: many have no chat and no email (2026-12-30).
+   ...(opts.askSource === false
+      ? []
+      : [
+           {
+              id: 'p2',
+              team: 'Screenshot of where they got this payslip, with the date showing: the email, the chat, or their company’s payslip page. Asked once for all their payslips.',
+              en: 'Where did you get this payslip? Please send a screenshot of that place, with the date showing: the email, the chat, or your company’s payslip page. One screenshot is enough for all your payslips.',
+              local:
+                 country === 'Indonesia'
+                    ? 'Dari mana kamu dapat slip gaji ini? Tolong kirim screenshot tempatnya, dengan tanggalnya terlihat: email, chat, atau halaman slip gaji perusahaanmu. Satu screenshot cukup untuk semua slip gajimu.' // ID: native check
+                    : 'Saan mo nakuha ang payslip na ito? Paki-send ng screenshot kung saan mo ito nakuha, kita dapat ang date: sa email, sa chat, o sa payslip page ng company mo. Isang screenshot lang, sapat na para sa lahat ng payslip mo.', // FIL: native check
+              kind: 'photo' as const
+           }
+        ]),
    // No wallet/bank history of theirs covers this payday yet: ask for one, so the salary check can run.
    ...(opts.askHistory
       ? [
            {
               id: 'p3',
-              team: 'Does their salary go to GCash or a bank? Ask for the history showing this payday (salary landed check).',
-              en: 'Does your salary go to GCash or a bank? If yes, please send the history that shows this payday.',
+              team: `No history of theirs shows this pay arriving${opts.pay ? ` (${opts.pay})` : ''}. Asked for the history of the account it goes into, or to say it is paid in cash (salary landed check).`,
+              en: `Please send the history of the account where ${opts.pay ? `your pay for ${opts.pay}` : 'this pay'} arrived (GCash, Maya or your bank), with the day it came in showing. Paid in cash? Just type “cash”.`,
               local:
                  country === 'Indonesia'
-                    ? 'Apakah gajimu masuk ke e-wallet atau bank? Kalau iya, tolong kirim riwayat yang menunjukkan gaji ini masuk.'
-                    : 'Pumapasok ba ang sahod mo sa GCash o bank? Kung oo, paki-send ang history na makikita ang sahod na ito.',
+                    ? `Tolong kirim riwayat rekening tempat ${opts.pay ? `gajimu untuk ${opts.pay}` : 'gaji ini'} masuk (e-wallet atau bank), dengan hari masuknya terlihat. Dibayar tunai? Ketik saja “tunai”.` // ID: native check
+                    : `Paki-send ang history ng account kung saan pumasok ang ${opts.pay ? `sahod mo para sa ${opts.pay}` : 'sahod na ito'} (GCash, Maya o bank mo), kita dapat ang araw na pumasok ito. Cash ang sahod mo? I-type lang ang “cash”.`, // FIL: native check
               kind: 'file' as const
            }
         ]
@@ -3800,20 +3913,35 @@ export const photoAnswerPath = (answer: string | null | undefined, userId: strin
 };
 
 /** `shown_end` = the last day of the pay period printed on the payslip IN the chat, which can be another one than they sent us. */
-export type PayslipSourceRead = { sent_date: string | null; shows_payslip: boolean; shown_end: string | null; notes: string };
+export type PayslipSourceRead = {
+   sent_date: string | null;
+   shows_payslip: boolean;
+   shown_end: string | null;
+   /** The payday the message itself names ("payslip for the November 30 payout"), also when the payslip is a closed file. Absent = none. */
+   payout_date?: string;
+   notes: string;
+};
 
-const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the chat or email where they received it. You get that screenshot and what the payslip says. Read:
+const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the place where they got it, with the date showing: the email, the chat, or their company's payslip page (a payroll site or app). You get that screenshot and what the payslip says. When "payslips" is there, they sent several: the chat can be about any one of them, and that is normal. A company payslip page is as good as a chat and nothing to write a note about: on one, sent_date is the day the page says the payslip was issued, posted or paid, never a day taken from the pay period, and null when it shows only the pay period. Read:
 - sent_date: the date the payslip (image, file or message) was sent in that chat, as YYYY-MM-DD. Chat apps often show a date like "OCT 15 AT 9:39 AM" with no year: use the most recent such date that is not after today. Use the date shown just above or next to the payslip, not today's date or the phone's clock. null if no date is visible for it.
 - shows_payslip: true only if a payslip is actually visible in the chat.
 - shown_end: the last day of the pay period printed on the payslip you SEE in the chat, as YYYY-MM-DD. Read it from the picture ("FOR THE PERIOD OF NOVEMBER 6-20, 2026" = 2026-11-20). It can be another payslip than the one described: never copy the described period. null if you cannot read it.
+- payout_date: the payday written in the message itself or in the name of the file ("payslip for the November 30 payout"), as YYYY-MM-DD, also when the payslip is a closed attachment. No year printed: the year closest to sent_date. null if no payday is written there; never take it from the described payslip.
 - notes: at most 2 short plain sentences on anything that doesn't fit: the payslip in the chat looks different from the one described, the chat reads like a job application or recruitment rather than payroll, it's not a chat at all. Empty string if nothing.
-Reply with only a json object: {"sent_date": "YYYY-MM-DD" | null, "shows_payslip": true | false, "shown_end": "YYYY-MM-DD" | null, "notes": "..."}`;
+Reply with only a json object: {"sent_date": "YYYY-MM-DD" | null, "shows_payslip": true | false, "shown_end": "YYYY-MM-DD" | null, "payout_date": "YYYY-MM-DD" | null, "notes": "..."}`;
 
 /** Whatever the model sent back, cleaned. Pure. */
 export const parseSourceRead = (raw: unknown): PayslipSourceRead => {
    const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
    const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null);
-   return { sent_date: day(r.sent_date), shows_payslip: r.shows_payslip === true, shown_end: day(r.shown_end), notes: strOrNull(r.notes)?.slice(0, 300) ?? '' };
+   const payout = day(r.payout_date);
+   return {
+      sent_date: day(r.sent_date),
+      shows_payslip: r.shows_payslip === true,
+      shown_end: day(r.shown_end),
+      ...(payout ? { payout_date: payout } : {}),
+      notes: strOrNull(r.notes)?.slice(0, 300) ?? ''
+   };
 };
 
 const DAY_MS_DOCS = 86_400_000;
@@ -3841,13 +3969,58 @@ export const sourceDateFlag = (sentDate: string | null, periodEnd: string | null
    return null;
 };
 
-/** The chat shows another payslip than the one they sent us: its date says nothing about ours. Pure. */
-export const otherSlipInChat = (read: Pick<PayslipSourceRead, 'shown_end'>, periodEnd: string | null): boolean =>
-   !!read.shown_end && !!periodEnd && Math.abs(Date.parse(read.shown_end) - Date.parse(periodEnd)) > 3 * DAY_MS_DOCS;
+/** The last day of the payslip they sent us, or of each one when they sent several. */
+type SlipEnds = string | null | readonly string[];
+const endsOf = (ends: SlipEnds): readonly string[] => (typeof ends === 'string' ? [ends] : (ends ?? []));
+/** The last days a chat is held against, newest first: every payslip's own when they sent several, else the paper's. Pure. */
+export const slipEnds = (doc: Pick<Extracted, 'period_end' | 'slips'>): string[] => {
+   const ends = [...new Set((doc.slips ?? []).flatMap((s) => (s.period_end && Number.isFinite(Date.parse(s.period_end)) ? [s.period_end] : [])))].sort().reverse();
+   return ends.length > 1 ? ends : doc.period_end ? [doc.period_end] : [];
+};
 
-/** The date check against the payslip that is IN the chat. Pure. */
-export const chatDateFlag = (read: PayslipSourceRead, periodEnd: string | null): Flag | null =>
-   sourceDateFlag(read.sent_date, otherSlipInChat(read, periodEnd) ? read.shown_end : periodEnd);
+/** The same payslip's last day, read twice: up to 3 days apart. */
+const sameEnd = (a: string, b: string): boolean => Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * DAY_MS_DOCS;
+/** The chat shows another payslip than the one(s) they sent us: its date says nothing about ours. Pure. */
+export const otherSlipInChat = (read: Pick<PayslipSourceRead, 'shown_end'>, ends: SlipEnds): boolean => {
+   const ours = endsOf(ends);
+   return !!read.shown_end && ours.length > 0 && !ours.some((end) => sameEnd(end, read.shown_end as string));
+};
+
+/**
+ * Which payslip the chat is held against, by its last day. One payslip: that one, or the other one the chat shows.
+ * Several (2026-12-29: the first half's email was held against the second half, and the AI said no): the one seen in the
+ * chat, else the one whose payday the message names, else the newest that was over when it was sent. A date that fits any
+ * of them is no red flag. Pure.
+ */
+const slipInChat = (read: PayslipSourceRead, ends: SlipEnds): string | null => {
+   const ours = endsOf(ends);
+   const seen = otherSlipInChat(read, ours) ? read.shown_end : (ours.find((end) => read.shown_end && sameEnd(end, read.shown_end)) ?? null);
+   if (ours.length < 2) return seen ?? ours[0] ?? null;
+   const fits = (day: string | null | undefined) => (end: string) => sourceDateFlag(day ?? null, end)?.severity !== 'red';
+   const named = read.payout_date ? ours.filter(fits(read.payout_date)) : [];
+   return [...(seen ? [seen] : []), ...named, ...ours].find(fits(read.sent_date)) ?? seen ?? ours[ours.length - 1];
+};
+
+/** The date check against the payslip the chat is about (slipInChat). Pure. */
+export const chatDateFlag = (read: PayslipSourceRead, ends: SlipEnds): Flag | null => sourceDateFlag(read.sent_date, slipInChat(read, ends));
+
+/**
+ * They sent several payslips and the chat's date fits one of them: which one, and that it says nothing about a newer one.
+ * For the team, and for the AI, which else sees "sent 30 Nov" next to "period until 5 Dec". Null = nothing to add. Pure.
+ */
+export const chatFitsNote = (read: PayslipSourceRead, ends: SlipEnds): { text: string; look: boolean } | null => {
+   const ours = endsOf(ends);
+   const about = slipInChat(read, ours);
+   if (ours.length < 2 || !read.sent_date || !about || !ours.includes(about) || sourceDateFlag(read.sent_date, about)?.severity === 'red') return null;
+   const newer = ours.filter((end) => end > about);
+   if (!newer.length) return null;
+   const seen = newer.find((end) => read.shown_end && sameEnd(end, read.shown_end));
+   const text = [
+      `They sent ${ours.length} payslips. The date in the chat (${read.sent_date}) fits the one up to ${about}, so that is normal. It says nothing about the one${newer.length > 1 ? 's' : ''} up to ${[...newer].reverse().join(', ')}.`,
+      ...(seen ? [`But the payslip seen in the chat looks like the one up to ${seen}, which was not over yet that day: please look.`] : [])
+   ].join(' ');
+   return { text, look: !!seen };
+};
 
 /** Read the chat screenshot they sent as a photo answer. Null when it can't be loaded or read. */
 const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path: string, doc: Extracted): Promise<PayslipSourceRead | null> => {
@@ -3863,7 +4036,8 @@ const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path:
             {
                type: 'text',
                text: JSON.stringify({
-                  payslip: { employer: doc.payslip?.employer ?? doc.institution, pay_period: [doc.period_start, doc.period_end], net_pay: doc.payslip?.net_pay ?? null, currency: doc.currency }
+                  payslip: { employer: doc.payslip?.employer ?? doc.institution, pay_period: [doc.period_start, doc.period_end], net_pay: doc.payslip?.net_pay ?? null, currency: doc.currency },
+                  ...(slipEnds(doc).length > 1 ? { payslips: (doc.slips ?? []).map((x) => ({ pay_period: [x.period_start, x.period_end], net_pay: x.net_pay })) } : {})
                })
             },
             { type: 'image_url', image_url: { url: `data:${mime};base64,${toBase64(bytes)}`, detail: 'high' } }
@@ -3879,15 +4053,25 @@ const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path:
 };
 
 const CHAT_DATE = 'payslip_sent_before_period_end';
-/** A paper with its "sent before the period ended" mark taken off, once the chat turned out to show another payslip. Pure. */
+/**
+ * A paper with its "sent before the period ended" mark taken off, once the chat turned out to be about another payslip. Its
+ * check says what the marks that stay say: an orange one is a warning, not a fail. Pure.
+ */
 export const withoutChatDate = <D extends { flags: Flag[] | null; checks: CheckSection[] | null }>(d: D): { flags: Flag[]; checks: CheckSection[] } => {
    const gone = new Set((d.flags ?? []).filter((f) => f.code === CHAT_DATE).map((f) => f.detail));
+   const left = (d.flags ?? []).filter((f) => f.code !== CHAT_DATE);
+   const statusOf = (notes: string[], was: CheckSection['status']): CheckSection['status'] => {
+      const marks = notes.map((n) => left.find((f) => f.detail === n)?.severity);
+      // A line that is no mark of ours: nobody knows how bad it is, so the check stays as it was.
+      if (marks.includes(undefined)) return was;
+      return marks.includes('red') ? 'fail' : marks.includes('orange') ? 'warn' : 'pass';
+   };
    return {
-      flags: (d.flags ?? []).filter((f) => f.code !== CHAT_DATE),
+      flags: left,
       checks: (d.checks ?? []).map((c) => {
          if (c.key !== 'authentic' || !c.notes.some((n) => gone.has(n))) return c;
          const notes = c.notes.filter((n) => !gone.has(n));
-         return { ...c, status: notes.length ? c.status : ('pass' as const), notes };
+         return { ...c, status: statusOf(notes, c.status), notes };
       })
    };
 };
@@ -3895,6 +4079,8 @@ export const withoutChatDate = <D extends { flags: Flag[] | null; checks: CheckS
 /**
  * "Sent before its pay period ended" marks from before the chat's own payslip was read (2026-12-27): the screenshot is looked
  * at again, once. Another payslip in it = the mark goes. Returns how many went. dry = only counts. Never throws.
+ * `again` on the mark = looked at. Several payslips have their own word for it: until 2026-12-29 the chat was held against
+ * the newest one only, so a mark with the old `true` on such a paper is looked at once more.
  */
 export const recheckChatDates = async (supabase: SupabaseClient, userId: string, opts: { dry?: boolean; read?: typeof readPayslipSource } = {}): Promise<number> => {
    let gone = 0;
@@ -3910,13 +4096,16 @@ export const recheckChatDates = async (supabase: SupabaseClient, userId: string,
          .limit(3);
       for (const d of (data ?? []) as Array<{ id: string; user_id: string; flags: Flag[]; checks: CheckSection[] | null; answers: BorrowerAnswer[] | null; extracted: Extracted | null }>) {
          const path = photoAnswerPath((d.answers ?? []).find((a) => a.id === 'p2')?.a, d.user_id);
-         if (!path || !d.extracted || d.flags.some((f) => f.code === CHAT_DATE && (f as Flag & { again?: boolean }).again)) continue;
+         if (!path || !d.extracted) continue;
+         const ends = slipEnds(d.extracted);
+         const looked = ends.length > 1 ? 'every payslip' : true;
+         if (d.flags.some((f) => f.code === CHAT_DATE && (f as Flag & { again?: unknown }).again === looked)) continue;
          const read = await (opts.read ?? readPayslipSource)(supabase, apiKey, path, d.extracted);
          if (!read) continue;
-         const red = chatDateFlag(read, d.extracted.period_end)?.severity === 'red';
+         const red = chatDateFlag(read, ends)?.severity === 'red';
          if (!red) gone++;
          if (opts.dry) continue;
-         const patch = red ? { flags: d.flags.map((f) => (f.code === CHAT_DATE ? { ...f, again: true } : f)) } : withoutChatDate(d);
+         const patch = red ? { flags: d.flags.map((f) => (f.code === CHAT_DATE ? { ...f, again: looked } : f)) } : withoutChatDate(d);
          const { error } = await supabase.from('income_documents').update(patch).eq('id', d.id);
          if (error) throw new Error(error.message);
       }
@@ -3927,15 +4116,20 @@ export const recheckChatDates = async (supabase: SupabaseClient, userId: string,
 };
 
 /** The team line for the chat-screenshot check. Pure. */
-export const sourceLine = (read: PayslipSourceRead | null, flag: Flag | null, periodEnd: string | null = null) => {
+export const sourceLine = (read: PayslipSourceRead | null, flag: Flag | null, ends: SlipEnds = null) => {
    if (!read) return '📸 Chat screenshot: couldn’t read it — open it in Admin → Income docs.';
+   const ours = endsOf(ends);
+   const fits = chatFitsNote(read, ours);
    const parts = [
       flag?.severity === 'red' ? `🔴 ${flag.detail}` : null,
       !read.shows_payslip ? '🟠 No payslip visible in the chat screenshot.' : null,
       !read.sent_date ? '🟠 No date visible next to the payslip in the chat.' : null,
-      otherSlipInChat(read, periodEnd) ? `ℹ️ The chat shows their payslip up to ${read.shown_end}, not the one they sent us (up to ${periodEnd}).` : null,
+      otherSlipInChat(read, ours)
+         ? `ℹ️ The chat shows their payslip up to ${read.shown_end}, not ${ours.length > 1 ? 'one of those' : 'the one'} they sent us (up to ${ours.join(', ')}).`
+         : null,
       flag?.severity === 'info' ? `✅ ${flag.detail}` : null,
-      read.sent_date && !flag ? `✅ Chat shows it sent on ${read.sent_date}, after the pay period ended.` : null,
+      read.sent_date && !flag && !fits ? `✅ Chat shows it sent on ${read.sent_date}, after the pay period ended.` : null,
+      fits ? `${fits.look ? '🟠' : 'ℹ️'} ${fits.text}` : null,
       read.notes ? `📝 ${read.notes}` : null
    ].filter(Boolean);
    return `📸 Chat screenshot check\n${parts.join('\n')}`;
@@ -4230,7 +4424,7 @@ export const PHOTO_NOT_PROOF_REPLY: Record<'en' | 'fil' | 'id', string> = {
 const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
    const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', userId).maybeSingle();
    if (!u?.messenger_psid) return false;
-   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)] });
+   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)], sameIsNoise: true, label: 'photo_thanks' });
    if (!sent.ok) console.error('messenger photo not-proof reply failed', sent.reason);
    return sent.ok;
 };
@@ -4254,7 +4448,7 @@ const replyPhotoWhy = async (
    const text = says
       ? photoWhyReply(lang, { kind: photoKindOf(why.reason), files: why.files, institution: why.institution, market: u.market, lesson, url: await sendLinkFor(supabase, userId) })
       : PHOTO_NOT_PROOF_REPLY[lang];
-   const sent = await sendMessengerMessage(u.messenger_psid, { text });
+   const sent = await sendMessengerMessage(u.messenger_psid, { text, sameIsNoise: true, label: says ? 'photo_why' : 'photo_thanks' });
    if (!sent.ok) {
       console.error('messenger photo not-proof reply failed', sent.reason);
       return { told: 'none', lessonId: null };
@@ -4296,7 +4490,7 @@ export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
       const lang = langOf(u.preferred_locale, u.market);
       // …and where the next one goes: their website link, not the chat (sendLink.ts).
       const url = await sendLinkFor(supabase, doc.user_id);
-      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n') });
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n'), answers: true });
       if (!sent.ok) {
          console.error('unasked proof ack failed', sent.reason);
          return false;
@@ -4387,10 +4581,10 @@ export const analyseIncomeDocument = async (
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user, error: userError }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
+   const [{ data: user, error: userError }, { data: kyc }, { data: loans }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
       supabase
          .from('users')
-         .select('username, display_name, monthly_income, market, whatsapp_number, viber_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .select('username, display_name, monthly_income, market, whatsapp_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
          .eq('id', row.user_id)
          .maybeSingle(),
       supabase
@@ -4403,12 +4597,11 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       supabase
          .from('loans')
-         .select('id, loan_amount, total_repayment_amount, due_date, loan_status')
+         .select('id, loan_amount, total_repayment_amount, due_date, loan_status, created_at, funded_at, on_hold_reason')
          .eq('borrower_user_id', row.user_id)
          .eq('repayment_status', 'Unpaid')
          .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle(),
+         .limit(20),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
       supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
@@ -4433,9 +4626,8 @@ export const analyseIncomeDocument = async (
    const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
    const betsUnder = smallBetsUnder(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === BETS_SETTING_KEY)?.value);
 
-   // The amount they were asking for when they sent it (loan form), else their open request.
-   const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
-   const askedRepay = row.requested_repay != null ? Number(row.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
+   const loan = loans?.[0] ?? null;
+   const { amount: askedAmount, repay: askedRepay, due_date: askedDue } = judgedAsk(row, loans);
    let steps: IncomeDocStep[] = [];
    try {
       steps = parseSteps(JSON.parse(stepsRow?.value ?? '[]'));
@@ -4453,7 +4645,8 @@ export const analyseIncomeDocument = async (
          : 'No open request';
    const docUrl = incomeDocUrl(id);
    // The link the team copies to the borrower (Messenger etc.) to send it again, with their ask kept.
-   const resendLink = `${DOCUMENTS_URL}${askedAmount != null ? `?back=loan&amount=${askedAmount}${askedRepay ? `&repay=${askedRepay}` : ''}` : ''}`;
+   const [ownAmount, ownRepay] = [row.requested_amount ?? askedAmount, row.requested_repay ?? askedRepay];
+   const resendLink = `${DOCUMENTS_URL}${ownAmount != null ? `?back=loan&amount=${ownAmount}${ownRepay ? `&repay=${ownRepay}` : ''}` : ''}`;
    const resendRow: TelegramInlineKeyboard[number] = [{ text: '📋 Copy resend link for them', copy_text: { text: resendLink } }];
    const idName = kyc?.full_name?.trim();
    // What they said, never the band we placed them in (saidPay.ts).
@@ -4520,7 +4713,7 @@ export const analyseIncomeDocument = async (
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
-      const text = resultPost(body, { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
+      const text = resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
@@ -4781,7 +4974,7 @@ export const analyseIncomeDocument = async (
    if (announced) await sendFiles();
 
    // AI labels and generator tags are in the file itself: a fake sign, so it always goes to the team.
-   const fileWarnings = facts
+   let fileWarnings = facts
       .flatMap((f) => [f.markers.aiLabel && `🔴 ${f.name}: ${f.markers.aiLabel}`, f.markers.generator && `🔴 ${f.name}: ${f.markers.generator} tag`])
       .filter(Boolean)
       .join('\n');
@@ -4818,13 +5011,18 @@ export const analyseIncomeDocument = async (
    // What Gemini could not read goes to the backup reader: a second step, so only a money history waits for it. What it
    // finds is for the team to look at (incomeDocPhotos.ts): it never turns anyone down.
    const withBackup = photoBackup(supabase, 'income');
-   const photoRows = (d: Extracted) => ({ redCode: GAMBLING_FLAG, history: countsForGambling(d), rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) ? allRows(d).length : 0 });
+   // Every file looked at (`photo.files` counts scans and PDFs with a broken text layer too): the rows came from there.
+   const photoRows = (d: Extracted, photo: PhotoCheck | null) => ({
+      redCode: GAMBLING_FLAG,
+      history: countsForGambling(d),
+      rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) || (photo?.files ?? 0) >= photoFiles.files.length ? allRows(d).length : 0
+   });
 
    // Printed words that came out wrong, on any photo (garbledWords.ts). Runs next to the read as well.
    const garbledRead = garbledWordsOn(chatRows) ? garbledIn(photosForWords(loaded), () => geminiKeyOf(supabase)) : Promise.resolve(null);
    // Does it say itself that it is a sample (samplePaper.ts)? Next to the read as well.
    const sampleRead =
-      sampleModeFrom(chatRows) === 'off' ? Promise.resolve(null) : pdfWords(loaded, passwords).then((texts) => sampleIn(photosForWords(loaded), texts, () => geminiKeyOf(supabase)));
+      sampleModeFrom(chatRows) === 'off' ? Promise.resolve(null) : pdfWords(loaded, passwords).then((texts) => sampleIn(photosForSample(loaded, texts), texts, () => geminiKeyOf(supabase)));
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
    // and never bounce them a second time. The earlier read is copied, and if they had been asked to
    // resend, sending the same file back means they're stuck — it waits for the team.
@@ -4841,7 +5039,7 @@ export const analyseIncomeDocument = async (
       .maybeSingle();
    // First read before that check existed: a garbled one is not copied, it is refused below like any other. Unless a person said yes to it.
    const personSaidYes = sameFile?.decision === 'approved' && !String(sameFile.decided_by ?? 'auto').startsWith('auto');
-   if (sameFile && (personSaidYes || ((await garbledRead)?.severity !== 'red' && (await sampleRead)?.level !== 'fake'))) {
+   if (sameFile && (personSaidYes || ((await garbledRead)?.severity !== 'red' && (await sampleRead)?.sample?.level !== 'fake'))) {
       const prev = sameFile as Record<string, unknown> & { created_at: string; verdict: Verdict | null; resend_reason: string | null; memo: string | null };
       const verdict: Verdict = !prev.verdict || prev.verdict === 'resend' ? 'needs_review' : prev.verdict;
       const when = new Date(prev.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -4859,10 +5057,11 @@ export const analyseIncomeDocument = async (
             ? gamblingInSend(prevDoc, merchants, [prevDoc.holder_name, kyc?.full_name, user?.display_name])
             : null;
       // The same for its photos: read from before they were checked line by line, or a check that failed, is done now.
-      const latePhotos =
-         prevDoc && countsForGambling(prevDoc) && !prevFlags.some((f) => f.code === GAMBLING_FLAG) && photosLeftUnchecked(files, prevChecks, GAMBLING_FLAG)
-            ? keepBackupFinds(photoFindings(lateRows, await withBackup(await checkPhotos(), photoFiles), photoRows(prevDoc)), prevFlags)
-            : null;
+      let latePhotos: ReturnType<typeof photoFindings> | null = null;
+      if (prevDoc && countsForGambling(prevDoc) && !prevFlags.some((f) => f.code === GAMBLING_FLAG) && photosLeftUnchecked(files, prevChecks, GAMBLING_FLAG)) {
+         const seen = await withBackup(await checkPhotos(), photoFiles);
+         latePhotos = keepBackupFinds(photoFindings(lateRows, seen, photoRows(prevDoc, seen)), prevFlags);
+      }
       if (latePhotos?.photos) {
          // What the earlier photo check said (a failed one) goes; what this one says takes its place.
          const old = prevFlags.filter((f) => GAMBLING_HOLD_FLAGS.has(f.code)).map((f) => f.detail);
@@ -4950,7 +5149,18 @@ export const analyseIncomeDocument = async (
       });
    };
    // It says itself that it is not real: nothing on it counts, nothing is asked, and the account is closed by the rule.
-   const sample = await within(sampleRead, 100_000);
+   const print = await within(sampleRead, 100_000);
+   // The three lines the team sees on each photo and PDF (fileChecks.ts). In the background, and nothing here reads them.
+   const asSent = full;
+   void saveFileChecks(supabase, () => ({
+      files: loaded.map((f) => ({ path: pathOf.get(f.bytes) ?? f.name, mime: f.mime, bytes: f.bytes, locked: f.mime === 'application/pdf' && readPdfInfo(f.bytes).encrypted })),
+      docType: asSent.doc_type,
+      extracted: asSent,
+      print,
+      sentDay: manilaDay(Date.parse(String(row.created_at)) || Date.now()),
+      account: kyc?.full_name
+   }));
+   const sample = print?.sample ?? null;
    if (sample?.level === 'fake') {
       const flag = sampleFlag(sample);
       fileFakeFlags.push(flag);
@@ -4978,6 +5188,13 @@ export const analyseIncomeDocument = async (
       fileFakeFlags.push(garbled);
       doc = { ...doc, readable: false, unreadable_reason: garbled.detail };
       full = { ...full, readable: false, unreadable_reason: garbled.detail };
+   }
+   // A day still to come, an example address (paperFake.ts, George 2026-12-29). Red like a mark in the file: the team looks,
+   // nothing approves itself, nobody is turned down by it, and the borrower hears nothing about it.
+   const madeUp = madeUpSigns({ docType: doc.doc_type, extracted: full, printed: print?.printed, sentDay: manilaDay(Date.parse(String(row.created_at)) || Date.now()), account: kyc?.full_name });
+   if (madeUp.length) {
+      fileFakeFlags.push(...madeUp.map(madeUpFlag));
+      fileWarnings = [fileWarnings, ...madeUp.map((s) => `🔴 ${s}`)].filter(Boolean).join('\n');
    }
    // A name on a photo that is not their ID name is read a second time, by another reader, before it counts or anyone is asked.
    const nameRead = await readNameAgain(
@@ -5154,7 +5371,7 @@ export const analyseIncomeDocument = async (
    // A usable pay paper in an earlier send that was not declined (a COE sent alone, or one inside a history send).
    const paperOnFile = ((mine ?? []) as Array<{ metrics: unknown; decision: string | null }>).some((r) => r.decision !== 'declined' && hasUsablePaper(r.metrics));
    const loanCtx: LoanContext | null =
-      askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
+      askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: askedDue } : null;
    // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
    const earlierSlips = countedReads((mine ?? []) as HalfRow[]);
    // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
@@ -5176,7 +5393,8 @@ export const analyseIncomeDocument = async (
       statedMonthlyIncome: isPlacedBand(user?.monthly_income) ? null : parseStatedIncome(user?.monthly_income),
       loan: loanCtx,
       photoRead: doc.from_photos ?? (loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime))),
-      phones: [user?.whatsapp_number, user?.viber_number]
+      // Only the WhatsApp number was proven to be theirs.
+      phones: [user?.whatsapp_number]
    });
    if (seenOn.some((u) => !strangers.has(u))) flags.push(ownAccountFlag());
    if (halfHold) {
@@ -5192,6 +5410,7 @@ export const analyseIncomeDocument = async (
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
    if (garbled) flags.push(garbled);
    if (sample) flags.push(sampleFlag(sample));
+   flags.push(...madeUp.map(madeUpFlag));
    if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
    const docChecks = paperChecks({
@@ -5200,7 +5419,8 @@ export const analyseIncomeDocument = async (
       idName: kyc?.full_name ?? null,
       sentAt: Date.parse(String(row.created_at)) || Date.now(),
       madeWith: madeWithOf(flags),
-      reused: reusedIn(flags)
+      reused: reusedIn(flags),
+      printed: print?.printed
    });
    const loansLine = docChecks && loanWords(docChecks);
    if (doc.left_out?.length) flags.push({ code: 'photo_not_counted', severity: 'info', detail: leftOutLine(doc.left_out) });
@@ -5225,7 +5445,7 @@ export const analyseIncomeDocument = async (
    // Gambling lines in the rows read, or on the photos: red, so it never approves by itself (also guarded below by name).
    // A history waits for its photo read. Anything else (a payslip) only for a moment: nothing in it depends on it.
    const photoSeen = countsForGambling(doc) ? await photosBacked : await within(photosRead, 8_000);
-   const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc));
+   const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc, photoSeen));
    // Under ₱1,000 in all: a warning, and a person decides (betSize.ts).
    const gambling = sizedGambling(gamblingSeen.red, betsUnder);
    if (gambling) flags.push(gambling);
@@ -5416,7 +5636,8 @@ export const analyseIncomeDocument = async (
    // it is not their payday.
    const otherName = rejectedNow ? null : otherNameOn({ doc_type: doc.doc_type, extracted: doc }, kyc?.full_name ?? null);
    const business = !rejectedNow && docChecks?.hold.includes('business_name') ? doc.holder_name : null;
-   const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
+   // Never about a test name (paperFake.ts): the question would tell them what we saw.
+   const whosePaper = isTestName(otherName) || isTestName(doc.holder_name) ? [] : otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
    // A loan it takes while they said "no debts", or a deduction nobody can name, and on a history the same round amount to
@@ -5431,7 +5652,13 @@ export const analyseIncomeDocument = async (
          : [];
    // An AI stamp and nothing else from an AI tool: asked for the original (photo enhancers leave it too).
    const originalAsk = !rejectedNow && onlyAiStamp(flags) ? [originalPhotoQuestion(country)] : [];
-   const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
+   // What we hold from every door (fileAsks.ts): a payslip from sign-up or a proof link, a history from the history step,
+   // what the ONE list says, what they answered on another send. Started here and read below, so it costs the AI's
+   // questions no time; only when one of the fixed asks could go out.
+   const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
+   const payslipAsks = doc.doc_type === 'payslip' && !rejectedNow;
+   const payPaperWanted = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs, paperOnFile);
+   const onFileLook = !rejectedNow && !teamOnly && (payslipAsks || payPaperWanted) ? loadOnFile(supabase, row.user_id, id) : Promise.resolve(null);
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
@@ -5447,11 +5674,20 @@ export const analyseIncomeDocument = async (
    // paper is left out too. Awaited only here, after the AI questions, so it never shortens their time budget.
    const payPapers = await papersRead;
    const paperInSend = payPapers.some(usablePaper);
-   const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
-   const payPaper =
-      payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs, paperOnFile)
-         ? [payPaperQuestion(country)]
-         : [];
+   const onFile = await onFileLook;
+   // The history with this payday (p3): not when a history from any door covers it, the list has their history or where
+   // their pay arrives, or they answered it on another payslip. Where the payslip came from (p2): once for all their
+   // payslips, so not after an answer. One still open on an older send is asked here: the app shows only the questions of
+   // the newest send, and left out it would never be answered.
+   const historyWanted = payslipAsks && !otherName && !hasHistoryForPayday(doc, otherDocs);
+   const historyHeld = historyWanted ? paydayHistoryHeld(onFile, (histories) => hasHistoryForPayday(doc, histories)) : null;
+   const proofQuestions = payslipAsks
+      ? payslipProofQuestions(country, { askHistory: historyWanted && !historyHeld, askSource: !(onFile && answeredBefore('p2', onFile.asks)), pay: payPeriodLabel(doc) })
+      : [];
+   // The pay paper (p4): not when a payslip is on file from any door, the list has their pay paper, or they answered it.
+   const paperHeld = payPaperWanted && !paperInSend ? payPaperHeld(onFile) : null;
+   if (historyHeld || paperHeld) console.log('income doc: not asked for what is on file', JSON.stringify({ id, history: historyHeld, pay_paper: paperHeld }));
+   const payPaper = payPaperWanted && !paperInSend && !paperHeld ? [payPaperQuestion(country)] : [];
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    const missingAsks =
       canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
@@ -5468,7 +5704,7 @@ export const analyseIncomeDocument = async (
            ...loanAsk,
            ...proofQuestions,
            ...payPaper,
-           ...(payPaper.length || paperInSend ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
+           ...(payPaper.length || paperInSend || paperHeld ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
         ];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
@@ -5592,6 +5828,7 @@ export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = 
    ]);
    const holder = otherNameOn(row, kyc?.full_name ?? null);
    if (!holder) return { ok: true, skipped: 'no other name on it' };
+   if (isTestName(holder)) return { ok: true, skipped: 'a test name: for the team, not asked' };
    const doc = row.extracted as Extracted | null;
    const question: BorrowerQuestion = whosePaperQuestion(holder, countryOf(user?.market, doc?.currency));
    const next = withWhosePaper<BorrowerQuestion>(row, question);
@@ -5631,18 +5868,17 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const askedAt = claimed.questions_asked_at ? Date.parse(String(claimed.questions_asked_at)) : NaN;
    const teamOnly = heard.length < pairs.length && !heard.some((p) => !(Date.parse(p.at ?? '') < askedAt));
 
-   const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
+   const [{ data: user, error: userError }, { data: chatRows }, { data: loans }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
       supabase.from('users').select('username, display_name, market, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
       supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH, ASK_ROUNDS_SWITCH]),
       supabase
          .from('loans')
-         .select('loan_amount, total_repayment_amount, due_date')
+         .select('loan_amount, total_repayment_amount, due_date, loan_status, created_at, funded_at, on_hold_reason')
          .eq('borrower_user_id', claimed.user_id)
          .eq('repayment_status', 'Unpaid')
          .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle(),
+         .limit(20),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
       supabase
          .from('kyc_identities')
@@ -5703,7 +5939,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    let source: { read: PayslipSourceRead | null; flag: Flag | null } | null = null;
    if (photoPath && apiKey && doc) {
       const read = await readPayslipSource(supabase, apiKey, photoPath, doc);
-      const flag = read ? chatDateFlag(read, doc.period_end) : null;
+      const flag = read ? chatDateFlag(read, slipEnds(doc)) : null;
       source = { read, flag };
       if (flag?.severity === 'red') {
          const flags = [...((claimed.flags ?? []) as Flag[]), flag];
@@ -5725,13 +5961,12 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // A pay paper sent alone (paperAlonePatch): their answer goes to the team below, with no AI opinion and so no
    // automatic approval. There is nothing in that row to lend on.
    if (apiKey && doc && metrics && !teamOnly && !isPaperAloneRow(doc, claimed.metrics)) {
-      const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
-      const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
+      const { amount, repay, due_date: due } = judgedAsk(claimed, loans);
       const borrower = await borrowerContext(supabase, claimed.user_id);
       ai = await writeDirection(apiKey, {
          borrower,
          earlier_opinions_on_this_borrower: claimed.ai_note ? earlierOpinions(borrower, [{ created_at: claimed.created_at, ai_note: claimed.ai_note }]) : [],
-         loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
+         loan_usd: amount != null ? { amount, repay: repay ?? amount, due: due ?? 'about 30 days after funding' } : null,
          ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
          monthly_income_stands_on: incomeBasis(doc, metrics),
@@ -5743,7 +5978,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          score: claimed.score,
          their_answers_to_our_questions: heard.map(({ question, answer }) => ({ question, answer })),
          ...(against.length ? { their_answers_do_not_match_their_papers: against.map((l) => l.text) } : {}),
-         ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
+         ...(source
+            ? {
+                 payslip_chat_screenshot: {
+                    read: source.read,
+                    date_check: [source.flag?.detail, source.read ? chatFitsNote(source.read, slipEnds(doc))?.text : null].filter(Boolean).join(' ') || null
+                 }
+              }
+            : {})
       }, definitions, await loadPaperLessons(supabase)).catch((err) => {
          console.error('income doc re-read failed', err);
          return null;
@@ -5855,7 +6097,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       saidBet?.detail ?? null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai, teamOnly),
-      source ? sourceLine(source.read, source.flag, doc?.period_end ?? null) : null
+      source ? sourceLine(source.read, source.flag, doc ? slipEnds(doc) : null) : null
    ]
       .filter(Boolean)
       .join('\n\n')
@@ -6074,7 +6316,9 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    const inChat = left ? msg : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
-      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
+      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } },
+      // They may have sent it again on the website, which Messenger does not see: "still not readable" must reach them.
+      answers: true
    });
    if (messenger.ok) sent.push('Messenger');
    if (idSent) sent.push('Telegram');

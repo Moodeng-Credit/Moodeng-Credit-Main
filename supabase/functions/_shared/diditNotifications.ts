@@ -4,6 +4,7 @@ import { classifyKycOutcome, diditConsoleButton, kycReviewKeyboard, kycTriesKeyb
 import { sendEmail } from './email.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildVerificationDecisionPushPayload, type PushLocale } from './pushMessages.ts';
+import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { kycTriesLeft } from './preKycGate.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -62,6 +63,31 @@ export const claimDiditNotification = async (
    }
 };
 
+/**
+ * The team's ID check post, without computer ids: "🪪 ID check — ❌ Declined · Ana Test (@anatest)", then the reason.
+ * The @username and a real email stay in the first line: teamFacebook.ts finds the person by them. A made-up address
+ * (phone_…@moodeng.app) is left out. Pure.
+ */
+export const idCheckPost = (
+   outcome: string,
+   p: { email?: string | null; username?: string | null; display_name?: string | null } | null
+): { title: string; reason: string | null } => {
+   const [result, ...rest] = outcome.split(' — ');
+   const reason = rest.join(' — ').trim();
+   const name = p?.display_name?.trim() || null;
+   const handle = p?.username?.trim().replace(/^@/, '') || null;
+   const email = p?.email?.trim() || null;
+   const who = [
+      name && handle ? `${name} (@${handle})` : name || (handle ? `@${handle}` : null),
+      email && !isPlaceholderEmail(email) ? email : null
+   ].filter(Boolean);
+   return {
+      title: `🪪 ID check — ${[/duplicate/i.test(result) && reason ? `${result.trim()}, ${reason}` : result.trim(), ...(who.length ? who : ['no name saved'])].join(' · ')}`,
+      // Only a decline carries a reason; the other outcomes' tails ("user is now verified") say nothing new.
+      reason: reason && /declined/i.test(result) ? reason : null
+   };
+};
+
 // Fire-and-forget Telegram alert so the team hears about KYC outcomes (especially
 // manual reviews, which otherwise sit invisible until the user complains).
 // Destination = telegram_bot_settings key 'kyc_alert_chat_id'; no-ops when unset.
@@ -86,7 +112,7 @@ export const notifyAdmins = async (
          .eq('id', userId)
          .maybeSingle();
       const p = profile as { email?: string; username?: string; display_name?: string | null } | null;
-      const who = [p?.username, p?.email].filter(Boolean).join(' · ') || userId;
+      const { title, reason } = idCheckPost(outcome, p);
 
       // A decline uses one of their 3 KYC tries (kyc_declines, counted by the time this runs).
       // Out of tries → they're asked to message us; claim the "out of tries" alert so
@@ -118,7 +144,7 @@ export const notifyAdmins = async (
       if (verdictStamp) await stampDecisionCards(adminSupabase, 'kyc_review', userId, verdictStamp);
 
       if (chatId) {
-         const text = `🪪 Didit KYC — ${outcome}\nUser: ${who}\nUser ID: ${userId}${sessionId ? `\nSession: ${sessionId}` : ''}${triesLine}`;
+         const text = `${title}${reason ? `\nReason: ${reason}` : ''}${triesLine}`;
          const links = [diditConsoleButton(sessionId), openInAdminButton(userId, p?.username)];
          // Manual review waits on the Didit verdict; out of tries waits on 🔁 / /kycretry — both are
          // remembered so they get stamped. Other outcomes are news, not a to-do.
@@ -127,11 +153,16 @@ export const notifyAdmins = async (
             ? sendAdminCard(adminSupabase, chatId, {
                  kind,
                  refId: userId,
-                 text: kind === 'kyc_review' ? `${text}\n\nLook at the ID in Didit, then tap ✅ Approve or ❌ Decline.` : text,
+                 aboutUserIds: [userId],
+                 // The one card where a person opens Didit: it keeps the session id, to paste into the search there.
+                 text:
+                    kind === 'kyc_review'
+                       ? `${text}\n\nLook at the ID in Didit, then tap ✅ Approve or ❌ Decline.${sessionId ? `\nDidit session: ${sessionId}` : ''}`
+                       : text,
                  keyboard:
                     kind === 'kyc_tries' ? kycTriesKeyboard(userId, p?.username, sessionId) : kycReviewKeyboard(userId, p?.username, sessionId)
               })
-            : sendTelegramMessage(chatId, text, { inlineKeyboard: [links] })
+            : sendTelegramMessage(chatId, text, { inlineKeyboard: [links], aboutUserIds: [userId] })
          ).catch((err: unknown) => console.error('[diditNotifications] Telegram admin alert failed:', err instanceof Error ? err.message : err));
       }
 
@@ -146,13 +177,11 @@ export const notifyAdmins = async (
          {
             embeds: [
                {
-                  title: `🪪 Didit KYC — ${outcome}`,
+                  title,
                   url: adminUserUrl(userId, p?.username),
                   color: outcomeColor[outcome.toLowerCase()] ?? 0x5865f2,
                   fields: [
-                     { name: 'User', value: who, inline: true },
-                     { name: 'User ID', value: userId, inline: true },
-                     ...(sessionId ? [{ name: 'Session', value: sessionId, inline: false }] : []),
+                     ...(reason ? [{ name: 'Reason', value: reason, inline: false }] : []),
                      ...(triesLine ? [{ name: 'KYC tries', value: triesLine.trim(), inline: false }] : [])
                   ],
                   timestamp: new Date().toISOString()
@@ -309,7 +338,9 @@ export const notifyUser = async (
       if (user.messenger_psid) {
          const result = await sendMessengerMessage(user.messenger_psid, {
             text: `${copy.subject}\n\n${copy.body(reason)}`,
-            card: { title: copy.subject, button: { title: copy.cta, url: verifyUrl } }
+            card: { title: copy.subject, button: { title: copy.cta, url: verifyUrl } },
+            // Their new try is on the website: Messenger does not see it.
+            answers: true
          }).catch((err: unknown) => {
             console.error('[diditNotifications] User Messenger notification failed:', err instanceof Error ? err.message : err);
             return null;

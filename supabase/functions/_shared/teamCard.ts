@@ -4,7 +4,7 @@
 //   - facts come from the paper, their own answers or a check in code. An AI's opinion is never written as a fact:
 //     it goes under its own "may be wrong" heading, or stays on the admin page.
 // Everything else (every answer, the AI's notes, the score's parts) is one tap away on the admin page. Pure.
-import { type DiscordPayload, linkButtonRow } from './discord.ts';
+import { type DiscordEmbed, type DiscordPayload, linkButtonRow } from './discord.ts';
 
 export type TeamCard = {
    title: string;
@@ -54,10 +54,10 @@ export const money = (n: number, currency?: string | null): string => {
 /** Typed text can't turn into bold, a hidden link or a heading on Discord. Pure. */
 export const plainForDiscord = (text: string) => text.replace(/([\\*_~`|[\]<>])/g, '\\$1');
 
-const body = (card: TeamCard, esc: (s: string) => string, bold: (s: string) => string) =>
+const body = (card: TeamCard, esc: (s: string) => string, bold: (s: string) => string, facts = card.facts) =>
    [
       card.checks.length ? [bold(CHECK_HEADING), ...card.checks.map((c) => `• ${esc(c)}`)].join('\n') : '',
-      card.facts.map((f) => `${bold(`${f.label}:`)} ${esc(f.value)}`).join('\n'),
+      facts.map((f) => `${bold(`${f.label}:`)} ${esc(f.value)}`).join('\n'),
       card.aiNotes?.length ? [bold(AI_HEADING), ...card.aiNotes.map((c) => `• ${esc(c)}`)].join('\n') : ''
    ].filter(Boolean);
 
@@ -71,18 +71,46 @@ export const safeCard = (build: () => TeamCard, plain: Pick<TeamCard, 'title' | 
    }
 };
 
-export const toDiscord = (card: TeamCard): DiscordPayload => ({
-   embeds: [
-      {
-         title: short(card.title, 200),
-         url: card.url,
-         description: body(card, plainForDiscord, (s) => `**${s}**`).join('\n\n').slice(0, 4000),
-         color: COLOR[card.tone],
-         ...(card.footer ? { footer: { text: short(card.footer, 300) } } : {})
-      }
-   ],
-   components: linkButtonRow(card.buttons)
-});
+const MAX_FIELDS = 9;
+// Up to this long, facts stand next to each other (three in a row); a longer one gets its own line.
+const INLINE_VALUE = 40;
+// Discord refuses an embed over 6,000 characters in all. The rest is left for the outcome stamped on it later.
+const EMBED_ROOM = 4600;
+
+/** The facts as Discord fields. Pure. */
+export const factFields = (facts: TeamCard['facts']): NonNullable<DiscordEmbed['fields']> => {
+   const values = facts.slice(0, MAX_FIELDS).map((f) => plainForDiscord(f.value).trim() || '—');
+   const max = values.reduce((sum, v) => sum + Math.min(v.length, 1024), 0) > 2700 ? 300 : 1024;
+   return values.map((value, i) => ({
+      name: short(facts[i].label, 100) || '—',
+      value: value.length > max ? `${value.slice(0, max - 1)}…` : value,
+      inline: facts[i].value.length <= INLINE_VALUE
+   }));
+};
+
+/** What to look at first on top, the facts as fields under it. A tenth fact and on stay in the text. */
+export const toDiscord = (card: TeamCard): DiscordPayload => {
+   const title = short(card.title, 200);
+   const footer = card.footer ? short(card.footer, 300) : '';
+   const fields = factFields(card.facts);
+   const used = title.length + footer.length + fields.reduce((sum, f) => sum + f.name.length + f.value.length, 0);
+   const description = body(card, plainForDiscord, (s) => `**${s}**`, card.facts.slice(MAX_FIELDS))
+      .join('\n\n')
+      .slice(0, Math.min(4000, EMBED_ROOM - used));
+   return {
+      embeds: [
+         {
+            title,
+            url: card.url,
+            ...(description ? { description } : {}),
+            color: COLOR[card.tone],
+            ...(fields.length ? { fields } : {}),
+            ...(footer ? { footer: { text: footer } } : {})
+         }
+      ],
+      components: linkButtonRow(card.buttons)
+   };
+};
 
 /** Plain text (the team's Telegram posts have no formatting); the buttons are the caller's keyboard. */
 export const toTelegram = (card: TeamCard): string =>

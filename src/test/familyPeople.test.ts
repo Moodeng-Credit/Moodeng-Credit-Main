@@ -1,9 +1,14 @@
 // The "Your family" card: its answer, the sum of what is left each month, and what the team sees and can ask. All made up.
+import { createElement } from 'react';
+
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { FamilyBlock } from '@/app/admin/scorecard/FamilyBlock';
 import { familyFact, familyQuestions, namedFamilyMonth } from '@/app/admin/scorecard/familyView';
-import { buildHouseholdBudget, familyText, type HouseholdUser } from '@/app/admin/scorecard/householdBudget';
+import { basicsAfterHelp, basicsNote, buildHouseholdBudget, familyText, type HouseholdUser } from '@/app/admin/scorecard/householdBudget';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { FAMILY_PEOPLE_OFF, type FamilyPeople, familyPeopleFrom, familyPeopleStateFrom, validFamilyPeople } from '@/lib/familyPeople';
 
 const NOBODY = { kids: 0, partner: 0, parents: 0, others: 0 };
@@ -48,14 +53,15 @@ const sum = (user: HouseholdUser, goes: MoneyGoes | null = null) => {
    if (!h) throw new Error('no sum');
    return h;
 };
-const left = (user: HouseholdUser) => [sum(user).leftAfterBills, sum(user).leftAfterNeeds];
+/** After bills, then after basics: the low end and the high end. */
+const left = (user: HouseholdUser) => [sum(user).leftAfterBills, sum(user).leftAfterNeedsLow, sum(user).leftAfterNeeds];
 
 describe('the sum of what is left', () => {
    const before = { pay: 18_000, rent: 3000, bills: 1200, remit: 2000, kids: 2, others: 1 };
 
    it('without the card it is the same as before, whatever else is in its place', () => {
       const asBefore = sum(person(before));
-      expect([asBefore.leftAfterBills, asBefore.leftAfterNeeds]).toEqual([11_800, -200]);
+      expect(left(person(before))).toEqual([11_800, 2500, 5910]);
       for (const family of [undefined, null, {}, [], 'x', { ...card(), v: 2 }])
          expect(sum(person({ ...before, family }))).toEqual(asBefore);
       expect('family' in asBefore).toBe(false);
@@ -64,33 +70,30 @@ describe('the sum of what is left', () => {
    it('somebody who gets money somewhere else is not fed at home too', () => {
       const family = card({ home: { ...NOBODY, kids: 2 }, away: [{ who: 'parents', n: 1, php: 2000 }], school: { php: 0 } });
       // ₱2,000 is on "Your pay" as well: it comes off once.
-      expect(left(person({ ...before, family }))).toEqual([11_800, 2800]);
+      expect(left(person({ ...before, family }))).toEqual([11_800, 4600, 7240]);
       expect(sum(person({ ...before, family })).people).toBe(3);
    });
 
    it('a partner who pays half, and school', () => {
       const family = card({ home: { ...NOBODY, kids: 2, partner: 1 }, helper: { who: 'partner', share: 'half' }, school: { php: 1000 } });
-      expect(left(person({ pay: 20_000, rent: 2500, bills: 1000, debts: 1500, family }))).toEqual([14_000, 8000]);
+      expect(left(person({ pay: 20_000, rent: 2500, bills: 1000, debts: 1500, family }))).toEqual([14_000, 9350, 11_055]);
    });
 
    it('alone, with kids in the province', () => {
       const family = card({ away: [{ who: 'kids', n: 2, php: 5000 }] });
       expect(left(person({ pay: 15_000, rent: 2000, bills: 500, paluwagan: 1000, remit: 5000, kids: 2, others: 0, family }))).toEqual([
-         6500, 3500
+         6500, 3500, 4600
       ]);
    });
 
    it('not sure: the amount from "Your pay" stands in, else the sum says what is missing', () => {
       const family = card({ home: { ...NOBODY, parents: 1 }, away: [{ who: 'others', n: 1, php: null }] });
       const known = sum(person({ pay: 12_000, bills: 800, remit: 1500, family }));
-      expect([known.leftAfterBills, known.leftAfterNeeds, known.family?.sentFromPay, known.family?.unsure]).toEqual([
-         9700,
-         3700,
-         true,
-         null
-      ]);
+      expect([known.leftAfterBills, known.leftAfterNeedsLow, known.leftAfterNeeds]).toEqual([9700, 4600, 6470]);
+      expect([known.family?.sentFromPay, known.family?.unsure]).toEqual([true, null]);
       const open = sum(person({ pay: 12_000, bills: 800, family }));
-      expect([open.leftAfterBills, open.leftAfterNeeds, open.family?.unsure]).toEqual([null, 5200, 'money to other family']);
+      expect([open.leftAfterBills, open.leftAfterNeedsLow, open.leftAfterNeeds]).toEqual([null, null, null]);
+      expect(open.family?.unsure).toBe('money to other family');
    });
 
    it('not sure about one, sure about another: the larger of the two sums, never both', () => {
@@ -102,10 +105,32 @@ describe('the sum of what is left', () => {
       expect(sum(person({ pay: 12_000, remit: 300, family: card({ away }) })).sendsPhp).toBe(500);
    });
 
+   it('not sure about school: the same', () => {
+      const family = card({ home: { ...NOBODY, kids: 1 }, school: { php: null } });
+      expect(left(person({ pay: 12_000, bills: 800, family }))).toEqual([null, null, null]);
+   });
+
+   it('a helper’s share comes off both ends of the basics', () => {
+      const home = { ...NOBODY, kids: 2, partner: 1 };
+      expect([null, 'little', 'half', 'most'].map((share) => basicsAfterHelp(4, share as never))).toEqual([
+         { low: 5890, high: 9300 },
+         { low: 4418, high: 6975 },
+         { low: 2945, high: 4650 },
+         { low: 1900, high: 3000 }
+      ]);
+      const h = sum(person({ pay: 20_000, family: card({ home, helper: { who: 'partner', share: 'half' }, school: { php: 0 } }) }));
+      expect([h.needsPhp, h.needsHighPhp, basicsNote(h)]).toEqual([
+         2945,
+         4650,
+         'our estimate, each person after the first counts for less; partner pays about half'
+      ]);
+   });
+
    it('a helper never brings the basics under one person’s', () => {
       const family = card({ home: { ...NOBODY, partner: 1 }, helper: { who: 'partner', share: 'most' } });
       const h = sum(person({ pay: 10_000, rent: null, bills: 600, family }));
-      expect([h.needsPhp, h.leftAfterBills, h.leftAfterNeeds, h.notAsked]).toEqual([3000, null, 6400, 'rent']);
+      expect([h.needsPhp, h.needsHighPhp, h.notAsked]).toEqual([1900, 3000, 'rent']);
+      expect([h.leftAfterBills, h.leftAfterNeedsLow, h.leftAfterNeeds]).toEqual([null, 6400, 7500]);
    });
 
    it('"nobody else lives on this money" is not asked of somebody who sends money home', () => {
@@ -221,5 +246,34 @@ describe('what the team reads and can ask', () => {
          )
       ).toBe(1500);
       expect(namedFamilyMonth({ ...goes, days: 10 }, new Map([['a', 'family' as const]]))).toBeNull();
+   });
+});
+
+describe('the opened rows', () => {
+   /** The words on the screen, without the tags and the joiners that keep a line together. */
+   const words = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
+      renderToStaticMarkup(el)
+         .replace(/<[^>]+>/g, ' ')
+         .replace(/\u2060/g, '')
+         .replace(/\s+/g, ' ')
+         .replace(/₱ /g, '₱');
+   const family = card({ home: { ...NOBODY, kids: 2, partner: 1 }, helper: { who: 'partner', share: 'half' }, school: { php: 1000 } });
+   it('the Family row has the same range of basics as the sum', () => {
+      const h = sum(person({ pay: 20_000, family }));
+      const text = words(createElement(FamilyBlock, { household: h, questions: [], goes: null }));
+      expect(text).toContain('Basics for 4 people');
+      expect(text).toContain('₱2,945 to ₱4,650');
+      expect(text).toContain(basicsNote(h));
+   });
+   it('money left: a range, and with "not sure" two boxes that say why', () => {
+      const known = words(createElement(MoneyLeftBlock, { household: sum(person({ pay: 20_000, family })) }));
+      expect(known).toContain('₱14,350 to ₱16,055');
+      expect(known).toContain('Left after basics');
+      const open = words(
+         createElement(MoneyLeftBlock, { household: sum(person({ pay: 20_000, family: { ...family, school: { php: null } } })) })
+      );
+      expect(open.match(/Not worked out: not sure about school costs/g)).toHaveLength(2);
+      const kids = words(createElement(MoneyLeftBlock, { household: sum(person({ pay: 20_000 })) }));
+      expect(kids).toContain('Not worked out: kids not asked yet');
    });
 });

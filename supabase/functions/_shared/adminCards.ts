@@ -60,8 +60,8 @@ export type CardLink = { text: string; url: string };
 
 // The after-state of a card. `by` and `at` make the footer ("Decided by @george · …", or another
 // `verb` such as "Tapped by" for an already-decided tap); `detail` goes under the header.
-// `buttons` (Telegram only) stay on the decided card above its links — e.g. ✅ Approve anyway on a
-// no-show, for a borrower who turns up late and gets a separate call.
+// `buttons` (Telegram only) stay on the decided card above its links — e.g. "They came after all" on a
+// no-show, or the yes / no for a loan once they showed up.
 export type CardStamp = {
    header: string;
    detail?: string | null;
@@ -139,12 +139,11 @@ export const openInAdminButton = (userId: string, username?: string | null): Car
    url: adminUserUrl(userId, username)
 });
 
-// ✅ Approve anyway, for a no-show card: they turned up late / apologised and the team met them on a
-// separate call. Same callback as the call card's ✅ Showed up ("vc:a:<user id>", parsed by
-// videoCallOutcome.parseOutcomeCallback) but without a call key, so it still works after a rebook.
-// recordCallOutcome turns the no-show into "showed up", approves them and sends the approval message.
-export const approveAnywayButtons = (userId: string): TelegramInlineKeyboard => [
-   [{ text: '✅ Approve anyway (met them later)', callback_data: `vc:a:${userId}` }]
+// For a no-show card: they turned up late / apologised and the team met them on a separate call. Same callback as
+// the call card's ✅ Showed up ("vc:a:<user id>", parsed by videoCallOutcome.parseOutcomeCallback) but without a
+// call key, so it still works after a rebook. It says they came; the yes for a loan is the next press.
+export const cameAfterAllButtons = (userId: string): TelegramInlineKeyboard => [
+   [{ text: '✅ They came after all', callback_data: `vc:a:${userId}` }]
 ];
 
 // Adds the 👤 Open in admin link to a set of link rows unless one is already there.
@@ -182,10 +181,13 @@ export const rememberAdminCard = async (
 export const sendAdminCard = async (
    svc: SupabaseClient,
    chatId: number | string,
-   card: { kind: AdminCardKind; refId: string; text: string; keyboard?: TelegramInlineKeyboard }
+   card: { kind: AdminCardKind; refId: string; text: string; keyboard?: TelegramInlineKeyboard; aboutUserIds?: string[] }
 ) => {
    const text = truncateForTelegram(card.text);
-   const sent = await sendTelegramMessage(chatId, text, card.keyboard ? { inlineKeyboard: card.keyboard } : {});
+   const sent = await sendTelegramMessage(chatId, text, {
+      ...(card.keyboard ? { inlineKeyboard: card.keyboard } : {}),
+      ...(card.aboutUserIds ? { aboutUserIds: card.aboutUserIds } : {})
+   });
    await rememberAdminCard(svc, { ...card, text }, sent);
    return sent;
 };
@@ -267,7 +269,19 @@ export const stampDecisionCards = async (
    refId: string,
    header: string | CardStamp,
    detail: Omit<CardStamp, 'header'> & { final?: boolean } = {}
-): Promise<number> => {
+): Promise<number> => (await stampCardsCounted(svc, kind, refId, header, detail)).stamped;
+
+/**
+ * The same, and says how many Discord cards really were edited (`discord`): then the outcome is on Discord already and a
+ * new line about it is not needed. 0 = no card there, or the edit failed: post the line.
+ */
+export const stampCardsCounted = async (
+   svc: SupabaseClient,
+   kind: AdminCardKind,
+   refId: string,
+   header: string | CardStamp,
+   detail: Omit<CardStamp, 'header'> & { final?: boolean } = {}
+): Promise<{ stamped: number; discord: number }> => {
    const { final = true, ...rest } = detail;
    const stamp: CardStamp = typeof header === 'string' ? { ...rest, header } : { ...header, ...rest };
    try {
@@ -279,14 +293,14 @@ export const stampDecisionCards = async (
          : await query.select(columns).eq('kind', kind).eq('ref_id', refId);
       if (error) {
          console.error('adminCards: claiming cards failed', kind, refId, error.message);
-         return 0;
+         return { stamped: 0, discord: 0 };
       }
       const refs = (data ?? []) as MessageRef[];
-      await Promise.all(refs.map((ref) => stampRef(ref, { ...stamp, at })));
-      return refs.length;
+      const edited = await Promise.all(refs.map((ref) => stampRef(ref, { ...stamp, at })));
+      return { stamped: refs.length, discord: refs.filter((ref, i) => ref.channel === 'discord' && edited[i]).length };
    } catch (err) {
       console.error('adminCards: stampDecisionCards failed', kind, refId, err instanceof Error ? err.message : err);
-      return 0;
+      return { stamped: 0, discord: 0 };
    }
 };
 

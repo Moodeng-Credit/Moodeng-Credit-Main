@@ -359,6 +359,26 @@ describe('rent and bills', () => {
          more: 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec'
       });
    });
+   it('older months on the bill are said on the row, with what the bill says, also when they said the month right', () => {
+      const papers = [paper('bill', 'ok')];
+      const old = photo({ amountPhp: 9400, monthsLate: 3, behind: true, parts: { month: 1900, before: 7500 } });
+      expect(view({ user: person({ none: false, amount: 1900 }), papers, bills: [old] }).row('bills')).toMatchObject({
+         state: 'ask',
+         word: 'Overdue',
+         fact: 'Says ₱3,000 rent, ₱1,900 water and electricity, but the electricity bill says ₱9,400',
+         more: 'Electricity bill (Sample Electric): ₱9,400, due 22 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
+      });
+      // Read before we asked for the two parts: the total and how late are still said.
+      const before = photo({ amountPhp: 9400, monthsLate: 3, behind: true, parts: null, monthly: false });
+      expect(view({ user: person({ none: false, amount: 1900 }), papers, bills: [before] }).row('bills')).toMatchObject({
+         word: 'Overdue',
+         more: 'Electricity bill (Sample Electric): ₱9,400, due 22 Dec, 3 months overdue, so not one month’s cost'
+      });
+      expect(view({ user: {}, papers, bills: [old] }).row('bills').fact).toBe('The electricity bill says ₱9,400');
+      const missing = view({ user: person({ none: false, amount: 1900 }), papers: [paper('bill', 'missing')], bills: [old] }).row('bills');
+      expect(missing).toMatchObject({ state: 'missing', word: 'Missing' });
+      expect(missing.fact).toContain('but the electricity bill says ₱9,400');
+   });
    it('a missing paper is never hidden by the two figures that do not agree', () => {
       const r = view({ user: person({ none: false, amount: 1000 }), papers: [paper('bill', 'missing')], bills: [photo()] }).row('bills');
       expect(r).toMatchObject({ state: 'missing', word: 'Missing' });
@@ -430,7 +450,9 @@ describe('money left each month', () => {
    it('worked out from the payslip, twice a month', () => {
       const r = view({ user: costs(3000), income: income({ payslip: slip() }) }).row('left');
       expect(r).toMatchObject({ state: 'covered', word: 'Worked out' });
-      expect(r.fact).toBe('₱13,000 of ₱16,000 a month (on the payslip), after rent, bills and debts');
+      expect(r.fact).toBe(
+         'About ₱10,000 to ₱11,100 after basics for one person. About ₱13,000 of about ₱16,000 a month (on the payslip), after rent, bills and debts'
+      );
    });
    it('nothing left is something to ask about', () => {
       expect(view({ user: costs(16000), income: income({ payslip: slip() }) }).row('left')).toMatchObject({
@@ -439,14 +461,19 @@ describe('money left each month', () => {
       });
    });
    it('below zero after basics is something to ask about, and says so first', () => {
-      const r = view({ user: { ...costs(9000), about_kids: 3 }, income: income({ payslip: slip() }) }).row('left');
+      const r = view({ user: { ...costs(12000), about_kids: 3 }, income: income({ payslip: slip() }) }).row('left');
       expect(r).toMatchObject({ state: 'ask', word: 'Ask about it' });
       expect(r.fact).toMatch(
-         /^−₱[\d,]+ after basics for 4 people\. ₱7,000 of ₱16,000 a month \(on the payslip\), after rent, bills and debts$/
+         /^About −₱5,300 to −₱1,890 after basics for 4 people\. About ₱4,000 of about ₱16,000 a month \(on the payslip\), after rent, bills and debts$/
       );
       // The one more they looked after was not asked: the number is the least it can be.
-      const some = view({ user: { ...costs(9000), about_kids: 3, about_others: null }, income: income({ payslip: slip() }) }).row('left');
+      const some = view({ user: { ...costs(12000), about_kids: 3, about_others: null }, income: income({ payslip: slip() }) }).row('left');
       expect(some.fact).toContain('after basics for at least 4 people.');
+   });
+   it('a range on both sides of zero is shown, and is nothing to ask about', () => {
+      const r = view({ user: { ...costs(9000), about_kids: 3 }, income: income({ payslip: slip() }) }).row('left');
+      expect(r).toMatchObject({ state: 'covered', word: 'Worked out' });
+      expect(r.fact).toMatch(/^About −₱2,300 to ₱1,110 after basics for 4 people\. /);
    });
    it('below zero, with pay they only said and costs not asked: still ask, and nothing is hidden', () => {
       const user = { ...costs(9000), about_kids: 3, loan_checkin: { answers: { rent: { mode: 'pay', amount: 9000 } } }, ...routed(null) };

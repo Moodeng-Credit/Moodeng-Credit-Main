@@ -27,7 +27,8 @@ export const PHOTO_NOT_READ = 'photo reader: ';
  */
 export const PHOTO_READER_BUDGET_MS = 85_000;
 
-export type PagePhoto = { name: string; mime: string; data: string };
+/** `note`: what the reader must know about this one page (a PDF whose text layer is broken). Absent = nothing. */
+export type PagePhoto = { name: string; mime: string; data: string; note?: string };
 export type PhotoReader = {
    model: string;
    /** Are the days of a history checked against what is printed (historyDates.ts)? Absent = no. */
@@ -42,6 +43,7 @@ export const PHOTO_NOTE = `
 The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.`;
 
 const picture = (p: PagePhoto): GeminiPart => ({ inlineData: { mimeType: p.mime, data: p.data } });
+const label = (p: PagePhoto, i: number, n: number): GeminiPart => ({ text: `Photo ${i + 1} of ${n} (${p.name}):${p.note ? ` ${p.note}` : ''}` });
 
 /** The requests' parts: one picture each, worded as in the test; or all pictures in one request. Pure. */
 export const photoRequests = (photos: PagePhoto[], together = false): GeminiPart[][] => {
@@ -49,12 +51,12 @@ export const photoRequests = (photos: PagePhoto[], together = false): GeminiPart
    if (together)
       return [
          [
-            ...photos.flatMap((p, i): GeminiPart[] => [{ text: `Photo ${i + 1} of ${n} (${p.name}):` }, picture(p)]),
+            ...photos.flatMap((p, i): GeminiPart[] => [label(p, i, n), picture(p)]),
             { text: `Read these ${n} photos as one person's proof of income. page = the photo's number. Reply in json.` }
          ]
       ];
    return photos.map((p, i) => [
-      { text: `Photo ${i + 1} of ${n} (${p.name}):` },
+      label(p, i, n),
       picture(p),
       { text: `Read photo ${i + 1} of ${n} as one person's proof of income. Reply in json.` }
    ]);

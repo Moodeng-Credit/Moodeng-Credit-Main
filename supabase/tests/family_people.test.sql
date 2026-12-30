@@ -1,4 +1,4 @@
--- Behaviour tests for 20261229200000_family_people. Run by family_people.sh on a throwaway database. Everyone is made up.
+-- Behaviour tests for 20261230200000_family_people. Run by family_people.sh on a throwaway database. Everyone is made up.
 \set ON_ERROR_STOP 1
 create temp table results (name text, ok boolean, detail text);
 create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$

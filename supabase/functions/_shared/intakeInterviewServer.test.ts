@@ -509,6 +509,7 @@ Deno.test('Messenger: numbered quick replies, typed answers, the summary under t
    const w = world({ status: 'graded' });
    assertEquals(await startFollowup(store(w), deps(w), 'ps1', CARD), true);
    assertEquals(w.sent[0], {
+      label: 'interview_question',
       psid: 'psid1',
       text: '(1 of about 2) Is the proof you sent yours, from the last 2 months?\n\n1. Yes, mine and recent\n2. It’s mine but older\n3. It belongs to someone else',
       quickReplies: ['1', '2', '3']

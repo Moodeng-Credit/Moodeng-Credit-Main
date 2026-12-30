@@ -12,7 +12,8 @@ export const IDLE_MS = 10 * 60_000;
 export const OLD_PAGE_MS = 6 * 60 * 60_000;
 
 const TEXT_BOX = 'textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range])';
-const DIALOG = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]';
+/** The last one is the window with a borrower's papers (PaperWindow.tsx): open during a whole call, often with Zoom on top. */
+const DIALOG = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], #paper-window';
 
 const textIn = (box: Element): string =>
    box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement ? box.value : (box.textContent ?? '');

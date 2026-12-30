@@ -354,9 +354,10 @@ export default function FundCheck({
 
          {details ? (
             <div className="fund-details">
-               {verdict?.ai?.summary || review?.summary ? (
+               {verdict?.pending || verdict?.ai?.summary || review?.summary ? (
                   <div>
                      <h4>What the AI wrote (its opinion, not a check)</h4>
+                     {verdict?.pending ? <p role="status">The AI is still writing…</p> : null}
                      {verdict?.ai?.summary ? <p>{verdict.ai.summary}</p> : null}
                      {verdict?.ai?.worries?.length ? (
                         <ul>

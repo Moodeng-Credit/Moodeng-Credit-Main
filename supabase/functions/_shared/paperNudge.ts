@@ -130,7 +130,7 @@ export const tellPerson = async (supabase: SupabaseClient, item: NudgeItem, pers
    if (person?.messenger_psid) {
       // sendMessengerMessage sends nothing once their 24 hours are over
       await attempt('Messenger', async () => {
-         const r = await out.messenger(person.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: msg.button, url: msg.url } } });
+         const r = await out.messenger(person.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: msg.button, url: msg.url } }, label: 'paper_nudge' });
          return r.ok;
       });
    }

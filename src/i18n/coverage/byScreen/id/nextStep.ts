@@ -30,6 +30,8 @@ export const idNextStep: Record<string, string> = {
    'Have these ready. Then open the form and send your request.': 'Siapkan ini. Lalu buka formulir dan kirim permintaanmu.',
    'Open the form and send it.': 'Buka formulir dan kirim.',
    'Open the form': 'Buka formulir',
+   'Have these ready. Then send your request.': 'Siapkan ini. Lalu kirim permintaanmu.',
+   'Reloan now': 'Pinjam lagi sekarang',
    'Your request needs your papers': 'Permintaanmu perlu dokumenmu',
    'Send papers': 'Kirim dokumen',
    'We are checking your papers': 'Kami sedang mengecek dokumenmu',
@@ -57,5 +59,8 @@ export const idNextStep: Record<string, string> = {
    'Your old loan is still to be repaid.': 'Pinjaman lamamu masih harus dibayar.',
    'It’s yours!': 'Ini milikmu!',
    'This page did not open': 'Halaman ini tidak terbuka',
-   'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.'
+   'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.',
+   Sent: 'Terkirim',
+   Reading: 'Membaca',
+   Deciding: 'Memutuskan'
 };

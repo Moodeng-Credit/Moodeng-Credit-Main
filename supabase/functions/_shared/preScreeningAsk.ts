@@ -51,6 +51,7 @@ import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, pape
 import { noPapersToday } from './noPapersToday.ts';
 import { isSettled, notSettled } from './settledAccount.ts';
 import { madeWithTool } from './paperChecks.ts';
+import { loadPersonPapers, personFlags } from './paperFindings.ts';
 import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
 import { applyPreScreeningDecision, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
@@ -139,6 +140,7 @@ type Row = {
       urgency?: { urgent: string | null; caps: boolean } | null;
       garbled_print?: string;
       sample_paper?: { fake: boolean; line: string; words: string[] };
+      made_up_paper?: string;
    } | null;
    score: number | null;
    team_decision: string | null;
@@ -347,8 +349,10 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const garbled = (grade as { garbled_print?: string } | null | undefined)?.garbled_print;
    // Nor what a sample paper prints about itself.
    const sample = (grade as { sample_paper?: { line?: string } } | null | undefined)?.sample_paper?.line;
+   // Nor a name, a date or an address that can't be real (paperFake.ts): a question would say what to change.
+   const madeUp = (grade as { made_up_paper?: string } | null | undefined)?.made_up_paper;
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample))];
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample && f !== madeUp))];
 };
 
 async function geminiJson(
@@ -633,10 +637,13 @@ async function sendFollowup(
 ): Promise<{ ok: boolean; why: string; text: string; pushed: boolean }> {
    const m = await messengerOf(svc, row.user_id);
    const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round, await sendLinkFor(svc, row.user_id));
-   const sent = await sendMessengerMessage(m?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
+   const teamAsk = !/^AI\b/.test(by);
+   const sent = await sendMessengerMessage(m?.messenger_psid, { text, ...(teamAsk ? { byTeam: true } : { label: 'followup_questions' }) }).catch(() => ({
+      ok: false,
+      reason: 'error'
+   }));
    if (!sent.ok) return { ok: false, why: (sent as { reason?: string }).reason ?? 'failed', text, pushed: false };
    // The team asking again restarts the loop on this row (it may have stopped: out of rounds, red flag…).
-   const teamAsk = !/^AI\b/.test(by);
    const loop = loopOf(row.asks, row.score);
    await svc
       .from('pre_screenings')
@@ -716,6 +723,8 @@ export const redFlagSystem = (definitions = false): string => withScoringIncomeD
 /** A PDF they sent is still locked: lockedPdfAsk.ts asks them for the password, and the re-grade after it decides. */
 /** The stamp alone may be a photo enhancer (George 2026-12-22): never an automatic ❌, never an automatic ✅. */
 export const AI_STAMP_FLAG = 'AI stamp on a paper, maybe a photo enhancer like Remini: ask for the original photo';
+/** Their papers could not be held against each other: our own failure, looked at again by itself (heldAsk.heldKind 'ours'). */
+export const PAPERS_NOT_COMPARED = 'our paper check didn’t run';
 export const LOCKED_PDF_FLAG = 'they sent a PDF with a password and our AI has not read it';
 /**
  * Red flags we can see without asking the AI: nobody on camera, a document tagged as AI-made, and (v2)
@@ -737,6 +746,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (grade?.garbled_print) out.push(grade.garbled_print);
    // A paper that may be a sample, or one whose account the rule could not close: the team looks.
    if (grade?.sample_paper) out.push(grade.sample_paper.line);
+   // A day still to come or an example address: the team looks, never an automatic ❌.
+   if (grade?.made_up_paper) out.push(grade.made_up_paper);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -937,6 +948,17 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
          console.warn('pre-screening red flags: linked accounts failed', err instanceof Error ? err.message : err);
       }
    }
+   // Papers that can't all be true, first on the list, and an AI stamp on any paper of theirs, also one our reader could not
+   // use (paperFindings.ts, George 2026-12-29). A person decides: never an automatic ❌.
+   try {
+      const papers = await loadPersonPapers(svc, { userId: row.user_id, preScreeningId: row.id });
+      // What the grade itself just said about a paper stands on its saved copy too: one line, not two.
+      plain.unshift(...personFlags(papers).filter((l) => !plain.some((p) => p.includes(l))));
+      if (papers.stamped && !plain.some((f) => f === AI_STAMP_FLAG || f === 'document tagged as AI-made')) plain.push(AI_STAMP_FLAG);
+   } catch (err) {
+      console.warn('pre-screening red flags: papers not compared', err instanceof Error ? err.message : err);
+      plain.push(PAPERS_NOT_COMPARED);
+   }
    // Lives outside the Philippines and Indonesia (internet and phone both say so): the team asks first.
    if (row.user_id) {
       try {
@@ -1035,7 +1057,7 @@ export async function warningsForLoan(svc: SupabaseClient, id: string, look: typ
    if (!row) return null;
    const texts = answerTexts(row.followup_answers);
    const flags = await look(svc, row, texts);
-   if (flags.includes(AI_CHECK_FAILED)) return null;
+   if (flags.includes(AI_CHECK_FAILED) || flags.includes(PAPERS_NOT_COMPARED)) return null;
    const bar = autoAskThreshold(await setting(svc, 'prescreen_auto_ask_below')) ?? 50;
    await saveAutoCheck(svc, row, { stage: 'loan', score: row.score ?? 0, bar, flags });
    return flags;
@@ -1693,7 +1715,7 @@ export const handlePreScreeningPhotos = async (
       const firstOfBatch = !before.length || !before[before.length - 1].photo || last == null || Date.now() - last > 60_000;
       if (firstOfBatch) {
          const m = await messengerOf(svc, userId);
-         await sendMessengerMessage(contactId, { text: PHOTO_THANKS[langOf(m?.preferred_locale, m?.market)] }).catch(() => undefined);
+         await sendMessengerMessage(contactId, { text: PHOTO_THANKS[langOf(m?.preferred_locale, m?.market)], answers: true }).catch(() => undefined);
          const card = row.followup_card!;
          await sendTelegramMessage(card.chat, `📷 ${row.name} sent photo(s) on Messenger — the AI reads them with the answers in a minute.`, {
             replyToMessageId: card.msg
@@ -1780,7 +1802,7 @@ const thankOnce = async (
    if (!round || loop.thanked_for === round || !contactId || !row.user_id) return loop;
    const m = await messengerOf(svc, row.user_id);
    const lang = langOf(m?.preferred_locale, m?.market);
-   const sent = await sendMessengerMessage(contactId, { text: (answeredAll ? THANKS : THANKS_PARTIAL)[lang] }).catch(() => ({ ok: false }));
+   const sent = await sendMessengerMessage(contactId, { text: (answeredAll ? THANKS : THANKS_PARTIAL)[lang], answers: true }).catch(() => ({ ok: false }));
    return sent.ok ? { ...loop, thanked_for: round } : loop;
 };
 
@@ -1905,7 +1927,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (read && shouldAutoGood(read, goodBar, warnings)) {
          let flags = await redFlags(svc, row, texts);
          // Our AI didn't answer: once more now, so our own failure doesn't end the talk with them.
-         if (flags.includes(AI_CHECK_FAILED)) flags = await redFlags(svc, row, texts);
+         if (flags.includes(AI_CHECK_FAILED) || flags.includes(PAPERS_NOT_COMPARED)) flags = await redFlags(svc, row, texts);
          if (notOpened) flags = [...flags, 'a file they sent on Messenger or the link could not be opened'];
          await saveAutoCheck(svc, row, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {
@@ -2194,7 +2216,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
             .update({ followup_nudged_at: new Date(now).toISOString() })
             .eq('id', r.id);
          const sent = await sendMessengerMessage(m?.messenger_psid, {
-            text: NUDGE[langOf(m?.preferred_locale, m?.market)](firstName(r.name))
+            text: NUDGE[langOf(m?.preferred_locale, m?.market)](firstName(r.name)),
+            label: 'followup_nudge'
          }).catch(() => ({ ok: false, reason: 'error' }));
          if (sent.ok && r.user_id) {
             await sendPushToUser(svc, r.user_id, () => ({

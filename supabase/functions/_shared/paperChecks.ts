@@ -4,18 +4,20 @@
 //           read a second time first (secondName.ts). Bills and medical papers may be in another name: the app asks whose.
 //   recent  how old the paper is.
 //   real    not made with AI, not saved by a photo editor, not a file another account sent.
+//   made up a test name, a day still to come, an example address (paperFake.ts): what can't be real on this one paper.
 //   loans   every loan a payslip lists, also the ones it could not take from the pay. Shown to the team, never a hold.
 //
 // `hold` = the checks that failed. It never turns anyone down: with telegram_bot_settings.paper_checks on, the paper waits
 // for a person, whose approval settles it (app_private.paper_held). Pure: the admin page reads this file too.
 import { isLoanLine } from './deductionType.ts';
 import { isName, type NameLevel, nameLevel } from './nameLevel.ts';
+import { madeUpSigns, manilaDay, type Printed } from './paperFake.ts';
 
 export const PAPER_CHECKS_SWITCH = 'paper_checks';
 /** The one "sample" word that is not printed on the paper but stands in its file (samplePaper.ts madeWithChatGpt). */
 export const MADE_WITH_CHATGPT = 'Made with ChatGPT';
 export const madeWithTool = (words: readonly string[] | undefined): string | null => (words?.[0] === MADE_WITH_CHATGPT ? 'ChatGPT' : null);
-export type HoldCode = 'no_name' | 'name_other' | 'name_unsure' | 'business_name' | 'old' | 'edited' | 'reused' | 'sample';
+export type HoldCode = 'no_name' | 'name_other' | 'name_unsure' | 'business_name' | 'old' | 'edited' | 'reused' | 'sample' | 'made_up';
 /** The second read of the name. `second` = the name it saw; unsure = it did not settle it. */
 export type NameRead = { first: string; second: string | null; says: 'theirs' | 'other' | 'unsure' };
 export type LoanLine = { label: string; amount: number; taken: boolean };
@@ -25,10 +27,18 @@ export type PaperChecks = {
    name: { on: string | null; id: string | null; level: NameLevel | null; read?: NameRead };
    /** Only with 'old': the last day it covers. */
    ends?: string;
-   /** Only with 'edited': what the file itself says. */
+   /**
+    * What the file itself says ("labelled as AI-made", "saved by Photoshop"). With 'edited' it holds the paper. Without it
+    * (an unreadable photo between the pages of a money history, withFileTag) it is only told to the team.
+    */
    made_with?: string;
    /** Only with 'sample': what is printed on it (samplePaper.ts). */
    sample?: string[];
+   /**
+    * Names, dates and addresses that can't be real (paperFake.ts), in the team's words. With 'made_up' they hold the paper. Without
+    * it (an unreadable photo between the pages of a money history) they are only told to the team, like the tag above.
+    */
+   made_up?: string[];
    /** Payslips that list loans: pesos taken from this pay, and due but not taken. */
    loans?: { taken: number; not_taken: number; lines: LoanLine[] };
 };
@@ -107,10 +117,30 @@ export type ChecksInput = {
    read?: NameRead | null;
    madeWith?: string | null;
    reused?: boolean;
+   /** What is printed on it, as the shared reader copied it (samplePaper.ts). Not given = it did not look. */
+   printed?: readonly Printed[] | null;
 };
+/** Nothing on it was read: no name, no date. */
+const UNREAD: PaperChecks = { v: 1, hold: [], name: { on: null, id: null, level: null } };
+/**
+ * A paper our reader could not use still says who made its file (George, 2026-12-29: two receipts drawn by an AI came
+ * through without a word, because one receipt is "not a proof of income" and nobody looked at the file after that).
+ * `hold` false = only told: a photo between the pages of a money history would hold back the whole history. Pure.
+ */
+export const withFileTag = (madeWith: string | null | undefined, hold = true): PaperChecks | null =>
+   madeWith ? { ...UNREAD, hold: hold ? ['edited'] : [], made_with: madeWith } : null;
+
+/** Adds what can't be real on it. Nothing found = as it was. `hold` false = only told, as with the file's tag. Pure. */
+export const withMadeUp = (c: PaperChecks | null, signs: readonly string[], hold = true): PaperChecks | null => {
+   if (!signs.length) return c;
+   const base: PaperChecks = c ?? UNREAD;
+   return { ...base, hold: hold ? [...base.hold.filter((h) => h !== 'made_up'), 'made_up'] : base.hold, made_up: signs.slice(0, 5) };
+};
+
 export const paperChecks = (i: ChecksInput): PaperChecks | null => {
    const x = obj(i.extracted);
-   if (x.readable === false) return null;
+   const signs = madeUpSigns({ docType: i.docType, extracted: x, printed: i.printed, sentDay: manilaDay(i.sentAt), account: i.idName });
+   if (x.readable === false) return withMadeUp(withFileTag(i.madeWith), signs);
    const type = i.docType ?? str(x.doc_type);
    const kept = obj(x.name_read);
    const read = i.read ?? (str(kept.first) && str(kept.says) ? (kept as NameRead) : null);
@@ -132,26 +162,56 @@ export const paperChecks = (i: ChecksInput): PaperChecks | null => {
    if (i.madeWith) hold.push('edited');
    if (i.reused) hold.push('reused');
    const loans = type === 'payslip' ? loansOn(x) : null;
-   return {
+   return withMadeUp({
       v: 1,
       hold,
       name: { ...name, id: i.idName, ...(read ? { read } : {}) },
       ...(old ? { ends: ends as string } : {}),
       ...(i.madeWith ? { made_with: i.madeWith } : {}),
       ...(loans ? { loans } : {})
-   };
+   }, signs);
 };
 
 /** The checks of a paper that says itself it is a sample: also when nothing else on it could be read. Pure. */
 export const withSample = (c: PaperChecks | null, words: string[]): PaperChecks => {
-   const base: PaperChecks = c ?? { v: 1, hold: [], name: { on: null, id: null, level: null } };
+   const base: PaperChecks = c ?? UNREAD;
    return { ...base, hold: [...base.hold.filter((h) => h !== 'sample'), 'sample'], sample: words.slice(0, 5) };
 };
+
+/**
+ * A later look at a saved paper (after their ID check, a run over old papers) compares the name again but does not open the
+ * file. What the file and the print said when it came stays. Pure.
+ */
+export const keepFound = (now: PaperChecks | null, before: unknown): PaperChecks | null => {
+   const was = obj(before);
+   const held = (code: HoldCode) => Array.isArray(was.hold) && was.hold.includes(code);
+   const words = (v: unknown) => (Array.isArray(v) ? v.filter((w): w is string => typeof w === 'string') : []);
+   let out = now;
+   const tag = str(was.made_with);
+   if (tag && !out?.made_with) {
+      const base: PaperChecks = out ?? UNREAD;
+      out = { ...base, hold: held('edited') && !base.hold.includes('edited') ? [...base.hold, 'edited'] : base.hold, made_with: tag };
+   }
+   const signs = words(was.made_up);
+   if (signs.length) out = withMadeUp(out, [...new Set([...(out?.made_up ?? []), ...signs])], held('made_up') || !!out?.hold.includes('made_up'));
+   const sample = words(was.sample);
+   return sample.length && !out?.sample ? withSample(out, sample) : out;
+};
+
+/** The AI stamp in a file's tag, as fileMarkers words it. A maker's own name ("carries a … tag") has its own rule. Pure. */
+export const isAiStamp = (madeWith: string | null | undefined): boolean => /labelled as AI-made/i.test(madeWith ?? '');
+/** What a stamped paper means and what to do, for the team. Never for the borrower. */
+export const AI_STAMP_WORDS = 'the photo file says an AI made or redrew it. A photo enhancer like Remini leaves the same stamp: ask for the original photo';
 
 const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s);
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 /** "2025-11-30" → "Nov 30, 2025". */
 const dayWords = (d: string) => (isDay(d) ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : d);
+/** The names, dates and addresses that can't be real, as one part of a line: no capital, no full stop. Null = none. Pure. */
+export const madeUpWords = (c: Pick<PaperChecks, 'made_up'>): string | null =>
+   c.made_up?.length ? c.made_up.map((s) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/\.$/, '')}`).join('; ') : null;
+/** A paper that may not be real at all: red for the team, not only "a person must look". Pure. */
+export const looksUnreal = (c: Pick<PaperChecks, 'hold' | 'made_with' | 'made_up'>): boolean => c.hold.includes('sample') || !!c.made_up?.length || isAiStamp(c.made_with);
 /** The failed checks, in the team's words. Pure. */
 export const holdWords = (c: PaperChecks): string[] =>
    c.hold.map((code) => {
@@ -170,12 +230,14 @@ export const holdWords = (c: PaperChecks): string[] =>
          case 'old':
             return `it is old: up to ${dayWords(c.ends ?? '')}`;
          case 'edited':
-            return `the file was changed or made with a tool: ${c.made_with}`;
+            return isAiStamp(c.made_with) ? AI_STAMP_WORDS : `the file was changed or made with a tool: ${c.made_with}`;
          case 'reused':
             return 'another account sent the same file';
          case 'sample':
             if (madeWithTool(c.sample)) return `the photo file itself says it was made with ${madeWithTool(c.sample)}`;
             return `it says itself it is a sample or not official: “${cut((c.sample ?? [])[0] ?? '')}”`;
+         case 'made_up':
+            return madeUpWords(c) ?? 'a name, a date or an address on it can’t be real';
       }
    });
 /** "Loans on this payslip: ₱18,088 taken from the pay, ₱12,681 more due but not taken." Pure. */

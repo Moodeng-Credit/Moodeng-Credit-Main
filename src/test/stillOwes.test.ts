@@ -14,7 +14,8 @@ const api = vi.hoisted(() => ({
    agentProofPicks: vi.fn(),
    createProofRequest: vi.fn(),
    getCallFollowups: vi.fn(),
-   latestOpenProofLink: vi.fn()
+   openProofLinks: vi.fn(),
+   resendProofRequest: vi.fn()
 }));
 vi.mock('@/app/admin/adminSupabase', () => api);
 const db = vi.hoisted(() => ({ answer: vi.fn() }));
@@ -76,7 +77,7 @@ describe('the two boxes that ask for papers', () => {
       host = document.body.appendChild(document.createElement('div'));
       root = createRoot(host);
       vi.resetAllMocks();
-      api.latestOpenProofLink.mockResolvedValue(null);
+      api.openProofLinks.mockResolvedValue([]);
       api.createProofRequest.mockResolvedValue({ id: 'r1', token: 'made-up-token' });
       api.getCallFollowups.mockResolvedValue({
          ai: true,

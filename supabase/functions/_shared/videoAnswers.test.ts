@@ -9,6 +9,7 @@ import {
    type ClipRead,
    handleVideoQuestions,
    type SetRow,
+   preScreenCardIn,
    teamCardText,
    toClipRead,
    type VideoDeps,
@@ -313,6 +314,18 @@ Deno.test('switched off, or the database failing: the phone carries on', async (
    assertEquals(await broken.call('video_q_start'), { ok: false, error: 'failed' });
 });
 
+Deno.test('the card goes under their pre-screening card, only when that is in the same chat', async () => {
+   const svc = (row: unknown) => {
+      const q: Record<string, unknown> = { maybeSingle: () => (row instanceof Error ? Promise.reject(row) : Promise.resolve({ data: row })) };
+      for (const k of ['select', 'eq', 'not', 'order', 'limit']) q[k] = () => q;
+      return { from: () => q } as unknown as Parameters<typeof preScreenCardIn>[0];
+   };
+   assertEquals(await preScreenCardIn(svc({ team_card: { chat: -5, msg: 9 } }), USER, '-5'), 9);
+   assertEquals(await preScreenCardIn(svc({ team_card: { chat: -6, msg: 9 } }), USER, '-5'), null);
+   assertEquals(await preScreenCardIn(svc(null), USER, '-5'), null);
+   assertEquals(await preScreenCardIn(svc(new Error('down')), USER, '-5'), null);
+});
+
 Deno.test('what the team is told besides the answer', async () => {
    const w = world();
    await w.call('video_q_start');
@@ -325,6 +338,7 @@ Deno.test('what the team is told besides the answer', async () => {
    await w.call('video_q_save', { set: SET, n: 3, typed: 'My salary comes on the 30th' });
    await w.wait();
    const text = teamCardText({ name: 'Te Ster', username: null, context: 'new', answers: w.rows, reading: false });
+   assertEquals(text.split('\n')[0], '🎬 Paper questions: Te Ster');
    assert(text.includes('started recording 3 times'));
    assert(text.includes('sent 8 minutes after seeing the question'));
    assert(text.includes('camera app'));

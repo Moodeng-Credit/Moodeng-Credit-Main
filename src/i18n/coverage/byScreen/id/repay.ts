@@ -257,5 +257,36 @@ export const idRepay: Record<string, string> = {
    confirm: 'konfirmasi',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Tidak terbuka?',
-   'Or use the website': 'Atau pakai situs webnya'
+   'Or use the website': 'Atau pakai situs webnya',
+   'Slide down to pay': 'Geser ke bawah untuk membayar',
+   // The app they used last time (Repay step 2 and the cash-out list, src/lib/myApp.ts)
+   'You used GCash last time': 'Terakhir kali kamu pakai GCash',
+   'You used PDAX last time': 'Terakhir kali kamu pakai PDAX',
+   'You used Coins.ph last time': 'Terakhir kali kamu pakai Coins.ph',
+   'You used Binance last time': 'Terakhir kali kamu pakai Binance',
+   'You used Maya last time': 'Terakhir kali kamu pakai Maya',
+   'You used Walt last time': 'Terakhir kali kamu pakai Walt',
+   'You used Kraken last time': 'Terakhir kali kamu pakai Kraken',
+   'You used Coinbase last time': 'Terakhir kali kamu pakai Coinbase',
+   'You used Reku last time': 'Terakhir kali kamu pakai Reku',
+   'You used Tokocrypto last time': 'Terakhir kali kamu pakai Tokocrypto',
+   'You used Indodax last time': 'Terakhir kali kamu pakai Indodax',
+   'You used Pintu last time': 'Terakhir kali kamu pakai Pintu',
+   'Continue with GCash': 'Lanjut dengan GCash',
+   'Continue with PDAX': 'Lanjut dengan PDAX',
+   'Continue with Coins.ph': 'Lanjut dengan Coins.ph',
+   'Continue with Binance': 'Lanjut dengan Binance',
+   'Continue with Maya': 'Lanjut dengan Maya',
+   'Continue with Walt': 'Lanjut dengan Walt',
+   'Continue with Kraken': 'Lanjut dengan Kraken',
+   'Continue with Coinbase': 'Lanjut dengan Coinbase',
+   'Continue with Reku': 'Lanjut dengan Reku',
+   'Continue with Tokocrypto': 'Lanjut dengan Tokocrypto',
+   'Continue with Indodax': 'Lanjut dengan Indodax',
+   'Continue with Pintu': 'Lanjut dengan Pintu',
+   'Use another app': 'Pakai aplikasi lain',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Pembayaran terkirim',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Pembayaranmu sudah kami terima, jangan bayar lagi. Pembayaran ini datang dari dompet yang berbeda dengan dompet tempat kami mengirim pinjamanmu, jadi tim kami akan mengeceknya dan menandai pinjamanmu lunas, biasanya dalam beberapa jam.'
 };

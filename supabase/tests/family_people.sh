@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs 20261229200000_family_people.sql (twice) on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it), on top
+# Runs 20261230200000_family_people.sql (twice) on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it), on top
 # of the "About you" and "Your family" migrations before it, then its tests and the older card's again. Made-up people only.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,7 +15,7 @@ quiet -f $M/20261214180000_about_family_size.sql
 quiet -c "create schema if not exists app_private; create schema if not exists private; alter table public.users add column pay_answers jsonb;
   create function private.loan_checkin_for_team(p uuid) returns jsonb language sql stable as \$\$
     select case when p = '00000000-0000-0000-0000-000000000001' then '{\"answers\":{\"work\":\"job\"},\"sign_up\":{\"billsby\":{\"who\":\"family\"}}}'::jsonb end \$\$;"
-for _ in 1 2; do quiet -1 -f $M/20261229200000_family_people.sql; done
+for _ in 1 2; do quiet -1 -f $M/20261230200000_family_people.sql; done
 echo 'the two-tap card as before:'
 psql -qXAt -d "$d" -v ON_ERROR_STOP=1 -v run_tests=1 -f $T/about_family_size.test.sql | grep -v '^|*$' | tail -3
 quiet -c "update public.users set about_kids = null, about_others = null, family = null, family_at = null, pay_answers = null;

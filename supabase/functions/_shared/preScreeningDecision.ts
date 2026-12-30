@@ -12,7 +12,7 @@ import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
-import { callAnywayAsk, callAnywayRows, spendingState } from './spendingRule.ts';
+import { callLockedLine, spendingState } from './spendingRule.ts';
 import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
 import { stampPreScreenPost } from './teamPostStamp.ts';
@@ -148,7 +148,7 @@ async function tellGoodFit(svc: SupabaseClient, userId: string): Promise<string>
    const status = await borrowerStatus(svc, userId);
    if (status) return `${status.line} — nothing sent to them.`;
    const [msg, wa, push, sms] = await Promise.all([
-      sendMessengerMessage(u.messenger_psid, { text: goodFitMessengerText() }).catch(() => ({ ok: false })),
+      sendMessengerMessage(u.messenger_psid, { text: goodFitMessengerText(), label: 'good_fit' }).catch(() => ({ ok: false })),
       sendBookCallWhatsApp(u, 'good_fit'),
       sendPushToUser(svc, userId, () => ({
          type: 'loan_access_decision',
@@ -345,10 +345,11 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
          await Promise.all([answer('Everything is in and nothing looks odd, so no call is needed. Which one?'), setButtons(loanChoiceRows(parsed.id, true))]);
          return true;
       }
-      // The account they spend from was not seen yet: say so and ask once more (spendingRule.ts, switch spending_first).
-      const spending = parsed.step === 'good' && p?.team_decision === null ? await spendingState(svc, p.user_id) : null;
+      // The account they spend from was not seen yet: no yes for a call (spendingRule.ts, switch spending_first). The card
+      // keeps its buttons: an older one can still say "Approve for call anyway", so those go back to the usual ones.
+      const spending = await spendingState(svc, p?.user_id ?? null);
       if (spending && spending.state !== 'seen') {
-         await Promise.all([answer(callAnywayAsk(spending)), setButtons(callAnywayRows(parsed.id))]);
+         await Promise.all([answer(callLockedLine(spending)), parsed.step === 'call' ? setButtons(preScreeningDecisionRows(parsed.id)) : null]);
          return true;
       }
    }

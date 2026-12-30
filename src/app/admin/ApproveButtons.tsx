@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { approveAdminUser } from '@/app/admin/adminSupabase';
 import { approveForCall, type CallStep, hadCall, loadCallStep } from '@/app/admin/approveFor';
+import { LOAN_LOCKED, YES_LOCKED } from '@/app/admin/spendingSeen';
 
 type Result = { ok: boolean; summary: string };
 
@@ -43,7 +44,8 @@ export default function ApproveButtons({
    useEffect(() => void load(), [load]);
 
    const call = step?.of === userId ? step.is : null;
-   const notSeen = call?.kind === 'ask' ? call.notSeen : undefined;
+   const notSeen = call?.notSeen;
+   const locked = call?.locked === true;
    const first = notSeen ? `${notSeen}.\n\n` : '';
    const press = async (what: 'call' | 'loan', ask: string, work: () => Promise<Result>) => {
       if (!window.confirm(ask)) return;
@@ -56,7 +58,7 @@ export default function ApproveButtons({
          {call?.kind === 'ask' ? (
             <button
                className={`${LOOK[size]} ${MAIN}`}
-               disabled={busy}
+               disabled={busy || locked}
                onClick={() =>
                   void press(
                      'call',
@@ -71,11 +73,11 @@ export default function ApproveButtons({
          ) : null}
          <button
             className={`${LOOK[size]} ${call?.kind === 'none' ? MAIN : OUTLINE}`}
-            disabled={busy || !call}
+            disabled={busy || !call || locked}
             onClick={() =>
                void press(
                   'loan',
-                  `${first}Approve ${name} for a LOAN${hadCall(call) ? '' : ' without a call'}?\n\nThey're told now that they can borrow.`,
+                  `${first}Approve ${name} for a LOAN${hadCall(call) ? '' : ' without a call'}${notSeen ? ' anyway' : ''}?\n\nThey're told now that they can borrow.`,
                   () => approveAdminUser(userId)
                )
             }
@@ -83,7 +85,9 @@ export default function ApproveButtons({
          >
             Approve for loan
          </button>
-         {notSeen ? <p className="order-last w-full text-[13px] font-semibold text-red-300">{notSeen}</p> : null}
+         {notSeen ? (
+            <p className="order-last w-full text-[13px] font-semibold text-red-300">{locked ? `${notSeen}. ${call?.kind === 'ask' ? YES_LOCKED : LOAN_LOCKED}` : notSeen}</p>
+         ) : null}
          {call?.kind === 'said' ? <p className="order-last w-full text-[13px] font-semibold text-[#a89bb8]">{call.text}</p> : null}
       </>
    );

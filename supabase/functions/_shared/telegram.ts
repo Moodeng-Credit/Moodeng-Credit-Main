@@ -1,4 +1,5 @@
 import { logTeamPost, type TeamPost, teamPost } from './teamFacebook.ts';
+import { applyPlan, askTeamPlan, hasActionButtons, hasReply } from './teamPostPlan.ts';
 import { withoutBotKey } from './withoutBotKey.ts';
 
 // A button opens a link (url), calls back into telegram-webhook (callback_data, ≤64 bytes), or copies
@@ -10,6 +11,9 @@ export type TelegramButton =
    // Telegram Login: opens the URL with signed auth data for whoever tapped (domain set in BotFather).
    | { text: string; login_url: { url: string; request_write_access?: boolean } };
 export type TelegramInlineKeyboard = Array<Array<TelegramButton>>;
+
+// Bold, italic or a link over a piece of the text. offset and length count as JavaScript does (an emoji is often 2).
+export type TelegramEntity = { type: 'bold' | 'italic' | 'text_link'; offset: number; length: number; url?: string };
 
 type TelegramApiResult<T> = {
    ok: boolean;
@@ -51,17 +55,38 @@ const afterResponse = async (work: Promise<void>) => {
 // aboutUserIds: the borrower(s) a team post is about, when the text has no @username or email to find
 // them by — gets them the Facebook line (teamFacebook.ts) all the same, and the post saved on their
 // Admin page (team_posts, via log_team_post).
+// ownFacebookNames: the post already shows the Facebook names, so no Facebook line is added.
+// A team post also gets its plan from the database (teamPostPlan.ts): with sound or not, marked, under the person's
+// last post. A post the plan holds back is saved but never sent: the answer is then { message_id: 0, held: true }.
 export const callTelegramApi = async <T = unknown>(
    method: string,
    payload: Record<string, unknown>,
-   options: { aboutUserIds?: string[] } = {}
+   options: { aboutUserIds?: string[]; ownFacebookNames?: boolean } = {}
 ) => {
    let post: TeamPost | null = null;
    if ((method === 'sendMessage' || method === 'editMessageText') && typeof payload.text === 'string') {
       const original = payload.text;
-      post = await teamPost(payload.chat_id, original, options.aboutUserIds);
+      post = await teamPost(payload.chat_id, original, options.aboutUserIds, { ownNames: options.ownFacebookNames });
       payload = { ...payload, text: post.text };
       post = { ...post, text: original };
+      const plan = post.team
+         ? await askTeamPlan({
+              chatId: payload.chat_id,
+              text: original,
+              about: post.about,
+              mentioned: post.mentioned,
+              hasActionButtons: hasActionButtons(payload),
+              hasReply: hasReply(payload),
+              isEdit: method === 'editMessageText'
+           })
+         : null;
+      if (plan?.on) {
+         if (!plan.send && method === 'sendMessage') {
+            await afterResponse(logTeamPost(post, payload.chat_id, null, false));
+            return { message_id: 0, held: true } as T;
+         }
+         payload = applyPlan(payload, plan, method);
+      }
    }
    const telegramApiUrl = Deno.env.get('TELEGRAM_API_URL');
    const telegramToken = getTelegramToken();
@@ -103,7 +128,14 @@ export const callTelegramApi = async <T = unknown>(
 export const sendTelegramMessage = async (
    chatId: number | string,
    text: string,
-   options: { inlineKeyboard?: TelegramInlineKeyboard; messageThreadId?: number; replyToMessageId?: number; aboutUserIds?: string[] } = {}
+   options: {
+      inlineKeyboard?: TelegramInlineKeyboard;
+      messageThreadId?: number;
+      replyToMessageId?: number;
+      aboutUserIds?: string[];
+      entities?: TelegramEntity[];
+      ownFacebookNames?: boolean;
+   } = {}
 ) => {
    return callTelegramApi(
       'sendMessage',
@@ -111,12 +143,13 @@ export const sendTelegramMessage = async (
          chat_id: chatId,
          text,
          disable_web_page_preview: true,
+         ...(options.entities?.length ? { entities: options.entities } : {}),
          ...(options.messageThreadId ? { message_thread_id: options.messageThreadId } : {}),
          // allow_sending_without_reply: still post if the card was deleted.
          ...(options.replyToMessageId ? { reply_to_message_id: options.replyToMessageId, allow_sending_without_reply: true } : {}),
          ...(options.inlineKeyboard ? { reply_markup: { inline_keyboard: options.inlineKeyboard } } : {})
       },
-      { aboutUserIds: options.aboutUserIds }
+      { aboutUserIds: options.aboutUserIds, ownFacebookNames: options.ownFacebookNames }
    );
 };
 
@@ -128,7 +161,7 @@ const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
  * Uploads files into a chat so they open inside Telegram: photos as an album (≤10 each), anything
  * else (PDF, HEIC…) as documents. A photo Telegram refuses (too big, odd shape) goes again as a
  * document. Returns how many were posted; never throws. Team chats only: an upload that got no answer goes
- * again, so it can show twice.
+ * again, so it can show twice. Always without sound: the text post above them carries it.
  */
 export const sendTelegramFiles = async (chatId: number | string, files: TelegramUpload[], options: { replyToMessageId?: number } = {}) => {
    const token = getTelegramToken();
@@ -136,6 +169,7 @@ export const sendTelegramFiles = async (chatId: number | string, files: Telegram
    const post = async (method: string, kind: 'photo' | 'document', group: TelegramUpload[]) => {
       const form = new FormData();
       form.append('chat_id', String(chatId));
+      form.append('disable_notification', 'true');
       if (options.replyToMessageId) {
          form.append('reply_parameters', JSON.stringify({ message_id: options.replyToMessageId, allow_sending_without_reply: true }));
       }

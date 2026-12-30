@@ -8,10 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 
+import { loadScreenCoverage } from '@/i18n/coverage';
+import { buildPhraseMap, getTranslation } from '@/i18n/phraseTranslation';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const TOKEN = 'tok-aaaaaaaaaaaaaaaaaaaaaaaa';
 const supa = vi.hoisted(() => ({
    stage: 'submitted',
+   link: {} as Record<string, unknown>,
    questions: null as unknown,
    home: null as unknown,
    left: 1 as number | null,
@@ -20,7 +24,8 @@ const supa = vi.hoisted(() => ({
    uploads: [] as string[],
    calls: [] as Array<[string, Record<string, unknown>]>
 }));
-vi.mock('posthog-js', () => ({ default: { capture: vi.fn() } }));
+const seen = vi.hoisted(() => [] as Array<[string, Record<string, unknown>]>);
+vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => seen.push([e, p]) } }));
 vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: () => true,
    getSupabaseBrowserClient: () => ({
@@ -35,7 +40,8 @@ vi.mock('@/lib/supabase/client', () => ({
                   ask_again: null,
                   answers: {},
                   file_counts: { visa: 1 },
-                  items: [{ id: 'visa', kind: 'proof', label: 'Your visa', hint: null }]
+                  items: [{ id: 'visa', kind: 'proof', label: 'Your visa', hint: null }],
+                  ...supa.link
                },
                error: null
             };
@@ -80,6 +86,7 @@ let el: HTMLDivElement;
 beforeEach(() => {
    Object.assign(supa, {
       stage: 'submitted',
+      link: {},
       questions: { ask: ASK, reading: false },
       home: null,
       left: 1,
@@ -88,6 +95,7 @@ beforeEach(() => {
       uploads: [],
       calls: []
    });
+   seen.length = 0;
    el = document.createElement('div');
    document.body.append(el);
    root = createRoot(el);
@@ -198,21 +206,46 @@ describe('one more paper on a link that was sent', () => {
    const more = () => el.querySelector('[data-testid=proof-more]');
    const added = () => supa.calls.filter(([fn]) => fn === 'add_more_proof').map(([, a]) => a);
    const pdf = () => new File(['x'], 'GCash Nov.pdf', { type: 'application/pdf' });
+   it('closed until they tap it, and "Close" closes it: a send never looks like we ask again', async () => {
+      supa.questions = { ask: null, reading: false, can_add: true };
+      await open();
+      expect(more()).toBeNull();
+      expect(el.querySelector('input[type=file]')).toBeNull();
+      expect(el.textContent).not.toContain('Add photo or PDF');
+      await tap('Add another paper');
+      expect(more()?.textContent).toContain('Only if the team asked you for one more.');
+      expect(el.querySelector('[data-testid=proof-more-visa]')).not.toBeNull();
+      expect(seen.filter(([e]) => e === 'proof_link_more_opened')).toEqual([
+         ['proof_link_more_opened', { place: 'proof_link', items: ['visa'] }]
+      ]);
+      await tap('Close');
+      expect(more()).toBeNull();
+   });
    it('takes the file for what was asked, then waits for the read like after Send', async () => {
       supa.questions = { ask: null, reading: false, can_add: true };
       await open();
-      expect(more()?.textContent).toContain('Did we ask for one more paper?');
+      expect(el.textContent).not.toContain('Added ✓');
+      await tap('Add another paper');
       supa.questions = { ask: null, reading: true, can_add: true };
+      supa.link = { file_counts: { visa: 2 } };
       await pick([pdf()], 'proof-more-visa');
       expect(supa.uploads[0]).toMatch(new RegExp(`^${TOKEN}/more/.+-GCash_Nov\\.pdf$`));
       expect(added()).toMatchObject([{ p_token: TOKEN, p_item: 'visa', p_files: [{ path: supa.uploads[0], mime: 'application/pdf' }] }]);
       expect(el.textContent).toContain('We’re reading it now');
+      expect(more()).toBeNull();
+      expect(el.textContent).toContain('Added ✓');
+      expect(got()).toContain('2 files');
+      // Read, nothing to ask: the way to add one more is back, closed.
+      supa.questions = { ask: null, reading: false, can_add: true };
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(el.querySelector('[data-testid=proof-more-open]')).not.toBeNull();
       expect(more()).toBeNull();
    });
    it('did not go: says so, and the button stays', async () => {
       supa.questions = { ask: null, reading: false, can_add: true };
       supa.addFails = true;
       await open();
+      await tap('Add another paper');
       await pick([pdf()], 'proof-more-visa');
       expect(more()?.textContent).toContain('That didn’t send');
       expect(more()?.textContent).toContain('Add photo or PDF');
@@ -225,8 +258,75 @@ describe('one more paper on a link that was sent', () => {
          supa.questions = questions;
          await open();
          expect(more()).toBeNull();
+         expect(el.querySelector('[data-testid=proof-more-open]')).toBeNull();
          await act(async () => root.unmount());
          root = createRoot(el);
+      }
+   });
+});
+
+const got = () => el.querySelector('[data-testid=proof-got]')?.textContent ?? '';
+const title = () => el.querySelector('h1')?.textContent;
+describe('what we got from you', () => {
+   it('files, a written answer, "can’t get this", in the link’s order; nothing sent is left out', async () => {
+      supa.questions = null;
+      supa.link = {
+         items: [
+            { id: 'visa', kind: 'proof', label: 'Your visa' },
+            { id: 'wallet', kind: 'proof', label: 'Sample history' },
+            { id: 'q_company', kind: 'question', label: 'Which company?' },
+            { id: 'bill', kind: 'proof', label: 'Sample bill' },
+            { id: 'extra', kind: 'proof', label: 'Never sent' }
+         ],
+         file_counts: { visa: 1, wallet: 3 },
+         answers: { q_company: { text: 'Sample Trading' }, bill: { text: 'My aunt has it', missing: true } }
+      };
+      await open();
+      expect(title()).toBe('Sent ✓');
+      expect([...el.querySelectorAll('[data-testid=proof-got] li')].map((li) => li.textContent)).toEqual([
+         'Your visa1 file',
+         'Sample history3 files',
+         'Which company?Answered',
+         'Sample billYou told us you can’t get this'
+      ]);
+      expect(got()).toContain('No need to send again.');
+   });
+   it('a question open: "One more thing", and never "no need to send"; its files are counted after', async () => {
+      await open();
+      expect(title()).toBe('One more thing');
+      expect(got()).toContain('1 file');
+      expect(got()).not.toContain('No need to send');
+      supa.link = { file_counts: { visa: 2 } };
+      await pick([new File(['x'], 'slip.jpg', { type: 'image/jpeg' })]);
+      expect(got()).toContain('2 files');
+   });
+   it('checked by the team: "Sent ✓", but not on a link closed before anything was sent', async () => {
+      supa.stage = 'done';
+      await open();
+      expect(title()).toBe('Sent ✓');
+      await act(async () => root.unmount());
+      root = createRoot(el);
+      supa.link = { submitted_at: null };
+      await open();
+      expect(title()).toBe('Finish your application');
+   });
+   it('every new word has its translation', async () => {
+      for (const locale of ['fil', 'id', 'th', 'vi'] as const) {
+         const map = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         for (const text of [
+            'Sent ✓',
+            'What we got from you',
+            '1 file',
+            '7 files',
+            'Answered',
+            'You told us you can’t get this',
+            'No need to send again.',
+            'Add another paper',
+            'Only if the team asked you for one more.',
+            'Close',
+            'Added ✓'
+         ])
+            expect(getTranslation(map, text), `${locale}: ${text}`).toBeTruthy();
       }
    });
 });

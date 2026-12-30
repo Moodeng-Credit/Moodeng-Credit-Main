@@ -129,6 +129,12 @@ describe('proof link events', () => {
       ]);
       expect(supa.state.submits).toHaveLength(1);
       expect(JSON.stringify(seen)).not.toMatch(/Maria|aunt|Cebu|jpg|tok/);
+      // Right after the send, before the server's own numbers: what just went up.
+      expect(box.querySelector('h1')?.textContent).toBe('Sent ✓');
+      expect([...box.querySelectorAll('[data-testid=proof-got] li')].map((li) => li.textContent)).toEqual([
+         'Proof you work at your company1 file',
+         'A letter from Maria’s auntYou told us you can’t get this'
+      ]);
    });
 
    it('a send the server refuses, and a link that is not there', async () => {
