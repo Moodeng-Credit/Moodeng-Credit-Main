@@ -56,6 +56,15 @@ person, so they are always reached through Meta, also after the switch goes back
 7. `{ "action": "wa_direct_test", "phone": "<digits>", "template": "<name>", "params": [...] }` sends one message
    through Meta, whatever the switch says. A template works at any time; `"text"` only inside their 24 hours.
 
+## Which app listens (2026-12-31)
+
+Meta accepts an app of another company as a listener on the account and then hands it no real messages (seen on
+live: a real message reached SendPulse and not us). The listener must be an app of the company that owns the
+WhatsApp account. That app's secret is not in our vault, so `whatsapp-webhook` trusts it by a long random key of our
+own: its callback address is `…/functions/v1/whatsapp-webhook?k=<key>` and its verify token is the same key
+(vault name `WHATSAPP_WEBHOOK_KEY`). The app must be published at Meta: an unpublished app gets test webhooks only.
+It is subscribed to the account with one `POST /<account id>/subscribed_apps` made with a token of that app.
+
 ## Going live
 
 1. `shadow`: write to the business number from a phone and see the row arrive in `whatsapp_messages`.

@@ -47,6 +47,10 @@ import { logWhatsAppContact, whatsappKind } from '../_shared/whatsappContactLog.
 // Secrets: the app secret and the verify token of the app the account is subscribed to. Read from the edge secrets
 // (WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN) or the DB vault (META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN: the same
 // app, Moodeng Messaging, already serves Messenger with them). Either one matching is enough.
+//
+// 2026-12-31: Meta accepts Moodeng Messaging as a listener but hands it no real messages, because that app belongs to
+// another company than the WhatsApp account. The listener is the account owner's own app now. Its secret is not on
+// file, so its posts are trusted by a key of ours in the address (webhookKey below) instead of by the signature.
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
@@ -64,6 +68,13 @@ const vaultSecret = async (svc: Svc, name: string): Promise<string> => {
    const { data, error } = await svc.rpc('read_meta_secret', { secret_name: name });
    if (error) console.error(`whatsapp-webhook: could not read ${name}`, error.message);
    return typeof data === 'string' ? data.trim() : '';
+};
+
+// WHATSAPP_WEBHOOK_KEY (DB vault): a long random key of our own. An app whose secret is not on file is given this
+// function's address with ?k=<key>, and the key as its verify token. Too short or missing = not accepted at all.
+const webhookKey = async (svc: Svc): Promise<string> => {
+   const key = await vaultSecret(svc, 'WHATSAPP_WEBHOOK_KEY');
+   return key.length >= 32 ? key : '';
 };
 
 const sameText = (a: string, b: string): boolean => {
@@ -127,7 +138,7 @@ serve(async (req) => {
    if (req.method === 'GET') {
       const token = url.searchParams.get('hub.verify_token') ?? '';
       if (url.searchParams.get('hub.mode') !== 'subscribe' || !token) return text('Forbidden', 403);
-      const ours = [Deno.env.get('WHATSAPP_VERIFY_TOKEN') ?? '', await vaultSecret(svc, 'META_WEBHOOK_VERIFY_TOKEN')].filter(Boolean);
+      const ours = [Deno.env.get('WHATSAPP_VERIFY_TOKEN') ?? '', await vaultSecret(svc, 'META_WEBHOOK_VERIFY_TOKEN'), await webhookKey(svc)].filter(Boolean);
       return ours.some((t) => sameText(t, token)) ? text(url.searchParams.get('hub.challenge') ?? '') : text('Forbidden', 403);
    }
    if (req.method !== 'POST') return text('Method Not Allowed', 405);
@@ -137,7 +148,10 @@ serve(async (req) => {
    const secrets = [Deno.env.get('WHATSAPP_APP_SECRET') ?? '', await vaultSecret(svc, 'META_APP_SECRET')].filter(Boolean);
    let signed = false;
    for (const secret of secrets) signed = signed || (await signedWith(secret, rawBody, signature));
-   if (!signed) return text('Forbidden', 403);
+   // A second app of ours whose secret we do not hold: it posts to this address with our own key in it (?k=).
+   const key = signed ? '' : await webhookKey(svc);
+   const keyed = !!key && sameText(key, url.searchParams.get('k') ?? '');
+   if (!signed && !keyed) return text('Forbidden', 403);
 
    let payload: unknown;
    try {
