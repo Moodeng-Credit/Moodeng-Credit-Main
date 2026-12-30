@@ -42,7 +42,15 @@ const MAX_REBUILDS = 3;
 const KEEP_BEFORE_COPIES = 3;
 
 // Exit codes, so a chat can tell what happened without reading the text.
-const EXIT = { ok: 0, usage: 2, moved: 3, conflict: 4, notTheBuild: 5, types: 6, failed: 1 } as const;
+const EXIT = { ok: 0, usage: 2, moved: 3, conflict: 4, notTheBuild: 5, types: 6, tooBig: 7, failed: 1 } as const;
+
+// Supabase bundles an upload made with --use-api on its server and refuses a function that is too big
+// ("413 ... exceeds the maximum deployment size (5 MB)"). How it counts is not written down. Seen on
+// 2026-12-30 with kyc-cross-check, counting the files the function runs: 4,602,886 bytes of source went
+// through, 4,619,214 bytes were refused. So the warning starts just above the largest size seen to pass.
+const SIZE_WARN_BYTES = Number(process.env.UPLOAD_SIZE_WARN_BYTES ?? 4_605_000);
+const TOO_BIG = /\b413\b|exceeds the maximum deployment size/i;
+const mb = (bytes: number): string => `${(bytes / 1_000_000).toFixed(2)} MB`;
 
 type Options = {
    change: string | null;
@@ -512,6 +520,15 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
             `Nothing uploaded. A wrong value refuses real calls (or opens the function). If the new value is meant: --jwt-change-ok`
       );
    }
+   // How big is what the function runs? Supabase refuses an upload that is too big, and a dry run would not show it.
+   const runs = reach(`${ROOT}/${fn}/index.ts`, (p) => textOf(readIf(path.join(buildDir, p)))).runtime;
+   const bytes = [...runs].reduce((sum, file) => sum + (readIf(path.join(buildDir, file))?.length ?? 0), 0);
+   const size = `${mb(bytes)} of source in ${runs.size} files`;
+   say(
+      bytes > SIZE_WARN_BYTES
+         ? `   size: ${size}. LOOK: Supabase has refused this function as too big at 4.62 MB (the largest seen to pass: 4.60 MB)`
+         : `   size: ${size}`
+   );
    if (opts.dryRun) {
       say(`   DRY RUN: nothing uploaded. The copy that would go live is in ${buildDir}`);
       return;
@@ -537,6 +554,26 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
             break;
          }
          lastError = r.text.trim().slice(-500);
+         if (TOO_BIG.test(r.text)) {
+            // Trying again cannot help, and nothing went live.
+            journal({
+               at: bangkok(),
+               fn,
+               from: state.version,
+               to: state.version,
+               commit: state.next.slice(0, 9),
+               result: 'TOO-BIG',
+               files: '',
+               folder: process.cwd()
+            });
+            throw new Stop(
+               EXIT.tooBig,
+               `${fn}: Supabase refused the upload: the function is TOO BIG (${size}; its limit for uploads is 5 MB, counted its own way).\n` +
+                  `Nothing went live, live is still v${state.version}. Trying again does not help, and every change that adds to this function will be refused too.\n` +
+                  `Do not upload it another way on your own. Making the function smaller, or bundling it on this computer (needs Docker), is George's choice: tell him.\n` +
+                  `Supabase said: ${lastError.split('\n').pop()}`
+            );
+         }
          const seen = liveOf(fn);
          if ((seen?.version ?? 0) !== state.version) break; // an "error" can still have gone through, or another chat got in: the read back below tells
          if (attempt < 3) {

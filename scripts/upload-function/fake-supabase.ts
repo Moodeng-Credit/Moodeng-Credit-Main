@@ -4,6 +4,7 @@
 // Like the real one: an upload carries only the files the function imports when it runs (type-only files are
 // left out), the version goes up by one, and verify_jwt comes from supabase/config.toml in the work folder.
 // hooks.json in the state folder can make an upload fail, or let "another chat" upload in between.
+import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -16,7 +17,7 @@ const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
 type Meta = { version: number; verify_jwt: boolean };
-type Hooks = { failDeploys?: number; bumpOnList?: { fn: string; onCall: number; file: string; content: string } };
+type Hooks = { failDeploys?: number; maxBytes?: number; bumpOnList?: { fn: string; onCall: number; file: string; content: string } };
 
 const fnDir = (fn: string): string => path.join(STATE, 'fns', fn);
 const readMeta = (fn: string): Meta => JSON.parse(fs.readFileSync(path.join(fnDir(fn), 'meta.json'), 'utf8'));
@@ -86,6 +87,11 @@ if (args[1] === 'deploy') {
    const missing = [...r.missing].filter(([, info]) => !info.typeOnly);
    if (!r.runtime.size || missing.length) {
       console.error(`failed to bundle: ${missing.map(([f]) => f).join(', ') || 'no index.ts'}`);
+      process.exit(1);
+   }
+   const bytes = [...r.runtime].reduce((sum, file) => sum + Buffer.byteLength(read(file) ?? ''), 0);
+   if (hooks.maxBytes && bytes > hooks.maxBytes) {
+      console.error('unexpected deploy status 413: {"message":"Function source code exceeds the maximum deployment size (5 MB)"}');
       process.exit(1);
    }
    fs.rmSync(path.join(fnDir(fn), 'files'), { recursive: true, force: true });
