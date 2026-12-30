@@ -1,9 +1,10 @@
-// Proof requests: after a call, the team asks a new applicant to back up what they said (proof they
-// work at their company, their work visa abroad, a couple of written answers) with one link,
+// Proof requests: the team asks an applicant for papers or answers (proof they work at their company, their
+// work visa abroad, a couple of written answers), after a call or without one, with one link,
 // moodeng.app/proof/<token>. See the proof_requests migration. Shared by the page and the admin.
 import { paperText } from '@/lib/papersStep';
 
 import { isAgentLink, type PickedPayment } from '../../supabase/functions/_shared/agentProof';
+import { isCallFollowup } from '../../supabase/functions/_shared/callLink';
 
 /** 'promise' (made by the betting rule, migration 20261223150000): read it and sign with their full name, on its own card. */
 export type ProofItemKind = 'proof' | 'question' | 'promise';
@@ -12,7 +13,22 @@ export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?:
 export type ProofAnswer = { text?: string; missing?: boolean };
 export type ProofAnswers = Record<string, ProofAnswer>;
 
-/** Ready-made things to ask for, by what people usually say on the call. */
+/** The papers rule's own id: every reader counts it as the history, from any account. */
+export const PAY_ACCOUNT_ITEM = 'papers_history';
+/** Asked as well as that one. Old links used this id for "GCash or Maya history". */
+export const ALSO_WALLET_ITEM = 'wallet';
+/** The database knows the row by these words too (app_private.ask_key): change both or neither. */
+export const ALSO_WALLET_LABEL = 'Your GCash or Maya, last 30 days';
+const manilaDay = (d: Date) => d.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
+/** The page has these sentences in Filipino word for word (papersStep.ts, the translation files). Pure. */
+export const payAccountHint = (today: Date = new Date()) =>
+   `GCash, Maya or your bank. Every day from ${manilaDay(new Date(today.getTime() - 30 * 86_400_000))} to today, with the dates showing.`;
+export const alsoWalletHint = (withBank: boolean) =>
+   withBank
+      ? 'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.'
+      : 'No GCash or Maya? Tap “I don’t have this” and tell us.';
+
+/** Ready-made things to ask for, by what people usually tell us. */
 export const PROOF_PRESETS: Array<ProofItem & { emoji: string }> = [
    {
       id: 'work',
@@ -42,7 +58,9 @@ export const PROOF_PRESETS: Array<ProofItem & { emoji: string }> = [
       label: 'Money you get from abroad',
       hint: 'Remittance receipts or GCash history from the last 2–3 months'
    },
-   { id: 'wallet', kind: 'proof', emoji: '📱', label: 'GCash or Maya history', hint: 'Screenshots of the last 2–3 months' },
+   // The hints of these two are worked out when they are picked (admin/proof/stillNeeded.ts presetHint).
+   { id: PAY_ACCOUNT_ITEM, kind: 'proof', emoji: '📱', label: 'The account your pay goes into', hint: null },
+   { id: ALSO_WALLET_ITEM, kind: 'proof', emoji: '📱', label: ALSO_WALLET_LABEL, hint: null },
    { id: 'school', kind: 'proof', emoji: '🎓', label: 'School ID or enrollment', hint: 'Your school ID or this term’s registration form' },
    { id: 'address', kind: 'proof', emoji: '🏠', label: 'Proof of address', hint: 'A recent electric, water or internet bill' }
 ];
@@ -148,11 +166,13 @@ export const linkChange = (was: ProofItem[], now: ProofItem[], onFile: string[] 
 
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
 
-/** The message the team pastes into Messenger when they send the link by hand. Pure. */
+/** The message the team pastes into Messenger when they send the link by hand. "The call" only on a link of the call sheet. Pure. */
 export const proofLinkMessage = (firstName: string | null, token: string, items?: ProofItem[]) =>
    isAgentLink(items)
       ? `Hi${firstName ? ` ${firstName}` : ''}! You told us about the work you do for other people with an app or site. Please show us that the payments in your history were for them. We picked the payments, you will see them here (about 5 minutes, no sign-in needed):\n${proofLink(token)}`
-      : `Hi${firstName ? ` ${firstName}` : ''}! Thanks for the call 😊 To finish your application, please send the proof we talked about here (about 2 minutes, no sign-in needed):\n${proofLink(token)}`;
+      : isCallFollowup(items)
+        ? `Hi${firstName ? ` ${firstName}` : ''}! Thanks for the call 😊 To finish your application, please send the proof we talked about here (about 2 minutes, no sign-in needed):\n${proofLink(token)}`
+        : `Hi${firstName ? ` ${firstName}` : ''}! To finish your application, please send what we ask for here (about 2 minutes, no sign-in needed):\n${proofLink(token)}`;
 
 /** The bits of an open link the admin sees again when they reopen "Ask for proof". */
 export type OpenProofLink = {

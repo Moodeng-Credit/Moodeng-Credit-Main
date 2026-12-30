@@ -28,7 +28,7 @@ export const ownMenuAnswers = async (svc: Svc, contactId: string): Promise<boole
  */
 export const answerMenuTap = async (svc: Svc, action: MenuAction, contactId: string): Promise<void> => {
    const send = async (content: Parameters<typeof sendMessengerMessage>[1]) => {
-      const sent = await sendMessengerMessage(contactId, content);
+      const sent = await sendMessengerMessage(contactId, { ...content, answers: true });
       if (!sent.ok) throw new Error(`send failed: ${sent.reason}`);
    };
    if (action === 'verify' || action === 'borrow') {

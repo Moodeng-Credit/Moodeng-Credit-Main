@@ -1,9 +1,14 @@
 // Daily team ping (09:00 Bangkok): unpaid loans due in the next 7 days and the ones still overdue,
 // posted once a day to the Telegram chat in telegram_bot_settings.loans_due_chat_id. Runs from
 // loan-weekly-digest ({ event: 'team_due' }). Two-payment loans show their next unpaid part.
+import { adminProfileUrl } from './adminProfile.ts';
+import { cutRich, type RichPart, type RichText, richText } from './teamText.ts';
 
 // Same as PAGE_INBOX_URL in voucherClaims.ts; not imported, so uploading this file's functions pulls in no other files.
 const PAGE_INBOX_URL = 'https://business.facebook.com/latest/inbox/all?asset_id=1148756028310286';
+// Same as CALL_PAGE_URL in callQueue.ts, for the same reason. It opens Money → Collect, "calls".
+const CALL_TODAY_URL = 'https://moodeng.app/admin/call-today';
+const LOANS_URL = 'https://moodeng.app/admin/loans';
 
 const BANGKOK_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,66 +34,86 @@ export type TeamDueLoan = {
    dueDate: string;
    owedUsd: number;
    name: string;
-   username: string | null;
+   /** Makes the name a link to their Admin page (their WhatsApp number is there). */
+   userId?: string | null;
    facebookName: string | null;
    messengerContactId: string | null;
-   /** WhatsApp number as digits (users.whatsapp_number); shown as a wa.me link the team can tap. */
-   whatsappNumber?: string | null;
    onHold: boolean;
-   /** Two-payment loans: which part is next, e.g. "part 1/2", and what the whole loan still owes. */
+   /** Two-payment loans: which part is next, e.g. "part 1 of 2", and what the whole loan still owes. */
    part?: string | null;
    loanLeftUsd?: number | null;
    /** Fee discount: the reserve's side, e.g. " + $1.00 fee-discount top-up". */
    note?: string | null;
 };
 
-const day = (iso: string | Date) =>
-   new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
+const dayWords = (at: Date, options: Intl.DateTimeFormatOptions) =>
+   at.toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok', ...options }).replace(',', '');
 const usd = (value: number) => `$${value.toFixed(2)}`;
+const total = (loans: TeamDueLoan[]) => `$${Math.round(loans.reduce((sum, loan) => sum + loan.owedUsd, 0))}`;
+const loansWord = (n: number) => `${n} loan${n === 1 ? '' : 's'}`;
 
 /** Whole Bangkok days from today to the loan's due day (0 = today, negative = late). */
 const daysUntil = (loan: TeamDueLoan, now: Date) =>
    Math.round((bangkokDay(new Date(loan.dueDate)).start.getTime() - bangkokDay(now).start.getTime()) / DAY_MS);
 
-const when = (days: number) => (days < 0 ? `${-days}d late` : days === 0 ? 'TODAY' : days === 1 ? 'tomorrow' : null);
+const person = (name: string, userId: string | null | undefined): RichPart => (userId ? { text: name, url: adminProfileUrl(userId) } : name);
+/** "Ana Cruz" = "ana.cruz" = "AnaCruz". */
+const bare = (name: string) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
-const line = (loan: TeamDueLoan, now: Date) => {
-   const who = `${loan.name}${loan.username ? ` (@${loan.username})` : ''}`;
-   const label = when(daysUntil(loan, now));
-   const part = loan.part ? ` (${loan.part}${loan.loanLeftUsd != null ? `, ${usd(loan.loanLeftUsd)} on the whole loan` : ''})` : '';
-   const fb = loan.facebookName ? ` · FB: ${loan.facebookName}` : loan.messengerContactId ? ' · Messenger ✓' : ' · no FB';
-   const digits = (loan.whatsappNumber ?? '').replace(/\D/g, '');
-   const wa = digits.length >= 8 ? ` · WA: wa.me/${digits}` : '';
-   return `• ${day(loan.dueDate)}${label ? ` (${label})` : ''} · ${who} · ${usd(loan.owedUsd)} left${loan.note ?? ''}${part}${fb}${wa}${loan.onHold ? ' · on hold' : ''}`;
+/** One loan: when, who, how much, and only what changes how you collect. */
+const line = (loan: TeamDueLoan, when: string): RichPart[] => {
+   const facebook = loan.facebookName?.trim() ?? '';
+   // The extra in `note` is not theirs to pay, so "left" says which number is.
+   const owed = `${usd(loan.owedUsd)}${loan.note ? ` left${loan.note}` : ''}`;
+   const part = loan.part ? ` · ${loan.part}${loan.loanLeftUsd != null ? ` (${usd(loan.loanLeftUsd)} on the whole loan)` : ''}` : '';
+   return [
+      when ? `\n${when} · ` : '\n',
+      person(loan.name, loan.userId),
+      facebook && bare(facebook) !== bare(loan.name) ? ` (FB: ${facebook})` : '',
+      ` · ${owed}${part}`,
+      !facebook && !loan.messengerContactId ? ' · no FB' : '',
+      loan.onHold ? ' · on hold' : ''
+   ];
 };
 
-const total = (loans: TeamDueLoan[]) => usd(loans.reduce((sum, loan) => sum + loan.owedUsd, 0));
+/** The loans the list shows: late ones and those due in the next 7 days, the longest late first. */
+const listed = (loans: TeamDueLoan[], now: Date) =>
+   loans.filter((loan) => daysUntil(loan, now) < UPCOMING_DAYS).sort((a, b) => Date.parse(a.dueDate) - Date.parse(b.dueDate));
 
-/** The message and one 📥 Page inbox button (only when someone listed is on Messenger; the team searches
- *  the FB name from their line there). `intro` goes above the list, e.g. "✅ Ana repaid" when it's re-posted after a repayment. */
-export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date, intro?: string) => {
-   const sorted = [...loans].sort((a, b) => Date.parse(a.dueDate) - Date.parse(b.dueDate));
-   const upcoming = sorted.filter((loan) => {
-      const days = daysUntil(loan, now);
-      return days >= 0 && days < UPCOMING_DAYS;
-   });
-   const overdue = sorted.filter((loan) => daysUntil(loan, now) < 0);
-   const today = bangkokDay(now).start;
-   const range = `${day(today)} – ${day(new Date(today.getTime() + (UPCOMING_DAYS - 1) * DAY_MS))}`;
+export type TeamLoansDuePost = RichText & { keyboard: Array<Array<{ text: string; url: string }>> };
 
-   const sections = [
-      upcoming.length
-         ? `📅 Due next 7 days — ${upcoming.length} loan${upcoming.length === 1 ? '' : 's'}, ${total(upcoming)}\n${upcoming.map((loan) => line(loan, now)).join('\n')}`
-         : '📅 Due next 7 days: none 🎉',
-      overdue.length
-         ? `⏰ Still overdue — ${overdue.length} loan${overdue.length === 1 ? '' : 's'}, ${total(overdue)}\n${overdue.map((loan) => line(loan, now)).join('\n')}`
-         : null
-   ].filter(Boolean);
-   const text = `${intro ? `${intro}\n\n` : ''}💰 Loans due (${range}, Bangkok)\n\n${sections.join('\n\n')}`;
+/** The daily list: late first, then today, then the rest of the 7 days. A name opens the person's Admin page. */
+export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date): TeamLoansDuePost => {
+   const shown = listed(loans, now);
+   const title = `💰 Loans due · ${dayWords(now, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+   if (!shown.length) return { ...richText([{ text: title, bold: true }, ' · nothing due 🎉']), keyboard: [] };
 
-   const onMessenger = [...upcoming, ...overdue].some((loan) => loan.messengerContactId);
-   const keyboard: Array<Array<{ text: string; url: string }>> = onMessenger
-      ? [[{ text: '📥 Open the Page inbox', url: PAGE_INBOX_URL }]]
-      : [];
-   return { text: text.length > 4000 ? `${text.slice(0, 3990)}\n…` : text, keyboard };
+   const section = (heading: string, group: TeamDueLoan[], when: (loan: TeamDueLoan) => string): RichPart[] =>
+      group.length
+         ? ['\n\n', { text: `${heading} · ${group.length} · ${total(group)}`, bold: true }, ...group.flatMap((loan) => line(loan, when(loan)))]
+         : [];
+   const parts: RichPart[] = [
+      { text: title, bold: true },
+      ` · ${loansWord(shown.length)} · ${total(shown)}`,
+      ...section('🔴 LATE', shown.filter((loan) => daysUntil(loan, now) < 0), (loan) => `${-daysUntil(loan, now)}d`),
+      ...section('🟡 TODAY', shown.filter((loan) => daysUntil(loan, now) === 0), () => ''),
+      ...section('🟢 THIS WEEK', shown.filter((loan) => daysUntil(loan, now) > 0), (loan) => dayWords(new Date(loan.dueDate), { weekday: 'short' }))
+   ];
+   const buttons = [
+      { text: '📞 Call today', url: CALL_TODAY_URL },
+      ...(shown.some((loan) => loan.messengerContactId) ? [{ text: '📥 Page inbox', url: PAGE_INBOX_URL }] : []),
+      { text: '📋 Loans in admin', url: LOANS_URL }
+   ];
+   return { ...cutRich(richText(parts), 4000), keyboard: [buttons] };
+};
+
+/** After a full repayment, one line: who paid, and what is left on the list. */
+export const buildRepaidLine = (who: { name: string; userId?: string | null; paidUsd: number }, loans: TeamDueLoan[], now: Date): RichText => {
+   const left = listed(loans, now);
+   return richText([
+      '✅ ',
+      person(who.name, who.userId),
+      ` repaid${who.paidUsd > 0 ? ` ${usd(who.paidUsd)}` : ''} · `,
+      left.length ? `${loansWord(left.length)} left, ${total(left)}` : 'no loans left on the list 🎉'
+   ]);
 };

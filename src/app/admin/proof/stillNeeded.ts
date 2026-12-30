@@ -1,4 +1,4 @@
-import { PROOF_PRESETS, type ProofItem } from '@/lib/proofRequests';
+import { ALSO_WALLET_ITEM, alsoWalletHint, PAY_ACCOUNT_ITEM, payAccountHint, PROOF_PRESETS, type ProofItem } from '@/lib/proofRequests';
 
 // "Before you ask" in the box that makes a link by hand (ProofRequestComposer): what they already sent, which days are
 // missing, and what we asked in the last 24 hours, so nobody asks for the same paper again and again. The facts come from the database
@@ -7,6 +7,16 @@ import { PROOF_PRESETS, type ProofItem } from '@/lib/proofRequests';
 export type DayRange = { from: string; to: string };
 /** The one account whose days the rule counts; days of another account do not fill the gaps. */
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
+/** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
+export type ReceivedFile = {
+   at: string;
+   door: string;
+   files: number;
+   /** The row it is saved in. */
+   ref?: string;
+   /** We do not know which paper it is: the paper is still 'missing', and this file may be it. */
+   unsure?: boolean;
+};
 export type NeededPaper = {
    id: string;
    label: string;
@@ -23,6 +33,12 @@ export type NeededPaper = {
     * it waits for one of you. Not missing: there is nothing more to ask them for.
     */
    waits: boolean;
+   /** 'claude' = sent, and our reader has it: nobody of you has to look. Left out when the database does not say. */
+   wait?: string;
+   /** With "not enough": the one thing to fix ('cut_off', 'short_history', …). */
+   code?: string;
+   /** The unread file that is this paper, or may be it (`unsure`). */
+   received?: ReceivedFile;
 };
 export type PastAsk = { at: string; by: 'team' | 'app' | 'ai'; words: string };
 export type StillNeeded = { papers: NeededPaper[]; asks: PastAsk[]; openLinks: number };
@@ -38,6 +54,23 @@ const ranges = (v: unknown): DayRange[] | null => {
    );
    return list.every((r) => r !== null) ? list : null;
 };
+
+/** The fields an older database does not send: only there when they are. A shape we don't know is left out. */
+const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code' | 'received'> => ({
+   ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
+   ...(typeof p.code === 'string' ? { code: p.code } : {}),
+   ...(isObject(p.received) && typeof p.received.at === 'string' && typeof p.received.door === 'string'
+      ? {
+           received: {
+              at: p.received.at,
+              door: p.received.door,
+              files: count(p.received.files),
+              ...(typeof p.received.ref === 'string' ? { ref: p.received.ref } : {}),
+              ...(p.received.unsure === true ? { unsure: true } : {})
+           }
+        }
+      : {})
+});
 
 /** The answer of admin_still_needed; a broken row is left out. Null = not the shape we know, so show nothing. Pure. */
 export function parseStillNeeded(raw: unknown): StillNeeded | null {
@@ -56,16 +89,20 @@ export function parseStillNeeded(raw: unknown): StillNeeded | null {
          have,
          missing,
          asked: count(p.asked),
-         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading')
+         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading'),
+         ...extrasOf(p)
       });
    }
    return {
       papers,
-      asks: (Array.isArray(raw.asks) ? raw.asks : []).flatMap((a) =>
-         isObject(a) && isDate(a.at) && (a.by === 'team' || a.by === 'app' || a.by === 'ai')
-            ? [{ at: a.at, by: a.by, words: typeof a.words === 'string' ? a.words : '' }]
-            : []
-      ),
+      asks: (Array.isArray(raw.asks) ? raw.asks : [])
+         .flatMap((a): PastAsk[] =>
+            isObject(a) && isDate(a.at) && (a.by === 'team' || a.by === 'app' || a.by === 'ai')
+               ? [{ at: a.at, by: a.by, words: typeof a.words === 'string' ? a.words : '' }]
+               : []
+         )
+         // One message typed in the chat that asks for two papers comes as two rows with the same words: one line.
+         .filter((a, n, all) => all.findIndex((b) => b.at === a.at && b.by === a.by && b.words === a.words) === n),
       openLinks: count(raw.open_links)
    };
 }
@@ -120,8 +157,27 @@ export function onFileLine(paper: NeededPaper): string {
 }
 /** One line under "Waiting for one of you". Pure. */
 export const waitingLine = (paper: NeededPaper): string => `${paper.label}: sent or answered in the app`;
+const DOOR: Record<string, string> = { form: 'the loan form', documents: 'the Documents page', messenger_file: 'Messenger', messenger: 'Messenger' };
+/** The unread file of this paper: "by Messenger yesterday at 21:32". Null = there is none, or it came by a door we do not know. */
+const cameIn = ({ received }: NeededPaper, now: Date): string | null => {
+   if (!received || !DOOR[received.door]) return null;
+   const came = new Date(received.at);
+   const at = came.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+   const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+   const daysAgo = Math.round((Date.parse(manilaDay(now)) - Date.parse(manilaDay(came))) / 86_400_000);
+   const [month, date] = day(received.at).split(' ');
+   const when = daysAgo === 0 ? '' : daysAgo === 1 ? 'yesterday ' : `on ${date} ${month} `;
+   return `by ${DOOR[received.door]} ${when}at ${at}`;
+};
+const mayBeWords = (came: string) => `A file came in${came} and is not read yet. It may be this paper.`;
+/** The same on a paper that is still missing: that file may be it. Empty = there is none. */
+const mayBeIn = (paper: NeededPaper, now: Date): string => {
+   const came = cameIn(paper, now);
+   return came ? `. ${mayBeWords(` ${came}`)}` : '';
+};
 /** One line under "Still missing". Pure. */
-export function missingLine(paper: NeededPaper): string {
+export const missingLine = (paper: NeededPaper, now: Date = new Date()): string => `${missingWords(paper)}${mayBeIn(paper, now)}`;
+function missingWords(paper: NeededPaper): string {
    if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
    if (!paper.missing.length) return 'history: one file that shows the whole month (28 days)';
    if (!paper.have.length) return `GCash or bank history: ${daysText(paper.missing)}`;
@@ -143,22 +199,47 @@ export function askLine(ask: PastAsk): string {
    return [askTime(ask.at), WHO[ask.by], short].filter(Boolean).join(' · ');
 }
 
-const WAITS = 'They sent or answered this in the app already. It waits for one of you: look at it before you ask again.';
+/** Asked this often in 24 hours: a person decides, with a reason. */
+const ASKED_ENOUGH = 3;
+export type WhyAgain = 'have' | 'came' | 'often';
+/**
+ * Why asking for this paper again needs a reason: we have it, it came in and nobody has looked at it yet, or it was asked
+ * for 3 times in 24 hours. Null = just ask. The database has the same rule in the same order (create_proof_request). Pure.
+ */
+export const whyAgain = (paper: NeededPaper): WhyAgain | null =>
+   paper.done ? 'have' : paper.waits || paper.received ? 'came' : paper.asked >= ASKED_ENOUGH ? 'often' : null;
+/** The words for it under a row. Pure. */
+export const whyAgainText = (why: WhyAgain, paper: NeededPaper | undefined, now: Date = new Date()): string => {
+   if (why === 'have') return 'We already have this.';
+   if (why === 'often') return `Asked for ${Math.max(paper?.asked ?? 0, ASKED_ENOUGH)} times in the last 24 hours. A person decides: say why.`;
+   // No file: "paid in cash", "I have no electric bill" and "I can't get this" wait for a person too.
+   if (!paper?.received) return 'Sent or answered already. It waits for a look.';
+   const by = cameIn(paper, now);
+   const came = by ? ` ${by}` : '';
+   return paper.received.unsure ? mayBeWords(came) : `Came in${came} and is being read.`;
+};
+
 export type AskWarning = { level: 'info' | 'have' | 'asked' | 'stop'; text: string };
 /** What to say next to each chosen item, by item id. Nothing for a paper we do not know, or that nobody asked for. Pure. */
-export function warningFor(chosenItemIds: string[], needed: StillNeeded | null | undefined): Record<string, AskWarning> {
+export function warningFor(
+   chosenItemIds: string[],
+   needed: StillNeeded | null | undefined,
+   now: Date = new Date()
+): Record<string, AskWarning> {
    const warnings: Record<string, AskWarning> = {};
    for (const id of chosenItemIds) {
       const near = NEAR_PAPER[id];
       const nearPaper = near && needed?.papers.find((p) => p.id === near.paper);
       if (near && nearPaper?.done) warnings[id] = { level: 'info', text: near.onFile };
-      else if (nearPaper?.waits) warnings[id] = { level: 'have', text: WAITS };
+      else if (nearPaper && whyAgain(nearPaper) === 'came') warnings[id] = { level: 'have', text: whyAgainText('came', nearPaper, now) };
       const paper = needed?.papers.find((p) => p.id === paperOfItem(id));
       if (!paper) continue;
       const { asked } = paper;
-      if (paper.done) warnings[id] = { level: 'have', text: 'We already have this.' };
-      else if (paper.waits) warnings[id] = { level: 'have', text: WAITS };
-      else if (asked >= 3)
+      // Asked as well as the history the list counts, so it is never "we have this".
+      const also = id === ALSO_WALLET_ITEM;
+      const why = also ? null : whyAgain(paper);
+      if (why) warnings[id] = { level: why === 'often' ? 'stop' : 'have', text: whyAgainText(why, paper, now) };
+      else if (asked >= ASKED_ENOUGH)
          warnings[id] = {
             level: 'stop',
             text: `Asked ${asked} times in the last 24 hours. The app no longer asks by itself: a chat or a call may work better.`
@@ -192,16 +273,32 @@ export function historyAsk(paper: NeededPaper): string {
 }
 
 /** The form's item to ask for each paper with. Payslips and the electric bill go under the nearest item, with the paper as its hint. */
-const ASK_WITH: Record<string, string> = { [HISTORY]: 'wallet', papers_payslips: 'work', papers_electric: 'address' };
-/** "Ask only for what is missing": the form's own item for each paper that is not done. Pure. */
-export const onlyMissing = (needed: StillNeeded): ProofItem[] =>
+const ASK_WITH: Record<string, string> = { [HISTORY]: PAY_ACCOUNT_ITEM, papers_payslips: 'work', papers_electric: 'address' };
+/**
+ * The line under a ready-made item. The history names the account and the missing days when the list knows them (the
+ * approved sentence of historyAsk), else the last 30 days. `chosen` = the ids picked now. Pure.
+ */
+export const presetHint = (
+   preset: Pick<ProofItem, 'id' | 'hint'>,
+   needed: StillNeeded | null | undefined,
+   chosen: string[],
+   today: Date = new Date()
+): string | null => {
+   const history = needed?.papers.find((p) => p.id === HISTORY);
+   if (preset.id === PAY_ACCOUNT_ITEM)
+      return history && !history.done && history.missing.length ? historyAsk(history) : payAccountHint(today);
+   if (preset.id === ALSO_WALLET_ITEM) return alsoWalletHint(chosen.includes(PAY_ACCOUNT_ITEM) || history?.account === 'bank');
+   return preset.hint ?? null;
+};
+/** "Ask only for what is missing": the form's own item for each paper that can be asked for without a reason. Pure. */
+export const onlyMissing = (needed: StillNeeded, today: Date = new Date()): ProofItem[] =>
    needed.papers
-      .filter((p) => !p.done && !p.waits)
+      .filter((p) => !whyAgain(p))
       .flatMap((paper) =>
-         PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label, hint }) => ({
+         PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label }) => ({
             id,
             kind,
             label,
-            hint: paper.id !== HISTORY ? paper.label : paper.missing.length ? historyAsk(paper) : hint
+            hint: paper.id === HISTORY ? presetHint({ id }, needed, [], today) : paper.label
          }))
       );

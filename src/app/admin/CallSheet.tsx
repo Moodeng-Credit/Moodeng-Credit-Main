@@ -9,6 +9,7 @@ import { type AdminCallApprovalRow, recheckAdminCallForm, rejectAdminUser, sendA
 import CallDecisionBar, { type CallSheetDecision } from '@/app/admin/call/CallDecisionBar';
 import { Fold, INPUT, MAIN_BUTTON, Part, Question, QUIET_BUTTON, Segments, TEXT_LINK, Tick } from '@/app/admin/call/callParts';
 import SectionBar from '@/app/admin/call/SectionBar';
+import { useBarRoom } from '@/app/admin/call/useBarRoom';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, useCallFaces } from '@/app/admin/CallFaces';
 import CallFollowupsPanel from '@/app/admin/CallFollowupsPanel';
@@ -530,6 +531,7 @@ export default function CallSheet({
     *  the left side more room. */
    const [paper, setPaper] = useState<PaperOpen | null>(null);
    const [paperSlot, setPaperSlot] = useState<HTMLElement | null>(null);
+   const { setSheet, setHead, setFoot } = useBarRoom();
    /** The left side's own scroller, and the place on top of it for the four main figures. */
    const [side, setSide] = useState<HTMLElement | null>(null);
    const [glanceSlot, setGlanceSlot] = useState<HTMLElement | null>(null);
@@ -839,9 +841,10 @@ export default function CallSheet({
          aria-label={`Call with ${name}`}
          aria-modal="true"
          className="fixed inset-0 z-[80] overflow-y-auto bg-[#f6f3fc] text-[#1c1530]"
+         ref={setSheet}
          role="dialog"
       >
-         <header className="sticky top-0 z-10 border-b border-[#e7e1f4] bg-white">
+         <header className="sticky top-0 z-10 border-b border-[#e7e1f4] bg-white" ref={setHead}>
             <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-5 gap-y-2 px-5 py-2.5">
                <div className="min-w-0 flex-1 basis-64">
                   <h1 className="truncate text-lg font-bold leading-tight">
@@ -940,12 +943,12 @@ export default function CallSheet({
                </p>
             ) : null}
             <div
-               className={`grid gap-5 lg:items-start ${paper?.wide ? 'lg:grid-cols-[minmax(0,min(44rem,55%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
+               className={`grid gap-5 lg:items-start ${paper?.wide ? 'lg:grid-cols-[minmax(0,min(54rem,60%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
             >
                {/* Left: who they are and what we can prove. Stays in view while the host fills in the right side. */}
                <aside
                   aria-label="About them"
-                  className={`flex min-w-0 flex-col gap-2 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] ${paper ? 'lg:h-[calc(100vh-92px)]' : ''}`}
+                  className={`flex min-w-0 flex-col gap-2 lg:sticky lg:top-[calc(var(--sheet-head)+12px)] lg:max-h-[calc(100vh-var(--sheet-head)-var(--sheet-foot)-32px)] ${paper ? 'lg:h-[calc(100vh-var(--sheet-head)-var(--sheet-foot)-32px)]' : ''}`}
                >
                   <SectionBar onGo={paper?.close} scroller={side} />
                   <div className="relative flex min-h-0 flex-auto flex-col">
@@ -1265,7 +1268,7 @@ export default function CallSheet({
             </div>
          </div>
          {decisionBar && !followingUp ? (
-            <div className="sticky bottom-0 z-10 border-t border-[#e7e1f4] bg-white">
+            <div className="sticky bottom-0 z-10 border-t border-[#e7e1f4] bg-white" ref={setFoot}>
                <div className="mx-auto max-w-[1400px] px-5 py-2.5">{decisionBar}</div>
             </div>
          ) : null}

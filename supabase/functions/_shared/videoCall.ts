@@ -172,7 +172,8 @@ export const sendBookedMessenger = (u: CallUser, offerQuestions = false, lessonL
    if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
    return sendMessengerMessage(u.messenger_psid, {
       text: bookedMessengerText({ ...u, video_call_starts_at: u.video_call_starts_at }, offerQuestions, lessonLine),
-      card: callCard('Will you make it?', u, { calendar: true })
+      card: callCard('Will you make it?', u, { calendar: true }),
+      answers: true
    });
 };
 
@@ -180,7 +181,7 @@ export const sendBookedMessenger = (u: CallUser, offerQuestions = false, lessonL
 // number for can reply with one and get the call texted to them (messengerBookingBot.handleReminderNumber).
 export const TEXT_REMINDER_ASK =
    '📱 Want a TEXT REMINDER 1 hour before your call?\n\nReply with just your mobile number, like 0917 123 4567.';
-export const sendTextReminderAsk = (u: Pick<CallUser, 'messenger_psid'>) => sendMessengerMessage(u.messenger_psid, { text: TEXT_REMINDER_ASK });
+export const sendTextReminderAsk = (u: Pick<CallUser, 'messenger_psid'>) => sendMessengerMessage(u.messenger_psid, { text: TEXT_REMINDER_ASK, label: 'text_reminder_ask' });
 
 // The call moved (the borrower or the team rescheduled it on Cal.com): the new time, the join link,
 // and the ✅ / 🔄 card again (the move cleared their "I'll be there").
@@ -190,7 +191,8 @@ export const sendMovedMessenger = (u: CallUser) => {
    // Short (George, 2026-10-29: "text heavy… I wonder if people even read them").
    return sendMessengerMessage(u.messenger_psid, {
       text: `📅 Moved to ${when}. Same Zoom link:\n${u.video_call_join_url ?? 'in your email'}\n\n⏰ Tap ✅ 1 hour before to keep it.`,
-      card: callCard('See you then?', u, { calendar: true })
+      card: callCard('See you then?', u, { calendar: true }),
+      answers: true
    });
 };
 
@@ -204,7 +206,8 @@ export const sendMovedSoonerMessenger = (u: CallUser, hostName: string) => {
          `📅 Good news, we found you an earlier time! Your call is now with ${hostName}:\n🗓️ ${when}\n\n` +
          `🔗 NEW Zoom link (the old one won't work):\n${u.video_call_join_url ?? 'in your email'}\n\n` +
          "Can't make it? Tap 🔄 Change time below to pick another.",
-      card: callCard('Can you make it?', u, { calendar: true })
+      card: callCard('Can you make it?', u, { calendar: true }),
+      byTeam: true
    });
 };
 
@@ -225,7 +228,9 @@ export const sendReminderMessenger = (u: CallUser, stage: 1 | 2, lessonLine?: st
    const text = reminderMessengerText({ ...u, video_call_starts_at: u.video_call_starts_at }, stage, lessonLine);
    return sendMessengerMessage(u.messenger_psid, {
       text,
-      card: callCard('Still coming?', u)
+      card: callCard('Still coming?', u),
+      answers: true,
+      label: 'call_reminder'
    });
 };
 
@@ -237,7 +242,9 @@ export const sendConfirmAskMessenger = (u: CallUser) => {
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    return sendMessengerMessage(u.messenger_psid, {
       text: `⏰ Your call is in 1 hour (${when}).\nBring 🪪 your original ID and turn on 📷 video.\nTap ✅ to confirm, or it's cancelled in 30 min.`,
-      card: callCard('ID + video ready?', u, { confirm: true })
+      card: callCard('ID + video ready?', u, { confirm: true }),
+      // Without it the call is cancelled.
+      answers: true
    });
 };
 
@@ -247,7 +254,8 @@ export const sendTapToConfirmMessenger = (u: CallUser) => {
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    return sendMessengerMessage(u.messenger_psid, {
       text: `One tap left 🙏 Tap ✅ I'll be there below to keep your call (${when}).\nWithout it, the call is cancelled 30 min before it starts.`,
-      card: callCard('ID + video ready?', u, { confirm: true })
+      card: callCard('ID + video ready?', u, { confirm: true }),
+      answers: true
    });
 };
 
@@ -257,7 +265,8 @@ export const sendConfirmedMessenger = (u: CallUser) => {
    if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    return sendMessengerMessage(u.messenger_psid, {
-      text: `✅ Got it, your spot is saved! See you ${when}.\n${u.video_call_join_url ? `Join: ${u.video_call_join_url}` : 'The Zoom link is in your email.'}\n🪪 Have your ID ready and 📷 video on.`
+      text: `✅ Got it, your spot is saved! See you ${when}.\n${u.video_call_join_url ? `Join: ${u.video_call_join_url}` : 'The Zoom link is in your email.'}\n🪪 Have your ID ready and 📷 video on.`,
+      answers: true
    });
 };
 
@@ -279,7 +288,9 @@ export const sendCountdownMessenger = (u: CallUser, minutes: number, gameLine?: 
    // gameLine comes from video-call-reminders (gameInvite: mentions the Moo-Spin while it's on).
    const game = minutes >= 10 ? `\n\n${gameLine ?? `🦈 Bored waiting? Play Shark Chomp: ${buildWaitGameUrl(u)}`}` : '';
    return sendMessengerMessage(u.messenger_psid, {
-      text: `${head} ${joinLine(u)}\n🪪 Have your ID ready and 📷 video on.${game}\n\nSorry for all the reminders 🙏 we just don't want you to miss your call!`
+      text: `${head} ${joinLine(u)}\n🪪 Have your ID ready and 📷 video on.${game}\n\nSorry for all the reminders 🙏 we just don't want you to miss your call!`,
+      answers: true,
+      label: 'call_countdown'
    });
 };
 
@@ -287,6 +298,8 @@ export const sendCountdownMessenger = (u: CallUser, minutes: number, gameLine?: 
 export const sendWaitingMessenger = (u: CallUser) => {
    if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
    return sendMessengerMessage(u.messenger_psid, {
-      text: `🙂 We're waiting for you! ${joinLine(u)}\nCan't make it? Reply here.`
+      text: `🙂 We're waiting for you! ${joinLine(u)}\nCan't make it? Reply here.`,
+      answers: true,
+      label: 'call_waiting'
    });
 };

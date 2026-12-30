@@ -11,7 +11,7 @@ Deno.test('payslip proof questions: edit question first, then the chat screensho
    assertEquals(ph.map((q) => [q.id, q.kind]), [['p1', 'text'], ['p2', 'photo']]);
    assertStringIncludes(ph[0].en, 'edit or enhance');
    for (const m of ['Philippines', 'Indonesia'] as const) assertStringIncludes(payslipProofQuestions(m)[0].local ?? '', 'Remini');
-   assertStringIncludes(ph[1].en, 'screenshot of the chat or email');
+   assertStringIncludes(ph[1].en, 'the email, the chat, or your company’s payslip page');
    assertStringIncludes(ph[1].local ?? '', 'payslip');
    assertStringIncludes(payslipProofQuestions('Indonesia')[1].local ?? '', 'slip gaji');
 });

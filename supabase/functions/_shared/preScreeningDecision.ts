@@ -148,7 +148,7 @@ async function tellGoodFit(svc: SupabaseClient, userId: string): Promise<string>
    const status = await borrowerStatus(svc, userId);
    if (status) return `${status.line} — nothing sent to them.`;
    const [msg, wa, push, sms] = await Promise.all([
-      sendMessengerMessage(u.messenger_psid, { text: goodFitMessengerText() }).catch(() => ({ ok: false })),
+      sendMessengerMessage(u.messenger_psid, { text: goodFitMessengerText(), label: 'good_fit' }).catch(() => ({ ok: false })),
       sendBookCallWhatsApp(u, 'good_fit'),
       sendPushToUser(svc, userId, () => ({
          type: 'loan_access_decision',

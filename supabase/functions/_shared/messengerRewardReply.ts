@@ -58,7 +58,8 @@ export const handleRewardMessage = async (svc: Svc, userId: string, contactId: s
          card:
             owed > 0
                ? { title: 'Repay on Moodeng Credit', button: { title: 'Repay now', url: 'https://moodeng.app/repay' } }
-               : { title: 'Moodeng Credit', button: { title: 'Open Moodeng', url: 'https://moodeng.app/dashboard' } }
+               : { title: 'Moodeng Credit', button: { title: 'Open Moodeng', url: 'https://moodeng.app/dashboard' } },
+         answers: true
       });
       if (!res.ok) console.error('messenger-reward-reply: send failed', res.reason);
       return true;

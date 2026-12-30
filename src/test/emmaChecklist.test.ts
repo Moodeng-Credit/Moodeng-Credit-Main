@@ -100,6 +100,15 @@ describe('buildEmmaChecklist', () => {
       expect(payslips('LORNA S CRUZ')).toMatchObject({ status: 'missing', text: 'The payslip on file is in another person’s name' });
    });
 
+   it('payslips of one send: two halves are a month; three brought back to a month by averaging are not', () => {
+      const text = (count: number) => {
+         const payslip = { net: 7000, gross: 8000, periodDays: 15, month: { net: 15000, count } };
+         const income = { payslip, payslips: [], currency: 'PHP' } as unknown as IncomePicture;
+         return byKey(buildEmmaChecklist(input(user({ pay_answers: null }), { income })).answers, 'pay').text;
+      };
+      expect(text(2)).toBe('₱15,000 after deductions a month (2 payslips added up)');
+      expect(text(3)).toBe('₱7,000 after deductions per payslip (15 days)');
+   });
    it('a half-month payslip is not called a month', () => {
       const income = { payslip: { net: 7000, gross: 8000, periodDays: 15 }, currency: 'PHP' } as unknown as IncomePicture;
       const c = buildEmmaChecklist(

@@ -1,7 +1,7 @@
 // Made-up people only.
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { billNameIsNotSerious, plainNotes, toFollowupRead, toItemMarks } from './callFollowups.ts';
+import { billNameIsNotSerious, overTheLimit, plainNotes, toFollowupRead, toItemMarks, unseenWhenLeftOut } from './callFollowups.ts';
 
 const bill = 'Meralco bill is in the name of Rosa Lim, not the borrower.';
 const read = (why: unknown, ...lines: string[]) => {
@@ -104,4 +104,38 @@ Deno.test('toItemMarks: a missing paper keeps what they have to do, when it is o
       { item: 'b', mark: 'missing', why: 'A selfie' },
       { item: 'c', mark: 'ok' }
    ]);
+});
+
+Deno.test('more files than one read takes: the oldest are left out, the answers to our questions last', () => {
+   const photos = (n: number, over: Record<string, string> = {}) =>
+      Array.from({ length: n }, (_, i) => ({ path: `${over.ask ?? 'p'}/${i}`, mime: 'image/jpeg', ...over }));
+   const left = (files: Parameters<typeof overTheLimit>[0], max?: number) => [...overTheLimit(files, max)];
+   assertEquals(left(photos(20)), []);
+   assertEquals(left(photos(23)), ['p/0', 'p/1', 'p/2']);
+   assertEquals(left([...photos(2, { ask: 'q1' }), ...photos(21)]), ['p/0', 'p/1', 'p/2']);
+   assertEquals(left(photos(22, { ask: 'q1' })), ['q1/0', 'q1/1']);
+   // A kind the AI cannot read takes no place.
+   assertEquals(left([...photos(20), ...photos(5, { mime: 'video/mp4' })]), []);
+   assertEquals(left(photos(3), 2), ['p/0']);
+});
+
+Deno.test('a paper with a file left out is never missing: a person reads that file', () => {
+   const marks = [
+      { item: 'a', mark: 'missing' as const, need: 'part' as const, why: 'only Dec' },
+      { item: 'b', mark: 'ok' as const },
+      { item: 'c', mark: 'problem' as const, why: 'x' },
+      { item: 'd', mark: 'missing' as const }
+   ];
+   const [a, ...rest] = unseenWhenLeftOut(marks, new Map([['a', 1], ['b', 2], ['c', 1]])); // prettier-ignore
+   assertEquals(a, {
+      item: 'a',
+      mark: 'unseen',
+      why: '1 of its files was not read by the AI (too many or too big for one read). Read it by hand.'
+   });
+   assertEquals(rest, marks.slice(1));
+   assertEquals(
+      unseenWhenLeftOut(marks, new Map([['d', 2]]))[3].why,
+      '2 of its files were not read by the AI (too many or too big for one read). Read them by hand.'
+   );
+   assertEquals(unseenWhenLeftOut(marks, new Map()), marks);
 });

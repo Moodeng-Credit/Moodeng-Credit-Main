@@ -371,7 +371,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                               </p>
                            ) : null}
                            {good.length ? (
-                              <PrimaryButton disabled={busy} onClick={() => void send()}>
+                              <PrimaryButton busy={busy} disabled={busy} onClick={() => void send()}>
                                  {busy ? `Sending ${Math.min(sending + 1, good.length)} of ${good.length}…` : 'Send'}
                               </PrimaryButton>
                            ) : null}

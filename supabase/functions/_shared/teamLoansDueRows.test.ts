@@ -61,3 +61,16 @@ Deno.test('a loan the team left out of the late number is not on the list, late 
 Deno.test('marks that cannot be read leave nobody out', async () => {
    assertEquals(await names({ error: 'no such table' }), ['Amihan Reyes', 'Tala Mabini', 'Hiraya Cruz']);
 });
+
+Deno.test('a row carries the account id for the link, and which part of a loan in two parts', async () => {
+   const parts = [{ due: '2026-10-30', amount: 10 }, { due: '2026-11-20', amount: 10 }];
+   const rows = await loadTeamDueRows(
+      db({
+         loans: [{ ...lent('l1', 'u1', '2026-11-20'), total_repayment_amount: 20, repayment_schedule: parts }],
+         users: people,
+         loan_not_counted: []
+      }),
+      now
+   );
+   assertEquals(rows.map((r) => [r.userId, r.part, r.owedUsd, r.loanLeftUsd]), [['u1', 'part 1 of 2', 10, 20]]);
+});

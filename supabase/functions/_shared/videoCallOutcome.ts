@@ -11,7 +11,7 @@
 // / "❌ never joined"), and a borrower Zoom never saw is marked a no-show automatically an hour in
 // if nobody has tapped by then (autoMarkNoShow).
 
-import { cameAfterAllButtons, type CardStamp, openInAdminButton, personName, sendAdminCard, stampDecisionCards } from './adminCards.ts';
+import { cameAfterAllButtons, type CardStamp, openInAdminButton, personName, sendAdminCard, stampCardsCounted, stampDecisionCards } from './adminCards.ts';
 import { ATTENDANCE_COLUMNS, type AttendanceFields, describeAttendance, zoomActiveForHost } from './attendance.ts';
 import { autoRejectForStrikes, loadCallStrikes, logCallEvent, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 import { postDiscord } from './discord.ts';
@@ -236,10 +236,11 @@ const recordShowedUp = async (svc: SupabaseClient, userId: string, decidedBy: st
       ...(approved ? {} : { buttons: loanDecisionButtons(userId) })
    };
    // Not decided yet: the cards stay remembered, so the yes or no stamps them all again.
-   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: approved });
+   const cards = await stampCardsCounted(svc, 'loan_access', userId, stamp, { final: approved });
    if (!updated) return { ok: true, summary: `${who(user)} was already marked as came. Still to decide: approve for a loan, or reject.`, stamp };
    const summary = `✅ Showed up: ${who(user)} — by ${decidedBy}${approved ? '' : '\nStill to decide: approve for a loan, or reject.'}${waits ? `\n${waits}` : ''}`;
-   await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   // Only when their card on Discord doesn't say it already.
+   if (!cards.discord) await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    return { ok: true, summary, stamp };
 };
 
@@ -311,10 +312,10 @@ export const recordCallOutcome = async (
    const name = personName(borrower);
    const stamp: CardStamp = { header: loanAccessStampHeader('no_show', name), detail: held || null, by: decidedBy, buttons: cameAfterAllButtons(userId) };
    // A no-show keeps its cards remembered, so "They came after all" can stamp them all again later.
-   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: false });
+   const cards = await stampCardsCounted(svc, 'loan_access', userId, stamp, { final: false });
 
    let summary = `❌ No-show: ${who(borrower)} — by ${decidedBy}${held ? `\n${held}` : ''}`;
-   await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   if (!cards.discord) await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    const autoRejected = strikeOut ? await autoRejectForStrikes(svc, userId) : null;
    if (autoRejected) {
       summary += '\n🤖 That was their 2nd missed call, so they were rejected automatically and told why.';
@@ -367,7 +368,7 @@ export const closeReleasedCall = async (svc: SupabaseClient, userId: string, whe
    // A freed slot is a missed call. Their 2nd: rejected automatically (and told why) instead.
    await logCallEvent(svc, userId, 'unconfirmed', (borrower as BorrowerRow).video_call_starts_at ?? null);
    if (await autoRejectForStrikes(svc, userId)) return;
-   await stampDecisionCards(svc, 'loan_access', userId, {
+   const cards = await stampCardsCounted(svc, 'loan_access', userId, {
       header: `🗓️ SLOT FREED — ${personName(borrower as BorrowerRow)} never confirmed and was asked to pick a new time`,
       by: 'auto (never confirmed)'
    });
@@ -380,5 +381,5 @@ export const closeReleasedCall = async (svc: SupabaseClient, userId: string, whe
    } catch (err) {
       console.error('videoCallOutcome: release telegram failed', err instanceof Error ? err.message : err);
    }
-   await postDiscord({ content: text }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   if (!cards.discord) await postDiscord({ content: text }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
 };

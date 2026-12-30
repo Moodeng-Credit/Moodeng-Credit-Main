@@ -3,7 +3,7 @@ export const viCreator: Record<string, string> = {
    Apply: 'Đăng ký',
    'My status': 'Đơn của tôi',
    'BE A MOODENG CREATOR': 'TRỞ THÀNH CREATOR MOODENG',
-   'Share Moodeng. Earn for every friend we fund.': 'Chia sẻ Moodeng. Nhận thưởng cho mỗi người bạn được chúng tôi cấp vốn.',
+   'Share Moodeng. Earn for every friend who repays.': 'Chia sẻ Moodeng. Nhận thưởng cho mỗi người bạn trả nợ.',
    'Use another video': 'Dùng video khác',
    'Record or pick a video': 'Quay hoặc chọn một video',
    'Why do you want to work with Moodeng? Under 1 minute.': 'Vì sao bạn muốn hợp tác với Moodeng? Dưới 1 phút.',

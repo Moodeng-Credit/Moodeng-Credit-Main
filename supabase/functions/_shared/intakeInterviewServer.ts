@@ -7,6 +7,7 @@
 //     recorded answer), _follow (the wording of a follow-up), _finish (work out and save the decision);
 //   - the team card: interviewGate (posts the summary under the card; says whether an automatic ✅ may go on);
 //   - Messenger: startFollowup and handleMessage (the same engine, numbered quick replies).
+import type { SameFlags } from './sameMessage.ts';
 import { type IntakeAnswers, type IntakeReads, notYetReason } from './intakeCards.ts';
 import {
    type AiRead,
@@ -171,7 +172,7 @@ export type Deps = {
       path: string,
       input: { kind: 'answer' | 'show'; question: string; work: string | null; options: Array<{ id: string; label: string }>; maxMs?: number }
    ): Promise<VideoTry>;
-   sendMessenger(psid: string, content: { text: string; quickReplies?: string[] }): Promise<{ ok: boolean; reason?: string }>;
+   sendMessenger(psid: string, content: { text: string; quickReplies?: string[] } & SameFlags): Promise<{ ok: boolean; reason?: string }>;
    sendTeam(chat: number | string, text: string, replyTo: number): Promise<void>;
    teamStepIn(psid: string, since: string): Promise<boolean>;
    videoUrl(path: string): Promise<string | null>;
@@ -650,7 +651,7 @@ export const messengerVideo = async (
       const lang = m.lang ?? 'en';
       const link = deps.resumeUrl(l.ps.token);
       const say = (k: keyof typeof MV_COPY) =>
-         deps.sendMessenger(contactId, { text: `${MV_COPY[k][lang]}\n${link}` }).catch(() => undefined);
+         deps.sendMessenger(contactId, { text: `${MV_COPY[k][lang]}\n${link}`, answers: true }).catch(() => undefined);
       const clear = () => store.messengerSet(l.ps.id, { ...m, wait_video: null });
       const r = replay(l);
       const q = nextQuestion(r.state, r.ev, 'en');
@@ -841,7 +842,7 @@ const sendQuestion = async (
          '',
          `${LINK_COPY[q.kind === 'photo' ? 'photo' : 'video'][lang]} ${deps.resumeUrl(l.ps.token)}`
       ].join('\n');
-      return { ok: (await deps.sendMessenger(psid, { text })).ok, opts: [] };
+      return { ok: (await deps.sendMessenger(psid, { text, label: 'interview_question' })).ok, opts: [] };
    }
    const own = l.iv?.asked?.[askedKey(q)];
    let shown = own?.text ? { ...q, text: own.text, options: own.options ?? q.options } : q;
@@ -857,7 +858,7 @@ const sendQuestion = async (
       const f = await wordFollow(store, deps, l, q, lang);
       if (f?.source === 'ai') shown = { ...q, text: f.question, options: f.options };
    }
-   const sent = await deps.sendMessenger(psid, messengerQuestion(shown, lead, lang));
+   const sent = await deps.sendMessenger(psid, { ...messengerQuestion(shown, lead, lang), label: 'interview_question' });
    return { ok: sent.ok, opts: shown.options.map((o) => o.id) };
 };
 
@@ -920,7 +921,7 @@ const wrapUp = async (store: Store, deps: Deps, l: Loaded, thank: string | null)
    const m = l.iv?.messenger;
    if (!placed || !m) return;
    await store.messengerSet(l.ps.id, { ...m, active: false, qid: null });
-   if (thank) await deps.sendMessenger(thank, { text: UI_COPY.thanks[m.lang] }).catch(() => undefined);
+   if (thank) await deps.sendMessenger(thank, { text: UI_COPY.thanks[m.lang], answers: true }).catch(() => undefined);
    if (m.card)
       await deps
          .sendTeam(
@@ -970,7 +971,7 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
          if (same && m.again === cur.id) return false;
          if (same) {
             const text = stuckText(cur, m.lang, { guide: deps.guideUrl(l.ps.token, m.lang), resume: deps.resumeUrl(l.ps.token) });
-            if ((await deps.sendMessenger(contactId, { text })).ok)
+            if ((await deps.sendMessenger(contactId, { text, answers: true })).ok)
                await store.messengerSet(l.ps.id, { ...m, asked_at: new Date(now).toISOString(), again: cur.id });
             else console.warn('interview: help not sent');
             return true;
@@ -1250,7 +1251,7 @@ export const helpNudge = async (store: Store, deps: Deps, id: string): Promise<b
    const h = l?.iv?.help;
    if (!l || !h || h.closed || !h.asks || l.ps.team_decision || !l.contact?.psid) return false;
    if (!helpNudgeDue(h, await deps.windowOpen(l.contact.psid).catch(() => false))) return false;
-   const sent = await deps.sendMessenger(l.contact.psid, { text: `${HELP_COPY.nudge[l.contact.lang]}\n${deps.resumeUrl(l.ps.token)}` });
+   const sent = await deps.sendMessenger(l.contact.psid, { text: `${HELP_COPY.nudge[l.contact.lang]}\n${deps.resumeUrl(l.ps.token)}`, label: 'interview_help_nudge' });
    if (!sent.ok || !l.iv?.state || !l.iv.result) return false;
    await store.place(id, l.iv.state, l.iv.result, [], true, helpNudged(h));
    return true;

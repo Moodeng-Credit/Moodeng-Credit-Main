@@ -80,7 +80,7 @@ export const sendDuePosters = async (svc: SupabaseClient, now = Date.now()): Pro
          .select('id')
          .maybeSingle();
       if (!claimed) continue;
-      const result = await sendMessengerMessage(row.messenger_psid, { card: BORROW_POSTER_CARD });
+      const result = await sendMessengerMessage(row.messenger_psid, { card: BORROW_POSTER_CARD, label: 'borrow_poster' });
       console.log(`borrow poster for ${row.id.slice(0, 8)} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
       if (result.ok) sent += 1;
    }

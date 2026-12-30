@@ -24,6 +24,7 @@ import {
    type VideoSet
 } from '@/lib/videoQuestions';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
+import LoadFilm from '@/components/waiting/LoadFilm';
 import { EXCUSE_COPY, type ExcuseId, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -334,7 +335,7 @@ export default function VideoAnswersStep({
    if (!set) {
       return (
          <div aria-busy="true" className="grid min-h-[320px] place-items-center" data-testid="video-answers-loading">
-            <Loader2 aria-hidden="true" className="size-7 animate-spin text-[#6b55f7]" />
+            <LoadFilm film="notepad" label="Loading" />
          </div>
       );
    }
@@ -408,7 +409,7 @@ export default function VideoAnswersStep({
                value={typed}
             />
             {note}
-            <PrimaryButton disabled={sending || typed.trim().length < MIN_TYPED} onClick={sendTyped}>
+            <PrimaryButton busy={sending} disabled={sending || typed.trim().length < MIN_TYPED} onClick={sendTyped}>
                {sending ? t.sending : t.send}
             </PrimaryButton>
             <GhostButton disabled={sending} onClick={() => setTyping(false)}>
@@ -484,7 +485,7 @@ export default function VideoAnswersStep({
                <div className="h-[260px] w-full rounded-[22px] bg-[#1b1426]" />
             )}
             {note}
-            <PrimaryButton disabled={sending} onClick={send}>
+            <PrimaryButton busy={sending} disabled={sending} onClick={send}>
                {sending ? <Loader2 aria-hidden="true" className="mx-auto size-6 animate-spin" /> : problem ? t.sendAgain : t.send}
             </PrimaryButton>
             {sending || left <= 0 ? null : viaCamera ? (

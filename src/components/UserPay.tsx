@@ -13,7 +13,14 @@ import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatNumber, toNumber } from '@/utils/decimalHelpers';
 
 import { ALLOWED_CHAIN_DISPLAY_NAME } from '@/config/wagmiConfig';
-import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
+import {
+   clearPendingBasePayment,
+   hasPendingPaymentForLoan,
+   isPaymentHeld,
+   markPendingBasePaymentHeld,
+   paymentErrorMessage,
+   registerPendingBasePayment
+} from '@/lib/basePayReconciliation';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { areWalletAddressesEqual, getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { confirmLoanPayment, getUserLoans } from '@/store/slices/loanSlice';
@@ -139,6 +146,10 @@ function UserPay({ loan }: { loan: Loan }) {
                         'Still confirming',
                         'Your payment was sent and is taking a moment to confirm. This will update automatically.'
                      );
+                  } else if (isPaymentHeld(updateError)) {
+                     // It arrived and the team checks it: not a failure, not paid yet, and not sent again.
+                     markPendingBasePaymentHeld(outcome.hash);
+                     showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage(updateError));
                   } else {
                      const errorMessage = updateError instanceof Error ? updateError.message : 'Unknown error';
                      console.error('[CRITICAL] Transaction succeeded but database update failed:', errorMessage);

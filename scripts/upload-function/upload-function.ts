@@ -42,7 +42,23 @@ const MAX_REBUILDS = 3;
 const KEEP_BEFORE_COPIES = 3;
 
 // Exit codes, so a chat can tell what happened without reading the text.
-const EXIT = { ok: 0, usage: 2, moved: 3, conflict: 4, notTheBuild: 5, types: 6, failed: 1 } as const;
+const EXIT = { ok: 0, usage: 2, moved: 3, conflict: 4, notTheBuild: 5, types: 6, tooBig: 7, failed: 1 } as const;
+
+// Supabase bundles an upload made with --use-api on its server and refuses a function that is too big
+// ("413 ... exceeds the maximum deployment size (5 MB)"). How it counts is not written down. Seen on
+// 2026-12-30 with kyc-cross-check, counting the files the function runs: 4,602,886 bytes of source went
+// through, 4,619,214 bytes were refused. So the warning starts just above the largest size seen to pass.
+const SIZE_WARN_BYTES = Number(process.env.UPLOAD_SIZE_WARN_BYTES ?? 4_605_000);
+const TOO_BIG = /\b413\b|exceeds the maximum deployment size/i;
+
+// The way past that limit: the Supabase CLI packs the function on this computer with Docker (no --use-api),
+// and then the limit is 20 MB. Proven on 2026-12-30 with kyc-cross-check (v398, v399). 'auto' packs on
+// Supabase's server while the function fits there, and with Docker when it does not.
+const UPLOAD_WAY = (process.env.UPLOAD_WAY || 'auto') as 'auto' | 'server' | 'docker';
+const DOCKER: string[] = process.env.UPLOAD_DOCKER_CMD ? JSON.parse(process.env.UPLOAD_DOCKER_CMD) : ['docker'];
+const COLIMA: string[] = process.env.UPLOAD_COLIMA_CMD ? JSON.parse(process.env.UPLOAD_COLIMA_CMD) : ['colima'];
+const COLIMA_SOCKET = path.join(os.homedir(), '.colima', 'default', 'docker.sock');
+const mb = (bytes: number): string => `${(bytes / 1_000_000).toFixed(2)} MB`;
 
 type Options = {
    change: string | null;
@@ -83,9 +99,10 @@ const sleep = (ms: number): void => {
 
 // ---------- small helpers: commands and files ----------
 
-function run(cmd: string[], opts: { cwd?: string; input?: string | Uint8Array; timeoutMs?: number } = {}) {
+function run(cmd: string[], opts: { cwd?: string; input?: string | Uint8Array; timeoutMs?: number; env?: Record<string, string> } = {}) {
    const r = spawnSync(cmd[0], cmd.slice(1), {
       cwd: opts.cwd,
+      env: opts.env ? { ...process.env, ...opts.env } : undefined,
       input: opts.input,
       timeout: opts.timeoutMs,
       maxBuffer: 256 * 1024 * 1024
@@ -137,8 +154,8 @@ const textOf = (data: Uint8Array | undefined): string | undefined => (data === u
 
 // ---------- talking to Supabase ----------
 
-function supabase(args: string[], opts: { timeoutMs?: number } = {}) {
-   return run([...SUPABASE, ...args], { timeoutMs: opts.timeoutMs ?? 10 * 60_000 });
+function supabase(args: string[], opts: { timeoutMs?: number; env?: Record<string, string> } = {}) {
+   return run([...SUPABASE, ...args], { timeoutMs: opts.timeoutMs ?? 10 * 60_000, env: opts.env });
 }
 
 function liveList(): Map<string, { version: number; verifyJwt: boolean }> {
@@ -171,6 +188,44 @@ let yesFlag: boolean | null = null;
 function deployArgs(fn: string, buildDir: string): string[] {
    if (yesFlag === null) yesFlag = supabase(['functions', 'deploy', '--help'], { timeoutMs: 60_000 }).text.includes('--yes');
    return ['functions', 'deploy', fn, '--project-ref', PROJECT_REF, '--use-api', '--workdir', buildDir, ...(yesFlag ? ['--yes'] : [])];
+}
+
+// ---------- packing with Docker on this computer, for a function too big for Supabase's server ----------
+
+/** The Supabase CLI does not read Docker's own "context": it must be told where colima's Docker listens. */
+function dockerEnv(): Record<string, string> {
+   if (process.env.DOCKER_HOST || !fs.existsSync(COLIMA_SOCKET)) return {};
+   return { DOCKER_HOST: `unix://${COLIMA_SOCKET}` };
+}
+
+/** Does Docker answer? With `start`, a Docker that is installed but not running is started (colima). */
+function dockerReady(start: boolean): { ok: boolean; why: string } {
+   const answers = () => run([...DOCKER, 'info'], { timeoutMs: 60_000, env: dockerEnv() });
+   const first = answers();
+   if (first.code === 0) return { ok: true, why: '' };
+   if (first.failedToStart) return { ok: false, why: 'there is no docker command on this computer' };
+   if (!start) return { ok: false, why: 'Docker is installed but not running' };
+   say('   Docker is not running: starting it (colima start, about a minute)');
+   const started = run([...COLIMA, 'start'], { timeoutMs: 10 * 60_000 });
+   if (started.failedToStart) return { ok: false, why: 'Docker is not running and there is no colima command to start it' };
+   if (answers().code === 0) return { ok: true, why: '' };
+   return { ok: false, why: `Docker did not start (colima start said: ${started.text.trim().split('\n').pop() ?? ''})` };
+}
+
+/**
+ * Upload with the CLI packing the function here. colima shows Docker only the home folder, and a work folder
+ * under /tmp fails with "entrypoint path does not exist": so the copy to pack is put under HOME first.
+ */
+function deployWithDocker(fn: string, buildDir: string) {
+   const dir = path.join(HOME, 'docker-work', `${fn}-${process.pid}`);
+   fs.rmSync(dir, { recursive: true, force: true });
+   try {
+      for (const f of walk(buildDir)) write(path.join(dir, f), fs.readFileSync(path.join(buildDir, f)));
+      const args = deployArgs(fn, dir).filter((a) => a !== '--use-api');
+      return supabase(args, { timeoutMs: 20 * 60_000, env: dockerEnv() });
+   } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+   }
 }
 
 /** Other uploads running on this computer right now (a chat with its own script). Two at the same moment answer with errors. */
@@ -512,6 +567,27 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
             `Nothing uploaded. A wrong value refuses real calls (or opens the function). If the new value is meant: --jwt-change-ok`
       );
    }
+   // How big is what the function runs? Supabase refuses an upload that is too big, and a dry run would not show it.
+   const runs = reach(`${ROOT}/${fn}/index.ts`, (p) => textOf(readIf(path.join(buildDir, p)))).runtime;
+   const bytes = [...runs].reduce((sum, file) => sum + (readIf(path.join(buildDir, file))?.length ?? 0), 0);
+   const size = `${mb(bytes)} of source in ${runs.size} files`;
+   const big = bytes > SIZE_WARN_BYTES;
+   let way: 'server' | 'docker' = UPLOAD_WAY === 'docker' || (UPLOAD_WAY === 'auto' && big) ? 'docker' : 'server';
+   let noDocker = ''; // why Docker cannot be used, once that is known
+   if (way === 'docker') {
+      const docker = dockerReady(!opts.dryRun);
+      const why = big ? `Too big for Supabase's own packing (its limit is 5 MB)` : 'UPLOAD_WAY=docker';
+      if (docker.ok) say(`   size: ${size}. ${why}: packed on this computer with Docker (limit 20 MB)`);
+      else if (opts.dryRun && docker.why.includes('not running'))
+         say(
+            `   size: ${size}. ${why}: packed on this computer with Docker (limit 20 MB). Docker is not running now, the upload starts it`
+         );
+      else {
+         say(`   size: ${size}. LOOK: ${why}, and Docker cannot pack it here: ${docker.why}. Supabase's server is tried, it may refuse`);
+         noDocker = docker.why;
+         way = 'server';
+      }
+   } else say(`   size: ${size}`);
    if (opts.dryRun) {
       say(`   DRY RUN: nothing uploaded. The copy that would go live is in ${buildDir}`);
       return;
@@ -528,21 +604,65 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
       if ((now?.version ?? 0) !== state.version)
          throw new Stop(EXIT.moved, `${fn}: live moved from v${state.version} to v${now?.version ?? '?'} while the copy was built.`);
 
+      const tooBig = (lastLine: string, more: string): Stop => {
+         // Trying again cannot help, and nothing went live.
+         journal({
+            at: bangkok(),
+            fn,
+            from: state.version,
+            to: state.version,
+            commit: state.next.slice(0, 9),
+            result: 'TOO-BIG',
+            files: '',
+            folder: process.cwd()
+         });
+         return new Stop(
+            EXIT.tooBig,
+            `${fn}: Supabase refused the upload: the function is TOO BIG (${size}).\n` +
+               `Nothing went live, live is still v${state.version}. Trying again does not help, and every change that adds to this function will be refused too.\n` +
+               `${more}\n` +
+               `Supabase said: ${lastLine}`
+         );
+      };
+
       let uploaded = false;
       let lastError = '';
-      for (let attempt = 1; attempt <= 3 && !uploaded; attempt++) {
-         const r = supabase(deployArgs(fn, buildDir), { timeoutMs: 15 * 60_000 });
+      for (let attempt = 1; attempt <= 3 && !uploaded;) {
+         const r = way === 'docker' ? deployWithDocker(fn, buildDir) : supabase(deployArgs(fn, buildDir), { timeoutMs: 15 * 60_000 });
          if (r.code === 0) {
             uploaded = true;
             break;
          }
          lastError = r.text.trim().slice(-500);
+         const lastLine = lastError.split('\n').pop() ?? '';
+         if (TOO_BIG.test(r.text) && way === 'server' && UPLOAD_WAY === 'auto' && !noDocker) {
+            // Too big for Supabase's server, and nothing went live: pack it here with Docker, where the limit is 20 MB.
+            const docker = dockerReady(true);
+            if (docker.ok) {
+               say(
+                  `   Supabase says the function is too big for its own packing (5 MB): packing it on this computer with Docker (limit 20 MB)`
+               );
+               way = 'docker';
+               continue; // not a failed try
+            }
+            noDocker = docker.why;
+         }
+         if (TOO_BIG.test(r.text)) {
+            throw tooBig(
+               lastLine,
+               way === 'docker'
+                  ? `It was packed on this computer with Docker, where the limit is 20 MB: the function itself has to get smaller. That is George's choice: tell him.`
+                  : `Its limit for a function packed on its server is 5 MB, counted its own way. Packed on this computer with Docker the limit is 20 MB, but Docker cannot be used here: ${noDocker || 'UPLOAD_WAY=server'}.\n` +
+                       `Get Docker running (\`colima start\`; installed with \`brew install colima docker\`) and run this script again. Do not upload it by hand.`
+            );
+         }
          const seen = liveOf(fn);
          if ((seen?.version ?? 0) !== state.version) break; // an "error" can still have gone through, or another chat got in: the read back below tells
          if (attempt < 3) {
             say(`   upload answered an error (try ${attempt} of 3), live did not move: waiting and trying again`);
             sleep(RETRY_WAIT_MS);
          }
+         attempt++;
       }
 
       // Read back: what is live must be exactly what was built.
@@ -558,7 +678,11 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
             files: '',
             folder: process.cwd()
          });
-         throw new Stop(EXIT.failed, `${fn}: the upload did not go through, live is still v${state.version}.\n${lastError}`);
+         throw new Stop(
+            EXIT.failed,
+            `${fn}: the upload did not go through, live is still v${state.version}.\n${lastError}` +
+               (way === 'docker' ? `\n(It was packed on this computer with Docker. If the error is about Docker: \`colima status\`.)` : '')
+         );
       }
       download(fn, afterDir);
       const wrong: string[] = [];
@@ -568,7 +692,8 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
       const changedNow = walk(path.join(afterDir, ROOT)).filter(
          (f) => !same(readIf(path.join(afterDir, ROOT, f)), readIf(path.join(beforeDir, ROOT, f)))
       );
-      const result = wrong.length ? 'NOT-THE-BUILD' : after!.verifyJwt !== wantJwt ? 'WRONG-LOGIN-CHECK' : 'ok';
+      const ok = way === 'docker' ? 'ok-docker' : 'ok';
+      const result = wrong.length ? 'NOT-THE-BUILD' : after!.verifyJwt !== wantJwt ? 'WRONG-LOGIN-CHECK' : ok;
       journal({
          at: bangkok(),
          fn,
@@ -595,7 +720,7 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
          );
       }
       say(
-         `   LIVE: v${state.version} -> v${after!.version}. Read back: every live file is the built one. Changed against before: ${changedNow.length ? changedNow.join(', ') : 'nothing'}`
+         `   LIVE: v${state.version} -> v${after!.version}${way === 'docker' ? ' (packed with Docker)' : ''}. Read back: every live file is the built one. Changed against before: ${changedNow.length ? changedNow.join(', ') : 'nothing'}`
       );
       if (after!.version !== state.version + 1)
          say(

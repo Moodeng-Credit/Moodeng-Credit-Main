@@ -132,7 +132,7 @@ const tellBorrower = async (supabase: SupabaseClient, row: DeclineRow, user: Bor
       });
       return r.sent > 0;
    });
-   await attempt('Messenger', async () => (await out.messenger(user?.messenger_psid, { text: `${msg.title}\n\n${msg.body}` })).ok);
+   await attempt('Messenger', async () => (await out.messenger(user?.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, answers: true })).ok);
    const email = user?.email?.trim();
    if (email) {
       await attempt('email', async () => {

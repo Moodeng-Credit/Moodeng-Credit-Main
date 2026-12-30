@@ -127,7 +127,7 @@ export const handleReminderChannelReply = async (svc: Svc, userId: string, conta
 
       const { data: contact } = await svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle();
       const locale = ((contact as { locale?: string | null } | null)?.locale ?? user.preferred_locale) === 'fil' ? 'fil' : 'en';
-      const res = await sendMessengerMessage(contactId, { text: messengerOnlyText(formatCallTime(user.video_call_starts_at, user.video_call_timezone), locale) });
+      const res = await sendMessengerMessage(contactId, { text: messengerOnlyText(formatCallTime(user.video_call_starts_at, user.video_call_timezone), locale), answers: true });
       if (!res.ok) console.error('call-reminder-channel: reply failed', res.reason);
       console.log('call-reminder-channel: messenger-only confirmed for', userId, ai ? 'ai' : 'plain');
       return true;

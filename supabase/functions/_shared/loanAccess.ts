@@ -20,6 +20,7 @@ import {
    openInAdminButton,
    personName,
    sendAdminCard,
+   stampCardsCounted,
    stampDecisionCards
 } from './adminCards.ts';
 import { postDiscord } from './discord.ts';
@@ -796,7 +797,8 @@ export const notifyBorrower = async (
    // Messenger too (lands only inside Meta's 24h window — e.g. they chatted around the call).
    const messenger = await sendMessengerMessage(borrower.messenger_psid, {
       text: `${msg.title}\n${msg.body}`,
-      ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } })
+      ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } }),
+      ...(kind === 'approved' ? { byTeam: true } : { label: `loan_access_${kind}` })
    });
    if (messenger.ok) ways.push('Messenger');
    if (!messenger.ok && messenger.reason !== 'no_contact') console.log('loanAccess: messenger skipped for', borrower.id, messenger.reason);
@@ -832,7 +834,7 @@ export const notifyBorrower = async (
    if (kind === 'approved' && !returning && !idTrack && messenger.ok) {
       const { data: account } = await svc.from('users').select('preferred_locale').eq('id', borrower.id).maybeSingle();
       const lang: CashOutLang = (account as { preferred_locale?: string | null } | null)?.preferred_locale === 'fil' ? 'fil' : 'en';
-      const videos = await sendMessengerMessage(borrower.messenger_psid, approvedVideos(lang));
+      const videos = await sendMessengerMessage(borrower.messenger_psid, { ...approvedVideos(lang), byTeam: true });
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
 
@@ -895,9 +897,9 @@ export const loanAccessStampHeader = (decision: LoanAccessDecision | 'attended' 
       : decision === 'came'
         ? `✅ SHOWED UP — ${name} came to the call. No yes for a loan yet`
       : decision === 'rejected'
-        ? `🚫 REJECTED — ${name}'s application is closed`
+        ? `❌ REJECTED — ${name}'s application is closed`
         : decision === 'no_show'
-          ? `❌ NO-SHOW — ${name} was asked to book a new call`
+          ? `🚫 NO-SHOW — ${name} was asked to book a new call`
           : decision === 'corrected'
             ? `✅ SHOWED UP — no-show corrected; ${name} was told to ignore the rebook message`
             : `✅ SHOWED UP — ${name}'s attendance is recorded`;
@@ -1032,7 +1034,7 @@ export const decideLoanAccess = async (
    };
    // A no-show keeps its cards remembered, so "They came after all" can stamp them all again later; a
    // reject keeps them for its follow-up buttons (for good / for now / approve after all).
-   await stampDecisionCards(svc, 'loan_access', request.user_id, stamp, { final: decision === 'approved' });
+   const cards = await stampCardsCounted(svc, 'loan_access', request.user_id, stamp, { final: decision === 'approved' });
 
    const preCall = decision === 'rejected' && (await isBeforeAnyCall(svc, borrower));
 
@@ -1065,7 +1067,8 @@ export const decideLoanAccess = async (
              ? `🚫 Rejected before the call${told?.kind === 'rejected_pre_call' ? ' (sent other lenders)' : ''}:`
              : '🚫 Rejected';
    let summary = `${verb} ${who(borrower, request.display_name)} — by ${decidedBy}${held ? `\n${held}` : ''}${callNote}`;
-   await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+   // The card on Discord says it already. A call that could not be cancelled is not on the card, so that is still posted.
+   if (!cards.discord || callNote.includes('⚠️')) await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    const autoRejected = strikeOut ? await autoRejectForStrikes(svc, request.user_id) : null;
    if (autoRejected) {
       summary += '\n🤖 That was their 2nd missed call, so they were rejected automatically and told why.';
@@ -1149,7 +1152,7 @@ const afterReject = async (
    opts: { strikeReason?: StrikeReason | null }
 ): Promise<{ ok: boolean; summary: string; ways: string[]; stamp: CardStamp }> => {
    const stamp: CardStamp = { header: loanAccessStampHeader('rejected', personName(borrower)), detail: REJECT_FOLLOW_UP_ASK, by: decidedBy, buttons: rejectFollowUpButtons(userId) };
-   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: false });
+   const cards = await stampCardsCounted(svc, 'loan_access', userId, stamp, { final: false });
    let callNote = '';
    try {
       const why = await cancelUpcomingCall(svc, userId, `${decidedBy} (rejected)`, { stamp: false });
@@ -1162,7 +1165,7 @@ const afterReject = async (
    const preCall = await isBeforeAnyCall(svc, borrower as BorrowerRow);
    const told = await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
    const summary = `🚫 Rejected${opts.strikeReason ? ' automatically' : ''} ${who(borrower as BorrowerRow)} — by ${decidedBy}${callNote}`;
-   await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+   if (!cards.discord || callNote.includes('⚠️')) await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary, ways: told.ways, stamp };
 };
 
@@ -1299,10 +1302,10 @@ export const decideRejectFollowUp = async (
       if (clearedError) console.error('loanAccess: let back in, not marked', userId, clearedError.message);
       await rememberDecision(svc, userId, 'loan_yes', by);
       const stamp: CardStamp = { header: `🔓 CAN BORROW (approved after all) — ${personName(borrower)} can now apply for a loan`, by };
-      await stampDecisionCards(svc, 'loan_access', userId, stamp);
+      const cards = await stampCardsCounted(svc, 'loan_access', userId, stamp);
       await notifyBorrower(svc, borrower, 'approved');
       const summary = `✅ Approved after all (was rejected): ${who(borrower)} — by ${by}`;
-      await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+      if (!cards.discord) await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
       return { ok: true, summary, stamp };
    }
 
@@ -1373,10 +1376,10 @@ export const approveUser = async (svc: SupabaseClient, userId: string, by: strin
    if (!approved) return { ok: false, summary: 'Already approved — nothing changed.' };
    const borrower = approved as BorrowerRow;
    await rememberDecision(svc, userId, 'loan_yes', by);
-   await stampDecisionCards(svc, 'loan_access', userId, loanAccessStampHeader('approved', personName(borrower)), { by });
+   const cards = await stampCardsCounted(svc, 'loan_access', userId, loanAccessStampHeader('approved', personName(borrower)), { by });
    await notifyBorrower(svc, borrower, 'approved', opts);
    const summary = `✅ Approved${opts.noCall ? ' for a loan, no call' : ''}: ${who(borrower)} — by ${by}`;
-   await postDiscord({ content: `🔓 Loan access ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   if (!cards.discord) await postDiscord({ content: `🔓 Loan access ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    return { ok: true, summary };
 };
 
@@ -1408,9 +1411,9 @@ export const reopenLoanAccess = async (svc: SupabaseClient, userId: string, by: 
    }
    // The team let them back in: the linked-accounts auto-reject leaves them alone from now on.
    await svc.from('linked_account_alerts').upsert({ user_id: userId, team_cleared_at: new Date().toISOString() });
-   await stampDecisionCards(svc, 'loan_access', userId, { header: `🔓 REOPENED — ${personName(reopened)} can book a call and ask again`, by });
+   const cards = await stampCardsCounted(svc, 'loan_access', userId, { header: `🔓 REOPENED — ${personName(reopened)} can book a call and ask again`, by });
    const summary = `🔓 Reopened ${who(reopened)} — they can book a call and ask again. We didn't message them. — by ${by}`;
-   await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+   if (!cards.discord) await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary };
 };
 
