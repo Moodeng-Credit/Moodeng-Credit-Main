@@ -1250,6 +1250,8 @@ export const filipinoCoverageG: Record<string, string> = {
    'Send “DOCS” to us on Messenger so we can reach you there.': 'I-send ang “DOCS” sa amin sa Messenger para ma-contact ka namin doon.',
    'Send “DOCS” on Messenger': 'I-send ang “DOCS” sa Messenger',
    'We have your paper': 'Nasa amin na ang papel mo',
-   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
-      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Magme-message kami sa iyo kapag may sagot na, para matapos mo ang request mo. Hindi na kailangang i-send ulit.'
+   'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.':
+      'Binabasa na namin ito. Puwedeng umabot ito ng isa o dalawang oras. Magme-message kami sa iyo kapag puwede mo nang tapusin ang request mo. Pakiusap, huwag mo na itong i-send ulit.',
+   'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.':
+      'Sa umaga namin binabasa ang mga papel na sine-send sa gabi. Magme-message kami sa iyo kapag puwede mo nang tapusin ang request mo. Pakiusap, huwag mo na itong i-send ulit.'
 };
