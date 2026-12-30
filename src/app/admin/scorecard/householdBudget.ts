@@ -3,6 +3,7 @@ import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDedu
 import { type IncomePicture, type PayslipsMonth, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
+import { isRentHome, type RentHome } from '@/lib/intake/cards';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
@@ -60,6 +61,8 @@ export type HomeCosts = {
    rentPhp: number | null;
    /** They share the rent: rentPhp is their share. */
    rentShared: boolean;
+   /** Why they pay no rent, when they said (never part of a sum). */
+   rentHome?: RentHome;
    /** Water and electricity; 0 when someone else pays. */
    billsPhp: number | null;
    /** Debts paid each month, not counting loans taken from pay (those are already off the net pay). */
@@ -84,6 +87,7 @@ export function homeCostsOf(raw: unknown): HomeCosts {
    return {
       rentPhp: rent?.mode === 'none' ? 0 : rent?.mode === 'pay' || rent?.mode === 'share' ? pesosOf(rent.amount) : null,
       rentShared: rent?.mode === 'share',
+      ...(rent?.mode === 'none' && isRentHome(rent.home) ? { rentHome: rent.home } : {}),
       billsPhp: bills?.none === true ? 0 : bills?.none === false ? pesosOf(bills.amount) : null,
       ...(bills && !objOf(answers.bills) ? { billsWithNet: true } : {}),
       debtsPhp: debts?.has === 'no' ? 0 : debts?.has === 'yes' ? pesosOf(debts.monthly) : null

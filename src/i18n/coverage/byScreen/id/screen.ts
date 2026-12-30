@@ -322,7 +322,6 @@ export const idScreen: Record<string, string> = {
    'Your best guess is fine. You’ll show proof soon.': 'Perkiraanmu saja sudah cukup. Sebentar lagi kamu akan menunjukkan bukti.',
    'Any other money coming in?': 'Ada uang lain yang masuk?',
    'Show your payslips': 'Tunjukkan slip gajimu',
-   'How much is your rent each month?': 'Berapa sewamu setiap bulan?',
    'Thanks. A few more so your loan fits you.': 'Terima kasih. Beberapa lagi supaya pinjamanmu cocok untukmu.',
    'About how much are your bills each month?': 'Kira-kira berapa tagihanmu setiap bulan?',
    'Electricity, water, internet, phone.': 'Listrik, air, internet, telepon.',

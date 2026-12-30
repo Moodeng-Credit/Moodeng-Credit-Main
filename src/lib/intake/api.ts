@@ -110,9 +110,23 @@ export const writeEvidenceCache = (token: string | null | undefined, answers: Re
 /** How long the phone waits for the AI read before going on without it. */
 export const READ_TIMEOUT_MS = 20_000;
 
+/** The rent answer without its reason (`home`), for a database that does not take that key yet; null = nothing to leave out. */
+const withoutHome = (card: CardId, value: unknown) => {
+   if (card !== 'rent' || !value || typeof value !== 'object' || !('home' in value)) return null;
+   const plain: Record<string, unknown> = { ...value };
+   delete plain.home;
+   return plain;
+};
+
 /** Saves one card's answer (null clears it). Fire and forget with one retry; the server keeps the latest. */
 export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
-   const send = () => getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: value ?? null });
+   const save = (v: unknown) =>
+      getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: v ?? null });
+   const send = async () => {
+      const sent = await save(value);
+      const plain = sent.error?.message === 'bad_value' ? withoutHome(card, value) : null;
+      return plain ? save(plain) : sent;
+   };
    void Promise.resolve(send())
       .then(({ error }) => {
          if (error) window.setTimeout(() => void send(), 3000);

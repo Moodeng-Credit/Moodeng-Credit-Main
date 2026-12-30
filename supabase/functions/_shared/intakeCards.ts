@@ -19,6 +19,11 @@ export type UploadFile = { path: string; name: string; mime: string; size: numbe
 export type UploadValue = { files: UploadFile[]; skipped?: boolean };
 
 /** Every answer, keyed by card id. Missing = not answered yet. */
+/** Why somebody pays no rent. Every sum reads `mode` only: all three are "no rent". */
+export const RENT_HOMES = ['own', 'family', 'job'] as const;
+export type RentHome = (typeof RENT_HOMES)[number];
+export const isRentHome = (v: unknown): v is RentHome => (RENT_HOMES as readonly unknown[]).includes(v);
+
 export type IntakeAnswers = {
    work?: WorkId;
    famwho?: 'children' | 'partner' | 'parents' | 'relatives';
@@ -37,7 +42,8 @@ export type IntakeAnswers = {
    mismatch2?: { v: 'proof_right' | 'sales' | 'cash'; kept?: number | null };
    side?: { has: 'yes' | 'no'; from: string[]; amount: number | null };
    proof?: UploadValue;
-   rent?: { mode: 'none' | 'pay' | 'share'; amount: number | null };
+   /** home: why there is no rent (mode 'none' only); left out on answers from before 2026-12-30. */
+   rent?: { mode: 'none' | 'pay' | 'share'; amount: number | null; home?: RentHome };
    bills?: { none: boolean; amount: number | null };
    billsby?: { who: 'family' | 'partner' | 'rent' | 'employer' | 'other'; other?: string };
    late?: { v: 'no' | 'little' | 'more2'; amount: number | null };
@@ -437,7 +443,13 @@ export const OPTIONS = {
       o('other', 'Something else', 'Iba pa')
    ],
    forwho: [o('me', 'For me', 'Para sa akin'), o('family', 'For a family member', 'Para sa kapamilya')],
-   rentmode: [o('none', 'I don’t pay rent', 'Walang renta'), o('share', 'I share it', 'Hati kami')], // FIL: native check
+   rentmode: [
+      o('pay', 'Yes, I pay rent', 'Oo, may renta'), // FIL: native check (all five)
+      o('share', 'I share the rent', 'May kahati sa renta'),
+      o('own', 'I own my home', 'Sarili kong bahay'),
+      o('family', 'I live with family', 'Nakatira sa pamilya'),
+      o('job', 'My job gives me a place', 'Libreng tirahan sa trabaho')
+   ],
    mismatch: [
       o('proof_right', 'The proof is right', 'Tama ang proof'),
       o('not_right', 'That’s not right, let me explain', 'Mali iyan, ipapaliwanag ko'), // rules.explain only. FIL: native check
@@ -906,7 +918,8 @@ export const CARDS: readonly CardDef[] = [
       showWhen: costsAsked,
       valid: (v) => {
          const x = v as IntakeAnswers['rent'];
-         return x?.mode === 'none' || ((x?.mode === 'pay' || x?.mode === 'share') && peso(x.amount));
+         if (x?.mode === 'none') return x.home === undefined || isRentHome(x.home);
+         return (x?.mode === 'pay' || x?.mode === 'share') && peso(x.amount);
       }
    },
    {

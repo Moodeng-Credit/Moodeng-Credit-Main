@@ -18,7 +18,7 @@ import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
-import { OPTIONS } from '@/lib/intake/cards';
+import { isRentHome, OPTIONS, RENT_HOMES } from '@/lib/intake/cards';
 import { ANSWER_ICONS, type AnswerIcons, BACKUP_ICONS, paybackIcons } from '@/lib/intake/icons';
 import {
    CHECKIN_HOURS,
@@ -300,10 +300,12 @@ export default function MoneyNowStep({
                   <>
                      <ChoiceChips
                         label={copy.rent}
-                        onPick={(rentMode) => set({ rentMode, rentAmt: rentMode === 'none' ? '' : d.rentAmt })}
-                        options={(['pay', 'share', 'none'] as const).map((id) => ({ id, text: copy.rentOpt[id] }))}
+                        onPick={(id) =>
+                           set(isRentHome(id) ? { rentMode: 'none', rentHome: id, rentAmt: '' } : { rentMode: id, rentHome: null })
+                        }
+                        options={(['pay', 'share', ...RENT_HOMES] as const).map((id) => ({ id, text: copy.rentOpt[id] }))}
                         testId="money-rent"
-                        value={d.rentMode}
+                        value={d.rentMode === 'none' ? d.rentHome : d.rentMode}
                      />
                      {paysRent ? (
                         <Peso
