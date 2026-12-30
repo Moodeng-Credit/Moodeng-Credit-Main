@@ -65,7 +65,7 @@ end;
 $$;
 revoke all on function app_private.save_loan_family_answers() from public, anon, authenticated;
 
-drop trigger if exists zz_save_loan_family_answers on public.loans;
-create trigger zz_save_loan_family_answers
+-- Replaced in place, not dropped first: dropping would lock the whole loans table for a moment, also against reads.
+create or replace trigger zz_save_loan_family_answers
   after insert on public.loans
   for each row execute function app_private.save_loan_family_answers();
