@@ -9,6 +9,7 @@ import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import DropToSend from '@/components/slide/DropToSend';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
@@ -325,7 +326,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                                  ))}
                               </ul>
                            ) : null}
-                           {picked.length < MAX_FILES ? (
+                           {picked.length < MAX_FILES && !busy ? (
                               <button
                                  className="flex min-h-[64px] w-full items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#b9a9f5] bg-[#f8f5ff] px-4 text-[17px] font-bold text-[#6b55f7] dark:border-[#5a4a8a] dark:bg-[#1c1430] dark:text-[#b4a6ff]"
                                  disabled={busy}
@@ -370,10 +371,25 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                                  {problem}
                               </p>
                            ) : null}
-                           {good.length ? (
-                              <PrimaryButton busy={busy} disabled={busy} onClick={() => void send()}>
-                                 {busy ? `Sending ${Math.min(sending + 1, good.length)} of ${good.length}…` : 'Send'}
-                              </PrimaryButton>
+                           {busy ? (
+                              // The same box as after it: papers into the letter box, how many are in, "no need to send again".
+                              <div ref={(box) => box?.scrollIntoView?.({ block: 'nearest' })}>
+                                 <ReadingWait
+                                    game={false}
+                                    lang={language}
+                                    progress={{ done: sending, total: good.length }}
+                                    stage="sending"
+                                 />
+                              </div>
+                           ) : good.length ? (
+                              <DropToSend
+                                 button="Send"
+                                 count={good.length}
+                                 doing="Sending your papers…"
+                                 label={good.length === 1 ? 'Drag your paper into the folder' : 'Drag your papers into the folder'}
+                                 onGo={send}
+                                 onTry={(end) => track('papers_drop', { at: 'send_link', end, files: good.length })}
+                              />
                            ) : null}
                            {/* Under the button: nothing here is required, and the button stays on the first screen. */}
                            {guideOn ? (

@@ -63,6 +63,10 @@ export const viPapers: Record<string, string> = {
    'From your employer': 'Từ nơi bạn làm việc',
    'Screenshot from the My.SSS app': 'Ảnh chụp màn hình từ ứng dụng My.SSS',
    'GCash or Maya history': 'Lịch sử GCash hoặc Maya',
+   'Your GCash history as a PDF, last 30 days': 'Lịch sử GCash của bạn dạng PDF, 30 ngày gần nhất',
+   'Some payments don’t show who got the money': 'Một số khoản thanh toán không cho thấy ai đã nhận tiền',
+   'Send your GCash history as a PDF, last 30 days.': 'Gửi lịch sử GCash của bạn dạng PDF, 30 ngày gần nhất.',
+   'Add the PDF': 'Thêm tệp PDF',
    'Your GCash or Maya, last 30 days': 'GCash hoặc Maya của bạn, 30 ngày gần nhất',
    'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
       'Chúng tôi cần cả cái này, ngoài lịch sử ngân hàng của bạn. Không có GCash hay Maya? Nhấn “Tôi không có cái này” và cho chúng tôi biết.',
@@ -921,5 +925,9 @@ export const viPapers: Record<string, string> = {
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Hãy giữ gìn sức khỏe nhé.',
    'Delete my account': 'Xóa tài khoản của tôi',
-   'Sign out': 'Đăng xuất'
+   'Sign out': 'Đăng xuất',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'Kéo giấy tờ của bạn vào thư mục',
+   'Drag your papers into the folder': 'Kéo các giấy tờ của bạn vào thư mục',
+   'Slide to send to the team': 'Trượt để gửi cho đội ngũ'
 };

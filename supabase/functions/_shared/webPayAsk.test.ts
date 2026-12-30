@@ -1,20 +1,9 @@
 // Invented people and amounts only.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
-import { listOf } from './agentProof.ts';
 import { nameOf } from './askMissing.ts';
-import {
-   type DocRow,
-   hasNamedBets,
-   isEnough,
-   pickWebPay,
-   type ScanRow,
-   type UserRow,
-   webPayItem,
-   webPayPapers,
-   webPaysOf,
-   whoToAsk
-} from './webPayAsk.ts';
+import { itemTakes, paperOf } from './stillNeeded.ts';
+import { type DocRow, hasNamedBets, pickWebPay, type ScanRow, type UserRow, webPayItem, webPayPapers, whoToAsk } from './webPayAsk.ts';
 import { webMaybeDetail, webRuns } from './webPays.ts';
 
 const NOW = Date.parse('2026-12-20T04:00:00Z');
@@ -27,65 +16,39 @@ const row = (date: string, time: string, amount: number, description = 'Online P
 });
 const day = (d: string, amounts: number[]) => amounts.map((a, i) => row(d, `8:${10 + i} PM`, -a));
 const five = day('2026-12-17', [100, 1200, 50, 300, 75]);
-const pay = (php: number, at: string | null, d = '2026-12-17') => ({ php, who: 'Web Pay', day: d, at });
 
-Deno.test('what the link asks for: with the payments, and with only the day', () => {
-   assertEquals(webPayItem('2026-12-17', [pay(1200, '20:11')]), {
-      id: 'web_pay_screen',
+const RUN = { from: '2026-12-15', to: '2026-12-17' };
+Deno.test('what the link asks for: the PDF, in fixed words that never name betting and fit what is saved', () => {
+   const item = webPayItem(RUN);
+   assertEquals(item, {
+      id: 'web_pay_pdf',
       kind: 'proof',
-      label: 'Screenshot of one Web Pay payment',
-      hint: 'Your GCash history shows online payments (“Web Pay”) but not who got the money. Open one of the payments below in your GCash app and send a screenshot of it.',
-      list: [pay(1200, '20:11')]
+      label: 'Your GCash history as a PDF, last 30 days',
+      hint: 'Some payments in your GCash screenshots do not show who got the money. The PDF from GCash does. In GCash: Transactions, then Request transaction history. GCash emails it to you.',
+      run: RUN
    });
-   assertEquals(webPayItem('2026-12-17', []), {
-      id: 'web_pay_screen',
-      kind: 'proof',
-      label: 'Screenshot of one Web Pay payment',
-      hint: 'Your GCash history shows online payments (“Web Pay”) on Dec 17 but not who got the money. Open one of them in your GCash app and send a screenshot of it.'
-   });
+   assert(!/gambl|casino|\bbets?\b|betting|sabong|bingo|slot|lotto|games?|gaming|web pay/i.test(`${item.label} ${item.hint}`));
+   assert(item.hint.length <= 200 && item.label.length <= 70 && !item.label.includes('?'));
+   assertEquals(nameOf(item), '“Your GCash history as a PDF, last 30 days”');
 });
 
-Deno.test('the words never name betting, fit what is saved, and can be asked again', () => {
-   for (let m = 1; m <= 12; m++) {
-      const d = `2026-${String(m).padStart(2, '0')}-09`;
-      for (const item of [webPayItem(d, []), webPayItem(d, [pay(5, null, d)])]) {
-         const text = `${item.label} ${item.hint}`;
-         assert(!/gambl|casino|\bbets?\b|betting|sabong|bingo|slot|lotto|games?|gaming/i.test(text), text);
-         assert(!/undefined|NaN|null/.test(text), text);
-         assert(item.hint.length <= 200 && item.label.length >= 3 && item.label.length <= 70 && !item.label.includes('?'));
-         // askMissing.ts: null for an id that is not a paper, or a label it can't use.
-         assertEquals(nameOf(item), '“Screenshot of one Web Pay payment”');
-      }
-   }
+Deno.test('it is a history row, for the GCash only', () => {
+   assertEquals(paperOf(webPayItem(RUN)), 'papers_history');
+   assertEquals((['gcash', 'maya', 'bank', null] as const).map((a) => itemTakes('web_pay_pdf', a)), [true, false, false, true]);
 });
 
-Deno.test('the payments of that day: largest first, five at most, not a named one, not one that came back', () => {
-   const rows = [...five, row('2026-12-18', '9:00 PM', -5000), row('2026-12-17', '9:00 PM', -9000, 'Payment to Sample Store')];
-   const list = webPaysOf(rows, '2026-12-17');
-   assertEquals(list, [pay(1200, '20:11'), pay(300, '20:13'), pay(100, '20:10'), pay(75, '20:14'), pay(50, '20:12')]);
-   assertEquals(listOf({ list }), list); // the page shows them all
-   assertEquals(
-      webPaysOf(day('2026-12-17', [1, 2, 3, 4, 5, 6, 7]), '2026-12-17').map((p) => p.php),
-      [7, 6, 5, 4, 3]
-   );
-   assertEquals(webPaysOf([...five, row('2026-12-17', '9:30 PM', 1200, 'Reversal')], '2026-12-17')[0].php, 300);
-   assertEquals(webPaysOf([{ ...five[0], source_text: 'Online Payment - Web Pay 100.00' }], '2026-12-17'), [pay(100, null)]);
-   assertEquals(webPaysOf(null, '2026-12-17'), []);
-});
-
-Deno.test('the day with the most payments, then the most money; saved runs have no payments to list', () => {
-   const big = day('2026-12-16', [2000, 2000, 2000]);
-   const rows = [...big, ...five];
-   const pick = pickWebPay([{ rows, runs: webRuns(rows) }]);
-   assertEquals([pick?.run, pick?.item.list?.length], [{ d: '2026-12-17', n: 5, php: 1725 }, 5]);
-   const two = [...big, ...day('2026-12-15', [10, 20, 30])];
-   assertEquals(pickWebPay([{ rows: two, runs: webRuns(two) }])?.run.d, '2026-12-16');
-   // Another paper shows more of that day, and its lines were not kept.
+Deno.test('the run with the most payments, and the days of all of them', () => {
+   const rows = [...day('2026-12-16', [2000, 2000, 2000]), ...five];
+   const pick = pickWebPay([{ runs: webRuns(rows), from: 'income' }]);
+   assertEquals([pick?.run, pick?.paper, pick?.item.run], [{ d: '2026-12-17', n: 5, php: 1725 }, 'income', { from: '2026-12-16', to: '2026-12-17' }]);
+   // Another paper shows more of that day.
    const more = pickWebPay([
-      { rows, runs: webRuns(rows) },
-      { rows: null, runs: [{ d: '2026-12-17', n: 7, php: 1900 }] }
+      { runs: webRuns(rows), from: 'income' },
+      { runs: [{ d: '2026-12-17', n: 7, php: 1900 }], from: 'read' }
    ]);
-   assertEquals([more?.run.n, more?.item.list], [7, undefined]);
+   assertEquals([more?.run.n, more?.paper], [7, 'read']);
+   const week = pickWebPay([{ runs: [{ d: '2026-12-12', to: '2026-12-17', n: 3, php: 60 }], from: 'read' }]);
+   assertEquals(week?.item.run, { from: '2026-12-12', to: '2026-12-17' });
    assertEquals(pickWebPay([]), null);
 });
 
@@ -138,7 +101,7 @@ Deno.test('who can be asked', () => {
       messenger_psid: 'chat-a',
       ...o
    });
-   const ask = (users: UserRow[], skip: string[] = []) => whoToAsk(papers, users, new Set(skip)).asks.length;
+   const ask = (users: UserRow[], skip: string[] = []) => whoToAsk(papers, users, new Set(skip)).length;
    for (const o of [{}, { loan_access_status: 'approved' }, { messenger_psid: null }, { market: null }]) assertEquals(ask([user(o)]), 1);
    for (const o of [
       { loan_access_status: 'rejected' },
@@ -159,40 +122,32 @@ Deno.test('only a red flag is betting by name', () => {
    assert(!hasNamedBets(null));
 });
 
-Deno.test('only more than small change: ₱1,000 on all such days of one paper together', () => {
-   const run = (d: string, php: number) => ({ d, n: 3, php });
-   assert(!isEnough({ runs: [] }));
-   assert(!isEnough({ runs: [run('2026-12-17', 999)] }));
-   assert(!isEnough({ runs: [run('2026-12-17', 999.99)] }));
-   assert(isEnough({ runs: [run('2026-12-17', 1000)] }));
-   assert(isEnough({ runs: [run('2026-12-15', 333.4), run('2026-12-16', 333.3), run('2026-12-17', 333.3)] }));
+const OPEN: UserRow = {
+   id: 'b',
+   is_test: false,
+   market: 'PH',
+   account_status: 'active',
+   loan_access_status: null,
+   blocked_for_good_at: null,
+   ghosted_at: null,
+   messenger_psid: null
+};
+const runsAsked = (scans: ScanRow[]) => whoToAsk(webPayPapers([], scans, NOW), [OPEN], new Set()).map((a) => a.run.d);
+
+Deno.test('any amount, and one a day for a week too', () => {
+   assertEquals(runsAsked([scan({ web_pays: [{ d: '2026-12-16', n: 3, php: 30 }] })]), ['2026-12-16']);
+   const rows = ['2026-12-15', '2026-12-16', '2026-12-17'].map((d) => row(d, '8:00 PM', -50));
+   assertEquals(webRuns(rows), [{ d: '2026-12-15', to: '2026-12-17', n: 3, php: 150 }]);
+   assertEquals(runsAsked([scan({ web_pays: webRuns(rows) })]), ['2026-12-15']);
+   assertEquals(whoToAsk(webPayPapers([doc({ transactions: rows })], [], NOW), [{ ...OPEN, id: 'a' }], new Set())[0].item.run, RUN);
+   // Two are not a run.
+   assertEquals(runsAsked([scan({ web_pays: [{ d: '2026-12-16', n: 2, php: 5000 }] })]), []);
 });
 
-Deno.test('small change is left out and counted; two small papers are not added up', () => {
-   const user: UserRow = {
-      id: 'b',
-      is_test: false,
-      market: 'PH',
-      account_status: 'active',
-      loan_access_status: null,
-      blocked_for_good_at: null,
-      ghosted_at: null,
-      messenger_psid: null
-   };
-   const who = (scans: ScanRow[]) => {
-      const r = whoToAsk(webPayPapers([], scans, NOW), [user], new Set());
-      return [r.asks.map((a) => a.run.d), r.small];
-   };
-   const small = scan({ web_pays: [{ d: '2026-12-16', n: 9, php: 600 }] });
-   const enough = scan({ web_pays: [{ d: '2026-12-17', n: 3, php: 1000 }] });
-   assertEquals(who([small]), [[], 1]);
-   assertEquals(who([small, small]), [[], 1]);
-   assertEquals(who([small, enough]), [['2026-12-17'], 0]);
-});
-
-Deno.test('one a day for a week: the team is told (webPays.ts), but nobody gets a link for it', () => {
-   const rows = ['2026-12-15', '2026-12-16', '2026-12-17'].map((d) => row(d, '8:00 PM', -500));
-   assertEquals(webRuns(rows), [{ d: '2026-12-15', to: '2026-12-17', n: 3, php: 1500 }]);
-   const scan = { user_id: 'u1', origin: 'statement', created_at: '2026-12-18T00:00:00Z', web_pays: webRuns(rows) };
-   assertEquals(webPayPapers([], [scan], Date.parse('2026-12-19')).size, 0);
+Deno.test('a run the PDF of the last 30 days would not show is left out', () => {
+   const at = (d: string) => runsAsked([scan({ web_pays: [{ d, n: 5, php: 500 }] })]);
+   assertEquals([at('2026-11-25'), at('2026-11-24')], [['2026-11-25'], []]);
+   // The older one of two does not pull the days back.
+   const both = scan({ web_pays: [{ d: '2026-11-01', n: 9, php: 900 }, { d: '2026-12-16', n: 3, php: 300 }] });
+   assertEquals(whoToAsk(webPayPapers([], [both], NOW), [OPEN], new Set())[0].item.run, { from: '2026-12-16', to: '2026-12-16' });
 });

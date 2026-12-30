@@ -164,6 +164,7 @@
 .ivx .ft>*+*{margin-top:6px}
 .ivx .go{display:block;min-height:54px;width:100%;border:0;border-radius:16px;background:var(--purple);color:#fff;font-size:17px;font-weight:750;box-shadow:0 4px 0 #4a35c9;cursor:pointer}
 .ivx .go:disabled{background:#d9d3e6;color:#6f6580;box-shadow:0 4px 0 #c3bbd3;cursor:default}
+.ivx .go.busy:disabled{background:var(--purple);color:#fff;box-shadow:none;animation:none;transform:translateY(4px);cursor:progress}
 .ivx .go.quiet{background:#fff;color:#594d65;border:2px solid var(--line);box-shadow:none;min-height:48px}
 .ivx .go.dash{background:#faf8ff;color:#4a35c9;border:2px dashed #b9a8f5;box-shadow:none;min-height:48px}
 @media (max-height:620px),(max-width:340px){

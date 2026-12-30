@@ -12,7 +12,7 @@ import {
    useState
 } from 'react';
 
-import { CalendarDays, Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Ticket, TriangleAlert, X } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Loader2, Ticket, TriangleAlert, X } from 'lucide-react';
 import posthog from 'posthog-js';
 import { DayPicker } from 'react-day-picker';
 import { useDispatch } from 'react-redux';
@@ -22,10 +22,14 @@ import { FeeDiscountLine, useFeeDiscountForRequest } from '@/components/feeDisco
 import { FlipFace, useTapFlip } from '@/components/motion/TapDelight';
 import OldLoanLine from '@/components/OldLoanLine';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+import SlideAcross from '@/components/slide/SlideAcross';
 import AskSupportButton from '@/components/support/AskSupportButton';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import SendingCover from '@/components/waiting/SendingCover';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
@@ -1581,6 +1585,25 @@ export default function LoanRequestModal({
    // Always the newest submit handler: the one captured by the effect's render can carry stale
    // derived state (the typed date is synced from `days` by an effect, one render later).
    const submitHandlerRef = useRef<((event: FormEvent<HTMLFormElement>) => void) | null>(null);
+   // A wait of ours between the tap and the next screen (their papers, their statement): it used to show nothing at all,
+   // with the button still live, so people tapped it again and again.
+   const [looking, setLooking] = useState(false);
+   const lookingRef = useRef(false);
+   const look = (on: boolean) => {
+      // A ref too: a second tap in the same moment already finds it on.
+      lookingRef.current = on;
+      setLooking(on);
+   };
+   // They sent from a later step (papers, video, "Not now") and the form goes on by itself: the terms must not come back
+   // on screen with a live button meanwhile. Off again as soon as a step or the form needs them.
+   const [goingOn, setGoingOn] = useState(false);
+   // Runs the submit handler again by itself. A frame or a tick later: the state it needs is on by then.
+   const goOn = (wait: (run: () => void) => void = (run) => window.requestAnimationFrame(run)) =>
+      wait(() => {
+         look(false);
+         submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>);
+      });
+   const soon = (run: () => void) => window.setTimeout(run, 0);
    useEffect(() => {
       if (!isOpen) {
          autoSubmittedRef.current = false;
@@ -1600,7 +1623,9 @@ export default function LoanRequestModal({
       // They answered the "a little low" question before the ID check (or weren't asked) — don't
       // ask again. And call the submit handler directly: requestSubmit() isn't on older iOS Safari.
       returnAckRef.current = `${loanAmount}|${totalRepaymentAmount}|${days}`;
-      window.requestAnimationFrame(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>));
+      setGoingOn(true);
+      look(true);
+      goOn();
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [
       autoSubmit,
@@ -2315,7 +2340,7 @@ export default function LoanRequestModal({
    };
 
    const handleLoanFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-      if (isSubmitting) {
+      if (isSubmitting || lookingRef.current) {
          event.preventDefault();
          return;
       }
@@ -2327,9 +2352,11 @@ export default function LoanRequestModal({
       }
       if (statementGate.loading) {
          event.preventDefault();
-         void statementGate
-            .refresh()
-            .then(() => window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0));
+         look(true);
+         void statementGate.refresh().then(
+            () => goOn(soon),
+            () => look(false)
+         );
          return;
       }
 
@@ -2447,6 +2474,7 @@ export default function LoanRequestModal({
             event.preventDefault();
             if (papersCheckingRef.current) return;
             papersCheckingRef.current = true;
+            look(true);
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
@@ -2456,6 +2484,7 @@ export default function LoanRequestModal({
                // that cannot send, so the form goes straight to "We have your paper".
                const alreadySent = (autoSubmittedRef.current || idCheckReached || paperWaitsRef.current) && papersCanSend(res);
                if (res && res.on && papersStepNeeded(res) && !alreadySent) {
+                  look(false);
                   setShowBorrowerContextStep(false);
                   setShowContactsStep(false);
                   setShowVideoCallStep(false);
@@ -2464,7 +2493,7 @@ export default function LoanRequestModal({
                   return;
                }
                papersPassRef.current = true;
-               window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0);
+               goOn(soon);
             });
             return;
          }
@@ -2518,6 +2547,31 @@ export default function LoanRequestModal({
       handleSubmit(event, bioDone ? borrowerContext : undefined);
    };
    submitHandlerRef.current = handleLoanFormSubmit;
+
+   // Every question above is answered or not asked: the next thing that happens is the request going out. Only then is the
+   // button a slide ("Slide to send your request"). Anything we don't know yet, and it stays the button.
+   const sendsNow =
+      isVerified &&
+      !isIdLoan &&
+      papersAtOpen.off &&
+      !statementGate.loading &&
+      !showStatement &&
+      (!needsContactsStep || contactsStepDone) &&
+      !(sickQuestions && (mentionsSickness(reason) || isVagueReason(reason)) && !keptSickAnswers(user.id, reason)) &&
+      !(Number(loanAmount) >= SOCIAL_HANDLES_MIN_USD && needsSocialHandles(socialHandles) && !socialStepDone) &&
+      !(requireBorrowerContextStep && !user.incomeType && !borrowerContextPromptSeen) &&
+      (!needsJobStep || jobStepDone) &&
+      (!needsVideoCallStep || videoCallStepDone) &&
+      incomeDocGate(Number(loanAmount), incomeDocFacts).ok &&
+      !(incomeAsk.loanRequest && !incomeAskSkippedRef.current) &&
+      !videoQuestions.due;
+   const working = isSubmitting || looking || isCheckingBeforeVerify;
+   // The cover: from the moment it really goes out, or while the form goes on by itself after a later step.
+   const covered = isSubmitting || (goingOn && working);
+   useEffect(() => {
+      if (goingOn && !working) setGoingOn(false);
+   }, [goingOn, working]);
+   usePreloadFilms([WAIT_FILMS.send], isOpen && isVerified && !working);
 
    // Synchronous guard — prevents double-tap on "Save bio info" from firing twice
    // before isSavingProfile state has a chance to re-render and disable the button.
@@ -2891,7 +2945,8 @@ export default function LoanRequestModal({
             ) : null}
             <div className="pointer-events-none absolute left-1/2 top-2 z-20 h-1 w-11 -translate-x-1/2 rounded-full bg-[#cec6d7] sm:hidden" />
             <header
-               className={`flex touch-none cursor-grab select-none items-center justify-between px-5 active:cursor-grabbing ${
+               // Above the cover: they can still close it.
+               className={`${covered ? 'relative z-[31] ' : ''}flex touch-none cursor-grab select-none items-center justify-between px-5 active:cursor-grabbing ${
                   isLoanAccessGated || showContactsStep || showJobStep || showSocialStep
                      ? 'bg-[#f3ecff] pb-0 pt-5 sm:pt-3'
                      : 'border-b border-[#e7e0ec] pb-4 pt-6 sm:pt-4'
@@ -3155,14 +3210,16 @@ export default function LoanRequestModal({
                   onKeepChecking={keepsChecking ? onClose : undefined}
                   // Only when the ID check really is what comes next.
                   verifyNext={verifyAtSubmit && !(videoQuestions.due && !videoAnswersDoneRef.current)}
+                  // The slide only where this really sends the request.
+                  sendsNow={isVerified && !(videoQuestions.due && !videoAnswersDoneRef.current)}
                   onSend={() => {
                      setPapersStep(null);
+                     setGoingOn(true);
+                     look(true);
                      // The income gate after this step reads the proof just sent, not the read from before it.
                      void papersAtOpen.refreshIncomeFacts().then(() => {
                         papersPassRef.current = true;
-                        window.requestAnimationFrame(() =>
-                           submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
-                        );
+                        goOn();
                      });
                   }}
                />
@@ -3177,9 +3234,9 @@ export default function LoanRequestModal({
                      setShowVideoAnswers(false);
                      // The papers were already checked on the way here.
                      papersPassRef.current = true;
-                     window.requestAnimationFrame(() =>
-                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
-                     );
+                     setGoingOn(true);
+                     look(true);
+                     goOn();
                   }}
                />
             ) : showIncomeAsk ? (
@@ -3197,9 +3254,9 @@ export default function LoanRequestModal({
                   onSkip={() => {
                      incomeAskSkippedRef.current = true;
                      setShowIncomeAsk(false);
-                     window.requestAnimationFrame(() =>
-                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
-                     );
+                     setGoingOn(true);
+                     look(true);
+                     goOn();
                   }}
                />
             ) : showIncomeGate ? (
@@ -3921,24 +3978,40 @@ export default function LoanRequestModal({
                         ) : null}
                         {/* Deliberately not aria-disabled: the button *does* act — it explains why it
                             can't submit yet. Point screen readers at that explanation instead. */}
+                        {sendsNow ? (
+                           <SlideAcross
+                              busy={working}
+                              button="Send request"
+                              doing="Sending your request…"
+                              label="Slide to send your request"
+                              onGo={() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)}
+                              onTry={(end) => trackLoanFormRule('loan_send_slide', { at: 'terms', end })}
+                              testId="loan-send"
+                           />
+                        ) : (
                         <button
                            aria-describedby={idNoRate ? 'loan-id-no-rate' : isVerified ? undefined : 'loan-verify-blocker'}
                            className={`w-full rounded-md-lg px-md-4 py-md-3 text-md-b1 font-medium text-md-neutral-100 ${
-                              (isVerified || verifyAtSubmit) && !isSubmitting && !idNoRate
+                              (isVerified || verifyAtSubmit) && !idNoRate
                                  ? 'bg-md-primary-1200 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2'
                                  : 'bg-md-neutral-600'
                            } ${verifyNudge ? 'blocked-tap-shake' : ''}`}
                            type="submit"
-                           disabled={isSubmitting || idNoRate}
+                           aria-busy={working || undefined}
+                           disabled={working || idNoRate}
                         >
-                           {isSubmitting
-                              ? 'Submitting...'
-                              : isCheckingBeforeVerify
-                                ? 'Checking...'
-                                : verifyAtSubmit && idCheckReached
-                                  ? 'Verify ID & send request'
-                                  : 'Make Your Request'}
+                           {working ? (
+                              <span className="flex items-center justify-center gap-2">
+                                 <Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
+                                 <span>{isSubmitting ? 'Sending your request…' : 'Checking...'}</span>
+                              </span>
+                           ) : verifyAtSubmit && idCheckReached ? (
+                              'Verify ID & send request'
+                           ) : (
+                              'Make Your Request'
+                           )}
                         </button>
+                        )}
                      </>
                   )}
                </form>
@@ -3948,6 +4021,7 @@ export default function LoanRequestModal({
                   <StepDots steps={requestSteps} current={currentStep} />
                </div>
             ) : null}
+            {covered ? <SendingCover doing={isSubmitting ? 'Sending your request…' : 'Getting your request ready…'} /> : null}
          </section>
          {isCalendarOpen ? (
             <div

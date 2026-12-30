@@ -168,7 +168,7 @@ export default function TikTokPhoneStep({
          </div>
 
          <div className="mt-auto flex flex-col gap-2 pb-6 pt-6">
-            <PrimaryButton disabled={busy} onClick={stage === 'phone' ? sendCode : confirmCode}>
+            <PrimaryButton busy={busy} disabled={busy} onClick={stage === 'phone' ? sendCode : confirmCode}>
                {busy ? 'Please wait…' : stage === 'phone' ? 'Text me a code' : 'Confirm'}
             </PrimaryButton>
             {stage === 'code' ? (

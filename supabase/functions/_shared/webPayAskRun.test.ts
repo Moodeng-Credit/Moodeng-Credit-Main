@@ -31,7 +31,7 @@ const user = (o: Any = {}) => ({
 });
 const link = (o: Any = {}) => ({ user_id: ID, status: 'reviewed', created_by: 'Emma', created_at: ago(2), expires_at: ago(-10), ...o });
 
-type World = { on?: string | null; now?: number; team?: boolean; rpc?: 'no' | 'error'; broken?: string; db?: Record<string, Any[]> };
+type World = { stop?: string | null | 'error'; on?: string | null; now?: number; team?: boolean; rpc?: 'no' | 'error'; broken?: string; db?: Record<string, Any[]> };
 const world = (w: World = {}) => {
    const db: Record<string, Any[]> = {
       telegram_bot_settings: w.on === null ? [] : [{ key: 'web_pay_ask', value: w.on ?? 'on' }],
@@ -46,6 +46,7 @@ const world = (w: World = {}) => {
    const read: string[] = [];
    const made: Array<{ p_user: string; p_items: Any[] }> = [];
    const team: string[] = [];
+   const asked: Any[] = [];
    const from = (table: string) => {
       read.push(table);
       let got = db[table];
@@ -67,6 +68,10 @@ const world = (w: World = {}) => {
       return q;
    };
    const rpc = (name: string, args: Any) => {
+      if (name === 'web_pay_ask_stop') {
+         asked.push(args);
+         return Promise.resolve(w.stop === 'error' ? { data: null, error: { message: 'down' } } : { data: w.stop ?? null, error: null });
+      }
       assertEquals(name, 'start_web_pay_proof');
       if (w.rpc === 'error') return Promise.resolve({ data: null, error: { message: 'down' } });
       if (w.rpc === 'no') return Promise.resolve({ data: null, error: null });
@@ -78,15 +83,16 @@ const world = (w: World = {}) => {
       now: () => w.now ?? NOON,
       teamStepIn: (_s: Any, contact: string, since: string) => (team.push(`${contact} ${since}`), Promise.resolve(w.team ?? false))
    };
-   return { db, read, made, team, run: (o: { dry?: boolean } = {}) => webPayAskRun({ from, rpc }, o, out) };
+   return { db, read, made, team, asked, run: (o: { dry?: boolean } = {}) => webPayAskRun({ from, rpc }, o, out) };
 };
-const NOTHING = { ok: true, asked: 0, held: 0, waiting: 0, small: 0, failed: 0 };
+const NOTHING = { ok: true, asked: 0, held: 0, waiting: 0, stopped: 0, failed: 0 };
 
 Deno.test('one link, once', async () => {
    const w = world();
    assertEquals(await w.run(), { ...NOTHING, asked: 1 });
-   assertEquals([w.made[0].p_user, w.made[0].p_items.length, w.made[0].p_items[0].id], [ID, 1, 'web_pay_screen']);
-   assertEquals(w.made[0].p_items[0].list[0], { php: 1200, who: 'Web Pay', day: '2026-12-17', at: '20:11' });
+   assertEquals([w.made[0].p_user, w.made[0].p_items.length, w.made[0].p_items[0].id], [ID, 1, 'web_pay_pdf']);
+   assertEquals(w.asked, [{ p_user: ID, p_from: '2026-12-17', p_to: '2026-12-17' }]);
+   assert(!('list' in w.made[0].p_items[0]));
    assertEquals(w.team, [`chat-a ${new Date(NOON - 2 * 3_600_000).toISOString()}`]);
    assertEquals(await w.run(), NOTHING);
    assertEquals(w.made.length, 1);
@@ -169,12 +175,27 @@ Deno.test('five a run, the rest next time', async () => {
    assertEquals(new Set(w.made.map((m) => m.p_user)).size, 7);
 });
 
-Deno.test('a sign-up history: only the saved day, so no list', async () => {
-   const scan = { user_id: ID, origin: 'intake_card', created_at: ago(1), web_pays: [{ d: '2026-12-17', n: 4, php: 1400 }] };
+Deno.test('the one list says no: not asked, counted, and the dry look says which', async () => {
+   for (const stop of ['pdf', 'locked', 'asked_3', 'unread', 'team', 'night']) {
+      const w = world({ stop });
+      assertEquals(await w.run(), { ...NOTHING, stopped: 1 }, stop);
+      assertEquals(w.made, []);
+      const r = (await w.run({ dry: true })) as Any;
+      if (stop === 'night') assertEquals([r.would.length, r.not], [1, []]);
+      else assertEquals([r.would, r.not], [[], [{ user: 'person-a', run: { d: '2026-12-17', n: 5, php: 1725 }, stop }]]);
+   }
+   // Not known = not asked.
+   const w = world({ stop: 'error' });
+   assertEquals([await w.run(), w.made], [{ ...NOTHING, failed: 1 }, []]);
+});
+
+Deno.test('a week of small ones in a sign-up history: asked, with the days the PDF has to show', async () => {
+   const scan = { user_id: ID, origin: 'intake_card', created_at: ago(1), web_pays: [{ d: '2026-12-14', to: '2026-12-17', n: 4, php: 40 }] };
    const w = world({ db: { income_documents: [], document_scans: [scan] } });
-   await w.run();
-   const item = w.made[0].p_items[0];
-   assert(item.hint.includes('on Dec 17') && !('list' in item));
+   assertEquals((await w.run()).asked, 1);
+   assertEquals(w.made[0].p_items[0].run, { from: '2026-12-14', to: '2026-12-17' });
+   const r = (await world({ db: { income_documents: [], document_scans: [scan] } }).run({ dry: true })) as Any;
+   assertEquals(r.would[0].why, '3 or more within 7 days, seen on another read (sign-up, statement or link)');
 });
 
 Deno.test('dry: who, the item and the message, also when off and at night; nothing is made', async () => {
@@ -182,10 +203,10 @@ Deno.test('dry: who, the item and the message, also when off and at night; nothi
    const r = (await w.run({ dry: true })) as Any;
    assertEquals([r.switch, r.night, r.would.length], ['off', true, 1]);
    assertEquals([r.would[0].user, r.would[0].run], ['person-a', { d: '2026-12-17', n: 5, php: 1725 }]);
-   assertEquals(r.would[0].item.list.length, 5);
+   assertEquals(r.would[0].why, '3 or more on one day, seen on a paper sent as proof');
    assertEquals(r.would[0].message, sendMessage([r.would[0].item], null, WEB_PAY_CHECK));
    assertEquals([w.made, w.db.proof_requests], [[], []]);
-   assertEquals(((await world({ db: many(7) }).run({ dry: true })) as Any).would.length, 5);
+   assertEquals(((await world({ db: many(7) }).run({ dry: true })) as Any).would.length, 7);
 });
 
 Deno.test('something can not be read: nobody is asked, and it does not throw', async () => {
@@ -194,12 +215,4 @@ Deno.test('something can not be read: nobody is asked, and it does not throw', a
       assertEquals((await w.run()).ok, false, broken);
       assertEquals(w.made, [], broken);
    }
-});
-
-Deno.test('small change: nobody is asked, and it is counted', async () => {
-   const scan = { user_id: ID, origin: 'intake_card', created_at: ago(1), web_pays: [{ d: '2026-12-17', n: 9, php: 999 }] };
-   const w = world({ db: { income_documents: [], document_scans: [scan] } });
-   assertEquals(await w.run(), { ...NOTHING, small: 1 });
-   assertEquals(((await w.run({ dry: true })) as Any).small, 1);
-   assertEquals(w.made, []);
 });

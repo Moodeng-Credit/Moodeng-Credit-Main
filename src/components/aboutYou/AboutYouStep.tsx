@@ -177,7 +177,7 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
-               <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+               <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
                   {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
                </PrimaryButton>
             </div>

@@ -14,6 +14,8 @@ import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import SlideAcross from '@/components/slide/SlideAcross';
+import { SLIDE_WORDS } from '@/components/slide/slideWords';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait from '@/components/waiting/ReadingWait';
 import { READING_FILMS } from '@/components/waiting/waitFilms';
@@ -135,6 +137,7 @@ export default function PapersStep({
    onBack,
    onKeepChecking,
    verifyNext = false,
+   sendsNow = false,
    preview = false,
    previewChoice,
    person
@@ -153,6 +156,8 @@ export default function PapersStep({
    onKeepChecking?: () => void;
    /** Not ID-checked yet, and that is the next thing: the button says so. */
    verifyNext?: boolean;
+   /** The request really goes out from here: the button is a slide. */
+   sendsNow?: boolean;
    /** Dev preview: no calls. */
    preview?: boolean;
    previewChoice?: LimitChoiceState;
@@ -160,6 +165,7 @@ export default function PapersStep({
    person?: string;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const slideWords = SLIDE_WORDS[language === 'fil' ? 'fil' : 'en'];
    const [papers, setPapers] = useState<Extract<MyPapers, { on: true }>>(initial);
    const [busy, setBusy] = useState<Partial<Record<PaperId, boolean>>>({});
    /** Another pay account is being saved: the list may change, so the request waits. */
@@ -466,6 +472,11 @@ export default function PapersStep({
    }, [onlyWaiting]);
 
    const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
+   const send = () => {
+      if (!canSend) return;
+      track('papers_step_sent', { waiting: papers.papers.some((p) => p.state === 'waiting_team') });
+      onSend();
+   };
    const pair = pairCardFor(papers.papers);
    const hasPair = pair !== null;
    useEffect(() => {
@@ -542,17 +553,20 @@ export default function PapersStep({
             </div>
          ) : null}
          <div className="mt-auto flex flex-col gap-1 pt-1">
-            <PrimaryButton
-               disabled={!canSend}
-               data-testid="papers-send"
-               onClick={() => {
-                  if (!canSend) return;
-                  track('papers_step_sent', { waiting: papers.papers.some((p) => p.state === 'waiting_team') });
-                  onSend();
-               }}
-            >
-               {verifyNext ? copy.sendVerify : copy.send}
-            </PrimaryButton>
+            {canSend && sendsNow ? (
+               <SlideAcross
+                  button={copy.send}
+                  doing={slideWords.sending}
+                  label={slideWords.slide}
+                  onGo={send}
+                  onTry={(end) => track('loan_send_slide', { at: 'papers', end })}
+                  testId="papers-send"
+               />
+            ) : (
+               <PrimaryButton data-testid="papers-send" disabled={!canSend} onClick={send}>
+                  {verifyNext ? copy.sendVerify : copy.send}
+               </PrimaryButton>
+            )}
             {/* Nothing to do but wait: they may leave, the "Your request" card shows where it is. */}
             {onKeepChecking && papersStillReading(papers) && !Object.values(busy).some(Boolean) ? (
                <button

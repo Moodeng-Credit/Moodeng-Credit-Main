@@ -40,7 +40,7 @@ const READ = () => ({
 });
 
 const supa = vi.hoisted(() => {
-   const state = { papers: null as unknown, facts: null as unknown };
+   const state = { asked: 0, papers: null as unknown, facts: null as unknown };
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
          if (p === 'then') return (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(res);
@@ -51,7 +51,10 @@ const supa = vi.hoisted(() => {
       }
    });
    const rpc = (fn: string) => {
-      if (fn === 'my_papers' || fn === 'my_papers_for') return Promise.resolve({ data: state.papers, error: null });
+      if (fn === 'my_papers' || fn === 'my_papers_for') {
+         state.asked += 1;
+         return Promise.resolve({ data: state.papers, error: null });
+      }
       if (fn === 'get_income_doc_requirement') return Promise.resolve({ data: state.facts, error: null });
       return Promise.resolve({ data: null, error: null });
    };
@@ -301,6 +304,52 @@ describe('the loan form while a paper waits to be read', () => {
       supa.state.facts = { tiers: [TIER], doc: null, latest: null, last_funded_at: null };
       await open(modalProps());
       expect(container.textContent).toContain('This amount needs proof of income');
+   });
+});
+
+describe('while the loan form works, it says so and takes no second send', () => {
+   const cover = () => container.querySelector('[data-testid=sending-cover]');
+   const formButton = () => container.querySelector('form button[type=submit]') as HTMLButtonElement;
+
+   it('looking up their papers: the button says "Checking..." and a second tap asks nothing again', async () => {
+      supa.state.papers = ALL_SENT;
+      supa.state.facts = WAITING();
+      await open(modalProps());
+      const form = container.querySelector('form') as HTMLFormElement;
+      const tap = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      const before = supa.state.asked;
+      act(() => {
+         tap();
+         tap();
+      });
+      expect(formButton().disabled).toBe(true);
+      expect(formButton().textContent).toBe('Checking...');
+      act(() => void tap());
+      expect(supa.state.asked - before).toBe(1);
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(container.textContent).toContain('We have your paper');
+   });
+
+   it('the request goes out: the card is covered, whatever step it was sent from', async () => {
+      await open(modalProps());
+      expect(cover()).toBeNull();
+      await open(modalProps({ isSubmitting: true }));
+      expect(cover()?.textContent).toContain('Sending your request…');
+      expect(cover()?.textContent).toContain('No need to tap again');
+      expect(formButton()?.disabled ?? true).toBe(true);
+   });
+
+   it('sent from the papers step: covered until it is out, the terms never come back with a live button', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAYSLIPS, done: false, state: 'waiting_team' }] };
+      supa.state.facts = READ();
+      const props = modalProps();
+      await open(props);
+      await submit();
+      await act(async () => (container.querySelector('[data-testid=papers-send]') as HTMLButtonElement).click());
+      if (!props.handleSubmit.mock.calls.length) expect(cover()).not.toBeNull();
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      expect(cover()).toBeNull();
    });
 });
 
