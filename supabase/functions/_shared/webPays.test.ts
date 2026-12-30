@@ -44,9 +44,25 @@ Deno.test('five small ones on one evening, a cash-in in between: one run', () =>
    assertEquals(webRuns([...evening('2026-11-20').slice(0, 3), ...evening()]), [...RUN, { d: '2026-11-20', n: 3, php: 300 }]);
 });
 
-Deno.test('two on one day, one a day, or money in: nothing', () => {
+Deno.test('one or two every day: a run over at most 7 days, only when no day has three', () => {
+   const daily = (...dates: string[]) => dates.map((d) => row(d, '8:02 PM', -100));
+   assertEquals(webRuns(daily('2026-11-17', '2026-11-18', '2026-11-19')), [{ d: '2026-11-17', to: '2026-11-19', n: 3, php: 300 }]);
+   assertEquals(webRuns(daily('2026-11-17', '2026-11-20', '2026-11-23')), [{ d: '2026-11-17', to: '2026-11-23', n: 3, php: 300 }]);
+   assertEquals(webRuns(daily('2026-11-17', '2026-11-20', '2026-11-24')), []);
+   // The fullest week, not the first one.
+   assertEquals(webRuns(daily('2026-11-01', '2026-11-02', '2026-11-03', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23')), [
+      { d: '2026-11-20', to: '2026-11-23', n: 4, php: 400 }
+   ]);
+   assertEquals(webRuns([...evening(), ...daily('2026-11-18', '2026-11-19')]), RUN);
+   const week = { d: '2026-11-17', to: '2026-11-19', n: 3, php: 300 };
+   assertEquals(webRunsWords([week]), '3 from 17 Nov to 19 Nov (₱300)');
+   assertEquals(savedWebRuns([week, { ...week, to: 'x' }]), [week, { d: '2026-11-17', n: 3, php: 300 }]);
+   assertEquals(mostWebRuns([[week], [{ ...week, n: 5, php: 500 }]]), [{ ...week, n: 5, php: 500 }]);
+   assertEquals(mostWebRuns([[week], RUN]), RUN);
+});
+
+Deno.test('two on one day, or money in: nothing', () => {
    assertEquals(webRuns(evening().slice(0, 2)), []);
-   assertEquals(webRuns(['2026-11-17', '2026-11-18', '2026-11-19'].map((d) => row(d, '8:02 PM', -100))), []);
    assertEquals(webRuns(evening().map((r) => ({ ...r, amount: Math.abs(r.amount) }))), []);
    assertEquals(webRuns(null), []);
    assertEquals(webRuns([null, 'x', { date: 'soon', amount: '5' }] as never), []);
@@ -139,7 +155,7 @@ Deno.test('the loan request post: said as "may be", without what the team is ask
    assertEquals([seen?.big, seen?.unsure], [false, true]);
    assertEquals(
       seen?.text,
-      'May be betting: “Web Pay” payments with no name, again and again on one day: 5 on 17 Nov (₱450). Online betting sites are often paid this way, in the proof of income they sent'
+      'May be betting: “Web Pay” payments with no name, again and again: 5 on 17 Nov (₱450). Online betting sites are often paid this way, in the proof of income they sent'
    );
 });
 
@@ -223,9 +239,9 @@ Deno.test('what doesn’t add up: a line for the team, and nothing to ask the bo
    assertEquals([l.key, l.label, l.file?.path, more.length], ['web_pays', 'Payments with no name', 'u/history.jpg', 0]);
    assertEquals(
       l.text,
-      '“Web Pay” payments with no name, again and again on one day: 5 on 17 Nov (₱450). Online betting sites are often paid this way.'
+      '“Web Pay” payments with no name, again and again: 5 on 17 Nov (₱450). Online betting sites are often paid this way.'
    );
-   assertEquals(l.ask, 'Ask for the screen of one of these payments: it names who got the money.');
+   assertEquals(l.ask, 'Ask for their GCash history as a PDF: it names who got each payment.');
    assertEquals('borrower' in l, false);
    assertEquals(
       [
