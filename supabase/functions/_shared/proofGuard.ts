@@ -171,7 +171,7 @@ const tellBorrower = async (supabase: SupabaseClient, item: GuardItem, user: Bor
       return r.sent > 0;
    });
    await attempt('Messenger', async () => {
-      const r = await out.messenger(user?.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: BUTTON, url } } });
+      const r = await out.messenger(user?.messenger_psid, { text: `${msg.title}\n\n${msg.body}`, card: { title: msg.title, button: { title: BUTTON, url } }, label: `proof_guard_${item.action}` });
       return r.ok;
    });
    const email = user?.email?.trim();

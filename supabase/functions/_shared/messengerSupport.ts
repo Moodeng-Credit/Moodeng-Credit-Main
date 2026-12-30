@@ -458,7 +458,7 @@ export const answerClosed = async (
       if (!text) return { state: 'quiet', firstReply };
       claimed = await sayOnce(svc, contactId, CLOSED_ANSWER_KEY, CLOSED_ANSWER_MIN);
       if (!claimed) return { state: 'quiet', firstReply };
-      const sent = await deps.send(contactId, { text });
+      const sent = await deps.send(contactId, { text, answers: true });
       if (!sent.ok) {
          console.log('messengerSupport: closed answer not sent:', sent.reason);
          await unsay(svc, contactId, CLOSED_ANSWER_KEY);
@@ -570,7 +570,7 @@ export const openMessengerTicket = async (
       }
       // Two messages within seconds each start the conversation: only one of them gets this reply.
       if (!(await sayOnce(svc, input.contactId, 'first_reply', HOUR_MIN))) return;
-      const sent = await sendMessengerMessage(input.contactId, reply);
+      const sent = await sendMessengerMessage(input.contactId, { ...reply, answers: true });
       if (sent.ok) {
          await svc.from('widget_messages').insert({ conversation_id: conversation.id, sender: 'system', body: reply.text, channel_delivered_at: new Date().toISOString() });
       } else {
@@ -602,7 +602,7 @@ export const relayAgentReply = async (svc: Svc, messageId: string): Promise<{ ok
    if (!contactId) return { ok: false, reason: 'not_messenger' };
    const onTikTok = (conv as { channel?: string | null }).channel === 'tiktok';
 
-   const sent = onTikTok ? await sendTikTokText(contactId, message.body) : await sendMessengerMessage(contactId, { text: message.body, humanAgent: true });
+   const sent = onTikTok ? await sendTikTokText(contactId, message.body) : await sendMessengerMessage(contactId, { text: message.body, humanAgent: true, byTeam: true });
    if (sent.ok) return { ok: true };
 
    await svc.from('widget_messages').update({ channel_delivered_at: null, channel_error: sent.reason }).eq('id', message.id);

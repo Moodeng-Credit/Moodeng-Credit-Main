@@ -69,7 +69,7 @@ export async function sendRepayCheckIn(svc: Svc, loanId: string, deps: CheckInDe
          return 'not_due';
       const psid = (user as { messenger_psid?: string | null } | null)?.messenger_psid;
       if (!psid) return 'no_messenger';
-      const res = await (deps.send ?? sendMessengerMessage)(psid, { text: CHECK_IN_TEXT, quickReplies: CHECK_IN_QUICK_REPLIES });
+      const res = await (deps.send ?? sendMessengerMessage)(psid, { text: CHECK_IN_TEXT, quickReplies: CHECK_IN_QUICK_REPLIES, label: 'repay_check_in' });
       if (!res.ok) return `not_sent:${res.reason ?? '?'}`;
       const { error } = await svc.from('repay_check_ins').insert({ user_id: uid, loan_id: loanId, sent_at: new Date(now).toISOString() });
       if (error) console.error('repay-check-in: sent but not saved', error.message);
@@ -121,7 +121,7 @@ export async function handleCheckInReply(
          .eq('id', pending.id)
          .is('answer', null);
       if (error) console.error('repay-check-in: answer not saved', error.message);
-      await (deps.send ?? sendMessengerMessage)(contactId, { text: CHECK_IN_REPLIES[answer] });
+      await (deps.send ?? sendMessengerMessage)(contactId, { text: CHECK_IN_REPLIES[answer], answers: true });
 
       if (answer !== 1) {
          const { data: user } = await svc.from('users').select('username, display_name').eq('id', userId).maybeSingle();

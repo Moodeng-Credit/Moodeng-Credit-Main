@@ -101,7 +101,7 @@ const askRow = async (svc: Svc, row: Row, now: number, dry: boolean, out: Deps):
       await unsay(svc, row.contact_id, SAY);
       return no('not_saved');
    }
-   const sent = await out.send(row.contact_id, { text, quickReplies: buttonsFor(words.lang) });
+   const sent = await out.send(row.contact_id, { text, quickReplies: buttonsFor(words.lang), label: 'still_interested' });
    if (!sent.ok) {
       await svc
          .from('still_interested')
@@ -213,13 +213,14 @@ export const answerStillInterested = async (
       const words = l ? updateWords(l, now) : null;
       const lang = words?.lang ?? (l?.person.locale === 'fil' ? 'fil' : 'en');
       if (answer === 'no') {
-         await out.send(contactId, { text: noText(lang) });
+         await out.send(contactId, { text: noText(lang), answers: true });
          return { ok: true };
       }
       // "Nothing to do now" is not true while they still owe a paper.
       const next = l && words && !owedPapers(l, words.step).length ? words : null;
       await out.send(contactId, {
          text: yesText(lang, next?.short ?? null),
+         answers: true,
          ...(next?.button
             ? { card: { title: next.title, button: { title: next.button.title, url: `${SITE_URL}${next.button.path}` } } }
             : {})

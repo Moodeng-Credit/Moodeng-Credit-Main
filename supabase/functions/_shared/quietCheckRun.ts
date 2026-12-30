@@ -121,7 +121,7 @@ const send = async (
          said &&
          (await attempt('Messenger', async () => {
             const card = t.button ? { card: { title: t.title, button: { title: t.button.title, url } } } : {};
-            return (await out.messenger(contactId, { text: t.text, ...card })).ok;
+            return (await out.messenger(contactId, { text: t.text, ...card, label: 'quiet_check' })).ok;
          }));
       if (ok) return took;
       if (said) await unsay(svc, contactId, SAY);

@@ -637,10 +637,13 @@ async function sendFollowup(
 ): Promise<{ ok: boolean; why: string; text: string; pushed: boolean }> {
    const m = await messengerOf(svc, row.user_id);
    const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round, await sendLinkFor(svc, row.user_id));
-   const sent = await sendMessengerMessage(m?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
+   const teamAsk = !/^AI\b/.test(by);
+   const sent = await sendMessengerMessage(m?.messenger_psid, { text, ...(teamAsk ? { byTeam: true } : { label: 'followup_questions' }) }).catch(() => ({
+      ok: false,
+      reason: 'error'
+   }));
    if (!sent.ok) return { ok: false, why: (sent as { reason?: string }).reason ?? 'failed', text, pushed: false };
    // The team asking again restarts the loop on this row (it may have stopped: out of rounds, red flag…).
-   const teamAsk = !/^AI\b/.test(by);
    const loop = loopOf(row.asks, row.score);
    await svc
       .from('pre_screenings')
@@ -1712,7 +1715,7 @@ export const handlePreScreeningPhotos = async (
       const firstOfBatch = !before.length || !before[before.length - 1].photo || last == null || Date.now() - last > 60_000;
       if (firstOfBatch) {
          const m = await messengerOf(svc, userId);
-         await sendMessengerMessage(contactId, { text: PHOTO_THANKS[langOf(m?.preferred_locale, m?.market)] }).catch(() => undefined);
+         await sendMessengerMessage(contactId, { text: PHOTO_THANKS[langOf(m?.preferred_locale, m?.market)], answers: true }).catch(() => undefined);
          const card = row.followup_card!;
          await sendTelegramMessage(card.chat, `📷 ${row.name} sent photo(s) on Messenger — the AI reads them with the answers in a minute.`, {
             replyToMessageId: card.msg
@@ -1799,7 +1802,7 @@ const thankOnce = async (
    if (!round || loop.thanked_for === round || !contactId || !row.user_id) return loop;
    const m = await messengerOf(svc, row.user_id);
    const lang = langOf(m?.preferred_locale, m?.market);
-   const sent = await sendMessengerMessage(contactId, { text: (answeredAll ? THANKS : THANKS_PARTIAL)[lang] }).catch(() => ({ ok: false }));
+   const sent = await sendMessengerMessage(contactId, { text: (answeredAll ? THANKS : THANKS_PARTIAL)[lang], answers: true }).catch(() => ({ ok: false }));
    return sent.ok ? { ...loop, thanked_for: round } : loop;
 };
 
@@ -2213,7 +2216,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
             .update({ followup_nudged_at: new Date(now).toISOString() })
             .eq('id', r.id);
          const sent = await sendMessengerMessage(m?.messenger_psid, {
-            text: NUDGE[langOf(m?.preferred_locale, m?.market)](firstName(r.name))
+            text: NUDGE[langOf(m?.preferred_locale, m?.market)](firstName(r.name)),
+            label: 'followup_nudge'
          }).catch(() => ({ ok: false, reason: 'error' }));
          if (sent.ok && r.user_id) {
             await sendPushToUser(svc, r.user_id, () => ({

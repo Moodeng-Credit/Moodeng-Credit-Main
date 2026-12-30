@@ -105,7 +105,7 @@ export async function askPdfPassword(svc: SupabaseClient, userId: string, bucket
          return 'We already asked in the last hour to open their locked files on their page. It takes this one too.';
       }
       const text = page ? PAGE_TEXT[lang](firstOf(u), page) : ASK_TEXT[lang](firstOf(u), await sendLinkFor(svc, userId));
-      const sent = await sendMessengerMessage(u.messenger_psid, { text });
+      const sent = await sendMessengerMessage(u.messenger_psid, { text, label: 'pdf_password_ask' });
       if (!sent.ok) {
          await notAsked();
          if (page) await unsay(svc, u.messenger_psid, PAGE_ASK_KEY);
@@ -156,7 +156,7 @@ export async function tryChatPassword(svc: SupabaseClient, userId: string, text:
       if (!quiet) await tellTeam(`🔒 ${nameOf(u)} sent a password in the chat. It did not open their ${whatFiles(rows)}.${told ? ' We asked them for screenshots.' : ''}`);
       return { done: 'wrong_password' };
    }
-   if (mayMessage) await sendMessengerMessage(u!.messenger_psid, { text: WORKED[lang](firstOf(u)) }).catch(() => undefined);
+   if (mayMessage) await sendMessengerMessage(u!.messenger_psid, { text: WORKED[lang](firstOf(u)), answers: true }).catch(() => undefined);
    // `quiet`: the pre-screening card already says so for its own file.
    const news = opened.map((o) => o.row).filter((r) => !quiet || r.source !== 'pre_screening');
    if (news.length) await tellTeam(`🔓 ${nameOf(u)}'s password worked. The AI opened their ${whatFiles(news)}. You can open it without a password now.`);

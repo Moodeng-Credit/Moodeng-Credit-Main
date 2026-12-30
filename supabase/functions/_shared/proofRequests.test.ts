@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, WEB_PAY_CHECK, whyAgain } from './proofRequests.ts';
+import { askedByTeam, addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, WEB_PAY_CHECK, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -238,4 +238,10 @@ Deno.test('no message about a betting link says betting: it shows on a locked ph
          const said = sendMessage(items as Parameters<typeof sendMessage>[0], null, by);
          assert(!named.test(`${said.title} ${said.body}`), `${by}: ${said.title} ${said.body}`);
       }
+});
+
+Deno.test('askedByTeam: a person made the link or asked again on it; our own rules did not', () => {
+   assertEquals(['Tess', 'Papers rule', 'Betting rule', 'Web Pay check', 'Agent check', 'Email', null].map((created_by) => askedByTeam({ created_by })), [true, false, false, false, false, false, false]);
+   assertEquals(['Tess', 'Papers ask again', null].map((reviewed_by) => askedByTeam({ created_by: 'Papers rule', review: 'ask_again', reviewed_by })), [true, false, false]);
+   assertEquals(askedByTeam({ created_by: 'Tess', review: 'ask_again', reviewed_by: 'Papers ask again' }), false);
 });
