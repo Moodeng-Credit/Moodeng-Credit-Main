@@ -89,7 +89,29 @@ export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 
  * The cards with a picture of their own, as "<code>-<picture>": the files in public/papers-faults (a test compares the two).
  * Every other card shows its fault's plain picture, <code>.webp.
  */
-export const FAULT_PICTURES: ReadonlySet<string> = new Set<string>([]);
+export const FAULT_PICTURES: ReadonlySet<string> = new Set([
+   'short_history-dates',
+   'short_history-so_far',
+   'short_history-one_screen',
+   'short_history-no_dates',
+   'old_history-payslip',
+   'old_history-earnings',
+   'old_history-lands',
+   'half_month-second_half',
+   'half_month-weekly',
+   'half_month-same',
+   'wrong_paper-payslip',
+   'wrong_paper-receipt',
+   'wrong_paper-home_screen',
+   'wrong_paper-history',
+   'wrong_paper-other_name',
+   'wrong_paper-earnings',
+   'wrong_paper-lands',
+   'wrong_paper-bill',
+   'wrong_paper-medical',
+   'wrong_paper-electric',
+   'wrong_paper-gscore'
+]);
 export const faultPicture = (fault: Pick<PaperFault, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;
    return `/papers-faults/${FAULT_PICTURES.has(own) ? own : fault.code}.webp`;
