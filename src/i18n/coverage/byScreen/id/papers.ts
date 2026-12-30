@@ -845,8 +845,10 @@ export const idPapers: Record<string, string> = {
       'Pinjaman $60 ke atas butuh riwayat minimal dua bulan. Yang terakhir menunjukkan sekitar 5 minggu. Tolong kirim riwayat GCash, Maya, atau bank 2–3 bulan terakhir (screenshot boleh), atau slip gaji terbarumu.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Kami masih membaca dokumen yang kamu kirim. Coba lagi satu menit lagi.',
-   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
-      'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban, supaya kamu bisa menyelesaikan permintaanmu. Tidak perlu mengirimnya lagi.',
+   'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.':
+      'Kami sedang membacanya. Ini bisa memakan waktu satu atau dua jam. Kami akan mengirimimu pesan saat kamu bisa menyelesaikan permintaanmu. Tolong jangan kirim lagi.',
+   'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.':
+      'Dokumen yang dikirim malam hari kami baca pada pagi hari. Kami akan mengirimimu pesan saat kamu bisa menyelesaikan permintaanmu. Tolong jangan kirim lagi.',
    'This is under': 'Ini atas nama',
    'Which one can’t you get?': 'Mana yang tidak bisa kamu dapatkan?',
    'Why can’t you get it?': 'Kenapa tidak bisa kamu dapatkan?',

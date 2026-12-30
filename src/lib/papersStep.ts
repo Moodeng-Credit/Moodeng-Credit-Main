@@ -207,6 +207,13 @@ export function papersCanSend(p: MyPapers | null | undefined): boolean {
 /** They told us they have nothing to send for it: a person decides, nothing is being read. Pure. */
 export const paperOnlySaid = (p: Pick<Paper, 'cash' | 'none'>): boolean => p.cash === 'said' || p.none === 'said';
 
+/**
+ * The papers we hold from them: done, or sent and with us. Not "I'm paid in cash" or "I don't have one": nothing was
+ * sent there. Pure.
+ */
+export const papersWeHave = (p: MyPapers | null | undefined): Paper[] =>
+   p && p.on ? p.papers.filter((x) => x.state === 'done' || (x.state === 'waiting_team' && !paperOnlySaid(x))) : [];
+
 /** "I don't have one" shows on the electric bill row only, while it still needs something. Pure. */
 export const paperOffersNone = (p: Pick<Paper, 'id' | 'state' | 'none'>): boolean =>
    p.id === 'papers_electric' && p.none === 'offer' && (p.state === 'missing' || p.state === 'not_enough');
