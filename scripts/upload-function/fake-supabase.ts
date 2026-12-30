@@ -4,6 +4,7 @@
 // Like the real one: an upload carries only the files the function imports when it runs (type-only files are
 // left out), the version goes up by one, and verify_jwt comes from supabase/config.toml in the work folder.
 // hooks.json in the state folder can make an upload fail, or let "another chat" upload in between.
+// An upload without --use-api stands for the CLI packing the function with Docker: it has its own size limit.
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,12 @@ const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
 type Meta = { version: number; verify_jwt: boolean };
-type Hooks = { failDeploys?: number; maxBytes?: number; bumpOnList?: { fn: string; onCall: number; file: string; content: string } };
+type Hooks = {
+   failDeploys?: number;
+   maxBytes?: number;
+   maxBytesDocker?: number;
+   bumpOnList?: { fn: string; onCall: number; file: string; content: string };
+};
 
 const fnDir = (fn: string): string => path.join(STATE, 'fns', fn);
 const readMeta = (fn: string): Meta => JSON.parse(fs.readFileSync(path.join(fnDir(fn), 'meta.json'), 'utf8'));
@@ -90,8 +96,12 @@ if (args[1] === 'deploy') {
       process.exit(1);
    }
    const bytes = [...r.runtime].reduce((sum, file) => sum + Buffer.byteLength(read(file) ?? ''), 0);
-   if (hooks.maxBytes && bytes > hooks.maxBytes) {
-      console.error('unexpected deploy status 413: {"message":"Function source code exceeds the maximum deployment size (5 MB)"}');
+   // Like the real one: packed on Supabase's server (--use-api) the limit is small, packed with Docker it is larger.
+   const limit = args.includes('--use-api') ? hooks.maxBytes : hooks.maxBytesDocker;
+   if (limit && bytes > limit) {
+      console.error(
+         `unexpected deploy status 413: {"message":"Function source code exceeds the maximum deployment size (${args.includes('--use-api') ? 5 : 20} MB)"}`
+      );
       process.exit(1);
    }
    fs.rmSync(path.join(fnDir(fn), 'files'), { recursive: true, force: true });
