@@ -22,6 +22,8 @@ const APP_SCREENS = [
    'src/components/aboutYou/AboutYouStep.tsx',
    'src/components/aboutYou/familyPeople.ts',
    'src/components/aboutYou/HouseholdPledgeStep.tsx',
+   'src/components/aboutYou/MoneyNowStep.tsx',
+   'src/components/aboutYou/PayStep.tsx',
    'src/components/feeDiscount/FeeDiscountLine.tsx',
    'src/components/invite/InviteCodeStep.tsx',
    'src/components/privacy/PrivacyConsentCard.tsx',
