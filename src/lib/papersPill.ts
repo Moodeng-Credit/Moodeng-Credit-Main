@@ -3,7 +3,7 @@
 // cards (heldDays, shortHistoryDays, `want`), so the two can never disagree. Pure. Drawn by @/components/papersGuide/PapersPill.
 import { otherLanguage, type OtherLanguage } from '@/lib/otherLanguages';
 import { heldDays, heldMonth, paperApp } from '@/lib/paperFaults';
-import { type Paper, type PaperId, papersCanSend, type PapersLanguage, SAW_APPS } from '@/lib/papersStep';
+import { type Paper, type PaperId, paperMustAnswer, papersCanSend, type PapersLanguage, SAW_APPS } from '@/lib/papersStep';
 
 /** done = ours · with_us = sent, not counted yet · part = some of it is here · stub = it came, nothing of it counts · empty = nothing. */
 export type PillKind = 'done' | 'with_us' | 'part' | 'stub' | 'empty';
@@ -163,7 +163,7 @@ export function papersPill(
    if (send >= 0) return make(then(nextWords(papers[send], fil, now)), at(send));
    // Everything came. A question about one of them is still theirs to answer.
    const asks = papers.findIndex(
-      (p) => !sending.has(p.id) && p.checking !== true && (Boolean(p.ask?.open.length) || Boolean(p.whose && !p.whose.who))
+      (p) => !sending.has(p.id) && p.checking !== true && (paperMustAnswer(p) || Boolean(p.whose && !p.whose.who))
    );
    if (asks >= 0) return make(w.question ? then(w.question) : count, at(asks));
    if (!sending.size && papersCanSend({ on: true, park, papers: [...papers] }))

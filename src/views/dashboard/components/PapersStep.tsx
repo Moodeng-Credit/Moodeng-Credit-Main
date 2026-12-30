@@ -44,7 +44,8 @@ import {
    sayCantGetPaper,
    sayNoElectricBill,
    sayPaidInCash,
-   sendPaper
+   sendPaper,
+   skipPaperQuestions
 } from '@/lib/papersApi';
 import {
    guideFor,
@@ -72,6 +73,7 @@ import {
    type PaperCode,
    paperFixLine,
    type PaperId,
+   paperMaySkip,
    paperOffersCash,
    paperOffersNone,
    paperOnlySaid,
@@ -89,7 +91,7 @@ import {
    SAW_APPS
 } from '@/lib/papersStep';
 import { beforeGuide, dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
-import { easierPdf, PDF_COPY, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
+import { easierPdf, paperSentAs, PDF_COPY, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
@@ -492,6 +494,10 @@ export default function PapersStep({
    const send = () => {
       if (!canSend) return;
       track('papers_step_sent', { waiting: papers.papers.some((p) => p.state === 'waiting_team') });
+      // The questions they may leave: sent past = skipped, so the answers they did give go to the team now, and the next payslip does
+      // not ask again. Never waited for.
+      const left = preview ? [] : paperMaySkip(papers.papers);
+      if (left.length) void skipPaperQuestions(left);
       onSend();
    };
    const pair = pairCardFor(papers.papers);
@@ -862,7 +868,10 @@ function PaperRow({
    }, [how]);
    const knownApp = paperApp({ ...shown, code: cardCode });
    const card = fault ?? before;
-   const easier = fault && !filling ? easierPdf({ ...shown, code: cardCode }, fault, previewSentAs ?? readSentAs(person, paper.doc)) : null;
+   const easier =
+      fault && !filling
+         ? easierPdf({ ...shown, code: cardCode }, fault, previewSentAs ?? paperSentAs(shown, readSentAs(person, paper.doc)))
+         : null;
    const quiet = fault && !filling && !howTo ? quietDays({ ...shown, code: cardCode }, language) : null;
    const guideAt: GuideAt | null = card && { place: 'loan_request', paper: paper.id, code: card.code, variant: card.variant };
    const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;
