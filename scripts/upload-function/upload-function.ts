@@ -206,30 +206,48 @@ type SentRecord = {
    proof: 'read back' | 'version went up by one under the lock';
 };
 
-const sentDir = (fn: string, version: number): string => path.join(HOME, 'sent', fn, `v${version}`);
+// Since 2026-12-30 one function cannot be downloaded at all, so its record is the ONLY copy of what is live
+// (live holds files patched by hand that are on no commit). So every record is written twice: under HOME and
+// in a second folder outside it. Either one is enough.
+const MIRROR =
+   process.env.MOODENG_UPLOAD_MIRROR ?? (process.env.MOODENG_UPLOAD_HOME ? '' : path.join(os.homedir(), '.moodeng-upload-records'));
+const sentDir = (fn: string, version: number, home = HOME): string => path.join(home, 'sent', fn, `v${version}`);
+const sentHomes = (): string[] => (MIRROR ? [HOME, MIRROR] : [HOME]);
 
 function keepSent(fn: string, record: SentRecord, buildDir: string): void {
-   try {
-      const dir = sentDir(fn, record.version);
-      fs.rmSync(dir, { recursive: true, force: true });
-      for (const f of walk(path.join(buildDir, ROOT))) write(path.join(dir, 'files', f), fs.readFileSync(path.join(buildDir, ROOT, f)));
-      write(path.join(dir, 'record.json'), JSON.stringify(record, null, 2));
-      const kept = fs
-         .readdirSync(path.dirname(dir))
-         .filter((n) => /^v\d+$/.test(n))
-         .sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
-      for (const old of kept.slice(KEEP_SENT_COPIES)) fs.rmSync(path.join(path.dirname(dir), old), { recursive: true, force: true });
-   } catch {
-      /* never stops an upload */
+   for (const home of sentHomes()) {
+      try {
+         const dir = sentDir(fn, record.version, home);
+         fs.rmSync(dir, { recursive: true, force: true });
+         for (const f of walk(path.join(buildDir, ROOT))) write(path.join(dir, 'files', f), fs.readFileSync(path.join(buildDir, ROOT, f)));
+         write(path.join(dir, 'record.json'), JSON.stringify(record, null, 2));
+         const kept = fs
+            .readdirSync(path.dirname(dir))
+            .filter((n) => /^v\d+$/.test(n))
+            .sort((x, y) => Number(y.slice(1)) - Number(x.slice(1)));
+         for (const old of kept.slice(KEEP_SENT_COPIES)) fs.rmSync(path.join(path.dirname(dir), old), { recursive: true, force: true });
+      } catch {
+         /* never stops an upload */
+      }
    }
 }
 
-function readSent(fn: string, version: number): SentRecord | null {
-   try {
-      return JSON.parse(fs.readFileSync(path.join(sentDir(fn, version), 'record.json'), 'utf8')) as SentRecord;
-   } catch {
-      return null;
+function dropSent(fn: string, version: number): void {
+   for (const home of sentHomes()) fs.rmSync(sentDir(fn, version, home), { recursive: true, force: true });
+}
+
+/** The record of this version with all its files, from HOME or from the second folder. */
+function readSent(fn: string, version: number): { record: SentRecord; files: string } | null {
+   for (const home of sentHomes()) {
+      try {
+         const dir = sentDir(fn, version, home);
+         const record = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8')) as SentRecord;
+         if (fs.existsSync(path.join(dir, 'files', fn, 'index.ts'))) return { record, files: path.join(dir, 'files') };
+      } catch {
+         /* try the other folder */
+      }
    }
+   return null;
 }
 
 /**
@@ -249,9 +267,10 @@ function copyOfLive(fn: string, live: NonNullable<Live>, dir: string, opts: Opti
       for (const f of walk(from)) write(path.join(dir, ROOT, f), fs.readFileSync(path.join(from, f)));
    };
    const lastLine = got.said.split('\n').pop() ?? '';
-   const record = readSent(fn, live.version);
-   if (record && live.sha && record.sha === live.sha && fs.existsSync(path.join(sentDir(fn, live.version), 'files', fn, 'index.ts'))) {
-      takeFrom(path.join(sentDir(fn, live.version), 'files'));
+   const sent = readSent(fn, live.version);
+   const record = sent?.record;
+   if (sent && record && live.sha && record.sha === live.sha) {
+      takeFrom(sent.files);
       say(
          `   LOOK: Supabase did not give the live function back (${lastLine}).\n` +
             `   Building on this script's own record of v${live.version} instead: it sent that version itself (${record.at}, change ${record.commit}),\n` +
@@ -824,7 +843,7 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
                `${back.said.split('\n').pop() ?? ''}\n` +
                (byOne && after!.sha
                   ? `What speaks for live being the built copy: the version went up by exactly one while this script held the lock.\n` +
-                    `The built copy is kept (${sentDir(fn, after!.version)}) with Supabase's fingerprint ${after!.sha.slice(0, 12)}…: while live stays\n` +
+                    `The built copy is kept (${sentDir(fn, after!.version)}${MIRROR ? `, and a second copy under ${MIRROR}` : ''}) with Supabase's fingerprint ${after!.sha.slice(0, 12)}…: while live stays\n` +
                     `v${after!.version} with that fingerprint, the next run of this script builds on it, so the function can still be uploaded.\n`
                   : `The version went up by ${after!.version - state.version}, not 1, so this script cannot say that live is its copy and keeps no record of it.\n`) +
                (after!.verifyJwt !== wantJwt
@@ -855,7 +874,7 @@ function uploadBuilt(state: State, workDir: string, opts: Options): void {
       keepBeforeCopy(fn, state.version, beforeDir);
       // The read back settles it: a record is kept only of a live version that is file for file the built one.
       if (!wrong.length && after!.sha) keepSent(fn, { ...sent, proof: 'read back' }, buildDir);
-      else fs.rmSync(sentDir(fn, after!.version), { recursive: true, force: true });
+      else dropSent(fn, after!.version);
       if (wrong.length) {
          throw new Stop(
             EXIT.notTheBuild,
