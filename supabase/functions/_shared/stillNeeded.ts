@@ -6,6 +6,16 @@
 
 export type DayRange = { from: string; to: string };
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
+/** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
+export type ReceivedFile = {
+   at: string;
+   door: string;
+   files: number;
+   /** The row it is saved in. */
+   ref?: string;
+   /** We do not know which paper it is: the paper is still 'missing', and this file may be it. */
+   unsure?: boolean;
+};
 export type NeededPaper = {
    id: string;
    label: string;
@@ -20,6 +30,12 @@ export type NeededPaper = {
    missing: DayRange[];
    /** How many times it was asked in the last 24 hours, by anyone. */
    asked: number;
+   /** 'claude' = sent, and our reader has it: nobody of the team has to look. Left out when the database does not say. */
+   wait?: string;
+   /** With 'not_enough': the one thing to fix ('cut_off', 'short_history', …). */
+   code?: string;
+   /** The unread file that is this paper, or may be it (`unsure`). */
+   received?: ReceivedFile;
 };
 /** `ref` = the link or the file it was asked on. */
 export type NeededAsk = { by: string; paper: string | null; words: string; ref: string | null };
@@ -48,6 +64,26 @@ const rangesOf = (v: unknown): DayRange[] | null => {
    return out.sort((a, b) => a.from.localeCompare(b.from));
 };
 
+/** The fields an older database does not send: only there when they are. A shape we don't know is left out. */
+const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code' | 'received'> => {
+   const r = obj(p.received);
+   return {
+      ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
+      ...(typeof p.code === 'string' ? { code: p.code } : {}),
+      ...(r && typeof r.at === 'string' && typeof r.door === 'string'
+         ? {
+              received: {
+                 at: r.at,
+                 door: r.door,
+                 files: typeof r.files === 'number' ? r.files : 0,
+                 ...(typeof r.ref === 'string' ? { ref: r.ref } : {}),
+                 ...(r.unsure === true ? { unsure: true } : {})
+              }
+           }
+         : {})
+   };
+};
+
 /** What the database sent. Null = not the shape we know, so nothing of it is used. Pure. */
 export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
    const o = obj(raw);
@@ -67,7 +103,8 @@ export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
          account: accountOf(p.account),
          have,
          missing,
-         asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0
+         asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0,
+         ...extrasOf(p)
       });
    }
    const asks = (Array.isArray(o.asks) ? o.asks : []).flatMap((x): NeededAsk[] => {
@@ -209,8 +246,36 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
    };
 };
 
-/** They sent it or answered about it on the loan form: not missing, a person decides. */
-const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'reading';
+/**
+ * They sent it or answered about it on the loan form: not missing, a person decides. Or a file came in that is not read
+ * yet and is this paper, or may be it: not asked for now, the read says what it is.
+ */
+const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'reading' || !!p.received;
+
+/** We hold it, complete, whichever door it came in by. Pure. */
+export const weHold = (needed: StillNeeded | null | undefined, paper: string | null): boolean => paperIn(needed, paper)?.done === true;
+
+/** Not complete, but they sent it or answered about it and a person or our reader has it. Pure. */
+export const waitsWithUs = (needed: StillNeeded | null | undefined, paper: string | null): boolean => {
+   const p = paperIn(needed, paper);
+   return !!p && !p.done && waits(p);
+};
+
+/** A file came in for this row on this very link. Pure. */
+export const fileHere = (item: { id: string }, files: unknown): boolean =>
+   Array.isArray(files) && files.some((f: { item?: string; path?: string } | null) => f?.item === item.id && !!f.path);
+
+/** Still missing, but a file came in that is not read yet and may be it: not asked for now, only until that read. Pure. */
+export const mayBeIn = (needed: StillNeeded | null | undefined, paper: string | null): boolean => {
+   const p = paperIn(needed, paper);
+   return !!p && !p.done && (p.state === null || p.state === 'missing') && !!p.received;
+};
+
+/** One month of history or two, by the papers rule's own label for it. Null = no list, or the rule asks this person for no history. Pure. */
+export const historyMonths = (needed: StillNeeded | null | undefined): 1 | 2 | null => {
+   const p = paperIn(needed, HISTORY);
+   return !p ? null : /^two months\b/i.test(p.label) ? 2 : 1;
+};
 
 /**
  * The list as the question writer's AI gets it. `withDays` = the days may be named (daysReady in proofQuestions.ts):
@@ -226,7 +291,8 @@ export const neededForAi = (needed: StillNeeded, withDays: boolean, linkId: stri
       if (linkId && a.ref === linkId && a.by !== 'ai') continue;
       const paper = paperIn(needed, a.paper)?.label;
       const said = { by: a.by, words: a.words.slice(0, 300), ...(paper ? { paper } : {}) };
-      if (!asked.some((x) => x.by === said.by && x.words === said.words)) asked.push(said);
+      // The paper too: a message typed in the chat has no words of its own, and can ask for two papers.
+      if (!asked.some((x) => x.by === said.by && x.words === said.words && x.paper === said.paper)) asked.push(said);
    }
    const often = needed.papers.filter((p) => !p.done && p.asked >= ASKED_ENOUGH);
    return {

@@ -6,6 +6,7 @@ import { againMessage, askButton, askMessage, isApplicantAsk } from './applicant
 import { checkBetAnswer, EXPLAIN_ITEM } from './betExplain.ts';
 import { whoseNow } from './betWhoseRun.ts';
 import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
+import { isCallFollowup } from './callLink.ts';
 import { postDiscord } from './discord.ts';
 import { otherAccounts } from './docAccounts.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
@@ -26,8 +27,8 @@ import { sendMessengerMessage } from './sendpulse.ts';
 import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
-// Proof requests (see the proof_requests migration): the team asks a new applicant to back up what
-// they said on the call, with one link (moodeng.app/proof/<token>). Nothing here decides — this only
+// Proof requests (see the proof_requests migration): the team asks an applicant for papers or
+// answers, after a call or without one, with one link (moodeng.app/proof/<token>). Nothing here decides — this only
 //   send   tells the applicant on push / Messenger / Telegram (whichever they have) with the link
 //   ping   tells the team (Telegram KYC chat + Discord #kyc) when they've sent it, with a summary; for a
 //          call follow-up (call sheet Done, see callFollowups.ts) the AI's read of what they sent follows, and betting
@@ -148,12 +149,18 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
          body: `Your request is waiting, not rejected. Please send: ${items.map((i) => i.label).join(', ')}.${why ? ` ${why}` : ''} It takes about 2 minutes, no sign-in needed.`
       };
    }
+   // Made on the call sheet = after a call. A link made by hand also goes to people who never had a call.
    return askAgainNote
       ? { title: 'We need a bit more from you', body: `${askAgainNote} Tap below to add it — it only takes a minute.` }
-      : {
-           title: 'One more step for your loan 📎',
-           body: `Thanks for the call! Please send ${what} to back up what you told us. It takes about 2 minutes, no sign-in needed.`
-        };
+      : isCallFollowup(items)
+        ? {
+             title: 'One more step for your loan 📎',
+             body: `Thanks for the call! Please send ${what} to back up what you told us. It takes about 2 minutes, no sign-in needed.`
+          }
+        : {
+             title: 'One more step for your loan 📎',
+             body: `Please send ${what}. It takes about 2 minutes, no sign-in needed.`
+          };
 };
 
 /** The team's summary of a send, one line per item. Pure. */
@@ -205,11 +212,17 @@ const loadWhyAgain = async (supabase: SupabaseClient, items: Item[], papers: unk
    return whyAgain(items, papers, Array.isArray(unseen) ? unseen.find((u) => u?.tail === true)?.from : null);
 };
 
+/** Links our own rules make (as in app_private.paper_asks). */
+const MADE_BY_APP = new Set([PAPERS_RULE, 'Betting rule', 'Web Pay check', 'Agent check', 'Email']);
+/** Is a person of the team asking now: they made this link, or tapped "Ask again" on it? Pure. */
+export const askedByTeam = (row: { created_by?: string | null; review?: string | null; reviewed_by?: string | null }): boolean =>
+   row.review === 'ask_again' ? !!row.reviewed_by && !row.reviewed_by.startsWith('Papers ') : !!row.created_by && !MADE_BY_APP.has(row.created_by);
+
 /** Send the link to the applicant on every channel they have. `again` = they never answered it: the same link once more. */
 export const sendProofRequest = async (supabase: SupabaseClient, id: string, again = false) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('id, token, user_id, items, status, review, review_note, created_by, sent_at, papers')
+      .select('id, token, user_id, items, status, review, review_note, reviewed_by, created_by, sent_at, papers')
       .eq('id', id)
       .maybeSingle();
    if (!row || row.status !== 'open') return { ok: false, error: 'not open' };
@@ -254,7 +267,8 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string, aga
    }
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${msg.title}\n${msg.body}`,
-      card: { title: msg.title, button: { title: button, url } }
+      card: { title: msg.title, button: { title: button, url } },
+      ...(again || askedByTeam(row) ? { byTeam: true } : { label: 'proof_link' })
    });
    if (messenger.ok) sent.push('Messenger');
    if (user?.chat_id && user.notif_account_activity !== false) {
@@ -615,6 +629,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
       ? await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
            items: readable(row.items),
            answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+           files: row.files,
            read,
            market: user?.market ?? null,
            needed,
@@ -660,6 +675,7 @@ export const askOnceMore = async (
    const list = await write(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+      files: row.files,
       read: { worry: 'some', lines: open } as FollowupRead,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
@@ -713,7 +729,7 @@ export const tellOnceMore = async (supabase: SupabaseClient, id: string, count: 
             !(await teamStepIn(supabase, user.messenger_psid, new Date(Date.now() - 2 * 3_600_000).toISOString())) &&
             (await sayOnce(supabase, user.messenger_psid, key, 7 * 24 * 60))
          ) {
-            const res = await sendMessengerMessage(user.messenger_psid, { text: `${msg.title}\n${msg.body}`, card: { title: msg.title, button: { title: 'Answer', url } } });
+            const res = await sendMessengerMessage(user.messenger_psid, { text: `${msg.title}\n${msg.body}`, card: { title: msg.title, button: { title: 'Answer', url } }, label: 'last_check' });
             if (res.ok) sent.push('Messenger');
             else await unsay(supabase, user.messenger_psid, key);
          }
@@ -745,6 +761,7 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+      files: row.files,
       read,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),

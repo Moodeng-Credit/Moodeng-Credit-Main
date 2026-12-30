@@ -102,7 +102,7 @@ export const deliverToPerson = async (
    // 1) Messenger, when the window is open. If it fails, fall through to email + push.
    if (await messengerOpen(person.messenger_psid)) {
       if (!(await log.claim(userId, 'messenger'))) return [{ userId, channel: 'messenger', status: 'skipped', detail: 'already_sent' }];
-      const res = await sendMessengerMessage(person.messenger_psid, { text });
+      const res = await sendMessengerMessage(person.messenger_psid, { text, label: 'campaign' });
       if (res.ok) {
          await log.finish(userId, 'messenger', 'sent');
          return [{ userId, channel: 'messenger', status: 'sent' }];

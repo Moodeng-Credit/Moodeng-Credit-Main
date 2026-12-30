@@ -135,11 +135,11 @@ const say = async (contactId: string, replies: Bot.Reply[], lang: Bot.Lang, quic
       const titles = (r.buttons ?? []).map((b) => b.title);
       // Quick replies first; if SendPulse refuses that message, the lettered text still gets through.
       if (quick && titles.length) {
-         const res = await sendMessengerMessage(contactId, { text: r.text, quickReplies: titles });
+         const res = await sendMessengerMessage(contactId, { text: r.text, quickReplies: titles, answers: true });
          if (res.ok) continue;
          console.error('messenger-booking-bot: quick replies refused, sending letters', res.reason);
       }
-      const res = await sendMessengerMessage(contactId, { text: Bot.plainText(r, lang) });
+      const res = await sendMessengerMessage(contactId, { text: Bot.plainText(r, lang), answers: true });
       if (!res.ok) console.error('messenger-booking-bot: send failed', res.reason);
    }
 };
@@ -241,7 +241,7 @@ export const handleReminderNumber = async (svc: Svc, userId: string, contactId: 
             ? `✅ Done! We just texted ${r.number}. You'll get another text 1 hour before your call.`
             : `✅ Saved ${r.number}. We'll text you 1 hour before your call.`
          : (NUMBER_REPLY[r.error ?? ''] ?? NUMBER_REPLY.bad_phone);
-      const res = await sendMessengerMessage(contactId, { text: reply });
+      const res = await sendMessengerMessage(contactId, { text: reply, answers: true });
       if (!res.ok) console.error('messenger-booking-bot: reminder number reply failed', res.reason);
       console.log('messenger-booking-bot: reminder number', userId, r.ok ? (r.texted ? 'texted' : 'saved') : r.error);
       return true;
@@ -320,7 +320,8 @@ export const handleMoveAsk = async (svc: Svc, userId: string, contactId: string,
             title: 'Want to move your call? 🔄',
             subtitle: `Now: ${formatCallTime(starts, zone)}. Tap to pick a new day and time.`.slice(0, 80),
             button: { title: '🔄 Change time', url: buildChangeTimeUrl(uid, contactId) }
-         }
+         },
+         answers: true
       });
       if (!sent.ok) {
          await svc.from('users').update({ move_link_sent_for: null }).eq('id', userId).eq('move_link_sent_for', uid);
@@ -377,7 +378,7 @@ export const handleKeepSpotReply = async (svc: Svc, userId: string, contactId: s
       if (!claimed?.length) return false;
       const res = nudge
          ? await sendTapToConfirmMessenger({ ...user, messenger_psid: contactId })
-         : await sendMessengerMessage(contactId, { text: keepSpotText(user, until, Date.now()) });
+         : await sendMessengerMessage(contactId, { text: keepSpotText(user, until, Date.now()), answers: true });
       if (!res.ok) console.error('messenger-booking-bot: keep-spot reply failed', res.reason);
       console.log('messenger-booking-bot: keep-spot reply to', userId, soon ? 'soon' : 'early');
       return true;

@@ -156,6 +156,19 @@ export function fitView(stage: Size, page: Size, tags: boolean): View {
    return { x: (stage.w - room - w) / 2, y: (stage.h - h) / 2, w, h };
 }
 
+/** Wider than this a page is no easier to read; a phone screenshot is drawn about as large as a phone held close. */
+const WIDEST = 1500;
+const WIDEST_PHONE = 620;
+/** How it opens: as wide as the stage, from the top, so the print can be read; it goes on below. Pure. */
+export function startView(stage: Size, page: Size, tags: boolean): View {
+   const fit = fitView(stage, page, tags);
+   const room = tags && stage.w >= 720 ? TAG_ROOM : 0;
+   const w = Math.min(stage.w - room - EDGE * 2, page.h / page.w > 1.7 ? WIDEST_PHONE : WIDEST);
+   if (w <= fit.w) return fit;
+   const h = (page.h / page.w) * w;
+   return { x: (stage.w - room - w) / 2, y: h <= stage.h ? (stage.h - h) / 2 : EDGE / 2, w, h };
+}
+
 /** Never lost: a page larger than the stage covers it, a smaller one stays inside. Pure. */
 export function keepIn(v: View, stage: Size): View {
    const side = (at: number, size: number, room: number) =>

@@ -15,6 +15,7 @@ import {
    sendCampaign
 } from '@/app/admin/adminSupabase';
 import AutomationsPanel from '@/app/admin/AutomationsPanel';
+import PersonLink from '@/app/admin/trail/PersonLink';
 
 // Admin → Campaigns (admin-campaigns edge function). Pick a ready-made audience — always computed from
 // live data — write one message, send. Each person gets it on the best channel they can receive:
@@ -384,7 +385,9 @@ export default function CampaignsSection() {
                      <ul className="mt-2 space-y-1 text-amber-300">
                         {problems.map((p) => (
                            <li key={`${p.userId}-${p.channel ?? 'none'}-${p.detail ?? p.status}`}>
-                              {nameOf(p.userId)}
+                              <PersonLink className="text-inherit underline underline-offset-2" userId={p.userId}>
+                                 {nameOf(p.userId)}
+                              </PersonLink>
                               {p.channel ? ` (${CHANNEL_LABEL[p.channel]})` : ''}: {DETAIL_LABEL[p.detail ?? ''] ?? p.detail ?? p.status}
                            </li>
                         ))}

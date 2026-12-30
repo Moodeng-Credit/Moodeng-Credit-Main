@@ -797,7 +797,8 @@ export const notifyBorrower = async (
    // Messenger too (lands only inside Meta's 24h window — e.g. they chatted around the call).
    const messenger = await sendMessengerMessage(borrower.messenger_psid, {
       text: `${msg.title}\n${msg.body}`,
-      ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } })
+      ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } }),
+      ...(kind === 'approved' ? { byTeam: true } : { label: `loan_access_${kind}` })
    });
    if (messenger.ok) ways.push('Messenger');
    if (!messenger.ok && messenger.reason !== 'no_contact') console.log('loanAccess: messenger skipped for', borrower.id, messenger.reason);
@@ -833,7 +834,7 @@ export const notifyBorrower = async (
    if (kind === 'approved' && !returning && !idTrack && messenger.ok) {
       const { data: account } = await svc.from('users').select('preferred_locale').eq('id', borrower.id).maybeSingle();
       const lang: CashOutLang = (account as { preferred_locale?: string | null } | null)?.preferred_locale === 'fil' ? 'fil' : 'en';
-      const videos = await sendMessengerMessage(borrower.messenger_psid, approvedVideos(lang));
+      const videos = await sendMessengerMessage(borrower.messenger_psid, { ...approvedVideos(lang), byTeam: true });
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
 

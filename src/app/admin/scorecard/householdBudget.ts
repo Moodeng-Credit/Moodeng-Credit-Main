@@ -1,6 +1,6 @@
 import { type BillKind, billMonthOf, billOverSaid, type BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDeductions';
-import { type IncomePicture, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
+import { type IncomePicture, type PayslipsMonth, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
@@ -18,10 +18,18 @@ import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 // Team only, display only: no stored number, rule, limit or decision reads it. Pure: no I/O, no clock.
 
 /**
- * One person's basics for a month (food, transport, load), in pesos. A starting figure, not a measured one: change
- * it here when the team has a better number. Rent and bills are not in it.
+ * The first person's basics for a month (food, transport, load), in pesos, as a low and a high. Starting figures, not
+ * measured ones; the owner sets them. Low = about the official food line for one person. High = the flat figure used
+ * before, about the official poverty line for one person. Rent and bills are not in it.
  */
-export const NEEDS_PER_PERSON_PHP = 3000;
+export const BASICS_FIRST_PHP = { low: 1900, high: 3000 } as const;
+/** Each further person costs this share of the first: a household shares its costs. A starting figure too. */
+export const BASICS_FURTHER_SHARE = 0.7;
+/** A month of basics for this many people (1 or more). Pure. */
+export const basicsPhp = (people: number): { low: number; high: number } => {
+   const of = (first: number) => Math.round(first * (1 + (people - 1) * BASICS_FURTHER_SHARE));
+   return { low: of(BASICS_FIRST_PHP.low), high: of(BASICS_FIRST_PHP.high) };
+};
 /** Money out within this share of the pay counts as "all of it goes out". */
 export const ALL_OUT_SHARE = 0.95;
 /** The flag needs at least this much pay beyond one person's basics: below it, nothing left is no surprise. */
@@ -155,6 +163,10 @@ export type HouseholdBudget = {
    payMonth: number | null;
    /** Where payMonth comes from. */
    payFrom: 'payslip' | 'seen' | 'said' | null;
+   /** The same in a few words, for the team: how sure the figure is. null = no pay. */
+   paySource: string | null;
+   /** payMonth is one half-month or weekly payslip multiplied up: every figure made from it is "about". */
+   payAbout: boolean;
    /** "How do you get paid?": what they said and what their history shows; null = not answered. */
    route: PayRouteView | null;
    /** The "Your pay" card, as they answered it; null = not answered. */
@@ -163,8 +175,10 @@ export type HouseholdBudget = {
    sendsPhp: number;
    /** The hidden-loan question on their own numbers; null = nothing to ask. */
    payGap: PayGap | null;
-   /** people (else peopleMin) × NEEDS_PER_PERSON_PHP. */
+   /** Basics for people (else peopleMin), the low end; leftAfterNeeds is worked out with this one. */
    needsPhp: number | null;
+   /** The high end of the basics; leftAfterNeedsLow is worked out with this one. */
+   needsHighPhp: number | null;
    /** needsPhp counts peopleMin only: the other people were never answered, so it is this or more. */
    needsAtLeast: boolean;
    /** Rent, water and electricity, and debts a month, as they said; null parts were never asked. */
@@ -179,8 +193,13 @@ export type HouseholdBudget = {
    notAsked: string | null;
    /** payMonth − rent − bills − debts − sendsPhp; null until all three are known. Can be below zero. */
    leftAfterBills: number | null;
-   /** payMonth − needsPhp − sendsPhp − whichever of rent, bills and debts are known; can be below zero. */
+   /**
+    * payMonth − needsPhp − sendsPhp − whichever of rent, bills and debts are known; can be below zero. The HIGH end of what
+    * is left: "below zero" is only said when this one is.
+    */
    leftAfterNeeds: number | null;
+   /** The low end: the same with needsHighPhp. */
+   leftAfterNeedsLow: number | null;
    /** Money out in the history, scaled to 30 days, without what went to their own accounts; null = no month of history. */
    outMonth: number | null;
    flag: HouseholdFlag | null;
@@ -236,9 +255,26 @@ const spareSentence = (
    const taken = [costsTakenText(c, internetPhp, only), sendsPhp ? `${peso(sendsPhp)} for family or a paluwagan` : null]
       .filter(Boolean)
       .join(', ');
-   const basics = `${peso(NEEDS_PER_PERSON_PHP)} for one person’s basics (our estimate)`;
+   const basics = `up to ${peso(BASICS_FIRST_PHP.high)} for one person’s basics (our estimate)`;
    return `After ${taken ? `${taken} and ` : ''}${basics}, about ${peso(sparePhp)} of the pay is not explained. ${notAsked ? `${notAsked.charAt(0).toUpperCase()}${notAsked.slice(1)} not asked yet. ` : ''}`;
 };
+
+const monthSource = (n: number) => (n === 1 ? 'one monthly payslip' : `from ${n} payslips of one month`);
+
+/**
+ * The month one send adds up to, when it is one: two halves, four weeks or one monthly payslip. A longer stretch (three
+ * halves, or a half next to a monthly payslip) was brought back to a month by averaging: not used. The tile and the
+ * checklist count the payslips with this too. Pure.
+ */
+export function sendMonthOf(income: IncomePicture | null | undefined): PayslipsMonth | null {
+   const month = income?.payslip?.month;
+   if (!month || month.count === 3) return null;
+   const perMonth = slipsPerMonth(income.payslip?.periodDays ?? null);
+   if (perMonth == null) return month;
+   if (month.count !== Math.floor(perMonth)) return null;
+   const monthly = income.payslips.some((p) => slipsPerMonth(p.periodDays) === 1);
+   return perMonth === 2 && monthly ? null : month;
+}
 
 /**
  * The household line, or null when there is nothing to say (family never answered and no payslip).
@@ -266,7 +302,8 @@ export function buildHouseholdBudget(input: {
    // Four weekly payslips are 28 days: brought up to a month, as one weekly payslip is (slipsPerMonth).
    const weeks = newestMonth && newestMonth.count >= 4 ? 52 / 12 / newestMonth.count : 1;
    const newestNet = newestMonth ? (newestMonth.oneTime?.normalNet ?? newestMonth.net) * weeks : 0;
-   const added = php ? (slip?.month?.net ?? (newestNet > 0 ? round(newestNet) : null)) : null;
+   const sendMonth = php ? sendMonthOf(input.income) : null;
+   const added = php ? (sendMonth?.net ?? (newestNet > 0 ? round(newestNet) : null)) : null;
    // Without the 13th month and one-time bonuses: they do not come again next payday (oneTimePay.ts).
    const slipNet = slip ? (slip.oneTime?.normalNet ?? slip.net) : 0;
    const slipMonth = php && perMonth != null && slipNet > 0 ? round(slipNet * perMonth) : null;
@@ -277,6 +314,24 @@ export function buildHouseholdBudget(input: {
    const paperMonth = added ?? slipMonth ?? (slips ? round(slips.net) : null);
    const payMonth = paperMonth ?? seenMonth ?? pay?.net ?? route?.saidMonth ?? null;
    const payFrom = paperMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
+   // One half (or one week) multiplied up: a single one is often unusual, so it is never shown as a fact.
+   const payAbout = added == null && slipMonth != null && perMonth !== 1;
+   const paySource =
+      added != null
+         ? monthSource(sendMonth?.count ?? newestMonth?.count ?? 1)
+         : slipMonth != null
+           ? perMonth === 1
+              ? monthSource(1)
+              : perMonth === 2
+                ? 'one half-month payslip, doubled'
+                : 'one weekly payslip, made into a month'
+           : payFrom === 'payslip'
+             ? 'from their payslips of one month'
+             : payFrom === 'seen'
+               ? 'from their money history'
+               : payFrom === 'said'
+                 ? `their own number, ${slip || input.income?.payslipUnreadable ? 'no month from the payslip' : 'no payslip yet'}`
+                 : null;
    if (people == null && payMonth == null && kids == null) return null;
 
    const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
@@ -293,25 +348,30 @@ export function buildHouseholdBudget(input: {
    const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoWins);
-   const needsPhp = peopleMin != null ? peopleMin * NEEDS_PER_PERSON_PHP : null;
+   const basics = peopleMin != null ? basicsPhp(peopleMin) : null;
+   const needsPhp = basics?.low ?? null;
+   const needsHighPhp = basics?.high ?? null;
    const leftAfterBills = payMonth != null && !notAsked ? payMonth - knownCosts - sendsPhp : null;
-   const leftAfterNeeds = payMonth != null && needsPhp != null ? payMonth - needsPhp - sendsPhp - knownCosts : null;
+   const leftWith = (needs: number | null) => (payMonth != null && needs != null ? payMonth - needs - sendsPhp - knownCosts : null);
+   const leftAfterNeeds = leftWith(needsPhp);
+   const leftAfterNeedsLow = leftWith(needsHighPhp);
 
    const g = input.goes && input.goes.currency === 'PHP' && (input.goes.days ?? 0) >= MONTH_MIN_DAYS ? input.goes : null;
    const kindPhp = (kind: string) => g?.kinds.find((k) => k.kind === kind)?.php ?? 0;
    const outMonth = g ? round(((g.outPhp - kindPhp('own')) * 30) / (g.days as number)) : null;
 
    let flag: HouseholdFlag | null = null;
-   if (people === 1 && payMonth != null && outMonth != null && leftAfterNeeds != null) {
+   if (people === 1 && payMonth != null && outMonth != null && leftAfterNeedsLow != null) {
       const allOut = outMonth >= payMonth * ALL_OUT_SHARE;
-      if (allOut && leftAfterNeeds >= FLAG_MIN_SPARE_PHP) {
+      // On the low end of what is left: the same people are asked about as with one flat figure.
+      if (allOut && leftAfterNeedsLow >= FLAG_MIN_SPARE_PHP) {
          const known = [
             kindPhp('lender') > 0 ? `${peso(kindPhp('lender'))} of it went to lenders` : null,
             kindPhp('betting') > 0 ? `${peso(kindPhp('betting'))} to betting` : null
          ].filter(Boolean);
          flag = {
-            sparePhp: leftAfterNeeds,
-            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${spareSentence(leftAfterNeeds, sendsPhp, { ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? photoKind : null)}Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
+            sparePhp: leftAfterNeedsLow,
+            text: `Nobody else lives on this money, yet all of it goes out: ${payAbout ? 'about ' : ''}${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${spareSentence(leftAfterNeedsLow, sendsPhp, { ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? photoKind : null)}Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
             known: known.length ? known.join(', ') : null
          };
       }
@@ -324,6 +384,8 @@ export function buildHouseholdBudget(input: {
       peopleMin,
       payMonth,
       payFrom,
+      paySource,
+      payAbout,
       route,
       pay,
       sendsPhp,
@@ -332,6 +394,7 @@ export function buildHouseholdBudget(input: {
          ? payGapOf(pay, slips, explainedOn(newestMonth, slips), { gsis: newestMonth != null && namesGsis(govLabels(newestMonth)) })
          : null,
       needsPhp,
+      needsHighPhp,
       needsAtLeast: needsPhp != null && people == null,
       costs,
       billsUsed,
@@ -340,6 +403,7 @@ export function buildHouseholdBudget(input: {
       notAsked,
       leftAfterBills,
       leftAfterNeeds,
+      leftAfterNeedsLow,
       outMonth,
       flag
    };
@@ -361,6 +425,15 @@ export function householdText(b: Pick<HouseholdBudget, 'kids' | 'others' | 'peop
 export const householdMoney = peso;
 /** An amount that can be below zero: "−₱2,100". */
 export const signedMoney = (n: number) => (n < 0 ? `−${peso(-n)}` : peso(n));
+/** A figure made from the pay, in words: "₱13,800", "about ₱13,800" on one payslip multiplied up. */
+export const fromPay = (h: Pick<HouseholdBudget, 'payAbout'>, php: number) => `${h.payAbout ? 'about ' : ''}${signedMoney(php)}`;
+/** What is left after basics, lowest first: "about ₱10,800 to ₱11,900"; null = not worked out. */
+export const afterBasicsText = (h: Pick<HouseholdBudget, 'payAbout' | 'leftAfterNeeds' | 'leftAfterNeedsLow'>): string | null =>
+   h.leftAfterNeeds == null || h.leftAfterNeedsLow == null
+      ? null
+      : `${fromPay(h, h.leftAfterNeedsLow)} to ${signedMoney(h.leftAfterNeeds)}`;
+/** For a small box: a line never ends on a minus or on the "to" of a range. */
+export const unbroken = (text: string) => text.replace(/−/g, '−\u2060').replace(/ to (?=[−₱])/g, ' to\u00a0');
 /** Who the basics are counted for: "4 people", "at least 2 people", "one person". */
 export function basicsFor(h: Pick<HouseholdBudget, 'people' | 'peopleMin' | 'needsAtLeast'>): string {
    const n = h.peopleMin ?? h.people ?? 1;

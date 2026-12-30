@@ -85,7 +85,11 @@ const toDo = (p: QueuePerson, us: readonly OpenItem[], callDone: boolean): strin
       if (p.stage === 'decision') return callDone ? 'yes or no after the call' : 'yes or no';
       if (p.stage === 'board') return 'fund the loan';
    }
-   const papers = us.filter((i) => !STEP_TO_DO[i.key]).map((i) => `the ${PAPER_TO_DO[i.key] ?? lower(i.name)}`);
+   const papers = us.filter((i) => !STEP_TO_DO[i.key]).map((i) => {
+      const name = PAPER_TO_DO[i.key] ?? lower(i.name);
+      // "the bill this loan is for", "where their pay arrives": the name already starts with its own word.
+      return /^(the|a|an|their|where|what|how|one|two)\s/i.test(name) ? name : `the ${name}`;
+   });
    if (papers.length) {
       return short(`look at ${papers.slice(0, 2).join(' and ')}${papers.length > 2 ? `, +${papers.length - 2} more` : ''}`, 90);
    }

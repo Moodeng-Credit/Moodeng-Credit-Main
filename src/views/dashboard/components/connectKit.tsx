@@ -338,7 +338,28 @@ export function LockedStepCard({ icon, title, hint, onTap }: { icon: ReactNode; 
 }
 
 // Full-width CTA, Duolingo-style "pressable": a darker bottom edge that squashes down on tap.
-export function PrimaryButton({ children, className = '', disabled, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+// `busy`: the tap was taken and is being handled. The key stays down and purple until the work ends, never the
+// grey of `disabled`, which looked dead and got tapped again. `pb-busy` has no style: tests find it by that name.
+export function PrimaryButton({
+   busy = false,
+   children,
+   className = '',
+   disabled,
+   ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean }) {
+   if (busy) {
+      return (
+         <button
+            type="button"
+            {...rest}
+            aria-busy="true"
+            className={`pb-busy min-h-[54px] w-full translate-y-[4px] cursor-progress rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold tracking-[0.01em] text-white transition duration-100 ease-out ${className}`}
+            disabled
+         >
+            {children}
+         </button>
+      );
+   }
    return (
       <button
          className={`min-h-[54px] w-full rounded-[16px] px-5 text-[17px] font-bold tracking-[0.01em] transition duration-100 ease-out disabled:cursor-not-allowed ${

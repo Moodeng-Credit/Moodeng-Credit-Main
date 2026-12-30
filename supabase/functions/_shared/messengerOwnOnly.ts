@@ -26,6 +26,7 @@
 import { type DirectContent, type DirectSendResult, envServiceClient, sendMessengerDirect } from './messengerDirect.ts';
 import { isMetaPsid } from './metaInbound.ts';
 import { readPageProfileName } from './metaMessenger.ts';
+import { claimSame, releaseSame } from './sameMessage.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -131,13 +132,16 @@ export const ownContactAsSendPulse = (id: string, c: OwnContact) => ({
    channel_data: { ...(c.psid ? { id: c.psid } : {}), ...(c.name ? { name: c.name } : {}) }
 });
 
-export type OwnSendResult = { ok: true } | { ok: false; reason: string };
+export type OwnSendResult = { ok: true; skipped?: 'said_already' } | { ok: false; reason: string };
 
 export type OwnOnlyDeps = {
    mode: () => Promise<NoSendPulseMode>;
    /** public.messenger_own_contact. Null = the lookup failed. */
    contact: (id: string) => Promise<OwnContact | null>;
    send: (psid: string, content: DirectContent) => Promise<DirectSendResult>;
+   /** sameMessage.ts: may this one go out, or do they have it already? Asked once for the text and the card together. */
+   claim?: (psid: string, content: DirectContent) => Promise<'send' | 'same'>;
+   release?: (psid: string, content: DirectContent) => Promise<void>;
    /** Their Facebook name from Meta, for someone we hold no name for. */
    profileName: (psid: string) => Promise<string | null>;
    /** telegram_bot_settings.messenger_echoes_since: set once Meta's echoes reach us. Null = not yet. */
@@ -159,7 +163,12 @@ export const ownOnlySendWith = async (deps: OwnOnlyDeps, contactId: string, cont
       console.log(`[own-only] not sent (${plan.reason}): last wrote ${who.lastSeenAt ?? 'never on record'}${who.psid ? '' : ', no Facebook id on file'}`);
       return { ok: false, reason: plan.reason };
    }
-   const sent = await deps.send(who.psid as string, { ...content, humanAgent: plan.humanAgent });
+   const psid = who.psid as string;
+   // 'ok', not a failure: they have it in the chat, so no caller should try another way or try again.
+   if ((await deps.claim?.(psid, content)) === 'same') return { ok: true, skipped: 'said_already' };
+   const sent = await deps.send(psid, { ...content, humanAgent: plan.humanAgent });
+   // Only when Meta said no to the first part. After a timeout, or when the text went out and the card did not, they may have it.
+   if (!sent.ok && sent.refused === true && !sent.sentParts) await deps.release?.(psid, content);
    if (!sent.ok) console.log(`[own-only] Meta did not take it${plan.humanAgent ? ' (human reply past 24h: the HUMAN_AGENT tag is not approved for our app yet)' : ''}`);
    return sent.ok ? { ok: true } : { ok: false, reason: 'send_failed' };
 };
@@ -240,6 +249,8 @@ export const ownOnlyDeps = (svc: Svc): OwnOnlyDeps => ({
    mode: () => readNoSendPulseMode(svc),
    contact: (id) => readOwnContact(svc, id),
    send: (psid, content) => sendMessengerDirect(svc, psid, content),
+   claim: (psid, content) => claimSame(svc, psid, content),
+   release: (psid, content) => releaseSame(svc, psid, content),
    profileName: (psid) => readPageProfileName(svc, psid),
    echoesSince: async () => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_echoes_since').maybeSingle();

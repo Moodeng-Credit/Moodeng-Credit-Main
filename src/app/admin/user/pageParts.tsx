@@ -104,12 +104,27 @@ const PILL: Record<Tone, string> = {
    bad: 'bg-red-900/60 text-red-200'
 };
 /** A state in a word or two, starting with a capital. */
-export function Pill({ children, tone = 'default' }: { children: ReactNode; tone?: Tone }) {
-   return (
-      <span className={`inline-block rounded-md px-2 py-0.5 text-[13px] font-semibold first-letter:uppercase ${PILL[tone]}`}>
-         {children}
-      </span>
-   );
+export function Pill({
+   children,
+   tone = 'default',
+   href
+}: {
+   children: ReactNode;
+   tone?: Tone;
+   /** The part of this page that has all of it, as "#loans". */
+   href?: string;
+}) {
+   const look = `inline-block rounded-md px-2 py-0.5 text-[13px] font-semibold first-letter:uppercase ${PILL[tone]}`;
+   if (href)
+      return (
+         <a
+            className={`${look} no-underline hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b55f7]`}
+            href={href}
+         >
+            {children}
+         </a>
+      );
+   return <span className={look}>{children}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

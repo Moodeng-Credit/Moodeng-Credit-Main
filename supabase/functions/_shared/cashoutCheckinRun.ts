@@ -315,14 +315,14 @@ export const handleCashoutCheckinMessenger = async (
          if (!answer || answer === 'other') return false;
          const lang = langOf(row);
          if (await wantsPesosQuestion(svc, row, answer)) {
-            const sent = await sendMessengerMessage(contactId, { text: pesosQuestionText(lang), quickReplies: PESOS_QUICK_REPLIES[lang] });
+            const sent = await sendMessengerMessage(contactId, { text: pesosQuestionText(lang), quickReplies: PESOS_QUICK_REPLIES[lang], answers: true });
             if (sent.ok) await markPesosAsked(svc, row.id);
             else console.error('[cashout-checkin] messenger pesos question failed', sent.reason);
             return true;
          }
          const thanks = checkinThanksText(answer, lang);
          if (thanks) {
-            const sent = await sendMessengerMessage(contactId, { text: thanks });
+            const sent = await sendMessengerMessage(contactId, { text: thanks, answers: true });
             if (!sent.ok) console.error('[cashout-checkin] messenger thanks failed', sent.reason);
          }
          return true;
@@ -335,7 +335,7 @@ export const handleCashoutCheckinMessenger = async (
          const answer = await recordPesosReply(svc, pesos, { atIso: when(pesos.pesos_asked_at!), channel: 'messenger', text });
          const reply = answer ? pesosReplyText(answer, langOf(pesos)) : null;
          if (!reply) return false;
-         const sent = await sendMessengerMessage(contactId, { text: reply });
+         const sent = await sendMessengerMessage(contactId, { text: reply, answers: true });
          if (!sent.ok) console.error('[cashout-checkin] messenger pesos reply failed', sent.reason);
          return true;
       }
@@ -344,7 +344,7 @@ export const handleCashoutCheckinMessenger = async (
          const answer = await recordExtrasReply(svc, extras, { atIso: when(extras.extras_sent_at!), text });
          const reply = answer ? extrasReplyText(answer, langOf(extras)) : null;
          if (!reply) return false;
-         const sent = await sendMessengerMessage(contactId, { text: reply });
+         const sent = await sendMessengerMessage(contactId, { text: reply, answers: true });
          if (!sent.ok) console.error('[cashout-checkin] messenger extras reply failed', sent.reason);
          return true;
       }
@@ -478,7 +478,8 @@ export const runCashoutCheckins = async (
       if (messengerOpen && messengerContact) {
          const r = await sendMessengerMessage(messengerContact.id, {
             text: checkinMessengerText(name, Number(c.amount), c.exchange, lang),
-            quickReplies: CHECKIN_QUICK_REPLIES[lang]
+            quickReplies: CHECKIN_QUICK_REPLIES[lang],
+            answers: true
          });
          if (r.ok) usedChannel = 'messenger';
          else details.push(`messenger: ${r.reason}`);
@@ -486,7 +487,7 @@ export const runCashoutCheckins = async (
       const amt = Number(c.amount);
       const templateParams = [name, `${Number.isInteger(amt) ? amt : amt.toFixed(2)} USDC`, checkinPlace(c.exchange, 'en')];
       if (!usedChannel && loggedPsid) {
-         const r = await sendUtilityTemplate(svc, loggedPsid, { name: CASHOUT_CHECK_TEMPLATE, params: templateParams });
+         const r = await sendUtilityTemplate(svc, loggedPsid, { name: CASHOUT_CHECK_TEMPLATE, params: templateParams, answers: true });
          if (r.ok) {
             usedChannel = 'messenger';
             details.push('messenger template');
@@ -507,7 +508,7 @@ export const runCashoutCheckins = async (
       if (!usedChannel && u.messenger_verified_at && u.facebook_name?.trim() && !loggedPsid) {
          const psid = await findPsidByName(svc, u.facebook_name);
          if (psid) {
-            const r = await sendUtilityTemplate(svc, psid, { name: CASHOUT_CHECK_TEMPLATE, params: templateParams });
+            const r = await sendUtilityTemplate(svc, psid, { name: CASHOUT_CHECK_TEMPLATE, params: templateParams, answers: true });
             if (r.ok) {
                usedChannel = 'messenger';
                details.push('messenger template (by name)');
@@ -682,7 +683,8 @@ const runFollowups = async (
       const lang: CheckinLang = d.lang === 'fil' ? 'fil' : 'en';
       const r = await sendMessengerMessage(contact.id, {
          text: extrasText(checkinFirstName(user), lang),
-         quickReplies: EXTRAS_QUICK_REPLIES[lang]
+         quickReplies: EXTRAS_QUICK_REPLIES[lang],
+         label: 'cashout_next_day'
       });
       await svc
          .from('cashout_checkins')

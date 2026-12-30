@@ -277,6 +277,8 @@ Deno.test('what the team has to do, in plain words', () => {
    assertEquals(says('decision', 'answer_not_read'), 'read their answer');
    assertEquals(says('team_check', 'team_check_not_approved', { yes: true }), 'check their held request');
    assertEquals(says('papers', 'paper_team_check', { yes: true }, gaps(['papers_electric', 'us', 'electric bill'])), 'look at the electric bill');
+   assertEquals(says('papers', 'paper_team_check', { yes: true }, gaps(['some_bill', 'us', 'the bill this loan is for'])), 'look at the bill this loan is for');
+   assertEquals(says('papers', 'paper_team_check', { yes: true }, gaps(['some_place', 'us', 'where their pay arrives'])), 'look at where their pay arrives');
    assertEquals(says('grading', 'ai_grade_failed'), 'look at their interview');
    assertEquals(says('asked', 'something new', { yes: true }), 'open their page');
 });

@@ -501,7 +501,11 @@ export default function ConnectStep({
             {error ? <p className="text-center text-md-b3 font-normal text-md-red-500" role="alert">{error}</p> : null}
 
             <div className="mt-auto flex flex-col gap-1 pt-1">
-               <PrimaryButton disabled={!canSend} onClick={() => (mode === 'call' ? setPage('call') : void handleSend())}>
+               <PrimaryButton
+                  busy={isSending}
+                  disabled={!canSend}
+                  onClick={() => (mode === 'call' ? setPage('call') : void handleSend())}
+               >
                   {mode === 'call' ? 'Next: book your call' : isSending ? 'Sending…' : 'Send to the team'}
                </PrimaryButton>
                <GhostButton onClick={() => setPage(showAbout ? 'about' : 'contact')}>Back</GhostButton>

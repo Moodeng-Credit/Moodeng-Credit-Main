@@ -410,7 +410,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             .from('users')
             .update({ messenger_photo_intake_until: new Date(now + 2 * DAY).toISOString() })
             .eq('id', userId);
-         const sent = await deps.send(contactId, { text: limitReply(limitRule, limitLocale, await deps.link(svc, userId)) });
+         const sent = await deps.send(contactId, { text: limitReply(limitRule, limitLocale, await deps.link(svc, userId)), answers: true });
          if (!sent.ok) {
             console.error('messenger-loan-timing: limit reply failed', sent.reason);
             await unsay(svc, contactId, 'loan_limit');
@@ -459,7 +459,8 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             card:
                asked === 'how' || (asked === 'early' && open && !isEarly(open, now))
                   ? { title: 'Repay on Moodeng Credit', button: { title: 'Repay', url: 'https://moodeng.app/repay' } }
-                  : undefined
+                  : undefined,
+            answers: true
          });
          if (!res.ok) {
             console.error('messenger-loan-timing: send failed', res.reason);

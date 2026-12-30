@@ -10,6 +10,7 @@
 
 import { isMetaPsid, ownAppMode } from './metaInbound.ts';
 import { sendPageMessage } from './metaMessenger.ts';
+import type { SameFlags } from './sameMessage.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -21,7 +22,7 @@ export type DirectCard = {
    button: { title: string; url: string };
    moreButtons?: Array<{ title: string; url: string }>;
 };
-export type DirectContent = { text?: string; card?: DirectCard; quickReplies?: string[]; humanAgent?: boolean };
+export type DirectContent = { text?: string; card?: DirectCard; quickReplies?: string[]; humanAgent?: boolean } & SameFlags;
 
 const TEXT_MAX = 2000;
 

@@ -235,7 +235,7 @@ const matchByTiming = async (svc: Svc, event: MatchEvent, contactId: string, fac
    const chat = await kycChat(svc);
    if (chat) await sendTelegramMessage(chat, note).catch((err: unknown) => console.error('sendpulse-events: telegram note failed', err));
    await postDiscord({ content: note }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT });
+   await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT, answers: true });
    return true;
 };
 
@@ -309,7 +309,8 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
       if (chat) await sendTelegramMessage(chat, note).catch((err: unknown) => console.error('sendpulse-events: telegram note failed', err));
       await postDiscord({ content: note }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
       await sendMessengerMessage(contactId, {
-         text: "✅ Thanks! Your Facebook is now connected to Moodeng. Go back to the Moodeng app to continue — it's already updated."
+         text: "✅ Thanks! Your Facebook is now connected to Moodeng. Go back to the Moodeng app to continue — it's already updated.",
+         answers: true
       });
       return;
    }
@@ -420,7 +421,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // kept this flag; with the switch messenger_no_sendpulse covering this person it is ours
       // (messenger_contacts.stopped_at). Answered once, then the flag is set, so the answer itself still goes out.
       if (isStopWord(event.text) && !event.hasAttachment && (await ownOnlyCovers(contactId))) {
-         await sendMessengerMessage(contactId, { text: STOPPED_TEXT });
+         await sendMessengerMessage(contactId, { text: STOPPED_TEXT, answers: true });
          const { error: stopError } = await svc.rpc('messenger_stop_set', { p_contact_id: contactId, p_reason: 'typed_stop' });
          if (stopError) console.error('sendpulse-events: stop flag not saved', stopError.message);
          return;
@@ -441,7 +442,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
       // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no
       // loan of theirs due within 3 days or late → it goes on below as before.
-      if (typed && (await handleReminderAnswerTap(svc, known!.userId, typed, (line) => sendMessengerMessage(contactId, { text: line })))) return;
+      if (typed && (await handleReminderAnswerTap(svc, known!.userId, typed, (line) => sendMessengerMessage(contactId, { text: line, answers: true })))) return;
       // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
       // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
       if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) return;
@@ -696,7 +697,7 @@ async function runTapsRoute(svc: Svc, metaBody: unknown, rawBody: string, signat
 }
 
 // "The Page sent them something" (metaEchoes.ts): when we last sent to a person, and when someone on the team
-// last typed to them. Nothing arrives until the Page subscription includes message_echoes. Never throws.
+// last typed to them, and which papers they asked for by hand (never the text). Nothing arrives until the Page subscription includes message_echoes. Never throws.
 async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
    try {
       const outcome = await runMetaEchoes(metaBody, {
@@ -710,6 +711,10 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
             if (error) throw new Error(error.message);
             return data === 'saved' ? 'saved' : 'unknown';
          },
+         noteAsk: async (ask) => {
+            const { error } = await svc.rpc('typed_ask_note', { p_psid: ask.psid, p_at: new Date(ask.at).toISOString(), p_papers: ask.papers, p_mid: ask.mid });
+            if (error) throw new Error('not saved');
+         },
          botAppIds: async () => {
             const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_bot_app_ids').maybeSingle();
             return botAppIdsFrom((data as { value?: string } | null)?.value);
@@ -717,7 +722,7 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
       });
       if (outcome.echoes) {
          console.log(
-            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed}` +
+            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed} asks=${outcome.asks}` +
                `${outcome.otherApps.length ? ` other_apps=${outcome.otherApps.join(',')}` : ''}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
          );
       }

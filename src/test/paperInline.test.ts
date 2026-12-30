@@ -688,6 +688,31 @@ describe('the window at the side', () => {
       });
    });
 
+   it('"Open big" opens the page they are reading', async () => {
+      await draw();
+      await tap(see('payslip'));
+      for (let i = 0; i < 5; i += 1) await key(inWin('.pw-body'), 'ArrowLeft');
+      await key(inWin('.pw-body'), 'ArrowRight');
+      expect(inWin('[data-testid="paper-count"]')?.textContent).toBe('Page 2 of 4');
+      await tap(win()?.querySelector('[aria-label="Open big: Payslip"]'));
+      await vi.waitFor(async () => {
+         await settle();
+         expect(document.querySelector('dialog .pt-title')?.textContent).toContain('page 2 of 3');
+      }, 20_000);
+   }, 30_000);
+
+   it('the magnifying glass is off at first; the button or M turns it on, and it stays on for the next row', async () => {
+      await draw();
+      await tap(see('payslip'));
+      expect(inWin('[data-testid="magnifier"]')).toBeNull();
+      await tap(button('Magnifying glass'));
+      expect(inWin('[data-testid="magnifier"]')).not.toBeNull();
+      await tap(all('[data-testid="see-paper"]').find((b) => b.closest('li')?.dataset.cell !== 'payslip'));
+      expect(button('Magnifying glass')?.getAttribute('aria-pressed')).toBe('true');
+      await key(inWin('.pw-body'), 'm');
+      expect(inWin('[data-testid="magnifier"]')).toBeNull();
+   });
+
    it('Wider tells the page, and stays for the next row', async () => {
       await draw();
       await tap(see('payslip'));

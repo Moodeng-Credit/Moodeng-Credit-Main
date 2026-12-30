@@ -298,7 +298,8 @@ serve(async (req) => {
    // outside 24h of their last message; email + Telegram still go out.
    if (borrower.messenger_psid) {
       const result = await sendMessengerMessage(borrower.messenger_psid, {
-         text: buildCashoutMessengerText(amount, withdrawal.exchange, repay)
+         text: buildCashoutMessengerText(amount, withdrawal.exchange, repay),
+         answers: true
       });
       messengerSent = result.ok;
       console.log(`[withdrawal-notification] Messenger for ${withdrawal.id} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);

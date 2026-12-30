@@ -82,7 +82,8 @@ export const handleSpinMessage = async (svc: Svc, userId: string, contactId: str
       const pandesal = (await loadRewardUnits(svc, [userId])).get(userId)?.kind === 'pandesal';
       const res = await sendMessengerMessage(contactId, {
          text: spinReplyText(Boolean(code), pandesal),
-         card: spinReplyCard(code, pandesal)
+         card: spinReplyCard(code, pandesal),
+         answers: true
       });
       if (!res.ok) console.error('messenger-spin-reply: send failed', res.reason);
       return true;

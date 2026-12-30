@@ -242,7 +242,7 @@ export const handleCashOutMessage = async (svc: Svc, userId: string, contactId: 
       if ((user as { market?: string | null } | null)?.market === 'ID') return false;
       const lang: CashOutLang = (user as { preferred_locale?: string | null } | null)?.preferred_locale === 'fil' ? 'fil' : 'en';
 
-      const res = await sendMessengerMessage(contactId, buildCashOutReply(parsed.choice, lang));
+      const res = await sendMessengerMessage(contactId, { ...buildCashOutReply(parsed.choice, lang), answers: true });
       console.log(`messenger-cashout-help: ${parsed.choice} → ${res.ok ? 'sent' : `not sent (${res.reason})`}`);
       return res.ok;
    } catch (err) {

@@ -236,7 +236,13 @@ describe('Documents page ?send=', () => {
          Date.now()
       );
       expect(gate.ok).toBe(false);
-      if (!gate.ok) expect(getTranslation(phrases, gateMessage(gate))).toContain('para matapos mo ang request mo');
+      // By day and at night (Manila): both are whole sentences of their own, in every language.
+      const lists = { fil: screenCoverage, id: indonesianByScreen, th: thaiByScreen, vi: vietnameseByScreen };
+      for (const hour of ['10:00', '23:00']) {
+         const words = gate.ok ? '' : gateMessage(gate, Date.parse(`2026-12-10T${hour}:00+08:00`));
+         expect(getTranslation(phrases, words)).toContain('kapag puwede mo nang tapusin ang request mo');
+         for (const [name, list] of Object.entries(lists)) expect(list[words], `${name}: ${words}`).toBeTruthy();
+      }
    });
 
    it('garbled print: they are asked to message us first, and never told which words', async () => {

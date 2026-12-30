@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { gateMessage, type IncomeDocFacts, incomeDocGate, incomeDocUnread, parseSteps, stepFor } from '@/lib/incomeDocSteps';
+import {
+   gateMessage,
+   type IncomeDocFacts,
+   incomeDocGate,
+   incomeDocUnread,
+   incomeDocWaits,
+   paperWaitWords,
+   parseSteps,
+   stepFor
+} from '@/lib/incomeDocSteps';
 
 const steps = parseSteps([
    { min: 40, months: 0, fresh: false, autoApprove: true, maxShare: null, balance: false, liveCall: false },
@@ -98,8 +107,37 @@ describe('proof-of-income steps', () => {
          expect(gate.ok).toBe(false);
          if (!gate.ok) {
             expect(gate.missing).toBe('waiting');
-            expect(gateMessage(gate)).toContain('No need to send it again');
+            // 10:00 in Manila.
+            expect(gateMessage(gate, Date.parse('2026-11-10T02:00:00Z'))).toBe(
+               'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.'
+            );
          }
+      });
+
+      it('the wait is said as it is: an hour or two by day, the morning for a paper sent at night (Manila time)', () => {
+         const at = (manila: string) => paperWaitWords(Date.parse(`2026-11-10T${manila}:00+08:00`));
+         const byDay = at('10:00');
+         const atNight = at('23:30');
+         expect(byDay).toBe(
+            'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.'
+         );
+         expect(atNight).toBe(
+            'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.'
+         );
+         expect([at('05:00'), at('07:00'), at('20:59')]).toEqual([byDay, byDay, byDay]);
+         expect([at('21:00'), at('00:10'), at('04:59')]).toEqual([atNight, atNight, atNight]);
+         // Never the old "a few times a day", and never a clock time we would have to keep.
+         for (const words of [byDay, atNight]) expect(words).not.toMatch(/few times a day|No need|\d/);
+      });
+
+      it('"waits" is only the waiting line: not the first minutes of a read, a failed read, or a paper already good enough', () => {
+         const sent = { id: 'x', createdAt: NOW - day, read: false, failed: false, waiting: true, useful: false };
+         expect(incomeDocWaits(40, { ...facts(null), latest: sent }, NOW)).toBe(true);
+         expect(incomeDocWaits(40, { ...facts(null), latest: { ...sent, waiting: false, createdAt: NOW - 60_000 } }, NOW)).toBe(false);
+         expect(incomeDocWaits(40, { ...facts(null), latest: { ...sent, waiting: false, failed: true } }, NOW)).toBe(false);
+         expect(incomeDocWaits(40, facts(null), NOW)).toBe(false);
+         expect(incomeDocWaits(20, { ...facts(null), latest: sent }, NOW)).toBe(false);
+         expect(incomeDocWaits(40, { ...facts({ createdAt: NOW - day, months: 2, read: true, approved: true }), latest: sent }, NOW)).toBe(false);
       });
 
       it('an older useful doc still counts when the newest send is weak', () => {

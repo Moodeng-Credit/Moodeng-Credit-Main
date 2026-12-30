@@ -52,7 +52,7 @@ export default function AfterCallSection({ people, error, now, rows, busyId, not
       return (
          <li className="calls-row" data-after={p.group} data-tone={waits ? 'butter' : undefined} key={p.id}>
             <div className="calls-row-line">
-               <BentoPhoto className="calls-row-photo" face={faces[p.id]} name={name} />
+               <BentoPhoto className="calls-row-photo" face={faces[p.id]} name={name} trail={trail} userId={p.id} />
                <span className="calls-row-who">
                   <span className="calls-row-name">
                      <PersonLink className="calls-name" trail={trail} userId={p.id}>

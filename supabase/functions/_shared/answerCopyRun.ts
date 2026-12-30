@@ -50,7 +50,7 @@ const copyOne = async (svc: Svc, d: Due, now: number, dry: boolean, out: Deps): 
    // Ours first, then sent: two runs never send the same answer, and one that failed is not sent twice.
    const { data: mine, error } = await svc.rpc('app_answers_claim', { p_user: d.user_id, p_contact: d.contact_id, p_refs: refs });
    if (error || mine !== true) return no(error ? 'not_saved' : 'taken');
-   const sent = c ? await out.send(d.contact_id, { text: c.text }).catch(() => ({ ok: false as const, reason: 'error' })) : null;
+   const sent = c ? await out.send(d.contact_id, { text: c.text, label: 'app_answers' }).catch(() => ({ ok: false as const, reason: 'error' })) : null;
    const result = !sent ? 'left out' : sent.ok ? 'sent' : (sent.reason ?? 'send_failed');
    const { error: late } = await svc.from('app_answer_copies').update({ result }).in('ref', refs);
    if (late) console.error('[app answers] result not saved', late.message);

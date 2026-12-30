@@ -21,12 +21,14 @@
 
 import { alertSendPulseTariff } from './billingAlerts.ts';
 import { isMetaPsid } from './metaInbound.ts';
+import type { SameFlags } from './sameMessage.ts';
 
 const API = 'https://api.sendpulse.com';
 // Stay clear of the 24h edge so a slow send never lands just outside it.
 const WINDOW_MS = 23 * 60 * 60 * 1000;
 
-export type SendPulseResult = { ok: true } | { ok: false; reason: string };
+/** skipped: they have this very message already and said nothing since (sameMessage.ts). Nothing went out, and nothing should go another way. */
+export type SendPulseResult = { ok: true; skipped?: 'said_already' } | { ok: false; reason: string };
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
@@ -515,7 +517,7 @@ export const lastTypedAt = (
    return times.length ? Math.max(...times) : null;
 };
 
-type MessengerContent = { text?: string; card?: MessengerCard; quickReplies?: string[]; humanAgent?: boolean };
+type MessengerContent = { text?: string; card?: MessengerCard; quickReplies?: string[]; humanAgent?: boolean } & SameFlags;
 
 // Straight to Meta from our own app (_shared/messengerDirect.ts), loaded only when it is needed.
 const sendViaOwnApp = async (psid: string, content: MessengerContent): Promise<SendPulseResult> => {

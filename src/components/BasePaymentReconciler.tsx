@@ -57,7 +57,8 @@ export default function BasePaymentReconciler() {
             },
             completeWithdraw: async ({ userId, amount, exchange, address, hash }) => {
                await recordWithdrawal({ userId, amount, exchange, address, txHash: hash });
-            }
+            },
+            onHeld: (message) => showToast(TOAST_TYPES.INFO, 'Payment sent', message)
          }, Date.now(), currentUserId);
 
       run();
