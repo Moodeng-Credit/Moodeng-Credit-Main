@@ -117,7 +117,26 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'locked_pdf-bank',
    'locked_pdf-tried',
    'locked_pdf-give_up',
-   'locked_pdf-many'
+   'locked_pdf-many',
+   'unreadable-blur',
+   'unreadable-dark',
+   'unreadable-glare',
+   'unreadable-small',
+   'unreadable-file',
+   'no_money-out_only',
+   'no_money-small_in',
+   'no_money-empty',
+   'no_money-cash',
+   'cut_off-top',
+   'cut_off-pages',
+   'short_earnings-one_day',
+   'short_earnings-orders',
+   'garbled_print-file',
+   'short_history-gap',
+   'old_history-ends',
+   'half_month-first_half',
+   'cut_off-corners',
+   'short_earnings-months'
 ]);
 export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;
