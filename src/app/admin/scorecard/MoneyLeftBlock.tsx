@@ -28,12 +28,18 @@ const LEFT_TEXT = {
    unsure: 'not sure how long is left'
 } as const;
 
+const NO_RENT = {
+   own: 'No rent: owns their home',
+   family: 'No rent: lives with family',
+   job: 'No rent: the job gives a place'
+} as const;
+
 /** `text` = the figure in words when it is not one plain amount: "about ₱18,000", a range. */
 type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string; text?: string };
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
-   const { rentPhp, rentShared, billsPhp, debtsPhp } = h.costs;
+   const { rentPhp, rentShared, rentHome, billsPhp, debtsPhp } = h.costs;
    const cost = (key: string, art: BentoIconName, label: string, php: number | null, from = 'they say'): Line => ({
       key,
       art,
@@ -54,7 +60,7 @@ function linesOf(h: HouseholdBudget): Line[] {
          from: h.paySource ?? '',
          text: fromPay(h, h.payMonth)
       },
-      cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
+      cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp, rentHome && NO_RENT[rentHome]),
       cost('bills', 'home', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
       ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
       cost('debts', 'loan', 'Debts', debtsPhp)
