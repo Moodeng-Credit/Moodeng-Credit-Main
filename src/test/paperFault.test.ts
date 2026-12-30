@@ -15,6 +15,7 @@ import { type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, typ
 import { HOWTO } from '@/lib/statement/howto';
 import { FAULT_STATES } from '@/views/dashboard-v2/papersFaultStates';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
+import { BEFORE_STATES } from '@/views/dashboard-v2/payslipsBeforeStates';
 
 const NOW = new Date('2026-12-30T04:00:00Z');
 const STATES = Object.entries(FAULT_STATES);
@@ -143,6 +144,8 @@ describe('every variant', () => {
       expect(files).toEqual([...CODES, 'web_pay', ...FAULT_PICTURES].map((name) => `${name}.webp`).sort());
       for (const file of files) expect(statSync(`public/papers-faults/${file}`).size, file).toBeLessThanOrEqual(15_000);
       const shown = new Set(STATES.map(([, s]) => paperFault(s.paper, 'en', NOW)).map((f) => `${f?.code}-${f?.picture}`));
+      // Which payslips to send, before the first one goes: payslipsBefore.test.ts.
+      for (const variant of Object.keys(BEFORE_STATES)) shown.add(`payslips_before-${variant}`);
       expect([...FAULT_PICTURES].filter((name) => !shown.has(name))).toEqual([]);
       // One that has none: the fault's plain picture.
       expect(faultPicture({ code: 'cut_off', picture: 'plain' })).toBe('/papers-faults/cut_off.webp');

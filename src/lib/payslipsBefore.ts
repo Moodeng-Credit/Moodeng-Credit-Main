@@ -101,7 +101,7 @@ export function payslipsBefore(
       return card(
          'have_one',
          fil
-            ? `Meron na kaming payslip mo para sa ${list(stretches(have), fil)}` // FIL: native check
+            ? `May payslip na kami ng ${list(stretches(have), fil)}` // FIL: native check
             : `We have your ${have.length > 1 ? 'payslips' : 'payslip'} for ${list(stretches(have), fil)}`,
          fil ? `I-send din ang ${what}.` : `Send ${what} too.`, // FIL: native check
          { more: true, ...(need.length === 1 ? { what } : {}) }
@@ -145,11 +145,11 @@ export function payslipsBefore(
             { what: when }
          );
       case 'week': {
-         const n = want.length > 1 ? String(want.length) : fil ? '4 o 5' : '4 or 5'; // FIL: native check
+         const n = want.length > 1 ? (fil ? `${want.length} lahat` : String(want.length)) : fil ? 'mga 4 o 5' : '4 or 5'; // FIL: native check
          return card(
             'week',
             fil ? 'Linggo-linggo ang sahod mo' : 'You are paid every week', // FIL: native check
-            fil ? `I-send ang lahat ng payslip mo para sa ${when}, ${n} lahat.` : `Send all your payslips for ${when}, ${n} of them.` // FIL: native check
+            fil ? `I-send ang lahat ng payslip mo para sa ${when}, ${n}.` : `Send all your payslips for ${when}, ${n} of them.` // FIL: native check
          );
       }
       case 'day':

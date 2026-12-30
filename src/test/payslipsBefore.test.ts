@@ -113,7 +113,7 @@ describe('the words', () => {
    it('every variant has a picture, never a broken one', () => {
       expect(faultPicture({ code: 'payslips_before', picture: 'not_there' })).toBe('/papers-faults/half_month.webp');
       for (const v of VARIANTS)
-         expect(faultPicture(payslipsBefore(BEFORE_STATES[v], 'en', null, NOW)!)).toMatch(/payslips_before-|half_month/);
+         expect(faultPicture(payslipsBefore(BEFORE_STATES[v], 'en', null, NOW)!)).toBe(`/papers-faults/payslips_before-${v}.webp`);
    });
 });
 

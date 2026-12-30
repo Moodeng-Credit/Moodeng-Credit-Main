@@ -142,7 +142,13 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'old_history-ends',
    'half_month-first_half',
    'cut_off-corners',
-   'short_earnings-months'
+   'short_earnings-months',
+   'payslips_before-ask',
+   'payslips_before-twice',
+   'payslips_before-have_one',
+   'payslips_before-month',
+   'payslips_before-week',
+   'payslips_before-day'
 ]);
 export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;

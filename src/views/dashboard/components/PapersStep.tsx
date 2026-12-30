@@ -895,7 +895,8 @@ function PaperRow({
             />
          ) : before ? (
             <FaultCard
-               also={before.variant !== 'ask' && before.variant !== 'have_one' && paperTakesPlatformPay(paper) ? copy.platformPay : null}
+               // Deel and Upwork pay by the month or when asked: that line is here and under the question, not on every card.
+               also={before.variant === 'month' && paperTakesPlatformPay(paper) ? copy.platformPay : null}
                fault={before}
                paperName={paperText(paper.label, language)}
                skipTranslate={language === 'fil'}
@@ -1117,15 +1118,20 @@ function PaperRow({
             ) : null}
             {before && !howTo ? (
                before.variant === 'ask' ? (
-                  <PaidOftenAnswers
-                     language={language}
-                     onPick={(paid) => {
-                        track('papers_paid_often', { paid });
-                        if (!preview) savePaidPick(person, paid);
-                        setPaidOften(paid);
-                        setAskOften(false);
-                     }}
-                  />
+                  <>
+                     <PaidOftenAnswers
+                        language={language}
+                        onPick={(paid) => {
+                           track('papers_paid_often', { paid });
+                           if (!preview) savePaidPick(person, paid);
+                           setPaidOften(paid);
+                           setAskOften(false);
+                        }}
+                     />
+                     {paperTakesPlatformPay(paper) ? (
+                        <p className="text-[14px] leading-[19px] text-[#70617f] dark:text-[#b9abcc]">{copy.platformPay}</p>
+                     ) : null}
+                  </>
                ) : (
                   <>
                      {opens ? (
