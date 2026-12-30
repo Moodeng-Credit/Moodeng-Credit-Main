@@ -91,7 +91,16 @@ export type Paper = {
     * card says what `days`, `from` and `window` already tell.
     */
    saw?: PaperSaw;
+   /**
+    * "Payslips for the whole month": how they are paid, from their own answer, else from a payslip we hold
+    * (app_private.payslip_ask). Not there = we do not know: never guess.
+    */
+   paid?: PayslipPaid;
+   /** Not done: the payslips that make the month, the newest first; `have` = we hold that one. Not there = not sure which. */
+   want?: PayslipWant[];
 };
+export type PayslipPaid = 'twice' | 'month' | 'week' | 'day';
+export type PayslipWant = DayRange & { have?: true };
 
 /**
  * The apps `saw.provider` can name (app_private.bank_id has the same list): the ids of @/lib/statement/howto with the names it
@@ -242,6 +251,18 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
    return Object.keys(known).length ? known : undefined;
 }
 
+const PAID = ['twice', 'month', 'week', 'day'] as const;
+/** The payslips to send: all of them as they should be, or nothing (one alone would be the wrong ask). Pure. */
+export function parsePayslipWant(raw: unknown): PayslipWant[] | undefined {
+   if (!Array.isArray(raw) || !raw.length || raw.length > 2) return undefined;
+   const want = raw.map((w: unknown): PayslipWant | null => {
+      const x = w && typeof w === 'object' ? (w as Record<string, unknown>) : {};
+      const [from, to] = [dayOf(x.from), dayOf(x.to)];
+      return from && to && from < to ? { from, to, ...(x.have === true ? { have: true as const } : {}) } : null;
+   });
+   return want.every((w): w is PayslipWant => w !== null) ? want.sort((a, b) => (a.from < b.from ? 1 : -1)) : undefined;
+}
+
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -262,6 +283,8 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
       const ask = parsePaperAsk(p.ask);
       const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
       const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
+      const paid = p.id === 'papers_payslips' ? oneOf(PAID, p.paid) : undefined;
+      const want = (paid === 'twice' || paid === 'month') && state !== 'done' ? parsePayslipWant(p.want) : undefined;
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -279,6 +302,8 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(whose ? { whose } : {}),
          ...(window ? { window } : {}),
          ...(saw ? { saw } : {}),
+         ...(paid ? { paid } : {}),
+         ...(want ? { want } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }
