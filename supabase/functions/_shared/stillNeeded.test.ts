@@ -341,6 +341,31 @@ t('we hold it, complete: nobody is asked to send it again, whatever the AI write
    assertEquals(await words('down', { needed: lands, read: own(PAY_ASK) }), []);
 });
 
+t('we hold the prescription or hospital bill, complete: not asked again, also when the question says "bill"', async () => {
+   const RX = { id: 'papers_bill', kind: 'proof' as const, label: 'The prescription or hospital bill', paper_kind: 'medical' };
+   const rx = (done: boolean) => list({}, [{ id: 'papers_bill', label: RX.label, kind: 'medical', done, have: [], missing: [], asked: 1 }]);
+   const plain = list({}, [{ id: 'papers_bill', label: 'The bill', done: true, have: [], missing: [], asked: 1 }]);
+   const asked = async (en: string, item: string | null, needed: Input['needed'], row: Input['items'][number] = RX) =>
+      (await ask([q(en, { item })], { items: [row], needed })).got.some((x) => x.en === en);
+   const again: Array<[string, string | null]> = [
+      ['Please send a clear photo of your hospital bill again.', 'papers_bill'],
+      ['Could you send the hospital bill or the prescription?', null],
+      ['Please send the prescription again.', 'papers_bill'],
+      ['Please send the bill from the hospital again.', null]
+   ];
+   for (const [en, item] of again) {
+      assertEquals([en, await asked(en, item, rx(true))], [en, false]);
+      assertEquals([en, await asked(en, item, rx(false))], [en, true]);
+      // The ordinary bill we hold never answers for it.
+      assertEquals([en, await asked(en, item, plain)], [en, true]);
+   }
+   // Nor the other way round: the ordinary bill is asked for while we hold the medical one, and not when we hold it.
+   const bill = 'Please send a clear photo of the bill again.';
+   assertEquals([await asked(bill, 'papers_bill', rx(true), BILL), await asked(bill, 'papers_bill', plain, BILL)], [true, false]);
+   // Another paper that only comes from a hospital is not the bill.
+   for (const en of ['Please send your hospital ID.', 'Please send the medical certificate.']) assertEquals([en, await asked(en, null, rx(true))], [en, true]);
+});
+
 t('a row with a file the reader did not get: nothing is asked about it', async () => {
    const read = (marks: unknown[]) => ({ lines: ['x'], worry: 'some', marks, checks: [{ tone: 'warn', text: 'o', ask: PAY_ASK }] }) as never;
    const unseen = read([{ item: 'wallet', mark: 'unseen' }]);

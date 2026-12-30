@@ -112,17 +112,23 @@ const papersTouched = (q: Pick<ProofQuestion, 'item' | 'en'>, items: Item[]): st
 const SENDS = /(?<!\b(?:did|do) you (?:\w+ )?)\b(?:send|sending|resend|re-send|upload|attach|provide|share|submit)\b/i;
 /** A request to show the pay arriving is for "where your pay arrives", a paper of its own: never for the month of history. */
 const PAY_ARRIVES = /\bpay (?:arriv\w*|goes into|land\w*|coming in)\b|\bpaid in cash\b|\bwhich account\b|\bsalary\b|\bpayroll\b/i;
+/** The prescription or hospital bill by its words. A hospital ID or a medical certificate is another paper. */
+const MEDICAL_PAPER = /\bprescriptions?\b|\b(?:hospital|pharmacy|medical)\b.*\b(?:bills?|receipts?)\b|\bbills?\b.*\b(?:hospital|pharmacy|medical)\b/i;
 type Asked = { en: string; kind: 'text' | 'file'; item?: string | null };
 /**
- * The paper a request to send is for: the one its words name, else the one of its item. Null = it does not ask them
- * to send anything, or it is no paper of the rule. Pure.
+ * The paper a request to send is for: the one its words name, else the one of its item. The word "bill" fits two papers
+ * (the list never takes one for the other): on the prescription or hospital bill's own row it is that one, and without
+ * a row the words tell. Null = it does not ask them to send anything, or it is no paper of the rule. Pure.
  */
 export const paperWanted = (q: Asked, items: Item[]): string | null => {
    if (q.kind !== 'file' && !SENDS.test(q.en)) return null;
    const named = paperInWords(q.en);
    if (named === HISTORY && PAY_ARRIVES.test(q.en)) return 'papers_pay_lands';
    const item = items.find((i) => i.id === q.item);
-   return named ?? (item ? paperOf(item) : null);
+   const byItem = item ? paperOf(item) : null;
+   if (named === 'papers_bill' && byItem === 'papers_bill_medical') return byItem;
+   if (!byItem && (!named || named === 'papers_bill') && MEDICAL_PAPER.test(q.en)) return 'papers_bill_medical';
+   return named ?? byItem;
 };
 
 /** What the model sent, as at most 2 clean questions with ids q1, q2. Without a paper to add files to, words only.
