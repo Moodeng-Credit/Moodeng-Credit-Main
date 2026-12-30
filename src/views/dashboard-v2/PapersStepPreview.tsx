@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
 
-import type { MyPapers } from '@/lib/papersStep';
+import type { MyPapers, Paper } from '@/lib/papersStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
  * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * ?state=short-dates|short-gap|short-sofar|short-screen|short-nodates|short-plain: the "too few days" card, one state per variant.
+ * Their dates are fixed: look at them with the clock at 30 Dec 2026.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -23,6 +25,11 @@ const TWO_MONTHS = {
    label: 'Two months of GCash or bank history',
    hint: 'From 23 Oct to today, or the last two months’ full statements',
    from: '2026-10-23'
+} as const;
+const TWO_FROM_30_OCT = {
+   ...TWO_MONTHS,
+   hint: 'From 30 Oct to today, or the last two months’ full statements',
+   from: '2026-10-30'
 } as const;
 const PAYSLIPS = {
    id: 'papers_payslips',
@@ -63,6 +70,17 @@ const MEDICAL = {
    hint: 'A photo of what this loan will pay for',
    kind: 'medical'
 } as const;
+
+/** One history with too few days, over $20 when it is a two-month one. */
+const short = (paper: Omit<Paper, 'state' | 'code'> & { code: null }): Extract<MyPapers, { on: true }> => ({
+   on: true,
+   park: true,
+   ...(paper.label === TWO_MONTHS.label ? { twoMonths: OVER_20 } : {}),
+   papers: [
+      { ...paper, state: 'not_enough', code: 'short_history' },
+      { ...PAYSLIPS, state: 'done' }
+   ]
+});
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
    // Over $20: nothing sent yet · one month sent · the same app as last time (they signed a betting limit).
@@ -121,6 +139,26 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
       twoMonths: OVER_20,
       papers: [{ ...TWO_MONTHS, hint: 'From the same GCash as last time, from 23 Oct to today', state: 'missing' }]
    },
+   // Too few days, one per variant of the card (paperFault).
+   'short-dates': short({ ...HISTORY, days: 12, saw: { provider: 'gcash', from: '2026-12-03', to: '2026-12-14' } }),
+   'short-gap': short({
+      ...TWO_FROM_30_OCT,
+      days: 53,
+      saw: { provider: 'gcash' },
+      window: {
+         from: '2026-10-30',
+         to: '2026-12-30',
+         seen: [
+            { from: '2026-10-30', to: '2026-12-10' },
+            { from: '2026-12-20', to: '2026-12-30' }
+         ]
+      }
+   }),
+   'short-sofar': short({ ...TWO_FROM_30_OCT, days: 34, saw: { provider: 'gcash' } }),
+   'short-screen': short({ ...HISTORY, days: 3, saw: { provider: 'gcash', shape: 'one_screen' } }),
+   'short-nodates': short({ ...TWO_FROM_30_OCT, saw: { provider: 'gcash' } }),
+   // As the server answers today: no `saw`.
+   'short-plain': short({ ...HISTORY, days: 12 }),
    // "What to send" guide: the pair card + strips, nothing sent yet (with the pay row: "Same pay. Same account.").
    guide: {
       on: true,

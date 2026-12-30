@@ -65,6 +65,12 @@ export const shortDay = (day: string): string => `${Number(day.slice(8, 10))} ${
 /** 61 days before today in the Philippines: the first of the 62 days (papers_check says the same). Pure. */
 export const twoMonthsFrom = (now = new Date()): string => plus(new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10), -61);
 
+/** The last 30 days in the Philippines, today included. Pure. */
+export const lastMonthTo = (now = new Date()): DayRange => {
+   const to = plus(twoMonthsFrom(now), 61);
+   return { from: plus(to, -29), to };
+};
+
 /** The app they must send from (they signed a betting limit), from the server's hint. Pure. */
 export const sameApp = (hint: string): 'GCash' | 'Maya' | null =>
    (/^From the same (GCash|Maya) as last time/.exec(hint)?.[1] as 'GCash' | 'Maya' | undefined) ?? null;

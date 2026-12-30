@@ -6,7 +6,9 @@ import posthog from 'posthog-js';
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import AppGuide from '@/components/papersGuide/AppGuide';
 import BothPapers from '@/components/papersGuide/BothPapers';
+import FaultCard from '@/components/papersGuide/FaultCard';
 import { FileTray } from '@/components/papersGuide/FileTray';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
@@ -25,6 +27,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
+import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
@@ -48,6 +51,7 @@ import {
    sheetOnUpload,
    stripFor
 } from '@/lib/papersGuide';
+import { APP_GUIDE_COPY, appGuide, hasAppGuide } from '@/lib/papersHowTo';
 import {
    afterCantGet,
    cardReplyCode,
@@ -56,7 +60,9 @@ import {
    NO_BILL_MIN,
    type Paper,
    PAPER_NOTE_MAX,
+   paperApp,
    type PaperCode,
+   paperFault,
    paperFixLine,
    type PaperId,
    paperOffersCash,
@@ -71,7 +77,9 @@ import {
    paperTakesNote,
    paperTakesPlatformPay,
    paperText,
-   payAccountAsked
+   payAccountAsked,
+   SAW_APPS,
+   shortHistoryDays
 } from '@/lib/papersStep';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
@@ -93,6 +101,8 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // (usePaperNotes.ts).
 // One paper is open at a time (George, 2026-12-24: the screen was 1.7 phones long): the first that needs something, then the
 // next by itself once that one is sent. The others are one line, with what to fix; a tap opens them.
+// A history with too few days opens as a card (2026-12-30): a picture, what we saw, the one thing to send, one button. Its
+// link swaps the card for the guide of the app they sent from, in place. Words: paperFault, steps: @/lib/papersHowTo.
 // "What to send" (2026-12-20): under the hero, "Says vs lands" in words (payslip says the pay, history shows it
 // land); under the history / payslips hints a ✓ / ✗ picture strip; the first upload tap per paper (and every
 // "Send a new one" after a fix) opens one example sheet whose only button opens the picker. @/lib/papersGuide.
@@ -713,12 +723,22 @@ function PaperRow({
    const seenId = two ? 'papers_history_two' : paper.id;
    const strip = guided && !rest ? stripFor(guideRow, language) : null;
    const [sheet, setSheet] = useState(false);
+   // The fix card, only in the two languages it has words in: the others keep the line under the paper's name.
+   const fault =
+      canUpload && !closed && !paper.ask && !(language !== 'fil' && otherLanguage(locale)) && fixCode
+         ? paperFault({ ...paper, code: fixCode }, language)
+         : null;
+   const app = fault ? paperApp(paper) : null;
+   const [how, setHow] = useState(false);
+   const howTo = how && fault && guided ? appGuide(app, fault.variant, shortHistoryDays(paper), language) : null;
+   const guideCopy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
    // "I don't have one" on the electric bill: last month's bill is asked for first, how they pay only after a second no.
    const [noBillStep, setNoBillStep] = useState<NoBillStep>('closed');
    // The row started reading (or is done) while the sheet was open: it closes for good, never comes back by itself.
    useEffect(() => {
       if (canUpload) return;
       setSheet(false);
+      setHow(false);
       setNoBillStep('closed');
    }, [canUpload]);
    // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
@@ -761,7 +781,17 @@ function PaperRow({
                type="button"
             />
          ) : null}
-         <div className="flex items-start gap-3">
+         {howTo ? (
+            <AppGuide language={language} onBack={() => setHow(false)} onSend={() => picker.open(input.current)} spec={howTo} />
+         ) : fault ? (
+            <FaultCard fault={fault} paperName={paperText(paper.label, language)} skipTranslate={language === 'fil'} />
+         ) : null}
+         {fault && note?.kind === 'error' ? (
+            <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+               {note.text}
+            </p>
+         ) : null}
+         <div className={fault ? 'hidden' : 'flex items-start gap-3'}>
             {canUpload && !closed ? (
                // People tap the circle like a tick box: it does what the row's own button does. Screen readers get that button.
                <button
@@ -800,7 +830,9 @@ function PaperRow({
                            : copy.reading}
                      </p>
                      {sayNoResend ? (
-                        <p className="text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">{WAIT_COPY.again[language === 'fil' ? 'fil' : 'en']}</p>
+                        <p className="text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                           {WAIT_COPY.again[language === 'fil' ? 'fil' : 'en']}
+                        </p>
                      ) : null}
                   </>
                ) : paper.state === 'waiting_team' ? (
@@ -840,7 +872,7 @@ function PaperRow({
                {!reading && !closed && paperTakesPlatformPay(paper) ? (
                   <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
                ) : null}
-               {note?.kind === 'error' ? (
+               {note?.kind === 'error' && !fault ? (
                   <p className="mt-1 text-[14px] font-semibold text-[#c0392b]" role="alert">
                      {note.text}
                   </p>
@@ -852,10 +884,10 @@ function PaperRow({
          </div>
          {/* Hidden, not taken out: what they typed or picked in a row is still there when they come back to it. */}
          <div className={closed ? 'hidden' : 'contents'} data-testid={`paper-body-${paper.id}`}>
-            {rest && paper.window ? (
+            {rest && paper.window && !howTo ? (
                <>
                   <TwoMonthsBar language={language} today={daysToSend(paper).today} window={paper.window} />
-                  {guided ? (
+                  {guided && !fault ? (
                      <button
                         className="-my-2 min-h-[44px] self-start text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
                         data-testid="two-months-how"
@@ -910,7 +942,36 @@ function PaperRow({
                   opening={picker.checking}
                />
             ) : null}
-            {canUpload && !filling ? (
+            {fault && guided && !howTo ? (
+               <>
+                  <button
+                     className="-my-1.5 min-h-[44px] self-start text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
+                     data-testid="paper-how"
+                     onClick={() => {
+                        if (!hasAppGuide(app)) return openSheet('strip');
+                        track('papers_app_guide', { paper: paper.id, app, fault: fault.variant });
+                        setHow(true);
+                     }}
+                     type="button"
+                  >
+                     {hasAppGuide(app) ? guideCopy.from(SAW_APPS[app]) : twoWords.how}
+                  </button>
+                  {/* The card has said it and shown it: straight to the photos, no example sheet in between. */}
+                  <PrimaryButton
+                     className="mb-2.5 flex items-center justify-center gap-2"
+                     data-testid="paper-fault-send"
+                     onClick={() => picker.open(input.current)}
+                  >
+                     {picker.checking ? (
+                        <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={18} />
+                     ) : (
+                        <Upload aria-hidden="true" size={18} strokeWidth={2.5} />
+                     )}
+                     {fault.more ? twoWords.addRest : guideCopy.again}
+                  </PrimaryButton>
+               </>
+            ) : null}
+            {canUpload && !filling && !fault ? (
                <button
                   className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
                   onClick={upload}
@@ -931,7 +992,7 @@ function PaperRow({
                </button>
             ) : null}
             {/* Under the button (2026-12-25): in Filipino the button was cut off on a 360x640 phone. Its first tap shows the same pictures. */}
-            {strip && guide ? (
+            {strip && guide && !howTo ? (
                <GuideStrip
                   label={two ? twoWords.sheetTitle : sheetFor(guide, language).title}
                   onOpen={() => openSheet('strip')}
@@ -939,7 +1000,7 @@ function PaperRow({
                   tall
                />
             ) : null}
-            {two && over && canUpload && !filling && onAskLess ? (
+            {two && over && canUpload && !filling && onAskLess && !howTo ? (
                <button
                   className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                   data-testid="two-months-less"
@@ -1017,7 +1078,7 @@ function PaperRow({
                   whose={paper.whose}
                />
             ) : null}
-            {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
+            {(canNote && paperTakesNote(paper) && !howTo) || words.saved || words.draft !== null ? (
                <PaperNote
                   beside={done && !paper.checking && !paper.ask && !paper.whose}
                   language={language}

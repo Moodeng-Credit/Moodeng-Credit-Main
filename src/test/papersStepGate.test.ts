@@ -593,7 +593,8 @@ describe('papers step: switched on', () => {
       const props = modalProps();
       await open(props);
       await submit();
-      expect(container.textContent).toContain('This shows 12 days. Send the last 30 days, or all of last month.');
+      expect(container.textContent).toContain('This shows 12 days');
+      expect(container.textContent).toContain('Send the last 30 days, or all of last month.');
       expect(container.textContent).toContain('Reading…');
       expect(sendButton()?.disabled).toBe(true);
       expect(props.handleSubmit).not.toHaveBeenCalled();
