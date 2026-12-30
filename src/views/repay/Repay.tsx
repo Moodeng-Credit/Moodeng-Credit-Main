@@ -25,6 +25,7 @@ import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchCha
 
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
+import MyAppOffer from '@/components/MyAppOffer';
 import NextStepCard from '@/components/NextStepCard';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
@@ -46,6 +47,7 @@ import { LIMIT_GROWTH_QUERY_KEY, useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
+import { PREVIEW_USER, useMyApp } from '@/hooks/useMyApp';
 import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { autoPaySaidNo, useAutoRepayActiveLoans, useAutoRepayNotPaying } from '@/hooks/useAutoRepaySetup';
@@ -88,6 +90,7 @@ import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { useLadderLive } from '@/lib/ladderGate';
 import { otherLanguage, shortDayIn } from '@/lib/otherLanguages';
+import { rememberRepayApp, usedLastTime } from '@/lib/myApp';
 import { capUsableLimit } from '@/lib/pace';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
@@ -206,7 +209,8 @@ const hasSavedGuide = (loanId: string) =>
    readStep<number>(repaySentMemoryKey(loanId)) !== null ||
    GUIDE_SOURCES.some((source) => (readStep<number>(repayGuideMemoryKey(loanId, source)) ?? 0) > 0);
 const NOTHING_ARRIVED_AFTER_MS = 30 * 60 * 1000;
-type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string };
+// `picked`: they tapped that app themselves (`source` alone can be the default nobody chose).
+type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string; picked?: boolean };
 
 
 const quickRepaymentFractions = [
@@ -852,6 +856,25 @@ export default function Repay() {
       return (WIZARD_STEPS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WizardStep) : 'amount';
    });
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
+   // The app they tapped for this loan (null = `fundSource` is only the default).
+   const [pickedApp, setPickedApp] = useState<FundSourceId | null>(null);
+   // App tiles: logo + name, one tap picks it and moves on. (Moneybees left out: barely tapped,
+   // no repayment traced to it — Nov 2026.)
+   const tileIds: FundSourceId[] = inIndonesia
+      ? [...INDONESIA_SOURCE_IDS]
+      : (['gcrypto', 'pdax', 'coinsph', 'binance'] as const).filter((id) => !isPausedSource(id) && (id !== 'binance' || !inPhilippines));
+   // The app they used last time comes first on step 2 (src/lib/myApp.ts).
+   const myAppUser = usePreviewLoans ? PREVIEW_USER : user.id;
+   const myApp = useMyApp({
+      flow: 'repay',
+      userId: isWaltRepay ? null : user.id,
+      isPreview: usePreviewLoans,
+      active: !isWaltRepay && wizardStep === 'source' && !geoLoading,
+      visit: `${selectedLoanId}:${wizardStep}`,
+      offered: tileIds,
+      picked: pickedApp,
+      track: trackRepay
+   });
    // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
    useEffect(() => {
       if (wizardStep === 'send' && !inIndonesia) preloadBaseLessonSteps();
@@ -1465,9 +1488,13 @@ export default function Repay() {
       const saved = urlStep ? null : readStep<RepayMemory>(repayMemoryKey(selectedLoanId));
       if (saved && (WIZARD_STEPS as readonly string[]).includes(saved.step)) {
          setWizardStep(saved.step);
-         if (fundSources.some((source) => source.id === saved.source) && !isPausedSource(saved.source)) setFundSource(saved.source);
+         const usable = fundSources.some((source) => source.id === saved.source) && !isPausedSource(saved.source);
+         if (usable) setFundSource(saved.source);
+         // The app steps and Pay only come after a tap on an app.
+         setPickedApp(usable && (saved.picked ?? (saved.step === 'send' || saved.step === 'pay')) ? saved.source : null);
          setRepaymentAmount(saved.amount || formatCurrency(selectedNextDue));
       } else {
+         setPickedApp(null);
          setRepaymentAmount(formatCurrency(selectedNextDue));
       }
       setRestoredLoanId(selectedLoanId);
@@ -1478,8 +1505,27 @@ export default function Repay() {
    // Save where they are (after the restore above has run for this loan).
    useEffect(() => {
       if (isWaltRepay || !selectedLoanId || restoredLoanId !== selectedLoanId) return;
-      writeStep<RepayMemory>(repayMemoryKey(selectedLoanId), { step: wizardStep, source: fundSource, amount: repaymentAmount });
-   }, [isWaltRepay, selectedLoanId, restoredLoanId, wizardStep, fundSource, repaymentAmount]);
+      writeStep<RepayMemory>(repayMemoryKey(selectedLoanId), {
+         step: wizardStep,
+         source: fundSource,
+         amount: repaymentAmount,
+         picked: pickedApp !== null
+      });
+   }, [isWaltRepay, selectedLoanId, restoredLoanId, wizardStep, fundSource, repaymentAmount, pickedApp]);
+
+   // A repayment went through (in full or in part): the app they picked for that loan is theirs next time. Kept in a
+   // ref because the page moves on to the next loan before the paid screen shows. No app picked = nothing to remember.
+   const usedAppRef = useRef<{ loanId: string; app: FundSourceId } | null>(null);
+   useEffect(() => {
+      if (pickedApp && selectedLoanId && restoredLoanId === selectedLoanId) usedAppRef.current = { loanId: selectedLoanId, app: pickedApp };
+   }, [pickedApp, selectedLoanId, restoredLoanId]);
+   useEffect(() => {
+      if (!completion && !partialPaid) return;
+      const used = usedAppRef.current;
+      if (used && used.loanId === (completion?.loanId ?? selectedLoanId)) rememberRepayApp(myAppUser, used.app);
+      // Once per payment.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [completion, partialPaid]);
 
    // Paid in full: forget the saved step and the app's card.
    useEffect(() => {
@@ -1513,6 +1559,7 @@ export default function Repay() {
       if (!selectedLoanId) return;
       const memory = repaySentMemoryKey(selectedLoanId);
       if (key === 'final') {
+         rememberRepayApp(myAppUser, fundSource);
          setRestartedEmpty(false);
          // Keep the first time (a reload resumes on this card and must not restart the 30 minutes).
          const saved = readStep<number>(memory);
@@ -3587,11 +3634,6 @@ export default function Repay() {
                </button>
             </Card>
          );
-      // App tiles: logo + name, one tap picks it and moves on. (Moneybees left out: barely tapped,
-      // no repayment traced to it — Nov 2026.)
-      const tileIds: FundSourceId[] = inIndonesia
-         ? [...INDONESIA_SOURCE_IDS]
-         : (['gcrypto', 'pdax', 'coinsph', 'binance'] as const).filter((id) => !isPausedSource(id) && (id !== 'binance' || !inPhilippines));
       const tileLabel = (id: FundSourceId) => (id === 'gcrypto' ? 'GCash' : getFundSource(id).label);
       // One plain line per app: where they buy (tickers like USDCBASE stay inside the app's own cards).
       const sourceLine = (id: FundSourceId) =>
@@ -3604,6 +3646,65 @@ export default function Repay() {
             <span className="grid size-12 place-items-center [&>svg]:size-9">{renderSourceLogo(id)}</span>
          );
       };
+      const pickApp = (id: FundSourceId) => {
+         setPickedApp(id);
+         selectFundSource(id);
+         goTo('send');
+      };
+      const offeredApp = myApp.offer?.app;
+      const pickMine = (id: FundSourceId) => {
+         myApp.onContinue();
+         pickApp(id);
+      };
+      // `mineOnly`: just the row of the app they used last time.
+      const appList = (ids: FundSourceId[], mineOnly = false) => (
+         <ul className="overflow-hidden rounded-[22px] border border-[#ece0c4] bg-white shadow-[0_1px_2px_rgba(60,40,10,0.06)] dark:border-[#2e2638] dark:bg-[#1a1524]">
+            {ids.map((id, i) => (
+               <li key={id} className={i > 0 ? 'border-t border-[#f1e8d6] dark:border-[#2e2638]' : undefined}>
+                  <button
+                     type="button"
+                     onClick={() => (mineOnly ? pickMine(id) : pickApp(id))}
+                     className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition active:bg-[#fbf6ec] dark:active:bg-[#231c2e]"
+                  >
+                     {tileLogo(id)}
+                     <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-[17px] font-extrabold text-[#2a1d0e] dark:text-[#f5efe3]">
+                           {tileLabel(id)}
+                           {id === 'gcrypto' && inPhilippines && !mineOnly ? (
+                              <span className="rounded-full bg-[#e3f7ea] px-2 py-0.5 text-[12px] font-bold text-[#13703a] dark:bg-[#12301e] dark:text-[#8fe3a8]">
+                                 Most used
+                              </span>
+                           ) : null}
+                        </span>
+                        {mineOnly ? (
+                           <span className="mt-0.5 block text-[14px] font-bold leading-[18px] text-[#6b4a00] dark:text-[#ffd36b]">{usedLastTime(id)}</span>
+                        ) : null}
+                        <span className="mt-0.5 block text-[14px] leading-[18px] text-[#6f5f40] dark:text-[#bfb29a]">{sourceLine(id)}</span>
+                        <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold text-[#6f5f40] dark:text-[#bfb29a]">
+                           {id === 'gcrypto' ? <span>No new app</span> : null}
+                           <span>{`${guideCardTotal(id)} steps`}</span>
+                           {id === 'pdax' ? (
+                              <span className="inline-flex items-center gap-1 text-[#8a4b00] dark:text-[#ffc46b]">
+                                 <Clock className="size-3.5" aria-hidden="true" />
+                                 New account? Up to 24h
+                              </span>
+                           ) : null}
+                        </span>
+                     </span>
+                     <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
+                  </button>
+                  {hasPictureGuide(id) ? (
+                     <PictureGuideLink
+                        app={id}
+                        className="mx-4 mb-3.5"
+                        missingUsd={amountShortfall}
+                        onOpen={() => trackRepay(`repay_${id}_guide_open`, { from: 'pick_app' })}
+                     />
+                  ) : null}
+               </li>
+            ))}
+         </ul>
+      );
 
       return (
          <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-4 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
@@ -3691,55 +3792,19 @@ export default function Repay() {
                {wizardStep === 'source' ? (
                   <>
                      <DoneRow>Paying {showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}</DoneRow>
-                     {geoLoading ? (
+                     {geoLoading || myApp.waiting ? (
                         <WaitRow>Loading…</WaitRow>
+                     ) : offeredApp ? (
+                        <MyAppOffer
+                           app={offeredApp}
+                           onContinue={() => pickMine(offeredApp)}
+                           onOther={myApp.onOther}
+                           otherClassName="-my-2 mx-auto min-h-11 px-4 text-[15px] font-bold text-[#6f5f40] underline underline-offset-2 dark:text-[#c9b98f]"
+                        >
+                           {appList([offeredApp], true)}
+                        </MyAppOffer>
                      ) : (
-                        <ul className="overflow-hidden rounded-[22px] border border-[#ece0c4] bg-white shadow-[0_1px_2px_rgba(60,40,10,0.06)] dark:border-[#2e2638] dark:bg-[#1a1524]">
-                           {tileIds.map((id, i) => (
-                              <li key={id} className={i > 0 ? 'border-t border-[#f1e8d6] dark:border-[#2e2638]' : undefined}>
-                                 <button
-                                    type="button"
-                                    onClick={() => {
-                                       selectFundSource(id);
-                                       goTo('send');
-                                    }}
-                                    className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition active:bg-[#fbf6ec] dark:active:bg-[#231c2e]"
-                                 >
-                                    {tileLogo(id)}
-                                    <span className="min-w-0 flex-1">
-                                       <span className="flex flex-wrap items-center gap-2 text-[17px] font-extrabold text-[#2a1d0e] dark:text-[#f5efe3]">
-                                          {tileLabel(id)}
-                                          {id === 'gcrypto' && inPhilippines ? (
-                                             <span className="rounded-full bg-[#e3f7ea] px-2 py-0.5 text-[12px] font-bold text-[#13703a] dark:bg-[#12301e] dark:text-[#8fe3a8]">
-                                                Most used
-                                             </span>
-                                          ) : null}
-                                       </span>
-                                       <span className="mt-0.5 block text-[14px] leading-[18px] text-[#6f5f40] dark:text-[#bfb29a]">{sourceLine(id)}</span>
-                                       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold text-[#6f5f40] dark:text-[#bfb29a]">
-                                          {id === 'gcrypto' ? <span>No new app</span> : null}
-                                          <span>{`${guideCardTotal(id)} steps`}</span>
-                                          {id === 'pdax' ? (
-                                             <span className="inline-flex items-center gap-1 text-[#8a4b00] dark:text-[#ffc46b]">
-                                                <Clock className="size-3.5" aria-hidden="true" />
-                                                New account? Up to 24h
-                                             </span>
-                                          ) : null}
-                                       </span>
-                                    </span>
-                                    <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
-                                 </button>
-                                 {hasPictureGuide(id) ? (
-                                    <PictureGuideLink
-                                       app={id}
-                                       className="mx-4 mb-3.5"
-                                       missingUsd={amountShortfall}
-                                       onOpen={() => trackRepay(`repay_${id}_guide_open`, { from: 'pick_app' })}
-                                    />
-                                 ) : null}
-                              </li>
-                           ))}
-                        </ul>
+                        appList(myApp.mine ? [myApp.mine, ...tileIds.filter((id) => id !== myApp.mine)] : tileIds)
                      )}
                      {inIndonesia ? null : <RepayHelpRow label="Not sure? Ask us" source="repay_pick_app" />}
                   </>
@@ -3788,6 +3853,9 @@ export default function Repay() {
                            trackRepay('repay_guide_step', { app: activeSource.id, step: key, index });
                            onGuideStep(key);
                         }}
+                        onAway={(index, key, seconds) =>
+                           trackRepay('repay_guide_away', { app: activeSource.id, step: key, index, seconds })
+                        }
                         howMuch={howMuch}
                         buyField={buyField}
                         topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}

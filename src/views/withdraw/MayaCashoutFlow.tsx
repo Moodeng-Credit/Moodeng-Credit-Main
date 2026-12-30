@@ -208,6 +208,7 @@ function MayaAddressSetup({ initial, onSaved, onCancel }: { initial: string; onS
             finalStep={pasteCard}
             memoryKey="moodeng-cashout-guide:Maya:address"
             onStep={(index, key) => track('withdraw_guide_step', { exchange: 'Maya', part: 'address', step: key, index })}
+            onAway={(index, key, seconds) => track('withdraw_guide_away', { exchange: 'Maya', part: 'address', step: key, index, seconds })}
          />
          {onCancel ? (
             <button type="button" onClick={onCancel} className="w-full py-[8px] text-[14px] font-semibold text-[var(--primary)]">

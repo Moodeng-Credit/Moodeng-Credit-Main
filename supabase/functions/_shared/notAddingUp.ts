@@ -1671,7 +1671,7 @@ function gambling(input: DoubtInput): Found {
 /**
  * The same round amount to a QR code again and again, and the paper does not say to whom (unnamedPays.ts). The betting check
  * reads names, so it can say nothing about these. A question, never "gambling": a shop owner paying a supplier looks the same.
- * "Web Pay" with no name again and again on one day (webPays.ts) is a line of its own here, for the team only.
+ * "Web Pay" with no name again and again (webPays.ts) is a line of its own here, for the team only.
  */
 function unnamed(input: DoubtInput): Found {
    const lately = (r: UnnamedRun | WebRun) => {
@@ -1701,8 +1701,8 @@ function unnamed(input: DoubtInput): Found {
            key: WEB_PAYS,
            topic: 'unnamed',
            label: DOUBT_LABEL.unnamed,
-           text: `“Web Pay” payments with no name, again and again on one day: ${webRunsWords(web)}. Online betting sites are often paid this way.`,
-           ask: 'Ask for the screen of one of these payments: it names who got the money.',
+           text: `“Web Pay” payments with no name, again and again: ${webRunsWords(web)}. Online betting sites are often paid this way.`,
+           ask: 'Ask for their GCash history as a PDF: it names who got each payment.',
            file: papers.find((p) => p.web.some((r) => r.d === web[0].d && r.n === web[0].n && r.php === web[0].php))?.file ?? ALL_FILES
         }
       : null;

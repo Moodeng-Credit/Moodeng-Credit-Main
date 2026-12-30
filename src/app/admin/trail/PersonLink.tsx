@@ -12,6 +12,9 @@ export interface PersonLinkTrail {
    path?: string;
 }
 
+/** The parts of a person's page a link can open at. Each is the id of a box on that page. */
+export type PersonPart = 'files' | 'loans' | 'person' | 'call' | 'evidence-card' | 's-decided' | 's-loans' | 's-sent';
+
 type Props = {
    userId: string | null | undefined;
    children: ReactNode;
@@ -19,17 +22,28 @@ type Props = {
    title?: string;
    /** Give the list and the person page offers "Back to <list>", Previous and Next. */
    trail?: PersonLinkTrail;
+   /** Open their page at this part, not at the top. */
+   part?: PersonPart;
+   /** A second link to the same place right beside the first (the face next to the name): for a tap, not read out or tabbed to twice. */
+   twin?: boolean;
 };
 
+/** Where a person's page lives, at the top or at one of its parts. */
+function personPath(userId: string, part?: PersonPart): string {
+   return `/admin/user/${userId}${part ? `#${part}` : ''}`;
+}
+
 /** Opens a person's page and remembers the list it was opened from. Plain text when we don't know who they are. */
-export default function PersonLink({ userId, children, className, title = 'Open everything about this person', trail }: Props) {
+export default function PersonLink({ userId, children, className, title = 'Open everything about this person', trail, part, twin }: Props) {
    const location = useLocation();
    if (!userId) return <span className={className}>{children}</span>;
    return (
       <Link
-         to={`/admin/user/${userId}`}
+         to={personPath(userId, part)}
          title={title}
          className={className}
+         aria-hidden={twin || undefined}
+         tabIndex={twin ? -1 : undefined}
          onClick={() => {
             if (!trail) return;
             saveTrail({

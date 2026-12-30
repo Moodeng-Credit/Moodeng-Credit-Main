@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Check, ExternalLink, Smartphone } from 'lucide-react';
 
+import GuidePath from '@/components/guide/GuidePath';
+import GuideShot from '@/components/guide/GuideShot';
 import { swipeTarget } from '@/components/guide/guideSwipe';
 import { OPEN_WORD } from '@/components/guide/openWord';
 
@@ -39,8 +41,8 @@ export type GuideCard = {
    wrap?: (card: ReactNode) => ReactNode;
 };
 
-// The tap path's chips are the other app's own button names, which stay as that app shows them. These are what to do.
-const PATH_ACTION = /^(paste|confirm)\b/i;
+/** Shorter than this is a slip of the finger, not a visit to the other app. */
+const AWAY_FROM_SECONDS = 2;
 
 const wrapCard = (card: GuideCard, node: ReactNode) => (card.wrap ? card.wrap(node) : node);
 
@@ -60,11 +62,13 @@ type Props = {
    memoryKey?: string;
    /** Called each time a card shows (for analytics). `key` is 'final' for finalStep. */
    onStep?: (index: number, key: string) => void;
+   /** Called when they come back after the page was hidden on a card: did they do the step in the other app? */
+   onAway?: (index: number, key: string, seconds: number) => void;
    /** Change this number to send them back to card 1 (Repay: "No USDC yet" → the steps again). */
    resetSignal?: number;
 };
 
-export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, openAppHelp, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
+export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, openAppHelp, finalStep, onFinish, memoryKey, onStep, onAway, resetSignal }: Props) {
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const [index, setIndex] = useState(() => {
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
@@ -105,6 +109,29 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
       // Only when the card changes.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [index, memoryKey]);
+
+   const shownKey = !allDone ? card.key : finalStep ? 'final' : null;
+   const latest = useRef({ index, shownKey, onAway });
+   useEffect(() => {
+      latest.current = { index, shownKey, onAway };
+   });
+   useEffect(() => {
+      let left: { index: number; key: string; at: number } | null = null;
+      const onVisibility = () => {
+         if (document.visibilityState === 'hidden') {
+            const now = latest.current;
+            left = now.shownKey === null ? null : { index: now.index, key: now.shownKey, at: Date.now() };
+            return;
+         }
+         if (!left) return;
+         const { index: at, key, at: since } = left;
+         left = null;
+         const ms = Date.now() - since;
+         if (ms >= AWAY_FROM_SECONDS * 1000) latest.current.onAway?.(at, key, Math.round(ms / 1000));
+      };
+      document.addEventListener('visibilitychange', onVisibility);
+      return () => document.removeEventListener('visibilitychange', onVisibility);
+   }, []);
 
    const done = () => {
       setConfirmed(false);
@@ -157,6 +184,7 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
                  card,
                  <div
                     key={index}
+                    data-guide-card=""
                     className={slide === 'fwd' ? 'connect-step-in-forward' : slide === 'back' ? 'connect-step-in-back' : undefined}
                     onTouchStart={(e) => {
                        const t = e.touches[0];
@@ -205,29 +233,15 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
                     </div>
 
                     {card.img ? (
-                       <img
+                       <GuideShot
                           src={card.img}
                           alt=""
-                          className="block w-full rounded-[14px] border border-[#f0e6c8] dark:border-[#2e2638]"
-                          draggable={false}
+                          active
+                          className="rounded-[14px] border border-[#f0e6c8] dark:border-[#2e2638]"
                        />
                     ) : null}
 
-                    {card.path ? (
-                       <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[#fff6dc] p-3 dark:bg-[#2a220f]">
-                          {card.path.split('→').map((part, i, all) => (
-                             <span key={all.slice(0, i + 1).join('→')} className="inline-flex items-center gap-1.5">
-                                <span
-                                   className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]"
-                                   data-i18n-skip={PATH_ACTION.test(part.trim()) ? undefined : ''}
-                                >
-                                   {part.trim()}
-                                </span>
-                                {i < all.length - 1 ? <span className="text-[14px] font-bold text-[#b08a2e]">→</span> : null}
-                             </span>
-                          ))}
-                       </div>
-                    ) : null}
+                    {card.path ? <GuidePath path={card.path} /> : null}
 
                     {card.tip ? (
                        // Dotted outline, no yellow fill: the gold Done stays the only yellow on the card (owner 2026-12-05).

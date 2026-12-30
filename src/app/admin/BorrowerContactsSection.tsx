@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { byNewestRead, isReadNoReply, messengerReadLine } from '@/app/admin/messengerReadModel';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { csvCell } from '@/lib/csvCell';
 import { FACEBOOK_HOSTS, knownLink } from '@/lib/teamLinks';
@@ -312,7 +313,11 @@ export default function BorrowerContactsSection() {
                   <AdminLiveRow ids={[r.id]} />
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                      <div className="min-w-0">
-                        <p className="break-words text-xl font-black">{r.kycName ?? r.displayName ?? r.username}</p>
+                        <p className="break-words text-xl font-black">
+                           <PersonLink className="text-inherit no-underline hover:underline" userId={r.id}>
+                              {r.kycName ?? r.displayName ?? r.username}
+                           </PersonLink>
+                        </p>
                         <p className="break-all text-sm text-[#a89bb8]">
                            @{r.username}
                            {r.email ? ` · ${r.email}` : ''}

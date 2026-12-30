@@ -44,6 +44,7 @@ import { noteRecentPerson } from '@/app/admin/trail/recentPeople';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
+import { useArriveAtPart } from '@/app/admin/user/arriveAtPart';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import CanBorrowCard from '@/app/admin/user/CanBorrowCard';
 import {
@@ -381,7 +382,9 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
                   <img alt="Their selfie" className="size-20 rounded-full border border-[#2a1453] object-cover" src={selfie} />
                </a>
             ) : (
-               <FaceThumb face={face} name={u.display_name || u.username} size="lg" />
+               <a aria-label="Their ID check and its photos" className="rounded-full" href="#person">
+                  <FaceThumb face={face} name={u.display_name || u.username} size="lg" />
+               </a>
             )}
             <div className="min-w-0 flex-1 basis-full sm:basis-0">
                <h1 className="break-words text-2xl font-bold text-white">{realName || u.display_name || u.username}</h1>
@@ -396,7 +399,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
                      .join(', ')}
                </p>
                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <Pill tone={accessTone(u.loan_access_status)}>
+                  <Pill href="#s-decided" tone={accessTone(u.loan_access_status)}>
                      {u.loan_access_status === 'approved'
                         ? approvedByBackfill(u.loan_access_approved_at)
                            ? 'Approved for loan before Sep 25, 2026'
@@ -406,7 +409,11 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
                           : (u.loan_access_status ?? 'No access')}
                   </Pill>
                   {u.account_status === 'active' ? null : <Pill tone="bad">{`Account ${u.account_status ?? 'unknown'}`}</Pill>}
-                  {overdue ? <Pill tone="bad">Overdue now</Pill> : null}
+                  {overdue ? (
+                     <Pill href="#loans" tone="bad">
+                        Overdue now
+                     </Pill>
+                  ) : null}
                   {u.current_risk_band ? (
                      <Pill tone={riskTone(u.current_risk_band) === 'default' ? 'warn' : riskTone(u.current_risk_band)}>
                         {`${u.current_risk_band} risk`}
@@ -1317,6 +1324,7 @@ function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (op
    }, [load, userId]);
 
    const stats = useMemo(() => (d ? loanStats(d.loans) : null), [d]);
+   useArriveAtPart(Boolean(d));
    const face = useCallFaces([userId])[userId];
    const selfie = media?.flatMap((m) => m.photos).find((p) => p.label === 'Selfie' || p.label === 'Liveness')?.url ?? null;
 
@@ -1348,7 +1356,7 @@ function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (op
          >
             <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]" id="evidence-card">
                <div className="min-w-0 space-y-5">
-                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} onPaperOpen={onPaperOpen} userId={userId} />
+                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} onPaperOpen={onPaperOpen} userId={userId} withWebPay />
                   <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                </div>
                <div className="min-w-0 space-y-5">
