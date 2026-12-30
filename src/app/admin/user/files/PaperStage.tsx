@@ -10,6 +10,7 @@ import {
 
 import { Maximize, Minus, Plus, Search } from 'lucide-react';
 
+import { isLine } from '@/app/admin/user/files/labelSteps';
 import { Magnifier, useMagnifierSwitch } from '@/app/admin/user/files/Magnifier';
 import {
    fitView,
@@ -213,13 +214,19 @@ export function PaperStage({
    };
 
    const boxes = view
-      ? marks.map((m) => ({
-           ...m,
-           x: view.x + (m.mark.x / 1000) * view.w - PAD,
-           y: view.y + (m.mark.y / 1000) * view.h - PAD,
-           w: (m.mark.w / 1000) * view.w + PAD * 2,
-           h: (m.mark.h / 1000) * view.h + PAD * 2
-        }))
+      ? marks.map((m) => {
+           // Lines of a list lie close together: a ring around one would run through the next, so it gets a colour instead.
+           const line = isLine(m.mark);
+           const pad = line ? 1 : PAD;
+           return {
+              ...m,
+              line,
+              x: view.x + (m.mark.x / 1000) * view.w - pad,
+              y: view.y + (m.mark.y / 1000) * view.h - pad,
+              w: (m.mark.w / 1000) * view.w + pad * 2,
+              h: (m.mark.h / 1000) * view.h + pad * 2
+           };
+        })
       : [];
    const roomRight = view && stage ? stage.w - (view.x + view.w) : 0;
    const beside = roomRight >= TAG_ROOM - 8;
@@ -236,7 +243,7 @@ export function PaperStage({
          : [];
    const arrow = (b: { x: number; w: number }) => beside && view !== null && view.x + view.w - (b.x + b.w) <= view.w * ARROW_MAX;
    const lit = boxes.find((b) => b.id === picked);
-   const round = (b: { h: number }) => Math.min(b.h / 2, 16);
+   const round = (b: { h: number; line: boolean }) => (b.line ? 3 : Math.min(b.h / 2, 16));
 
    return (
       <div
@@ -283,8 +290,10 @@ export function PaperStage({
                {boxes.map((b, i) => (
                   <g
                      className="pt-mark"
+                     data-line={b.line || undefined}
                      data-main={b.main || b.id === picked || undefined}
                      data-off={(lit && b.id !== picked) || undefined}
+                     data-picked={b.id === picked || undefined}
                      data-tone={MARK_LOOK[b.mark.kind].tone}
                      key={b.id}
                      style={{ '--i': i } as CSSProperties}
