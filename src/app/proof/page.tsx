@@ -31,7 +31,7 @@ import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNee
 import { WEB_PAY_ROW, webPayCard, webPayDays } from '@/lib/paperFaults';
 import { addMoreProof, answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
 import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
-import { APP_GUIDE_COPY, appGuide } from '@/lib/papersHowTo';
+import { APP_GUIDE_COPY, gcashPdfGuide } from '@/lib/papersHowTo';
 import { type PaperAsk, PAPERS_COPY, paperText } from '@/lib/papersStep';
 import {
    asksWhoseName,
@@ -1028,8 +1028,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      const earlier = request.file_counts?.[item.id] ?? 0;
                      const pdfCard = item.id === WEB_PAY_ROW ? webPayCard(ownLang) : null;
                      const AddIcon = pdfCard ? FileText : ImagePlus;
-                     const howTo =
-                        pdfCard && howOpen && !a.missing ? appGuide('gcash', 'plain', webPayDays(item.run?.from), ownLang) : null;
+                     const howTo = pdfCard && howOpen && !a.missing ? gcashPdfGuide(webPayDays(item.run?.from), ownLang) : null;
                      return (
                         <section
                            className={`${card} border-2 ${flagged ? 'border-[#f2b8b5]' : isDone ? 'border-[#bfe6c6] dark:border-[#24502f]' : 'border-transparent'}`}
@@ -1041,7 +1040,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  <AppGuide
                                     language={ownLang}
                                     onBack={() => setHowOpen(false)}
-                                    onSend={() => {
+                                    onButton={() => {
                                        setHowOpen(false);
                                        setPickFor(item.id);
                                        picker.setBlocked(false);
