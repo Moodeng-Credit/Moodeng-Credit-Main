@@ -734,6 +734,26 @@ export const probeMessengerTemplate = async (
    return { ok: false as const, reason: 'no_shape_accepted', attempts };
 };
 
+// WhatsApp with no SendPulse (switch whatsapp_direct, _shared/metaWhatsApp.ts), loaded only when a WhatsApp helper
+// runs. Null = this person or list still goes through SendPulse. A failure to load or look up is logged and
+// answered with null, so the old path carries on.
+const whatsAppDirectFor = async (target: { contactId?: string | null; phone?: string | null }) => {
+   try {
+      return await (await import('./metaWhatsApp.ts')).waDirectFor(target);
+   } catch (err) {
+      console.error('[sendpulse] whatsapp direct lookup failed', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+const whatsAppDirectAll = async () => {
+   try {
+      return await (await import('./metaWhatsApp.ts')).waDirectAll();
+   } catch (err) {
+      console.error('[sendpulse] whatsapp direct lookup failed', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
 export type SendPulseWhatsAppContact = {
    id: string;
    status?: number; // 1 active, 2 unsubscribed
@@ -741,6 +761,8 @@ export type SendPulseWhatsAppContact = {
 };
 
 export const getWhatsAppContact = async (contactId: string): Promise<SendPulseWhatsAppContact | null> => {
+   const direct = await whatsAppDirectFor({ contactId });
+   if (direct) return direct.contact();
    try {
       const token = await getToken();
       if (!token) return null;
@@ -777,6 +799,8 @@ export type WhatsAppTemplate = {
 /** Sends an approved template to a SendPulse WhatsApp contact. Never throws. */
 export const sendWhatsAppTemplate = async (contactId: string | null | undefined, template: WhatsAppTemplate): Promise<SendPulseResult> => {
    if (!contactId) return { ok: false, reason: 'no_contact' };
+   const direct = await whatsAppDirectFor({ contactId });
+   if (direct) return (await direct.sendTemplate(template)) as SendPulseResult;
    if (!isSendPulseConfigured()) return { ok: false, reason: 'not_configured' };
    try {
       const token = await getToken();
@@ -805,6 +829,8 @@ export const sendWhatsAppTemplate = async (contactId: string | null | undefined,
  */
 export const sendWhatsAppText = async (contactId: string | null | undefined, text: string): Promise<SendPulseResult> => {
    if (!contactId) return { ok: false, reason: 'no_contact' };
+   const direct = await whatsAppDirectFor({ contactId });
+   if (direct) return (await direct.sendText(text)) as SendPulseResult;
    if (!isSendPulseConfigured()) return { ok: false, reason: 'not_configured' };
    try {
       const token = await getToken();
@@ -909,6 +935,8 @@ export type WhatsAppChat = {
 
 /** Recent WhatsApp chats, newest activity first. */
 export const listWhatsAppChats = async (size = 100): Promise<WaCall<WhatsAppChat[]>> => {
+   const direct = await whatsAppDirectAll();
+   if (direct) return await direct.chats(size);
    const res = await waCall<Raw[]>('GET', `/chats?bot_id=${encodeURIComponent(WHATSAPP_BOT_ID)}&size=${size}&skip=0`);
    if (!res.ok) return res;
    const chats = (Array.isArray(res.data) ? res.data : []).map((row: Raw): WhatsAppChat => {
@@ -940,6 +968,8 @@ export type WhatsAppThreadMessage = {
 
 /** Latest messages of one chat, oldest first (ready to render top-to-bottom). */
 export const listWhatsAppMessages = async (contactId: string, size = 100, withRaw = false): Promise<WaCall<WhatsAppThreadMessage[]>> => {
+   const direct = await whatsAppDirectFor({ contactId });
+   if (direct) return await direct.messages(size);
    const res = await waCall<Raw[]>('GET', `/chats/messages?contact_id=${encodeURIComponent(contactId)}&size=${size}&order=desc`);
    if (!res.ok) return res;
    const msgs = (Array.isArray(res.data) ? res.data : [])
@@ -960,16 +990,34 @@ export const listWhatsAppMessages = async (contactId: string, size = 100, withRa
    return { ok: true, data: msgs };
 };
 
-export const markWhatsAppRead = (contactId: string) => waCall('PUT', `/contacts/mark-read?contact_id=${encodeURIComponent(contactId)}`);
+export const markWhatsAppRead = async (contactId: string): Promise<WaCall<unknown>> => {
+   const direct = await whatsAppDirectFor({ contactId });
+   if (direct) return await direct.markRead();
+   return await waCall('PUT', `/contacts/mark-read?contact_id=${encodeURIComponent(contactId)}`);
+};
 
 /** Free text to an existing chat (Meta only delivers it within 24h of their last message). */
-export const replyWhatsAppText = (contactId: string, text: string) =>
-   waCall('POST', '/contacts/send', { contact_id: contactId, message: { type: 'text', text: { body: text.slice(0, 1024) } } });
+export const replyWhatsAppText = async (contactId: string, text: string): Promise<WaCall<unknown>> => {
+   const direct = await whatsAppDirectFor({ contactId });
+   if (direct) return await direct.sendTextCall(text);
+   return await waCall('POST', '/contacts/send', { contact_id: contactId, message: { type: 'text', text: { body: text.slice(0, 1024) } } });
+};
 
 export type WhatsAppTemplateInfo = { name: string; language: string; category: string; content: string; params: number };
 
 /** Approved templates — the only thing that can open (or reopen) a conversation. */
 export const listWhatsAppTemplates = async (): Promise<WaCall<WhatsAppTemplateInfo[]>> => {
+   const direct = await whatsAppDirectAll();
+   if (direct) {
+      const all = await direct.templates();
+      if (!all.ok) return all;
+      return {
+         ok: true,
+         data: all.data
+            .filter((t) => t.status === 'APPROVED')
+            .map(({ name, language, category, content, params }) => ({ name, language, category, content, params }))
+      };
+   }
    const res = await waCall<Raw[]>('GET', `/templates?bot_id=${encodeURIComponent(WHATSAPP_BOT_ID)}&status=APPROVED`);
    if (!res.ok) return res;
    const list = (Array.isArray(res.data) ? res.data : []).map((t: Raw): WhatsAppTemplateInfo => {
@@ -993,7 +1041,18 @@ export const FOLLOW_UP_TEMPLATE = {
 };
 
 /** Submits a template to Meta through SendPulse (review takes minutes to a day). */
-export const createWhatsAppTemplate = (t: {
+export const createWhatsAppTemplate = async (t: {
+   name: string;
+   language: string;
+   category: 'UTILITY' | 'MARKETING';
+   body: string;
+   example: string[];
+}): Promise<WaCall<unknown>> => {
+   const direct = await whatsAppDirectAll();
+   if (direct) return await direct.createTemplate(t);
+   return await createWhatsAppTemplateAtSendPulse(t);
+};
+const createWhatsAppTemplateAtSendPulse = (t: {
    name: string;
    language: string;
    category: 'UTILITY' | 'MARKETING';
@@ -1013,6 +1072,15 @@ export const createWhatsAppTemplate = (t: {
 export const listAllWhatsAppTemplates = async (): Promise<
    WaCall<Array<{ name: string; language: string; status: string; rejectedReason: string | null }>>
 > => {
+   const direct = await whatsAppDirectAll();
+   if (direct) {
+      const all = await direct.templates();
+      if (!all.ok) return all;
+      return {
+         ok: true,
+         data: all.data.map((t) => ({ name: t.name, language: t.language, status: t.status, rejectedReason: t.rejectedReason }))
+      };
+   }
    const res = await waCall<Raw[]>('GET', `/templates?bot_id=${encodeURIComponent(WHATSAPP_BOT_ID)}`);
    if (!res.ok) return res;
    return {
@@ -1026,10 +1094,19 @@ export const listAllWhatsAppTemplates = async (): Promise<
    };
 };
 
-export const sendWhatsAppTemplateTo = (
+export const sendWhatsAppTemplateTo = async (
    target: { contactId?: string; phone?: string },
    template: { name: string; language: string; params: string[] }
-) => {
+): Promise<WaCall<unknown>> => {
+   const direct = await whatsAppDirectFor(target);
+   if (direct)
+      return await direct.sendTemplateCall({
+         name: template.name,
+         language: { code: template.language },
+         ...(template.params.length
+            ? { components: [{ type: 'body' as const, parameters: template.params.map((text) => ({ type: 'text' as const, text })) }] }
+            : {})
+      });
    const payload = {
       name: template.name,
       language: { code: template.language },
