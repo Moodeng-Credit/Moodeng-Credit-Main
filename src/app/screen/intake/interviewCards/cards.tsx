@@ -4,6 +4,9 @@
 // call. One purple main button per card (none while she reads or a video is sending). Nothing red.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
+import SlideAcross from '@/components/slide/SlideAcross';
+import { SLIDE_WORDS } from '@/components/slide/slideWords';
+
 import { wholeSentences } from '@/app/screen/intake/copy';
 import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
@@ -38,9 +41,20 @@ export function Body({ children }: { children?: ReactNode }) {
 export function Footer({ children }: { children?: ReactNode }) {
    return <div className="ft">{children}</div>;
 }
-export function Main({ children, ...p }: { children: ReactNode; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit' }) {
+/** `busy`: the tap was taken and is being handled. It stays purple and down; the grey of `disabled` looked dead and got tapped again. */
+export function Main({
+   busy = false,
+   children,
+   ...p
+}: {
+   busy?: boolean;
+   children: ReactNode;
+   disabled?: boolean;
+   onClick?: () => void;
+   type?: 'button' | 'submit';
+}) {
    return (
-      <button className="go rise" data-main="1" {...p} type={p.type ?? 'button'}>
+      <button aria-busy={busy || undefined} className={busy ? 'go rise busy' : 'go rise'} data-main="1" {...p} type={p.type ?? 'button'}>
          {children}
       </button>
    );
@@ -126,7 +140,7 @@ export function TypeBox({
             ) : null}
          </Body>
          <Footer>
-            <Main disabled={busy || !text.trim()} type="submit">
+            <Main busy={busy} disabled={busy || !text.trim()} type="submit">
                {busy ? L('checking') : L('send')}
             </Main>
          </Footer>
@@ -245,7 +259,7 @@ export function AskCard({
             ) : null}
          </Body>
          <Footer>
-            <Main disabled={!ready || busy} type="submit">
+            <Main busy={busy} disabled={!ready || busy} type="submit">
                {busy ? L('checking') : L('next')}
             </Main>
          </Footer>
@@ -630,7 +644,13 @@ export function VideoCard({
             ) : null}
             {rec.phase === 'preview' && !sending && !silentNow ? (
                <>
-                  <Main onClick={() => rec.clip && onOut({ kind: 'clip', clip: rec.clip, retakes: Math.max(0, made - 1), attempts })}>{L('send')}</Main>
+                  <SlideAcross
+                     button={L('send')}
+                     doing={L('vSending')}
+                     label={SLIDE_WORDS[lang].slideVideo}
+                     onGo={() => rec.clip && onOut({ kind: 'clip', clip: rec.clip, retakes: Math.max(0, made - 1), attempts })}
+                     onTry={(end) => onOut({ kind: 'event', name: 'interview:video_slide', data: { end } })}
+                  />
                   {left > 0 ? (
                      <button className="go quiet rise" onClick={() => rec.reset()} type="button">
                         {L('vRetake')}
@@ -682,7 +702,7 @@ export function DropCard({
          <Footer>
             <Picker onFiles={onFiles}>
                {(open) => (
-                  <Main disabled={busy} onClick={open}>
+                  <Main busy={busy} disabled={busy} onClick={open}>
                      {busy ? L('checking') : btn}
                   </Main>
                )}
@@ -868,7 +888,7 @@ export function AlmostCard({
          <Footer>
             <Picker multiple={multiple} onFiles={onFiles}>
                {(open) => (
-                  <Main disabled={busy} onClick={open}>
+                  <Main busy={busy} disabled={busy} onClick={open}>
                      {busy ? L('checking') : L('alAdd')}
                   </Main>
                )}

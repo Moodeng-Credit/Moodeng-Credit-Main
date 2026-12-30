@@ -1223,5 +1223,8 @@ export const viScreen: Record<string, string> = {
    'Another account': 'Tài khoản khác',
    'Both': 'Cả hai',
    'Some payments went out to apps and sites. About how much a month?':
-      'Có một số khoản chuyển đến các ứng dụng và trang web. Khoảng bao nhiêu mỗi tháng?'
+      'Có một số khoản chuyển đến các ứng dụng và trang web. Khoảng bao nhiêu mỗi tháng?',
+   // The slide that sends a video answer.
+   'Slide to send your video': 'Trượt để gửi video của bạn',
+   'Send my video': 'Gửi video của tôi'
 };
