@@ -136,7 +136,7 @@ describe('income check adapter: one applicant', () => {
          'purpose',
          'payback'
       ]);
-      expect(d.answers[0]).toMatchObject({ title: 'What do you do for money?', value: 'I have a job' });
+      expect(d.answers[0]).toMatchObject({ title: 'What do you mainly do for money?', value: 'I have a job' });
       expect(d.answers.find((a) => a.card === 'worktime')?.value).toBe('Full-time · 5 days a week');
       expect(d.answers.find((a) => a.card === 'proof')).toMatchObject({ title: 'Show your payslips', value: '1 file sent' });
       expect(d.answers.find((a) => a.card === 'payback')?.value).toBe('From my next payday');
@@ -205,7 +205,7 @@ describe('income check adapter: one applicant', () => {
       expect(d.verdict).toBe('Not yet: student, no income of their own.');
       expect(d.moneyIn.php).toBeNull();
       expect(d.saidVsShown).toBe('No income of their own');
-      expect(d.answers).toEqual([{ card: 'work', title: 'What do you do for money?', value: 'I’m a student' }]);
+      expect(d.answers).toEqual([{ card: 'work', title: 'What do you mainly do for money?', value: 'I’m a student' }]);
    });
 
    it('betting: what the history shows, what they said, share of income', () => {

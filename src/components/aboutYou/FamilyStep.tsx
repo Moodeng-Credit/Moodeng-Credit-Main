@@ -4,11 +4,12 @@ import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { CountChips, FAMILY_COPY } from '@/components/aboutYou/familyParts';
+import FamilyStage from '@/components/aboutYou/FamilyStage';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { familyCardState, saveFamily } from '@/lib/aboutYou';
-import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // NEEDS A NATIVE SPEAKER CHECK for fil / id / th / vi.
 const COPY = {
@@ -93,8 +94,16 @@ export default function FamilyStep({ kidsBefore, onDone }: { kidsBefore: number 
    return (
       <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid="family-step">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
-            <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-               <ConnectHero image="/hippos/about-you/family.webp" subtitle={copy.subtitle} title={copy.title} />
+            {/* No overflow-hidden here: the family band must stay in view while the card scrolls. */}
+            <div className="flex flex-col gap-5 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
+               <div>
+                  <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                     {copy.title}
+                  </h3>
+                  <p className="mt-1 text-[14px] font-normal leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.subtitle}</p>
+               </div>
+               {/* This card does not know Woman or Man, so the soft shape stands in for "you". */}
+               <FamilyStage gender={null} kids={kids} others={others} />
                <CountChips label={family.kids} onPick={setKids} testId="family-kids" value={kids} />
                <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="family-others" value={others} />
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}

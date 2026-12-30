@@ -213,7 +213,7 @@ describe('intake pictures switched on', () => {
       expect(container.querySelector('[data-scene]')?.getAttribute('data-pose')).toBe('app-hello');
       await tapStart();
       expect(container.querySelector('[data-scene]')?.getAttribute('data-pose')).toBe('h-job');
-      expect(container.textContent).toContain('What do you do for money?');
+      expect(container.textContent).toContain('What do you mainly do for money?');
    });
    it('a late answer never changes the open card: it shows from the next card', async () => {
       supa.state.mode = 'on';

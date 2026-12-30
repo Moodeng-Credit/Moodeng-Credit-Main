@@ -214,7 +214,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
       <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-step={step} data-testid="pay-step">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-               <ConnectHero image="/hippos/about-you/family.webp" subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
+               <ConnectHero image="/hippos/about-you/your-pay.webp" subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
 
                {step === 0 ? (
                   <>

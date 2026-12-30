@@ -1,7 +1,15 @@
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { type LastMove, LIFT, MOVE, moveBox, moveSrc, nextMove, nextNewcomers } from '@/components/aboutYou/familyMoves';
-import { type CastMember, familyOnStage, nextCast, PEOPLE, type PersonKey } from '@/components/aboutYou/familyPeople';
+import {
+   type CastMember,
+   familyFromHome,
+   familyOnStage,
+   type Home,
+   nextCast,
+   PEOPLE,
+   type PersonKey
+} from '@/components/aboutYou/familyPeople';
 import '@/components/aboutYou/familyStage.css';
 import { useFilmStill, wantsStill } from '@/components/waiting/filmLoad';
 import { filmAnimation } from '@/components/waiting/filmTimeline';
@@ -79,13 +87,19 @@ function Movement({
    );
 }
 
+/** Either the two numbers of "About you", or who is at home, counted apart. */
+type Props = { gender: AboutGender | null } & (
+   | { kids: number | null; others: number | null; home?: undefined }
+   | { home: Home; kids?: undefined; others?: undefined }
+);
+
 /**
  * The family on "About you": you in the middle, and a kid or a relative hops in for each one they tap, so the group
  * grows and shrinks with the numbers. Now and then one of them moves. Decoration only: the number buttons already say everything.
  */
-export default function FamilyStage({ gender, kids, others }: { gender: AboutGender | null; kids: number | null; others: number | null }) {
-   const { people, scale } = familyOnStage({ gender, kids, others });
-   const answers = `${gender}/${kids}/${others}`;
+export default function FamilyStage({ gender, kids = null, others = null, home }: Props) {
+   const { people, scale } = home ? familyFromHome({ gender, ...home }) : familyOnStage({ gender, kids, others });
+   const answers = home ? [gender, home.kids, home.partner, home.parents, home.otherFamily].join('/') : `${gender}/${kids}/${others}`;
    // Until Woman or Man is tapped, the silhouette stands in the middle instead of you.
    const known = gender ? people : people.slice(1);
    const [stage, setStage] = useState<Stage>(() => ({

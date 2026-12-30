@@ -311,7 +311,7 @@ export const idScreen: Record<string, string> = {
    'paid by other family': 'dibayar keluarga lain',
    'paid by philhealth / free program': 'dibayar PhilHealth / program gratis',
    'paid by not sure': 'belum yakin siapa yang membayar',
-   'What do you do for money?': 'Dari mana kamu dapat uang?',
+   'What do you mainly do for money?': 'Dari mana penghasilan utamamu?',
    'How often does it come?': 'Seberapa sering uangnya datang?',
    'When does it usually arrive?': 'Biasanya kapan masuknya?',
    'When is your payday?': 'Kapan hari gajianmu?',

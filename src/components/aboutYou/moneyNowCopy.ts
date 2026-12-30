@@ -10,7 +10,8 @@ export const MONEY_NOW_COPY = {
       title: 'Your money now',
       steps: ['Your work.', 'Home costs.', 'Extra income.', 'What you owe.', 'This loan.'],
       recheckStep: 'Still the same?',
-      work: 'What do you do?',
+      // "Main": somebody with a job who also sells picks the job here; the selling comes on the Extra income screen.
+      work: 'What is your main income?',
       workOpt: { job: 'I have a job', sell: 'I sell things', family: 'Family sends money', none: 'No work now' },
       jobHowLong: 'How long in this job?',
       sellHowLong: 'How long selling?',
@@ -89,7 +90,7 @@ export const MONEY_NOW_COPY = {
       title: 'Ang pera mo ngayon',
       steps: ['Ang trabaho mo.', 'Gastos sa bahay.', 'Dagdag na kita.', 'Mga utang mo.', 'Itong loan.'],
       recheckStep: 'Pareho pa rin ba?',
-      work: 'Ano ang trabaho mo?',
+      work: 'Ano ang pangunahing kita mo?',
       workOpt: { job: 'May trabaho', sell: 'Nagtitinda', family: 'May nagpapadala', none: 'Walang work ngayon' },
       jobHowLong: 'Gaano ka na katagal dito?',
       sellHowLong: 'Gaano ka na katagal nagtitinda?',
