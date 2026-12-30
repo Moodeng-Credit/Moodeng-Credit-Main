@@ -1,8 +1,8 @@
-import { type AskWarning, type NeededPaper, paperOfItem, type StillNeeded } from '@/app/admin/proof/stillNeeded';
+import { type AskWarning, type NeededPaper, paperOfItem, type StillNeeded, type WhyAgain, whyAgain } from '@/app/admin/proof/stillNeeded';
 import { ALSO_WALLET_ITEM, ALSO_WALLET_LABEL, type OpenProofLink, type ProofItem } from '@/lib/proofRequests';
 
 // A link made by hand: what is on an open link of theirs already, and what we hold. The database has the same rule
-// (app_private.ask_key and create_proof_request, 20261230070000_team_link_no_repeat.sql). Pure.
+// (app_private.ask_key, 20261230070000_team_link_no_repeat.sql; create_proof_request, 20261230090000_team_link_knows_waiting.sql). Pure.
 
 const MEDICAL_BILL = 'The prescription or hospital bill';
 type Asked = Pick<ProofItem, 'id' | 'kind' | 'label'> & { paper_kind?: string | null };
@@ -49,21 +49,44 @@ export const heldRows = (items: ProofItem[], needed: StillNeeded | null | undefi
    return items.filter((i) => i.kind === 'proof' && done.has(askKey(i) ?? ''));
 };
 
-const WE_HOLD = 'We already have: ';
-/**
- * The database reads the one list itself, so it can know of a paper we hold when the form does not: the form could not read
- * the list, or it changed since. The rows it named when it refused the link; none it names = every paper on the link.
- * Null = refused for something else. Pure.
- */
-export const refusedAsHeld = (message: string, sent: ProofItem[]): ProofItem[] | null => {
-   if (!message.startsWith(WE_HOLD)) return null;
-   const names = `, ${message.slice(WE_HOLD.length).replace(/\. Say why it is needed again.*$/s, '')}, `;
-   const papers = sent.filter((i) => i.kind === 'proof');
-   const named = papers.filter((i) => names.includes(`, ${i.label.trim()}, `));
-   return named.length ? named : papers;
+/** The rows (by item id) that need a reason, and the paper they ask for. Pure. */
+export const reasonRows = (items: ProofItem[], needed: StillNeeded | null | undefined): Record<string, { why: WhyAgain; paper: NeededPaper }> => {
+   const found: Record<string, { why: WhyAgain; paper: NeededPaper }> = {};
+   for (const item of items) {
+      const paper = item.kind === 'proof' ? needed?.papers.find((p) => paperKey(p) === askKey(item)) : undefined;
+      const why = paper && whyAgain(paper);
+      if (why) found[item.id] = { why, paper };
+   }
+   return found;
 };
 
-/** The reason to ask again for a paper we hold: this many letters at least, as the database wants. */
+/** How the database names them, in the order it looks (create_proof_request). */
+const REFUSED: Array<[WhyAgain, string]> = [
+   ['have', 'We already have: '],
+   ['came', 'Came in and not looked at yet: '],
+   ['often', 'Asked for 3 times in the last 24 hours: ']
+];
+/** Over the box for the reason: each kind with its own rows. Pure. */
+export const reasonLine = (items: ProofItem[], whyOf: (item: ProofItem) => WhyAgain | undefined): string =>
+   REFUSED.flatMap(([why, words]) => {
+      const labels = items.filter((i) => whyOf(i) === why).map((i) => i.label);
+      return labels.length ? [`${words}${labels.join(', ')}.`] : [];
+   }).join(' ');
+/**
+ * The database reads the one list itself, so it can know of a paper that needs a reason when the form does not: the form
+ * could not read the list, or it changed since. The rows it named when it refused the link, and why; none it names = every
+ * paper on the link. Null = refused for something else. Pure.
+ */
+export const refusedForReason = (message: string, sent: ProofItem[]): { why: WhyAgain; rows: ProofItem[] } | null => {
+   const [why, words] = REFUSED.find(([, start]) => message.startsWith(start)) ?? [];
+   if (!why || !words) return null;
+   const names = `, ${message.slice(words.length).replace(/\. Say why it is (?:needed|asked for) again.*$/s, '')}, `;
+   const papers = sent.filter((i) => i.kind === 'proof');
+   const named = papers.filter((i) => names.includes(`, ${i.label.trim()}, `));
+   return { why, rows: named.length ? named : papers };
+};
+
+/** The reason to ask again: this many letters at least, as the database wants. */
 export const WHY_MIN = 10;
 export const whyEnough = (why: string) => why.trim().length >= WHY_MIN;
 

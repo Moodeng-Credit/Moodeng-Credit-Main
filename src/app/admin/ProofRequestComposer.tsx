@@ -16,10 +16,12 @@ import {
    linkAsksLine,
    manyQuestions,
    ON_LINK,
-   refusedAsHeld,
+   reasonLine,
+   reasonRows,
+   refusedForReason,
    whyEnough
 } from '@/app/admin/proof/sameAsk';
-import { onlyMissing, presetHint, warningFor } from '@/app/admin/proof/stillNeeded';
+import { onlyMissing, presetHint, warningFor, type WhyAgain } from '@/app/admin/proof/stillNeeded';
 import { useStillNeeded } from '@/app/admin/proof/useStillNeeded';
 import StillOwesNote from '@/app/admin/StillOwesNote';
 import { owesMoney, useStillOwes } from '@/app/admin/useStillOwes';
@@ -40,10 +42,10 @@ import { agentItems, type Picked } from '../../../supabase/functions/_shared/age
 // "Ask for proof": pick what we need from them (works at a company, visa abroad, business…), add
 // any questions, write a short note, and get one link for them — sent on push / Messenger / Telegram
 // right away, and ready to copy into the chat too. Their links that still work are at the top, with what they ask for and
-// a button that sends the same link again; a row that is on one of them is left off the new link; a paper we already hold
-// needs a reason (proof/sameAsk.ts, the database has the same rule). Somebody who still owes us gets a red line on top
+// a button that sends the same link again; a row that is on one of them is left off the new link; a paper we already hold,
+// that waits for a look or that was asked for 3 times in 24 hours needs a reason (proof/sameAsk.ts, the database has the same rule). Somebody who still owes us gets a red line on top
 // (stillOwes.ts). "Before you ask" shows what is on file, what is missing and what we asked in the last 24 hours
-// (proof/stillNeeded.ts); a paper asked three times in that time needs one more tap. Used from the Call sheet and Admin → Proof requests.
+// (proof/stillNeeded.ts). Used from the Call sheet and Admin → Proof requests.
 
 type Custom = ProofItem & { draft: true };
 
@@ -210,10 +212,10 @@ export default function ProofRequestComposer({
    const [made, setMade] = useState<{ token: string; items: ProofItem[]; whyLost: boolean } | null>(null);
    // Their open links, newest first; undefined = still checking. One read when the modal opens, no polling.
    const [links, setLinks] = useState<OpenProofLink[] | undefined>(undefined);
-   // Why a paper we hold is needed again.
+   // Why a paper is asked for again.
    const [why, setWhy] = useState('');
-   // Rows (by id) the database says we hold, when the form's own read of the list did not know it.
-   const [heldThere, setHeldThere] = useState<string[]>([]);
+   // Rows (by id) the database wants a reason for, when the form's own read of the list did not know it.
+   const [reasonThere, setReasonThere] = useState<Record<string, WhyAgain>>({});
    const owes = useStillOwes(userId);
    const needed = useStillNeeded(userId);
    // The sentence with the missing days, in place of a ready-made item's own hint.
@@ -291,14 +293,15 @@ export default function ProofRequestComposer({
    const shownLinks = (links ?? []).filter((l, n) => n < 3 || blocking.includes(l));
    // Only these go on the new link.
    const fresh = items.filter((i) => !onLink[i.id]);
-   const heldHere = heldRows(fresh, needed);
-   const held = fresh.filter((i) => heldHere.includes(i) || heldThere.includes(i.id));
-   const needsWhy = held.length > 0;
+   const reasonHere = reasonRows(fresh, needed);
+   const reasonOf = (i: ProofItem): WhyAgain | undefined => reasonHere[i.id]?.why ?? reasonThere[i.id];
+   const needsWhy = fresh.some(reasonOf);
    const whyMissing = needsWhy && !whyEnough(why);
    const tooMany = fresh.length > MAX_ITEMS;
    const warnings = warningFor(picked, needed);
    const list = fresh.map((i) => i.id).join();
-   const askSure = fresh.some((i) => warnings[i.id]?.level === 'stop');
+   // A row that needs a reason has it typed: that is the second thought already.
+   const askSure = fresh.some((i) => warnings[i.id]?.level === 'stop' && !reasonOf(i));
    const sure = askSure && sureOf === list;
    const things = `${fresh.length} ${fresh.length === 1 ? 'thing' : 'things'}`;
 
@@ -317,9 +320,10 @@ export default function ProofRequestComposer({
          onCreated?.();
       } catch (err) {
          const text = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
-         const refused = refusedAsHeld(text, fresh);
+         const refused = refusedForReason(text, fresh);
          // The box for the reason opens and names them: no red line that says the same.
-         if (refused?.length && !needsWhy) setHeldThere((ids) => [...ids, ...refused.map((i) => i.id)]);
+         if (refused?.rows.length && !needsWhy)
+            setReasonThere((there) => ({ ...there, ...Object.fromEntries(refused.rows.map((i) => [i.id, refused.why])) }));
          else setError(text);
       } finally {
          setBusy(false);
@@ -536,7 +540,7 @@ export default function ProofRequestComposer({
 
                   {needsWhy ? (
                      <section>
-                        <p className="mb-2 text-[14px]">We already have: {labelsOf(held)}.</p>
+                        <p className="mb-2 text-[14px]">{reasonLine(fresh, reasonOf)}</p>
                         <p className="mb-2 text-[15px] font-bold text-[#1c1530]">
                            Why do you need it again? <span className="font-normal text-[#6b6280]">(only the team sees this)</span>
                         </p>
