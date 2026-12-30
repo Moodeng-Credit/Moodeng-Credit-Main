@@ -509,7 +509,7 @@ export default function MoneyNowStep({
                      </>
                   ) : (
                      <>
-                        <PrimaryButton data-testid="money-next" disabled={!ready || busy} onClick={() => void finish()}>
+                        <PrimaryButton busy={busy} data-testid="money-next" disabled={!ready || busy} onClick={() => void finish()}>
                            {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
                         </PrimaryButton>
                         {step > 0 || canRecheck ? (

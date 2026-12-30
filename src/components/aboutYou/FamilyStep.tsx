@@ -98,7 +98,7 @@ export default function FamilyStep({ kidsBefore, onDone }: { kidsBefore: number 
                <CountChips label={family.kids} onPick={setKids} testId="family-kids" value={kids} />
                <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="family-others" value={others} />
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
-               <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+               <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
                   {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
                </PrimaryButton>
             </div>

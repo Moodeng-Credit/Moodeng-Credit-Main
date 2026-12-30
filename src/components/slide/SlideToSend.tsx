@@ -51,6 +51,7 @@ export default function SlideToSend({
       off,
       phase,
       showButton,
+      tapBeside,
       thing: coin
    } = useSlideGo({ busy, disabled, follow: down, onGo, onTry });
    usePushUp(frame, dragging, showButton);
@@ -69,6 +70,10 @@ export default function SlideToSend({
             className={`flex w-full items-center gap-3 rounded-[24px] py-[8px] pl-5 pr-[8px] shadow-[0_4px_0_#d99a00,0_10px_22px_rgba(255,190,26,0.35)] ${
                disabled && !busy ? 'opacity-50' : ''
             }`}
+            // A tap on the words: the coin shows the way. It counts as a try, so the button is there after three.
+            onClick={(event) => {
+               if (!coin.current?.contains(event.target as Node)) tapBeside();
+            }}
             style={{ backgroundImage: GOLD_GRADIENT, color: '#4a2a00' }}
          >
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">

@@ -375,6 +375,7 @@ export default function CantPayCard({
                         ) : (
                            <PrimaryButton
                               data-testid="move-send"
+                              busy={busy}
                               disabled={!(pickDay || paid) || !reason || busy}
                               onClick={() => void move()}
                            >
@@ -442,7 +443,7 @@ export default function CantPayCard({
                            value={reason}
                         />
                         {error ? <p className="text-[14px] font-bold text-md-red-600">{t.error}</p> : null}
-                        <PrimaryButton disabled={!days || !reason || busy} onClick={() => void send('more_days')}>
+                        <PrimaryButton busy={busy} disabled={!days || !reason || busy} onClick={() => void send('more_days')}>
                            {busy ? <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" /> : t.send}
                         </PrimaryButton>
                      </>
@@ -467,7 +468,7 @@ export default function CantPayCard({
                            <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]">{t.noNumber}</p>
                         )}
                         {error ? <p className="text-[14px] font-bold text-md-red-600">{t.error}</p> : null}
-                        <PrimaryButton disabled={busy} onClick={() => void send('call')}>
+                        <PrimaryButton busy={busy} disabled={busy} onClick={() => void send('call')}>
                            {busy ? <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" /> : t.yesCall}
                         </PrimaryButton>
                      </>

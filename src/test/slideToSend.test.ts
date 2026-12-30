@@ -123,6 +123,20 @@ describe('SlideToSend', () => {
       expect(onGo).toHaveBeenCalledTimes(1);
    });
 
+   it('a tap on the words sends nothing and is answered: the coin shows the way, and after three the button is there', () => {
+      const onGo = vi.fn();
+      const onTry = vi.fn();
+      draw({ onGo, onTry });
+      const words = Array.from(box.querySelectorAll('p')).find((p) => p.textContent === 'Slide down to send') as HTMLElement;
+      act(() => words.click());
+      expect(coin().dataset.phase).toBe('dip');
+      act(() => words.click());
+      act(() => words.click());
+      expect(onTry.mock.calls.map(([end]) => end)).toEqual(['tap', 'tap', 'tap']);
+      expect(onGo).not.toHaveBeenCalled();
+      expect(shownButton()).toBeDefined();
+   });
+
    it('not allowed to send yet, or already sending: the coin does not move', () => {
       const onGo = vi.fn();
       draw({ disabled: true, onGo });
