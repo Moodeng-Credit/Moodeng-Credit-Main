@@ -37,6 +37,7 @@ import { messengerProfileBody } from '../_shared/metaMenu.ts';
 import { PAGE_EVENT_FIELDS } from '../_shared/metaReads.ts';
 import { isMetaPsid } from '../_shared/metaInbound.ts';
 import { currentNoSendPulseMode } from '../_shared/messengerOwnOnly.ts';
+import { waDirectAdmin } from '../_shared/metaWhatsApp.ts';
 import { decidePsidFill, missingPsidUserIds, stopReasonFor } from '../_shared/psidFill.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import {
@@ -114,6 +115,8 @@ import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 //   { action: 'wa_templates' }                     → approved templates.
 //   { action: 'wa_follow_up_status' | 'wa_follow_up_submit' } → the after-24h "write anything" template.
 //   { action: 'wa_send_template', contactId | phone, name, language, params } → template to a chat or a new number.
+//   { action: 'wa_direct_check' | 'wa_direct_setup' | 'wa_direct_test' } → WhatsApp without SendPulse: read the
+//     account at Meta, connect our app to it, send one test message (_shared/metaWhatsApp.ts waDirectAdmin).
 // Active admins only — re-checked here against admin_users, like the other admin-* functions — or
 // X-Admin-Token for server-side calls (pg_net), like admin-send-email.
 
@@ -1018,6 +1021,9 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 // deno-lint-ignore no-explicit-any
 const handleWhatsApp = async (svc: Svc, body: any) => {
    const contactId = typeof body.contactId === 'string' ? body.contactId.trim() : '';
+
+   const direct = await waDirectAdmin(svc, body);
+   if (direct) return direct;
 
    if (body.action === 'wa_chats') {
       const res = await listWhatsAppChats(100);
