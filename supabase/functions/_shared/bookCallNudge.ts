@@ -83,7 +83,8 @@ const sendStep = async (psid: string, nudge: 1 | 2, person: Person): Promise<boo
    const [button, ...moreButtons] = reply.buttons;
    const sent = await sendMessengerMessage(psid, {
       text: nudgeText(nudge, person.locale, person.firstName, reply.text),
-      card: button ? { title: reply.cardTitle, button, moreButtons } : undefined
+      card: button ? { title: reply.cardTitle, button, moreButtons } : undefined,
+      label: 'book_call_nudge'
    }).catch(() => ({ ok: false as const, reason: 'error' }));
    return sent.ok;
 };

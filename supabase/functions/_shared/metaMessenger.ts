@@ -11,6 +11,7 @@
 //   META_APP_SECRET            (optional) the app secret; when set, every webhook post must carry Meta's signature
 
 import { graphNextPath, type PageConversation, pageMessagesFromGraph, type PageOutgoing, pageOutgoingFromGraph, participantName } from './metaConversation.ts';
+import { claimSame, releaseSame, type SameFlags } from './sameMessage.ts';
 
 export const META_PAGE_ID = '1148756028310286';
 // Our own app (Moodeng Messaging). An echo of a message the Page sent carries the id of the app that sent it:
@@ -75,7 +76,7 @@ const errText = (r: { status: number; json: unknown }) => {
 
 // refused: Meta answered and said no (a 4xx with an error), so the message certainly did not go out. False for
 // a timeout or a server error, where it may have: such a send must not be repeated through another route.
-export type MetaSendResult = { ok: true; messageId: string | null; steps: string[] } | { ok: false; reason: string; steps: string[]; refused?: boolean };
+export type MetaSendResult = { ok: true; messageId: string | null; steps: string[]; skipped?: 'said_already' } | { ok: false; reason: string; steps: string[]; refused?: boolean };
 
 /**
  * Sends one Graph `messages` body from our app on the Moodeng Credit Page. Takes control of the thread if
@@ -119,8 +120,17 @@ export const sendPageMessage = async (svc: Svc, psid: string, body: unknown, lab
 };
 
 /** Sends one approved Messenger utility template to a Page-scoped id (works outside the 24h window). */
-export const sendUtilityTemplate = (svc: Svc, psid: string, t: { name: string; language?: string; params: string[] }) =>
-   sendPageMessage(svc, psid, utilityTemplateBody(psid, { name: t.name, language: t.language ?? 'en', params: t.params }), `utility ${t.name}`);
+export const sendUtilityTemplate = async (
+   svc: Svc,
+   psid: string,
+   t: { name: string; language?: string; params: string[] } & SameFlags
+): Promise<MetaSendResult> => {
+   const said = { ...t, label: t.label ?? t.name };
+   if ((await claimSame(svc, psid, said)) === 'same') return { ok: true, messageId: null, steps: ['they have it already'], skipped: 'said_already' };
+   const sent = await sendPageMessage(svc, psid, utilityTemplateBody(psid, { name: t.name, language: t.language ?? 'en', params: t.params }), `utility ${t.name}`);
+   if (!sent.ok && sent.refused === true) await releaseSame(svc, psid, said);
+   return sent;
+};
 
 /** The Graph body for a plain reply inside the 24h window. Pure. */
 export const textMessageBody = (psid: string, text: string) => ({

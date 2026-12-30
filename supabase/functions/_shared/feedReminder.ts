@@ -45,7 +45,7 @@ export const runPandesalRetentionSweep = async (svc: SupabaseClient): Promise<un
 export const runFeedReminders = async (
    svc: SupabaseClient,
    opts: { dry?: boolean } = {},
-   send: Send = (psid, content) => sendMessengerMessage(psid, content)
+   send: Send = (psid, content) => sendMessengerMessage(psid, { ...content, label: 'feed_reminder' })
 ): Promise<{ ok: boolean; sent: number; failed?: number; would?: string[]; error?: string; swept?: unknown }> => {
    const swept = opts.dry ? null : await runPandesalRetentionSweep(svc);
    const withSweep = <T extends object>(out: T) => (swept ? { ...out, swept } : out);

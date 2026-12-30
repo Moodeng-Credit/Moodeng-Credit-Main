@@ -147,7 +147,7 @@ export const handleRemindersStuck = async (req: Request, body: any, svc: Svc): P
       else if (!isInsideMessagingWindow(found.contact, now)) messenger = 'window_closed';
       else {
          const text = buildRemindersStuckMessage(reason, os, borrower.facebook_name || borrower.display_name, signInMethod(auth.user));
-         const result = await sendMessengerMessage(found.id, { text });
+         const result = await sendMessengerMessage(found.id, { text, answers: true });
          messenger = result.ok ? 'sent' : 'failed';
          if (!result.ok) console.error('reminders: messenger send failed', result.reason);
       }

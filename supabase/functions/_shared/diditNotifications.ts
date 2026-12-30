@@ -338,7 +338,9 @@ export const notifyUser = async (
       if (user.messenger_psid) {
          const result = await sendMessengerMessage(user.messenger_psid, {
             text: `${copy.subject}\n\n${copy.body(reason)}`,
-            card: { title: copy.subject, button: { title: copy.cta, url: verifyUrl } }
+            card: { title: copy.subject, button: { title: copy.cta, url: verifyUrl } },
+            // Their new try is on the website: Messenger does not see it.
+            answers: true
          }).catch((err: unknown) => {
             console.error('[diditNotifications] User Messenger notification failed:', err instanceof Error ? err.message : err);
             return null;

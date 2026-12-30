@@ -38,7 +38,11 @@ export const sendFacebookSteps = async (svc: Svc, u: StepsUser, opts: { force: b
    }
 
    let result: FbStepsResult = { ok: false, reason: 'no_channel' };
-   const messenger = await sendMessengerMessage(u.messenger_psid, { text: FB_STEPS_TEXT, card: FB_STEPS_CARD });
+   const messenger = await sendMessengerMessage(u.messenger_psid, {
+      text: FB_STEPS_TEXT,
+      card: FB_STEPS_CARD,
+      ...(opts.force ? { byTeam: true } : { label: 'facebook_steps' })
+   });
    if (messenger.ok) result = { ok: true, channel: 'messenger' };
    else if (u.chat_id) {
       try {

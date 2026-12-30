@@ -4424,7 +4424,7 @@ export const PHOTO_NOT_PROOF_REPLY: Record<'en' | 'fil' | 'id', string> = {
 const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
    const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', userId).maybeSingle();
    if (!u?.messenger_psid) return false;
-   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)] });
+   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)], sameIsNoise: true, label: 'photo_thanks' });
    if (!sent.ok) console.error('messenger photo not-proof reply failed', sent.reason);
    return sent.ok;
 };
@@ -4448,7 +4448,7 @@ const replyPhotoWhy = async (
    const text = says
       ? photoWhyReply(lang, { kind: photoKindOf(why.reason), files: why.files, institution: why.institution, market: u.market, lesson, url: await sendLinkFor(supabase, userId) })
       : PHOTO_NOT_PROOF_REPLY[lang];
-   const sent = await sendMessengerMessage(u.messenger_psid, { text });
+   const sent = await sendMessengerMessage(u.messenger_psid, { text, sameIsNoise: true, label: says ? 'photo_why' : 'photo_thanks' });
    if (!sent.ok) {
       console.error('messenger photo not-proof reply failed', sent.reason);
       return { told: 'none', lessonId: null };
@@ -4490,7 +4490,7 @@ export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
       const lang = langOf(u.preferred_locale, u.market);
       // …and where the next one goes: their website link, not the chat (sendLink.ts).
       const url = await sendLinkFor(supabase, doc.user_id);
-      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n') });
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n'), answers: true });
       if (!sent.ok) {
          console.error('unasked proof ack failed', sent.reason);
          return false;
@@ -6316,7 +6316,9 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    const inChat = left ? msg : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
-      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
+      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } },
+      // They may have sent it again on the website, which Messenger does not see: "still not readable" must reach them.
+      answers: true
    });
    if (messenger.ok) sent.push('Messenger');
    if (idSent) sent.push('Telegram');

@@ -212,11 +212,17 @@ const loadWhyAgain = async (supabase: SupabaseClient, items: Item[], papers: unk
    return whyAgain(items, papers, Array.isArray(unseen) ? unseen.find((u) => u?.tail === true)?.from : null);
 };
 
+/** Links our own rules make (as in app_private.paper_asks). */
+const MADE_BY_APP = new Set([PAPERS_RULE, 'Betting rule', 'Web Pay check', 'Agent check', 'Email']);
+/** Is a person of the team asking now: they made this link, or tapped "Ask again" on it? Pure. */
+export const askedByTeam = (row: { created_by?: string | null; review?: string | null; reviewed_by?: string | null }): boolean =>
+   row.review === 'ask_again' ? !!row.reviewed_by && !row.reviewed_by.startsWith('Papers ') : !!row.created_by && !MADE_BY_APP.has(row.created_by);
+
 /** Send the link to the applicant on every channel they have. `again` = they never answered it: the same link once more. */
 export const sendProofRequest = async (supabase: SupabaseClient, id: string, again = false) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('id, token, user_id, items, status, review, review_note, created_by, sent_at, papers')
+      .select('id, token, user_id, items, status, review, review_note, reviewed_by, created_by, sent_at, papers')
       .eq('id', id)
       .maybeSingle();
    if (!row || row.status !== 'open') return { ok: false, error: 'not open' };
@@ -261,7 +267,8 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string, aga
    }
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${msg.title}\n${msg.body}`,
-      card: { title: msg.title, button: { title: button, url } }
+      card: { title: msg.title, button: { title: button, url } },
+      ...(again || askedByTeam(row) ? { byTeam: true } : { label: 'proof_link' })
    });
    if (messenger.ok) sent.push('Messenger');
    if (user?.chat_id && user.notif_account_activity !== false) {
@@ -722,7 +729,7 @@ export const tellOnceMore = async (supabase: SupabaseClient, id: string, count: 
             !(await teamStepIn(supabase, user.messenger_psid, new Date(Date.now() - 2 * 3_600_000).toISOString())) &&
             (await sayOnce(supabase, user.messenger_psid, key, 7 * 24 * 60))
          ) {
-            const res = await sendMessengerMessage(user.messenger_psid, { text: `${msg.title}\n${msg.body}`, card: { title: msg.title, button: { title: 'Answer', url } } });
+            const res = await sendMessengerMessage(user.messenger_psid, { text: `${msg.title}\n${msg.body}`, card: { title: msg.title, button: { title: 'Answer', url } }, label: 'last_check' });
             if (res.ok) sent.push('Messenger');
             else await unsay(supabase, user.messenger_psid, key);
          }

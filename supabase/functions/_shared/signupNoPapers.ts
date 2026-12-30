@@ -116,7 +116,8 @@ const tell = async (svc: SupabaseClient, item: NoPapersItem, out: Senders, took:
       if (!item.messenger_psid) return false;
       const r = await out.messenger(item.messenger_psid, {
          text: `${text}\n\n👉 ${NO_PAPERS_URL}`,
-         card: { title: PUSH_TITLE[item.step][lang], button: { title: BUTTON[lang], url: `${NO_PAPERS_URL}&lang=${lang}` } }
+         card: { title: PUSH_TITLE[item.step][lang], button: { title: BUTTON[lang], url: `${NO_PAPERS_URL}&lang=${lang}` } },
+         label: 'signup_no_papers'
       });
       return Boolean(r?.ok);
    });

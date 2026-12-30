@@ -146,6 +146,6 @@ Deno.test('sayOnce: one of two at the same moment; an error = quiet; unsay opens
 
 Deno.test('the first reply and the text reminder ask go through sayOnce right before they are sent', async () => {
    const src = async (f: string) => (await Deno.readTextFile(new URL(f, import.meta.url))).replace(/\s+/g, ' ');
-   assert((await src('./messengerSupport.ts')).includes("'first_reply', HOUR_MIN))) return; const sent = await sendMessengerMessage(input.contactId, reply)"));
+   assert((await src('./messengerSupport.ts')).includes("'first_reply', HOUR_MIN))) return; const sent = await sendMessengerMessage(input.contactId, { ...reply, answers: true })"));
    assert((await src('./callBooking.ts')).includes("'text_reminder_ask', DAY_MIN))) { const asked = await sendTextReminderAsk(booked)"));
 });

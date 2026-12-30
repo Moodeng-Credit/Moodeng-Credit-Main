@@ -545,7 +545,7 @@ serve(async (req) => {
       if (!psid || !params.length) return json({ ok: false, reason: 'missing_fields' }, 400);
       const wrongDay = weekdayProblem(params);
       if (wrongDay) return json({ ok: false, reason: wrongDay });
-      return json(await sendUtilityTemplate(svc, psid, { name, params }));
+      return json(await sendUtilityTemplate(svc, psid, { name, params, byTeam: true }));
    }
 
    // Test only: one plain text reply straight through Meta (our app) to one Page-scoped id, to prove we
@@ -618,7 +618,7 @@ serve(async (req) => {
       }>) {
          const psid = r.psid ?? (r.facebook_name ? await findPsidByName(svc, r.facebook_name) : null);
          const sent = psid
-            ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_repay_reminder', params: [r.first_name, r.amount_text, r.due_text] })
+            ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_repay_reminder', params: [r.first_name, r.amount_text, r.due_text], answers: true })
             : ({ ok: false, reason: 'no Messenger id for this person (not in event log, name not unique)', steps: [] } as const);
          await svc.rpc('meta_reminder_report', {
             p_id: r.id,
@@ -831,7 +831,8 @@ serve(async (req) => {
                              ? spinReadyMessengerText(name, lang)
                              : proofNeed
                                ? limitEarnedProofMessengerText(name, lang, proofNeed, claim.source)
-                               : limitEarnedMessengerText(name, lang, claim.source)
+                               : limitEarnedMessengerText(name, lang, claim.source),
+                          label: 'limit_claim'
                        });
                        return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
                     }
@@ -927,7 +928,8 @@ serve(async (req) => {
          if (!resolved) messenger = 'contact not found';
          else {
             const sent = await sendMessengerMessage(resolved.id, {
-               text: note.words === 'spin' ? spinReadyMessengerText(name, lang) : limitUpMessengerText(name, from, to, lang)
+               text: note.words === 'spin' ? spinReadyMessengerText(name, lang) : limitUpMessengerText(name, from, to, lang),
+               label: 'limit_up'
             });
             if (sent.ok) messenger = 'sent';
             else {
@@ -988,7 +990,7 @@ serve(async (req) => {
       if (user.user_role === 'lender') return json({ ok: false, reason: 'not_borrower' });
       const resolved = await resolveContact(svc, user.id, user.messenger_psid);
       if (!resolved) return json({ ok: false, reason: 'contact_not_found' });
-      const result = await sendMessengerMessage(resolved.id, { text, humanAgent: true });
+      const result = await sendMessengerMessage(resolved.id, { text, humanAgent: true, byTeam: true });
       return json(result);
    }
 
