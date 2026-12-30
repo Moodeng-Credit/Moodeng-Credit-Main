@@ -204,6 +204,20 @@
    animation: pt-draw 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
    animation-delay: calc(min(var(--i), 8) * 55ms);
 }
+.pt-mark[data-line] rect {
+   fill: var(--tone);
+   fill-opacity: 0.1;
+   stroke: none;
+   animation: pt-fade 260ms ease-out backwards;
+}
+.pt-mark[data-line][data-main] rect {
+   fill-opacity: 0.22;
+}
+.pt-mark[data-line][data-picked] rect {
+   stroke: var(--tone);
+   stroke-width: 2;
+   stroke-dasharray: none;
+}
 .pt-arrow {
    stroke-width: 2;
    animation: pt-fade 260ms ease-out backwards;
