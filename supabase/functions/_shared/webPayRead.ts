@@ -110,7 +110,7 @@ const words = (r: Omit<WebPayRead, 'line' | 'ask'>): Pick<WebPayRead, 'line' | '
          ask: r.open.n ? PDF_ASK : null
       };
    if (r.level === 'named')
-      return { line: `${r.n === 1 ? 'The one “Web Pay” payment' : `All ${r.n} “Web Pay” payments`} went to ${list(false)}, not to a betting site.`, ask: null };
+      return { line: `${r.n === 1 ? 'The one “Web Pay” payment' : r.n === 2 ? 'Both “Web Pay” payments' : `All ${r.n} “Web Pay” payments`} went to ${list(false)}, not to a betting site.`, ask: null };
    if (r.level === 'few') return { line: `Only a few “Web Pay” payments with no name: ${r.open.n} (${peso(r.open.php)}). That alone says nothing.`, ask: null };
    return {
       line:

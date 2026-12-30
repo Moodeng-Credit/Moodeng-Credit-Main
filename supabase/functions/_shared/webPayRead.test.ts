@@ -72,6 +72,8 @@ Deno.test('a shop explains it: not betting; a transfer or a bank line does not',
    const shop = read([web, paper([pdf('2026-11-01', '03:42 PM', 100, 'SAMPLE BAKERY')])])!;
    assertEquals([shop.level, shop.other, shop.ask, shop.week], ['named', { n: 1, php: 100 }, null, null]);
    assertEquals(shop.line, 'The one “Web Pay” payment went to SAMPLE BAKERY, not to a betting site.');
+   const both = read([paper([app('2026-11-01', '3:43 PM', 100), app('2026-11-02', '3:43 PM', 50)]), paper([pdf('2026-11-01', '03:42 PM', 100, 'SAMPLE BAKERY'), pdf('2026-11-02', '03:42 PM', 50, 'SAMPLE BAKERY')])])!;
+   assertEquals(both.line, 'Both “Web Pay” payments went to SAMPLE BAKERY, not to a betting site.');
    const transfer = { ...pdf('2026-11-01', '03:42 PM', 100), description: 'Transfer to a friend', source_text: '2026-11-01 03:42 PM Transfer to a friend 100.00' };
    assertEquals(read([web, paper([transfer])])!.open.n, 1);
    // The bank's side of the cash-in, a minute before.
