@@ -183,8 +183,8 @@ select pg_temp.ok(two_months = 0, 'the days of two months: the same list as befo
 select set_config('t.two', 'yes', false) \g /dev/null
 select pg_temp.fresh(); select pg_temp.send('papers_history', 'bank_statement', pg_temp.days(61, 30, '{"institution": "BPI"}')), pg_temp.send('papers_history', 'bank_statement', pg_temp.days(29, 0, '{"institution": "BDO"}')) \g /dev/null
 select pg_temp.ok(app_private.papers_history_ok(pg_temp.u()) and app_private.papers_history_ok_before(pg_temp.u()), 'two months from two banks: still taken, as before');
-select pg_temp.fresh(); select pg_temp.send('papers_history', 'gcash_history', pg_temp.days(40, 0)) \g /dev/null
-select pg_temp.ok((pg_temp.row_of('papers_history') -> 'saw' -> 'adds_up')::boolean and pg_temp.row_of('papers_history') ->> 'days' = '41', 'two months: adds up too');
+select pg_temp.fresh(); select pg_temp.send('papers_history', 'gcash_history', pg_temp.days(40, 1)) \g /dev/null
+select pg_temp.ok((pg_temp.row_of('papers_history') -> 'saw' -> 'adds_up')::boolean and pg_temp.row_of('papers_history') ->> 'days' = '40', 'two months: adds up too');
 select set_config('t.two', '', false) \g /dev/null
 
 -- ── what we saw ──
