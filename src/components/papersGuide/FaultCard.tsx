@@ -32,7 +32,7 @@ export default function FaultCard({
             decoding="async"
             draggable={false}
             height={96}
-            src={faultPicture(fault.code)}
+            src={faultPicture(fault)}
             width={96}
          />
          <div className="min-w-0 flex-1">

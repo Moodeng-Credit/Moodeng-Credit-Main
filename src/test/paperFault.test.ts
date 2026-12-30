@@ -3,13 +3,22 @@
 import { act, createElement as h } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { existsSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentsPreview } from '@/app/documents/page';
-import { documentFault, FAULT_COPY, type FaultPaper, faultPicture, paperApp, paperFault, shortHistoryDays } from '@/lib/paperFaults';
+import {
+   documentFault,
+   FAULT_COPY,
+   FAULT_PICTURES,
+   type FaultPaper,
+   faultPicture,
+   paperApp,
+   paperFault,
+   shortHistoryDays
+} from '@/lib/paperFaults';
 import { appGuide, hasAppGuide, stepWithDays } from '@/lib/papersHowTo';
 import { type Paper, type PaperCode, paperFixLine, PAPERS_COPY, parseMyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
 import { HOWTO } from '@/lib/statement/howto';
@@ -138,13 +147,15 @@ describe('every variant', () => {
          }
    });
 
-   it('every code has its own picture of 15 KB at most', () => {
-      for (const code of [...CODES, 'web_pay']) {
-         const file = `public/papers-faults/${code}.webp`;
-         expect(existsSync(file), file).toBe(true);
-         expect(statSync(file).size, file).toBeLessThanOrEqual(15_000);
-      }
-      expect(faultPicture('cut_off')).toBe('/papers-faults/cut_off.webp');
+   it('the pictures: the list is the folder, 15 KB at most, and every one of them is shown by some card', () => {
+      const files = readdirSync('public/papers-faults').sort();
+      expect(files).toEqual([...CODES, 'web_pay', ...FAULT_PICTURES].map((name) => `${name}.webp`).sort());
+      for (const file of files) expect(statSync(`public/papers-faults/${file}`).size, file).toBeLessThanOrEqual(15_000);
+      const shown = new Set(STATES.map(([, s]) => paperFault(s.paper, 'en', NOW)).map((f) => `${f?.code}-${f?.picture}`));
+      expect([...FAULT_PICTURES].filter((name) => !shown.has(name))).toEqual([]);
+      // One that has none: the fault's plain picture.
+      expect(faultPicture({ code: 'cut_off', picture: 'plain' })).toBe('/papers-faults/cut_off.webp');
+      expect(faultPicture({ code: 'cut_off', picture: 'something_new' })).toBe('/papers-faults/cut_off.webp');
    });
 });
 
@@ -316,7 +327,7 @@ describe('the card on the page', () => {
    });
 
    it('every variant, both languages: its words, only its own picture, and one button', async () => {
-      for (const [key, { paper, code }] of STATES)
+      for (const [key, { paper }] of STATES)
          for (const lang of ['en', 'fil'] as const) {
             await show(key, lang);
             const f = paperFault(paper, lang, NOW);
@@ -325,7 +336,7 @@ describe('the card on the page', () => {
             const pictures = [...host.querySelectorAll('img')]
                .map((i) => i.getAttribute('src'))
                .filter((src) => src?.startsWith('/papers-faults/'));
-            expect(pictures, key).toEqual([faultPicture(code)]);
+            expect(pictures, key).toEqual([f && faultPicture(f)]);
             expect(filled().length, `${key} ${lang}`).toBe(1);
          }
    }, 60_000);
