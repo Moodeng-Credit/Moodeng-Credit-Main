@@ -26,6 +26,7 @@ import {
    isTwoMonths,
    lastMonthTo,
    missingDays,
+   MONTH_SPARE,
    rangeWords,
    sameApp
 } from '@/lib/twoMonths';
@@ -247,13 +248,13 @@ export function shortHistoryDays(
    // One month: the days we have of it, from all their files of that account.
    if (paper.window) {
       if (isCrumb(paper)) return { ranges: [{ from: paper.window.from, to: paper.window.to }], today: month.to, rest: true };
-      const missing = missingDays(paper.window);
+      const missing = missingDays(paper.window, MONTH_SPARE);
       return missing.length ? { ranges: missing, today: month.to, rest: true } : { ranges: [month], today: month.to, rest: false };
    }
    const seen = paper.saw?.adds_up === true ? sawDays(paper.saw) : null;
    // Dates outside the last 30 days tell nothing about them: ask for all 30.
    if (seen && seen.to >= month.from && seen.from <= month.to) {
-      const missing = missingDays({ ...month, seen: [seen] });
+      const missing = missingDays({ ...month, seen: [seen] }, MONTH_SPARE);
       if (missing.length) return { ranges: missing, today: month.to, rest: true };
    }
    return { ranges: [month], today: month.to, rest: false };
@@ -276,7 +277,7 @@ const CRUMB = 7;
 export function heldMonth(paper: Paper): (Paper & { code: 'short_history'; late: true }) | null {
    if (paper.id !== 'papers_history' || paper.state !== 'missing' || paper.code || paper.received) return null;
    if (isTwoMonths(paper) || paper.from || !paper.window) return null;
-   if (!daysHeld(paper.window) || !missingDays(paper.window).length) return null;
+   if (!daysHeld(paper.window) || !missingDays(paper.window, MONTH_SPARE).length) return null;
    return { ...paper, state: 'not_enough', code: 'short_history', late: true };
 }
 const isCrumb = (paper: Partial<Pick<FaultPaper, 'late' | 'window'>>): boolean =>
