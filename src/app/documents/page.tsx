@@ -6,7 +6,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import '@/components/papersGuide/papersGuide.css';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 
@@ -370,6 +373,8 @@ export default function DocumentsPage({
       },
       [askAgain, sendDirect]
    );
+
+   usePreloadFilms(READING_FILMS, phase === 'pick');
 
    // Where is their latest send? (Skipped in design previews.)
    useEffect(() => {
@@ -803,10 +808,10 @@ export default function DocumentsPage({
 
             {phase === 'sending' ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-                  <ConnectHero image={CONNECT_HIPPOS.waiting} title="Uploading…" subtitle="Keep this screen open for a moment." />
+                  <ConnectHero title="Uploading…" subtitle="Keep this screen open for a moment." />
                   <HippoStory
                      caption={`Uploading ${Math.min(sentCount + 1, Math.max(1, sendingNames.length))} of ${Math.max(1, sendingNames.length)}…`}
-                     kind="doc"
+                     kind="docsend"
                      tone="light"
                   />
                   <div className="h-3 w-full overflow-hidden rounded-full bg-[#ece6f6] dark:bg-[#2a2235]">
@@ -827,7 +832,6 @@ export default function DocumentsPage({
             {phase === 'checking' ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
-                     image={CONNECT_HIPPOS.waiting}
                      title="Checking your document"
                      subtitle={
                         fromLoan
@@ -836,7 +840,8 @@ export default function DocumentsPage({
                      }
                   />
                   <HippoStory done={checkingStep >= 3} kind="doc" tone="light" />
-                  <ReadingWait lang={ownLang} note={WAIT_COPY.again[ownLang]} since={sentAt} />
+                  {/* The story right above already shows her reading. */}
+                  <ReadingWait art={false} lang={ownLang} note={WAIT_COPY.again[ownLang]} since={sentAt} />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
                      <StepRow state="done" label="Uploaded" />
                      <StepRow state={checkingStep >= 2 ? 'done' : 'active'} label="Reading your document" />
@@ -990,6 +995,8 @@ export default function DocumentsPage({
             {phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
+                     // Something is theirs to do next (finish the sign-up, send the loan request): she does not sit and wait.
+                     film={signupOpen || (fromLoan && (!waitingRead || canSendNow)) ? undefined : <KeepFilm />}
                      image={CONNECT_HIPPOS.waiting}
                      title={waitingRead ? 'We got your paper 💜' : answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
                      subtitle={
@@ -1191,7 +1198,7 @@ export function DocumentsPreview() {
    const step: IncomeDocStep | undefined = params.has('months')
       ? { min: months > 0 ? 60 : 40, months, fresh: false, autoApprove: months === 0, maxShare: null, balance: false, liveCall: false }
       : undefined;
-   // &phase=checking|in_review|approved (with &back=loan for the loan form's last step) shows the later screens.
+   // &phase=sending|checking|in_review|approved (with &back=loan for the loan form's last step) shows the later screens.
    const phaseParam = params.get('phase');
    // &phase=closed&closed=repaid|owing|applied|unknown (&later=1: closed only for now).
    const closed = phaseParam === 'closed' ? ((params.get('closed') as ClosedAccount['kind'] | null) ?? 'applied') : null;
@@ -1201,7 +1208,11 @@ export function DocumentsPreview() {
    const waiting = phaseParam === 'waiting';
    const phase: DocumentsPhase = closed
       ? 'closed'
-      : phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
+      : phaseParam === 'sending' ||
+          phaseParam === 'checking' ||
+          phaseParam === 'in_review' ||
+          phaseParam === 'approved' ||
+          phaseParam === 'resend'
         ? phaseParam
         : weak || waiting
           ? 'in_review'
@@ -1239,7 +1250,7 @@ export function DocumentsPreview() {
                           : []),
                        {
                           id: 'p2',
-                          q: 'Please send a screenshot of the chat or email where you got this payslip, with the date showing.',
+                          q: 'Where did you get this payslip? Please send a screenshot of that place, with the date showing: the email, the chat, or your company’s payslip page. One screenshot is enough for all your payslips.',
                           kind: 'photo' as const
                        }
                     ]

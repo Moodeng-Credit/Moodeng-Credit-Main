@@ -8,6 +8,7 @@ import BorrowerVerificationBadge from '@/components/BorrowerVerificationBadge';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { readSlotHeight, writeSlotHeight } from '@/components/ReservedSlot';
 import UserAvatar from '@/components/UserAvatar';
+import LoadFilm from '@/components/waiting/LoadFilm';
 
 import { useClickOutside } from '@/hooks/useClickOutside';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
@@ -532,8 +533,8 @@ export default function TransactionHistory() {
 
                {/* Transaction list */}
                {isListLoading ? (
-                  <div className="flex justify-center py-16">
-                     <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-md-primary-900" />
+                  <div className="flex justify-center py-8">
+                     <LoadFilm film="receipt" label="Loading" />
                   </div>
                ) : visibleLoans.length > 0 ? (
                   <div className="bg-white rounded-md-lg px-md-2 py-md-3 shadow-md-card flex flex-col gap-md-4">

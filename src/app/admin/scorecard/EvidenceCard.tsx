@@ -1,25 +1,19 @@
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
-import { Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { Circle, CircleCheck, TriangleAlert } from 'lucide-react';
 
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import {
-   type AlsoRow,
-   buildEvidenceCard,
-   dayMonth,
-   type EvidenceKey,
-   type EvidenceRow,
-   type EvidenceState
-} from '@/app/admin/scorecard/evidenceRows';
+import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceKey, type EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { FoldBox, FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
-import { StatGroup, type TileTone } from '@/app/admin/scorecard/StatTiles';
-import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
+import { type Look, STATE_LOOK } from '@/app/admin/scorecard/stateLook';
+import { StatGroup } from '@/app/admin/scorecard/StatTiles';
+import { mayHavePaper, PAPER_WINDOW_ID, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { WhoseBettingBlock } from '@/app/admin/scorecard/WhoseBettingBlock';
 import { PaperInline } from '@/app/admin/user/files/PaperInline';
 import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
@@ -34,17 +28,6 @@ import { whoseTitle } from '../../../../supabase/functions/_shared/betWhose';
 // rice, we hold something. A gap has no colour, and one we never asked about says so. The picture says what the row is
 // about, the pill at the right how it stands.
 
-type Look = { Icon: typeof Circle; tone?: 'good' | 'warn' | 'bad'; box: TileTone };
-const LOOK: Record<EvidenceState, Look> = {
-   covered: { Icon: CircleCheck, tone: 'good', box: 'rice' },
-   partly: { Icon: CircleDot, box: 'rice' },
-   ask: { Icon: TriangleAlert, tone: 'warn', box: 'butter' },
-   found: { Icon: OctagonAlert, tone: 'bad', box: 'blush' },
-   missing: { Icon: Circle, box: 'white' },
-   not_asked: { Icon: CircleHelp, box: 'white' },
-   waiting: { Icon: Clock3, box: 'white' },
-   not_needed: { Icon: Minus, box: 'white' }
-};
 const ART: Record<EvidenceKey, BentoIconName> = {
    payslip: 'payslip',
    history: 'history',
@@ -105,10 +88,7 @@ const INTO_VIEW_MS = 80;
 function useIntoView(row: RefObject<HTMLElement | null>, on: boolean) {
    useEffect(() => {
       if (!on) return undefined;
-      const timer = window.setTimeout(
-         () => row.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }),
-         INTO_VIEW_MS
-      );
+      const timer = window.setTimeout(() => row.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), INTO_VIEW_MS);
       return () => window.clearTimeout(timer);
    }, [on, row]);
 }
@@ -180,9 +160,12 @@ function Row({
 }) {
    const [open, setOpen] = useState(false);
    const id = useId();
-   const { Icon, tone, box } = LOOK[r.state];
+   const { Icon, tone, box } = STATE_LOOK[r.state];
    const see = papers && mayHavePaper(r) ? papers : null;
    const paperOpen = see?.openRow === r.key;
+   /** Its papers are in the window at the side: nothing opens under the row, and it stays as it is. */
+   const inWindow = Boolean(see?.inWindow);
+   const paperUnder = paperOpen && !inWindow;
    const panelId = useId();
    const li = useRef<HTMLLIElement>(null);
    const line = useRef<HTMLDivElement>(null);
@@ -194,11 +177,11 @@ function Row({
    // On the narrow card every row is the same, so the links line up down the card: label and status, then text and links.
    const at = placesOf(narrow, open);
    const seeButton = useRef<HTMLButtonElement>(null);
-   // The sums and the paper are read side by side, so the sums open with it.
+   // Under the row the sums and the paper are read together, so the sums open with it. Next to the window she opens them herself.
    useEffect(() => {
-      if (paperOpen) setOpen(true);
-   }, [paperOpen]);
-   useIntoView(li, paperOpen);
+      if (paperUnder) setOpen(true);
+   }, [paperUnder]);
+   useIntoView(li, paperUnder);
    // Put away with the button under the last page: that button is gone now, so back to the row and the one that opened it.
    const putAway = useRef(false);
    useEffect(() => {
@@ -212,7 +195,14 @@ function Row({
       return () => window.clearTimeout(timer);
    }, [paperOpen]);
    return (
-      <li className="ev-row scroll-mt-16" data-cell={r.key} data-state={r.state} data-tone={box} ref={li}>
+      <li
+         className="ev-row scroll-mt-16"
+         data-cell={r.key}
+         data-paper-shown={paperOpen && inWindow ? '' : undefined}
+         data-state={r.state}
+         data-tone={box}
+         ref={li}
+      >
          <div className={`grid items-start gap-x-1 ${at.grid}`}>
             <span className="ev-pic col-start-1 row-span-2 row-start-1 mt-1">
                <BentoIcon name={ART[r.key]} size={28} />
@@ -225,10 +215,11 @@ function Row({
                   {see ? (
                      <FoldLink
                         aria-busy={see.opening === r.key || undefined}
-                        aria-controls={paperOpen ? panelId : undefined}
+                        aria-controls={paperOpen ? (inWindow ? PAPER_WINDOW_ID : panelId) : undefined}
                         aria-label={`${paperOpen ? 'Hide' : 'See'} the paper: ${r.label}`}
                         data-testid="see-paper"
-                        onClick={() => see.opening !== r.key && see.see(r)}
+                        // A press of a key has no clicks to count.
+                        onClick={(e) => see.opening !== r.key && see.see(r, e.detail === 0)}
                         onFocus={() => see.warm?.()}
                         onPointerEnter={() => see.warm?.()}
                         open={paperOpen}
@@ -284,7 +275,7 @@ function Row({
                {detail.body}
             </div>
          ) : null}
-         {see && paperOpen ? (
+         {see && paperUnder ? (
             <PaperInline
                id={panelId}
                items={see.items}
@@ -355,7 +346,7 @@ export function EvidenceCardBody({
    payslipInOtherName?: boolean;
    /** What they wrote next to their papers on the loan form. */
    notes?: TeamPaperNote[];
-   /** Shows the papers behind a row, under it (useRowPapers.ts); left out, the rows have no such button. */
+   /** Shows the papers behind a row, in a window or under it (useRowPapers.ts); left out, the rows have no such button. */
    papers?: RowPapers;
 }) {
    const view = buildEvidenceCard(card, checklist, user, landed, payslipInOtherName);

@@ -49,6 +49,10 @@ import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from 
 import { addDays, coverageOf, type Coverage, fileRange, isIsoDay, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, monthShown, type Range, thinStatement } from './statementCoverage.ts';
 import { type GapRow, tailCut } from './photoGaps.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
+import { fileMarkers } from './fileForensics.ts';
+import { biggest, clashesWith, type SeenHistory } from './paperClash.ts';
+import { madeUpSigns } from './paperFake.ts';
+import { historySeen, loadPersonHistories } from './paperFindings.ts';
 import { asideBets, type PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
@@ -83,7 +87,7 @@ export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'ol
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
 /** What a statement's first page prints: its last day and its two balances. They tell when the last pages were not sent. */
 export type Printed = { to: string; open: number; close: number };
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null; printed?: Printed | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null; printed?: Printed | null; clash?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
 export type FileOut = {
    path: string;
    mime: string;
@@ -99,12 +103,21 @@ export type FileOut = {
    names_unchecked?: boolean;
    /** The last day and balances printed on it, for the count of days over all files (cutOf). Never in the reply. */
    printed?: Printed;
+   /**
+    * This history and another one of theirs can't both be true for one account (paperClash.ts, George 2026-12-29): the
+    * words for the team. From then on the money in of this statement is not counted. Never in the reply.
+    */
+   clash?: string;
+   /** The file itself says an AI made or redrew it (fileForensics.ts), also a page our reader could not use. For the team. Never in the reply. */
+   ai_stamp?: true;
+   /** A day or an address on it that can't be real (paperFake.ts), in the team's words. Never in the reply. */
+   made_up?: string;
 };
 export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp' | 'made_up'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -170,6 +183,8 @@ export type StatementDeps = {
    scansOn?: () => Promise<boolean>;
    /** Keep the reader's full output of one file (background; never throws, never awaited). */
    saveScan?: (scan: ScanInput) => void;
+   /** The histories we already have of them, from the saved copies. Absent = only this call's files are compared. */
+   earlier?: (userId: string) => Promise<SeenHistory[]>;
 };
 
 /** What a non-statement document is, in the borrower's words ("This looks like a payslip"). Pure. */
@@ -310,6 +325,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          const got = await deps.download(buckets[i] as 'income-docs' | 'pre-screenings', path).catch(() => null);
          const base: FileOut = { path, mime: mimeOf(path, got?.mime ?? ''), pages: null, from: null, to: null, problem: null };
          if (!got) return { out: { ...base, problem: 'upload_failed' as Problem }, rows: [], docWord: null, docKind: null, read: null };
+         const made = fileMarkers(got.bytes);
+         if (made.aiLabel || made.generator) base.ai_stamp = true;
          let password: string | null = null;
          if (base.mime === 'application/pdf') {
             if (readPdfInfo(got.bytes).encrypted) {
@@ -348,12 +365,13 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          // A scan longer than the reader's page photos: every page photo is read for the listed names, next to the read.
          const longScan = base.mime === 'application/pdf' && password === null && (base.pages ?? 0) > STATEMENT_SCAN_PAGES;
          const scanning = longScan ? (deps.scanNames?.(got.bytes, account.names) ?? Promise.resolve(null)).catch(() => null) : Promise.resolve(null);
-         // Every other photo: the line-by-line betting read, next to the read. It never throws; if it ever did, the
-         // photo is one nobody checked.
-         const checking: Promise<PhotoCheck | null> =
-            longScan || !deps.photoGambling
-               ? Promise.resolve(null)
-               : deps.photoGambling(file, password, account.names).catch(() => ({ files: 1, ok: false, lines: 0, listed: [], ai: [], error: 'failed' }));
+         // Every other photo, and a PDF of any length whose text layer is broken: the line-by-line betting read, next to the
+         // read. It never throws; if it ever did, the photo is one nobody checked.
+         const checking: Promise<PhotoCheck | null> = scanning.then((s) =>
+            s || !deps.photoGambling
+               ? null
+               : deps.photoGambling(file, password, account.names).catch(() => ({ files: 1, ok: false, lines: 0, listed: [], ai: [], error: 'failed' }))
+         );
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
          const scanned = await scanning;
          const photo = await checking;
@@ -474,7 +492,34 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       route: anyPdf ? 'file' : 'screenshots',
       problems: [...new Set(results.map((x) => x.out.problem).filter(Boolean))]
    };
+   // Two histories of one account that can't both be true (one with ₱4.15 left, one with ₱152,500): added up they looked like
+   // one good month. The rows stay (betting and lenders are still read from them), the money in is not counted, and a person
+   // decides. The borrower's reply says nothing about it.
    const files = results.map((x) => x.out);
+   const mine = results.flatMap((x) => {
+      const h = x.out.problem === 'wrong_doc' || !('read' in x) || !x.read?.doc ? null : historySeen(x.read.doc.doc_type, x.read.doc);
+      return h ? [{ h, out: x.out }] : [];
+   });
+   // Not loaded: not compared here. The warnings at sign-up compare them again and say so when they can't (redFlags).
+   const others =
+      mine.length && deps.earlier
+         ? await deps.earlier(userId).catch((err) => {
+              console.warn('statement: earlier histories not compared', err instanceof Error ? err.message : err);
+              return [];
+           })
+         : [];
+   const found = mine.flatMap(({ h, out }) => clashesWith(h, [...mine.flatMap((x) => (x.h === h ? [] : [x.h])), ...others]).map((c) => ({ c, out })));
+   // On one file, the biggest difference: the list of files has a size limit when it is saved.
+   const [top] = found.sort((a, b) => biggest(a.c, b.c));
+   if (top) top.out.clash = top.c.text;
+   // A payment on a day still to come: told, and a person decides. The money in is counted as before.
+   for (const x of results) {
+      const [sign] = 'read' in x && x.read?.doc ? madeUpSigns({ docType: x.read.doc.doc_type, extracted: x.read.doc, sentDay: today }) : [];
+      if (sign && !files.some((f) => f.made_up)) x.out.made_up = sign.slice(0, 300);
+   }
+   const notCounted = files.some((f) => f.clash) || row.files.some((f) => f.clash && !paths.includes(f.path));
+   // 0, not null: the save keeps the last number when it gets none.
+   if (notCounted) summary.income_in_php = 0;
    await deps.saveRead(id, files, summary);
 
    // Registration: the same read is the income questions' GCash history (the interviewer follows up on it).
@@ -511,7 +556,9 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
       const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
       // The days the files really show, not first date to last (an old photo next to a new one is not a year of history).
-      const read = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
+      // Two histories that contradict each other: the same, whatever they add up to.
+      const set = notCounted ? { why: 'person' as const, days: coverage.days } : thin;
+      const read = { ...base, statement: true as const, shown_days: coverage.days, ...(set ? { thin: set } : {}) };
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -536,7 +583,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, made_up: _madeUp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
@@ -728,6 +775,7 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
    saveScan: (scan) => {
       keepDocumentScan(svc, scan);
    },
+   earlier: (userId) => loadPersonHistories(svc, userId),
    loadDraft: async (id) => {
       const { data } = await svc.from('borrower_statement_drafts').select('rows').eq('statement_id', id).maybeSingle();
       const rows = (data as { rows?: unknown } | null)?.rows;

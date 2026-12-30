@@ -20,6 +20,7 @@ export type RecruitStage =
    | 'stopped';
 export type RecruitFollowers = 'unknown' | 'under_1k' | '1k_10k' | '10k_50k' | '50k_up';
 export type RecruitTextKind = 'first' | 'follow_up' | 'details';
+export type RecruitLang = 'en' | 'fil';
 
 export interface RecruitPerson {
    id: string;
@@ -38,6 +39,7 @@ export interface RecruitPerson {
 export interface RecruitText {
    id: number;
    kind: RecruitTextKind;
+   lang: RecruitLang;
    label: string;
    body: string;
 }
@@ -57,6 +59,8 @@ export interface RecruitBoard {
    texts: RecruitText[];
    people: RecruitPerson[];
 }
+
+export const LANG_NAME: Record<RecruitLang, string> = { en: 'English', fil: 'Taglish' };
 
 export const PLATFORM_NAME: Record<RecruitPlatform, string> = {
    facebook: 'Facebook',
@@ -163,7 +167,15 @@ export function parseRecruitBoard(raw: unknown): RecruitBoard {
          const x = obj(t);
          const kind = str(x.kind);
          return kind === 'first' || kind === 'follow_up' || kind === 'details'
-            ? [{ id: Number(x.id), kind, label: str(x.label), body: str(x.body) }]
+            ? [
+                 {
+                    id: Number(x.id),
+                    kind,
+                    lang: str(x.lang) === 'fil' ? ('fil' as const) : ('en' as const),
+                    label: str(x.label),
+                    body: str(x.body)
+                 }
+              ]
             : [];
       }),
       people: list(o.people).flatMap((p) => {
@@ -191,6 +203,14 @@ export function parseRecruitBoard(raw: unknown): RecruitBoard {
 }
 
 export const applyLink = (ref: string): string => `https://moodeng.app/creator?r=${encodeURIComponent(ref)}`;
+
+/** The languages the team has texts in. */
+export const recruitLangs = (texts: RecruitText[]): RecruitLang[] =>
+   (Object.keys(LANG_NAME) as RecruitLang[]).filter((l) => texts.some((t) => t.lang === l));
+
+/** The text of this kind in their language, else in the other one: never nothing while there is a text. */
+export const recruitTextFor = (texts: RecruitText[], kind: RecruitTextKind, lang: RecruitLang): RecruitText | undefined =>
+   texts.find((t) => t.kind === kind && t.lang === lang) ?? texts.find((t) => t.kind === kind);
 
 /** The text with everything filled in, the way it is sent. */
 export function fillRecruitText(body: string, person: Pick<RecruitPerson, 'name' | 'ref'>, me: string, line = ''): string {
@@ -292,25 +312,49 @@ export const fetchAdminRecruitBoard = async (): Promise<AdminRecruitBoard> => (a
 export const stopRecruit = async (id: string): Promise<void> => void (await call('admin_recruit_stop', { p_id: id }));
 
 // ── Made-up people for the preview (/recruit-preview, dev only) ────────────────────────────────────────
-// The texts are a PROPOSAL. The live ones are rows in app_private.recruit_texts, put there on George's yes.
+// The live texts are rows in app_private.recruit_texts; these are the same words, for the preview.
 export const PROPOSED_TEXTS: RecruitText[] = [
    {
       id: 1,
       kind: 'first',
+      lang: 'en',
       label: 'First message',
-      body: 'Hi {{name}}! I’m {{me}}, I work with Moodeng, a small online lender. {{line}} We are looking for partners who tell people about us, and we pay for it. Can I send you the details? If not, just tell me and I’ll take your page off our list.'
+      body: 'Hi {{name}}! I’m {{me}}, and I work with Moodeng. We help working people in the Philippines cover the gap before payday with small amounts of credit, and build a credit record they keep. {{line}} We are looking for partners who tell their followers about us, and it is paid. May I send you the details? If not, just say so and I won’t write again.'
    },
    {
       id: 2,
       kind: 'follow_up',
+      lang: 'en',
       label: 'Follow-up',
-      body: 'Hi {{name}}, it’s {{me}} again, about being a Moodeng partner. Would you like to know more? If not, that’s okay, I won’t write again.'
+      body: 'Hi {{name}}, it’s {{me}} from Moodeng again. I wrote a few days ago about being a paid partner. Would you like the details? If not, no problem, this is my last message.'
    },
    {
       id: 3,
       kind: 'details',
+      lang: 'en',
       label: 'How it works',
-      body: 'Thank you! It works like this: you fill in a short form, our team looks at your page, and they agree the pay with you. You get your own code to share. You never collect money from anyone, people pay only in their own Moodeng account. Here is the form: {{form}}'
+      body: 'Thank you! Here is how it works: you fill in a short form, our team looks at your page and agrees the pay with you directly, and you get your own code to share. You never collect money from anyone; people repay only inside their own Moodeng account. Filling in the form does not commit you to anything. The form: {{form}}'
+   },
+   {
+      id: 4,
+      kind: 'first',
+      lang: 'fil',
+      label: 'First message',
+      body: 'Hi {{name}}! Ako si {{me}}, nagtatrabaho ako with Moodeng. Tumutulong kami sa mga may trabaho dito sa Pilipinas na makaraos hanggang sweldo gamit ang maliit na credit, at makabuo ng sarili nilang credit record. {{line}} Naghahanap kami ng partners na magkukuwento tungkol sa amin sa followers nila, at may bayad ito. Pwede ko bang i-send sa’yo ang details? Kung hindi, sabihin mo lang at hindi na ako magme-message ulit.'
+   },
+   {
+      id: 5,
+      kind: 'follow_up',
+      lang: 'fil',
+      label: 'Follow-up',
+      body: 'Hi {{name}}, si {{me}} ulit ito from Moodeng. Nag-message ako noong nakaraan tungkol sa pagiging paid partner namin. Gusto mo bang makita ang details? Kung hindi, okay lang, ito na ang last message ko.'
+   },
+   {
+      id: 6,
+      kind: 'details',
+      lang: 'fil',
+      label: 'How it works',
+      body: 'Salamat! Ganito siya: sagutan mo ang short form, titingnan ng team namin ang page mo at sila ang makikipag-usap sa’yo tungkol sa bayad, tapos may sarili kang code na ishe-share. Hindi ka kailanman maniningil o tatanggap ng pera kahit kanino; sa sarili nilang Moodeng account lang nagbabayad ang mga tao. Walang obligasyon kapag sinagutan mo ang form. Ito ang form: {{form}}'
    }
 ];
 

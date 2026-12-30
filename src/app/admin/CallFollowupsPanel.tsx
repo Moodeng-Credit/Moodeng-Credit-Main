@@ -4,8 +4,12 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { Check } from 'lucide-react';
 
-import { type CallFollowupSuggestion, createProofRequest, getCallFollowups, latestOpenProofLink } from '@/app/admin/adminSupabase';
-import { LinkBox } from '@/app/admin/ProofRequestComposer';
+import { type CallFollowupSuggestion, createProofRequest, getCallFollowups, openProofLinks } from '@/app/admin/adminSupabase';
+import { AskWarningNote } from '@/app/admin/proof/BeforeYouAsk';
+import { alreadyAsked, blockingLinks, heldRows, linkAsksLine, ON_LINK, refusedAsHeld } from '@/app/admin/proof/sameAsk';
+import type { AskWarning } from '@/app/admin/proof/stillNeeded';
+import { useStillNeeded } from '@/app/admin/proof/useStillNeeded';
+import { LinkBox, SendLinkAgain } from '@/app/admin/ProofRequestComposer';
 import StillOwesNote from '@/app/admin/StillOwesNote';
 import { owesMoney, useStillOwes } from '@/app/admin/useStillOwes';
 import { type OpenProofLink, openProofLinkStatus } from '@/lib/proofRequests';
@@ -14,6 +18,7 @@ import { type OpenProofLink, openProofLinkStatus } from '@/lib/proofRequests';
 // whole-month payslips, GScore, the bill when needed) and adds the host's own "ask:" lines word for
 // word. The host sees why each one is ticked, changes the ticks, and taps Send — nothing goes out by
 // itself. When they send it back, the AI reads it and posts to the KYC chat (see callFollowups.ts).
+// What an open link of theirs already asks for, and a paper we hold, can not be ticked (proof/sameAsk.ts).
 
 const FROM_LABEL: Record<CallFollowupSuggestion['from'], string> = {
    always: 'Asked every time',
@@ -22,6 +27,8 @@ const FROM_LABEL: Record<CallFollowupSuggestion['from'], string> = {
    host: 'Your ask line',
    skipped: 'Your skip line'
 };
+
+const HELD: AskWarning = { level: 'have', text: 'We already have this. Need it again? Use “Ask for proof” and say why.' };
 
 export default function CallFollowupsPanel({
    userId,
@@ -49,17 +56,21 @@ export default function CallFollowupsPanel({
    const [ticked, setTicked] = useState<Set<string>>(new Set());
    const [unknownSkips, setUnknownSkips] = useState<string[]>([]);
    const [aiOk, setAiOk] = useState(true);
-   const [existing, setExisting] = useState<OpenProofLink | null>(null);
+   // Their open links, newest first; undefined = still looking.
+   const [links, setLinks] = useState<OpenProofLink[] | undefined>(undefined);
    const owes = useStillOwes(userId);
+   const needed = useStillNeeded(userId);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [made, setMade] = useState<{ token: string } | null>(null);
+   // Rows (by id) the database says we hold, when our own read of the list did not know it.
+   const [heldThere, setHeldThere] = useState<string[]>([]);
 
    useEffect(() => {
       let live = true;
-      void latestOpenProofLink(userId)
-         .then((r) => live && setExisting(r))
-         .catch(() => undefined);
+      openProofLinks(userId)
+         .then((r) => live && setLinks(r))
+         .catch(() => live && setLinks([]));
       getCallFollowups(userId, notes, redFlags)
          .then((r) => {
             if (!live) return;
@@ -81,7 +92,14 @@ export default function CallFollowupsPanel({
          else next.add(id);
          return next;
       });
-   const items = (list ?? []).filter((s) => ticked.has(s.item.id)).map((s) => s.item);
+   const offered = (list ?? []).map((s) => s.item);
+   const onLink = alreadyAsked(offered, links ?? []);
+   // The link to send again is the one that asks for a row below, not always the newest.
+   const blocking = blockingLinks(onLink, links ?? []);
+   const shownLinks = blocking.length ? blocking : (links ?? []).slice(0, 1);
+   const held = new Set([...heldRows(offered, needed).map((i) => i.id), ...heldThere]);
+   const blockedBy = (id: string) => (onLink[id] ? ON_LINK : held.has(id) ? HELD : undefined);
+   const items = offered.filter((i) => ticked.has(i.id) && !blockedBy(i.id));
 
    const send = async () => {
       setBusy(true);
@@ -90,7 +108,10 @@ export default function CallFollowupsPanel({
          const result = await createProofRequest({ userId, items, message: null, send: true });
          setMade({ token: result.token });
       } catch (err) {
-         setError(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+         const text = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
+         const refused = refusedAsHeld(text, items);
+         if (refused) setHeldThere((ids) => [...ids, ...refused.map((i) => i.id)]);
+         setError(text);
       } finally {
          setBusy(false);
       }
@@ -110,7 +131,7 @@ export default function CallFollowupsPanel({
                      Sending their link on Messenger, Telegram and app notifications (whichever they have). When they send it back, the AI
                      reads it and posts what it saw to the KYC chat.
                   </p>
-                  <LinkBox firstName={firstName} token={made.token} />
+                  <LinkBox firstName={firstName} items={items} token={made.token} />
                   <button
                      className="w-full rounded-md bg-[#1f1f1f] py-2 text-[14px] font-semibold text-white"
                      onClick={onFinish}
@@ -128,23 +149,35 @@ export default function CallFollowupsPanel({
                   <div className="mt-3 empty:hidden">
                      <StillOwesNote owes={owes} />
                   </div>
-                  {existing ? (
-                     <p className="mt-2 rounded-md bg-[#fff6e5] p-2 text-[13px] text-[#8a5a00]">
-                        They already have an open link ({openProofLinkStatus(existing)}). Sending makes a second one.
-                     </p>
+                  {shownLinks.length ? (
+                     <div className="mt-2 space-y-3 rounded-md bg-[#fff6e5] p-2 text-[13px] text-[#8a5a00]">
+                        {shownLinks.map((link, n) => (
+                           <div key={link.id}>
+                              <p>
+                                 They {n ? 'also' : 'already'} have an open link ({openProofLinkStatus(link)}).
+                              </p>
+                              <p className="mb-2 break-words">{linkAsksLine(link)}</p>
+                              <SendLinkAgain linkId={link.id} />
+                           </div>
+                        ))}
+                     </div>
                   ) : null}
                   {!list && !error ? <p className="mt-4 text-[14px] text-[#7a7a7a]">Reading your notes and their file…</p> : null}
                   {list ? (
                      <ul className="mt-3 space-y-1.5">
                         {list.map((s) => {
-                           const on = ticked.has(s.item.id);
+                           const blocked = blockedBy(s.item.id);
+                           const on = ticked.has(s.item.id) && !blocked;
                            return (
                               <li key={s.item.id}>
                                  <button
                                     aria-pressed={on}
                                     className={`flex w-full items-start gap-2 rounded-md border px-3 py-2 text-left transition ${
-                                       on ? 'border-[#6d3cff] bg-[#f6f3fc]' : 'border-[#d9d0f0] bg-white hover:bg-[#fafafa]'
+                                       on
+                                          ? 'border-[#6d3cff] bg-[#f6f3fc]'
+                                          : 'border-[#d9d0f0] bg-white enabled:hover:bg-[#fafafa] disabled:cursor-not-allowed disabled:bg-[#fafafa]'
                                     }`}
+                                    disabled={Boolean(blocked)}
                                     onClick={() => toggle(s.item.id)}
                                     type="button"
                                  >
@@ -162,6 +195,7 @@ export default function CallFollowupsPanel({
                                        </span>
                                     </span>
                                  </button>
+                                 <AskWarningNote warning={blocked} />
                               </li>
                            );
                         })}
@@ -181,7 +215,9 @@ export default function CallFollowupsPanel({
                   <div className="mt-4 flex flex-wrap gap-2">
                      <button
                         className="flex-1 rounded-md bg-[#6d3cff] px-3 py-2 text-[14px] font-semibold text-white disabled:opacity-40"
-                        disabled={busy || owes === undefined || !items.length || items.length > 10}
+                        disabled={
+                           busy || owes === undefined || links === undefined || needed === undefined || !items.length || items.length > 10
+                        }
                         onClick={() => void send()}
                         type="button"
                      >

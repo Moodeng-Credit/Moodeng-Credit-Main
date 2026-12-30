@@ -241,8 +241,16 @@ export function nextStepWords(
             turn: c.you,
             title: 'You started a request but did not send it',
             // The form may open empty (an old one is not kept): never "continue where you stopped".
-            line: n ? 'Have these ready. Then open the form and send your request.' : 'Open the form and send it.',
-            action: 'Open the form'
+            // Someone who had a loan before looks for "reloan" (George, 2026-12-29): that word is on the button, and no
+            // line sends them to a button with another name.
+            line: card.again
+               ? n
+                  ? 'Have these ready. Then send your request.'
+                  : undefined
+               : n
+                 ? 'Have these ready. Then open the form and send your request.'
+                 : 'Open the form and send it.',
+            action: card.again ? 'Reloan now' : 'Open the form'
          };
       case 'send_papers':
          return {

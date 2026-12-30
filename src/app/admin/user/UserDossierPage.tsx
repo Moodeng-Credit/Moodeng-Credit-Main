@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
@@ -32,6 +32,8 @@ import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
+import LoanDealLine from '@/app/admin/LoanDealLine';
+import OverrideReject from '@/app/admin/OverrideReject';
 import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
@@ -55,6 +57,7 @@ import {
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
 import FilesSection from '@/app/admin/user/files/FilesSection';
+import { type PaperOpen, paperRoom } from '@/app/admin/user/files/paperRoom';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LadderRow from '@/app/admin/user/LadderRow';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -62,7 +65,6 @@ import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import { dueMoveLine, useLoanDueMoves } from '@/app/admin/user/loanDueMoves';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
-import LoanDealLine from '@/app/admin/LoanDealLine';
 import OldLoanPlanCard from '@/app/admin/user/OldLoanPlanCard';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import PaceRow from '@/app/admin/user/PaceRow';
@@ -186,8 +188,8 @@ function Photo({ label, url }: { label: string; url: string }) {
 }
 
 // Approve for call / Approve for loan / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
-// gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
-// borrower can't be rejected from here, so decided people get no buttons.
+// gets the usual message and a booked call is cancelled on reject. Someone who already has a yes (for a call or a loan) gets
+// "Override reject" instead, which takes it back; a rejected person gets no buttons.
 function AccessButtons({
    userId,
    name,
@@ -201,6 +203,7 @@ function AccessButtons({
 }) {
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+   const [turn, setTurn] = useState(0);
    const decided = status === 'approved' || status === 'rejected';
    const run = async (work: () => Promise<{ ok: boolean; summary: string }>) => {
       setBusy(true);
@@ -208,6 +211,7 @@ function AccessButtons({
       try {
          const result = await work();
          setNote({ ok: result.ok, text: result.summary });
+         setTurn((n) => n + 1);
          onChanged();
       } catch (err) {
          setNote({ ok: false, text: err instanceof Error ? err.message : 'Could not save.' });
@@ -219,12 +223,14 @@ function AccessButtons({
       if (window.confirm(`Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`))
          void run(() => rejectAdminUser(userId));
    };
-   if (decided && !note) return null;
+   if (status === 'rejected' && !note) return null;
    return (
       <>
-         {!decided ? (
-            <>
-               <ApproveButtons busy={busy} name={name} run={(_, work) => run(work)} size="sm" userId={userId} />
+         {!decided ? <ApproveButtons busy={busy} name={name} run={(_, work) => run(work)} size="sm" userId={userId} /> : null}
+         <OverrideReject
+            busy={busy}
+            name={name}
+            otherwise={
                <button
                   type="button"
                   disabled={busy}
@@ -233,8 +239,13 @@ function AccessButtons({
                >
                   Reject
                </button>
-            </>
-         ) : null}
+            }
+            run={run}
+            size="sm"
+            status={status}
+            turn={turn}
+            userId={userId}
+         />
          {note ? (
             <p className={`max-w-[14rem] text-[13px] font-semibold ${note.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{note.text}</p>
          ) : null}
@@ -1273,7 +1284,7 @@ function PageSkeleton() {
    );
 }
 
-function DossierBody({ userId }: { userId: string }) {
+function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (open: PaperOpen | null) => void }) {
    const [d, setD] = useState<Dossier | null | undefined>(undefined);
    const [turn, setTurn] = useState(0);
    const [error, setError] = useState<string | null>(null);
@@ -1337,7 +1348,7 @@ function DossierBody({ userId }: { userId: string }) {
          >
             <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]" id="evidence-card">
                <div className="min-w-0 space-y-5">
-                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
+                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} onPaperOpen={onPaperOpen} userId={userId} />
                   <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                </div>
                <div className="min-w-0 space-y-5">
@@ -1457,6 +1468,7 @@ function PageLinks() {
    return (
       <nav
          aria-label="On this page"
+         data-page-links=""
          className="sticky top-0 z-20 mt-5 mx-[calc(50%-50vw)] overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-[calc(50vw-50%)]"
       >
          <ul className="flex gap-1 py-1.5">
@@ -1509,12 +1521,15 @@ function FullReads({ dossier, evidenceLoad, userId }: { dossier: Dossier; eviden
 
 export default function UserDossierPage() {
    const { userId = '' } = useParams<{ userId: string }>();
+   const main = useRef<HTMLElement>(null);
+   // The papers open in a window at the right; the page makes room for it, so it never covers the team's notes.
+   const onPaperOpen = useMemo(() => paperRoom(() => main.current), []);
    return (
       <AdminLiveProvider>
-         <main className="min-h-screen overflow-x-clip bg-[#120429] px-4 py-6 text-white sm:px-8">
+         <main className="min-h-screen overflow-x-clip bg-[#120429] px-4 py-6 text-white sm:px-8" ref={main}>
             <div className="mx-auto max-w-[1400px]">
                <PersonTopBar userId={userId} search={<AdminQuickSearch />} />
-               <DossierBody key={userId} userId={userId} />
+               <DossierBody key={userId} onPaperOpen={onPaperOpen} userId={userId} />
             </div>
          </main>
       </AdminLiveProvider>

@@ -210,7 +210,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
                open: [
                   {
                      id: 'p2',
-                     q: 'Please send a screenshot of the chat or email where you got this payslip, with the date showing.',
+                     q: 'Where did you get this payslip? Please send a screenshot of that place, with the date showing: the email, the chat, or your company’s payslip page. One screenshot is enough for all your payslips.',
                      kind: 'photo'
                   }
                ]

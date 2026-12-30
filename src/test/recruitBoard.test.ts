@@ -13,6 +13,8 @@ import {
    parseRecruitBoard,
    PROPOSED_TEXTS,
    RECRUIT_SAMPLE,
+   recruitLangs,
+   recruitTextFor,
    recruitToday,
    saveApplicationSource
 } from '@/lib/recruitBoard';
@@ -98,7 +100,19 @@ describe('find partners: rules', () => {
 
    it('the proposed texts name no amount and offer a way out', () => {
       for (const t of PROPOSED_TEXTS) expect(t.body).not.toMatch(/[$₱]|\d/);
-      expect(PROPOSED_TEXTS.find((t) => t.kind === 'first')?.body).toContain('off our list');
+      expect(recruitTextFor(PROPOSED_TEXTS, 'first', 'en')?.body).toContain('I won’t write again');
+      expect(recruitTextFor(PROPOSED_TEXTS, 'first', 'fil')?.body).toContain('hindi na ako magme-message ulit');
+   });
+
+   it('each text is there in both languages, and one language alone is used for everybody', () => {
+      expect(recruitLangs(PROPOSED_TEXTS)).toEqual(['en', 'fil']);
+      for (const kind of ['first', 'follow_up', 'details'] as const)
+         for (const lang of ['en', 'fil'] as const) expect(recruitTextFor(PROPOSED_TEXTS, kind, lang)).toMatchObject({ kind, lang });
+      const english = PROPOSED_TEXTS.filter((t) => t.lang === 'en');
+      expect(recruitLangs(english)).toEqual(['en']);
+      expect(recruitTextFor(english, 'first', 'fil')?.lang).toBe('en');
+      // An answer from before the language was sent.
+      expect(parseRecruitBoard({ texts: [{ id: 1, kind: 'first', label: 'a', body: 'b' }] }).texts[0].lang).toBe('en');
    });
 
    it('anything odd from the server is closed, not open', () => {
@@ -134,11 +148,23 @@ describe('find partners: the page', () => {
       await type(card.querySelector('textarea')!, 'You earn $5 with us');
       expect(button('I sent it', card).disabled).toBe(true);
       await type(card.querySelector('textarea')!, 'I liked your answers under the last post.');
-      expect(card.textContent).toContain('I’m Hana, I work with Moodeng');
+      expect(card.textContent).toContain('I’m Hana, and I work with Moodeng');
       await click(button('I sent it', card));
       expect(container.querySelector('article[aria-label="VA Life by Carlo"]')).toBeNull();
       expect(text()).toContain('7 new people today');
       expect(rpc).not.toHaveBeenCalled();
+   });
+
+   it('preview: Taglish changes every text and is kept for the next visit', async () => {
+      window.localStorage.removeItem('recruit-lang');
+      await show('/recruit-preview', true);
+      expect(text()).not.toContain('Ako si Hana');
+      await click(button('Taglish'));
+      expect(text()).toContain('Ako si Hana');
+      expect(text()).not.toContain('and I work with Moodeng');
+      expect(button('Taglish').getAttribute('aria-pressed')).toBe('true');
+      expect(window.localStorage.getItem('recruit-lang')).toBe('fil');
+      window.localStorage.removeItem('recruit-lang');
    });
 
    it('preview: saving needs all four looks', async () => {

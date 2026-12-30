@@ -1,6 +1,19 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { askAgainNote, asksWhoseName, BILL_MINE, BILL_OTHER, missingItems, nameOnBill, openProofLinkStatus, type ProofItem, proofLinkMessage } from '@/lib/proofRequests';
+import {
+   ALSO_WALLET_LABEL,
+   askAgainNote,
+   asksWhoseName,
+   BILL_MINE,
+   BILL_OTHER,
+   missingItems,
+   nameOnBill,
+   openProofLinkStatus,
+   PROOF_PRESETS,
+   type ProofItem,
+   proofLinkMessage
+} from '@/lib/proofRequests';
 
 const items: ProofItem[] = [
    { id: 'visa', kind: 'proof', label: 'Visa' },
@@ -25,6 +38,27 @@ describe('proof request page', () => {
    it('writes the Messenger message with their first name and the link', () => {
       expect(proofLinkMessage('Ana', 'abc')).toContain('Hi Ana!');
       expect(proofLinkMessage(null, 'abc')).toMatch(/^Hi! .*\nhttps:\/\/moodeng\.app\/proof\/abc$/s);
+   });
+
+   it('speaks of a call only on a link made on the call sheet', () => {
+      const hand = [{ id: 'work', kind: 'proof' as const, label: 'Work' }];
+      for (const rows of [undefined, hand]) {
+         const text = proofLinkMessage('Ana', 'abc', rows);
+         expect(text).toContain('please send what we ask for here');
+         expect(text).not.toMatch(/\bcall\b|talked/);
+      }
+      expect(proofLinkMessage('Ana', 'abc', [{ id: 'cf_bank', kind: 'proof', label: 'Bank' }])).toContain('Thanks for the call');
+   });
+
+   it('the history is two rows, and the database knows the second one by the same words', () => {
+      expect(PROOF_PRESETS.some((p) => p.label === 'GCash or Maya history')).toBe(false);
+      expect(PROOF_PRESETS.filter((p) => ['papers_history', 'wallet'].includes(p.id)).map((p) => [p.id, p.label])).toEqual([
+         ['papers_history', 'The account your pay goes into'],
+         ['wallet', 'Your GCash or Maya, last 30 days']
+      ]);
+      expect(readFileSync('supabase/migrations/20261230070000_team_link_no_repeat.sql', 'utf8')).toContain(
+         `i ->> 'label' = '${ALSO_WALLET_LABEL}'`
+      );
    });
 });
 

@@ -1,11 +1,12 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ChevronLeft, ExternalLink, RefreshCw } from 'lucide-react';
+import { Check, ExternalLink } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { Clay, Ring, SavedCard, useSavedNote } from '@/app/follow-up/parts';
 import {
    BUTTON,
    BUTTON_MAIN,
@@ -13,10 +14,14 @@ import {
    ContractGate,
    ContractPanel,
    copyText,
+   HelperShell,
+   INK,
    MUTED,
-   PURPLE_GRADIENT,
+   PURPLE,
    SOFT_PANEL,
-   WARN
+   SECTION_TITLE as TITLE,
+   WARN,
+   CARD as WHITE_CARD
 } from '@/app/follow-up/shared';
 import { FOLLOW_UP_SAMPLE_CONTRACT } from '@/lib/followUpBoard';
 import {
@@ -26,6 +31,7 @@ import {
    fillRecruitText,
    FOLLOWERS,
    FOLLOWERS_NAME,
+   LANG_NAME,
    lineProblem,
    LOOKS,
    moveRecruit,
@@ -35,11 +41,14 @@ import {
    type RecruitAnswer,
    type RecruitBoard,
    type RecruitFollowers,
+   type RecruitLang,
+   recruitLangs,
    type RecruitPerson,
    type RecruitPlatform,
    recruitProblem,
    recruitSent,
    type RecruitText,
+   recruitTextFor,
    type RecruitTextKind,
    recruitToday,
    recruitWarned,
@@ -49,7 +58,6 @@ import {
    STAGES
 } from '@/lib/recruitBoard';
 import type { RootState } from '@/store/store';
-import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 
 /**
  * /recruit: "Find partners" for one person the team trusts (app_private.recruiters). Today = who answered, whose
@@ -59,27 +67,26 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
  */
 
 type Tab = 'today' | 'find' | 'everyone' | 'contract';
-const TABS: { id: Tab; label: string }[] = [
-   { id: 'today', label: 'Today' },
-   { id: 'find', label: 'Find' },
-   { id: 'everyone', label: 'Everyone' },
-   { id: 'contract', label: 'Contract' }
+const TABS: { id: Tab; label: string; icon: string }[] = [
+   { id: 'today', label: 'Today', icon: 'calendar' },
+   { id: 'find', label: 'Find', icon: 'look' },
+   { id: 'everyone', label: 'Everyone', icon: 'contacts' },
+   { id: 'contract', label: 'Contract', icon: 'papers' }
 ];
 
-const HERO_GRADIENT = 'linear-gradient(180deg, #7f86f6 0%, #8c94f7 100%)';
-const SECTION_TITLE = 'mt-6 text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]';
-const CARD = 'mt-3 rounded-[18px] bg-dv2-card p-4';
-const NAME = 'min-w-0 break-words text-[17px] font-bold leading-6 text-[#2f2540] dark:text-[#f3edf9]';
-const PILL =
-   'shrink-0 rounded-full bg-[#ece9ff] px-3 py-1 text-[14px] font-bold leading-5 text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#b3a6ff]';
+const SECTION_TITLE = `mt-6 px-1 ${TITLE}`;
+const CARD = `mt-3 p-4 ${WHITE_CARD}`;
+const NAME = `fu-title min-w-0 break-words text-[19px] leading-6 ${INK}`;
+/** The text as it is sent. It can be pressed and held where copying does not work. */
+const MESSAGE = `mt-3 select-text whitespace-pre-wrap break-words text-[15px] leading-[22px] ${INK} ${SOFT_PANEL}`;
 const INPUT =
-   'mt-1.5 block min-h-[48px] w-full rounded-[12px] border border-[#d9d2ee] bg-white px-3.5 py-2.5 text-[16px] font-normal leading-6 text-[#2f2540] placeholder:text-[#857799] focus:border-[#6b55f7] focus:outline-none dark:border-[#3a3150] dark:bg-[#1b1626] dark:text-white';
+   'mt-1.5 block min-h-[48px] w-full rounded-[12px] border border-[#d9d2ee] bg-white px-3.5 py-2.5 text-[16px] font-normal leading-6 text-[#2f2540] placeholder:text-[#857799] focus:border-[#613def] focus:outline-none dark:border-[#3a3150] dark:bg-[#1b1626] dark:text-white';
 const LABEL = 'block text-[15px] font-bold text-[#594d65] dark:text-[#d9cfe6]';
 const QUIET_LINK =
-   'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 disabled:opacity-60 dark:text-[#b3a6ff]';
+   'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#5126cb] underline underline-offset-2 disabled:opacity-60 dark:text-[#b3a6ff]';
 
 /** Does something on the server, then reads the list again. Throws nothing: a problem comes back as words. */
-type Act = (work: () => Promise<RecruitAnswer>, local: (b: RecruitBoard) => RecruitBoard) => Promise<string | null>;
+type Act = (work: () => Promise<RecruitAnswer>, local: (b: RecruitBoard) => RecruitBoard, saved?: string) => Promise<string | null>;
 
 function MainButton({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
    return (
@@ -88,7 +95,6 @@ function MainButton({ children, onClick, disabled }: { children: ReactNode; onCl
          onClick={onClick}
          disabled={disabled}
          className={clsx(BUTTON, disabled ? 'bg-[#e6e2ec] text-[#6b6078] dark:bg-[#2a2235] dark:text-[#a99cba]' : BUTTON_MAIN)}
-         style={disabled ? undefined : { backgroundImage: PURPLE_GRADIENT }}
       >
          {children}
       </button>
@@ -112,70 +118,70 @@ function Problem({ children }: { children: string | null }) {
    ) : null;
 }
 
-function Shell({ children, onRefresh, refreshing }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+function Shell(props: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
    return (
-      // Names and pages of people who did not ask to be here: never in session recordings.
-      <div className="ph-no-capture min-h-screen overflow-x-hidden bg-dv2-page" data-clarity-mask="true">
-         <div className="mx-auto max-w-[440px] px-4 pb-20">
-            <header
-               className="relative -mx-4 overflow-hidden"
-               style={{
-                  backgroundImage: HERO_GRADIENT,
-                  maskImage: 'linear-gradient(180deg, #000 72%, transparent 100%)',
-                  WebkitMaskImage: 'linear-gradient(180deg, #000 72%, transparent 100%)'
-               }}
-            >
-               <Link to="/" className="absolute left-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white" aria-label="Home">
-                  <ChevronLeft className="h-7 w-7" strokeWidth={2.4} />
-               </Link>
-               {onRefresh ? (
-                  <button
-                     type="button"
-                     onClick={onRefresh}
-                     disabled={refreshing}
-                     className="absolute right-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white disabled:opacity-60"
-                     aria-label="Refresh"
-                  >
-                     <RefreshCw className={clsx('h-5 w-5', refreshing && 'animate-spin motion-reduce:animate-none')} strokeWidth={2.4} />
-                  </button>
-               ) : null}
-               <div className="px-6 pt-12 text-center">
-                  <h1
-                     className="text-[36px] font-black uppercase italic leading-none tracking-[-1px] text-white"
-                     style={{ textShadow: '0 3px 0 rgba(91,68,230,0.35)' }}
-                  >
-                     Find partners
-                  </h1>
-                  <p className="mt-1 text-[18px] font-extrabold italic leading-6 text-white">Good people who tell others about us</p>
-               </div>
-               <img
-                  src={DASHBOARD_V2_ASSETS.affiliateHero}
-                  alt=""
-                  className="-mt-2 block w-full"
-                  style={{
-                     maskImage: 'linear-gradient(180deg, transparent 0%, #000 16%)',
-                     WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 16%)'
-                  }}
-               />
-            </header>
-            <div className="relative z-10 -mt-10">{children}</div>
-         </div>
-      </div>
+      <HelperShell
+         title="Find partners"
+         line="Find them and say hello"
+         hippo={{ src: '/hippos/connect/hello.webp', width: 366, height: 480, place: 'right-9 top-1.5 w-[84px] min-[380px]:w-[104px]' }}
+         {...props}
+      />
    );
 }
 
 function CardHead({ person }: { person: RecruitPerson }) {
    return (
       <>
-         <div className="flex items-start justify-between gap-2">
-            <h3 className={NAME}>{person.name}</h3>
-            <span className={PILL}>{PLATFORM_NAME[person.platform]}</span>
-         </div>
-         <p className={clsx('mt-1 break-words text-[14px] leading-5', MUTED)}>
-            {person.why}
-            {person.followers === 'unknown' ? null : ` · ${FOLLOWERS_NAME[person.followers]}`}
+         <h3 className={NAME}>{person.name}</h3>
+         <p className={clsx('mt-0.5 text-[14px] leading-5', MUTED)}>
+            {PLATFORM_NAME[person.platform]}
+            {person.followers === 'unknown' ? null : `, ${FOLLOWERS_NAME[person.followers]}`}
          </p>
+         <p className={clsx('mt-1 break-words text-[15px] leading-5', INK)}>{person.why}</p>
       </>
+   );
+}
+
+/** English or Taglish, for every text on the page. Only there when the team has texts in both. */
+function LangSwitch({ langs, lang, onPick }: { langs: RecruitLang[]; lang: RecruitLang; onPick: (l: RecruitLang) => void }) {
+   if (langs.length < 2) return null;
+   return (
+      <div role="group" aria-label="Language of the messages" className={clsx(WHITE_CARD, 'mt-3 flex items-center gap-1 p-1')}>
+         <span className={clsx('min-w-0 flex-1 pl-3 text-[14px] font-semibold leading-5', MUTED)}>Write in</span>
+         {langs.map((l) => (
+            <button
+               key={l}
+               type="button"
+               aria-pressed={l === lang}
+               onClick={() => onPick(l)}
+               className={clsx(
+                  'fu-press min-h-[44px] rounded-[16px] px-5 text-[15px] font-bold',
+                  l === lang ? clsx('text-white', PURPLE) : INK
+               )}
+            >
+               {LANG_NAME[l]}
+            </button>
+         ))}
+      </div>
+   );
+}
+
+/** A word for the search box of another app: one tap copies it. */
+function SearchWord({ word }: { word: string }) {
+   const [copied, setCopied] = useState(false);
+   useEffect(() => {
+      if (!copied) return undefined;
+      const timer = setTimeout(() => setCopied(false), 1600);
+      return () => clearTimeout(timer);
+   }, [copied]);
+   return (
+      <button
+         type="button"
+         onClick={() => void copyText(word).then(setCopied)}
+         className={clsx('fu-press min-h-[44px] rounded-[14px] px-3.5 text-[15px] font-semibold', BUTTON_QUIET)}
+      >
+         {copied ? 'Copied' : word}
+      </button>
    );
 }
 
@@ -234,7 +240,8 @@ function WriteCard({
             ...b,
             first_today: b.first_today + (first ? 1 : 0),
             people: b.people.map((p) => (p.id === person.id ? { ...p, stage: 'contacted', followed_up: !first, next_on: null } : p))
-         })
+         }),
+         `You wrote to ${person.name}`
       );
       setProblem(why);
       setBusy(false);
@@ -260,14 +267,7 @@ function WriteCard({
             </label>
          ) : null}
          {first && line.trim().length >= 10 && wrong ? <Problem>{wrong}</Problem> : null}
-         <p
-            className={clsx(
-               SOFT_PANEL,
-               'mt-3 select-text whitespace-pre-wrap break-words text-[15px] leading-[22px] text-[#2f2540] dark:text-[#e6def2]'
-            )}
-         >
-            {full}
-         </p>
+         <p className={MESSAGE}>{full}</p>
          <div className="mt-3 flex gap-2">
             <CopyText text={full} disabled={!!wrong} />
             <OpenPage person={person} />
@@ -310,7 +310,8 @@ function ReplyCard({
       setBusy(true);
       const why = await act(
          () => moveRecruit(person.id, 'handed_over'),
-         (b) => ({ ...b, people: b.people.map((p) => (p.id === person.id ? { ...p, stage: 'handed_over' } : p)) })
+         (b) => ({ ...b, people: b.people.map((p) => (p.id === person.id ? { ...p, stage: 'handed_over' } : p)) }),
+         `${person.name} is with the team now`
       );
       setProblem(why);
       setBusy(false);
@@ -320,14 +321,7 @@ function ReplyCard({
          <CardHead person={person} />
          {text ? (
             <>
-               <p
-                  className={clsx(
-                     SOFT_PANEL,
-                     'mt-3 select-text whitespace-pre-wrap break-words text-[15px] leading-[22px] text-[#2f2540] dark:text-[#e6def2]'
-                  )}
-               >
-                  {text}
-               </p>
+               <p className={MESSAGE}>{text}</p>
                <p className={clsx('mt-2 text-[14px] leading-5', MUTED)}>If they ask about pay: “Our team agrees it with you.”</p>
             </>
          ) : null}
@@ -424,10 +418,22 @@ function Warned({ board, act }: { board: RecruitBoard; act: Act }) {
    );
 }
 
-function Today({ board, act, onFind }: { board: RecruitBoard; act: Act; onFind: () => void }) {
+function Today({
+   board,
+   act,
+   onFind,
+   lang,
+   onLang
+}: {
+   board: RecruitBoard;
+   act: Act;
+   onFind: () => void;
+   lang: RecruitLang;
+   onLang: (l: RecruitLang) => void;
+}) {
    const [off, setOff] = useState<string | null>(null);
    const { replies, due, fresh, left } = recruitToday(board);
-   const text = (kind: RecruitTextKind) => board.texts.find((t) => t.kind === kind);
+   const text = (kind: RecruitTextKind) => recruitTextFor(board.texts, kind, lang);
    const first = text('first');
    const again = text('follow_up');
    const nothing = !replies.length && !due.length && !fresh.length;
@@ -448,14 +454,18 @@ function Today({ board, act, onFind }: { board: RecruitBoard; act: Act; onFind: 
 
    return (
       <>
-         <div className="mt-4 rounded-[18px] bg-[#2b2143] px-4 py-3.5 text-white">
-            <p className="text-[22px] font-extrabold leading-7">{headline}</p>
-            <p className="mt-0.5 text-[15px] leading-5 text-[#d6ccef]">
-               {left === 0 ? `You wrote to ${board.first_today} new people today` : `You can write to ${left} new people today`}
-            </p>
-         </div>
+         <section aria-label="Today" className={clsx(WHITE_CARD, 'mt-3 flex items-center gap-3.5 px-4 py-3.5')}>
+            <Ring done={Math.min(board.first_today, board.cap)} total={board.cap} />
+            <div className="min-w-0">
+               <p className={clsx('fu-title text-[22px] leading-7', INK)}>{headline}</p>
+               <p className={clsx('text-[15px] leading-5', MUTED)}>
+                  {left === 0 ? `You wrote to ${board.first_today} new people today` : `You can write to ${left} new people today`}
+               </p>
+            </div>
+         </section>
+         {nothing ? null : <LangSwitch langs={recruitLangs(board.texts)} lang={lang} onPick={onLang} />}
          {!first || !again ? (
-            <p className={clsx(SOFT_PANEL, 'mt-3 text-[15px] leading-[22px] text-[#3d3347] dark:text-[#e6def2]')}>
+            <p className={clsx(SOFT_PANEL, 'mt-3 text-[15px] leading-[22px]', INK)}>
                The team is still working on the texts. You can already add people.
             </p>
          ) : null}
@@ -472,15 +482,16 @@ function Today({ board, act, onFind }: { board: RecruitBoard; act: Act; onFind: 
             ? fresh.map((p) => row(p, <WriteCard person={p} text={first} me={board.me} act={act} onDoNotWrite={() => setOff(p.id)} />))
             : null}
          {nothing ? (
-            <div className={clsx(CARD, 'text-center')}>
-               <p className={clsx('text-[15px] leading-[22px]', MUTED)}>
+            <div className={clsx(CARD, 'flex flex-col items-center py-7 text-center')}>
+               <Clay name="look" size={64} />
+               <p className={clsx('mt-3 text-[16px] leading-[22px]', INK)}>
                   {left === 0
                      ? waiting
                         ? `${waiting} more ${waiting === 1 ? 'is' : 'are'} ready for tomorrow.`
                         : 'Add a few people for tomorrow.'
                      : 'Add five people, then write to them.'}
                </p>
-               <div className="mt-3 flex">
+               <div className="mt-4 flex w-full">
                   <MainButton onClick={onFind}>Add a person</MainButton>
                </div>
             </div>
@@ -565,11 +576,13 @@ function Find({ act, sample }: { act: Act; sample: boolean }) {
       <>
          <h2 className={SECTION_TITLE}>Words to search for</h2>
          <div className={CARD}>
-            <p className={clsx('text-[14px] leading-5', MUTED)}>Type these in the search of Facebook, TikTok or YouTube.</p>
+            <p className={clsx('text-[14px] leading-5', MUTED)}>
+               Tap one to copy it, then paste it in the search of Facebook, TikTok or YouTube.
+            </p>
             <ul className="mt-3 flex flex-wrap gap-2">
                {SEARCH_WORDS.map((w) => (
-                  <li key={w} className={PILL}>
-                     {w}
+                  <li key={w}>
+                     <SearchWord word={w} />
                   </li>
                ))}
             </ul>
@@ -650,19 +663,14 @@ function Find({ act, sample }: { act: Act; sample: boolean }) {
                            setLooks((was) => (e.target.checked ? [...was, l] : was.filter((x) => x !== l)));
                            setProblem(null);
                         }}
-                        className="h-6 w-6 shrink-0 accent-[#6b55f7]"
+                        className="h-6 w-6 shrink-0 accent-[#613def]"
                      />
                      {l}
                   </label>
                ))}
             </fieldset>
             <Problem>{problem}</Problem>
-            <button
-               type="submit"
-               disabled={busy}
-               className={clsx(BUTTON, BUTTON_MAIN, 'mt-4 w-full disabled:opacity-60')}
-               style={{ backgroundImage: PURPLE_GRADIENT }}
-            >
+            <button type="submit" disabled={busy} className={clsx(BUTTON, BUTTON_MAIN, 'mt-4 w-full disabled:opacity-60')}>
                {busy ? 'Saving…' : 'Save'}
             </button>
             {saved ? (
@@ -682,10 +690,18 @@ function Everyone({ board, act }: { board: RecruitBoard; act: Act }) {
       setProblem(
          await act(
             () => moveRecruit(p.id, 'replied'),
-            (b) => ({ ...b, people: b.people.map((x) => (x.id === p.id ? { ...x, stage: 'replied', next_on: null } : x)) })
+            (b) => ({ ...b, people: b.people.map((x) => (x.id === p.id ? { ...x, stage: 'replied', next_on: null } : x)) }),
+            `${p.name} is under Today now`
          )
       );
-   if (!board.people.length) return <p className={clsx(CARD, 'text-[15px]', MUTED)}>Nobody here yet. Add someone under Find.</p>;
+   if (!board.people.length)
+      return (
+         <div className={clsx(CARD, 'flex flex-col items-center py-7 text-center')}>
+            <Clay name="contacts" size={64} />
+            <p className={clsx('fu-title mt-3 text-[18px] leading-6', INK)}>Nobody here yet</p>
+            <p className={clsx('mt-1 text-[15px] leading-5', MUTED)}>Add someone under Find.</p>
+         </div>
+      );
    return (
       <>
          <Problem>{problem}</Problem>
@@ -697,20 +713,18 @@ function Everyone({ board, act }: { board: RecruitBoard; act: Act }) {
                   <h2 className={SECTION_TITLE}>
                      {STAGE_NAME[stage]} ({people.length})
                   </h2>
-                  <ul className="mt-3 overflow-hidden rounded-[18px] bg-dv2-card">
+                  <ul className={clsx(WHITE_CARD, 'mt-3 overflow-hidden')}>
                      {people.map((p, i) => (
                         <li key={p.id} className={clsx('px-4 py-3', i > 0 && 'border-t border-[#ece9f1] dark:border-[#2c2439]')}>
-                           <div className="flex items-start justify-between gap-2">
-                              <a
-                                 href={p.link}
-                                 target="_blank"
-                                 rel="noopener noreferrer"
-                                 className={clsx(NAME, 'py-1 underline underline-offset-2')}
-                              >
-                                 {p.name}
-                              </a>
-                              <span className={PILL}>{PLATFORM_NAME[p.platform]}</span>
-                           </div>
+                           <a
+                              href={p.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={clsx(NAME, 'inline-flex min-h-[44px] items-center underline underline-offset-2')}
+                           >
+                              {p.name}
+                           </a>
+                           <p className={clsx('text-[14px] leading-5', MUTED)}>{PLATFORM_NAME[p.platform]}</p>
                            {stage === 'contacted' || stage === 'no_reply' ? (
                               <button type="button" className={clsx(BUTTON, BUTTON_QUIET, 'mt-2 w-full')} onClick={() => void replied(p)}>
                                  They replied
@@ -726,6 +740,23 @@ function Everyone({ board, act }: { board: RecruitBoard; act: Act }) {
    );
 }
 
+/** The language they wrote in last time. Some in-app browsers refuse storage: then it is English again. */
+const LANG_KEY = 'recruit-lang';
+function savedLang(): RecruitLang {
+   try {
+      return window.localStorage.getItem(LANG_KEY) === 'fil' ? 'fil' : 'en';
+   } catch {
+      return 'en';
+   }
+}
+function keepLang(l: RecruitLang): void {
+   try {
+      window.localStorage.setItem(LANG_KEY, l);
+   } catch {
+      // Not kept: they pick it again next time.
+   }
+}
+
 export default function RecruitPage({ sample = false }: { sample?: boolean }) {
    const [params, setParams] = useSearchParams();
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
@@ -739,6 +770,12 @@ export default function RecruitPage({ sample = false }: { sample?: boolean }) {
             : FOLLOW_UP_SAMPLE_CONTRACT
       };
    });
+   const saved = useSavedNote();
+   const [asksFor, setAsksFor] = useState<RecruitLang>(savedLang);
+   const setLang = (l: RecruitLang) => {
+      setAsksFor(l);
+      keepLang(l);
+   };
    const query = useQuery({
       queryKey: ['recruit-board', userId ?? 'none'],
       queryFn: fetchRecruitBoard,
@@ -754,9 +791,10 @@ export default function RecruitPage({ sample = false }: { sample?: boolean }) {
       setParams(next, { replace: true });
    };
 
-   const act: Act = async (work, change) => {
+   const act: Act = async (work, change, words) => {
       if (sample) {
          setLocal(change);
+         if (words) saved.show('note', 'Saved', words);
          return null;
       }
       try {
@@ -767,6 +805,7 @@ export default function RecruitPage({ sample = false }: { sample?: boolean }) {
             return recruitProblem(a.why);
          }
          await query.refetch();
+         if (words) saved.show('note', 'Saved', words);
          return null;
       } catch {
          return recruitProblem(null);
@@ -839,28 +878,50 @@ export default function RecruitPage({ sample = false }: { sample?: boolean }) {
       );
    }
 
+   const tabs = TABS.filter((t) => t.id !== 'contract' || board.contract);
    return (
       <Shell onRefresh={sample ? undefined : () => void query.refetch()} refreshing={query.isFetching}>
-         <nav aria-label="Pages" className="flex gap-1.5">
-            {TABS.filter((t) => t.id !== 'contract' || board.contract).map((t) => (
+         <nav
+            aria-label="Pages"
+            className={clsx(WHITE_CARD, 'relative grid px-1 pb-2 pt-2.5')}
+            style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+         >
+            {tabs.map((t) => (
                <button
                   key={t.id}
                   type="button"
                   aria-current={tab === t.id ? 'page' : undefined}
                   onClick={() => setTab(t.id)}
                   className={clsx(
-                     'min-h-[44px] flex-auto rounded-full px-2.5 text-[14px] font-bold',
-                     tab === t.id ? 'bg-[#6b55f7] text-white' : 'bg-dv2-card text-[#6b55f7] dark:text-[#b3a6ff]'
+                     'fu-press flex min-h-[60px] min-w-0 flex-col items-center gap-1 px-0.5 text-[14px] font-bold leading-4',
+                     tab === t.id ? INK : MUTED
                   )}
                >
+                  <Clay name={t.icon} size={32} className={clsx(tab === t.id && 'fu-hop')} />
                   {t.label}
                </button>
             ))}
+            <span
+               aria-hidden
+               className="fu-line pointer-events-none absolute bottom-1 left-1 h-1"
+               style={{
+                  width: `calc((100% - 8px) / ${tabs.length})`,
+                  transform: `translateX(${
+                     Math.max(
+                        0,
+                        tabs.findIndex((t) => t.id === tab)
+                     ) * 100
+                  }%)`
+               }}
+            >
+               <span className={clsx('mx-auto block h-1 w-9 rounded-full', PURPLE)} />
+            </span>
          </nav>
-         {tab === 'today' ? <Today board={board} act={act} onFind={() => setTab('find')} /> : null}
+         {tab === 'today' ? <Today board={board} act={act} onFind={() => setTab('find')} lang={asksFor} onLang={setLang} /> : null}
          {tab === 'find' ? <Find act={act} sample={sample} /> : null}
          {tab === 'everyone' ? <Everyone board={board} act={act} /> : null}
          {tab === 'contract' && board.contract ? <ContractPanel contract={board.contract} /> : null}
+         <SavedCard note={saved.note} />
       </Shell>
    );
 }

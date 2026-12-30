@@ -1,8 +1,16 @@
-// Every team Telegram post that names a borrower also shows their Facebook name and a link (George
-// 2026-11-21, after a "Couldn't reach" alert for someone whose Facebook name was nothing like their
-// real name). Done once, inside callTelegramApi, so every team alert gets it without each sender
-// remembering: the borrower is found by the @username or email already in the text (exactly one
-// account, or nothing), or passed explicitly as aboutUserIds when the text has neither.
+// Every team Telegram post that names a borrower also shows their Facebook name (George 2026-11-21,
+// after a "Couldn't reach" alert for someone whose Facebook name was nothing like their real name),
+// so the team can find the chat: search that name in the Page inbox. Done once, inside
+// callTelegramApi, so every team alert gets it without each sender remembering: the borrower is
+// found by the @username or email already in the text (exactly one account, or nothing), or passed
+// explicitly as aboutUserIds when the text has neither.
+//
+// The line used to end with a link to the person's chat in SendPulse. SendPulse's Messenger bot was
+// removed on 2026-12-29, so that link is dead, and the Page inbox has no address for one person's
+// chat that can be built from what we store. Tried in the inbox that day: with the id our Page knows
+// the person by, selected_item_id answers "Something went wrong"; the inbox's own address carries
+// another, shorter id of the person, which Meta never gives our app. So: the name, and the words to
+// search it.
 //
 // Only team chats (telegram_bot_settings *_chat_id, minus the lender group) — never a borrower's own
 // chat or the lender group. Never blocks a post: any failure sends the text unchanged.
@@ -14,50 +22,94 @@ export type FacebookPerson = {
    email?: string | null;
    facebook_name?: string | null;
    facebook_profile_url?: string | null;
+   /** Set once they linked Messenger. Only says "there is a chat": it is not an id the Page inbox opens. */
    messenger_psid?: string | null;
 };
 
 const MAX_TEXT = 4096;
 const MARK = '👤 Facebook';
+const MAX_MENTIONS = 10;
 
-// Same as messengerChatUrl in sendpulse.ts (users.messenger_psid holds the SendPulse contact id).
-// Copied, not imported, so telegram.ts doesn't pull in the SendPulse module.
-const sendpulseChatUrl = (contactId: string) =>
-   `https://login.sendpulse.com/chatbots/chats?contact_id=${encodeURIComponent(contactId)}&channel=messenger`;
+/** Their own Facebook profile, when someone saved it (rare). Never a chat link: see the top of this file. Pure. */
+export const facebookLink = (p: FacebookPerson): string | null => p.facebook_profile_url?.trim() || null;
 
-/** The profile when we have it (rare), else their Messenger chat with our Page in SendPulse. Pure. */
-export const facebookLink = (p: FacebookPerson): string | null =>
-   p.facebook_profile_url?.trim() || (p.messenger_psid?.trim() ? sendpulseChatUrl(p.messenger_psid.trim()) : null);
-
-/** "👤 Facebook: <name> — <link>", labelled with @username when the post names several people. Pure. */
+/**
+ * "👤 Facebook: <name> — search this name in the Page inbox", labelled with @username when the post
+ * names several people. The profile link stands in for the words when we have one. Pure.
+ */
 export const facebookLine = (p: FacebookPerson, labelled = false): string | null => {
    const name = p.facebook_name?.trim() || null;
-   const link = facebookLink(p);
-   if (!name && !link) return null;
+   const profile = facebookLink(p);
+   const linked = Boolean(p.messenger_psid?.trim());
+   if (!name && !profile && !linked) return null;
    const who = labelled && p.username ? ` (@${p.username})` : '';
-   return `${MARK}${who}: ${name ?? 'name not saved'}${link ? ` — ${link}` : ' — no Messenger chat yet'}`;
+   const how =
+      profile ??
+      (!linked ? 'no Messenger chat yet' : name ? 'search this name in the Page inbox' : 'find them in the Page inbox by their own name');
+   return `${MARK}${who}: ${name ?? 'name not saved'} — ${how}`;
 };
 
-// @handles not glued to a word (so emails don't count) and emails, lowercased, in order of appearance. Pure.
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// A username as the app makes it: letters, digits, _ . + and -. Sign-up builds "<start of the
+// email>-<6 characters>" (deriveUsername in authSlice.ts), a phone sign-up "moodeng-<6 characters>".
+// Telegram's own are letters, digits and _. Up to 64: the longest on live is 46.
+const HANDLE = /(?<![\w.@])@([A-Za-z0-9_][A-Za-z0-9_.+-]{2,63})/g;
+// A full stop, dash or plus at the very end closes the sentence, it is not part of the name.
+const TAIL = /[.+-]+$/;
+
+/**
+ * @handles not glued to a word and emails, lowercased, in order of appearance. An email is never a
+ * handle (emails are taken out first, so "ana-@example.com" does not leave "@example.com"). Pure.
+ */
 export const mentionsIn = (text: string) => {
-   const emails = [...new Set([...text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)].map((m) => m[0].toLowerCase()))];
+   const emails = [...new Set([...text.matchAll(EMAIL)].map((m) => m[0].toLowerCase()))];
    const handles = [
-      ...new Set([...text.matchAll(/(?<![\w.@])@([A-Za-z0-9_.]{3,40})/g)].map((m) => m[1].replace(/\.+$/, '').toLowerCase()))
+      ...new Set(
+         [...text.replace(EMAIL, ' ').matchAll(HANDLE)].map((m) => m[1].replace(TAIL, '').toLowerCase()).filter((h) => h.length >= 3)
+      )
    ];
    return { handles, emails };
 };
 
+/**
+ * A handle, then what is left when a "-word" or "+word" glued to its end is cut off, longest first:
+ * "ana-4f9a2c-paid" → ana-4f9a2c-paid, ana-4f9a2c, ana. The accounts decide which one was meant
+ * (pickPeople), so "@ana-paid" still finds ana and "@ana-4f9a2c" is never read as ana. Pure.
+ */
+export const handleForms = (handle: string): string[] => {
+   const forms = [handle];
+   for (let cut = handle.length - 1; cut >= 3 && forms.length < 3; cut -= 1) {
+      if (handle[cut] !== '-' && handle[cut] !== '+') continue;
+      const form = handle.slice(0, cut).replace(TAIL, '');
+      if (form.length >= 3 && !forms.includes(form)) forms.push(form);
+   }
+   return forms;
+};
+
+/** What a text is looked up by: its first handles and emails (the same ones for the lookup and the pick). Pure. */
+const firstMentions = (text: string) => {
+   const { handles, emails } = mentionsIn(text);
+   return { handles: handles.slice(0, MAX_MENTIONS), emails: emails.slice(0, MAX_MENTIONS) };
+};
+
 const norm = (v: string | null | undefined) => (v ?? '').trim().replace(/^@/, '').toLowerCase();
 
-/** Which accounts the text is about: explicit ids first, then each handle/email that fits exactly one account. Pure. */
+/**
+ * Which accounts the text is about: explicit ids first, then each handle/email that fits exactly one
+ * account. A handle is tried whole first; only when no account has it, without its glued tail. Two
+ * accounts with the same handle → nobody (a wrong Facebook is worse than none). Pure.
+ */
 export const pickPeople = (text: string, people: FacebookPerson[], aboutUserIds: string[] = []): FacebookPerson[] => {
-   const { handles, emails } = mentionsIn(text);
+   const { handles, emails } = firstMentions(text);
    const out: FacebookPerson[] = [];
    const add = (p?: FacebookPerson) => p && !out.some((o) => o.id === p.id) && out.push(p);
    for (const id of aboutUserIds) add(people.find((p) => p.id === id));
    for (const h of handles) {
-      const hits = people.filter((p) => norm(p.username) === h || norm(p.telegram_username) === h);
-      if (hits.length === 1) add(hits[0]);
+      for (const form of handleForms(h)) {
+         const hits = people.filter((p) => norm(p.username) === form || norm(p.telegram_username) === form);
+         if (hits.length === 1) add(hits[0]);
+         if (hits.length) break;
+      }
    }
    for (const e of emails) {
       const hits = people.filter((p) => norm(p.email) === e);
@@ -66,7 +118,7 @@ export const pickPeople = (text: string, people: FacebookPerson[], aboutUserIds:
    return out;
 };
 
-/** The text with a Facebook line per person (skipping anyone whose link is already in it), kept under Telegram's limit. Pure. */
+/** The text with a Facebook line per person (skipping anyone whose line or profile link is already in it), kept under Telegram's limit. Pure. */
 export const addFacebookLines = (text: string, people: FacebookPerson[]): string => {
    const labelled = people.length > 1;
    const lines: string[] = [];
@@ -139,17 +191,23 @@ const lookUpPeople = async (handles: string[], emails: string[], ids: string[]):
  */
 export type TeamPost = { text: string; team: boolean; about: string[]; mentioned: string[] };
 
-export const teamPost = async (chatId: unknown, text: string, aboutUserIds: string[] = []): Promise<TeamPost> => {
+export const teamPost = async (
+   chatId: unknown,
+   text: string,
+   aboutUserIds: string[] = [],
+   // ownNames: the post shows the Facebook names itself, so no lines are added.
+   opts: { ownNames?: boolean } = {}
+): Promise<TeamPost> => {
    const plain: TeamPost = { text, team: false, about: [], mentioned: [] };
    try {
       if (chatId == null || !text) return plain;
       if (!(await teamChatIds()).has(String(chatId).trim())) return plain;
-      const { handles, emails } = mentionsIn(text);
+      const { handles, emails } = firstMentions(text);
       if (!handles.length && !emails.length && !aboutUserIds.length) return { ...plain, team: true };
-      const people = await lookUpPeople(handles.slice(0, 10), emails.slice(0, 10), aboutUserIds.slice(0, 10));
+      const people = await lookUpPeople(handles.flatMap(handleForms), emails, aboutUserIds.slice(0, MAX_MENTIONS));
       const picked = pickPeople(text, people, aboutUserIds);
       return {
-         text: addFacebookLines(text, picked),
+         text: opts.ownNames ? text : addFacebookLines(text, picked),
          team: true,
          about: aboutUserIds.filter((id) => picked.some((p) => p.id === id)),
          mentioned: picked.map((p) => p.id).filter((id) => !aboutUserIds.includes(id))

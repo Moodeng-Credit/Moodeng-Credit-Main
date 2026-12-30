@@ -96,5 +96,8 @@ export const filPapers: Record<string, string> = {
       'Pinili namin ang mga bayad na ito mula sa history mo. Para sa bawat isa, i-send ang GCash receipt ng taong nagpadala sa iyo ng perang iyon.',
    'Receipts for paying them out': 'Mga resibo ng ibinigay mo sa kanila',
    'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
-      'Galing sa app o site ang perang ito. I-send ang resibong nagpapakita na ibinigay mo ito sa taong dapat makatanggap.'
+      'Galing sa app o site ang perang ito. I-send ang resibong nagpapakita na ibinigay mo ito sa taong dapat makatanggap.',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'Ingat ka palagi.',
+   'Delete my account': 'I-delete ang account ko'
 };

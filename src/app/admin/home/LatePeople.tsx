@@ -8,6 +8,7 @@ import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import '@/app/admin/bento/home.css';
 import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
+import { saidWords } from '@/app/admin/collect/chatPromises';
 import { type CollectActivity, loadCollectActivity, loadLateBook, saveTalk, type Talk } from '@/app/admin/collect/collectData';
 import { agoWords, contactWords, promiseWords, whatsappLink } from '@/app/admin/collect/contactModel';
 import { bandHref, type BookRow, collectCounts, type CollectCounts, rowsInBand, whenWords } from '@/app/admin/collect/lateBook';
@@ -53,6 +54,8 @@ export interface LatePeopleViewProps {
    /** The team's open notes, of everyone. */
    notes?: readonly OpenTeamNote[];
    notesFailed?: boolean;
+   /** What they wrote on Messenger about paying could not be read. The rest is still true. */
+   saidFailed?: boolean;
    /** The "not counted" marks could not be read. */
    labelsMissing?: boolean;
    /** The late number in the menu and on top is read apart from this box, and that read failed. */
@@ -80,6 +83,16 @@ function Step({
    if (history === 'loading') return <span className="home-late-step">Checking the last contact…</span>;
    if (history === 'failed') return <span className="home-late-step">Last contact not loaded</span>;
    const tried = person.tried > 0 ? ` · called ${person.tried} ${person.tried === 1 ? 'time' : 'times'}` : '';
+   if (person.said)
+      return (
+         <span
+            className="home-late-step"
+            data-step={person.step === 'promise-passed' || person.step === 'promised' ? person.step : 'wrote'}
+            title={`They wrote ${agoWords(person.said.saidAt, now)}: “${person.said.words}”`}
+         >
+            {saidWords(person.said, person.promise, today)}
+         </span>
+      );
    if (person.promise)
       return (
          <span className="home-late-step" data-step={person.step} title={person.last?.note ?? undefined}>
@@ -229,6 +242,7 @@ export function LatePeopleView({
    history,
    notes = NO_NOTES,
    notesFailed = false,
+   saidFailed = false,
    labelsMissing = false,
    menuFailed = false,
    today,
@@ -314,6 +328,11 @@ export function LatePeopleView({
          {list?.length && notesFailed ? (
             <p className="home-say" data-tone="warn" role="alert">
                Could not load the team notes. Look at their page before you write or call.
+            </p>
+         ) : null}
+         {list?.length && saidFailed ? (
+            <p className="home-say" data-tone="warn" role="alert">
+               Could not load what they said on Messenger about paying. Look in the chat before you write.
             </p>
          ) : null}
          {notice ? (
@@ -438,6 +457,7 @@ export default function LatePeople({
             labelsMissing={data?.labelsMissing}
             notes={notes.data ?? []}
             notesFailed={notes.state === 'failed'}
+            saidFailed={activity.data?.said === null}
             notice={notice}
             menuFailed={menuFailed}
             now={now}

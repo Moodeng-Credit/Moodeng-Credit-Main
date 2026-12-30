@@ -48,6 +48,11 @@ Deno.test('AI sizes vs phone screenshots', () => {
 Deno.test('hidden AI and editor tags', () => {
    assertEquals(fileMarkers(png(1, 1, 'Iptc4xmpExt:DigitalSourceType http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia')).aiLabel !== null, true);
    assertEquals(fileMarkers(png(1, 1, 'tEXtSoftware\u0000Made with OpenAI')).generator, 'OpenAI / ChatGPT');
+   // Google's own words are the same soft stamp (Remini writes them too), never a maker's name that turns down by itself.
+   for (const words of ['Created by Google Generative AI', 'Applied imperceptible SynthID watermark', 'SynthId']) {
+      const m = fileMarkers(png(1, 1, words));
+      assertEquals([m.aiLabel !== null, m.generator], [true, null], words);
+   }
    assertEquals(fileMarkers(png(1, 1, 'tEXtparameters\u0000a receipt, Negative prompt: blurry')).generator, 'Stable Diffusion');
    assertEquals(fileMarkers(png(1, 1, 'Software Adobe Photoshop 25.0')).editor, 'Photoshop');
    assertEquals(fileMarkers(png(1080, 2400)), { aiLabel: null, generator: null, editor: null });

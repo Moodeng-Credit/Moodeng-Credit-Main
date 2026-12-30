@@ -19,7 +19,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
-import { lazyPage } from '@/lib/lazyPage';
+import { lazyPage, loadWithRetry } from '@/lib/lazyPage';
 import { trackPaymentStep } from '@/lib/analytics/paymentSteps';
 import { holdAtFull, type PaymentStage, useStagedProgress } from '@/hooks/useStagedProgress';
 import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
@@ -27,7 +27,14 @@ import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMeth
 import { formatCurrency, formatNumber } from '@/utils/decimalHelpers';
 
 import { config } from '@/config/wagmiConfig';
-import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
+import {
+   clearPendingBasePayment,
+   hasPendingPaymentForLoan,
+   isPaymentHeld,
+   markPendingBasePaymentHeld,
+   paymentErrorMessage,
+   registerPendingBasePayment
+} from '@/lib/basePayReconciliation';
 import {
    type BorrowerContextProfileData,
    type BorrowerContextResult,
@@ -297,6 +304,15 @@ function UserCard(loan: UserCardProps) {
    const savedWalletNeedsReconnect =
       Boolean(savedWalletAddress) && !isBaseWalletProvider(savedWalletProvider) && !isOpenfortWalletProvider(savedWalletProvider);
    const userId = currentUserId || storeUserId;
+   // The team reads the details, then presses "Send Your Help": the window's checks run meanwhile, so it opens with the answer.
+   const checkEarly = isFundingAdmin && showDetails && loanData.loanStatus === 'Requested' && loanData.borrowerUser !== userId;
+   useEffect(() => {
+      if (!checkEarly) return;
+      // loadWithRetry: a file that is gone after an update never reloads the page here; the window then asks by itself.
+      loadWithRetry(() => import('@/components/funding/fundChecks'))
+         .then((m) => m.startFundChecks(loanData.id))
+         .catch(() => undefined);
+   }, [checkEarly, loanData.id]);
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
    const borrowerProfile = borrowerUserId ? userProfiles[borrowerUserId] : undefined;
    // The board loads profiles after the loan list; if that fetch missed (or a request arrived in
@@ -592,6 +608,11 @@ function UserCard(loan: UserCardProps) {
                   // Base. Re-pull the board on a short ladder so the funded request disappears
                   // within seconds of settling, rather than waiting up to 60s for the auto-refresh.
                   [6000, 15000, 30000].forEach((ms) => window.setTimeout(() => void dispatch(fetchLoans()), ms));
+               } else if (isPaymentHeld('error' in updateResult ? updateResult.error : null)) {
+                  trackPaymentStep('still_confirming', { ...stepProps, held: true });
+                  // It arrived and the team checks it: not a failure, not funded yet, and not sent again.
+                  markPendingBasePaymentHeld(outcome.hash);
+                  showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage('error' in updateResult ? updateResult.error : null));
                } else {
                   const errorMessage = updateResult.error?.message ?? 'Unknown error';
                   console.error('[CRITICAL] Lending transaction succeeded but database update failed:', errorMessage);
@@ -1032,6 +1053,7 @@ function UserCard(loan: UserCardProps) {
                      language={statusLanguage}
                      onCall={() => setShowRebook(true)}
                      onChanged={onRequestStatusChanged}
+                     requestId={loanData.id}
                   />
                ) : isOwnLoan && showsHoldNotice(loanData) && loanData.loanStatus === 'Requested' ? (
                   <HeldRequestNotice reason={loanData.onHoldReason} onBookCall={() => setShowRebook(true)} />

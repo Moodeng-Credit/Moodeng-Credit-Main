@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowDown, CheckCircle2, ClipboardPaste, RotateCcw } fro
 import posthog from 'posthog-js';
 
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
+import SlideToSend from '@/components/slide/SlideToSend';
 import { FILMS } from '@/components/waiting/films';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
@@ -59,6 +60,8 @@ type Props = {
       exchange: string,
       onSubmitted?: () => void
    ) => Promise<{ hash: string; confirmed: boolean } | null>;
+   /** Send with the slide instead of the button (useMoneySlide.ts). */
+   slides?: boolean;
    onDone: () => void;
 };
 
@@ -215,7 +218,7 @@ function MayaAddressSetup({ initial, onSaved, onCancel }: { initial: string; onS
    );
 }
 
-export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, send, onDone }: Props) {
+export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, send, slides = false, onDone }: Props) {
    const { value: phpRate } = useUsdcRate('php');
 
    const [maya, setMaya] = useState<string | null>(null);
@@ -348,7 +351,19 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [phase, transfer?.transferId, isPreview]);
 
+   // Claimed before the first await: two taps in the same moment can't send twice.
+   const sendInFlight = useRef(false);
    const submit = async () => {
+      if (sendInFlight.current) return;
+      sendInFlight.current = true;
+      try {
+         await sendToMaya();
+      } finally {
+         sendInFlight.current = false;
+      }
+   };
+
+   const sendToMaya = async () => {
       if (!amountOk || phase !== 'form' || !maya) return;
       setError(null);
       setPhase('quoting');
@@ -561,6 +576,7 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
    }
 
    const busy = phase === 'quoting' || phase === 'sending';
+   const sendWords = phase === 'quoting' ? 'Getting ready…' : phase === 'sending' ? 'Sending…' : 'Send to Maya';
    const outAmount = estimate?.amountOut ?? null;
    return (
       <div className="space-y-[14px] py-[4px]">
@@ -659,9 +675,20 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
             </div>
          )}
 
-         <GoldButton onClick={() => void submit()} disabled={!amountOk} busy={busy}>
-            {phase === 'quoting' ? 'Getting ready…' : phase === 'sending' ? 'Sending…' : 'Send to Maya'}
-         </GoldButton>
+         {slides ? (
+            <SlideToSend
+               busy={busy}
+               disabled={!busy && !amountOk}
+               into="envelope"
+               label={sendWords}
+               onGo={submit}
+               onTry={(end) => track('withdraw_slide', { exchange: 'Maya', end })}
+            />
+         ) : (
+            <GoldButton onClick={() => void submit()} disabled={!amountOk} busy={busy}>
+               {sendWords}
+            </GoldButton>
+         )}
       </div>
    );
 }

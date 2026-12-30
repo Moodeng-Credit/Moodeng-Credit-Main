@@ -7,6 +7,8 @@ import '@/app/admin/adminFigmaLook.css';
 import { AdminHomeLayout, type DailyCheck, DailyCheckNote } from '@/app/admin/AdminHome';
 import { applyAdminLook } from '@/app/admin/adminLook';
 import { CloseSample } from '@/app/admin/close/ClosePreview';
+import type { ChatPromise } from '@/app/admin/collect/chatPromises';
+import CollectRow from '@/app/admin/collect/CollectRow';
 import type { Contact } from '@/app/admin/collect/contactModel';
 import { type BookRow, collectCounts, type LateBook, rowsInBand } from '@/app/admin/collect/lateBook';
 import TalkSheet from '@/app/admin/collect/TalkSheet';
@@ -229,6 +231,16 @@ const CHATS = new Map<string, LateChat>([
    ['late-1', { typedAt: ago(3), wroteAt: ago(9) }]
 ]);
 
+/** What some wrote on Messenger about paying: today, a day that passed, no day, not yet, and "already paid". */
+const SAID = new Map<string, ChatPromise>([
+   ['loan-14', { kind: 'will_pay', day: TODAY, words: 'mamaya po 3pm', saidAt: ago(2) }],
+   ['loan-3', { kind: 'will_pay', day: '2026-12-26', words: 'bukas po babayaran ko', saidAt: ago(40) }],
+   ['loan-5', { kind: 'will_pay', day: '2026-12-30', words: 'sweldo ko sa 30, bayad agad', saidAt: ago(5) }],
+   ['loan-6', { kind: 'cant_yet', day: null, words: 'sorry wala pa po talaga', saidAt: ago(1) }],
+   ['loan-8', { kind: 'will_pay', day: null, words: 'malapit na po', saidAt: ago(20) }],
+   ['loan-10', { kind: 'says_paid', day: null, words: 'nagbayad na po ako kahapon', saidAt: ago(3) }]
+]);
+
 const STATES = ['full', 'contacted', 'notes', 'names', 'empty', 'loading', 'failed', 'nohistory'] as const;
 type State = (typeof STATES)[number];
 
@@ -237,7 +249,7 @@ type State = (typeof STATES)[number];
  * ?state=full (default: 13 late, nobody contacted yet) | contacted (promises and nudges saved) | notes (team notes on
  * three people) | names (decisions with their names) | empty (nobody late, nothing waiting) | loading | failed (reads
  * failed, the data check found something) | nohistory (what we already did could not be read). &folds=open opens the
- * shut parts. The shell's side menu is left out; its room is kept free on a wide screen.
+ * shut parts. &collect=1 shows the same people as Collect does. The shell's side menu is left out; its room is kept free on a wide screen.
  */
 export default function AdminHomePreview() {
    const [params] = useSearchParams();
@@ -249,7 +261,8 @@ export default function AdminHomePreview() {
 
    const book: LateBook = state === 'empty' ? { ...BOOK, rows: [] } : BOOK;
    const read = state !== 'loading' && state !== 'failed';
-   const activity = state === 'contacted' ? { contacts: CONTACTS, calls: null } : { contacts: [], calls: null };
+   const activity =
+      state === 'contacted' ? { contacts: CONTACTS, calls: null, said: SAID } : { contacts: [], calls: null, said: new Map() };
    const people = read ? lateToContact(rowsInBand(book, 'late'), activity, TODAY, NOW, state === 'contacted' ? CHATS : new Map()) : null;
    const counts = collectCounts(book);
    const groups: HomeWorkGroup[] =
@@ -273,6 +286,28 @@ export default function AdminHomePreview() {
          <p className="text-sm text-[#a89bb8]">Not in this preview: on the real page this reads the database when the part is opened.</p>
       </Panel>
    );
+
+   if (params.get('collect'))
+      return (
+         <main className="min-h-screen bg-[#120429] px-3 pb-12 pt-4 text-white sm:px-6 lg:pl-[256px]">
+            <ul className="space-y-3">
+               {book.rows.map((row) => (
+                  <CollectRow
+                     activity={activity}
+                     activityLoading={false}
+                     key={row.loanId}
+                     notes={[]}
+                     now={NOW}
+                     onSent={() => undefined}
+                     onTalk={() => undefined}
+                     row={row}
+                     today={TODAY}
+                     trail={{ label: 'Collect', ids: [] }}
+                  />
+               ))}
+            </ul>
+         </main>
+      );
 
    return (
       <main className="min-h-screen bg-[#120429] px-3 pb-12 pt-4 text-white sm:px-6 lg:pl-[256px]">

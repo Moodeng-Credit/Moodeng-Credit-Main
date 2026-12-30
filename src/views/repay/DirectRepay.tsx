@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { useLoanData } from '@/hooks/useLoanData';
+import { isPaymentHeld, paymentErrorMessage } from '@/lib/basePayReconciliation';
 import { confirmLoanPayment, PaymentNotConfirmedError } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { borrowerRemaining } from '@/lib/feeDiscount';
@@ -10,7 +11,7 @@ import { copyTextFromTap } from '@/lib/inAppHandoff';
 import type { Loan } from '@/types/loanTypes';
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency } from '@/utils/decimalHelpers';
-import { Card, DoneRow, ErrorText, GoldButton, StepHead } from '@/views/indonesia/ui';
+import { Card, DoneRow, ErrorText, GoldButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 
 // /repay for a borrower whose wallet the team paused (users.wallet_suspended). No wallet, no
 // Base Pay: send USDC on Base straight to the loan's lender wallet, paste the transaction ID, and
@@ -57,6 +58,7 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [done, setDone] = useState<number | null>(null);
+   const [held, setHeld] = useState<string | null>(null); // it arrived, and the team checks it first
 
    const copy = async () => {
       // Old copy command first, then the clipboard API: some phone browsers refuse the clipboard API.
@@ -74,6 +76,7 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
       if (!loan || preview) return;
       setBusy(true);
       setError(null);
+      setHeld(null);
       try {
          const before = owed;
          const updated = await dispatch(confirmLoanPayment({ loanId: loan.id, hash, method: 'wallet', action: 'repay' })).unwrap();
@@ -82,6 +85,9 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
       } catch (err) {
          if (err instanceof PaymentNotConfirmedError || (err as { name?: string })?.name === 'PaymentNotConfirmedError') {
             setError('Still on its way. Try again in a minute.');
+         } else if (isPaymentHeld(err)) {
+            setHeld(paymentErrorMessage(err));
+            setPasted('');
          } else {
             setError(err instanceof Error ? err.message : 'Could not check that payment. Message us on Messenger.');
          }
@@ -140,6 +146,7 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
                   className="min-h-[56px] w-full rounded-[14px] border-2 border-[#f0e6c8] bg-white px-4 font-mono text-[16px] outline-none focus:border-[#e0b43a] dark:border-[#2e2638] dark:bg-[#100d17]"
                />
                {error ? <ErrorText>{error}</ErrorText> : null}
+               {held ? <WaitRow>{held}</WaitRow> : null}
                <GoldButton busy={busy} disabled={!pasted.trim()} onClick={() => void submit()}>
                   I sent it
                </GoldButton>

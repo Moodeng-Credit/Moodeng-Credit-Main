@@ -5,18 +5,21 @@ import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/admi
 import { runBettingGoal } from '../_shared/bettingGoalRun.ts';
 import { runBetWhose } from '../_shared/betWhoseRun.ts';
 import { runChatAnswers } from '../_shared/chatAnswers.ts';
+import { runChatPromises } from '../_shared/chatPromises.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { sendEmail } from '../_shared/email.ts';
 import { appButton, idLocaleOf, idStepUrl } from '../_shared/idTrack.ts';
+import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { APPLY_URL, PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
+import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
 import {
    buildMessengerStuckAlert,
    buildStuckEmail,
    buildStuckTelegram,
    connectedTwin,
+   EMAILED_CODE_TTL_MS,
    emailedLately,
    type EmailOutcome,
-   EMAILED_CODE_TTL_MS,
    isEmailable,
    LOOKBACK_MS,
    messengerStuckKeyboard,
@@ -27,12 +30,10 @@ import {
    type StuckCode,
    type TwinAccount
 } from '../_shared/messengerStuckAlert.ts';
-import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
+import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
 import { handleRemindersStuck, REMINDERS_CORS } from '../_shared/remindersStuckHandler.ts';
 import { buildMessengerVerifyLink, MESSENGER_PAGE_URL, messengerLinkStyleFor } from '../_shared/sendpulse.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
-import { isInternalRequest } from '../_shared/internalAuth.ts';
-import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
 
 // Cron-driven (every 5 min): borrowers who tapped "Verify via Messenger" 10+ minutes ago and still
 // aren't confirmed.
@@ -65,6 +66,10 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // Also works out whose betting it is: their own, players' money, or somebody else's (body `bet_whose: true`, its own pg_cron
 // job 'bet-whose-5min'): _shared/betWhoseRun.ts. Same `start` and `dry`; ids = users. For the team only, nobody is written to.
 //
+// Also keeps what people with a loan say about paying it back, "I will pay on Friday" (body `chat_promises: true`, its own
+// pg_cron job 'chat-promises-5min'): _shared/chatPromises.ts. Same `start` and `dry`; dry needs contactIds + since. For the
+// lists of who owes money; nobody is written to and no loan changes.
+//
 // verify_jwt stays on (no config.toml entry → project default), and the pg_cron job calls it with
 // the service key, so only a valid project token reaches it.
 
@@ -86,13 +91,15 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body?.reminders === true) return handleRemindersStuck(req, body, svc);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
-   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true) {
+   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true || body?.chat_promises === true) {
       const [name, work]: [string, Promise<Record<string, unknown>>] =
          body.betting_goal === true
             ? ['betting goal', runBettingGoal(svc, { dry: body.dry === true, held: body.held === true, ids: body.ids })]
             : body.bet_whose === true
               ? ['bet whose', runBetWhose(svc, { dry: body.dry === true, ids: body.ids })]
-              : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
+              : body.chat_promises === true
+                ? ['chat promises', runChatPromises(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })]
+                : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
       if (body.start === true && typeof EdgeRuntime !== 'undefined') {
          EdgeRuntime.waitUntil(work.then((r) => console.log(`[${name}]`, JSON.stringify(r))));
          return json({ ok: true, started: true });
@@ -212,16 +219,20 @@ serve(async (req) => {
 
       // How they signed up and where in onboarding they got stuck.
       const onboarding = await loadOnboardingTimeline(svc, borrower.id);
-      const text = [buildMessengerStuckAlert(borrower, code, now, email, twin), ...signupLines(onboarding), ...timelineLines(onboarding)].join(
-         '\n'
-      );
+      const text = [
+         buildMessengerStuckAlert(borrower, code, now, email, twin),
+         ...signupLines(onboarding),
+         ...timelineLines(onboarding)
+      ].join('\n');
       if (kycChatId) {
          await sendAdminCard(svc, kycChatId, {
             kind: 'messenger',
             refId: borrower.id,
             text,
             keyboard: messengerStuckKeyboard(borrower.id, PAGE_INBOX_URL, undefined, borrower.username)
-         }).catch((err: unknown) => console.error('messenger-stuck-alerts: telegram send failed', err instanceof Error ? err.message : err));
+         }).catch((err: unknown) =>
+            console.error('messenger-stuck-alerts: telegram send failed', err instanceof Error ? err.message : err)
+         );
       }
       await postDiscord(
          {

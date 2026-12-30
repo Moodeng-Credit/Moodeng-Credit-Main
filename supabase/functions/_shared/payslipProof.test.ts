@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { chatDateFlag, onlyAiStamp, otherSlipInChat, originalPhotoQuestion, pairAnswers, parseSourceRead, payslipProofQuestions, photoAnswerPath, sourceDateFlag, sourceLine } from './incomeDocs.ts';
+import { chatDateFlag, chatFitsNote, onlyAiStamp, otherSlipInChat, originalPhotoQuestion, pairAnswers, parseSourceRead, payslipProofQuestions, photoAnswerPath, slipEnds, sourceDateFlag, sourceLine } from './incomeDocs.ts';
 import { awaitIdFor, docsReply, questionLine } from './messengerIncomeDocReply.ts';
 
 // Made-up borrower; no real data.
@@ -11,7 +11,7 @@ Deno.test('payslip proof questions: edit question first, then the chat screensho
    assertEquals(ph.map((q) => [q.id, q.kind]), [['p1', 'text'], ['p2', 'photo']]);
    assertStringIncludes(ph[0].en, 'edit or enhance');
    for (const m of ['Philippines', 'Indonesia'] as const) assertStringIncludes(payslipProofQuestions(m)[0].local ?? '', 'Remini');
-   assertStringIncludes(ph[1].en, 'screenshot of the chat or email');
+   assertStringIncludes(ph[1].en, 'the email, the chat, or your company’s payslip page');
    assertStringIncludes(ph[1].local ?? '', 'payslip');
    assertStringIncludes(payslipProofQuestions('Indonesia')[1].local ?? '', 'slip gaji');
 });
@@ -125,4 +125,66 @@ Deno.test('the same payslip, or a period nobody could read, is held against ours
 
 Deno.test('another payslip sent before ITS period ended is still red', () => {
    assertEquals(chatDateFlag({ sent_date: '2026-10-01', shows_payslip: true, shown_end: '2026-10-15', notes: '' }, '2026-10-31')?.severity, 'red');
+});
+
+// Two payslips sent together, and an email about the first one with a closed PDF in it (2026-12-29): the send date was held
+// against the newest payslip, got a red flag, and the AI said no.
+const TWO = ['2026-12-05', '2026-11-20'];
+const EMAIL = { sent_date: '2026-11-30', shows_payslip: false, shown_end: null, payout_date: '2026-11-30', notes: '' };
+
+Deno.test('several payslips: a send date that fits any of them is no red flag', () => {
+   assertEquals(chatDateFlag(EMAIL, TWO), null);
+   // The payday it names is a help, not a must.
+   assertEquals(chatDateFlag({ ...EMAIL, payout_date: undefined }, TWO), null);
+   assertEquals(chatDateFlag({ ...EMAIL, sent_date: '2026-11-18' }, TWO)?.severity, 'info');
+   assertEquals(chatDateFlag({ ...EMAIL, sent_date: null }, TWO), null);
+   // Before even the first one was over: still red.
+   const early = chatDateFlag({ ...EMAIL, sent_date: '2026-11-10' }, TWO);
+   assertEquals(early?.severity, 'red');
+   assertStringIncludes(early!.detail, '2026-11-20');
+});
+
+Deno.test('one payslip sent early stays red, also when the message names its payday or another one', () => {
+   for (const payout_date of [undefined, '2026-11-30', '2026-12-05', '2026-12-15']) {
+      const read = { ...EMAIL, payout_date };
+      assertEquals(chatDateFlag(read, ['2026-12-05'])?.severity, 'red');
+      assertEquals(chatDateFlag(read, slipEnds({ period_end: '2026-12-05', slips: [{ period_end: '2026-12-05' }] } as never))?.severity, 'red');
+   }
+});
+
+Deno.test('the last days a chat is held against: every payslip’s own, else the paper’s', () => {
+   const doc = (period_end: string | null, ...ends: Array<string | null>) => ({ period_end, slips: ends.map((e) => ({ period_end: e })) }) as never;
+   assertEquals(slipEnds(doc('2026-12-05', '2026-11-20', '2026-12-05', '2026-12-05')), TWO);
+   assertEquals(slipEnds(doc('2026-12-05', '2026-12-05')), ['2026-12-05']);
+   assertEquals(slipEnds(doc('2026-12-05', null, 'Nov 20ish', '2026-12-05')), ['2026-12-05']);
+   assertEquals(slipEnds({ period_end: '2026-12-05' } as never), ['2026-12-05']);
+   assertEquals(slipEnds(doc(null)), []);
+});
+
+Deno.test('several payslips: the team and the AI hear which one the date fits, and that it proves nothing about the newer one', () => {
+   const line = sourceLine(EMAIL, chatDateFlag(EMAIL, TWO), TWO);
+   assert(!line.includes('🔴') && !line.includes('after the pay period ended'), line);
+   assertStringIncludes(line, 'fits the one up to 2026-11-20');
+   assertStringIncludes(line, 'says nothing about the one up to 2026-12-05');
+   // The message names the first payday, sent on again later: it is still about the first one.
+   assertStringIncludes(chatFitsNote({ ...EMAIL, sent_date: '2026-12-16' }, TWO)?.text ?? '', 'up to 2026-11-20, so');
+   // The newest one was over too, one payslip, a red date, no date: nothing to add.
+   assertEquals(chatFitsNote({ ...EMAIL, sent_date: '2026-12-16', payout_date: '2026-12-15' }, TWO), null);
+   assertEquals([chatFitsNote(EMAIL, ['2026-12-05']), chatFitsNote({ ...EMAIL, sent_date: '2026-11-10' }, TWO), chatFitsNote({ ...EMAIL, sent_date: null }, TWO)], [null, null, null]);
+});
+
+Deno.test('several payslips: the chat seems to show the newer one before it was over: no red flag, but a person looks', () => {
+   const read = { ...EMAIL, shows_payslip: true, shown_end: '2026-12-05' };
+   assertEquals(chatDateFlag(read, TWO), null);
+   assertEquals(chatFitsNote(read, TWO)?.look, true);
+   assertStringIncludes(sourceLine(read, null, TWO), '🟠 They sent 2 payslips');
+   // An older payslip than both of theirs, sent when it was over: nothing against theirs.
+   const older = { ...EMAIL, sent_date: '2026-10-18', payout_date: undefined, shows_payslip: true, shown_end: '2026-10-15' };
+   assertEquals([otherSlipInChat(older, TWO), chatDateFlag(older, TWO)], [true, null]);
+   assertStringIncludes(sourceLine(older, null, TWO), 'not one of those they sent us');
+});
+
+Deno.test('source read: the payday written in the message is kept, anything else is not', () => {
+   assertEquals(parseSourceRead({ payout_date: '2026-11-30' }).payout_date, '2026-11-30');
+   assertEquals(['payout_date' in parseSourceRead({ payout_date: null }), 'payout_date' in parseSourceRead({ payout_date: 'Nov 30' })], [false, false]);
 });

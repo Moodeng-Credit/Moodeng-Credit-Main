@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from
 
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { hasAmount, type Quote } from '@/app/admin/scorecard/paperRef';
+import { FileCheckLines, useFileChecks } from '@/app/admin/user/files/FileCheckLines';
 import { freshLink } from '@/app/admin/user/files/filesApi';
 import { notSaved, notSavedText, type SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
@@ -11,7 +12,7 @@ import { PaperStage, type StageMark } from '@/app/admin/user/files/PaperStage';
 import '@/app/admin/user/files/paperTheatre.css';
 import { pdfOf } from '@/app/admin/user/files/pdfOpen';
 import type { PdfPages } from '@/app/admin/user/files/pdfPages';
-import { MARK_LOOK, quotedAmount, quotedItem, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
+import { MARK_LOOK, markName, quotedAmount, quotedItem, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
 import { useMarks } from '@/app/admin/user/files/useMarks';
 import { MESSENGER_INBOX_URL } from '@/lib/callQueue';
 
@@ -51,7 +52,7 @@ function MarkRow({ m, on, onPick }: { m: StageMark; on: boolean; onPick: (id: st
                {m.no}
             </span>
             <span className="min-w-0 text-[13px] leading-snug">
-               <span className="block font-semibold text-white">{look.name}</span>
+               <span className="block font-semibold text-white">{m.name}</span>
                <span className="block break-words text-[#cfc6dd]">{m.mark.text}</span>
             </span>
          </button>
@@ -91,6 +92,7 @@ export default function FileViewer({
    const file = item?.files[open.file];
    const pages = keys.flatMap((key) => (items.find((i) => i.key === key)?.files ?? []).map((f, n) => ({ key, file: n, sent: f })));
    const at = pages.findIndex((p) => p.key === open.key && p.file === open.file);
+   const checks = useFileChecks(pages.map((p) => p.sent));
    const found = useMarks(
       userId,
       pages.map((p) => p.sent),
@@ -226,7 +228,8 @@ export default function FileViewer({
       mark,
       id: `${mark.kind}:${mark.page}:${mark.x}:${mark.y}`,
       no: i + 1,
-      main: i < main.length
+      main: i < main.length,
+      name: markName(mark.kind, item?.group)
    }));
    /** Other pages of this row that do have what it is about, to go straight there. */
    const elsewhere =
@@ -300,6 +303,7 @@ export default function FileViewer({
                   <X aria-hidden="true" />
                </button>
             </div>
+            <FileCheckLines className="fc-dark" file={file} load={checks} />
             {notSaved(file) ? (
                <div className="pt-stage">
                   <div className="pt-word">

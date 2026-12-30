@@ -9,7 +9,10 @@ import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
@@ -209,6 +212,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                : SAYS[stage];
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
    const adding = !says || stage === 'unclear' || stage === 'locked';
+   usePreloadFilms(READING_FILMS, phase === 'ready' && adding && !busy);
    // Too old, or we turned them down (then /documents has the kind closing words): never ask for a file it won't take.
    const closed = phase === 'ready' && link?.stage === 'expired' && adding;
    // The guide shows while adding and before any file is picked (then the files and Send take the space).
@@ -257,6 +261,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                ) : (
                   <>
                      <ConnectHero
+                        // With us, and nothing to do for them. With questions it is their turn, and `says` is another one.
+                        film={says === SAYS.got ? <KeepFilm /> : undefined}
                         image={says?.image ?? CONNECT_HIPPOS.hello}
                         subtitle={
                            says?.subtitle ??
@@ -365,7 +371,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                               </p>
                            ) : null}
                            {good.length ? (
-                              <PrimaryButton disabled={busy} onClick={() => void send()}>
+                              <PrimaryButton busy={busy} disabled={busy} onClick={() => void send()}>
                                  {busy ? `Sending ${Math.min(sending + 1, good.length)} of ${good.length}…` : 'Send'}
                               </PrimaryButton>
                            ) : null}

@@ -12,7 +12,7 @@ export const viLender: Record<string, string> = {
    'Lender report. Enter the password you were given.': 'Báo cáo cho người cho vay. Nhập mật khẩu bạn được cấp.',
    'View report': 'Xem báo cáo',
    'That password isn’t right.': 'Mật khẩu chưa đúng.',
-   'Too many tries — please wait 15 minutes and try again.': 'Bạn thử quá nhiều lần — vui lòng chờ 15 phút rồi thử lại.',
+   'Too many tries. Please try again later or message us.': 'Bạn thử quá nhiều lần. Vui lòng thử lại sau hoặc nhắn tin cho chúng tôi.',
    'Couldn’t load the report. Please try again in a moment.': 'Không tải được báo cáo. Vui lòng thử lại sau giây lát.',
    'Reading payments on Base…': 'Đang đọc các khoản thanh toán trên Base…',
    'Why Lend reading progress 11%': 'Đã đọc 11% trang Vì sao nên cho vay'

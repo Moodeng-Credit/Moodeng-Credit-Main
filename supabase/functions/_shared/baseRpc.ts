@@ -11,9 +11,16 @@ export const PUBLIC_BASE_RPCS = ['https://base-rpc.publicnode.com', 'https://bas
 
 /** Most blocks publicnode allows in one eth_getLogs. */
 const LOG_RANGE = 50_000;
+/** Ranges sent in one request, and requests at once: 30 days = 26 requests, about 7 seconds (measured 2026-12-25). */
+const LOG_BATCH = 10;
 const LOG_PARALLEL = 6;
-const BLOCK_SECONDS = 2;
-/** Older than this, a log scan is too many calls: say "can't read" instead. */
+/** Time between two Base blocks, measured 2026-12-25 (it was 2 seconds until autumn 2026). */
+export const BLOCK_SECONDS = 0.2;
+/** Block times are whole seconds: a connection this little behind is still up to date. */
+const FRESH_SLACK_MS = 2_000;
+/** How far back publicnode still answers (it refuses a little after 31 days). */
+const LOG_HISTORY_DAYS = 30;
+/** Loans older than this are not read from the logs at all: say "can't read" instead. */
 const MAX_SCAN_DAYS = 100;
 
 /** The connection is out of quota or down (try the next one), as opposed to Base itself answering with an error. */
@@ -101,6 +108,7 @@ const hex = (n: number) => `0x${n.toString(16)}`;
  * alchemy_getAssetTransfers. All or nothing: one failed piece throws, so a missing deposit never reads as
  * "nothing came in". `freshAfterMs` = the caller has already read the balance at that time, so a connection
  * that is behind it is refused.
+ * Older than LOG_HISTORY_DAYS: only that long is read. What is missing makes "their own money" smaller, never bigger.
  */
 export const inboundUsdcFromLogs = async (opts: {
    wallet: string;
@@ -118,33 +126,51 @@ export const inboundUsdcFromLogs = async (opts: {
    const head = Number(latest?.number);
    const headSeconds = Number(latest?.timestamp);
    if (!latest || !(head > 0) || !(headSeconds > 0)) throw new Error('no latest block');
-   if (opts.freshAfterMs && headSeconds * 1000 < opts.freshAfterMs - BLOCK_SECONDS * 1000) throw new Error('connection is behind');
+   if (opts.freshAfterMs && headSeconds * 1000 < opts.freshAfterMs - FRESH_SLACK_MS) throw new Error('connection is behind');
    const ageSeconds = Math.max(0, headSeconds - since / 1000);
    if (ageSeconds > MAX_SCAN_DAYS * 86_400) throw new Error('too old for a log scan');
 
-   // Base makes a block every 2 seconds. Start 10 minutes early; the caller filters on the exact time.
-   const start = Math.max(0, head - Math.ceil(ageSeconds / BLOCK_SECONDS) - 300);
+   // Start 10 minutes early (the caller filters on the exact time), and look at that first block's own time: if
+   // Base has become faster again, the scan would start too late and miss deposits without anybody noticing.
+   const scanSeconds = Math.min(ageSeconds, LOG_HISTORY_DAYS * 86_400);
+   const start = Math.max(0, head - Math.ceil((scanSeconds + 600) / BLOCK_SECONDS));
+   const first = (await one('eth_getBlockByNumber', [hex(start), false])) as { timestamp: string } | null;
+   const startSeconds = Number(first?.timestamp);
+   if (!first || !(startSeconds > 0)) throw new Error('no first block');
+   if (start > 0 && startSeconds > headSeconds - scanSeconds) throw new Error('the scan starts too late');
+   const secondsPerBlock = (headSeconds - startSeconds) / Math.max(1, head - start);
    const ranges: Array<[number, number]> = [];
    for (let from = start; from <= head; from += LOG_RANGE) ranges.push([from, Math.min(head, from + LOG_RANGE - 1)]);
 
    const topic = `0x${opts.wallet.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
    const out: InboundTransfer[] = [];
-   for (let i = 0; i < ranges.length; i += LOG_PARALLEL) {
-      const pages = await Promise.all(
-         ranges
-            .slice(i, i + LOG_PARALLEL)
-            .map(([from, to]) =>
-               one('eth_getLogs', [{ address: opts.usdc, topics: [TRANSFER_TOPIC, null, topic], fromBlock: hex(from), toBlock: hex(to) }])
-            )
-      );
+   const readRanges = async (part: Array<[number, number]>): Promise<unknown[]> => {
+      const calls = part.map(([from, to], id) => ({
+         jsonrpc: '2.0',
+         id,
+         method: 'eth_getLogs',
+         params: [{ address: opts.usdc, topics: [TRANSFER_TOPIC, null, topic], fromBlock: hex(from), toBlock: hex(to) }]
+      }));
+      const replies = await postRpc(url, calls, 15_000);
+      if (!Array.isArray(replies)) {
+         readReply(url, replies as RpcReply); // one refusal for the whole request
+         throw new Error('no logs');
+      }
+      return calls.map(({ id }) => readReply(url, (replies as RpcReply[]).find((r) => r.id === id)));
+   };
+   const batches: Array<Array<[number, number]>> = [];
+   for (let i = 0; i < ranges.length; i += LOG_BATCH) batches.push(ranges.slice(i, i + LOG_BATCH));
+   for (let i = 0; i < batches.length; i += LOG_PARALLEL) {
+      const pages = (await Promise.all(batches.slice(i, i + LOG_PARALLEL).map(readRanges))).flat();
       for (const page of pages) {
          if (!Array.isArray(page)) throw new Error('no logs');
-         for (const log of page as Array<{ transactionHash: string; topics: string[]; data: string; blockNumber: string }>) {
+         for (const log of page as Array<{ transactionHash: string; topics: string[]; data: string; blockNumber: string; blockTimestamp?: string }>) {
+            const seconds = Number(log.blockTimestamp) || startSeconds + (Number(log.blockNumber) - start) * secondsPerBlock;
             out.push({
                hash: log.transactionHash.toLowerCase(),
                from: `0x${log.topics[1].slice(-40)}`.toLowerCase(),
                amount: Number(BigInt(log.data)) / 1e6,
-               at: new Date((headSeconds - (head - Number(log.blockNumber)) * BLOCK_SECONDS) * 1000).toISOString()
+               at: new Date(seconds * 1000).toISOString()
             });
          }
       }

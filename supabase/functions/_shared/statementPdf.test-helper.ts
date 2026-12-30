@@ -92,3 +92,33 @@ export const makeStatementPdf = (lines: string[], password: string | null = null
    for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
    return bytes;
 };
+
+/** A PDF whose letters are nameless drawings, numbered from 0 as they come up: what Ghostscript makes of a printed page. */
+export const brokenPdf = (pages: string[][]): Uint8Array<ArrayBuffer> => {
+   const codes = new Map<string, number>();
+   for (const c of pages.flat().join('')) if (!codes.has(c)) codes.set(c, codes.size);
+   const hex = (s: string) => [...s].map((c) => (codes.get(c) as number).toString(16).padStart(2, '0')).join('');
+   const n = codes.size;
+   const font = 3;
+   const stream = (body: string) => `<</Length ${body.length}>>stream\n${body}\nendstream`;
+   const objects = [
+      '<</Type/Catalog/Pages 2 0 R>>',
+      `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}]>>`,
+      `<</Type/Font/Subtype/Type3/FontBBox[0 0 1000 1000]/FontMatrix[.001 0 0 .001 0 0]/FirstChar 0/LastChar ${n - 1}/Widths[${'600 '.repeat(n)}]/Resources<<>>` +
+         `/Encoding<</Type/Encoding/Differences[0 ${Array.from({ length: n }, (_, i) => `/a${i}`).join('')}]>>/CharProcs<<${Array.from({ length: n }, (_, i) => `/a${i} 4 0 R`).join('')}>>>>`,
+      stream('600 0 0 0 500 700 d1 0 0 500 700 re f'),
+      ...pages.flatMap((lines, i) => [
+         `<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F ${font} 0 R>>>>/Contents ${6 + i * 2} 0 R>>`,
+         stream(`BT /F 10 Tf 14 TL 40 750 Td ${lines.map((l) => `<${hex(l)}> Tj T*`).join(' ')} ET`)
+      ])
+   ];
+   let out = '%PDF-1.4\n';
+   const at = objects.map((o, i) => {
+      const start = out.length;
+      out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+      return `${String(start).padStart(10, '0')} 00000 n \n`;
+   });
+   const xref = out.length;
+   out += `xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.join('')}trailer\n<</Size ${at.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+   return new TextEncoder().encode(out) as Uint8Array<ArrayBuffer>;
+};

@@ -442,50 +442,74 @@ export const idInterview: Record<string, string> = {
    'On 3 January, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Januari, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 January, ₱8,000 left your account. What was it for?': 'Pada 3 Januari, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 January, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Januari, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 January. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Januari. Kamu pakai untuk apa?',
    'On 3 February, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Februari, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 February, ₱8,000 left your account. What was it for?': 'Pada 3 Februari, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 February, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Februari, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 February. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Februari. Kamu pakai untuk apa?',
    'On 3 March, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Maret, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 March, ₱8,000 left your account. What was it for?': 'Pada 3 Maret, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 March, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Maret, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 March. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Maret. Kamu pakai untuk apa?',
    'On 3 April, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 April, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 April, ₱8,000 left your account. What was it for?': 'Pada 3 April, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 April, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 April, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 April. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 April. Kamu pakai untuk apa?',
    'On 3 May, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Mei, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 May, ₱8,000 left your account. What was it for?': 'Pada 3 Mei, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 May, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Mei, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 May. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Mei. Kamu pakai untuk apa?',
    'On 3 June, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Juni, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 June, ₱8,000 left your account. What was it for?': 'Pada 3 Juni, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 June, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Juni, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 June. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Juni. Kamu pakai untuk apa?',
    'On 3 July, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Juli, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 July, ₱8,000 left your account. What was it for?': 'Pada 3 Juli, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 July, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Juli, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 July. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Juli. Kamu pakai untuk apa?',
    'On 3 August, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Agustus, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 August, ₱8,000 left your account. What was it for?': 'Pada 3 Agustus, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 August, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Agustus, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 August. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Agustus. Kamu pakai untuk apa?',
    'On 3 September, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 September, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 September, ₱8,000 left your account. What was it for?': 'Pada 3 September, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 September, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 September, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 September. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 September. Kamu pakai untuk apa?',
    'On 3 October, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Oktober, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 October, ₱8,000 left your account. What was it for?': 'Pada 3 Oktober, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 October, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Oktober, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 October. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Oktober. Kamu pakai untuk apa?',
    'On 3 November, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 November, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 November, ₱8,000 left your account. What was it for?': 'Pada 3 November, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 November, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 November, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 November. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 November. Kamu pakai untuk apa?',
    'On 3 December, ₱8,000 came into your account. Who sent it, and what was it for?':
       'Pada 3 Desember, ₱8,000 masuk ke rekeningmu. Siapa yang mengirimnya, dan untuk apa?',
    'On 3 December, ₱8,000 left your account. What was it for?': 'Pada 3 Desember, ₱8,000 keluar dari rekeningmu. Untuk apa uang itu?',
+   'On 3 December, ₱8,000 was sent out of your account. Where did it go?':
+      'Pada 3 Desember, ₱8,000 keluar dari rekeningmu. Ke mana perginya uang itu?',
    'You got a $20 loan on 3 December. What did you spend it on?': 'Kamu menerima pinjaman $20 pada 3 Desember. Kamu pakai untuk apa?',
    'One of your payslips says ₱20,000 before deductions and ₱17,500 take-home. What was taken off, and why?':
       'Salah satu slip gajimu menunjukkan ₱20,000 sebelum potongan dan ₱17,500 gaji bersih. Apa saja yang dipotong, dan kenapa?',

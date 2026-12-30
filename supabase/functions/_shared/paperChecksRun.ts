@@ -3,13 +3,15 @@
 // checks existed (kyc-cross-check {"paper_checks": …}). A proof of income gets its checks in incomeDocs.ts.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { saveFileChecks } from './fileChecks.ts';
 import { fileMarkers } from './fileForensics.ts';
-import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForWords, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
 import { notTheirOwn } from './ownAccounts.ts';
-import { paperChecks, type PaperChecks, withSample } from './paperChecks.ts';
-import { type SampleFound, sampleIn } from './samplePaper.ts';
+import { keepFound, paperChecks, type PaperChecks, withFileTag, withMadeUp, withSample } from './paperChecks.ts';
+import { madeUpSigns, manilaDay } from './paperFake.ts';
+import { type PaperPrint, type SampleFound, sampleIn } from './samplePaper.ts';
 import { closedForSample, loadSampleMode, rejectForSample } from './samplePaperReject.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import type { GamblingFile } from './statementGambling.ts';
@@ -33,11 +35,10 @@ const mimeOfPath = (path: string) =>
 const asFiles = (paths: readonly string[], bytes: readonly Uint8Array[]): GamblingFile[] =>
    bytes.map((b, i) => ({ name: paths[i]?.split('/').pop() ?? `file ${i + 1}`, mime: mimeOfPath(paths[i] ?? ''), bytes: b })) as GamblingFile[];
 
-export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string): Promise<string | null> => {
-   const { data } = await svc
-      .from('kyc_identities')
-      .select('full_name')
-      .eq('user_id', userId)
+/** approvedOnly = the name of an ID check we approved, or none: what a reader may be told is their own name. */
+export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string, approvedOnly = false): Promise<string | null> => {
+   const ids = svc.from('kyc_identities').select('full_name').eq('user_id', userId);
+   const { data } = await (approvedOnly ? ids.eq('session_status', 'Approved') : ids)
       .not('full_name', 'is', null)
       .order('session_created_at', { ascending: false })
       .limit(1)
@@ -68,13 +69,24 @@ const WHERE: Record<string, string> = { statement: 'money history', intake_card:
 export const wholeScans = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): T[] =>
    files.filter((f) => f.mime === 'application/pdf').filter((f, i) => (texts[i] ?? '').trim().length <= 40 * WHOLE_PDF_PAGES && !photosForWords([f]).length);
 
-/** Does it say itself that it is not real (samplePaper.ts)? Null = no, or the switch is off. */
-const sampleOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'slot'>): Promise<SampleFound | null> => {
+/** What is printed on it: does it say itself that it is not real, which addresses (samplePaper.ts)? Null = the switch is off. */
+const printOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'slot'>): Promise<PaperPrint | null> => {
    if (!s.bytes?.length || (await loadSampleMode(svc as Pick<SupabaseClient, 'from'>)) === 'off') return null;
    const files = asFiles(s.paths, s.bytes);
    const texts = await pdfWords(files);
-   return await sampleIn([...photosForWords(files), ...(s.slot === 'dashboard_bill' ? wholeScans(files, texts) : [])], texts, () => geminiKeyOf(svc));
+   const whole = s.slot === 'dashboard_bill' ? wholeScans(files, texts).map((f) => ({ ...f, file: files.indexOf(f) })) : [];
+   return await sampleIn([...photosForSample(files, texts), ...whole], texts, () => geminiKeyOf(svc));
 };
+/** The three lines the team sees on each file of it (fileChecks.ts). */
+const tellFiles = (svc: Db, s: SavedScan, print: PaperPrint | null, account: string | null) =>
+   saveFileChecks(svc, () => ({
+      files: asFiles(s.paths, s.bytes ?? []).map((f, i) => ({ path: s.paths[i], mime: f.mime, bytes: f.bytes, locked: f.mime === 'application/pdf' && readPdfInfo(f.bytes).encrypted })),
+      docType: s.doc.doc_type ?? null,
+      extracted: s.doc,
+      print,
+      sentDay: manilaDay(Date.now()),
+      account
+   }));
 /** The team hears it at once, and the account is closed by the rule. */
 const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound): Promise<void> => {
    // No account yet: the label stays on the paper, and the grade looks at it again.
@@ -89,21 +101,38 @@ const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound
    if (closedForSample(done)) console.log('sample paper: closed', s.userId);
 };
 
+/**
+ * The checks of a paper our reader could not use: what the file itself says, and what is printed on it. Between the pages
+ * of a money history the tag, and a date or address that can't be real, are told, not held: a held page would take the whole
+ * history out (app_private.papers_history_ok). Null = nothing to save. Pure.
+ */
+export const unreadChecks = (origin: string, bytes: readonly Uint8Array[], print: PaperPrint | null, sentAt = Date.now()): PaperChecks | null => {
+   const held = origin !== 'statement';
+   const signs = madeUpSigns({ docType: null, extracted: { readable: false }, printed: print?.printed, sentDay: manilaDay(sentAt) });
+   const checks = withMadeUp(withFileTag(madeWith(bytes), held), signs, held);
+   return print?.sample ? withSample(checks, print.sample.words) : checks;
+};
+
 /** Right after a copy is saved, in the background. Never throws. */
 export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: string[] | null): Promise<void> {
    try {
       if (hasOwnChecks(s.origin, s.slot) || typeof svc.from !== 'function') return;
       // The grade looks for this itself, before it decides (preScreening.ts). An unreadable paper is looked at too: "a sample,
       // not a payslip" is exactly what the reader calls unreadable.
-      const sample = s.origin === 'prescreen_grade' ? null : await sampleOnPaper(svc, s);
+      const print = s.origin === 'prescreen_grade' ? null : await printOnPaper(svc, s);
+      const sample = print?.sample ?? null;
       if (s.doc.readable === false) {
-         if (!sample) return;
-         const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: withSample(null, sample.words), p_holder: null, p_read: null });
+         void tellFiles(svc, s, print, null);
+         const checks = unreadChecks(s.origin, s.bytes ?? [], print);
+         if (!checks) return;
+         const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: checks, p_holder: null, p_read: null });
          if (error) console.warn('paper checks: not saved', error.message);
-         return await actOnSample(svc as SupabaseClient, s, sample);
+         if (sample) await actOnSample(svc as SupabaseClient, s, sample);
+         return;
       }
       const db = svc as Pick<SupabaseClient, 'from'>;
       const idName = s.userId ? await idNameOf(db, s.userId) : null;
+      void tellFiles(svc, s, print, idName);
       const key = Deno.env.get('DEEPSEEK_API_KEY');
       const read = key ? await readNameAgain({ holder: s.doc.holder_name, docType: s.doc.doc_type, idName, files: asFiles(s.paths, s.bytes ?? []) }, { key }) : null;
       const doc = withSecondName(s.doc, read);
@@ -113,7 +142,8 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
          idName,
          sentAt: Date.now(),
          madeWith: madeWith(s.bytes ?? []),
-         reused: s.userId ? await sentByOthers(db, s.userId, hashes) : false
+         reused: s.userId ? await sentByOthers(db, s.userId, hashes) : false,
+         printed: print?.printed
       });
       const { error } = await svc.rpc('document_scan_checked', {
          p_id: id,
@@ -129,19 +159,23 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
 }
 
 /**
- * Saved copies looked at for "this is a sample" again. Nobody is messaged, nothing is saved, nobody is turned down
- * (kyc-cross-check {"sample_papers": {"ids": […]}}): to try the rule on papers we already have.
+ * Saved copies looked at again: "this is a sample", and the addresses and PAID stamps printed on them. Nobody is messaged,
+ * nothing is saved, nobody is turned down (kyc-cross-check {"sample_papers": {"ids": […]}}): to try the rules on papers we
+ * already have.
  */
-export async function trySamplePapers(svc: SupabaseClient, ids: string[]): Promise<Array<{ id: string; files: number; found: SampleFound | null }>> {
-   const { data, error } = await svc.from('document_scans').select('id, paths').in('id', ids.slice(0, 20));
+export async function trySamplePapers(svc: SupabaseClient, ids: string[]): Promise<Array<{ id: string; files: number; found: PaperPrint | null; made_up: string[] }>> {
+   const { data, error } = await svc.from('document_scans').select('id, paths, created_at').in('id', ids.slice(0, 20));
    if (error) throw new Error(error.message);
-   return await Promise.all(
-      ((data ?? []) as Array<{ id: string; paths: string[] | null }>).map(async (r) => {
+   const looked = await Promise.all(
+      ((data ?? []) as Array<{ id: string; paths: string[] | null; created_at: string }>).map(async (r) => {
          const { paths, bytes } = await load(svc, r.paths ?? []);
          const files = asFiles(paths, bytes);
-         return { id: r.id, files: files.length, found: await sampleIn(photosForWords(files), await pdfWords(files), () => geminiKeyOf(svc)) };
+         const texts = await pdfWords(files);
+         return { id: r.id, files: files.length, found: await sampleIn(photosForSample(files, texts), texts, () => geminiKeyOf(svc)) };
       })
    );
+   const sent = new Map(((data ?? []) as Array<{ id: string; created_at: string }>).map((r) => [r.id, manilaDay(Date.parse(r.created_at) || Date.now())]));
+   return looked.map((r) => ({ ...r, made_up: madeUpSigns({ docType: null, extracted: { readable: false }, printed: r.found?.printed, sentDay: sent.get(r.id) as string }) }));
 }
 
 // ── papers read before the checks, or before their ID was checked ─────────────────────────────────────────────
@@ -174,6 +208,7 @@ type DocRow = {
    answers: unknown;
    files: Array<{ path?: string }> | null;
    memo: string | null;
+   doc_checks?: unknown;
 };
 const NAME_CODES = new Set(['name_mismatch', 'name_mismatch_after_id', 'name_unsure', 'name_read_again']);
 
@@ -226,11 +261,11 @@ export async function checkPapersOnFile(
       return q;
    };
    const [docs, scans] = await Promise.all([
-      pick('income_documents', 'id, user_id, doc_type, created_at, extracted, metrics, flags, checks, questions, answers, files, memo').eq('status', 'done'),
-      pick('document_scans', 'id, user_id, doc_type, created_at, extracted, origin, slot, paths, file_hashes').eq('readable', true)
+      pick('income_documents', 'id, user_id, doc_type, created_at, extracted, metrics, flags, checks, questions, answers, files, memo, doc_checks').eq('status', 'done'),
+      pick('document_scans', 'id, user_id, doc_type, created_at, extracted, origin, slot, paths, file_hashes, doc_checks').eq('readable', true)
    ]);
    const errors = [docs.error?.message, scans.error?.message].filter((e): e is string => !!e);
-   type ScanRow = { id: string; user_id: string; doc_type: string | null; created_at: string; extracted: Extracted; origin: string; slot: string | null; paths: string[]; file_hashes: string[] | null };
+   type ScanRow = { id: string; user_id: string; doc_type: string | null; created_at: string; extracted: Extracted; origin: string; slot: string | null; paths: string[]; file_hashes: string[] | null; doc_checks: unknown };
    const docRows = (docs.data ?? []) as unknown as DocRow[];
    const scanRows = ((scans.data ?? []) as unknown as ScanRow[]).filter((s) => !hasOwnChecks(s.origin, s.slot));
    const full = new Map(((scans.data ?? []) as unknown as ScanRow[]).filter((s) => hasOwnChecks(s.origin, s.slot) && s.slot).map((s) => [s.slot as string, s.extracted]));
@@ -263,7 +298,7 @@ export async function checkPapersOnFile(
             doc = withSecondName(doc, await readNameAgain({ holder: doc.holder_name, docType: it.doc_type, idName: own, files: asFiles(files.paths, files.bytes) }, { key }));
          }
       }
-      const checks = paperChecks({
+      const looked = paperChecks({
          docType: it.doc_type,
          extracted: row && full.has(row.id) ? { ...full.get(row.id), holder_name: doc.holder_name, name_read: doc.name_read } : doc,
          idName: own,
@@ -271,6 +306,7 @@ export async function checkPapersOnFile(
          madeWith: row ? madeWithOf(row.flags ?? []) : madeWith(bytes),
          reused: row ? reusedIn(row.flags ?? []) : await sentByOthers(svc, it.user_id, scan!.file_hashes)
       });
+      const checks = keepFound(looked, it.doc_checks);
       papers.push({ from: row ? 'income' : 'copy', id: it.id, user: it.user_id, type: it.doc_type, sent: it.created_at, was: it.extracted.holder_name, checks });
       if (dry) continue;
       const { error } = row

@@ -4,7 +4,7 @@ import { statementSeen } from './betFind.ts';
 import type { HistoryDoc } from './payLanding.ts';
 import { asideBets } from './photoGambling.ts';
 import { spendingOf, wentTo } from './spendingAccount.ts';
-import { callAnywayAsk, callAnywayRows, noCallYetLine, spendingState } from './spendingRule.ts';
+import { callLockedLine, noCallYetLine, spendingState } from './spendingRule.ts';
 
 const TODAY = '2026-12-28';
 const day = (n: number) => new Date(Date.UTC(2026, 10, 28 + n)).toISOString().slice(0, 10);
@@ -34,6 +34,30 @@ Deno.test('money to a wallet that is named: that one is asked for by name', () =
    const s = spendingOf([bank([...times(6, -1_000, 'Grocery store'), ...times(6, -3_000, 'InstaPay transfer to GCash')])], TODAY);
    assertEquals([s.why, s.unseen_to], ['moves_on', ['GCash']]);
    assertStringIncludes(s.words, 'GCash');
+});
+const shop = times(8, -1_500, 'Grocery store');
+Deno.test('₱1,000 to a wallet we have not seen is enough to ask for it', () => {
+   const s = spendingOf([bank([...shop, row(3, -600, 'Sent via InstaPay GXI ****1111'), row(9, -500, 'Sent via InstaPay GXI ****1111')])], TODAY);
+   assertEquals([s.why, s.unseen_to, s.words], ['moves_on', ['GCash'], '₱1,100 went to GCash, which we have not seen']);
+   assertEquals(spendingOf([bank([...shop, ...times(2, -400, 'Sent via InstaPay GXI ****1111')])], TODAY).seen, true);
+   // Paid once each: as often other people. Only the big part of all the money asks then.
+   assertEquals(spendingOf([bank([...shop, row(3, -900, 'Sent via InstaPay GXI ****1111'), row(9, -900, 'Sent via InstaPay SEA ****2222')])], TODAY).seen, true);
+   // Some days of it are here: that is said.
+   const part = gcash(times(6, -300, 'Payment to Sari Store'), { period_end: day(8) });
+   assertStringIncludes(spendingOf([bank([...shop, ...times(3, -700, 'InstaPay transfer to GCash')]), part], TODAY).words, 'only 9 days of it are here');
+});
+Deno.test('the same amount coming into an account we saw is that payment', () => {
+   const to = bank([...shop, row(5, -9_000, 'Transfer to Maria Santos MariBank'), row(6, -4_015, 'Transfer to Maria Santos MariBank')]);
+   const nameless = history('gcash_history', null, [...times(6, -900, 'Payment to Sari Store'), row(5, 9_000, 'Received'), row(7, 4_000, 'Received')]);
+   assertEquals(spendingOf([to, nameless], TODAY, 'Maria Santos').seen, true);
+   assertEquals(spendingOf([to], TODAY, 'Maria Santos').unseen_to, ['MariBank']);
+});
+Deno.test('initials are a person; GCash sends to anybody’s bank', () => {
+   assertEquals(wentTo(row(1, -500, 'Transfer to R.T G-Xchange, Inc (GCash)'), 'GoTyme', 'Maria Santos'), { kind: 'shown' });
+   assertEquals(wentTo(row(1, -500, 'Transfer to J G-Xchange, Inc (GCash)'), 'GoTyme', 'Maria Santos'), { kind: 'shown' });
+   assertEquals(wentTo(row(1, -500, 'Transfer to MariBank'), 'GCash', null), { kind: 'moved', to: 'MariBank', unsure: true });
+   assertEquals(wentTo(row(1, -500, 'Sent via InstaPay SEA ****1234'), 'BDO', null), { kind: 'moved', to: 'MariBank', digits: '1234' });
+   assertEquals(spendingOf([gcash([...shop, ...times(3, -900, 'Transfer to MariBank')])], TODAY).seen, true);
 });
 Deno.test('money sent to a person is spending, not an account of theirs', () => {
    assertEquals(wentTo(row(1, -500, 'Transfer to Lito Reyes G-Xchange, Inc (GCash)'), 'GoTyme', 'Test Person'), { kind: 'shown' });
@@ -76,9 +100,10 @@ Deno.test('the rule comes from the database: off = nothing to say, a look that f
 });
 Deno.test('what the team reads never names betting', () => {
    for (const s of [{ state: 'missing' as const, words: 'only 9 days of GCash seen' }, { state: 'checking' as const, words: '' }]) {
-      for (const text of [noCallYetLine(s), callAnywayAsk(s)]) assert(!/bet|gambl|casino/i.test(text) && text.length <= 200, text);
+      for (const text of [noCallYetLine(s), callLockedLine(s)]) assert(!/bet|gambl|casino/i.test(text) && text.length <= 200, text);
    }
-   assertEquals(callAnywayRows('x')[0].map((b) => b.callback_data), ['ps:call:x', 'ps:back:x']);
+   const long = callLockedLine({ state: 'missing', words: 'w'.repeat(300) });
+   assert(long.length <= 200 && long.endsWith('on their page in Admin.'), long);
 });
 
 const photo = (over = {}) => ({ path: 'p', problem: 'wrong_doc', gambling: { ok: true, names: ['Test Casino'] }, bet: { php: 300, open: 0, days: [{ d: '2026-12-02', php: 300 }] }, ...over });

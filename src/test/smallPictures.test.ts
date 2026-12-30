@@ -10,7 +10,6 @@ const inPublic = (path: string) => resolve(root, 'public', path.replace(/^\//, '
 const picturesIn = (path: string) => [...new Set(read(path).match(/(?<![\w.])\/[\w./-]+\.(?:png|webp|jpe?g)(?=['"?)])/g) ?? [])];
 
 const APP_SCREENS = [
-   'src/app/auth/verify-code/page.tsx',
    'src/app/auth/confirm/page.tsx',
    'src/app/auth-success/page.tsx',
    'src/app/forgot-password/page.tsx',
@@ -18,7 +17,6 @@ const APP_SCREENS = [
    'src/app/creator/page.tsx',
    'src/app/screen/page.tsx',
    'src/app/account-restricted/page.tsx',
-   'src/components/OpenInBrowserPrompt.tsx',
    'src/components/MenuGuide.tsx',
    'src/components/BrandedVideo.tsx',
    'src/components/aboutYou/AboutYouStep.tsx',
@@ -29,10 +27,8 @@ const APP_SCREENS = [
    'src/views/account/AccountSettings.tsx',
    'src/views/dashboard/RequestBoard.tsx',
    'src/views/dashboard/components/LoanRequestModal.tsx',
-   'src/views/dashboard/components/WalletLastStep.tsx',
    'src/views/indonesia/steps/WaltStep.tsx',
    'src/views/indonesia/ui.tsx',
-   'src/views/onboarding/ConnectBeforeKyc.tsx',
    'src/views/onboarding/ConnectWallet.tsx',
    'src/views/onboarding/WalletFaceCheck.tsx',
    'src/views/repay/DirectRepay.tsx',

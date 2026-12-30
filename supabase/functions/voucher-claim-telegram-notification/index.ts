@@ -312,7 +312,12 @@ serve(async (req) => {
          }
          const receiptText = buildVoucherReceiptMessage(claim as unknown as VoucherClaimRow & { received_at?: string | null }, resent);
          await restampVoucherCard(supabase, claim.id);
-         await sendTelegramMessage(chatId, receiptText, chatButton ? { inlineKeyboard: [[chatButton]] } : {});
+         // "Didn't get it": the team writes to them. The receipt names the claim only, so aboutUserIds
+         // adds their Facebook name, the one to search in the Page inbox (the button no longer says it).
+         await sendTelegramMessage(chatId, receiptText, {
+            ...(chatButton ? { inlineKeyboard: [[chatButton]] } : {}),
+            aboutUserIds: !claim.received_at && claim.user_id ? [claim.user_id] : []
+         });
          await toDiscord(supabase, receiptText, chatButton ? [[chatButton]] : []);
          return json({ ok: true });
       }

@@ -16,9 +16,9 @@ export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve 
 export const SIDE_ORDER: readonly Side[] = ['no', 'wait', 'ask', 'yes'];
 
 export const YES_MEANS = 'They get a message to book their 15-minute call. This does not let them borrow yet.';
-/** Before Confirm, for people whose spending account we have not seen (spendingSeen.ts). A person may still say yes. */
-export const notSeenWarning = (names: string[]): string =>
-   `${names.length === 1 ? names[0] : `${names.length} people`}: we have not seen the account ${names.length === 1 ? 'they' : 'these people'} spend from. A call before that is often for nothing. You can still confirm.`;
+/** Before Confirm, for people whose spending account we have not seen (spendingSeen.ts). `may` = this admin can make the exception. */
+export const notSeenWarning = (names: string[], may = false): string =>
+   `${names.length === 1 ? names[0] : `${names.length} people`}: we have not seen the account ${names.length === 1 ? 'they' : 'these people'} spend from. ${may ? 'A call before that is often for nothing. You can still confirm.' : `${names.length === 1 ? 'They stay' : 'They all stay'} on the list. Only George can make an exception.`}`;
 export const LOAN_MEANS = 'Everything is in and nothing looks odd, so no call. They are told now that they can borrow.';
 export const NO_MEANS = 'Their account is turned down and they get a kind message now. This is final: you cannot undo it from this board.';
 

@@ -257,5 +257,10 @@ export const idRepay: Record<string, string> = {
    confirm: 'konfirmasi',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Tidak terbuka?',
-   'Or use the website': 'Atau pakai situs webnya'
+   'Or use the website': 'Atau pakai situs webnya',
+   'Slide down to pay': 'Geser ke bawah untuk membayar',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Pembayaran terkirim',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Pembayaranmu sudah kami terima, jangan bayar lagi. Pembayaran ini datang dari dompet yang berbeda dengan dompet tempat kami mengirim pinjamanmu, jadi tim kami akan mengeceknya dan menandai pinjamanmu lunas, biasanya dalam beberapa jam.'
 };

@@ -250,5 +250,10 @@ export const thRepay: Record<string, string> = {
    confirm: 'ยืนยัน',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'ไม่เปิดใช่ไหม?',
-   'Or use the website': 'หรือใช้เว็บไซต์'
+   'Or use the website': 'หรือใช้เว็บไซต์',
+   'Slide down to pay': 'เลื่อนลงเพื่อจ่าย',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'ส่งเงินแล้ว',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'เราได้รับเงินของคุณแล้ว ไม่ต้องจ่ายอีก เงินนี้มาจากกระเป๋าเงินคนละใบกับใบที่เราส่งเงินกู้ให้คุณ ทีมของเราจะตรวจสอบและบันทึกว่าคุณจ่ายเงินกู้แล้ว ปกติใช้เวลาไม่กี่ชั่วโมง'
 };

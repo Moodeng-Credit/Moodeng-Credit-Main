@@ -256,6 +256,13 @@ html:is([lang='id'], [lang='th'], [lang='vi']) .rs-label {
    color: var(--rs-text);
 }
 
+/* The board (RequestFilm) at the right of the words. */
+.rs-pic {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+}
+
 /* names of papers (needs_you: tappable look; team: plain) */
 .rs-names {
    list-style: none;

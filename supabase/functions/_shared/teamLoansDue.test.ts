@@ -1,13 +1,13 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { bangkokDay, bangkokWeek, buildTeamLoansDue, type TeamDueLoan } from './teamLoansDue.ts';
+import { bangkokDay, bangkokWeek, buildRepaidLine, buildTeamLoansDue, type TeamDueLoan } from './teamLoansDue.ts';
 
 const loan = (dueDate: string, extra: Partial<TeamDueLoan> = {}): TeamDueLoan => ({
    dueDate,
    owedUsd: 21.5,
-   name: 'Ana',
-   username: 'ana.c',
-   facebookName: 'Ana Cruz',
+   name: 'Ana Cruz',
+   userId: 'u1',
+   facebookName: 'ana.cruz',
    messengerContactId: 'c1',
    onHold: false,
    ...extra
@@ -27,53 +27,74 @@ Deno.test('day is the Bangkok calendar day', () => {
    assertEquals(bangkokDay(new Date('2026-11-27T02:00:00Z')).start.toISOString(), '2026-11-26T17:00:00.000Z');
 });
 
-Deno.test('next 7 days and overdue sections, with 💬 buttons once per person', () => {
-   // Wed 28 Oct, 16:00 Bangkok. Due dates are stored at 00:00 UTC (07:00 Bangkok).
-   const now = new Date('2026-10-28T09:00:00Z');
-   const { text, keyboard } = buildTeamLoansDue(
+// Wed 28 Oct, 16:00 Bangkok. Due dates are stored at 00:00 UTC (07:00 Bangkok).
+const now = new Date('2026-10-28T09:00:00Z');
+const marked = (post: { text: string; entities: Array<{ type: string; offset: number; length: number; url?: string }> }, type: string) =>
+   post.entities.filter((e) => e.type === type).map((e) => post.text.slice(e.offset, e.offset + e.length));
+
+Deno.test('late first and the longest late on top, then today, then the week', () => {
+   const post = buildTeamLoansDue(
       [
-         loan('2026-10-28T00:00:00Z', { name: 'Cy', username: null, messengerContactId: null, facebookName: null, owedUsd: 5 }),
-         loan('2026-10-30T00:00:00Z'),
-         loan('2026-11-03T00:00:00Z', { name: 'Dee', username: null, facebookName: null, messengerContactId: 'c2', owedUsd: 57.5, part: 'part 1/2', loanLeftUsd: 115 }),
+         loan('2026-10-28T00:00:00Z', { name: 'Carla Dizon', userId: 'u3', messengerContactId: null, facebookName: null, owedUsd: 20 }),
+         loan('2026-10-30T00:00:00Z', { name: 'Dan Uy', userId: null, facebookName: null, owedUsd: 22 }),
+         loan('2026-11-03T00:00:00Z', { name: '🇮🇩 Dee', userId: 'u5', facebookName: 'Dee', owedUsd: 57.5, part: 'part 1 of 2', loanLeftUsd: 115 }),
          loan('2026-11-04T00:00:00Z', { name: 'Later' }),
-         loan('2026-10-20T00:00:00Z', { name: 'Ben', username: null, facebookName: null, messengerContactId: null, owedUsd: 10, onHold: true }),
-         loan('2026-10-15T00:00:00Z')
+         loan('2026-10-25T00:00:00Z', { name: 'Ben Reyes', userId: 'u2', facebookName: 'Benjo R', owedUsd: 16.5, onHold: true }),
+         loan('2026-10-16T00:00:00Z', { owedUsd: 17.6 })
       ],
       now
    );
-   assertStringIncludes(text, '💰 Loans due (Wed 28 Oct – Tue 3 Nov, Bangkok)');
-   assertStringIncludes(text, '📅 Due next 7 days — 3 loans, $84.00');
-   assertStringIncludes(text, '• Wed 28 Oct (TODAY) · Cy · $5.00 left · no FB');
-   assertStringIncludes(text, '• Fri 30 Oct · Ana (@ana.c) · $21.50 left · FB: Ana Cruz');
-   assertStringIncludes(text, '• Tue 3 Nov · Dee · $57.50 left (part 1/2, $115.00 on the whole loan) · Messenger ✓');
-   assertEquals(text.includes('Later'), false);
-   assertStringIncludes(text, '⏰ Still overdue — 2 loans, $31.50');
-   assertStringIncludes(text, '• Thu 15 Oct (13d late) · Ana (@ana.c)');
-   assertStringIncludes(text, 'Ben · $10.00 left · no FB · on hold');
-   assertEquals(keyboard, [
-      [
-         { text: '💬 Ana Cruz', url: 'https://login.sendpulse.com/chatbots/chats?contact_id=c1&channel=messenger' },
-         { text: '💬 Dee', url: 'https://login.sendpulse.com/chatbots/chats?contact_id=c2&channel=messenger' }
-      ]
-   ]);
-});
+   assertEquals(
+      post.text,
+      `💰 Loans due · Wed 28 Oct · 5 loans · $134
 
-Deno.test('tomorrow is labelled', () => {
-   const { text } = buildTeamLoansDue([loan('2026-10-29T00:00:00Z')], new Date('2026-10-28T09:00:00Z'));
-   assertStringIncludes(text, '• Thu 29 Oct (tomorrow) · Ana');
-});
+🔴 LATE · 2 · $34
+12d · Ana Cruz · $17.60
+3d · Ben Reyes (FB: Benjo R) · $16.50 · on hold
 
-Deno.test('nothing due says so', () => {
-   assertStringIncludes(buildTeamLoansDue([], new Date('2026-10-28T09:00:00Z')).text, 'Due next 7 days: none 🎉');
-});
+🟡 TODAY · 1 · $20
+Carla Dizon · $20.00 · no FB
 
-Deno.test('WhatsApp number shows as a wa.me link; intro goes above the list', () => {
-   const { text } = buildTeamLoansDue(
-      [loan('2026-10-29T00:00:00Z', { whatsappNumber: '+63 900 000 0001' }), loan('2026-10-30T00:00:00Z', { name: 'Bo', whatsappNumber: '12' })],
-      new Date('2026-10-28T09:00:00Z'),
-      '✅ Cy (@cy) repaid $16.50 — updated list'
+🟢 THIS WEEK · 2 · $80
+Fri · Dan Uy · $22.00
+Tue · 🇮🇩 Dee · $57.50 · part 1 of 2 ($115.00 on the whole loan)`
    );
-   assertEquals(text.startsWith('✅ Cy (@cy) repaid $16.50 — updated list\n\n💰 Loans due'), true);
-   assertStringIncludes(text, '· FB: Ana Cruz · WA: wa.me/639000000001');
-   assertEquals(text.includes('wa.me/12'), false);
+   // The emoji before a name do not shift its link; no user id = plain text
+   assertEquals(marked(post, 'text_link'), ['Ana Cruz', 'Ben Reyes', 'Carla Dizon', '🇮🇩 Dee']);
+   assertEquals(post.entities.find((e) => e.type === 'text_link')?.url, 'https://moodeng.app/admin/user/u1');
+   assertEquals(marked(post, 'bold'), ['💰 Loans due · Wed 28 Oct', '🔴 LATE · 2 · $34', '🟡 TODAY · 1 · $20', '🟢 THIS WEEK · 2 · $80']);
+   assertEquals(post.keyboard.map((row) => row.map((b) => b.text)), [['📞 Call today', '📥 Page inbox', '📋 Loans in admin']]);
+});
+
+Deno.test('the Facebook name only when it is another name', () => {
+   const line = (facebookName: string | null) => buildTeamLoansDue([loan('2026-10-29T00:00:00Z', { facebookName })], now).text.split('\n').pop();
+   assertEquals(line('ANA  Cruz.'), 'Thu · Ana Cruz · $21.50');
+   assertEquals(line('Anna Cruz'), 'Thu · Ana Cruz (FB: Anna Cruz) · $21.50');
+   assertEquals(line(null), 'Thu · Ana Cruz · $21.50');
+});
+
+Deno.test('no inbox button when nobody listed is on Messenger, and empty sections are left out', () => {
+   // The second loan is on Messenger but due too late to be listed.
+   const post = buildTeamLoansDue([loan('2026-10-29T00:00:00Z', { messengerContactId: null }), loan('2026-11-20T00:00:00Z')], now);
+   assertEquals(post.keyboard[0].map((b) => b.text), ['📞 Call today', '📋 Loans in admin']);
+   assertEquals(post.text.includes('LATE') || post.text.includes('TODAY'), false);
+});
+
+Deno.test('nothing due: one line', () => {
+   const post = buildTeamLoansDue([loan('2026-11-20T00:00:00Z')], now);
+   assertEquals([post.text, post.keyboard], ['💰 Loans due · Wed 28 Oct · nothing due 🎉', []]);
+});
+
+Deno.test('a very long list is cut at a line end, and every link still sits on a name', () => {
+   const post = buildTeamLoansDue(Array.from({ length: 200 }, () => loan('2026-10-20T00:00:00Z', { name: 'Somebody Longname' })), now);
+   assertEquals(post.text.length <= 4000 && post.text.endsWith('\n…'), true);
+   assertEquals(new Set(marked(post, 'text_link')), new Set(['Somebody Longname']));
+});
+
+Deno.test('after a repayment: one line with who paid and what is left', () => {
+   const left = [loan('2026-10-20T00:00:00Z', { owedUsd: 10 }), loan('2026-10-30T00:00:00Z', { owedUsd: 12 }), loan('2026-11-20T00:00:00Z')];
+   const post = buildRepaidLine({ name: 'Ana Cruz', userId: 'u1', paidUsd: 17.6 }, left, now);
+   assertEquals(post.text, '✅ Ana Cruz repaid $17.60 · 2 loans left, $22');
+   assertEquals(marked(post, 'text_link'), ['Ana Cruz']);
+   assertEquals(buildRepaidLine({ name: 'Ana Cruz', paidUsd: 0 }, [], now).text, '✅ Ana Cruz repaid · no loans left on the list 🎉');
 });

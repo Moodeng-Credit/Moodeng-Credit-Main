@@ -17,6 +17,7 @@ import {
    withPhotoNotes
 } from './incomeDocPhotos.ts';
 import type { PhotoCheck } from './statementGambling.ts';
+import { brokenPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
 const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
@@ -323,6 +324,22 @@ e2e('a payslip photo with Gemini down: nothing about gambling, as before', async
    const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
    await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), slip);
    assertEquals([check(w.doc()) ?? null, flagsOf(w.doc())], [null, []]);
+});
+
+e2e('a PDF with a broken text layer: checked from its pages; rows there but not one line in the betting read is no check', async () => {
+   const pdf = brokenPdf([['2026-11-05 Received from Test Employer 9,000.00', '2026-11-06 Payment to Test Grocery 450.00, thank you! Quick & vexed zebras jump']]);
+   const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+   for (const [what, lines, history, photos, flags] of [
+      ['its lines were read', CLEAN.map((t) => line(t)), HISTORY, 'checked', []],
+      ['nothing was read on it', [], HISTORY, 'not_checked', [GAMBLING_UNCHECKED_FLAG]],
+      ['a payslip has none', [], slip, null, []]
+   ] as Any[]) {
+      const w = world({ docs: [send(1, { files: [{ path: `${U}/a1.pdf`, name: 'a.pdf', mime: 'application/pdf' }] })] });
+      const bucket = w.svc.storage.from();
+      w.svc.storage.from = () => ({ ...bucket, download: () => Promise.resolve({ data: new Blob([pdf], { type: 'application/pdf' }), error: null }) });
+      await run(lines, () => analyseIncomeDocument(w.svc, D(1), 'key'), history);
+      assertEquals([check(w.doc())?.photos ?? null, flagsOf(w.doc())], [photos, flags], what);
+   }
 });
 
 e2e('the same photo sent again after a failed check: the check is done now, and the old warning goes', async () => {
@@ -849,4 +866,54 @@ Deno.test('betting in the rows, but the photos could not be read: the amount can
    const f = photoFindings(rows, down, at);
    assertEquals([f.red?.detail, f.photos], ['🎰 Gambling in the history: 1 line (ArionPlay 1). PHP 100 out. Not every photo could be read, so it can be more.', 'not_checked']);
    assertEquals(photoFindings(rows, read({}), at).red?.detail, rows.detail);
+});
+
+// ── Questions on a file they sent never ask for a paper we hold on another door (fileAsks.ts) ────────────────────────
+const onAnotherDoor = (origin: string, extracted: Any, over: Any = {}) => ({
+   id: crypto.randomUUID(), user_id: U, origin, slot: null, pre_screening_id: null, doc_type: extracted.doc_type, extracted, created_at: new Date().toISOString(), ...over
+});
+const DATED_SLIP = { ...SLIP, period_start: '2026-11-16', period_end: '2026-11-30' };
+
+e2e('a history alone is asked for a pay paper, but not when a payslip came at sign-up or on a link, or the list has it', async () => {
+   const alone = world({ access: 'pending' });
+   await run(null, () => analyseIncomeDocument(alone.svc, D(1), 'key'));
+   assertEquals(ids(alone.doc()), ['p4']);
+   for (const origin of ['intake_card', 'proof_request', 'statement']) {
+      const held = world({ access: 'pending' });
+      held.tables.document_scans = [onAnotherDoor(origin, SLIP)];
+      await run(null, () => analyseIncomeDocument(held.svc, D(1), 'key'));
+      assertEquals(ids(held.doc()), [], origin);
+   }
+   // The stored copy of this very send, and a payslip nobody could read, are not a pay paper on file.
+   const copy = world({ access: 'pending' });
+   copy.tables.document_scans = [onAnotherDoor('income_doc', SLIP, { slot: D(1) }), onAnotherDoor('intake_card', { ...SLIP, readable: false })];
+   await run(null, () => analyseIncomeDocument(copy.svc, D(1), 'key'));
+   assertEquals(ids(copy.doc()), ['p4']);
+   // The ONE list has their pay paper (sent on the loan form, a person decides).
+   const listed = world({ access: 'pending' });
+   listed.svc.rpc = (fn: string) =>
+      Promise.resolve({ data: fn === 'still_needed_for' ? { papers: [{ id: 'papers_payslips', label: 'Payslips for the whole month', done: false, state: 'waiting_team', have: [], missing: [], asked: 0 }], asks: [] } : fn === 'gemini_api_key' ? 'test-key' : null, error: null });
+   await run(null, () => analyseIncomeDocument(listed.svc, D(1), 'key'));
+   assertEquals(ids(listed.doc()), []);
+});
+
+e2e('a payslip: the screenshot is asked once for all payslips, and the history not when one on file covers the payday', async () => {
+   const first = withId('Ana Demo Cruz');
+   await run(null, () => analyseIncomeDocument(first.svc, D(1), 'key'), DATED_SLIP);
+   assertEquals(ids(first.doc()), ['p1', 'p2', 'p3']);
+   assert(first.doc().questions[2].en.includes('your pay for Nov 16–30'));
+   const earlier = (answers: Any[]) => ({ ...send(2, { status: 'done', created_at: new Date(Date.now() - 3_600_000).toISOString() }), doc_type: 'payslip', extracted: DATED_SLIP, questions: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }], answers });
+   // Answered on their other payslip an hour ago: not put to them again. The history step's statement covers the payday.
+   const again = withId('Ana Demo Cruz', { docs: [send(1), earlier([{ id: 'p2', a: `photo:${U}/answers/a.jpg` }])] });
+   again.tables.document_scans = [onAnotherDoor('statement', HISTORY)];
+   await run(null, () => analyseIncomeDocument(again.svc, D(1), 'key'), DATED_SLIP);
+   assertEquals(ids(again.doc()), ['p1']);
+   // Still open on the older payslip: the newest send carries it, because only its questions are shown.
+   const open = withId('Ana Demo Cruz', { docs: [send(1), earlier([])] });
+   await run(null, () => analyseIncomeDocument(open.svc, D(1), 'key'), DATED_SLIP);
+   assertEquals(ids(open.doc()), ['p1', 'p2', 'p3']);
+   // "cash" typed to the history question on the other payslip: the team has that.
+   const cash = withId('Ana Demo Cruz', { docs: [send(1), earlier([{ id: 'p3', a: 'cash' }])] });
+   await run(null, () => analyseIncomeDocument(cash.svc, D(1), 'key'), DATED_SLIP);
+   assertEquals(ids(cash.doc()), ['p1', 'p2']);
 });

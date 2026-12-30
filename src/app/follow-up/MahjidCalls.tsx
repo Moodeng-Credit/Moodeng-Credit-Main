@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Phone } from 'lucide-react';
 
+import { AnswerTiles, Clay } from '@/app/follow-up/parts';
 import { manilaDay, prettyPhone, shortDay, usd } from '@/lib/followUpBoard';
 import {
    fetchMahjidList,
@@ -27,14 +28,23 @@ import {
  * out of session replays.
  */
 
-const PURPLE = 'linear-gradient(77deg, #9584ff, #6b55f7)';
+const PURPLE = 'bg-[#613def] text-white dark:bg-[#6f4df5]';
+const CARD = 'rounded-[20px] bg-dv2-card shadow-[var(--dv2-shadow)]';
 const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
 const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
-const TEXT = 'text-[#2f2540] dark:text-[#e6def2]';
+const TEXT = 'text-[#271d40] dark:text-[#efe8fa]';
 const FIELD =
    'mt-1 block min-h-[44px] w-full rounded-[12px] border border-[#d9d0ff] bg-white px-3 text-[16px] text-[#2f2540] dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]';
 const QUIET_BUTTON =
-   'inline-flex min-h-[46px] flex-1 items-center justify-center rounded-full bg-[#ece9ff] px-4 text-[15px] font-extrabold text-[#6b55f7] active:scale-[0.98] dark:bg-[#2a2448] dark:text-[#b3a6ff]';
+   'fu-press inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-[#ece4ff] px-4 text-[16px] font-bold text-[#5126cb] dark:bg-[#33295a] dark:text-[#cbbcff]';
+
+const ANSWER_ICON: Record<MahjidResult, string> = {
+   paid_outside: 'pay',
+   not_paid: 'tick',
+   no_answer: 'phone-clock',
+   wrong_number: 'no'
+};
+const ANSWERS = MAHJID_RESULTS.map((r) => ({ ...r, icon: ANSWER_ICON[r.value] }));
 
 /** Rows shown at once in a long group; the rest behind "Show more". */
 const PAGE = 20;
@@ -42,7 +52,7 @@ const PAGE = 20;
 function Speech({ row, language }: { row: MahjidRow; language: SpeechLanguage }) {
    const speech = mahjidSpeech(row, language);
    return (
-      <div className="mt-3 rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]" data-testid="mahjid-speech">
+      <div className="fu-in mt-3 rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]" data-testid="mahjid-speech">
          <p className={clsx('text-[14px] font-bold', TEXT)}>What to say</p>
          <ol className={clsx('mt-1.5 flex list-decimal select-text flex-col gap-1.5 pl-5 text-[15px] leading-[21px]', TEXT)}>
             {speech.lines.map((l) => (
@@ -53,7 +63,7 @@ function Speech({ row, language }: { row: MahjidRow; language: SpeechLanguage })
          </ol>
          <p className={clsx('mt-2.5 text-[14px] font-bold', TEXT)}>If they paid someone, ask</p>
          <p className={clsx('mt-1 select-text text-[15px] leading-[21px]', TEXT)}>{speech.if_yes}</p>
-         <p className={clsx('mt-2 text-[13px] leading-[18px]', WARN)}>
+         <p className={clsx('mt-2 text-[14px] leading-[18px]', WARN)}>
             Do not promise the money comes back, or that their loan is paid. The team decides.
          </p>
       </div>
@@ -90,28 +100,16 @@ function Answer({ onSave, onClose }: { onSave: (a: MahjidAnswer) => Promise<void
    };
 
    return (
-      <div className="mt-3 rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]">
-         <p className={clsx('text-[16px] font-bold', TEXT)}>What happened?</p>
-         <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="What happened?">
-            {MAHJID_RESULTS.map((r) => (
-               <button
-                  key={r.value}
-                  type="button"
-                  aria-pressed={result === r.value}
-                  onClick={() => {
-                     setResult(r.value);
-                     setError(null);
-                  }}
-                  className={clsx(
-                     'min-h-[44px] rounded-full px-3 text-[15px] font-semibold',
-                     result === r.value ? 'text-white' : 'bg-white text-[#594d65] dark:bg-[#2a2235] dark:text-[#d9cfe6]'
-                  )}
-                  style={result === r.value ? { backgroundImage: PURPLE } : undefined}
-               >
-                  {r.label}
-               </button>
-            ))}
-         </div>
+      <div className="fu-in mt-3 rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]">
+         <p className={clsx('fu-title text-[20px] leading-6', TEXT)}>What happened?</p>
+         <AnswerTiles
+            options={ANSWERS}
+            value={result}
+            onPick={(r) => {
+               setResult(r);
+               setError(null);
+            }}
+         />
          {result === 'paid_outside' ? (
             <div className="mt-3 grid grid-cols-2 gap-2">
                <label className={clsx('block text-[14px]', MUTED)}>
@@ -140,8 +138,7 @@ function Answer({ onSave, onClose }: { onSave: (a: MahjidAnswer) => Promise<void
                type="button"
                onClick={() => void save()}
                disabled={saving}
-               className="min-h-[46px] flex-1 rounded-full px-4 text-[16px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"
-               style={{ backgroundImage: PURPLE }}
+               className={clsx('fu-press min-h-[48px] flex-1 rounded-full px-4 text-[16px] font-bold disabled:opacity-60', PURPLE)}
             >
                {saving ? 'Saving…' : 'Save'}
             </button>
@@ -156,6 +153,7 @@ function Answer({ onSave, onClose }: { onSave: (a: MahjidAnswer) => Promise<void
 function Card({
    row,
    open,
+   justSaved,
    language,
    onOpen,
    onClose,
@@ -163,6 +161,7 @@ function Card({
 }: {
    row: MahjidRow;
    open: boolean;
+   justSaved: boolean;
    language: SpeechLanguage;
    onOpen: () => void;
    onClose: () => void;
@@ -172,22 +171,30 @@ function Card({
    const contacted = row.result === 'contacted';
    const tel = row.phone && row.result !== 'wrong_number' && !contacted ? `tel:+${row.phone}` : null;
    return (
-      <li className="border-t border-[#ece9f1] px-4 py-3.5 first:border-t-0 dark:border-[#2c2439]" data-testid="mahjid-row">
+      <li
+         className={clsx(
+            CARD,
+            'px-4 py-3.5',
+            justSaved && 'fu-just',
+            (row.result === 'not_paid' || contacted) && 'bg-[#eefaf2] dark:bg-[#16281f]'
+         )}
+         data-testid="mahjid-row"
+      >
          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-               <p className={clsx('break-words text-[17px] font-medium leading-5', TEXT)}>{row.full_name || row.first_name}</p>
+               <p className={clsx('fu-title break-words text-[18px] leading-[22px]', TEXT)}>{row.full_name || row.first_name}</p>
                {row.facebook_name && row.facebook_name !== row.full_name ? (
-                  <p className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>Facebook: {row.facebook_name}</p>
+                  <p className={clsx('break-words text-[14px] leading-[18px]', MUTED)}>Facebook: {row.facebook_name}</p>
                ) : null}
                {tel && row.phone ? (
-                  <p className={clsx('text-[13px] tabular-nums leading-[18px]', MUTED)}>{prettyPhone(row.phone)}</p>
+                  <p className={clsx('text-[14px] tabular-nums leading-[18px]', MUTED)}>{prettyPhone(row.phone)}</p>
                ) : null}
             </div>
             {row.owed !== null ? (
                <div className="shrink-0 text-right">
-                  <p className={clsx('text-[16px] font-semibold leading-5 tabular-nums', TEXT)}>{usd(row.owed)}</p>
+                  <p className={clsx('fu-title text-[18px] leading-[22px] tabular-nums', TEXT)}>{usd(row.owed)}</p>
                   {row.due_on ? (
-                     <p className={clsx('text-[13px] font-semibold leading-[18px]', row.days_late > 0 ? WARN : MUTED)}>
+                     <p className={clsx('text-[14px] font-semibold leading-[18px]', row.days_late > 0 ? WARN : MUTED)}>
                         {row.days_late > 0
                            ? `${row.days_late} ${row.days_late === 1 ? 'day' : 'days'} late`
                            : `Due ${shortDay(row.due_on)}`}
@@ -195,11 +202,11 @@ function Card({
                   ) : null}
                </div>
             ) : (
-               <p className={clsx('shrink-0 text-[13px] leading-5', MUTED)}>No loan now</p>
+               <p className={clsx('shrink-0 text-[14px] leading-5', MUTED)}>No loan now</p>
             )}
          </div>
          {row.team_note ? (
-            <p className="mt-2 break-words rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-[18px] text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+            <p className="mt-2 break-words rounded-[10px] bg-amber-50 px-3 py-2 text-[14px] leading-[18px] text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
                <span className="font-semibold">Team note:</span> {row.team_note}
             </p>
          ) : null}
@@ -218,10 +225,12 @@ function Card({
                   <a
                      href={tel}
                      onClick={onOpen}
-                     className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-extrabold text-white active:scale-[0.98]"
-                     style={{ backgroundImage: PURPLE }}
+                     className={clsx(
+                        'fu-press inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[16px] font-bold',
+                        PURPLE
+                     )}
                   >
-                     <Phone className="h-4 w-4 shrink-0" aria-hidden />
+                     <Phone className="fu-shake h-5 w-5 shrink-0" aria-hidden />
                      Call
                   </a>
                ) : row.facebook_url ? (
@@ -246,9 +255,19 @@ function Card({
    );
 }
 
-export default function MahjidCalls({ sample = false, userId }: { sample?: boolean; userId?: string }) {
+export default function MahjidCalls({
+   sample = false,
+   userId,
+   onSaved
+}: {
+   sample?: boolean;
+   userId?: string;
+   /** An answer was saved: the page shows its little film. */
+   onSaved?: (result: MahjidResult, line: string) => void;
+}) {
    const [local, setLocal] = useState(MAHJID_SAMPLE);
    const [openKey, setOpenKey] = useState<string | null>(null);
+   const [justSaved, setJustSaved] = useState<string | null>(null);
    const [language, setLanguage] = useState<SpeechLanguage>('taglish');
    const [search, setSearch] = useState('');
    const [shown, setShown] = useState<Record<string, number>>({});
@@ -271,7 +290,7 @@ export default function MahjidCalls({ sample = false, userId }: { sample?: boole
             <button
                type="button"
                onClick={() => void query.refetch()}
-               className="mt-4 min-h-[44px] rounded-[12px] bg-[#6b55f7] px-5 text-[15px] font-semibold text-white"
+               className="mt-4 min-h-[44px] rounded-full bg-[#613def] px-5 text-[15px] font-semibold text-white"
             >
                Try again
             </button>
@@ -292,6 +311,8 @@ export default function MahjidCalls({ sample = false, userId }: { sample?: boole
          void queryClient.invalidateQueries({ queryKey: ['follow-up-board'] });
       }
       setOpenKey(null);
+      setJustSaved(row.key);
+      onSaved?.(a.result, MAHJID_RESULTS.find((r) => r.value === a.result)?.label ?? 'Saved');
    };
 
    const q = search.trim().toLowerCase();
@@ -324,10 +345,9 @@ export default function MahjidCalls({ sample = false, userId }: { sample?: boole
                   aria-pressed={language === l}
                   onClick={() => setLanguage(l)}
                   className={clsx(
-                     'min-h-[44px] flex-1 rounded-full px-4 text-[15px] font-bold',
-                     language === l ? 'text-white' : 'bg-dv2-card text-[#594d65] dark:text-[#d9cfe6]'
+                     'fu-press min-h-[44px] flex-1 rounded-full px-4 text-[15px] font-bold transition-colors',
+                     language === l ? PURPLE : 'bg-dv2-card text-[#4b3a78] dark:text-[#d9cfe6]'
                   )}
-                  style={language === l ? { backgroundImage: PURPLE } : undefined}
                >
                   {l === 'taglish' ? 'Taglish' : 'English'}
                </button>
@@ -346,16 +366,17 @@ export default function MahjidCalls({ sample = false, userId }: { sample?: boole
             const limit = shown[x.id] ?? PAGE;
             return x.rows.length ? (
                <section key={x.id} className="mt-6" data-testid={`mahjid-${x.id}`}>
-                  <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">
+                  <h2 className={clsx('fu-title text-[21px] leading-6', TEXT)}>
                      {x.title} ({x.rows.length})
                   </h2>
                   {x.hint ? <p className={clsx('mt-1 text-[14px] leading-[18px]', MUTED)}>{x.hint}</p> : null}
-                  <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+                  <ul className="mt-3 flex flex-col gap-3">
                      {x.rows.slice(0, limit).map((r) => (
                         <Card
                            key={r.key}
                            row={r}
                            open={openKey === r.key}
+                           justSaved={justSaved === r.key}
                            language={language}
                            onOpen={() => setOpenKey(r.key)}
                            onClose={() => setOpenKey(null)}
@@ -376,9 +397,10 @@ export default function MahjidCalls({ sample = false, userId }: { sample?: boole
             ) : null;
          })}
          {some ? null : (
-            <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
-               Nobody on this list with that name or number
-            </p>
+            <div className={clsx(CARD, 'mt-6 flex flex-col items-center p-6 text-center')}>
+               <Clay name="look" size={56} />
+               <p className={clsx('mt-3 text-[16px] font-semibold leading-5', TEXT)}>Nobody on this list with that name or number</p>
+            </div>
          )}
       </div>
    );

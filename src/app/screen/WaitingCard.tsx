@@ -1,11 +1,15 @@
+import CheckSteps from '@/components/CheckSteps';
 import { InfoNeededRows, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 import '@/components/nextStep.css';
 import { NextStepButton, NextStepNames, NextStepTurn, useNextStepShown } from '@/components/NextStepCard';
+import BenchScene from '@/components/waiting/BenchScene';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 
 import { useNextStep } from '@/hooks/useNextStep';
 
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { trackNextStepTap } from '@/lib/analytics/nextStepEvents';
+import { checkProgress } from '@/lib/checkProgress';
 import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
 import { nextStepLocale, nextStepWords } from '@/lib/nextStepCopy';
 import { type MyNextStep, nextStepCard, waitingScreenCard } from '@/lib/nextStepModel';
@@ -34,15 +38,28 @@ export default function WaitingCard({
    // Only signed-in people reach this screen; the server answers "off" for anyone else.
    const next = useNextStep(preview && !previewNext ? null : 'me', previewNext);
    const wanted = info && infoNeededCount(info) ? info : null;
-   const card = waitingScreenCard(nextStepCard(next.read), wanted);
+   const known = nextStepCard(next.read);
+   const card = waitingScreenCard(known, wanted);
    // They told us they can't get it: our turn, so the rows that ask for it again stay away.
    const asked = card.step === 'cannot_get' ? null : wanted;
    const words = nextStepWords(card, language, undefined, nextStepLocale(language, useOptionalLocalization()?.locale));
    // Counted only once both answers are in: before that the screen shows its plain words, not their real stage.
    useNextStepShown(next.read?.on && info !== undefined ? card : null, 'waiting');
+   // The film and the steps say only what the server told us (`known`), never the plain words shown before it answered.
+   const progress = card === known ? checkProgress(known) : null;
+   // Not answered yet: the same room with the picture this screen always had, so nothing jumps when the answer comes.
+   const asking = next.read === undefined && !wanted;
    return (
       <div className={`ns-scope ${className}`} data-step={card.step} data-testid="waiting-card">
          <ConnectHero
+            scene={
+               progress || asking ? (
+                  <BenchScene
+                     film={progress ? WAIT_FILMS[progress.film === 'read' ? 'benchRead' : 'benchDecide'] : null}
+                     still={CONNECT_HIPPOS.waiting}
+                  />
+               ) : undefined
+            }
             image={card.turn === 'you' ? CONNECT_HIPPOS.hello : card.turn === 'none' ? CONNECT_HIPPOS.missed : CONNECT_HIPPOS.waiting}
             subtitle={
                words.more ? (
@@ -55,6 +72,7 @@ export default function WaitingCard({
             }
             title={words.title}
          />
+         {progress?.now ? <CheckSteps now={progress.now} /> : null}
          <NextStepTurn card={card} language={language} />
          {pdfOpened ? <PdfOpenedLine language={language} /> : null}
          {asked ? (

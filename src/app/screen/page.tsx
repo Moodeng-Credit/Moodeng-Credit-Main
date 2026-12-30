@@ -17,7 +17,8 @@ import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate'
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
 import GamingPicker from '@/app/screen/GamingPicker';
 import MoneyPicker from '@/app/screen/MoneyPicker';
-import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
+import HippoStory from '@/app/screen/HippoStory';
+import { STORY_FILMS } from '@/app/screen/hippoStories';
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
@@ -26,6 +27,9 @@ import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import HeroFilm from '@/components/waiting/HeroFilm';
+import LoadFilm from '@/components/waiting/LoadFilm';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -435,10 +439,9 @@ export function AnswerRecorder({
    const [readingClip, setReadingClip] = useState(false);
    const liveRef = useRef<HTMLVideoElement>(null);
    const reviewRef = useRef<HTMLVideoElement>(null);
-   useEffect(() => {
-      preloadHippoStory('camera');
-      preloadHippoStory('send');
-   }, []);
+   // Each film a moment before it is needed: the camera one while they read the question, the send one once they record.
+   usePreloadFilms(STORY_FILMS.camera, state === 'idle');
+   usePreloadFilms(STORY_FILMS.send, state === 'recording' || (state === 'review' && !busy));
    // The send story covers the clip: don't let it keep talking underneath.
    useEffect(() => {
       if (busy) reviewRef.current?.pause();
@@ -695,10 +698,7 @@ export function AnswerRecorder({
                      {EXCUSE_COPY.typed[neededIn]}
                   </p>
                ) : null}
-               <PrimaryButton
-                  disabled={busy || typedText.trim().length < MIN_TYPED_INSTEAD}
-                  onClick={sendTyped}
-               >
+               <PrimaryButton busy={busy} disabled={busy || typedText.trim().length < MIN_TYPED_INSTEAD} onClick={sendTyped}>
                   {useLabel}
                </PrimaryButton>
                {typeOnly ? null : <GhostButton onClick={() => setTyping(false)}>Try the camera again</GhostButton>}
@@ -717,7 +717,7 @@ export function AnswerRecorder({
             />
          ) : null}
          {!typing && !excuse && (state === 'idle' || state === 'starting') ? (
-            <PrimaryButton disabled={state === 'starting'} onClick={() => void start()}>
+            <PrimaryButton busy={state === 'starting'} disabled={state === 'starting'} onClick={() => void start()}>
                {stalled && useCameraApp ? 'Use my phone’s camera' : unheard ? 'Record again' : 'Record my answer'}
             </PrimaryButton>
          ) : null}
@@ -738,6 +738,7 @@ export function AnswerRecorder({
                <PrimaryButton
                   aria-busy={busy}
                   aria-label={busy ? 'Sending your answer' : undefined}
+                  busy={busy}
                   disabled={busy || !clip}
                   onClick={() => clip && onUse(clip)}
                >
@@ -1773,6 +1774,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       <StepTrail current={step === 'end' ? trailSteps.length : Math.max(0, trailSteps.indexOf(step))} steps={trailSteps} />
    );
    const question = questions[index];
+   usePreloadFilms(STORY_FILMS.doc, !busy && (stage === 'proof' || (stage === 'question' && question?.kind === 'doc')));
    const unheardTimes = (question && unheard[question.id]?.times) || 0;
    // Typed intro, no selfie yet: read from the saved answers, so a reload comes back to this step.
    const selfieStep = preview
@@ -1817,8 +1819,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             </div>
 
             {stage === 'loading' ? (
-               <div className="flex justify-center py-16">
-                  <Loader2 className="size-7 animate-spin text-[#7661f9]" />
+               <div className="flex justify-center py-[26px]">
+                  <LoadFilm film="notepad" label="Loading" />
                </div>
             ) : null}
 
@@ -1929,7 +1931,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      />
                   </div>
                   {error ? <p className={errorClass} role="alert">{error}</p> : null}
-                  <PrimaryButton disabled={busy || name.trim().length < 2} onClick={() => void begin()}>
+                  <PrimaryButton busy={busy} disabled={busy || name.trim().length < 2} onClick={() => void begin()}>
                      {busy ? <Loader2 aria-label="Starting" className="mx-auto size-5 animate-spin" /> : 'Start'}
                   </PrimaryButton>
                </div>
@@ -1955,6 +1957,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'question' && question ? (
                <div className={card} key={question.id}>
                   <ConnectHero
+                     // The "Before you record" card is open: she shows how easy it is, then the still hippo is back.
+                     film={videoStep && !selfieStep && !readyToRecord ? <HeroFilm film="nameTag" small /> : undefined}
                      image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
                         expired: Boolean(photoExpired[question.id])
                      })}
@@ -2071,6 +2075,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            </div>
                         ) : null}
                         <PrimaryButton
+                           busy={busy}
                            disabled={busy || (typed[question.id] ?? '').trim().length < minFor(question)}
                            onClick={() => void acceptText()}
                         >
@@ -2090,6 +2095,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            value={typed[question.id] ?? ''}
                         />
                         <PrimaryButton
+                           busy={busy}
                            disabled={busy || (typed[question.id] ?? '').trim().length < minFor(question)}
                            onClick={() => void acceptJob()}
                         >
@@ -2182,7 +2188,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            </div>
                         ) : null}
                         {coeFile ? (
-                           <PrimaryButton disabled={busy} onClick={() => void sendCoe(false)}>
+                           <PrimaryButton busy={busy} disabled={busy} onClick={() => void sendCoe(false)}>
                               {busy ? (
                                  <Loader2 aria-label="Sending" className="mx-auto size-5 animate-spin" />
                               ) : question.id === 'work_permit' ? (
@@ -2370,7 +2376,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   />
                   {docs.length ? (
                      <>
-                        <PrimaryButton disabled={busy} onClick={() => void sendProof()}>
+                        <PrimaryButton busy={busy} disabled={busy} onClick={() => void sendProof()}>
                            {busy ? (
                               <span className="flex items-center justify-center gap-2">
                                  <Loader2 aria-hidden className="size-5 animate-spin" />
@@ -2395,7 +2401,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      </>
                   ) : (
                      <>
-                        <PrimaryButton disabled={proofPicker.checking} onClick={() => proofPicker.open(docInput.current)}>
+                        <PrimaryButton
+                           busy={proofPicker.checking}
+                           disabled={proofPicker.checking}
+                           onClick={() => proofPicker.open(docInput.current)}
+                        >
                            {proofPicker.checking ? (
                               <span className="inline-flex items-center gap-2">
                                  <Loader2 aria-hidden="true" className="size-5 animate-spin" />

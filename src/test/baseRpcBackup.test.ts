@@ -48,8 +48,17 @@ describe('server: backup connections to Base', () => {
 
 describe('server: deposits from the logs', () => {
    const now = 1_798_000_000;
-   const head = 50_000_000;
-   const block = { number: `0x${head.toString(16)}`, timestamp: `0x${now.toString(16)}` };
+   const head = 70_000_000;
+   /** A block every 0.2 seconds, times in whole seconds, like Base. */
+   const block = (at: string, seconds = 0.2) => {
+      const n = at === 'latest' ? head : Number(at);
+      return { number: `0x${n.toString(16)}`, timestamp: `0x${Math.floor(now - (head - n) * seconds).toString(16)}` };
+   };
+   const blockReply = (params: unknown[], seconds?: number) => reply({ id: 1, result: block(String(params[0]), seconds) });
+   type Call = { id: number; params: Array<{ fromBlock: string; toBlock: string }> };
+   /** The answer to one request holding several log reads. */
+   const logReplies = (calls: unknown, logs: (from: number, to: number) => unknown[]) =>
+      reply((calls as Call[]).map((c) => ({ id: c.id, result: logs(Number(c.params[0].fromBlock), Number(c.params[0].toBlock)) })).reverse());
    const opts = {
       wallet: '0x00000000000000000000000000000000000000a1',
       usdc: '0xusdc',
@@ -58,40 +67,61 @@ describe('server: deposits from the logs', () => {
 
    it('covers every block since funding, and dates each deposit', async () => {
       const seen: Array<[number, number]> = [];
-      stub((_url, { method, params }) => {
-         if (method === 'eth_getBlockByNumber') return reply({ id: 1, result: block });
-         const f = params[0] as { fromBlock: string; toBlock: string };
-         seen.push([Number(f.fromBlock), Number(f.toBlock)]);
-         return reply({
-            id: 1,
-            result:
-               Number(f.toBlock) === head
-                  ? [
-                       {
-                          transactionHash: '0xAB',
-                          topics: ['t', `0x${'0'.repeat(24)}${'b'.repeat(40)}`, 'w'],
-                          data: '0xfbc520',
-                          blockNumber: `0x${(head - 30).toString(16)}`
-                       }
-                    ]
-                  : []
+      const deposit = (hash: string, blocksAgo: number, blockTimestamp?: string) => ({
+         transactionHash: hash,
+         topics: ['t', `0x${'0'.repeat(24)}${'b'.repeat(40)}`, 'w'],
+         data: '0xfbc520',
+         blockNumber: `0x${(head - blocksAgo).toString(16)}`,
+         ...(blockTimestamp ? { blockTimestamp } : {})
+      });
+      stub((_url, body) => {
+         if (body.method === 'eth_getBlockByNumber') return blockReply(body.params);
+         return logReplies(body, (from, to) => {
+            seen.push([from, to]);
+            return to === head ? [deposit('0xAA', 600, `0x${(now - 120).toString(16)}`), deposit('0xAB', 300)] : [];
          });
       });
       const got = await inboundUsdcFromLogs(opts);
-      expect(got).toEqual([{ hash: '0xab', from: `0x${'b'.repeat(40)}`, amount: 16.5, at: new Date((now - 60) * 1000).toISOString() }]);
+      expect(got.map((d) => [d.hash, d.from, d.amount])).toEqual([
+         ['0xab', `0x${'b'.repeat(40)}`, 16.5],
+         ['0xaa', `0x${'b'.repeat(40)}`, 16.5]
+      ]);
+      expect(Date.parse(got[1].at)).toBe((now - 120) * 1000); // the log's own time
+      expect(Math.abs(Date.parse(got[0].at) - (now - 60) * 1000)).toBeLessThan(2000); // worked out from the two ends
       seen.sort((a, b) => a[0] - b[0]);
-      expect(seen[0][0]).toBeLessThanOrEqual(head - (3 * 86_400) / 2);
+      expect(seen[0][0]).toBeLessThanOrEqual(head - (3 * 86_400) / 0.2);
+      expect(seen.at(-1)?.[1]).toBe(head);
       for (let i = 1; i < seen.length; i++) expect(seen[i][0]).toBe(seen[i - 1][1] + 1);
       expect(seen.every(([a, b]) => b - a < 50_000)).toBe(true);
    });
 
    it('throws when one piece fails or the connection is behind, so a deposit is never missed quietly', async () => {
       let n = 0;
-      stub((_url, { method }) =>
-         method === 'eth_getBlockByNumber' ? reply({ id: 1, result: block }) : n++ ? usedUp() : reply({ id: 1, result: [] })
-      );
-      await expect(inboundUsdcFromLogs(opts)).rejects.toThrow();
+      stub((_url, body) => (body.method === 'eth_getBlockByNumber' ? blockReply(body.params) : n++ ? usedUp() : logReplies(body, () => [])));
+      await expect(inboundUsdcFromLogs(opts)).rejects.toThrow('Monthly capacity');
       await expect(inboundUsdcFromLogs({ ...opts, freshAfterMs: (now + 60) * 1000 })).rejects.toThrow('behind');
+      // One read missing from an answered request.
+      stub((_url, body) =>
+         body.method === 'eth_getBlockByNumber' ? blockReply(body.params) : reply((body as unknown as Call[]).slice(1).map((c) => ({ id: c.id, result: [] })))
+      );
+      await expect(inboundUsdcFromLogs(opts)).rejects.toThrow('no answer');
+   });
+
+   it('says so when Base has become faster and the scan would start too late', async () => {
+      stub((_url, body) => (body.method === 'eth_getBlockByNumber' ? blockReply(body.params, 0.1) : logReplies(body, () => [])));
+      await expect(inboundUsdcFromLogs(opts)).rejects.toThrow('too late');
+   });
+
+   it('reads the last 30 days of an older loan, as far as the connection goes back', async () => {
+      let from = head;
+      stub((_url, body) => {
+         if (body.method === 'eth_getBlockByNumber') return blockReply(body.params);
+         return logReplies(body, (a) => ((from = Math.min(from, a)), []));
+      });
+      expect(await inboundUsdcFromLogs({ ...opts, sinceIso: new Date((now - 60 * 86_400) * 1000).toISOString() })).toEqual([]);
+      expect(head - from).toBeGreaterThanOrEqual((30 * 86_400) / 0.2);
+      expect(head - from).toBeLessThan((31 * 86_400) / 0.2);
+      await expect(inboundUsdcFromLogs({ ...opts, sinceIso: new Date((now - 101 * 86_400) * 1000).toISOString() })).rejects.toThrow('too old');
    });
 });
 

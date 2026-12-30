@@ -144,7 +144,7 @@ export default function ProofRequestCard({
    const read = r.ai_read?.lines?.length ? r.ai_read : null;
    const checks: PaperCheck[] = (read?.checks ?? [])
       .filter((c) => c.tone !== 'note')
-      .map((c) => ({ key: c.text, tone: c.tone === 'good' ? 'good' : 'warn', label: c.text, notes: [] }));
+      .map((c) => ({ key: c.text, tone: c.red ? 'bad' : c.tone === 'good' ? 'good' : 'warn', label: c.text, notes: [] }));
    const notes = (read?.checks ?? []).filter((c) => c.tone === 'note');
    const worry = read?.worry ?? null;
 

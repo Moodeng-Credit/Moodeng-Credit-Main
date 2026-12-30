@@ -1,4 +1,5 @@
-import { type Contact, promiseOf } from '@/app/admin/collect/contactModel';
+import type { ChatPromise } from '@/app/admin/collect/chatPromises';
+import { type Contact, promiseOf, saidNow } from '@/app/admin/collect/contactModel';
 import type { BookRow } from '@/app/admin/collect/lateBook';
 import type { LateChat } from '@/app/admin/home/lateChats';
 import type { CallRow } from '@/lib/callQueue';
@@ -32,6 +33,8 @@ export interface LateContact {
    step: ContactStep;
    /** The day they said they would pay, yyyy-mm-dd. */
    promise: string | null;
+   /** What they wrote on Messenger about paying, when that is their last word on it. */
+   said: ChatPromise | null;
    /** The last message or talk we saved. Null = none saved, or the read failed: see `contacts` of the activity. */
    last: Contact | null;
    /** A person of the team typed to them on Messenger, and that is newer than anything saved here. */
@@ -45,6 +48,7 @@ export interface LateContact {
 export interface LateActivity {
    contacts: Contact[] | null;
    calls: ReadonlyMap<string, CallRow> | null;
+   said?: ReadonlyMap<string, ChatPromise> | null;
 }
 
 const RANK: Record<ContactStep, number> = { 'promise-passed': 0, wrote: 1, contact: 2, resting: 3, promised: 4 };
@@ -69,7 +73,10 @@ export function lateToContact(
          const loans = [...theirs].sort((a, b) => (b.daysLate ?? 0) - (a.daysLate ?? 0));
          const mine = activity?.contacts?.filter((contact) => contact.userId === userId) ?? [];
          const last = mine[0] ?? null;
-         const promises = loans.flatMap((loan) => promiseOf(mine, loan.loanId, activity?.calls?.get(loan.loanId)) ?? []);
+         const promises = loans.flatMap(
+            (loan) => promiseOf(mine, loan.loanId, activity?.calls?.get(loan.loanId), activity?.said?.get(loan.loanId)) ?? []
+         );
+         const said = loans.flatMap((loan) => saidNow(mine, loan.loanId, activity?.said?.get(loan.loanId)) ?? []);
          // With more than one loan: a day that passed comes before a day still ahead.
          const promise = promises.sort()[0] ?? null;
          const chat = chats?.get(userId);
@@ -84,6 +91,7 @@ export function lateToContact(
             daysLate: loans[0].daysLate ?? 0,
             step: promise ? (promise < today ? 'promise-passed' : 'promised') : wrote ? 'wrote' : fresh(ours) ? 'resting' : 'contact',
             promise,
+            said: said.sort((a, b) => Date.parse(b.saidAt) - Date.parse(a.saidAt))[0] ?? null,
             last,
             typedAt: typed ? (chat?.typedAt ?? null) : null,
             wroteAt: wrote ? (chat?.wroteAt ?? null) : null,

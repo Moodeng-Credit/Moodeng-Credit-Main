@@ -10,8 +10,9 @@ import { checkNow, markSent, payNow, payoutStatus, recordByTxid, releasePayout }
 import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWallet.ts'
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
 import { decodeUsdcTransfers, RPC_URL, rpcCall, transferSpendKey } from '../_shared/usdcTransfer.ts'
+import { isOwnFundingRecord } from '../_shared/repaySender.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
-import { runRiskVerdict, sameChecks } from '../_shared/riskVerdict.ts'
+import { readRisk, runRiskVerdict, sameChecks } from '../_shared/riskVerdict.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -40,6 +41,8 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // The browser asks "may I?" once in 2 hours, not before every call: that question alone took 1 to 6 seconds (2026-12-29).
+  'Access-Control-Max-Age': '7200',
 }
 
 const json = (body: unknown, status = 200) =>
@@ -120,6 +123,54 @@ const alertFundedDespiteRisk = async (supabase: any, loanId: string, borrowerId:
   }
 }
 
+// The last read saved for this loan (12 hours), when it can be shown again.
+// deno-lint-ignore no-explicit-any
+const savedVerdict = async (supabase: any, userId: string, loanId: string) => {
+  const { data: saved } = await supabase
+    .from('risk_verdicts')
+    .select('stage, verdict, rule_verdict, checks, ai, created_at')
+    .eq('user_id', userId)
+    .eq('loan_id', loanId)
+    .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (!saved || (saved.ai as { error?: string } | null)?.error) return null
+  // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
+  // after photo_check_at): it does not know what they say, so a fresh one is made.
+  const { data: later } = await supabase
+    .from('borrower_statements')
+    .select('id')
+    .eq('user_id', userId)
+    .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
+    .limit(1)
+  return later?.length ? null : saved
+}
+
+// The money of this funding has moved, but it is recorded somewhere else: one post per loan and transaction.
+// deno-lint-ignore no-explicit-any
+const alertRecordedElsewhere = async (supabase: any, loanId: string, txHash: string, callerId: string, what: string) => {
+  try {
+    const { error: repeat } = await supabase.from('orphan_payment_alerts').insert({ tx_hash: `admin-fund:${loanId}:${txHash.toLowerCase()}` })
+    if (repeat?.code === '23505') return
+    const [{ data: loan }, { data: admin }, { data: chatRow }] = await Promise.all([
+      supabase.from('loans').select('tracking_id, borrower_user_id').eq('id', loanId).maybeSingle(),
+      supabase.from('users').select('username, display_name').eq('id', callerId).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
+    ])
+    const chat = (chatRow as { value?: string } | null)?.value
+    if (!chat) return
+    const by = admin?.username ? `@${admin.username}` : admin?.display_name || 'an admin'
+    const text =
+      `🚨 ${loan?.tracking_id ?? loanId}: ${by} funded it, but it was NOT recorded for them. ${what}\n` +
+      `Transaction: https://basescan.org/tx/${txHash}\nDon't send money again. Check who is saved as the lender and fix the record.` +
+      (loan?.borrower_user_id ? `\nAdmin: https://moodeng.app/admin/user/${loan.borrower_user_id}` : '')
+    await sendTelegramMessage(chat, text, loan?.borrower_user_id ? { aboutUserIds: [loan.borrower_user_id] } : undefined)
+  } catch (err) {
+    console.error(`admin-fund-loan: recorded-elsewhere alert failed for ${loanId}: ${(err as Error).message}`)
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -172,41 +223,22 @@ serve(async (req) => {
     }
     // The one risk check (_shared/riskVerdict.ts): the Fund window shows the read saved under the request card
     // (stage pre_fund, last 12 hours) or makes a fresh one ({fresh:true} = "Run the check again"). A 🔴 asks for a tick.
+    // {quick:true} = never wait for the AI: our own checks come back at once, marked `pending`, and the window asks once more
+    // without it for the AI's words. That second call also saves the read.
     if (body?.action === 'risk_verdict') {
       const loanId = typeof body.loanId === 'string' ? body.loanId : ''
       if (!loanId) return json({ error: 'Missing loanId' }, 400)
       const { data: loanRow } = await supabase.from('loans').select('borrower_user_id').eq('id', loanId).maybeSingle()
       const userId = (loanRow as { borrower_user_id?: string | null } | null)?.borrower_user_id
       if (!userId) return json({ verdict: null })
-      if (!body.fresh) {
-        const { data: saved } = await supabase
-          .from('risk_verdicts')
-          .select('stage, verdict, rule_verdict, checks, ai, created_at')
-          .eq('user_id', userId)
-          .eq('loan_id', loanId)
-          .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
-        // after photo_check_at): it does not know what they say, so a fresh one is made.
-        const { data: later } = saved
-          ? await supabase
-              .from('borrower_statements')
-              .select('id')
-              .eq('user_id', userId)
-              .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
-              .limit(1)
-          : { data: null }
-        if (saved && !later?.length && !(saved.ai as { error?: string } | null)?.error) {
-          // Our own checks are run again (no AI, nothing saved). They say the same: the saved read is shown as it was, so
-          // the window does not change between two openings. Something is new: a fresh one is made.
-          const now = await runRiskVerdict(supabase, userId, { stage: 'pre_fund', loanId, mode: 'rules_only', dry: true }).catch(() => null)
-          if (now && sameChecks(now.checks, saved.checks)) return json({ verdict: { ...saved, at: saved.created_at } })
-        }
-      }
       try {
-        const v = await runRiskVerdict(supabase, userId, { stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId })
+        const [saved, read] = await Promise.all([body.fresh ? null : savedVerdict(supabase, userId, loanId), readRisk(supabase, userId)])
+        // Our own checks run every time. They say the same: the saved read is shown as it was, so the window does not
+        // change between two openings. Something is new: a fresh one is made.
+        if (saved && read && sameChecks(read.checks, saved.checks)) return json({ verdict: { ...saved, at: saved.created_at } })
+        const v = read && await runRiskVerdict(supabase, userId, {
+          stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId, read, quick: body.quick === true && !body.fresh,
+        })
         return json({ verdict: v })
       } catch (err) {
         return json({ error: (err as Error).message }, 500)
@@ -283,10 +315,11 @@ serve(async (req) => {
     }
 
     // Only an open request can be funded. A retry of the same recording (same tx hash) is a no-op
-    // success, so the modal's silent retry after a lost response doesn't report a failure.
+    // success, so the modal's silent retry after a lost response doesn't report a failure. Only when the saved
+    // loan is this admin's own record, though (isOwnFundingRecord).
     const { data: current, error: currentError } = await supabase
       .from('loans')
-      .select('loan_status, lender_user_id, funded_at, hash, market')
+      .select('loan_status, lender_user_id, funded_at, hash, market, vault_address')
       .eq('id', loanId)
       .maybeSingle()
     if (currentError) return json({ error: 'Failed to load loan', details: currentError.message }, 500)
@@ -298,7 +331,11 @@ serve(async (req) => {
     }
     if (current.loan_status !== 'Requested' || current.lender_user_id || current.funded_at) {
       const existingHashes: string[] = Array.isArray(current.hash) ? current.hash : []
-      if (txHash && current.loan_status === 'Lent' && existingHashes.includes(txHash)) {
+      if (txHash && current.loan_status === 'Lent' && existingHashes.some((h) => h?.toLowerCase() === String(txHash).toLowerCase())) {
+        if (!isOwnFundingRecord({ fundingMethod, callerId, lenderUserId: current.lender_user_id, vaultAddress: current.vault_address, vault: BITREPO_VAULT_ADDRESS })) {
+          runAfterReply(alertRecordedElsewhere(supabase, loanId, String(txHash), callerId, 'The loan is saved under another account, or not as a vault loan.'))
+          return json({ error: 'This loan was funded by someone else a moment ago' }, 409)
+        }
         // Both follow-ups run once per loan, so this only sends what a cut-off first attempt missed.
         runAfterReply(announceFunding(supabase, loanId))
         return json({ message: 'Loan funding already recorded' }, 200)
@@ -324,7 +361,10 @@ serve(async (req) => {
         .eq('hash', drawKey)
         .maybeSingle()
       if (drawUsedError) return json({ error: 'Failed to check the draw', details: drawUsedError.message }, 500)
-      if (drawUsed && drawUsed.loan_id !== loanId) return json({ error: 'This transaction has already been used to update a loan' }, 409)
+      if (drawUsed && drawUsed.loan_id !== loanId) {
+        runAfterReply(alertRecordedElsewhere(supabase, loanId, String(txHash), callerId, 'The draw is already used for another loan.'))
+        return json({ error: 'This transaction has already been used to update a loan' }, 409)
+      }
     }
 
     const updates: Record<string, unknown> = {

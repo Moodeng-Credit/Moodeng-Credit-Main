@@ -8,6 +8,7 @@
 // NOT exercised by the tests (they use fakes): nothing in this file has been run against Base.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { BLOCK_SECONDS } from './baseRpc.ts';
 import type { Attempt, ClaimResult, TopUpAlerts, TopUpChain, TopUpDeps, TopUpState, TopUpStore, TransferArgs } from './feeDiscountSender.ts';
 import { logGasWalletNonce, supabaseTurnStore, takeTurn } from './gasWalletTurn.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -176,8 +177,8 @@ export const makeChain = (
          if (!Number.isFinite(ageMs) || ageMs > SCAN_MAX_AGE_MS) throw new Error('too old to scan');
          const head = Number(await rpcCall(ALCHEMY_BASE_URL, 'eth_blockNumber', []));
          if (!Number.isFinite(head) || head <= 0) throw new Error('no block number');
-         // Base makes a block every 2 seconds; start 20 minutes before the claim.
-         const fromBlock = Math.max(0, head - Math.ceil(Math.max(0, ageMs) / 2000) - 600);
+         // Start 20 minutes before the claim.
+         const fromBlock = Math.max(0, head - Math.ceil((Math.max(0, ageMs) / 1000 + 1200) / BLOCK_SECONDS));
          const history = await rpcCall(ALCHEMY_BASE_URL, 'alchemy_getAssetTransfers', [
             {
                fromBlock: `0x${fromBlock.toString(16)}`,

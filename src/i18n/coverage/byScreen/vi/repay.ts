@@ -252,5 +252,10 @@ export const viRepay: Record<string, string> = {
    confirm: 'xác nhận',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Không mở được?',
-   'Or use the website': 'Hoặc dùng trang web'
+   'Or use the website': 'Hoặc dùng trang web',
+   'Slide down to pay': 'Kéo xuống để trả',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Đã gửi thanh toán',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Chúng tôi đã nhận được khoản thanh toán của bạn, đừng trả lại lần nữa. Tiền đến từ một ví khác với ví mà chúng tôi đã gửi khoản vay, nên đội ngũ của chúng tôi sẽ kiểm tra và đánh dấu khoản vay của bạn là đã trả, thường trong vài giờ.'
 };

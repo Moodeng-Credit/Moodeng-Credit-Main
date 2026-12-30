@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { boxFrom, cleanMarks, exifOrientation, MAX_PHOTO_MARKS } from './paperMarkKinds.ts';
+import { boxFrom, cleanMarks, exifOrientation, marksFull, MAX_PHOTO_MARKS } from './paperMarkKinds.ts';
 import { markFiles, paperMarks, paperMime, readMarks } from './paperMarks.ts';
 
 const mark = (over: Record<string, unknown> = {}) => ({ kind: 'net_pay', text: 'PHP 20,751.00', page: 1, box_2d: [451, 715, 471, 881], ...over });
@@ -25,7 +25,7 @@ Deno.test('marks: odd ones, repeats and too many are left out; a photo has one p
    assertEquals(clean([mark(), mark(), mark({ kind: 'hack' }), mark({ text: ' ' }), mark({ box_2d: null }), null]).length, 1);
    assertEquals(clean([mark({ page: 7 })])[0].page, 1);
    assertEquals(clean([mark({ page: 3 }), mark({ page: 0 })], true).map((m) => m.page), [3]);
-   assertEquals(clean(Array.from({ length: 40 }, (_, i) => mark({ box_2d: [i * 20, 10, i * 20 + 10, 300] }))).length, MAX_PHOTO_MARKS);
+   assertEquals(clean(Array.from({ length: 90 }, (_, i) => mark({ box_2d: [i * 10, 10, i * 10 + 8, 300] }))).length, MAX_PHOTO_MARKS);
    assertEquals(cleanMarks('no', { pdf: false }), []);
 });
 
@@ -122,4 +122,21 @@ Deno.test('a new look is saved; a failed one is not', async () => {
    const b = store([]);
    const bad = await paperMarks(b.svc, { files: [FILE], make: true }, (() => Promise.resolve(new Response('no', { status: 400 }))) as unknown as typeof fetch);
    assertEquals([bad.status, b.log.upserts.length], [502, 0]);
+});
+
+Deno.test('full = as many marks as fit, by the limit they were made with', () => {
+   assertEquals([marksFull(14, false, 1), marksFull(14, false, 2), marksFull(60, false, 2)], [true, false, true]);
+   assertEquals([marksFull(14, true, 1), marksFull(40, true, 1), marksFull(40, true, 2), marksFull(120, true, 2)], [false, true, false, true]);
+});
+Deno.test('a paper marked by the first version is shown as it is, and looked at once more only on make', async () => {
+   const marks = Array.from({ length: 14 }, (_, i) => ({ kind: 'betting', text: `line ${i}`, page: 1, x: 10, y: i * 20, w: 900, h: 10 }));
+   const never = (() => { throw new Error('asked'); }) as unknown as typeof fetch;
+   const old = store([{ ...FILE, marks, version: 1 }]);
+   assertEquals((await paperMarks(old.svc, { files: [FILE] }, never)).body, { saved: [{ ...FILE, marks, full: true, again: true }] });
+   const more = Array.from({ length: 30 }, (_, i) => mark({ kind: 'betting', text: `line ${i}`, box_2d: [i * 20, 10, i * 20 + 10, 900] }));
+   const made = await paperMarks(old.svc, { files: [FILE], make: true }, (() => Promise.resolve(answer(more))) as unknown as typeof fetch);
+   const [now] = (made.body as { saved: Array<{ marks: unknown[]; full?: true; again?: true }> }).saved;
+   assertEquals([now.marks.length, now.full, now.again, old.log.upserts[0].version], [30, undefined, undefined, 2]);
+   // Made with today's limits and kinds: not paid for again.
+   assertEquals((await paperMarks(store([{ ...FILE, marks, version: 2 }]).svc, { files: [FILE], make: true }, never)).status, 200);
 });

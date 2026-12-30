@@ -93,20 +93,18 @@ export const saidIncome = (band: string | null | undefined): string | null => (b
 
 /**
  * The tier an approved document puts them on, in the team's words, read from the one tier table (the same
- * app_private.limit_ceiling uses): "Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days" /
+ * app_private.limit_ceiling uses): "Limit plan: starts at $10, up to $25, at most +$3 in 30 days" /
  * "Tier 1 · NO LOAN: no loans (an existing borrower keeps their limit, no growth)". Team-only wording.
  */
 export const ladderForMonthlyPhp = (php: number) => {
    const group = ladderGroupForMonthlyPhp(php);
-   // "PRIME (income)": Moodeng's Pandesal look is also called Prime; the same label as the admin pages.
-   const head = `Tier ${group.tier} · ${group.name}${group.name === 'PRIME' ? ' (income)' : ''}`;
-   if (group.mode !== 'budget') return `${head}: no loans (an existing borrower keeps their limit, no growth)`;
-   return `${head}: starts $${group.start}, cap $${group.top}, at most +$${group.budget} in 30 days`;
+   if (group.mode !== 'budget') return `Tier ${group.tier} · ${group.name}: no loans (an existing borrower keeps their limit, no growth)`;
+   return `Limit plan: starts at $${group.start}, up to $${group.top}, at most +$${group.budget} in 30 days`;
 };
 
 /**
  * One line for the team's proof-of-income card, so approving is also a conscious ladder decision:
- * "🪜 Said: under ₱12k · Shows: about ₱18,400/month → if approved: Tier 3 · CORE: starts $15, cap $35, at most +$5 in 30 days · ⚠️ more than they said".
+ * "🪜 Said: under ₱12k · Shows: about ₱18,400/month → if approved: Limit plan: starts at $15, up to $35, at most +$5 in 30 days · ⚠️ more than they said".
  */
 export const incomeLadderLine = (signUpBand: string | null | undefined, monthlyPhp: number | null): string => {
    const band = signUpBand ? BANDS[signUpBand] : undefined;

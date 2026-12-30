@@ -101,10 +101,20 @@ export interface FollowUpRow {
    stuck_days?: number;
    /** They can tap "Extend my due date" in the app now: what it costs. Unset when they can't. */
    extend?: FollowUpExtend | null;
+   /** What they wrote to Moodeng on Messenger about paying this loan back (the day, never the words). Unset = nothing. */
+   said?: FollowUpSaid | null;
    /** Admin's own page only: who made the latest contact ("You" or a name). Unset on a helper's page. */
    last_by?: string | null;
    /** Admin's own page only: who wrote `my_last_note` ("You" or a name). */
    note_by?: string | null;
+}
+
+/** Read from the Page's chat by itself (supabase/functions/_shared/chatPromises.ts). Not a contact of hers: no pay changes. */
+export interface FollowUpSaid {
+   kind: 'will_pay' | 'cant_yet' | 'says_paid';
+   /** The day they will pay (YYYY-MM-DD), or null when they did not say one. */
+   day: string | null;
+   said_at: string;
 }
 
 /** One paid choice: the fee, the new due day and what they pay then (USD). */
@@ -394,6 +404,14 @@ export function parseFollowUpContract(v: unknown): FollowUpContract | null {
    };
 }
 
+function parseSaid(v: unknown): FollowUpSaid | null {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const o = v as Record<string, unknown>;
+   const kind = oneOf(o.kind, ['will_pay', 'cant_yet', 'says_paid'] as const);
+   const saidAt = isoOrNull(o.said_at);
+   return kind && saidAt ? { kind, day: kind === 'will_pay' ? ymdOrNull(o.day) : null, said_at: saidAt } : null;
+}
+
 /** Tolerant: anything that isn't an allowed board comes back as NOT_ALLOWED (no lists). */
 export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    if (!data || typeof data !== 'object' || Array.isArray(data)) return NOT_ALLOWED;
@@ -407,6 +425,7 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    const openCalls = o.open_calls && typeof o.open_calls === 'object' ? (o.open_calls as Record<string, unknown>) : {};
    const stuck = o.stuck && typeof o.stuck === 'object' ? (o.stuck as Record<string, unknown>) : {};
    const extend = o.extend && typeof o.extend === 'object' ? (o.extend as Record<string, unknown>) : {};
+   const promises = o.promises && typeof o.promises === 'object' ? (o.promises as Record<string, unknown>) : {};
    const mahjid = Array.isArray(o.mahjid) ? new Set(o.mahjid) : null;
    const withOrigin = (rows: FollowUpRow[]) => (mahjid ? rows.map((r) => ({ ...r, by_mahjid: mahjid.has(r.key) })) : rows);
    const mark = (rows: FollowUpRow[]) =>
@@ -414,8 +433,9 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
          const openCall = idOrNull(openCalls[row.key]);
          const stuckDays = count(stuck[row.key]);
          const offer = parseExtend(extend[row.key], row);
-         if (!again.has(row.key) && openCall === null && !stuckDays && !offer) return row;
-         return { ...row, call_again: again.has(row.key), open_call_id: openCall, stuck_days: stuckDays, extend: offer };
+         const said = parseSaid(promises[row.key]);
+         if (!again.has(row.key) && openCall === null && !stuckDays && !offer && !said) return row;
+         return { ...row, call_again: again.has(row.key), open_call_id: openCall, stuck_days: stuckDays, extend: offer, said };
       });
    return {
       allowed: true,
@@ -577,7 +597,10 @@ export function signNameProblem(name: string): string | null {
 }
 
 export type ContractBlock =
-   { kind: 'part'; text: string } | { kind: 'section'; text: string } | { kind: 'text'; text: string } | { kind: 'list'; items: string[] };
+   | { kind: 'part'; text: string }
+   | { kind: 'section'; text: string }
+   | { kind: 'text'; text: string }
+   | { kind: 'list'; items: string[] };
 
 /**
  * The contract text as blocks to draw: "# " a part title, "## " a section title, "- " list items (lines in a row
@@ -817,7 +840,7 @@ const NOTE_MAX = 120;
  * so far · Due day moved once", then her own last note when she has one. New cards skip "Borrowed" (the fact line
  * already says when they were funded).
  */
-export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
+export function summaryFacts(row: FollowUpRow, kind: FollowUpKind): string | null {
    const parts: string[] = [];
    // With several open loans at once, "First loan" and one "Borrowed" amount would not match the card.
    const one = row.loans <= 1;
@@ -833,17 +856,23 @@ export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
    }
    if (row.paid_so_far > 0.005) parts.push(`Paid ${usd(row.paid_so_far)} so far`);
    if (row.extensions > 0) parts.push(row.extensions === 1 ? 'Due day moved once' : `Due day moved ${row.extensions} times`);
-   const lines = parts.length ? [parts.join(' · ')] : [];
-   const note = row.my_last_note?.replace(/\s+/g, ' ').trim();
-   if (note) {
-      // Cut by whole characters, so an emoji is never split in half.
-      const chars = Array.from(note);
-      const cut = chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('').trimEnd()}…` : note;
-      const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
-      lines.push(`${row.note_by && row.note_by !== 'You' ? `${row.note_by}'s` : 'Your'} note${day}: ${cut}`);
-   }
-   return lines;
+   return parts.length ? parts.join(' · ') : null;
 }
+
+/** The last note about this person: "Your note (Dec 26): …", or null. */
+export function noteLine(row: FollowUpRow): string | null {
+   const note = row.my_last_note?.replace(/\s+/g, ' ').trim();
+   if (!note) return null;
+   // Cut by whole characters, so an emoji is never split in half.
+   const chars = Array.from(note);
+   const cut = chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('').trimEnd()}…` : note;
+   const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
+   return `${row.note_by && row.note_by !== 'You' ? `${row.note_by}'s` : 'Your'} note${day}: ${cut}`;
+}
+
+/** Both together, in the order they were always shown. */
+export const summaryLines = (row: FollowUpRow, kind: FollowUpKind): string[] =>
+   [summaryFacts(row, kind), noteLine(row)].filter((l): l is string => l !== null);
 
 /** The main fact on a card, in plain words. */
 export function rowFact(row: FollowUpRow, kind: FollowUpKind): string {
@@ -994,6 +1023,32 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
    return { text, warn: false, needsResult: !result, canAddResult, hint };
 }
 
+/** What they said on Messenger, unless somebody here heard from them about paying after that. */
+export function saidNow(row: FollowUpRow): FollowUpSaid | null {
+   if (!row.said) return null;
+   const heard = row.last_result === 'will_pay' || row.last_result === 'talked';
+   return heard && row.last_contact_at && Date.parse(row.last_contact_at) >= Date.parse(row.said.said_at) ? null : row.said;
+}
+
+/** The pay day that counts now: the newest one they gave, on Messenger or to the helper. Null = none. */
+export function promiseDay(row: FollowUpRow): string | null {
+   const said = saidNow(row);
+   if (said && said.kind !== 'will_pay') return null;
+   return said?.day ?? (row.last_result === 'will_pay' ? row.last_promise_date : null);
+}
+
+/** The line on the card for what they said on Messenger, or null. */
+export function saidLine(row: FollowUpRow, now: Date = new Date()): { text: string; warn: boolean } | null {
+   const said = saidNow(row);
+   if (!said) return null;
+   if (said.kind === 'says_paid') return { text: 'Says on Messenger: already paid. The team checks it', warn: false };
+   if (said.kind === 'cant_yet') return { text: 'Said on Messenger: can’t pay yet', warn: false };
+   if (!said.day) return { text: 'Said on Messenger: will pay, no day', warn: false };
+   const today = manilaDay(now);
+   if (said.day < today) return { text: `Said on Messenger: will pay ${shortDay(said.day)}. Not paid yet`, warn: true };
+   return { text: `Said on Messenger: will pay ${said.day === today ? 'today' : shortDay(said.day)}`, warn: false };
+}
+
 /** "by Ana" / "by you" for the contact line on an admin's page; null on a helper's page. */
 export function contactBy(row: FollowUpRow): string | null {
    if (!row.last_by || !row.last_contact_at) return null;
@@ -1029,7 +1084,7 @@ export type FollowUpSection = 'unsaved' | 'broken' | 'top' | 'team' | 'evening' 
 /**
  * Where a card sits in its tab. Recomputed on every load, nothing is stored:
  * - unsaved: called today, no result saved yet
- * - waiting: they said a pay day that is today or ahead
+ * - waiting: they said a pay day that is today or ahead (to a helper, or on Messenger)
  * - evening: a call was missed earlier today (until 8 PM)
  * - done_today: contacted today
  * - team: a wrong number, or no answer on 3 days (the server puts them back after a week)
@@ -1039,11 +1094,12 @@ export type FollowUpSection = 'unsaved' | 'broken' | 'top' | 'team' | 'evening' 
 export function cardSection(row: FollowUpRow, now: Date = new Date()): FollowUpSection {
    const today = manilaDay(now);
    if (row.open_call_id && row.contacted_today && !row.last_result && !row.wrong_number) return 'unsaved';
-   if (row.last_result === 'will_pay' && row.last_promise_date && row.last_promise_date >= today) return 'waiting';
+   const promised = promiseDay(row);
+   if (promised && promised >= today) return 'waiting';
    if (row.call_again && row.contacted_today && !row.wrong_number && manilaHour(now) < EVENING_UNTIL) return 'evening';
    if (row.contacted_today) return 'done_today';
    if (row.wrong_number || row.stuck_days) return 'team';
-   if (row.last_result === 'will_pay' && row.last_promise_date) return 'broken';
+   if (promised) return 'broken';
    return 'top';
 }
 
@@ -1072,6 +1128,44 @@ export function todayCounts(rows: FollowUpRow[], kind: FollowUpKind, now: Date =
    const s = splitRows(rows, now);
    const dueNow = s.top.filter((r) => !canWait(r, kind)).length;
    return { left: s.unsaved.length + s.broken.length + dueNow + s.evening.length, done: s.done_today.length };
+}
+
+/**
+ * Her whole day: the three lists together. Drives the ring on top of the page. Done = contacted today and nothing left
+ * to do now: also who gave a day (they wait for it) and who goes to the team after today's try.
+ */
+export function dayTotals(
+   board: Pick<FollowUpBoard, 'overdue' | 'due_soon' | 'new_funded'>,
+   now: Date = new Date()
+): { left: number; done: number } {
+   const lists: [FollowUpRow[], FollowUpKind][] = [
+      [board.overdue, 'overdue'],
+      [board.due_soon, 'soon'],
+      [board.new_funded, 'new']
+   ];
+   let left = 0;
+   let done = 0;
+   for (const [rows, kind] of lists) {
+      left += todayCounts(rows, kind, now).left;
+      const s = splitRows(rows, now);
+      done += s.done_today.length + [...s.waiting, ...s.team].filter((r) => r.contacted_today).length;
+   }
+   return { left, done };
+}
+
+/** One-tap days for "Will pay": today, tomorrow, and the next two pay days (the 15th and the 30th). */
+export function quickPayDays(today: string): { day: string; label: string }[] {
+   const days = [
+      { day: today, label: 'Today' },
+      { day: addDays(today, 1), label: 'Tomorrow' }
+   ];
+   for (let i = 2; i <= 40 && days.length < 4; i++) {
+      const day = addDays(today, i);
+      // February has no 30th: its last day is the pay day.
+      const lastOfFebruary = day.slice(5, 7) === '02' && addDays(day, 1).endsWith('-01');
+      if (day.endsWith('-15') || day.endsWith('-30') || lastOfFebruary) days.push({ day, label: shortDay(day) });
+   }
+   return days;
 }
 
 /** Finds people by any part of a name, @username or number ("0917…" and "+63 917…" both work). Under 2 letters: nobody. */
@@ -1334,7 +1428,9 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          days_late: 1,
          by_mahjid: false,
          borrowed_date: '2026-11-19',
-         borrowed_amount: 15
+         borrowed_amount: 15,
+         // Wrote it on Messenger; the day is over.
+         said: { kind: 'will_pay', day: addDays(sampleToday, -1), said_at: hoursAgo(40) }
       }),
       sampleRow({
          key: 's-o3',
@@ -1450,6 +1546,8 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_channel: 'call',
          last_result: 'will_pay',
          last_promise_date: addDays(sampleToday, 2),
+         // Then wrote on Messenger that they pay a day sooner.
+         said: { kind: 'will_pay', day: addDays(sampleToday, 1), said_at: hoursAgo(3) },
          last_contact_id: 9005,
          contacts: 1,
          tries: 1,

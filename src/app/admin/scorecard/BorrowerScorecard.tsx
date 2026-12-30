@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { createPortal } from 'react-dom';
 
@@ -9,7 +9,7 @@ import { jumpTo } from '@/app/admin/call/sectionMap';
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
-import { buildEvidenceCard, type EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
+import { buildEvidenceCard, type EvidenceKey, type EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { glanceTiles, needsAttention } from '@/app/admin/scorecard/glance';
 import { GlanceTiles } from '@/app/admin/scorecard/GlanceTiles';
 import { MissedByChecks } from '@/app/admin/scorecard/MissedByChecks';
@@ -31,6 +31,8 @@ import {
 import { useRowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import { type PaperOpen, useRoomAtSide } from '@/app/admin/user/files/paperRoom';
+import { PaperWindow } from '@/app/admin/user/files/PaperWindow';
 import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
@@ -80,6 +82,7 @@ export default function BorrowerScorecard({
    ambitionOverride,
    jobTimeOverride,
    onPaperOpen,
+   paperSlot,
    glanceSlot
 }: {
    userId: string;
@@ -90,8 +93,10 @@ export default function BorrowerScorecard({
    ambitionOverride?: number | null;
    /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
    jobTimeOverride?: JobStartBand | null;
-   /** Papers dropped down in the card (true) or were put away (false), so the page can give the card more room. */
-   onPaperOpen?: (open: boolean) => void;
+   /** The window with a row's papers opened, changed its width or shows another row's; null = closed. The page makes room. */
+   onPaperOpen?: (open: PaperOpen | null) => void;
+   /** Where the page wants that window (null = that place is not drawn yet). Left out, it stands at the right of the screen. */
+   paperSlot?: HTMLElement | null;
    /** Where the page wants the four main figures (GlanceTiles.tsx). Left out, they are not drawn. */
    glanceSlot?: HTMLElement | null;
 }) {
@@ -246,14 +251,46 @@ export default function BorrowerScorecard({
    const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
    const { rows, about, order, files, isOpen } = useRowPapers(userId, { cardReady: loaded?.userId === userId, evidenceLoad });
-   const paperOpen = rows.openRow !== null;
+   const inWindow = useRoomAtSide();
+   const [wide, setWide] = useState(false);
+   const byKey = useRef(false);
+   const rowEl = (key: EvidenceKey | null) => ref.current?.querySelector<HTMLElement>(`[data-cell="${key}"]`) ?? null;
+   const windowRow = inWindow ? rows.openRow : null;
+   const closePaper = useRef(rows.close);
+   closePaper.current = rows.close;
+   // Before the screen is drawn: the window and the room for it come in one step.
+   const told = useRef(false);
+   useLayoutEffect(() => {
+      if (!windowRow && !told.current) return;
+      told.current = Boolean(windowRow);
+      onPaperOpen?.(windowRow ? { wide, row: rowEl(windowRow), close: () => closePaper.current() } : null);
+   }, [windowRow, wide, onPaperOpen]);
+   useEffect(
+      () => () => {
+         if (told.current) onPaperOpen?.(null);
+         told.current = false;
+      },
+      [onPaperOpen]
+   );
+   const [backTo, setBackTo] = useState<HTMLElement | null>(null);
+   /** `back` = the focus was in the window, which is gone now: back to the button that opened it, where it is on the page. */
+   const putAway = (back: boolean) => {
+      const row = rowEl(windowRow);
+      rows.close();
+      if (back) setBackTo(row);
+   };
    useEffect(() => {
-      if (!paperOpen) return undefined;
-      onPaperOpen?.(true);
-      return () => onPaperOpen?.(false);
-   }, [paperOpen, onPaperOpen]);
+      if (!backTo) return;
+      backTo.querySelector<HTMLElement>('[data-testid="see-paper"]')?.focus({ preventScroll: true });
+      setBackTo(null);
+   }, [backTo]);
    const papers = {
       ...rows,
+      inWindow,
+      see: (r: EvidenceRow, key = false) => {
+         byKey.current = key;
+         rows.see(r);
+      },
       warm: () => {
          rows.warm?.();
          warmViewer();
@@ -270,9 +307,11 @@ export default function BorrowerScorecard({
             : null,
       [card, checklist, loaded, landed, doubts]
    );
+   const shownRow = evidence?.find((r) => r.key === windowRow);
+   const windowPlace = paperSlot === undefined ? document.body : paperSlot;
    const tiles = useMemo(() => (card && card !== 'failed' && evidence ? glanceTiles(card, evidence) : null), [card, evidence]);
    const goToRow = (key: EvidenceKey) => {
-      const row = ref.current?.querySelector<HTMLElement>(`[data-cell="${key}"]`);
+      const row = rowEl(key);
       if (!row) return;
       const details = row.querySelector<HTMLElement>('[data-testid="row-details"]');
       if (details?.getAttribute('aria-expanded') === 'false') details.click();
@@ -335,6 +374,25 @@ export default function BorrowerScorecard({
             {checklist ? <EmmaChecklistBlock checklist={checklist} /> : null}
             <PapersPassBlock key={userId} userId={userId} />
          </div>
+         {shownRow && windowPlace
+            ? createPortal(
+                 <PaperWindow
+                    byKey={byKey.current}
+                    items={rows.items}
+                    key={shownRow.key}
+                    onBig={rows.big}
+                    onClose={putAway}
+                    onWide={() => setWide((w) => !w)}
+                    place={paperSlot === undefined ? 'side' : 'column'}
+                    quoted={rows.quoted}
+                    row={shownRow}
+                    urls={rows.urls}
+                    userId={userId}
+                    wide={wide}
+                 />,
+                 windowPlace
+              )
+            : null}
          {isOpen && about && files.open ? (
             <Suspense fallback={null}>
                <FileViewer

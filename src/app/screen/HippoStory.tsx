@@ -1,54 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-// A little hippo flip-book for waits (Gemini-made frames, 2026-11-21) instead of a spinner: the frames loop
-// with a caption each until `done`, which shows the last frame ("Looks good").
-//   photo — the hippo frames the job photo        (photo check)
-//   doc   — the hippo reads, stamps and files it   (payslips, GCash history, COE, work permit)
-//   camera — the hippo sets up a phone, light, mirror, clapperboard (camera starting)
-//   send   — the hippo seals the video in an envelope and flies it off (video answer sending)
-//   grow   — the hippo plants a gold seed, waters it, it grows into a gold-coin plant (page loading, 2026-11-23)
-export type StoryKind = 'photo' | 'doc' | 'camera' | 'send' | 'grow';
+import { stepTimes } from '@/components/waiting/filmTimeline';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
-const STORIES: Record<StoryKind, { frames: string[]; final: string; lines: string[]; doneLine: string }> = {
-   photo: {
-      frames: ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => `/hippos/story/frame-${k}.webp`),
-      final: '/hippos/story/frame-g.webp',
-      lines: ['Checking your photo…', 'Looking closely 🔍', 'Nice one!', 'Framing it…', 'Making it shine ✨', 'Almost there…'],
-      doneLine: 'Looks good! ✅'
-   },
-   doc: {
-      frames: ['a', 'b', 'c', 'd'].map((k) => `/hippos/docstory/frame-${k}.webp`),
-      final: '/hippos/docstory/frame-e.webp',
-      lines: ['Reading your document 🔍', 'Checking the details…', 'Stamping it ✓', 'Filing it safely 📁'],
-      doneLine: 'All done! ✅'
-   },
-   camera: {
-      frames: ['a', 'b', 'c', 'd'].map((k) => `/hippos/camstory/frame-${k}.webp`),
-      final: '/hippos/camstory/frame-e.webp',
-      lines: ['Getting your camera ready 🎥', 'Turning on the light 💡', 'Looking sharp ✨', 'Ready… action! 🎬'],
-      doneLine: 'Ready! 👍'
-   },
-   send: {
-      frames: ['a', 'b', 'c', 'd'].map((k) => `/hippos/sendstory/frame-${k}.webp`),
-      final: '/hippos/sendstory/frame-e.webp',
-      lines: ['Sending your answer…', 'Sealing it up 💌', 'Off it goes! ✈️', 'The team is watching 🍿'],
-      doneLine: 'Sent! ✅'
-   },
-   grow: {
-      frames: ['a', 'b', 'c', 'd'].map((k) => `/hippos/loadstory/frame-${k}.webp`),
-      final: '/hippos/loadstory/frame-d.webp',
-      lines: ['Getting things ready 🌱', 'Watering it 💧', 'Growing… 🌿', 'Almost ready ✨'],
-      doneLine: 'Ready! ✅'
-   }
-};
+import { STORIES, type StoryKind } from '@/app/screen/hippoStories';
 
-/** Fetch a story's frames ahead of the wait, so the first frame is there the moment it starts. */
-export function preloadHippoStory(kind: StoryKind) {
-   const story = STORIES[kind];
-   for (const src of [...story.frames, story.final]) new Image().src = src;
+/** The words of a wait, in step with its film: each line stays as long as the part of the film it belongs to. */
+function useStoryLine(kind: StoryKind, running: boolean) {
+   const { film, lines } = STORIES[kind];
+   const [at, setAt] = useState(0);
+   // Goes up each time the film starts again, so the words start again with it.
+   const [round, setRound] = useState(0);
+   const cues = useMemo(() => stepTimes(film), [film]);
+   useEffect(() => {
+      if (!running) return undefined;
+      setAt(0);
+      const timers = lines.slice(1).map(([step], i) => window.setTimeout(() => setAt(i + 1), cues.starts[step]));
+      // Motion off, or the film is still on its way: the words go round on their own.
+      if (film.loop && lines.length > 1) timers.push(window.setTimeout(() => setRound((n) => n + 1), cues.totalMs));
+      return () => timers.forEach((timer) => window.clearTimeout(timer));
+   }, [running, lines, cues, film.loop, round]);
+   const restart = useCallback(() => setRound((n) => n + 1), []);
+   return { line: (lines[at] ?? lines[0])?.[1], restart };
 }
-const STEP_MS = 1100;
 
+/**
+ * A little film of Moodeng for a wait, instead of a spinner, with a line that says what is happening. It loops until
+ * `done`; only then the happy end plays, with "Looks good".
+ */
 export default function HippoStory({
    kind,
    done = false,
@@ -63,20 +42,17 @@ export default function HippoStory({
    tone?: 'dark' | 'light';
 }) {
    const story = STORIES[kind];
-   const [i, setI] = useState(0);
-   useEffect(() => {
-      if (done) return;
-      const t = window.setInterval(() => setI((n) => (n + 1) % story.frames.length), STEP_MS);
-      return () => window.clearInterval(t);
-   }, [done, story.frames.length]);
-   // Load every frame up front so the story doesn't flicker on slow data.
-   useEffect(() => preloadHippoStory(kind), [kind]);
-   const src = done ? story.final : story.frames[i];
+   const film = (done && story.doneFilm) || story.film;
+   const { line, restart } = useStoryLine(kind, !done && caption === undefined);
+   const wide = film.w > film.h;
    return (
       <div className="flex flex-col items-center justify-center gap-2" aria-live="polite">
-         <img alt="" className="size-[min(60vw,200px)] object-contain" key={src} src={src} />
+         {/* The same square for every story (the low strip is as high as it is), her feet on its bottom line. */}
+         <div className={`flex w-[min(60vw,200px)] items-end justify-center ${film.w > 2 * film.h ? '' : 'h-[min(60vw,200px)]'}`}>
+            <MoodengFilm box={wide ? { width: '100%' } : { height: '100%' }} onCycle={restart} scene={film} />
+         </div>
          <span className={`text-center text-[15px] font-bold ${tone === 'dark' ? 'text-white' : 'text-[#594d65] dark:text-[#d9cfe8]'}`}>
-            {done ? story.doneLine : (caption ?? story.lines[i])}
+            {done ? story.doneLine : (caption ?? line)}
          </span>
       </div>
    );

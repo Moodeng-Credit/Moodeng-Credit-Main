@@ -8,14 +8,18 @@ import { useReadContract } from 'wagmi';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
+import { useIsBorrower } from '@/hooks/useIsBorrower';
+
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { type LocaleCode, useLocalization } from '@/i18n';
+import { freshFundedLoan } from '@/lib/bottomNavCashOut';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { type LoanToRepay, repaySlot, trackWalletMoneyIn, useLoanToRepay, useRepaySlot } from '@/lib/walletMoneyIn';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
 import ExportInstantWalletKey from '@/views/account/ExportInstantWalletKey';
+import ParcelFilm from '@/views/account/ParcelFilm';
 
 // The borrower's "money home" — a GCash/Atome-style balance card, deliberately NOT a
 // crypto wallet screen. Big balance up top, one plain action (Cash out — Repay lives on the
@@ -163,9 +167,23 @@ type WalletBalanceCardProps = {
    previewIsInstant?: boolean;
    /** Preview only: pretend the borrower does (true) or doesn't (false) owe on a loan, or that loans aren't read yet. */
    previewOwes?: boolean | 'unknown';
+   /** Preview only: the loan was just funded; the parcel opens now (new) or was opened before (seen). */
+   previewParcel?: 'new' | 'seen';
+   /** Something is open over the card, or may open in a moment: the parcel waits with opening. */
+   parcelWaits?: boolean;
+   /** The parcel is about to open or is opening (true), or no longer (false). */
+   onParcelBusy?: (busy: boolean) => void;
 };
 
-export default function WalletBalanceCard({ previewAddress, previewBalance, previewIsInstant, previewOwes }: WalletBalanceCardProps = {}) {
+export default function WalletBalanceCard({
+   previewAddress,
+   previewBalance,
+   previewIsInstant,
+   previewOwes,
+   previewParcel,
+   parcelWaits = false,
+   onParcelBusy
+}: WalletBalanceCardProps = {}) {
    const navigate = useNavigate();
    const { locale } = useLocalization();
    const { showToast } = useToast();
@@ -206,6 +224,14 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
 
    const balance =
       previewAddress !== undefined ? (previewBalance ?? 0) : typeof usdcBalanceRaw === 'bigint' ? Number(usdcBalanceRaw) / 1e6 : null;
+
+   // The loan money is here: funded in the last 24 hours (the rule of the "Cash out" tab) and still in the wallet. Never from
+   // a balance that went up: money they add to repay is not cheered.
+   const isBorrower = useIsBorrower();
+   const loans = useSelector((state: RootState) => state.loans?.loans.gloans);
+   const liveFreshLoan = isBorrower ? freshFundedLoan(loans || [], user?.id) : null;
+   const freshLoanId = isPreview ? (previewParcel ? 'preview' : null) : (liveFreshLoan?.id ?? null);
+   const parcelLoanId = !isLoading && balance != null && balance >= 0.01 ? freshLoanId : null;
 
    // "Money arrived" moment: compare against the last balance this device saw for this
    // address, and celebrate an increase — the GCash "may pera ka na" ping. Stored locally
@@ -278,6 +304,12 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
       setTimeout(() => selectAddressText(detailsAddressRef.current), 0);
    };
 
+   const subtitle = balance != null && balance > 0 ? copy.subtitle : copy.emptySubtitle;
+   // The film's height; it is 160 wide for 216 high. A long number ("150.00"): small, under the number's row.
+   const isLongNumber = balance != null && formatUsd(balance).length >= 6;
+   const parcelSize = isLongNumber ? '[--parcel:72px]' : '[--parcel:104px] max-[349px]:[--parcel:88px]';
+   const besideParcel = 'pr-[calc(var(--parcel)*0.741+8px)]';
+
    return (
       <div className="flex flex-col">
          {/* Balance hero — reads as "here's your money", GCash/Atome style. */}
@@ -295,20 +327,47 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                   {copy.details}
                </button>
             </div>
-            <div className="mt-1 flex items-baseline gap-1">
-               <span className="text-[40px] font-bold leading-none tracking-[-0.02em]">
-                  {balance == null ? (isLoading ? '—' : '0.00') : formatUsd(balance)}
-               </span>
-               <span className="text-md-b1 font-semibold text-white/80">USDC</span>
+            <div className={`relative ${parcelLoanId ? parcelSize : ''}`}>
+               <div className="mt-1 flex items-baseline gap-1">
+                  <span className="text-[40px] font-bold leading-none tracking-[-0.02em]">
+                     {balance == null ? (isLoading ? '—' : '0.00') : formatUsd(balance)}
+                  </span>
+                  <span className="text-md-b1 font-semibold text-white/80">USDC</span>
+               </div>
+               {balance != null && balance > 0 ? (
+                  <p className={`mt-1 text-md-b2 font-semibold text-white/90 ${parcelLoanId ? besideParcel : ''}`}>
+                     ≈ ₱{(balance * phpRate.value).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </p>
+               ) : null}
+               {parcelLoanId ? (
+                  // Less room beside the film, so the line may break in two. It keeps the height it has without the film (the
+                  // hidden copy), and two lines sit around the same middle: nothing under it moves.
+                  <div className="relative mt-2 text-md-b3 font-medium text-white/70">
+                     <p aria-hidden="true" className="invisible">
+                        {subtitle}
+                     </p>
+                     <p className={`absolute inset-x-0 top-1/2 -translate-y-1/2 leading-[15px] ${besideParcel}`}>{subtitle}</p>
+                  </div>
+               ) : (
+                  <p className="mt-2 text-md-b3 font-medium text-white/70">{subtitle}</p>
+               )}
+               {parcelLoanId ? (
+                  // Down into the gap above the buttons, so its top stays under the "Details" pill (a long number: under the digits).
+                  <span
+                     aria-hidden="true"
+                     className={`pointer-events-none absolute right-0 ${isLongNumber ? '-bottom-4' : '-bottom-3.5'}`}
+                     data-testid="wallet-parcel"
+                  >
+                     <ParcelFilm
+                        key={parcelLoanId}
+                        loanId={parcelLoanId}
+                        onBusy={onParcelBusy}
+                        preview={previewParcel}
+                        waits={parcelWaits || showDetails}
+                     />
+                  </span>
+               ) : null}
             </div>
-            {balance != null && balance > 0 ? (
-               <p className="mt-1 text-md-b2 font-semibold text-white/90">
-                  ≈ ₱{(balance * phpRate.value).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-               </p>
-            ) : null}
-            <p className="mt-2 text-md-b3 font-medium text-white/70">
-               {balance != null && balance > 0 ? copy.subtitle : copy.emptySubtitle}
-            </p>
 
             {/* Money in / money out — the two GCash verbs. Repay only while a loan is open: it opens /repay. Its place
                 is held while loans are still being read (Account), so Cash out never shifts under a finger. */}

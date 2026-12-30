@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ExternalLink } from 'lucide-react';
 
 import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+import LoadFilm from '@/components/waiting/LoadFilm';
 
 import { useMoneyLedger, useWrongNetworkCheck } from '@/hooks/useMoneyHistory';
 
@@ -127,8 +128,8 @@ export default function MoneyHistory({ context, lang }: { context: MoneyHistoryC
          {showCard ? <WrongNetworkCard verdict={check.verdict} copy={copy} checking={check.status === 'checking'} /> : null}
 
          {ledger.status === 'loading' || ledger.status === 'idle' ? (
-            <div className="flex justify-center py-12" aria-label={copy.loading}>
-               <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-md-primary-900" />
+            <div className="flex justify-center py-4">
+               <LoadFilm film="receipt" label={copy.loading} />
             </div>
          ) : ledger.status === 'error' ? (
             <div className="rounded-md-lg bg-white px-md-4 py-md-5 text-center shadow-md-card">

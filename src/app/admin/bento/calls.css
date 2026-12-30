@@ -206,6 +206,13 @@
    background: #fffcf5;
    box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
 }
+/* Why they cannot borrow yet (the account they spend from is not seen): a line of its own under the buttons. */
+.calls-held {
+   flex-basis: 100%;
+   color: #b42318;
+   font-size: 15px;
+   font-weight: 600;
+}
 .calls-decide .calls-label {
    margin-right: 4px;
 }
@@ -559,6 +566,32 @@
 }
 
 /* Waiting to book: the same rows, with what we know under the name. */
+/* After the call: who said yes and when, then where they are now. */
+.calls-after-title {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+}
+.calls-after-title b {
+   font-weight: inherit;
+}
+.calls-after-facts {
+   display: grid;
+   gap: 3px;
+   margin-top: 7px;
+}
+.calls-after-facts .bento-state {
+   font-size: 15px;
+}
+.calls-after-facts + .calls-row-decide {
+   margin-top: 9px;
+}
+.calls-after-none {
+   padding: 2px 8px 8px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+
 .calls-book {
    display: grid;
    grid-template-columns: minmax(0, 1fr);

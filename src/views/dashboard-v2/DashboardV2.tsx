@@ -11,12 +11,14 @@ import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import InfoNeededCard from '@/components/InfoNeeded';
 import NextStepCard from '@/components/NextStepCard';
+import ApplicationTrack from '@/components/track/ApplicationTrack';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 import ReservedSlot from '@/components/ReservedSlot';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
+import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
@@ -34,10 +36,12 @@ import { myRecordSample } from '@/lib/creditRecordSample';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
+import { incomeDocUnread } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
+import { type TrackPlace, trackState } from '@/lib/applicationTrack';
 import { homeStatusCard, isCallStep, nextStepCard } from '@/lib/nextStepModel';
 import { isNextStepSample, NEXT_STEP_SAMPLE_NOW, NEXT_STEP_SAMPLES } from '@/lib/nextStepSamples';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
@@ -324,7 +328,15 @@ export default function DashboardV2() {
       }) !== null;
    // Their ID check is in review, unfinished or declined: "Get verified" opens it, and it comes before any request.
    const idWithDidit = isReal && verifyJourney.stage === 'id_with_didit';
-   const nextCard = nextStepCard(nextRead.read, {
+   // An unsent request whose paper nobody has read yet: the form would stop it at the end, so the card says it is with us.
+   const unsentRead = nextRead.read?.on === true && nextRead.read.step === 'finish_request' ? nextRead.read : null;
+   const incomeFacts = useIncomeDocFacts(isReal && unsentRead !== null);
+   const papersUnread = isReal && unsentRead !== null && incomeDocUnread(unsentRead.amount ?? 1, incomeFacts);
+   // Not asked yet: no card for a moment, so "Reloan now" never turns into "we are checking".
+   const askingFacts = isReal && unsentRead !== null && !incomeFacts.known;
+   const nextCard = nextStepCard(askingFacts ? null : nextRead.read, {
+      again: isReal ? myLoans.some((loan) => loan.loanStatus === 'Lent') : searchParams.get('again') === '1',
+      papersUnread,
       verified: model.isVerified,
       // Before they are verified the form itself decides; after, only while a request would be taken right now.
       canRequest: !model.isVerified || canRequest,
@@ -340,6 +352,9 @@ export default function DashboardV2() {
    );
    // Late: paying is the one next thing.
    const nextOnHome = statusCard === 'next' && !anyLate ? nextCard : null;
+   // The whole way to a first loan, on one line above that card. Preview: ?next=reading&from=1 (the stop seen last).
+   const track = trackState(nextOnHome, { verified: model.isVerified });
+   const trackFrom = previewParams && !isReal && searchParams.get('from') ? (Number(searchParams.get('from')) as TrackPlace) : null;
    // "Your request" has the one button too, but only this feature takes "Get verified" away: off = home as it was.
    const requestHasTheButton = nextRead.read?.on === true && shownRequest.shows && !idWithDidit;
    // We can't lend to them: nothing on home about a next loan (milestone, wallet for loans, old loan agreement).
@@ -377,6 +392,11 @@ export default function DashboardV2() {
       !isVerifyOpen &&
       !claimingVoucher &&
       !showFastRepay;
+   const popupOpen = showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher);
+   // The parcel (wallet card) and the monthly rates card wait for each other; whichever is first finishes. No deadlock: a busy parcel
+   // holds back only a closed rates card, and after 15 s without a start it lets that card open; closing the card frees the parcel.
+   const [parcelBusy, setParcelBusy] = useState(false);
+   const [ratesOpen, setRatesOpen] = useState(false);
    const dismissStreak = () => {
       setDismissedStreak(streakSignature);
       try {
@@ -404,7 +424,7 @@ export default function DashboardV2() {
          pesos={pesos}
          nothingToPay={!model.dues.length}
          // A full load: the board opens the loan form with fresh numbers.
-         onRequest={canRequest && !callFirst && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
+         onRequest={canRequest && !callFirst && !askingFacts && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'papers_check' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
          // A status card already has the one button for their next step: no second one under the dial.
          onVerify={nextOnHome || requestHasTheButton ? null : handleVerifyStep}
@@ -444,7 +464,17 @@ export default function DashboardV2() {
    // Where they are and the one next thing, above the limit (empty when "Your request" says it).
    const nextBlock = (
       <ReservedSlot slot="home-0" userId={slotUserId}>
-         {nextOnHome ? <NextStepCard card={nextOnHome} className="mb-5" language={language} /> : null}
+         {track ? (
+            <ApplicationTrack
+               className={`-mb-2.5${nextOnHome && nextOnHome.items.length > 1 ? ' long-list' : ''}`}
+               locale={locale}
+               seen={isReal ? undefined : trackFrom === null ? null : { stop: trackFrom, rest: 'go' }}
+               state={track}
+               userId={slotUserId}
+            />
+         ) : null}
+         {/* One picture of the way at a time: the track, or the card's own steps. */}
+         {nextOnHome ? <NextStepCard card={nextOnHome} checkSteps={!track} className="mb-5" language={language} /> : null}
       </ReservedSlot>
    );
    // Money waiting for them. Above the pay block unless paying is near.
@@ -461,7 +491,7 @@ export default function DashboardV2() {
          {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
          {isReal ? (
             <ReservedSlot slot="home-3" userId={slotUserId} className="px-5">
-               <WalletBalanceCard />
+               <WalletBalanceCard parcelWaits={popupOpen || ratesOpen || !fastRepay.isSettled} onParcelBusy={setParcelBusy} />
             </ReservedSlot>
          ) : null}
          {model.showWithdraw ? <WithdrawBanner onWithdraw={() => navigate('/withdraw')} /> : null}
@@ -776,7 +806,8 @@ export default function DashboardV2() {
                language={language}
                userId={userId}
                preview={!isReal || isRatesPreview}
-               blocked={showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher)}
+               blocked={popupOpen || (parcelBusy && !ratesOpen)}
+               onOpenChange={setRatesOpen}
             />
          ) : null}
          {showFastRepay && fastRepay.notice ? (

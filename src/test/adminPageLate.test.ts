@@ -126,6 +126,20 @@ describe('the admin page', () => {
       await page.end();
    });
 
+   it('Home: what they promised on Messenger is shown; when it cannot be read it says so, and the last contact stays', async () => {
+      db.rpc.admin_chat_promises = () => [
+         { loan_id: 'l1', user_id: 'u1', kind: 'will_pay', day: '2020-01-02', words: 'bukas po', said_at: '2020-01-01T02:00:00Z' }
+      ];
+      const page = await open('/admin');
+      expect(await page.shows(/Promised .*2.*, not paid/)).toBe(true);
+      await page.end();
+      delete db.rpc.admin_chat_promises;
+      const without = await open('/admin');
+      expect(await without.shows('Could not load what they said on Messenger about paying.')).toBe(true);
+      expect(await without.shows('No contact saved yet')).toBe(true);
+      await without.end();
+   });
+
    it('Home: when the Messenger times cannot be read, nobody is called "not contacted"', async () => {
       db.fail.add('messenger_contacts');
       const page = await open('/admin');
@@ -178,7 +192,7 @@ describe('the admin page', () => {
    });
 
    it('says nothing about late numbers when something else cannot be read', async () => {
-      db.fail = new Set(['admin_directory_bundle', 'users']);
+      db.fail = new Set(['admin_directory_bundle']);
       const page = await open('/admin/users');
       expect(await page.shows('Could not load the list of people. Everything else on this page is up to date.')).toBe(true);
       expect(await page.shows('12 People late')).toBe(true);

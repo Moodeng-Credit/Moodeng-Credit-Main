@@ -43,7 +43,7 @@ import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerC
 import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
 import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
-import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
+import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
@@ -116,6 +116,7 @@ import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/vi
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
+import PapersWeHave from '@/views/dashboard/components/PapersWeHave';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
 import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
@@ -1401,6 +1402,11 @@ export default function LoanRequestModal({
    // last step isn't a surprise).
    const incomeGateNow = isIdLoan || !Number(loanAmount) ? null : incomeDocGate(Number(loanAmount), incomeDocFacts);
    const needsIncomeStep = Boolean(incomeGateNow && !incomeGateNow.ok);
+   // Their newest paper waits to be read: the send would stop on "We have your paper". Kept in a ref for the papers check,
+   // whose answer comes back after this render.
+   const paperWaits = !isIdLoan && incomeDocWaits(Number(loanAmount), incomeDocFacts);
+   const paperWaitsRef = useRef(false);
+   paperWaitsRef.current = paperWaits;
    // Same order as handleLoanFormSubmit asks them. A step stays on the rail once it's done (its "needs"
    // flag flips off when the answer saves), so the count doesn't shrink under them mid-flow.
    const needsSocialStep =
@@ -1607,6 +1613,19 @@ export default function LoanRequestModal({
       totalRepaymentAmount,
       verifyAtSubmit
    ]);
+
+   // "OK" on "We have your paper" (their paper waits to be read): the filled request is kept the same way as when they
+   // leave for /documents (3 days), so it goes on by itself when they come back after the read. They land on Home, which
+   // says it is our turn. Without a parent that keeps it (the preview), OK only closes.
+   const leaveWhilePaperWaits = () => {
+      trackLoanFormRule('loan_form_paper_wait_ok', { amount: Number(loanAmount) });
+      if (!onLeaveForDocuments) {
+         onClose();
+         return;
+      }
+      onLeaveForDocuments();
+      navigate('/dashboard');
+   };
 
    // Before leaving for the ID check, get a real verdict on the reason. The live check may still be
    // running (or have failed) — then the request went to Didit and the automatic send afterwards
@@ -2428,7 +2447,9 @@ export default function LoanRequestModal({
                papersRuleOnRef.current = res?.on === true;
                // "Send my request" on their card, back from the ID check, or a second tap on it: they sent from the papers
                // step already and nothing on it is left for them, so it isn't shown again.
-               const alreadySent = (autoSubmittedRef.current || idCheckReached) && papersCanSend(res);
+               // Or their paper waits to be read and nothing on the step is left for them: it would only show a "Send request"
+               // that cannot send, so the form goes straight to "We have your paper".
+               const alreadySent = (autoSubmittedRef.current || idCheckReached || paperWaitsRef.current) && papersCanSend(res);
                if (res && res.on && papersStepNeeded(res) && !alreadySent) {
                   setShowBorrowerContextStep(false);
                   setShowContactsStep(false);
@@ -3176,21 +3197,38 @@ export default function LoanRequestModal({
                   }}
                />
             ) : showIncomeGate ? (
-               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading">
+               <div
+                  className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-5 text-md-b2 text-md-heading ${
+                     incomeGate?.missing === 'waiting' ? '' : 'pb-5'
+                  }`}
+               >
                   <ConnectHero
-                     image={CONNECT_HIPPOS.cashout}
+                     image={incomeGate?.missing === 'waiting' ? CONNECT_HIPPOS.waiting : CONNECT_HIPPOS.cashout}
                      title={incomeGate?.missing === 'waiting' ? 'We have your paper' : 'Last step: your income'}
                      subtitle={incomeGate ? gateMessage(incomeGate) : undefined}
                   />
-                  {/* Our reader is down and their paper waits: nothing to send, so no "Send proof" button either. */}
-                  {incomeGate?.missing === 'waiting' ? null : (
+                  {/* Their paper waits to be read: what we hold from them, each with a tick, and nothing to send. */}
+                  {incomeGate?.missing === 'waiting' ? (
+                     <PapersWeHave
+                        amount={Number(loanAmount) || null}
+                        language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                        reason={papersReason(reason, keptSickAnswers(user.id, reason))}
+                     />
+                  ) : (
                      <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
                         Everything else is done. Send it and your loan request goes out by itself.
                      </p>
                   )}
-                  <div className="mt-auto flex flex-col gap-1 pt-1">
+                  {/* "OK" stays in view on a small phone: the other way out, the X, throws the filled request away. */}
+                  <div
+                     className={`mt-auto flex flex-col gap-1 ${
+                        incomeGate?.missing === 'waiting' ? 'sticky bottom-0 z-10 -mx-5 bg-md-neutral-100 px-5 pb-5 pt-3' : 'pt-1'
+                     }`}
+                  >
                      {incomeGate?.missing === 'waiting' ? (
-                        <PrimaryButton onClick={onClose}>OK</PrimaryButton>
+                        <PrimaryButton data-testid="paper-wait-ok" onClick={leaveWhilePaperWaits}>
+                           OK
+                        </PrimaryButton>
                      ) : (
                         <>
                            <PrimaryButton
@@ -3454,7 +3492,7 @@ export default function LoanRequestModal({
                                              {TWO_MONTHS_COPY[reasonLocale === 'fil' ? 'fil' : 'en'].amount(papersAtOpen.twoMonthsOver ?? 0)}
                                           </p>
                                        ) : null}
-                                       {!termErrors.amount && incomeGateNow && !incomeGateNow.ok ? (
+                                       {!termErrors.amount && incomeGateNow && !incomeGateNow.ok && !paperWaits ? (
                                           // Said up front, so the last step isn't a surprise. Not "$100+ needs…": that
                                           // read as "only big loans need it" when proof of income starts at $40.
                                           <p className="text-md-b3 font-medium text-md-heading">

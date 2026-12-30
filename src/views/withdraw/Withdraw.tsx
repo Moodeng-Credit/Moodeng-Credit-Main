@@ -27,6 +27,8 @@ import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { OPEN_WORD } from '@/components/guide/openWord';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
+import SlideToSend from '@/components/slide/SlideToSend';
+import { useMoneySlide } from '@/components/slide/useMoneySlide';
 import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -58,6 +60,7 @@ import type { RootState } from '@/store/store';
 import { BaseLessonGate, useBaseLessons, useCashOutBaseTick } from '@/views/baseLessons/BaseLessonGate';
 import { cashoutVariant } from '@/views/baseLessons/placement';
 import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/connectKit';
+import { StepDoneFilm } from '@/views/dashboard/components/StepDoneFilm';
 import { DoneRow, GoldButton, Card as GoldCard, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
@@ -1530,6 +1533,8 @@ function CashoutTrail({ step, onPick }: { step: Exclude<CashoutStep, 'done'>; on
 
 function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed: (amount: number) => void; onDone: () => void }) {
    const { available: LOAN_USDC, spendable, walletConnected, isPreview, isInstantWallet, userId, send } = useWithdrawData();
+   // The previews show what borrowers with a Moodeng wallet see.
+   const slides = useMoneySlide(isInstantWallet || isPreview);
    const { showToast } = useToast();
    // Read once, on open.
    // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1565,6 +1570,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // USDC has 6 decimals: more than that can't be sent exactly (and String(1e-7) would be '1e-7').
    const amtValid = spendable != null && !isNaN(amtNum) && amtNum > 0 && amtNum <= spendable && /^\d*(\.\d{0,6})?$/.test(amount.trim());
    const canSend = addrValid && amtValid && !sending;
+   // Claimed before the first await: two taps in the same moment can't send twice.
+   const sendInFlight = useRef(false);
    const sentAmountRef = useRef(0);
 
    // Remember the step + address (+ what was sent); forget it once they're done.
@@ -1595,7 +1602,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    }, [sentStatus]);
 
    async function handleSend() {
-      if (!canSend) return;
+      if (!canSend || sendInFlight.current) return;
+      sendInFlight.current = true;
       track('withdraw_send_initiated', { exchange: cfg.name, amount: amtNum });
       setSending(true);
       setSendPhase('progress');
@@ -1623,11 +1631,19 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          setSendPhase(null);
          showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", err instanceof Error ? err.message : 'Please try again in a moment.');
       } finally {
+         sendInFlight.current = false;
          setSending(false);
          setConfirming(false);
       }
    }
 
+   const sendWords = sending
+      ? confirming
+         ? 'Confirming…'
+         : isInstantWallet
+           ? 'Sending…'
+           : 'Confirm in your wallet…'
+      : `Send ${amtValid ? amtNum : ''} USDC to ${cfg.short}`.replace('  ', ' ');
    const money = cfg.receiveCurrency === 'PHP' ? 'pesos' : 'money';
    const shownUsdc = amtValid ? amtNum : (spendable ?? LOAN_USDC);
    const fiat = (usdc: number) =>
@@ -1806,15 +1822,20 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      <span className="text-[14px] font-bold text-[#c0392b]">More than you have.</span>
                   ) : null}
                </GoldCard>
-               <GoldButton busy={sending} disabled={!canSend} onClick={handleSend}>
-                  {sending
-                     ? confirming
-                        ? 'Confirming…'
-                        : isInstantWallet
-                          ? 'Sending…'
-                          : 'Confirm in your wallet…'
-                     : `Send ${amtValid ? amtNum : ''} USDC to ${cfg.short}`.replace('  ', ' ')}
-               </GoldButton>
+               {slides ? (
+                  <SlideToSend
+                     busy={sending}
+                     disabled={!sending && !canSend}
+                     into="envelope"
+                     label={sendWords}
+                     onGo={handleSend}
+                     onTry={(end) => track('withdraw_slide', { exchange: cfg.name, end })}
+                  />
+               ) : (
+                  <GoldButton busy={sending} disabled={!canSend} onClick={handleSend}>
+                     {sendWords}
+                  </GoldButton>
+               )}
                {backLink('address')}
             </>
          ) : null}
@@ -1851,7 +1872,10 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          {/* ── Done ─────────────────────────────────────────────── */}
          {wiz === 'done' ? (
             <div className="flex flex-col items-center gap-4 pt-4 text-center">
-               <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+               {/* As high as the still was, so nothing under it moves. The streamers fly over the sides and catch no taps. */}
+               <span className="pointer-events-none relative block h-[170px] w-[200px]">
+                  <StepDoneFilm />
+               </span>
                <h2 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">
                   {cfg.receiveCurrency === 'PHP' ? 'You got your pesos! 🎉' : 'All done! 🎉'}
                </h2>
@@ -2208,6 +2232,8 @@ const COINBASE_FLOW: AppFlowConfig = {
 /* ─── Binance flow (custom — has P2P cash-out guide with video) ──── */
 function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) => void; onDone: () => void }) {
    const { available: LOAN_USDC, spendable, walletConnected, isPreview, isInstantWallet, userId, send } = useWithdrawData();
+   // The previews show what borrowers with a Moodeng wallet see.
+   const slides = useMoneySlide(isInstantWallet || isPreview);
    const { showToast } = useToast();
    const region = useRegion();
    const isPH = region !== 'other';
@@ -2232,6 +2258,8 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    // USDC has 6 decimals: more than that can't be sent exactly (and String(1e-7) would be '1e-7').
    const amtValid = spendable != null && !isNaN(amtNum) && amtNum > 0 && amtNum <= spendable && /^\d*(\.\d{0,6})?$/.test(amount.trim());
    const canSend = addrValid && amtValid && !sending;
+   // Claimed before the first await: two taps in the same moment can't send twice.
+   const sendInFlight = useRef(false);
    const sentAmountRef = useRef(0);
 
    // It arrived on Binance's address, so keep it for next time.
@@ -2253,7 +2281,8 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    }, [sentStatus, onConfirmed]);
 
    async function handleSend() {
-      if (!canSend) return;
+      if (!canSend || sendInFlight.current) return;
+      sendInFlight.current = true;
       track('withdraw_send_initiated', { exchange: 'Binance', amount: amtNum });
       setSending(true);
       setSendPhase('progress');
@@ -2275,6 +2304,7 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
          setSendPhase(null);
          showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", err instanceof Error ? err.message : 'Please try again in a moment.');
       } finally {
+         sendInFlight.current = false;
          setSending(false);
          setConfirming(false);
       }
@@ -2453,18 +2483,29 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
                   </div>
                </Card>
 
-               <PrimaryBtn disabled={!canSend} onClick={handleSend}>
-                  {sending ? (
-                     <>
-                        <Loader2 className="w-4 h-4 animate-spin" />{' '}
-                        {confirming ? 'Confirming on Base…' : isInstantWallet ? 'Sending…' : 'Confirm in your wallet…'}
-                     </>
-                  ) : (
-                     <>
-                        Send {amount || '0'} USDC to Binance <ArrowRight className="w-4 h-4" />
-                     </>
-                  )}
-               </PrimaryBtn>
+               {slides ? (
+                  <SlideToSend
+                     busy={sending}
+                     disabled={!sending && !canSend}
+                     into="envelope"
+                     label={sending ? (confirming ? 'Confirming on Base…' : 'Sending…') : `Send ${amount || '0'} USDC to Binance`}
+                     onGo={handleSend}
+                     onTry={(end) => track('withdraw_slide', { exchange: 'Binance', end })}
+                  />
+               ) : (
+                  <PrimaryBtn disabled={!canSend} onClick={handleSend}>
+                     {sending ? (
+                        <>
+                           <Loader2 className="w-4 h-4 animate-spin" />{' '}
+                           {confirming ? 'Confirming on Base…' : isInstantWallet ? 'Sending…' : 'Confirm in your wallet…'}
+                        </>
+                     ) : (
+                        <>
+                           Send {amount || '0'} USDC to Binance <ArrowRight className="w-4 h-4" />
+                        </>
+                     )}
+                  </PrimaryBtn>
+               )}
             </>
          )}
 
@@ -2572,8 +2613,9 @@ const PROVIDER_TITLES: Record<Provider, string> = {
 
 /* ─── Philippines: to Maya (USDC on Solana) through Relay ─────────── */
 function MayaFlow({ onDone }: { onDone: () => void }) {
-   const { isPreview, spendable, walletAddress, send } = useWithdrawData();
-   return <MayaCashoutFlow isPreview={isPreview} spendable={spendable} walletAddress={walletAddress} send={send} onDone={onDone} />;
+   const { isInstantWallet, isPreview, spendable, walletAddress, send } = useWithdrawData();
+   const slides = useMoneySlide(isInstantWallet || isPreview);
+   return <MayaCashoutFlow isPreview={isPreview} spendable={spendable} walletAddress={walletAddress} send={send} slides={slides} onDone={onDone} />;
 }
 
 /* ─── Indonesia track: to Walt through Relay ─────────────────────── */
