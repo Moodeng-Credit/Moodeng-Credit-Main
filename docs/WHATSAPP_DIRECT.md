@@ -7,7 +7,7 @@ able to confirm WhatsApp and no reminder going out.
 
 Code: `supabase/functions/_shared/metaWhatsApp.ts` (sending, saving, set-up), `supabase/functions/whatsapp-webhook`
 (what people write to us), and one question at the top of every WhatsApp helper in `_shared/sendpulse.ts`.
-Database: `supabase/migrations/20261230120000_whatsapp_direct.sql`.
+Database: `supabase/migrations/20261230220000_whatsapp_direct.sql`.
 
 ## The switch
 

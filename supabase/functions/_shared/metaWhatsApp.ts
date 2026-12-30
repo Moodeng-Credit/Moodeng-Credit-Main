@@ -1,5 +1,5 @@
 // WhatsApp straight through Meta's Cloud API from our own app, without SendPulse (switch
-// telegram_bot_settings.whatsapp_direct, off by default; migration 20261230120000_whatsapp_direct.sql;
+// telegram_bot_settings.whatsapp_direct, off by default; migration 20261230220000_whatsapp_direct.sql;
 // guide docs/WHATSAPP_DIRECT.md). Messenger is not touched.
 //
 // Same number, same WhatsApp account at Meta, same approved templates. What changes is who talks to Meta:
