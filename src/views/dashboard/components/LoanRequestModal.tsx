@@ -1087,6 +1087,7 @@ export default function LoanRequestModal({
    const papersAtOpen = useMyPapersAtOpen(isOpen && !isIdLoan);
    const overTwoMonths = papersAtOpen.twoMonthsOver !== null && Number(loanAmount) > papersAtOpen.twoMonthsOver;
    const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
+   const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
    const papersCheckingRef = useRef(false);
@@ -3003,9 +3004,13 @@ export default function LoanRequestModal({
                onPointerUp={endDismissGesture}
                onPointerCancel={endDismissGesture}
             >
-               <div className="flex min-w-0 items-center gap-md-1 pr-3">
+               <div className={`flex min-w-0 items-center gap-md-1 pr-3${papersStep ? ' flex-1' : ''}`}>
                   {papersStep || showVideoAnswers || showSecondContact ? (
-                     <h2 className="sr-only">Before you send</h2>
+                     <>
+                        <h2 className="sr-only">Before you send</h2>
+                        {/* The papers step puts its progress here. */}
+                        {papersStep ? <div className="min-w-0 flex-1" ref={setPillSlot} /> : null}
+                     </>
                   ) : showPaydayFirst &&
                   !shouldShowReferralStep &&
                   !isLoanAccessGated &&
@@ -3253,6 +3258,7 @@ export default function LoanRequestModal({
                   repay={Number(totalRepaymentAmount) || null}
                   initial={papersStep}
                   person={user.id}
+                  pillSlot={pillSlot}
                   onBack={() => setPapersStep(null)}
                   onKeepChecking={keepsChecking ? onClose : undefined}
                   // Only when the ID check really is what comes next.

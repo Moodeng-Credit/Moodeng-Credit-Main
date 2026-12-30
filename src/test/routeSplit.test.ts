@@ -82,7 +82,9 @@ describe('page stylesheets', () => {
       // New on 2026-12-30: the family band on "About you". Every class starts with fs- (is-in, is-out and is-off only together with one), so no other page changes.
       'src/components/aboutYou/familyStage.css',
       // New on 2026-12-30: the paw on the guide screenshots. Every class starts with guide-paw or guide-chip, so no other page changes.
-      'src/components/guide/guideShot.css'
+      'src/components/guide/guideShot.css',
+      // New on 2026-12-31: the progress pill over the papers step. Every class starts with ppl-, so no other page changes.
+      'src/components/papersGuide/papersPill.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];

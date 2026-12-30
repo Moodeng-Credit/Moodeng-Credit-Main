@@ -2,6 +2,7 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 
 import { Check, ChevronDown, Clock3, Loader2, MessageCircle, Plus, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
+import { createPortal } from 'react-dom';
 
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
@@ -12,6 +13,7 @@ import FaultCard from '@/components/papersGuide/FaultCard';
 import { FileTray } from '@/components/papersGuide/FileTray';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
+import PapersPill from '@/components/papersGuide/PapersPill';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import SlideAcross from '@/components/slide/SlideAcross';
@@ -58,6 +60,7 @@ import {
    stripFor
 } from '@/lib/papersGuide';
 import { APP_GUIDE_COPY, guidePicks, type GuideWay, openGuide, saveGuidePick } from '@/lib/papersHowTo';
+import { papersPill } from '@/lib/papersPill';
 import {
    afterCantGet,
    cardReplyCode,
@@ -148,6 +151,7 @@ export default function PapersStep({
    sendsNow = false,
    preview = false,
    previewChoice,
+   pillSlot,
    previewSentAs,
    person
 }: {
@@ -172,6 +176,8 @@ export default function PapersStep({
    previewChoice?: LimitChoiceState;
    /** Dev preview: how the history was sent (else what this phone kept). */
    previewSentAs?: SentAs;
+   /** The empty place in the form's top bar where the progress pill goes. */
+   pillSlot?: HTMLElement | null;
    /** Their id: the app they pick in a guide is kept for them on this phone. */
    person?: string;
 }) {
@@ -495,6 +501,27 @@ export default function PapersStep({
    };
    const pair = pairCardFor(papers.papers);
    const hasPair = pair !== null;
+   // The progress pill in the form's top bar.
+   const locale = useOptionalLocalization()?.locale;
+   const step = useRef<HTMLDivElement>(null);
+   const pill = papersPill(papers.papers, {
+      lang: language,
+      locale,
+      park: papers.park,
+      sending: new Set((Object.keys(busy) as PaperId[]).filter((id) => busy[id]))
+   });
+   const jump = () => {
+      if (!pill) return;
+      const { jump: goal } = pill;
+      track('papers_pill_tap', { to: goal.to === 'send' ? 'send' : goal.id });
+      if (goal.to === 'paper' && asks.includes(goal.id)) setOpen(goal.id);
+      const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // After the row has opened: the one above it closes and everything moves up.
+      window.setTimeout(() => {
+         const at = step.current?.querySelector(`[data-testid="${goal.to === 'send' ? 'papers-send' : `paper-${goal.id}`}"]`);
+         at?.scrollIntoView?.({ block: goal.to === 'send' ? 'end' : 'start', behavior: still ? 'auto' : 'smooth' });
+      }, 0);
+   };
    useEffect(() => {
       if (hasPair) guideShown('pair');
    }, [hasPair, guideShown]);
@@ -503,7 +530,14 @@ export default function PapersStep({
       <div
          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4 text-md-b2 text-md-heading"
          data-testid="papers-step"
+         ref={step}
       >
+         {pill && pillSlot
+            ? createPortal(
+                 <PapersPill onTap={jump} pill={pill} skipTranslate={language === 'fil' || Boolean(otherLanguage(locale))} />,
+                 pillSlot
+              )
+            : null}
          <ConnectHero image={CONNECT_HIPPOS.cashout} small title={copy.title} subtitle={copy.subtitle} />
          <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />
          {pair ? <BothPapers language={language} pair={pair} /> : null}

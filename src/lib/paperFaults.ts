@@ -288,6 +288,25 @@ export function heldMonth(paper: Paper): (Paper & { code: 'short_history'; late:
 const isCrumb = (paper: Partial<Pick<FaultPaper, 'late' | 'window'>>): boolean =>
    paper.late === true && paper.window !== undefined && daysHeld(paper.window) < CRUMB;
 
+/**
+ * How much of a history is here, for the pill over the papers (@/lib/papersPill): days held, days asked, and how many the card asks
+ * for (`more`; null when it asks for all of them again, or names many small holes as one stretch). Null = we count nothing: a file that does not add up to others. Pure.
+ */
+export function heldDays(paper: FaultPaper, now = new Date()): { held: number; asked: number; more: number | null } | null {
+   const { ranges, rest } = shortHistoryDays(paper, now);
+   const total = ranges.reduce((n, r) => n + spanDays(r), 0);
+   if (paper.window) {
+      const asked = spanDays(paper.window);
+      return { held: daysHeld(paper.window), asked, more: rest && !isCrumb(paper) && fewRanges(ranges) === ranges ? total : null };
+   }
+   if (rest) {
+      const asked = spanDays(lastMonthTo(now));
+      return { held: asked - total, asked, more: total };
+   }
+   // Two months without the days themselves: only how many.
+   return paper.from && paper.days ? { held: Math.min(paper.days, total), asked: total, more: null } : null;
+}
+
 /** heldMonth in the languages without a card: the line two months have there, "Now add 24 Dec to today." Pure. */
 export function heldMonthLine(paper: FaultPaper & { window?: HistoryWindow }, lang: OtherLanguage, now = new Date()): string {
    const { ranges, today } = shortHistoryDays(paper, now);
