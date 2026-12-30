@@ -41,7 +41,7 @@ beforeEach(() => {
    Element.prototype.scrollIntoView = function (how) {
       scrolled(this, how);
    };
-   Element.prototype.animate = function (frames: unknown, how: unknown) {
+   Element.prototype.animate = function (this: Element, frames: unknown, how: unknown) {
       moved(this, frames, how);
       return {} as Animation;
    } as typeof Element.prototype.animate;

@@ -380,7 +380,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                      <div className="flex scroll-mt-4 flex-col gap-2" ref={at('amount')}>
                         <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">{amountHeading}</p>
                         <div className="flex flex-wrap gap-2">
-                           {FUTURE_AMOUNT[value.future].map((a) => (
+                           {(value.future === 'once' || value.future === 'monthly' ? FUTURE_AMOUNT[value.future] : []).map((a) => (
                               <button
                                  className={pill(value.futureAmount === a)}
                                  key={a}
@@ -454,7 +454,8 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
             <div className="flex scroll-mt-1 items-center gap-3 rounded-[14px] bg-[#fdf0f5] px-3 py-3 dark:bg-[#3a1f2c]" ref={at('sorry')}>
                <img alt="" className="size-16 shrink-0 object-contain" src="/hippos/prescreen/medical.webp" />
                <p className="text-[15px] leading-[21px] text-[#5a2a3e] dark:text-[#ffd6e4]">
-                  <b>Oh no, we’re so sorry to hear that.</b> Thank you for telling us. Many families go through this. It helps us understand.
+                  <b>Oh no, we’re so sorry to hear that.</b> Thank you for telling us. Many families go through this. It helps us
+                  understand.
                </p>
             </div>
          ) : null}
