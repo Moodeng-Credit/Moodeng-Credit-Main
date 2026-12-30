@@ -120,7 +120,13 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'unreadable-dark',
    'unreadable-glare',
    'unreadable-small',
-   'unreadable-file'
+   'unreadable-file',
+   'no_money-out_only',
+   'no_money-small_in',
+   'no_money-empty',
+   'no_money-cash',
+   'cut_off-top',
+   'cut_off-pages'
 ]);
 export const faultPicture = (fault: Pick<PaperFault, 'code' | 'picture'>): string => {
    const own = `${fault.code}-${fault.picture}`;
