@@ -32,7 +32,7 @@ import type { GuideAt } from '@/lib/guideEvents';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { FAULT_COPY, paperApp, paperFault } from '@/lib/paperFaults';
+import { FAULT_COPY, heldMonth, heldMonthLine, paperApp, paperFault } from '@/lib/paperFaults';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
    answerPaperQuestion,
@@ -725,9 +725,15 @@ function PaperRow({
       else onPick(event);
    };
 
+   // One month asked and some of its days are here already: the card of a history that is too short (@/lib/paperFaults).
+   const other = language === 'fil' ? null : otherLanguage(locale);
+   const held = canUpload && !paper.ask ? heldMonth(paper) : null;
+   const shown: Paper = held && !other ? held : paper;
+   const cardCode = held && !other ? held.code : fixCode;
+
    // The guide: only while nothing was sent or what was sent needs a fix, never under an open question.
    const guide = guideFor(paper);
-   const guideRow: GuideRow = { id: paper.id, label: paper.label, state: paper.state, code: fixCode };
+   const guideRow: GuideRow = { id: paper.id, label: paper.label, state: shown.state, code: cardCode };
    const filling = canUpload && Boolean(tray?.files.length);
    // One line until it is its turn or they tap it. Never while it has something of theirs, or a question, in it.
    const closed =
@@ -751,15 +757,15 @@ function PaperRow({
    // Over $20: two months. With some of it in hand the bar and the missing days say it, not the example pictures.
    const two = isTwoMonths(paper);
    const twoWords = TWO_MONTHS_COPY[language] ?? TWO_MONTHS_COPY.en;
-   const rest = two && canUpload ? missingDaysLine(paper, language, locale) : null;
+   const rest = two && canUpload ? missingDaysLine(paper, language, locale) : held && other ? heldMonthLine(held, other) : null;
    const seenId = two ? 'papers_history_two' : paper.id;
    const pictures = guided && !rest ? stripFor(guideRow, language) : null;
    const [sheet, setSheet] = useState(false);
    // The fix card, only in the two languages it has words in: the others keep the line under the paper's name.
    const tries = Math.max(paper.saw?.tries ?? 0, note?.kind === 'error' ? (note.tries ?? 0) : 0);
    const fault =
-      canUpload && !closed && !paper.ask && !(language !== 'fil' && otherLanguage(locale)) && fixCode
-         ? paperFault({ ...paper, code: fixCode, saw: { ...paper.saw, tries } }, language)
+      canUpload && !closed && !paper.ask && !other && cardCode
+         ? paperFault({ ...shown, code: cardCode, saw: { ...paper.saw, tries } }, language)
          : null;
    // Two passwords did not open it: screenshots are the way on, but the box is one tap away while tries are left.
    const [boxAgain, setBoxAgain] = useState(false);
@@ -774,7 +780,7 @@ function PaperRow({
    const paid = paidOften(paper, paidPhone, paidTapped);
    const [askOften, setAskOften] = useState(false);
    const before =
-      canUpload && !closed && !paper.ask && !(language !== 'fil' && otherLanguage(locale))
+      canUpload && !closed && !paper.ask && !other
          ? payslipsBefore(askOften ? { ...paper, paid: undefined, want: undefined } : paid.row, language, askOften ? null : paid.picked)
          : null;
    // Tapped before the server kept it, or with no signal then: sent once more, once a visit.
@@ -793,7 +799,7 @@ function PaperRow({
    const [picks, setPicks] = useState(() => guidePicks(person));
    const opens =
       fault && !filling
-         ? openGuide({ ...paper, code: fixCode }, fault, language, picks)
+         ? openGuide({ ...shown, code: cardCode }, fault, language, picks)
          : before
            ? beforeGuide(before, language, picks)
            : null;
