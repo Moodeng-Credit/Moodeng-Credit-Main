@@ -4569,6 +4569,8 @@ export const analyseIncomeDocument = async (
       retry?: number;
       /** With retry: they sent another paper after this one, so this late read tells the team and does nothing else. */
       teamOnly?: boolean;
+      /** With retry: their account is closed. As teamOnly, and the team's post says so. */
+      closed?: boolean;
    } = {}
 ) => {
    const startedAt = Date.now();
@@ -4613,7 +4615,8 @@ export const analyseIncomeDocument = async (
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
    // Rejected or blocked: never approved by itself and never messaged about it (the team decides, see notifyIncomeDecision).
    if (userError) console.error('income doc: user read failed', userError.message);
-   const teamOnly = opts.teamOnly === true;
+   const closedAccount = opts.closed === true;
+   const teamOnly = opts.teamOnly === true || closedAccount;
    const canAsk = !teamOnly && canAskUnlessUnread(user, userError);
    const { chat, definitions } = chatAndDefinitions(chatRows);
    // On: a read that fails on our side waits and is tried again by itself (paperWait.ts).
@@ -4746,7 +4749,7 @@ export const analyseIncomeDocument = async (
          .update({ ...(waits || retry ? { read_retry_at: null } : {}), ...patch, analyzed_at: new Date().toISOString() })
          .eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
-      if (replyText && teamOnly) replyText = `${TEAM_ONLY_LINE}\n${replyText}`;
+      if (replyText && teamOnly) replyText = `${closedAccount ? BLOCKED_LINE : TEAM_ONLY_LINE}\n${replyText}`;
       else if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
@@ -4765,7 +4768,7 @@ export const analyseIncomeDocument = async (
                   waiting,
                   gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
                   sampleClosed: patch.decided_by === SAMPLE_DECIDED_BY,
-                  blocked: !canAsk && !teamOnly,
+                  blocked: closedAccount || (!canAsk && !teamOnly),
                   resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
                   ...more,
                   onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
@@ -5116,9 +5119,10 @@ export const analyseIncomeDocument = async (
       full = await extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
          passwords,
          splitAccounts: true,
-         // A paper here can wait (ourFault below), so Claude may read it when it is the paper reader.
-         line: true,
-         ...photoReaderIf(photosOn, supabase, { line: true }),
+         // Claude may read it when it is the paper reader, but only while a paper here can wait (ourFault below). With
+         // paper_retry off nothing would ever read it again: straight to Gemini then.
+         line: waits,
+         ...photoReaderIf(photosOn, supabase, { line: waits }),
          ...(paperCutOffOn(chatRows) ? { refuseCutOff: true } : {}),
          ...(unreadPhotosOn(chatRows) ? { refuseUnread: true } : {}),
          ...(definitions ? { definitions: true } : {})

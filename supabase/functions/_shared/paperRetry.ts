@@ -29,16 +29,23 @@ export type Todo = { read: WaitingPaper[]; drop: WaitingPaper[]; giveUp: Waiting
 
 const sameFiles = (a: string[] | null, b: string[] | null) => Boolean(a?.length && b && a.length === b.length && a.every((h) => b.includes(h)));
 
+type LaterFiles = Pick<WaitingPaper, 'id' | 'user_id' | 'file_hashes' | 'created_at'> & { status?: string | null; verdict?: string | null; read_retry_at?: string | null };
 /**
  * What to do with each waiting paper. drop = nothing to read: the account is closed, or the same files were sent again
  * later (that newer send is the one that counts). giveUp = too old or out of tries. `sends`: all recent sends of these
  * people. Pure.
+ *
+ * A closed account only drops a paper our own AI FAILED on. One that waits for Claude's batch (claudeLine.ts) did not fail: that
+ * is how every paper is read now, and before the batch a closed account's paper was read in a minute, for the team. Dropped, its
+ * answers lay in claude_line and the row said "read failed: … waits for Claude" for ever (2026-12-31: 10 sends of 5 people).
  */
-export const sortPapers = (due: WaitingPaper[], sends: Array<Pick<WaitingPaper, 'id' | 'user_id' | 'file_hashes' | 'created_at'>>, closed: Set<string>, now: number): Todo => {
+export const sortPapers = (due: WaitingPaper[], sends: LaterFiles[], closed: Set<string>, now: number): Todo => {
    const out: Todo = { read: [], drop: [], giveUp: [] };
+   // The newer send only counts when it was read or will be: one that failed for good says nothing about these files.
+   const speaks = (s: LaterFiles) => s.status !== 'failed' || s.verdict === 'resend' || Boolean(s.read_retry_at) || due.some((d) => d.id === s.id);
    for (const p of [...due].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
-      const newer = sends.some((s) => s.id !== p.id && s.user_id === p.user_id && Date.parse(s.created_at) > Date.parse(p.created_at) && sameFiles(p.file_hashes, s.file_hashes));
-      if (closed.has(p.user_id) || newer) out.drop.push(p);
+      const newer = sends.some((s) => s.id !== p.id && s.user_id === p.user_id && Date.parse(s.created_at) > Date.parse(p.created_at) && sameFiles(p.file_hashes, s.file_hashes) && speaks(s));
+      if ((closed.has(p.user_id) && !waitsForClaude(p.error)) || newer) out.drop.push(p);
       else if (p.read_tries >= MAX_READ_TRIES || now - Date.parse(p.created_at) > WAIT_DAYS * DAY) out.giveUp.push(p);
       else out.read.push(p);
    }
@@ -47,7 +54,7 @@ export const sortPapers = (due: WaitingPaper[], sends: Array<Pick<WaitingPaper, 
 
 type LaterSend = Pick<WaitingPaper, 'id' | 'user_id' | 'created_at'> & { error?: string | null; read_retry_at?: string | null };
 /** A send of theirs, as retryPapers loads it. */
-type SendRow = Pick<WaitingPaper, 'id' | 'user_id' | 'file_hashes' | 'created_at'> & { error: string | null; read_retry_at: string | null };
+type SendRow = Pick<WaitingPaper, 'id' | 'user_id' | 'status' | 'file_hashes' | 'created_at'> & { error: string | null; read_retry_at: string | null; verdict: string | null };
 /**
  * Is this read late: did they send another paper since, one we have already read and answered? Then this read is for
  * the team only. Papers that wait for the same Claude batch are not late for each other: they are read one after the
@@ -83,8 +90,11 @@ export type PaperRetryDeps = {
    now: () => number;
    /** Both AIs a paper may need: the photo reader (Gemini) only when that is what failed. */
    up: (needsPhotoReader: boolean) => Promise<boolean>;
-   /** teamOnly: they sent another paper since, so the late read must not approve, ask or turn down anything. */
-   read: (id: string, tries: number, teamOnly: boolean) => Promise<unknown>;
+   /**
+    * teamOnly: they sent another paper since, so the late read must not approve, ask or turn down anything.
+    * closed: their account is closed. The same: the team gets the result, the person nothing.
+    */
+   read: (id: string, tries: number, teamOnly: boolean, closed: boolean) => Promise<unknown>;
    again: () => void;
 };
 export const paperRetryDeps = (svc: SupabaseClient): PaperRetryDeps => {
@@ -92,7 +102,7 @@ export const paperRetryDeps = (svc: SupabaseClient): PaperRetryDeps => {
    return {
       now: () => Date.now(),
       up: async (photos) => (await deepseekUp(key)) && (!photos || (await mainAiUp(svc))),
-      read: (id, tries, teamOnly) => analyseIncomeDocument(svc, id, key, { retry: tries, teamOnly }),
+      read: (id, tries, teamOnly, closed) => analyseIncomeDocument(svc, id, key, { retry: tries, teamOnly, closed }),
       again: () => callSelf({ paper_retry: true })
    };
 };
@@ -119,7 +129,7 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    const users = [...new Set(due.map((p) => p.user_id))];
    const [closed, { data: sends }] = await Promise.all([
       closedUsers(svc, users),
-      svc.from('income_documents').select('id, user_id, file_hashes, created_at, error, read_retry_at').in('user_id', users).gte('created_at', due[0].created_at).limit(500)
+      svc.from('income_documents').select('id, user_id, status, verdict, file_hashes, created_at, error, read_retry_at').in('user_id', users).gte('created_at', due[0].created_at).limit(500)
    ]);
    const later = (sends ?? []) as SendRow[];
    const todo = sortPapers(due, later, closed, now);
@@ -135,7 +145,7 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
          .eq('status', p.status)
          .is('decision', null)
          .select('id');
-   for (const p of todo.drop) await settle(p, `${settledError(p.error)}${closed.has(p.user_id) ? '' : ' (they sent the same files again later)'}`);
+   for (const p of todo.drop) await settle(p, `${settledError(p.error)}${closed.has(p.user_id) && !waitsForClaude(p.error) ? ' (their account is closed)' : ' (they sent the same files again later)'}`);
    const chat = ((settings ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'kyc_alert_chat_id')?.value;
    for (const p of todo.giveUp) {
       const { data: done } = await settle(p, settledError(p.error));
@@ -165,7 +175,7 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    let status = '';
    try {
       const newer = lateRead(next, later);
-      await deps.read(next.id, next.read_tries + 1, newer);
+      await deps.read(next.id, next.read_tries + 1, newer, closed.has(next.user_id));
       const { data: after } = await svc.from('income_documents').select('status, read_retry_at, error').eq('id', next.id).maybeSingle();
       const a = after as { status: string; read_retry_at: string | null; error: string | null } | null;
       // Waiting for Claude's next batch is not a failed read: the others are still read now.
