@@ -3842,6 +3842,9 @@ export default function Repay() {
                            trackRepay('repay_guide_step', { app: activeSource.id, step: key, index });
                            onGuideStep(key);
                         }}
+                        onAway={(index, key, seconds) =>
+                           trackRepay('repay_guide_away', { app: activeSource.id, step: key, index, seconds })
+                        }
                         howMuch={howMuch}
                         buyField={buyField}
                         topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}

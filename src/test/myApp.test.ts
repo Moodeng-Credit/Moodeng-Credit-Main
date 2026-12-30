@@ -160,6 +160,24 @@ describe("this phone's memory", () => {
       }
    });
 
+   it('blocked or full storage never throws: they are called in the middle of a send', () => {
+      const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+         throw new DOMException('blocked', 'SecurityError');
+      });
+      expect(() => rememberCashout('user-a', 'PDAX')).not.toThrow();
+      expect(() => rememberRepayApp('user-a', 'pdax')).not.toThrow();
+      expect(readMyApps('user-a')).toEqual({});
+      expect(blocked).toHaveBeenCalled();
+      blocked.mockRestore();
+      const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+         throw new DOMException('full', 'QuotaExceededError');
+      });
+      expect(() => rememberCashout('user-a', 'PDAX')).not.toThrow();
+      expect(() => rememberRepayApp('user-a', 'pdax')).not.toThrow();
+      expect(full).toHaveBeenCalledTimes(2);
+      full.mockRestore();
+   });
+
    it('is kept 180 days, not one', () => {
       vi.useFakeTimers({ now: new Date('2030-01-01T00:00:00Z') });
       rememberRepayApp('user-a', 'pdax');

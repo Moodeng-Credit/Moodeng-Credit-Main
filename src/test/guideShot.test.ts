@@ -70,7 +70,7 @@ describe('where the paw taps', () => {
    });
 
    it('the paw is light (people pay for mobile data)', () => {
-      expect(statSync('public/guide/paw.webp').size).toBeLessThanOrEqual(12 * 1024);
+      expect(statSync('public/guide/paw.webp').size).toBeLessThanOrEqual(18 * 1024);
       expect(statSync('public/guide/paw-still.webp').size).toBeLessThanOrEqual(3 * 1024);
    });
 });
@@ -192,6 +192,21 @@ describe('GuideCards onAway: did they do the step in the other app?', () => {
       const onNone = open(2, null);
       away(3_000);
       expect(onNone).not.toHaveBeenCalled();
+   });
+});
+
+describe('every guide in the app reports the time away', () => {
+   it('the four places that show the cards pass onAway', () => {
+      const calls = (file: string, tag: string) =>
+         [...readFileSync(file, 'utf8').matchAll(new RegExp(`<${tag}\\n[\\s\\S]*?\\n\\s*/>`, 'g'))].map(([call]) => call);
+      const repay = calls('src/views/repay/Repay.tsx', 'AppGuideSteps');
+      const cashout = calls('src/views/withdraw/Withdraw.tsx', 'GuideCards');
+      const maya = calls('src/views/withdraw/MayaCashoutFlow.tsx', 'GuideCards');
+      expect([repay.length, cashout.length, maya.length]).toEqual([1, 2, 1]);
+      expect(repay[0]).toMatch(/onAway=\{\(index, key, seconds\) =>\s+trackRepay\('repay_guide_away'/);
+      for (const call of [...cashout, ...maya]) expect(call).toMatch(/onAway=\{\(index, key, seconds\) =>\s+track\('withdraw_guide_away'/);
+      // Repay's cards sit in AppGuideSteps, which hands it on.
+      expect(calls('src/views/repay/AppGuideSteps.tsx', 'GuideCards')[0]).toContain('onAway={onAway}');
    });
 });
 

@@ -1769,6 +1769,9 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   onFinish={() => setWiz('send')}
                   memoryKey={`moodeng-cashout-guide:${cfg.name}:address`}
                   onStep={(index, key) => track('withdraw_guide_step', { exchange: cfg.name, part: 'address', step: key, index })}
+                  onAway={(index, key, seconds) =>
+                     track('withdraw_guide_away', { exchange: cfg.name, part: 'address', step: key, index, seconds })
+                  }
                />
             </>
          ) : null}
@@ -1882,6 +1885,9 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   onFinish={() => setWiz('done')}
                   memoryKey={`moodeng-cashout-guide:${cfg.name}:cashout`}
                   onStep={(index, key) => track('withdraw_guide_step', { exchange: cfg.name, part: 'cashout', step: key, index })}
+                  onAway={(index, key, seconds) =>
+                     track('withdraw_guide_away', { exchange: cfg.name, part: 'cashout', step: key, index, seconds })
+                  }
                />
                <NotArrivedHelp exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
             </>
