@@ -353,7 +353,7 @@ describe('on "Your money now"', () => {
    });
    it('not asked when they pay no rent', async () => {
       await toHome();
-      await click(button('I don’t pay rent'));
+      await click(button('I own my home'));
       expect($('rent-how')).toBeNull();
    });
    for (const on of [false, true])
@@ -383,7 +383,7 @@ describe('on the sign-up rent card', () => {
    const onCommit = vi.fn();
    const card = (rent: unknown) =>
       render(h(IntakeCard as never, { card: 'rent', lang: 'en', answers: { work: 'job', rent }, reads: {}, onCommit } as never));
-   it('only once an amount is in, and never with "I don’t pay rent"', async () => {
+   it('only once an amount is in, and never with an answer that means no rent', async () => {
       await card(undefined);
       expect($('rent-how')).toBeNull();
       await act(async () => root.unmount());
@@ -392,6 +392,7 @@ describe('on the sign-up rent card', () => {
       expect($('rent-how')).toBeNull();
    });
    const type = async (value: string) => {
+      if (!el.querySelector('#intake-rent')) await click(button('Yes, I pay rent'));
       const box = el.querySelector('#intake-rent') as HTMLInputElement;
       await act(async () => {
          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, value);

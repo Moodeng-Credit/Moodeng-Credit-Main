@@ -6,7 +6,16 @@
 // Asked in full once; after each new loan only "Still the same?" plus how they'll repay. Self-reported, for the team
 // (admin scorecard): nothing here approves, rejects, grades or changes a limit.
 // Server: loan_checkin_state() / save_loan_checkin() (migration 20261215205000), which checks the same shape.
-import { backupOptions, type IntakeAnswers, type Lang, OPTIONS, paybackOptions, type Text } from '@/lib/intake/cards';
+import {
+   backupOptions,
+   type IntakeAnswers,
+   isRentHome,
+   type Lang,
+   OPTIONS,
+   paybackOptions,
+   type RentHome,
+   type Text
+} from '@/lib/intake/cards';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const CHECKIN_WORK = ['job', 'sell', 'family', 'none'] as const;
@@ -34,7 +43,8 @@ export type CheckinAnswers = {
    /** A job only: full / part / on call, days a week, hours a day. */
    worktime: { type: string; days: number; hours: number } | null;
    side: { has: 'yes' | 'no'; from: string[]; amount: number | null };
-   rent: { mode: 'none' | 'pay' | 'share'; amount: number | null };
+   /** home: why there is no rent (mode 'none' only); left out on older answers, and by a server that does not keep it. */
+   rent: { mode: 'none' | 'pay' | 'share'; amount: number | null; home?: RentHome };
    /** Water and electricity. */
    bills: { none: boolean; amount: number | null };
    /** Owed now, not counting loans taken from their pay (the pay card asks those). */
@@ -89,7 +99,9 @@ export const CHECKIN_VALID: { [K in keyof CheckinAnswers]: (a: Partial<CheckinAn
          ? Array.isArray(a.side.from) && a.side.from.length === 0 && gone(a.side.amount)
          : a.side?.has === 'yes' && someOf(SIDE_FROM, a.side.from) && peso(a.side.amount),
    rent: (a) =>
-      a.rent?.mode === 'none' ? gone(a.rent.amount) : (a.rent?.mode === 'pay' || a.rent?.mode === 'share') && peso(a.rent.amount),
+      a.rent?.mode === 'none'
+         ? gone(a.rent.amount) && (gone(a.rent.home) || isRentHome(a.rent.home))
+         : (a.rent?.mode === 'pay' || a.rent?.mode === 'share') && peso(a.rent.amount),
    bills: (a) => (a.bills?.none === true ? gone(a.bills.amount) : a.bills?.none === false && peso(a.bills.amount)),
    debts: (a) =>
       a.debts?.has === 'no'
@@ -183,7 +195,16 @@ export const knownCheckin = (raw: unknown): Partial<CheckinAnswers> => {
          : null
    );
    const r = obj(o.rent);
-   keep('rent', r ? ({ mode: r.mode, amount: r.mode === 'none' ? null : num(r.amount) } as CheckinAnswers['rent']) : null);
+   keep(
+      'rent',
+      r
+         ? ({
+              mode: r.mode,
+              amount: r.mode === 'none' ? null : num(r.amount),
+              ...(r.mode === 'none' && isRentHome(r.home) ? { home: r.home } : {})
+           } as CheckinAnswers['rent'])
+         : null
+   );
    const b = obj(o.bills);
    keep('bills', b ? ({ none: b.none, amount: b.none === true ? null : num(b.amount) } as CheckinAnswers['bills']) : null);
    const d = obj(o.debts);
