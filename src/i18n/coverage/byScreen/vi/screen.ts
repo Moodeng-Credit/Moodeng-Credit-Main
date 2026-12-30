@@ -204,7 +204,7 @@ export const viScreen: Record<string, string> = {
    'Is that right?': 'Đúng không?',
    'Yes, that’s right': 'Đúng rồi',
    'Change it': 'Sửa lại',
-   'Oh no, we’re so sorry to hear that': 'Ôi, chúng tôi rất buồn khi biết chuyện này',
+   'Oh no, we’re so sorry to hear that.': 'Ôi, chúng tôi rất buồn khi biết chuyện này.',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'Cảm ơn bạn đã cho chúng tôi biết. Nhiều gia đình cũng trải qua điều này. Nhờ vậy chúng tôi hiểu hơn.',
    'Headaches / migraine': 'Đau đầu / đau nửa đầu',

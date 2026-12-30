@@ -201,7 +201,7 @@ export const thScreen: Record<string, string> = {
    'Is that right?': 'ถูกต้องไหม?',
    'Yes, that’s right': 'ใช่ ถูกต้อง',
    'Change it': 'แก้ไข',
-   'Oh no, we’re so sorry to hear that': 'เราเสียใจด้วยนะที่ได้ยินแบบนี้',
+   'Oh no, we’re so sorry to hear that.': 'เราเสียใจด้วยนะที่ได้ยินแบบนี้',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'ขอบคุณที่บอกเรา หลายครอบครัวก็เจอเรื่องแบบนี้ ข้อมูลนี้ช่วยให้เราเข้าใจ',
    'Headaches / migraine': 'ปวดหัว / ไมเกรน',

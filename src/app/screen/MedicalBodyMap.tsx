@@ -65,15 +65,15 @@ const pulse = (el: HTMLElement) => {
 };
 
 /** The parts that come up one after the other, from the top down. */
-type Block = 'who' | 'where' | 'what' | 'costs' | 'amount' | 'confirm';
+type Block = 'who' | 'where' | 'inside' | 'what' | 'costs' | 'amount' | 'confirm' | 'sorry';
 
 // The words on the page for a body part. "Back" alone reads as the screen's Back button; what we save stays "Back".
 const partLabel = (part: string) => (part === 'Back' ? 'The back' : part);
 
 export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick; onChange: (next: MedicalPick) => void }) {
-   const tapped = useRef(false);
-   const answer = (next: MedicalPick) => {
-      tapped.current = true;
+   const did = useRef<'tap' | 'type' | null>(null);
+   const answer = (next: MedicalPick, how: 'tap' | 'type' = 'tap') => {
+      did.current = how;
       onChange(next);
    };
    // Any change means they have to look at the summary again.
@@ -102,32 +102,31 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
    const costsComing = value.future === 'once' || value.future === 'monthly';
 
    const els = useRef<Partial<Record<Block | MedicalMissing, HTMLElement | null>>>({});
-   const at =
-      (...ids: Array<Block | MedicalMissing>) =>
-      (el: HTMLElement | null) => {
-         for (const id of ids) els.current[id] = el;
-      };
+   const at = (id: Block | MedicalMissing) => (el: HTMLElement | null) => {
+      els.current[id] = el;
+   };
    const showing: Block[] = [];
    if (value.who === 'family') showing.push('who');
    if (whoReady) showing.push('where');
+   if (whoReady && inside) showing.push('inside');
    if (whoReady && value.parts.length) showing.push('what');
    if (whoReady && value.parts.length && value.since) showing.push('costs');
    if (whoReady && value.parts.length && value.since && costsComing) showing.push('amount');
    if (confirmable) showing.push('confirm');
+   if (sorry) showing.push('sorry');
 
    // An answer brought up a new part, often below the edge of the phone: bring it into view.
    const before = useRef({ showing, confirmed: value.confirmed });
    useLayoutEffect(() => {
       const last = before.current;
       before.current = { showing, confirmed: value.confirmed };
-      const byThem = tapped.current;
-      tapped.current = false;
-      if (!byThem) return;
+      const how = did.current;
+      did.current = null;
+      if (!how) return;
       const came = showing.filter((b) => !last.showing.includes(b));
       if (!came.length) return;
       // Not while they type, and not when changing an answer they had already confirmed brings the summary back.
-      const typing = document.activeElement instanceof HTMLTextAreaElement;
-      if (!typing && !(came[0] === 'confirm' && last.confirmed)) bringUp(els.current[came[0]]);
+      if (how === 'tap' && !(came[0] === 'confirm' && last.confirmed)) bringUp(els.current[came[0]]);
       if (calm()) return;
       for (const b of came)
          els.current[b]?.animate?.({ opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: 220, easing: EASE });
@@ -193,7 +192,14 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                   Where is the problem? <span className="font-medium text-[#8a7f99]">Tap the hippo</span>
                </p>
                <div className="relative mx-auto w-full max-w-[260px]">
-                  <img alt="" className="w-full select-none" draggable={false} src="/hippos/body/hippo-body.webp" />
+                  <img
+                     alt=""
+                     className="w-full select-none"
+                     draggable={false}
+                     height={600}
+                     src="/hippos/body/hippo-body.webp"
+                     width={450}
+                  />
                   {SPOTS.map((s) => {
                      const on = value.parts.includes(s.part);
                      return (
@@ -218,7 +224,15 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                <div className="flex flex-wrap justify-center gap-2">
                   {CHIPS.map((c) =>
                      c === 'Inside the body' ? (
-                        <button className={pill(inside)} key={c} onClick={() => setInside((v) => !v)} type="button">
+                        <button
+                           className={pill(inside)}
+                           key={c}
+                           onClick={() => {
+                              did.current = 'tap';
+                              setInside((v) => !v);
+                           }}
+                           type="button"
+                        >
                            Inside the body
                         </button>
                      ) : (
@@ -229,12 +243,22 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                   )}
                </div>
                {inside ? (
-                  <div className="flex flex-col gap-2 rounded-[16px] bg-[#f8f5fd] px-2 py-3 dark:bg-[#1f182c]">
+                  <div
+                     className="flex scroll-mt-1 flex-col gap-2 rounded-[16px] bg-[#f8f5fd] px-2 py-3 dark:bg-[#1f182c]"
+                     ref={at('inside')}
+                  >
                      <p className="text-center text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
                         Which part inside? <span className="font-medium text-[#8a7f99]">{`Up to ${MAX_ORGANS}`}</span>
                      </p>
                      <div className="relative mx-auto w-full max-w-[300px]">
-                        <img alt="" className="w-full select-none" draggable={false} src="/hippos/body/hippo-organs.webp" />
+                        <img
+                           alt=""
+                           className="w-full select-none"
+                           draggable={false}
+                           height={600}
+                           src="/hippos/body/hippo-organs.webp"
+                           width={450}
+                        />
                         {ORGAN_SPOTS.map((s) => {
                            const on = value.parts.includes(s.organ);
                            return (
@@ -392,7 +416,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                   aria-label="About the problem"
                   className="min-h-[72px] resize-none rounded-[14px] border-2 border-[#e2dcee] bg-white px-4 py-3 text-[16px] text-[#3b2f4a] outline-none focus:border-[#7661f9] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]"
                   maxLength={500}
-                  onChange={(e) => set({ detail: e.target.value })}
+                  onChange={(e) => answer({ ...value, confirmed: false, detail: e.target.value }, 'type')}
                   placeholder={value.conditions.length ? 'Like what the doctor said' : 'What is it? Like what the doctor said'}
                   value={value.detail}
                />
@@ -427,10 +451,10 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          ) : null}
 
          {sorry ? (
-            <div className="flex items-center gap-3 rounded-[14px] bg-[#fdf0f5] px-3 py-3 dark:bg-[#3a1f2c]">
+            <div className="flex scroll-mt-1 items-center gap-3 rounded-[14px] bg-[#fdf0f5] px-3 py-3 dark:bg-[#3a1f2c]" ref={at('sorry')}>
                <img alt="" className="size-16 shrink-0 object-contain" src="/hippos/prescreen/medical.webp" />
                <p className="text-[15px] leading-[21px] text-[#5a2a3e] dark:text-[#ffd6e4]">
-                  <b>Oh no, we’re so sorry to hear that</b> Thank you for telling us. Many families go through this. It helps us understand.
+                  <b>Oh no, we’re so sorry to hear that.</b> Thank you for telling us. Many families go through this. It helps us understand.
                </p>
             </div>
          ) : null}

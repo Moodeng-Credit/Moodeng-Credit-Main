@@ -105,7 +105,7 @@ export const filScreen: Record<string, string> = {
    'Is that right?': 'Tama ba?',
    'Yes, that’s right': 'Oo, tama',
    'Change it': 'Palitan',
-   'Oh no, we’re so sorry to hear that': 'Naku, nalulungkot kami sa nangyari',
+   'Oh no, we’re so sorry to hear that.': 'Naku, nalulungkot kami sa nangyari.',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'Salamat sa pagsasabi sa amin. Maraming pamilya ang dumadaan dito. Nakakatulong ito para maintindihan namin.',
    'Headaches / migraine': 'Sakit ng ulo / migraine',

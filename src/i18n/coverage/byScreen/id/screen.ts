@@ -203,7 +203,7 @@ export const idScreen: Record<string, string> = {
    'Is that right?': 'Benar begitu?',
    'Yes, that’s right': 'Ya, benar',
    'Change it': 'Ubah',
-   'Oh no, we’re so sorry to hear that': 'Aduh, kami ikut sedih mendengarnya',
+   'Oh no, we’re so sorry to hear that.': 'Aduh, kami ikut sedih mendengarnya.',
    'Thank you for telling us. Many families go through this. It helps us understand.':
       'Terima kasih sudah memberi tahu kami. Banyak keluarga mengalaminya. Ini membantu kami memahaminya.',
    'Headaches / migraine': 'Sakit kepala / migrain',
