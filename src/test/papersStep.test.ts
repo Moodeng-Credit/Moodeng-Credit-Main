@@ -233,6 +233,11 @@ describe('words', () => {
       expect(paperText(en, 'en')).toBe(en);
       expect(paperText('The history of the account your pay goes into, from 5 Dec to today', 'fil')).toContain('mula 5 Dec');
    });
+   it('the team’s own ask for the pay account keeps its first day in Filipino', () => {
+      const en = 'GCash, Maya or your bank. Every day from Mar 9 to today, with the dates showing.';
+      expect(paperText(en, 'fil')).toBe('GCash, Maya o bank mo. Bawat araw mula Mar 9 hanggang ngayon, kita ang mga petsa.');
+      expect(paperText(en, 'en')).toBe(en);
+   });
    it('a bill / GScore reply says the fix at once', () => {
       expect(cardReplyCode('not_bill')).toBe('wrong_paper');
       expect(cardReplyCode('unreadable')).toBe('unreadable');

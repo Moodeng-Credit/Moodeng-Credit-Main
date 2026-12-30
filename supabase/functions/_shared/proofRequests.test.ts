@@ -8,13 +8,19 @@ const items = [
    { id: 'papers_payslips', kind: 'proof' as const, label: 'Payslips for the whole month' }
 ];
 
-Deno.test('a team ask reads exactly as before, whoever made it', () => {
-   const before = {
-      title: 'One more step for your loan 📎',
-      body: 'Thanks for the call! Please send 2 documents to back up what you told us. It takes about 2 minutes, no sign-in needed.'
-   };
-   assertEquals(sendMessage(items, null), before);
-   assertEquals(sendMessage(items, null, 'Emma'), before);
+Deno.test('a team ask thanks for the call only when it was made on the call sheet, whoever made it', () => {
+   const title = 'One more step for your loan 📎';
+   const byHand = { title, body: 'Please send 2 documents. It takes about 2 minutes, no sign-in needed.' };
+   assertEquals(sendMessage(items, null), byHand);
+   assertEquals(sendMessage(items, null, 'Tess'), byHand);
+   const sheet = [
+      { id: 'cf_bank', kind: 'proof' as const, label: 'Your GCash or bank statement' },
+      { id: 'cfq_1', kind: 'question' as const, label: 'Who else in your house works?' }
+   ];
+   assertEquals(sendMessage(sheet, null, 'Tess'), {
+      title,
+      body: 'Thanks for the call! Please send 1 document and 1 question to back up what you told us. It takes about 2 minutes, no sign-in needed.'
+   });
    assertEquals(sendMessage(items, 'Send the other payslip.', PAPERS_RULE), {
       title: 'We need a bit more from you',
       body: 'Send the other payslip. Tap below to add it — it only takes a minute.'

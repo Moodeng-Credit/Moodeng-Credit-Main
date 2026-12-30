@@ -20,7 +20,12 @@ import {
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 
 // The link form says what is on file, what is missing and what we asked in the last 24 hours. Made-up people, papers and days.
-const api = vi.hoisted(() => ({ agentProofPicks: vi.fn(), createProofRequest: vi.fn(), latestOpenProofLink: vi.fn() }));
+const api = vi.hoisted(() => ({
+   agentProofPicks: vi.fn(),
+   createProofRequest: vi.fn(),
+   openProofLinks: vi.fn(),
+   resendProofRequest: vi.fn()
+}));
 vi.mock('@/app/admin/adminSupabase', () => api);
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc }) }));
@@ -175,7 +180,7 @@ describe('the warnings', () => {
       expect(words([{ ...payslips, done: false, asked: 5 }, electric])).toEqual({});
    });
    it('we have it, asked once or twice, asked three times', () => {
-      const at = (asked: number, done = false) => warningFor(['wallet'], parsed([paper({ asked, done })])).wallet;
+      const at = (asked: number, done = false) => warningFor(['papers_history'], parsed([paper({ asked, done })])).papers_history;
       expect(at(4, true)).toEqual({ level: 'have', text: 'We already have this.' });
       expect(at(0)).toBeUndefined();
       expect(at(1)).toEqual({ level: 'asked', text: 'Asked 1 time in the last 24 hours. Ask only for what is still missing.' });
@@ -184,7 +189,14 @@ describe('the warnings', () => {
          level: 'stop',
          text: 'Asked 3 times in the last 24 hours. The app no longer asks by itself: a chat or a call may work better.'
       });
-      expect(warningFor(['wallet', 'work'], null)).toEqual({});
+      expect(warningFor(['papers_history', 'work'], null)).toEqual({});
+   });
+   it('their GCash or Maya is asked as well as the history: never "we have this", the count stays', () => {
+      const at = (over: Record<string, unknown>) => warningFor(['wallet'], parsed([paper(over)])).wallet;
+      expect(at({ done: true, asked: 0 })).toBeUndefined();
+      expect(at({ state: 'waiting_team', asked: 0 })).toBeUndefined();
+      expect(at({ done: true, asked: 1 })?.text).toBe('Asked 1 time in the last 24 hours. Ask only for what is still missing.');
+      expect(at({ asked: 3 })?.level).toBe('stop');
    });
 });
 
@@ -192,15 +204,18 @@ describe('ask only for what is missing', () => {
    it('the form’s own item with the exact days; what we have and what has no item are left out', () => {
       expect(onlyMissing(parsed([paper(), payslips, paper({ id: 'papers_gscore', label: 'GScore' })]))).toEqual([
          {
-            id: 'wallet',
+            id: 'papers_history',
             kind: 'proof',
-            label: 'GCash or Maya history',
+            label: 'The account your pay goes into',
             hint: 'We have your GCash history for Mar 10–Mar 28. Please send Feb 8–Mar 9 and Mar 29–Apr 7 too, from the same account.'
          }
       ]);
    });
-   it('one whole month is asked for: the item keeps its own hint', () =>
-      expect(onlyMissing(parsed([paper({ missing: [] })]))[0]).toMatchObject({ id: 'wallet', hint: 'Screenshots of the last 2–3 months' }));
+   it('one whole month is asked for: the last 30 days, no single days', () =>
+      expect(onlyMissing(parsed([paper({ missing: [] })]), new Date('2026-04-08T03:00:00Z'))[0]).toMatchObject({
+         id: 'papers_history',
+         hint: 'GCash, Maya or your bank. Every day from Mar 9 to today, with the dates showing.'
+      }));
    it('payslips and the electric bill: the nearest item, with the paper as its hint', () =>
       expect(onlyMissing(parsed([{ ...payslips, done: false }, electric]))).toMatchObject([
          { id: 'work', hint: 'Payslips for the whole month' },
@@ -227,7 +242,7 @@ describe('the form', () => {
       host = document.body.appendChild(document.createElement('div'));
       root = createRoot(host);
       vi.resetAllMocks();
-      api.latestOpenProofLink.mockResolvedValue(null);
+      api.openProofLinks.mockResolvedValue([]);
       api.createProofRequest.mockResolvedValue({ id: 'r1', token: 'made-up-token' });
    });
    afterEach(async () => {
@@ -266,7 +281,7 @@ describe('the form', () => {
       rpc.mockImplementation(answer);
       await open();
       expect(host.textContent).not.toContain('Before you ask');
-      await press('GCash or Maya history');
+      await press('The account your pay goes into');
       await press('Make the link for 1 thing');
       expect(api.createProofRequest).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledTimes(1);

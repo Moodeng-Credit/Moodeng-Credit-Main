@@ -1,4 +1,4 @@
-import { PROOF_PRESETS, type ProofItem } from '@/lib/proofRequests';
+import { ALSO_WALLET_ITEM, alsoWalletHint, PAY_ACCOUNT_ITEM, payAccountHint, PROOF_PRESETS, type ProofItem } from '@/lib/proofRequests';
 
 // "Before you ask" in the box that makes a link by hand (ProofRequestComposer): what they already sent, which days are
 // missing, and what we asked in the last 24 hours, so nobody asks for the same paper again and again. The facts come from the database
@@ -156,8 +156,10 @@ export function warningFor(chosenItemIds: string[], needed: StillNeeded | null |
       const paper = needed?.papers.find((p) => p.id === paperOfItem(id));
       if (!paper) continue;
       const { asked } = paper;
-      if (paper.done) warnings[id] = { level: 'have', text: 'We already have this.' };
-      else if (paper.waits) warnings[id] = { level: 'have', text: WAITS };
+      // Asked as well as the history the list counts, so it is never "we have this".
+      const also = id === ALSO_WALLET_ITEM;
+      if (paper.done && !also) warnings[id] = { level: 'have', text: 'We already have this.' };
+      else if (paper.waits && !also) warnings[id] = { level: 'have', text: WAITS };
       else if (asked >= 3)
          warnings[id] = {
             level: 'stop',
@@ -192,16 +194,32 @@ export function historyAsk(paper: NeededPaper): string {
 }
 
 /** The form's item to ask for each paper with. Payslips and the electric bill go under the nearest item, with the paper as its hint. */
-const ASK_WITH: Record<string, string> = { [HISTORY]: 'wallet', papers_payslips: 'work', papers_electric: 'address' };
+const ASK_WITH: Record<string, string> = { [HISTORY]: PAY_ACCOUNT_ITEM, papers_payslips: 'work', papers_electric: 'address' };
+/**
+ * The line under a ready-made item. The history names the account and the missing days when the list knows them (the
+ * approved sentence of historyAsk), else the last 30 days. `chosen` = the ids picked now. Pure.
+ */
+export const presetHint = (
+   preset: Pick<ProofItem, 'id' | 'hint'>,
+   needed: StillNeeded | null | undefined,
+   chosen: string[],
+   today: Date = new Date()
+): string | null => {
+   const history = needed?.papers.find((p) => p.id === HISTORY);
+   if (preset.id === PAY_ACCOUNT_ITEM)
+      return history && !history.done && history.missing.length ? historyAsk(history) : payAccountHint(today);
+   if (preset.id === ALSO_WALLET_ITEM) return alsoWalletHint(chosen.includes(PAY_ACCOUNT_ITEM) || history?.account === 'bank');
+   return preset.hint ?? null;
+};
 /** "Ask only for what is missing": the form's own item for each paper that is not done. Pure. */
-export const onlyMissing = (needed: StillNeeded): ProofItem[] =>
+export const onlyMissing = (needed: StillNeeded, today: Date = new Date()): ProofItem[] =>
    needed.papers
       .filter((p) => !p.done && !p.waits)
       .flatMap((paper) =>
-         PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label, hint }) => ({
+         PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label }) => ({
             id,
             kind,
             label,
-            hint: paper.id !== HISTORY ? paper.label : paper.missing.length ? historyAsk(paper) : hint
+            hint: paper.id === HISTORY ? presetHint({ id }, needed, [], today) : paper.label
          }))
       );

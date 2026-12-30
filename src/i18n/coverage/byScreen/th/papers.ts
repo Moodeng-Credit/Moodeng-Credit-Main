@@ -61,6 +61,10 @@ export const thPapers: Record<string, string> = {
    'From your employer': 'จากนายจ้างของคุณ',
    'Screenshot from the My.SSS app': 'ภาพหน้าจอจากแอป My.SSS',
    'GCash or Maya history': 'ประวัติ GCash หรือ Maya',
+   'Your GCash or Maya, last 30 days': 'GCash หรือ Maya ของคุณ 30 วันล่าสุด',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'เราต้องการสิ่งนี้ด้วย นอกเหนือจากประวัติธนาคารของคุณ ไม่มี GCash หรือ Maya? แตะ “ฉันไม่มีสิ่งนี้” แล้วบอกเรา',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'ไม่มี GCash หรือ Maya? แตะ “ฉันไม่มีสิ่งนี้” แล้วบอกเรา',
    'Showing your salary coming in': 'เห็นเงินเดือนเข้า',
    'Showing your payouts coming in': 'เห็นรายได้จากแอปเข้าบัญชี',
    'Showing your sales coming in': 'เห็นเงินจากการขายเข้าบัญชี',
@@ -218,6 +222,7 @@ export const thPapers: Record<string, string> = {
    'Your request is waiting, not rejected.': 'คำขอของคุณรออยู่ ไม่ได้ถูกปฏิเสธ',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'โปรดส่งหลักฐานของสิ่งที่คุณบอกเราในคอล ใช้เวลาประมาณ 2 นาที',
+   'Please send what we ask for below. It takes about 2 minutes.': 'โปรดส่งสิ่งที่เราขอด้านล่าง ใช้เวลาประมาณ 2 นาที',
    'We have this': 'เรามีแล้ว',
    'We still need:': 'เรายังต้องการ:',
    'Add it below. We already have the files you sent before.': 'เพิ่มด้านล่าง เรามีไฟล์ที่คุณส่งมาก่อนหน้านี้แล้ว',

@@ -443,6 +443,9 @@ const PAY_SCREENSHOT = /^A screenshot of your (.{2,40}) showing your pay for (\d
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
 const SAME_FROM = /^From the same (GCash|Maya) as last time, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// The team's own ask, with the day it starts (proofRequests.ts payAccountHint).
+// FIL: native check
+const PAY_ACCOUNT_FROM = /^GCash, Maya or your bank\. Every day from ([A-Z][a-z]{2} \d{1,2}) to today, with the dates showing\.$/;
 // The payslips we hold and the one still missing: the sentence of the payslip's own question (incomeDocs.ts otherHalfQuestion, "p0").
 // The papers rule puts the same English sentence on its link row (app_private.payslip_half_words, 20261230064000). The Filipino
 // words below are those of otherHalfQuestion: keep the two word for word the same.
@@ -532,6 +535,8 @@ export const paperText = (text: string, lang: PapersLanguage, locale?: string | 
    const who = BETS_WHO.exec(text);
    if (who)
       return `May nakita kaming bayad sa ${who[1]} sa history mo. Sabihin sa amin kung sino ang gumawa ng mga ito, at kung sino pa ang gumagamit ng account na ito. Kung ikaw, sabihin mo lang.`;
+   const team = PAY_ACCOUNT_FROM.exec(text);
+   if (team) return `GCash, Maya o bank mo. Bawat araw mula ${team[1]} hanggang ngayon, kita ang mga petsa.`;
    const halfNeed = HALF_NEED.exec(text);
    if (halfNeed)
       return `Nasa amin na ang payslip mo para sa ${filDays(halfNeed[2])}${halfNeed[3] ? ', kaya huwag mo nang i-send ulit' : ''}. Kailangan pa namin ang para sa ${halfNeed[4]}. Wala kang payslip sa mga araw na iyon? Sabihin lang sa amin kung bakit.`;

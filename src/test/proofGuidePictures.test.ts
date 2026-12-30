@@ -117,6 +117,17 @@ describe('proof link: what-to-send pictures', () => {
       expect(clicks).toEqual(['item-wallet']);
    });
 
+   it('the words speak of a call only on a link made on the call sheet', async () => {
+      await open();
+      expect(box.textContent).toContain('Please send proof of what you told us on the call. It takes about 2 minutes.');
+   });
+   it('a link made by hand: no call', async () => {
+      supa.state.link = { ...link, items: ITEMS.filter((i) => !i.id.startsWith('cf_')) };
+      await open();
+      expect(box.textContent).toContain('Please send what we ask for below. It takes about 2 minutes.');
+      expect(box.textContent).not.toMatch(/\bcall\b/);
+   });
+
    it('gone once a file is picked for that ask', async () => {
       await open();
       const field = box.querySelector('#item-wallet input[type=file]') as HTMLInputElement;

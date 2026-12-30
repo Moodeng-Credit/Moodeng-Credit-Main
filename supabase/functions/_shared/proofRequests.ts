@@ -6,6 +6,7 @@ import { againMessage, askButton, askMessage, isApplicantAsk } from './applicant
 import { checkBetAnswer, EXPLAIN_ITEM } from './betExplain.ts';
 import { whoseNow } from './betWhoseRun.ts';
 import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
+import { isCallFollowup } from './callLink.ts';
 import { postDiscord } from './discord.ts';
 import { otherAccounts } from './docAccounts.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
@@ -26,8 +27,8 @@ import { sendMessengerMessage } from './sendpulse.ts';
 import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
-// Proof requests (see the proof_requests migration): the team asks a new applicant to back up what
-// they said on the call, with one link (moodeng.app/proof/<token>). Nothing here decides — this only
+// Proof requests (see the proof_requests migration): the team asks an applicant for papers or
+// answers, after a call or without one, with one link (moodeng.app/proof/<token>). Nothing here decides — this only
 //   send   tells the applicant on push / Messenger / Telegram (whichever they have) with the link
 //   ping   tells the team (Telegram KYC chat + Discord #kyc) when they've sent it, with a summary; for a
 //          call follow-up (call sheet Done, see callFollowups.ts) the AI's read of what they sent follows, and betting
@@ -148,12 +149,18 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
          body: `Your request is waiting, not rejected. Please send: ${items.map((i) => i.label).join(', ')}.${why ? ` ${why}` : ''} It takes about 2 minutes, no sign-in needed.`
       };
    }
+   // Made on the call sheet = after a call. A link made by hand also goes to people who never had a call.
    return askAgainNote
       ? { title: 'We need a bit more from you', body: `${askAgainNote} Tap below to add it — it only takes a minute.` }
-      : {
-           title: 'One more step for your loan 📎',
-           body: `Thanks for the call! Please send ${what} to back up what you told us. It takes about 2 minutes, no sign-in needed.`
-        };
+      : isCallFollowup(items)
+        ? {
+             title: 'One more step for your loan 📎',
+             body: `Thanks for the call! Please send ${what} to back up what you told us. It takes about 2 minutes, no sign-in needed.`
+          }
+        : {
+             title: 'One more step for your loan 📎',
+             body: `Please send ${what}. It takes about 2 minutes, no sign-in needed.`
+          };
 };
 
 /** The team's summary of a send, one line per item. Pure. */
