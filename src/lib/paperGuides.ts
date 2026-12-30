@@ -10,7 +10,7 @@
 import type { HowToConfidence, HowToPic, HowToSource, HowToText } from '@/lib/statement/howto';
 
 /** The step pictures (six on a phone, one of a paper on a table) and the small ones for a kind of paper: /papers-guides/<name>.webp */
-export type GuidePicName = HowToPic | 'photo' | GuideKind;
+export type GuidePicName = HowToPic | 'photo' | 'press_android' | 'press_iphone' | GuideKind;
 export type GuideKind = 'history' | 'payslip' | 'earnings' | 'bill' | 'gscore';
 /** dates = the right days · newest · list = the right page or paper · end = the whole long list · whole = nothing cut off · file · clear = a screenshot, not a photo of a screen */
 export type GuideFix = 'dates' | 'newest' | 'list' | 'end' | 'whole' | 'file' | 'clear' | 'still' | 'light' | 'close' | 'password';
@@ -18,6 +18,8 @@ export type GuideFix = 'dates' | 'newest' | 'list' | 'end' | 'whole' | 'file' | 
 export type OtherStep = HowToText & {
    pic: GuidePicName;
    fixes?: readonly GuideFix[];
+   /** It asks for a screenshot in an app we do not know: the card shows which two buttons to press, for the phone they are on. */
+   press?: true;
    known?: HowToText;
    /** One short line per app or company. */
    lines?: readonly HowToText[];
@@ -87,6 +89,7 @@ export const OTHER_GUIDES = {
          },
          {
             pic: 'file',
+            press: true,
             en: 'Download the PDF. No PDF? Take a screenshot',
             fil: 'I-download ang PDF. Walang PDF? Mag-screenshot',
             fixes: ['file', 'whole', 'clear']
@@ -153,6 +156,7 @@ export const OTHER_GUIDES = {
          },
          {
             pic: 'file',
+            press: true,
             en: 'Save the PDF, or screenshot each week',
             fil: 'I-save ang PDF, o i-screenshot ang bawat linggo',
             lines: [{ en: 'Grab: “Statement of Earnings”', fil: 'Grab: “Statement of Earnings”' }],
@@ -199,6 +203,7 @@ export const OTHER_GUIDES = {
          },
          {
             pic: 'shot',
+            press: true,
             en: 'Screenshot every page, or save the file',
             fil: 'I-screenshot ang bawat page, o i-save ang file',
             fixes: ['file', 'whole', 'clear', 'end']
@@ -251,6 +256,7 @@ export const OTHER_GUIDES = {
          },
          {
             pic: 'file',
+            press: true,
             en: 'Save the PDF, or screenshot every page',
             fil: 'I-save ang PDF, o i-screenshot ang bawat page',
             fixes: ['file', 'whole', 'clear', 'end']
@@ -323,6 +329,7 @@ export const OTHER_GUIDES = {
          },
          {
             pic: 'file',
+            press: true,
             en: 'In an app: save the PDF or take a screenshot',
             fil: 'Sa app: i-save ang PDF o mag-screenshot',
             lines: [{ en: 'Meralco: the PDF is in My Meralco, under Billings', fil: 'Meralco: nasa My Meralco ang PDF, sa Billings' }],
@@ -387,6 +394,7 @@ export const OTHER_GUIDES = {
          { pic: 'gscore', en: 'Tap Profile, then GScore', fil: 'I-tap ang Profile, tapos GScore', fixes: ['list'] },
          {
             pic: 'shot',
+            press: true,
             en: 'Screenshot the whole screen',
             fil: 'I-screenshot ang buong screen',
             fixes: ['whole', 'clear', 'file', 'still', 'light', 'close']
@@ -477,3 +485,13 @@ export const OTHER_GUIDE_IDS = Object.keys(OTHER_GUIDES) as OtherGuideId[];
 /** The ways to pick from when the paper does not say it. */
 export const PAYSLIP_WAYS = ['payslip_email', 'payslip_site', 'payslip_paper', 'payslip_none'] as const satisfies readonly OtherGuideId[];
 export const EARNING_WAYS = ['earn_rider', 'earn_seller', 'earn_freelance', 'earn_own'] as const satisfies readonly OtherGuideId[];
+
+// ── the phone they are on ───────────────────────────────────────────────────────────────────────────────────────────
+export type PhoneKind = 'android' | 'iphone' | 'unknown';
+/** Which two buttons take a screenshot. An iPad says that it is a Mac, but has a touch screen. Pure. */
+export function phoneKind(nav: { userAgent?: string; platform?: string; maxTouchPoints?: number } | undefined): PhoneKind {
+   const ua = nav?.userAgent ?? '';
+   if (/Android/i.test(ua)) return 'android';
+   if (/iPhone|iPad|iPod/i.test(ua) || (nav?.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1)) return 'iphone';
+   return 'unknown';
+}

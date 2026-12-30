@@ -28,6 +28,8 @@ export type GuideStep = {
    fix: boolean;
    /** Only on the fix step: what the same screen asks before it, or how to do it right this time. */
    first?: string;
+   /** A screenshot in an app we do not know: the card shows which two buttons to press. */
+   press?: true;
    /** One short line per app or company. */
    lines?: string[];
    /** Only on the last step: the guide's own note (how long the email takes). */
@@ -230,7 +232,8 @@ export function historyGuide(
    const range = { from: days.ranges[0].from, to: days.ranges[days.ranges.length - 1].to };
    const lines = joined((route ?? HOWTO.other.routes[0]).steps, lang).map((s) => ({
       ...s,
-      text: stepWithDays(s.text, range, days.today, lang)
+      text: stepWithDays(s.text, range, days.today, lang),
+      ...(!route && s.pic === 'shot' ? { press: true as const } : {})
    }));
    // The plain steps still name the app when we know it.
    if (!route && app !== 'other') lines[0].text = lang === 'fil' ? `Buksan ang ${SAW_APPS[app]}` : `Open ${SAW_APPS[app]}`; // FIL: native check
@@ -315,6 +318,7 @@ export function otherGuide(
          pic: s.pic,
          text: what && s.known ? s.known[lang].replace('{what}', what) : s[lang],
          fix: i === fixAt,
+         ...(s.press ? { press: true as const } : {}),
          ...(sure && s.lines ? { lines: s.lines.map((l) => l[lang]) } : {}),
          ...(guide.note && i === steps.length - 1 ? { note: guide.note[lang] } : {})
       })),
@@ -415,6 +419,11 @@ export const APP_GUIDE_COPY = {
       type: 'Type it now',
       back: 'Back',
       change: 'Change',
+      press: {
+         android: 'Press these two buttons at the same time: power and volume down.',
+         iphone: 'Press these two buttons at the same time: side button and volume up.'
+      },
+      phone: { android: 'Android?', iphone: 'iPhone?' },
       otherApp: 'Another app',
       ask: { app: 'Which app does your money come into?', payslip: 'How do you get your payslip?', earnings: 'How do you earn?' },
       ways: {
@@ -437,6 +446,11 @@ export const APP_GUIDE_COPY = {
       type: 'I-type na ngayon',
       back: 'Bumalik',
       change: 'Palitan',
+      press: {
+         android: 'Sabay pindutin ang dalawang button na ito: power at volume down.',
+         iphone: 'Sabay pindutin ang dalawang button na ito: side button at volume up.'
+      },
+      phone: { android: 'Android?', iphone: 'iPhone?' },
       otherApp: 'Ibang app',
       ask: {
          app: 'Saang app pumapasok ang pera mo?',

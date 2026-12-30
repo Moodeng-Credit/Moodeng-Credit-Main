@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { type FaultPaper, paperFault } from '@/lib/paperFaults';
-import { OTHER_GUIDE_IDS, OTHER_GUIDES, type OtherGuide } from '@/lib/paperGuides';
+import { OTHER_GUIDE_IDS, OTHER_GUIDES, type OtherGuide, phoneKind } from '@/lib/paperGuides';
 import {
    type AppGuideSpec,
    appLogo,
@@ -165,9 +165,43 @@ describe('payslips, earnings, bills, passwords', () => {
    });
 });
 
+describe('how to take a screenshot: only in an app we do not know', () => {
+   it('the general guides that ask for one, and the plain steps; never an app whose taps we know', () => {
+      const has = OTHER_GUIDE_IDS.filter((id) => (OTHER_GUIDES[id] as OtherGuide).steps.some((x) => x.press));
+      expect(has).toEqual(['payslip_site', 'earn_rider', 'earn_seller', 'earn_freelance', 'bill_electric', 'gscore']);
+      // Every line of a guide that says "screenshot" shows how.
+      for (const id of OTHER_GUIDE_IDS)
+         for (const x of (OTHER_GUIDES[id] as OtherGuide).steps) expect(x.press === true, id).toBe(/screenshot/i.test(x.en));
+      expect(GUIDE_APPS.filter((app) => shortGuide(app).steps.some((x) => x.press))).toEqual(['maya', 'landbank']);
+      expect(guide('short_history-plain', { app: 'other' }).steps.filter((x) => x.press)).toHaveLength(1);
+      expect(guide('short_history-one_screen').steps.some((x) => x.press)).toBe(false);
+   });
+   it('which buttons: the phone they are on', () => {
+      expect(phoneKind({ userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-A057F) [FBAN/EMA]' })).toBe('android');
+      expect(phoneKind({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) [FBAN/FBIOS]' })).toBe('iphone');
+      expect(phoneKind({ userAgent: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 5 })).toBe('iphone');
+      expect(phoneKind({ userAgent: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 0 })).toBe('unknown');
+      expect(phoneKind(undefined)).toBe('unknown');
+   });
+});
+
 describe('the table', () => {
    it('at most four steps, both languages, a source where a menu is named, every picture there and small', () => {
-      const pics = new Set<string>(['open', 'menu', 'range', 'shot', 'file', 'mail', 'history', 'payslip', 'earnings', 'bill', 'gscore']);
+      const pics = new Set<string>([
+         'open',
+         'menu',
+         'range',
+         'shot',
+         'file',
+         'mail',
+         'history',
+         'payslip',
+         'earnings',
+         'bill',
+         'gscore',
+         'press_android',
+         'press_iphone'
+      ]);
       for (const id of OTHER_GUIDE_IDS) {
          const g: OtherGuide = OTHER_GUIDES[id];
          expect(g.steps.length, id).toBeLessThanOrEqual(4);
