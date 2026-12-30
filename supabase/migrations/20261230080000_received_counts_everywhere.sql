@@ -5,7 +5,9 @@
 -- 110 minutes. In that time every asker (they all read app_private.still_needed) asked for the paper just sent.
 --
 -- Now: 1. app_private.papers_received: what arrived and is not read yet, from every door.
---      2. app_private.paper_states: such a file holds its paper as a send on the loan form does.
+--      2. app_private.paper_states: when we know which paper it is, it holds that paper as a send on the loan form does.
+--         When we do not know, the paper stays "missing" (the form still takes it, nobody is held up) and the row only
+--         says that such a file is there ("received", "unsure"), so that nobody asks for the paper just now.
 --      3. app_private.still_needed: also says whose turn it is, the one thing to fix, and the unread file.
 -- After 24 hours an unread file no longer holds a paper: the person is asked again, not left stuck.
 --
@@ -19,7 +21,8 @@
 -- bill, an ID, a permit) is left out: it must never stand for a history.
 -- A chat photo and the paper made from it (messengerPhotoIntake.ts) share no id and no path. So:
 --   what a paper from the chat is = the labels of the photos sent around the time it was made (more photos join it for 3 minutes);
---   a chat photo counts for 30 minutes and no longer, also when its paper was read in that time.
+--   a chat photo counts for 30 minutes at most, and only until a paper is made from the chat at that time or later: from
+--   then on the paper speaks for it, read or not.
 create or replace function app_private.papers_received(p_user uuid, p_hours int default 24)
 returns table (at timestamptz, door text, ref text, files int, paper text, why text)
 language sql
@@ -73,6 +76,8 @@ as $$
   select c.at, 'messenger', min(c.id::text), count(*)::int, nullif(c.is_a, 'unknown'), 'unread'
     from chat c
    where c.skipped is null and c.is_a <> 'none' and c.at > now() - interval '30 minutes'
+     and not exists (select 1 from public.income_documents i
+                      where i.user_id = p_user and i.note like 'Sent on Messenger%' and i.created_at >= c.at - interval '1 minute')
    group by c.at, c.is_a;
 $$;
 revoke all on function app_private.papers_received(uuid, int) from public, anon, authenticated;
@@ -273,17 +278,24 @@ begin
     if v_ask is not null and v_state = 'not_enough' and v_code in ('wrong_paper', 'old_history', 'short_history', 'no_money') then
       v_state := 'missing'; v_code := null; v_days := null; v_doc := null;
     end if;
-    -- 20261230080000: a file came in by any door and is not read yet: not "missing". The same as a send on this form:
-    -- "reading" for 3 minutes, then "waiting_team", so the request can go out. Sent before we last asked again = not it.
+    -- 20261230080000: a file of this paper came in by any door and is not read yet: not "missing". The same as a send on
+    -- this form: "reading" for 3 minutes, then "waiting_team", so the request can go out. Sent before we last asked again,
+    -- or before they tapped "paid in cash" when we ask for one screenshot = not it.
+    -- A file that can be any paper changes nothing here: the row stays "missing" and only says the file is there.
     if v_state = 'missing' and x->>'id' in ('papers_history', 'papers_payslips', 'papers_pay_lands') then
-      select r.at, r.door, r.files, r.why into v_in from app_private.papers_received(p_user) r
+      select r.at, r.door, r.ref, r.files, r.paper, r.why into v_in from app_private.papers_received(p_user) r
       where r.at > v_again
+        and (v_ask is null or r.at > (select max(c.said_at) from public.paid_in_cash_says c where c.user_id = p_user))
         and (r.paper is null or r.paper = x->>'id' or (x->>'id' = 'papers_pay_lands' and r.paper = 'papers_history'))
-      order by r.at desc limit 1;
-      if found then
+      order by (r.paper is not null) desc, r.at desc limit 1;
+      if found and v_in.paper is not null then
         v_state := case when v_in.at > now() - interval '3 minutes' then 'reading' else 'waiting_team' end;
         v_wait := v_in.why in ('unread', 'waits_retry');   -- our read failed for good = a person's turn
-        v_received := jsonb_build_object('at', v_in.at, 'door', v_in.door, 'files', v_in.files);
+      end if;
+      if found then
+        -- "ref": the read of this very file must not take it for another one (fileAsks.ts)
+        v_received := jsonb_strip_nulls(jsonb_build_object('at', v_in.at, 'door', v_in.door, 'files', v_in.files, 'ref', v_in.ref,
+                                                           'unsure', case when v_in.paper is null then true end));
       end if;
     end if;
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
@@ -301,7 +313,7 @@ begin
       'state', v_state, 'code', v_code, 'days', v_days, 'doc', v_doc,
       -- 'claude' = sent and in Claude's waiting line: our software's turn, not a person's
       'wait', case when v_wait and v_state = 'waiting_team' and v_link is null then 'claude' end,
-      -- the unread file that holds this paper (papers_received)
+      -- the unread file that is this paper, or may be it (papers_received)
       'received', v_received,
       'file', case when v_state = 'waiting_team' and v_link is null then v_file end,
       -- (3b) the payday asked from: the form's fix line says "Send it from 30 Nov to today"

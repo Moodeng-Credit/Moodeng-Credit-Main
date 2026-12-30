@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { historyAsk, type NeededPaper, parseStillNeeded } from '@/app/admin/proof/stillNeeded';
+import { historyAsk, missingLine, type NeededPaper, parseStillNeeded } from '@/app/admin/proof/stillNeeded';
 import { EARN_TYPES } from '@/app/documents/incomeDocKinds';
 
 // The sentence that asks for the missing days of a history is written in two places: the team's link form
@@ -57,7 +57,7 @@ describe('the sentence for the missing days of a history: team form and server a
 });
 
 describe('whose turn it is, the one thing to fix and the unread file: both readers take them the same way', () => {
-   const RECEIVED = { at: '2026-04-08T13:32:00Z', door: 'documents', files: 2 };
+   const RECEIVED = { at: '2026-04-08T13:32:00Z', door: 'documents', files: 2, ref: 'r1', unsure: true };
    const row = { id: 'papers_history', label: 'One month', done: false, state: 'waiting_team', have: [], missing: [], asked: 0 };
    const both = async (over: Record<string, unknown>) => {
       const server = await import('../../supabase/functions/_shared/stillNeeded.ts');
@@ -67,6 +67,15 @@ describe('whose turn it is, the one thing to fix and the unread file: both reade
    it('sent by the database', async () => {
       for (const p of await both({ wait: 'claude', code: 'cut_off', received: RECEIVED }))
          expect(p).toMatchObject({ wait: 'claude', code: 'cut_off', received: RECEIVED });
+   });
+   it('the team reads that a file came in which may be it', () => {
+      const line = (over: Partial<NeededPaper>) => missingLine(paper({ id: 'papers_payslips', label: 'Payslips', ...over }));
+      expect(line({})).toBe('Payslips');
+      expect(line({ received: RECEIVED })).toBe(
+         'Payslips. A file came in by the Documents page at 21:32 and is not read yet. It may be this paper.'
+      );
+      expect(line({ received: { ...RECEIVED, door: 'messenger_file' } })).toContain('by Messenger at');
+      expect(line({ received: { ...RECEIVED, door: 'new door' } })).toBe('Payslips');
    });
    it('an older database, or a shape we do not know: the row still counts, without them', async () => {
       for (const over of [{}, { wait: null, code: 7, received: { door: 'form' } }])

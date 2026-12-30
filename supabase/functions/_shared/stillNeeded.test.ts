@@ -39,6 +39,13 @@ Deno.test('a file our reader has: the new fields come through, and the paper is 
    assertEquals([needed.papers[0].wait, needed.papers[0].code, needed.papers[0].received], ['claude', undefined, received]);
    assert(waitsWithUs(needed, 'papers_history'));
    assertEquals(neededForAi(needed, true).still_missing, []);
+   // A file that may be it: the paper is still missing, and still nobody asks for it now.
+   const maybe = list({ state: 'missing', received: { ...received, unsure: true } });
+   assertEquals(maybe.papers[0].received?.unsure, true);
+   assert(waitsWithUs(maybe, 'papers_history'));
+   assert(!weHold(maybe, 'papers_history'));
+   assertEquals(neededForAi(maybe, true).still_missing, []);
+   assert(!waitsWithUs(list({ state: 'missing' }), 'papers_history'));
    assertEquals(Object.keys(list().papers[0]).filter((k) => ['wait', 'code', 'received'].includes(k)), []);
 });
 

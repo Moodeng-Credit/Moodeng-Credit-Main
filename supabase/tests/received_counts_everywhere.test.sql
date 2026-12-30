@@ -20,7 +20,9 @@ create or replace function app_private.paper_link_state(p_user uuid, p_paper tex
 create function app_private.paper_link_scans(uuid) returns table (s_slot text, s_paths text[], s_type text, s_extracted jsonb, s_created timestamptz) language sql stable as $$
   select null::text, null::text[], null::text, null::jsonb, null::timestamptz where false $$;
 create function app_private.papers_held_only(uuid, text) returns text[] language sql stable as $$ select '{}'::text[] $$;
-create function app_private.cash_screenshot_ask(uuid, date default null) returns text language sql stable as $$ select null::text $$;
+-- asked only where a test says so
+create table public.cash_ask (user_id uuid);
+create function app_private.cash_screenshot_ask(p uuid, date default null) returns text language sql stable as $$ select 'A screenshot'::text from public.cash_ask c where c.user_id = p $$;
 create function app_private.paper_span_days(jsonb, timestamptz) returns integer language sql stable as $$ select ($1 ->> 'days')::int $$;
 create function app_private.history_two_months(uuid) returns boolean language sql stable as $$ select false $$;
 create function app_private.history_days_together(uuid) returns integer language sql stable as $$ select 0 $$;
@@ -45,6 +47,7 @@ create function pg_temp.u() returns uuid language sql immutable as $$ select '00
 create function pg_temp.fresh(p_done text default '') returns void language sql as $$
   delete from public.income_documents; delete from public.paper_sends; delete from public.messenger_attachments; delete from public.proof_requests;
   delete from public.link_says; delete from public.other_proofs; delete from public.pay_landings; delete from public.rule; delete from public.evidence_card_attempts;
+  delete from public.cash_ask; delete from public.paid_in_cash_says;
   insert into public.rule values (pg_temp.u(), false,
     (select jsonb_agg(jsonb_build_object('id', i, 'label', i, 'done', i = p_done) order by o)
        from unnest(array['papers_history', 'papers_payslips', 'papers_pay_lands', 'papers_bill', 'papers_electric', 'papers_gscore']) with ordinality t(i, o)), null) $$;
@@ -58,8 +61,8 @@ create function pg_temp.form(p_ago interval, p_paper text, p_status text default
   insert into public.paper_sends select d.id, pg_temp.u(), p_paper, d.created_at from d returning doc_id $$;
 create function pg_temp.p(p_paper text) returns jsonb language sql stable as $$
   select x from jsonb_array_elements(app_private.still_needed(pg_temp.u()) -> 'papers') x where x ->> 'id' = p_paper $$;
-create function pg_temp.s(p_paper text) returns text language sql stable as $$ select concat_ws('/', coalesce(x ->> 'state', 'done'), x ->> 'wait') from pg_temp.p(p_paper) x $$;
--- history, payslips, pay lands: "reading waiting_team/claude missing"
+create function pg_temp.s(p_paper text) returns text language sql stable as $$ select concat_ws('/', coalesce(x ->> 'state', 'done'), x ->> 'wait', case when x -> 'received' ->> 'unsure' = 'true' then 'unsure' end) from pg_temp.p(p_paper) x $$;
+-- history, payslips, pay lands: "reading waiting_team/claude missing/unsure"
 create function pg_temp.three() returns text language sql stable as $$
   select concat_ws(' ', pg_temp.s('papers_history'), pg_temp.s('papers_payslips'), pg_temp.s('papers_pay_lands')) $$;
 create function pg_temp.is_three(p_want text, p_what text) returns text language plpgsql as $$
@@ -71,14 +74,15 @@ select pg_temp.ok(not pg_temp.p('papers_history') ?| array['wait', 'code', 'rece
 
 -- The Documents page, the send link: no kind kept
 select pg_temp.doc('1 minute');
-select pg_temp.is_three('reading reading reading', 'a file of an unknown kind, one minute old: all three are being read');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', 'a file of an unknown kind: all three stay missing, and say so');
 select pg_temp.ok(pg_temp.p('papers_history') -> 'received' ->> 'door' = 'documents' and (pg_temp.p('papers_history') -> 'received' ->> 'files')::int = 1
                   and pg_temp.p('papers_history') -> 'received' ? 'at', 'the row says which file, from which door');
 select pg_temp.ok(pg_temp.s('papers_bill') = 'missing' and pg_temp.s('papers_electric') = 'missing' and pg_temp.s('papers_gscore') = 'missing', 'the bill, electric and GScore rows are not touched');
 select pg_temp.fresh(); select pg_temp.doc('4 minutes', 'Sent on the website link');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'after 3 minutes: waits, our software''s turn');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', 'the send link with no paper: the same');
+select pg_temp.ok(not pg_temp.p('papers_history') ? 'wait', 'and it is nobody''s turn');
 select pg_temp.fresh(); select pg_temp.doc('23 hours', null, 'processing');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', '23 hours old: still holds');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', '23 hours old: still marked');
 select pg_temp.fresh(); select pg_temp.doc('25 hours');
 select pg_temp.is_three('missing missing missing', 'older than 24 hours: holds nothing');
 
@@ -92,13 +96,13 @@ select pg_temp.is_three('missing missing missing', 'picked "Business permit": ho
 select pg_temp.fresh(); select pg_temp.doc('1 hour', 'Instead of Payslips for the whole month: a letter');
 select pg_temp.is_three('missing missing missing', '"Send something else" holds no other paper');
 select pg_temp.fresh(); select pg_temp.doc('1 hour', 'my papers');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'only their own words: any of the three');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', 'only their own words: may be any of the three');
 
 -- The read failed, was declined, or was skipped
-select pg_temp.fresh(); select pg_temp.doc('1 hour', null, 'failed');
-select pg_temp.is_three('waiting_team waiting_team waiting_team', 'our read failed for good: waits for a person');
+select pg_temp.fresh(); select pg_temp.doc('1 hour', 'I have a job · Payslip', 'failed');
+select pg_temp.is_three('missing waiting_team missing', 'our read failed for good: waits for a person');
 update public.income_documents set read_retry_at = now() + interval '1 hour';
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'our read failed and is tried again: our turn');
+select pg_temp.is_three('missing waiting_team/claude missing', 'our read failed and is tried again: our turn');
 update public.income_documents set verdict = 'resend', read_retry_at = null;
 select pg_temp.is_three('missing missing missing', 'failed with "send it again": that is an answer, holds nothing');
 select pg_temp.fresh(); select pg_temp.doc('1 hour'); update public.income_documents set decision = 'declined';
@@ -121,7 +125,7 @@ select pg_temp.fresh(); select pg_temp.chat('1 minute', 'money_history', 'not_re
 insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(), 'video', now());
 select pg_temp.is_three('missing missing missing', 'a chat photo not kept, one older than 30 minutes, a video: nothing');
 select pg_temp.fresh(); select pg_temp.chat('10 minutes', 'unchecked');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'a chat photo nobody could name yet: any of the three');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', 'a chat photo nobody could name yet: may be any of the three');
 
 -- The paper made from chat photos: what it is comes from the photos sent around then
 select pg_temp.fresh(); select pg_temp.doc('2 hours', 'Sent on Messenger'); select pg_temp.chat('121 minutes', 'money_history');
@@ -130,31 +134,52 @@ select pg_temp.ok(pg_temp.p('papers_history') -> 'received' ->> 'door' = 'messen
 select pg_temp.fresh(); select pg_temp.doc('2 hours', 'Sent on Messenger · unasked'); select pg_temp.chat('121 minutes', 'bill'); select pg_temp.chat('121 minutes', 'other_photo', 'not_relevant');
 select pg_temp.is_three('missing missing missing', 'a paper from the chat, its photos are a bill and a selfie: holds nothing');
 select pg_temp.fresh(); select pg_temp.doc('2 hours', 'Sent on Messenger'); select pg_temp.chat('121 minutes', 'file');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'a PDF from the chat: any of the three');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', 'a PDF from the chat: may be any of the three');
 select pg_temp.fresh(); select pg_temp.doc('2 hours', 'Sent on Messenger'); select pg_temp.chat('121 minutes', 'payslip'); select pg_temp.chat('119 minutes', 'money_history');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'a payslip and a history in one paper from the chat: both held');
+select pg_temp.is_three('missing/unsure missing/unsure missing/unsure', 'a payslip and a history in one paper from the chat: may be either');
+
+-- A chat photo speaks for itself only until a paper is made from it
+select pg_temp.fresh(); select pg_temp.chat('10 minutes', 'money_history'); select pg_temp.doc('9 minutes', 'Sent on Messenger');
+select pg_temp.is_three('waiting_team/claude missing waiting_team/claude', 'its paper is not read yet: held');
+select pg_temp.ok(pg_temp.p('papers_history') -> 'received' ->> 'door' = 'messenger_file', 'by the paper, not the photo');
+update public.income_documents set status = 'done', verdict = 'resend';
+select pg_temp.is_three('missing missing missing', 'its paper was read: the photo holds nothing any more');
+select pg_temp.fresh(); select pg_temp.chat('10 minutes', 'money_history'); select pg_temp.doc('12 minutes', 'Sent on Messenger', 'done'); select pg_temp.doc('5 minutes', null, 'done');
+select pg_temp.is_three('waiting_team/claude missing waiting_team/claude', 'an older paper from the chat, or one from another door, does not speak for it');
+
+-- "Paid in cash", and one screenshot is asked for
+select pg_temp.fresh(); insert into public.cash_ask values (pg_temp.u()); insert into public.paid_in_cash_says values (pg_temp.u(), now() - interval '1 hour');
+select pg_temp.doc('2 hours', 'Something else · Bank statement');
+select pg_temp.is_three('waiting_team/claude missing missing', 'a history from before the tap is not the screenshot; it still holds the history');
+select pg_temp.doc('30 minutes', 'Something else · Bank statement');
+select pg_temp.is_three('waiting_team/claude missing waiting_team/claude', 'a history from after the tap holds it');
 
 -- The newest file that fits says whose turn it is
 select pg_temp.fresh(); select pg_temp.doc('5 hours', null, 'failed'); select pg_temp.doc('1 hour', 'I have a job · Payslip');
-select pg_temp.is_three('waiting_team waiting_team/claude waiting_team', 'the newest file that fits each paper counts');
+select pg_temp.is_three('missing/unsure waiting_team/claude missing/unsure', 'the file we know holds its paper, the other two may be the older one');
+select pg_temp.doc('1 minute');
+select pg_temp.is_three('missing/unsure waiting_team/claude missing/unsure', 'a newer file of an unknown kind does not take its place');
+select pg_temp.ok(pg_temp.p('papers_history') -> 'received' ->> 'ref' = (select id::text from public.income_documents order by created_at desc limit 1), 'the newest one is named');
 
 -- What the form says already stays
 select pg_temp.fresh('papers_history'); select pg_temp.doc('1 minute');
-select pg_temp.is_three('done reading reading', 'done stays done');
+select pg_temp.is_three('done missing/unsure missing/unsure', 'done stays done');
 select pg_temp.fresh(); insert into public.link_says values (pg_temp.u(), 'papers_history', '{"state": "not_enough", "code": "short_history"}'); select pg_temp.doc('1 minute');
-select pg_temp.is_three('not_enough reading reading', 'not enough on a link stays not enough');
+select pg_temp.is_three('not_enough missing/unsure missing/unsure', 'not enough on a link stays not enough');
 select pg_temp.ok(pg_temp.p('papers_history') ->> 'code' = 'short_history' and not pg_temp.p('papers_history') ? 'received', 'and the list now says the one thing to fix');
 select pg_temp.fresh(); select pg_temp.form('2 hours', 'papers_history', 'done'); update public.income_documents set verdict = 'resend', resend_reason = 'cut_off'; select pg_temp.doc('1 minute');
-select pg_temp.is_three('not_enough reading reading', 'not enough on the form stays not enough');
+select pg_temp.is_three('not_enough missing/unsure missing/unsure', 'not enough on the form stays not enough');
 select pg_temp.fresh(); insert into public.link_says values (pg_temp.u(), 'papers_payslips', '{"state": "waiting_team"}'); select pg_temp.doc('1 minute');
 select pg_temp.ok(pg_temp.s('papers_payslips') = 'waiting_team' and not pg_temp.p('papers_payslips') ? 'received', 'waiting for the team on a link stays so');
 
 -- Asked again after the file came
-select pg_temp.fresh(); select pg_temp.doc('2 hours');
+select pg_temp.fresh(); select pg_temp.doc('2 hours', 'Something else · Bank statement');
 insert into public.proof_requests (id, user_id, items, review, reviewed_at, status) values (gen_random_uuid(), pg_temp.u(), '[{"id": "papers_history"}]', 'ask_again', now() - interval '1 hour', 'open');
-select pg_temp.is_three('missing waiting_team/claude waiting_team/claude', 'sent before we last asked again for the history: holds it no longer');
-select pg_temp.doc('30 minutes');
-select pg_temp.is_three('waiting_team/claude waiting_team/claude waiting_team/claude', 'sent after it: holds it');
+select pg_temp.is_three('missing missing waiting_team/claude', 'sent before we last asked again for the history: holds it no longer');
+select pg_temp.doc('90 minutes');
+select pg_temp.is_three('missing missing/unsure waiting_team/claude', 'a file of an unknown kind from before it: not marked either');
+select pg_temp.doc('30 minutes', 'Something else · Bank statement');
+select pg_temp.is_three('waiting_team/claude missing/unsure waiting_team/claude', 'sent after it: holds it');
 
 -- A send on the form
 select pg_temp.fresh(); select pg_temp.form('1 hour', 'papers_history');

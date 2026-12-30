@@ -10,7 +10,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { HistoryDoc, StoredRead } from './payLanding.ts';
-import { fetchStillNeeded, type StillNeeded } from './stillNeeded.ts';
+import { fetchStillNeeded, type StillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
 
 /** A send of theirs with questions on it, as far as these asks need it. */
 export type AskRow = { questions?: unknown; answers?: unknown };
@@ -42,9 +42,23 @@ export const otherReads = (reads: StoredRead[], sendId: string): StoredRead[] =>
 export const holdsPayslip = (reads: StoredRead[], signUpSlips: unknown[]): boolean =>
    signUpSlips.length > 0 || reads.some((r) => r.extracted?.doc_type === 'payslip' && r.extracted.readable !== false);
 
-/** The list has this paper on file, or they sent or answered about it on the loan form and a person decides. Pure. */
-export const listHolds = (needed: StillNeeded | null | undefined, paper: string): boolean =>
-   !!needed?.papers.some((p) => p.id === paper && (p.done || p.state === 'waiting_team' || p.state === 'reading'));
+/** The list has this paper on file, or it waits with us: sent, answered about, or an unread file that is or may be it. Pure. */
+export const listHolds = (needed: StillNeeded | null | undefined, paper: string): boolean => weHold(needed, paper) || waitsWithUs(needed, paper);
+
+/**
+ * The list without the send we are reading right now. Until its read is saved it is an unread file on the list too, and
+ * it would answer our questions about itself: "the pay paper may be in", when this is that file. Pure.
+ */
+export const withoutThisSend = (needed: StillNeeded | null, sendId: string): StillNeeded | null =>
+   needed && {
+      ...needed,
+      papers: needed.papers.map((p) => {
+         if (p.received?.ref !== sendId) return p;
+         // Only a paper that was missing gets `received`, so without the file it is missing again.
+         const { received: _file, wait: _turn, ...rest } = p;
+         return { ...rest, state: 'missing' };
+      })
+   };
 
 const rowsOf = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 /** They already answered this fixed question on another send: the team has it, and it is not put to them again. Pure. */
@@ -116,7 +130,7 @@ export const loadOnFile = async (svc: SupabaseClient, userId: string, sendId: st
          return {
             payslip: holdsPayslip(theirs, papers.slips),
             histories: historiesOf(theirs),
-            needed,
+            needed: withoutThisSend(needed, sendId),
             asks: (asks.data ?? []) as AskRow[]
          };
       })();

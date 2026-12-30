@@ -8,7 +8,15 @@ export type DayRange = { from: string; to: string };
 /** The one account whose days the rule counts; days of another account do not fill the gaps. */
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
 /** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
-export type ReceivedFile = { at: string; door: string; files: number };
+export type ReceivedFile = {
+   at: string;
+   door: string;
+   files: number;
+   /** The row it is saved in. */
+   ref?: string;
+   /** We do not know which paper it is: the paper is still 'missing', and this file may be it. */
+   unsure?: boolean;
+};
 export type NeededPaper = {
    id: string;
    label: string;
@@ -29,7 +37,7 @@ export type NeededPaper = {
    wait?: string;
    /** With "not enough": the one thing to fix ('cut_off', 'short_history', …). */
    code?: string;
-   /** The unread file this paper waits on. */
+   /** The unread file that is this paper, or may be it (`unsure`). */
    received?: ReceivedFile;
 };
 export type PastAsk = { at: string; by: 'team' | 'app' | 'ai'; words: string };
@@ -52,7 +60,15 @@ const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code'
    ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
    ...(typeof p.code === 'string' ? { code: p.code } : {}),
    ...(isObject(p.received) && typeof p.received.at === 'string' && typeof p.received.door === 'string'
-      ? { received: { at: p.received.at, door: p.received.door, files: count(p.received.files) } }
+      ? {
+           received: {
+              at: p.received.at,
+              door: p.received.door,
+              files: count(p.received.files),
+              ...(typeof p.received.ref === 'string' ? { ref: p.received.ref } : {}),
+              ...(p.received.unsure === true ? { unsure: true } : {})
+           }
+        }
       : {})
 });
 
@@ -138,8 +154,16 @@ export function onFileLine(paper: NeededPaper): string {
 }
 /** One line under "Waiting for one of you". Pure. */
 export const waitingLine = (paper: NeededPaper): string => `${paper.label}: sent or answered in the app`;
+const DOOR: Record<string, string> = { form: 'the loan form', documents: 'the Documents page', messenger_file: 'Messenger', messenger: 'Messenger' };
+/** An unread file that may be this paper, for the team. Empty = there is none. */
+const mayBeIn = ({ received }: NeededPaper): string => {
+   if (!received || !DOOR[received.door]) return '';
+   const at = new Date(received.at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+   return `. A file came in by ${DOOR[received.door]} at ${at} and is not read yet. It may be this paper.`;
+};
 /** One line under "Still missing". Pure. */
-export function missingLine(paper: NeededPaper): string {
+export const missingLine = (paper: NeededPaper): string => `${missingWords(paper)}${mayBeIn(paper)}`;
+function missingWords(paper: NeededPaper): string {
    if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
    if (!paper.missing.length) return 'history: one file that shows the whole month (28 days)';
    if (!paper.have.length) return `GCash or bank history: ${daysText(paper.missing)}`;

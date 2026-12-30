@@ -7,7 +7,15 @@
 export type DayRange = { from: string; to: string };
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
 /** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
-export type ReceivedFile = { at: string; door: string; files: number };
+export type ReceivedFile = {
+   at: string;
+   door: string;
+   files: number;
+   /** The row it is saved in. */
+   ref?: string;
+   /** We do not know which paper it is: the paper is still 'missing', and this file may be it. */
+   unsure?: boolean;
+};
 export type NeededPaper = {
    id: string;
    label: string;
@@ -26,7 +34,7 @@ export type NeededPaper = {
    wait?: string;
    /** With 'not_enough': the one thing to fix ('cut_off', 'short_history', …). */
    code?: string;
-   /** The unread file this paper waits on. */
+   /** The unread file that is this paper, or may be it (`unsure`). */
    received?: ReceivedFile;
 };
 /** `ref` = the link or the file it was asked on. */
@@ -62,7 +70,17 @@ const extrasOf = (p: Record<string, unknown>): Pick<NeededPaper, 'wait' | 'code'
    return {
       ...(typeof p.wait === 'string' ? { wait: p.wait } : {}),
       ...(typeof p.code === 'string' ? { code: p.code } : {}),
-      ...(r && typeof r.at === 'string' && typeof r.door === 'string' ? { received: { at: r.at, door: r.door, files: typeof r.files === 'number' ? r.files : 0 } } : {})
+      ...(r && typeof r.at === 'string' && typeof r.door === 'string'
+         ? {
+              received: {
+                 at: r.at,
+                 door: r.door,
+                 files: typeof r.files === 'number' ? r.files : 0,
+                 ...(typeof r.ref === 'string' ? { ref: r.ref } : {}),
+                 ...(r.unsure === true ? { unsure: true } : {})
+              }
+           }
+         : {})
    };
 };
 
@@ -228,8 +246,11 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
    };
 };
 
-/** They sent it or answered about it on the loan form: not missing, a person decides. */
-const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'reading';
+/**
+ * They sent it or answered about it on the loan form: not missing, a person decides. Or a file came in that is not read
+ * yet and is this paper, or may be it: not asked for now, the read says what it is.
+ */
+const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'reading' || !!p.received;
 
 /** We hold it, complete, whichever door it came in by. Pure. */
 export const weHold = (needed: StillNeeded | null | undefined, paper: string | null): boolean => paperIn(needed, paper)?.done === true;
