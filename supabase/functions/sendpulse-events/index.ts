@@ -696,7 +696,7 @@ async function runTapsRoute(svc: Svc, metaBody: unknown, rawBody: string, signat
 }
 
 // "The Page sent them something" (metaEchoes.ts): when we last sent to a person, and when someone on the team
-// last typed to them. Nothing arrives until the Page subscription includes message_echoes. Never throws.
+// last typed to them, and which papers they asked for by hand (never the text). Nothing arrives until the Page subscription includes message_echoes. Never throws.
 async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
    try {
       const outcome = await runMetaEchoes(metaBody, {
@@ -710,6 +710,10 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
             if (error) throw new Error(error.message);
             return data === 'saved' ? 'saved' : 'unknown';
          },
+         noteAsk: async (ask) => {
+            const { error } = await svc.rpc('typed_ask_note', { p_psid: ask.psid, p_at: new Date(ask.at).toISOString(), p_papers: ask.papers, p_mid: ask.mid });
+            if (error) throw new Error('not saved');
+         },
          botAppIds: async () => {
             const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_bot_app_ids').maybeSingle();
             return botAppIdsFrom((data as { value?: string } | null)?.value);
@@ -717,7 +721,7 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
       });
       if (outcome.echoes) {
          console.log(
-            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed}` +
+            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed} asks=${outcome.asks}` +
                `${outcome.otherApps.length ? ` other_apps=${outcome.otherApps.join(',')}` : ''}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
          );
       }

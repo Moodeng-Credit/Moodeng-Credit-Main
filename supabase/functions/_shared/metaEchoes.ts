@@ -16,9 +16,15 @@
 // AN ECHO IS NOT A MESSAGE FROM A PERSON. parseMetaWebhook, metaMessages and metaPostbacks all skip echoes;
 // this file is the only one that reads them. It keeps two times per person and never the text.
 //
+// WHICH PAPERS A TYPED MESSAGE ASKED FOR (2026-12-30). An ask typed by hand is an ask like any other, and nothing counted
+// it. So the text of a typed message is looked at here, in memory, by fixed words (askWords.ts), and only the names of the
+// papers are kept, with the time and Meta's message id (public.typed_ask_note). The text itself is still never saved and
+// never logged. No text in the echo = nothing is noted.
+//
 // HOW A POST IS TRUSTED. Like a read mark (metaReads.ts): kept only when the post carries Meta's signature and
 // the app secret is in the vault to check it. A forged echo could otherwise silence the bots for anyone.
 
+import { papersNamed } from './askWords.ts';
 import { isMetaPsid } from './metaInbound.ts';
 import { META_APP_ID, META_PAGE_ID } from './metaMessenger.ts';
 
@@ -76,6 +82,32 @@ export const parseMetaEchoes = (body: unknown, now = Date.now(), botAppIds: stri
    return [...newest.values()];
 };
 
+/** Papers a person of the team asked for in one typed message. The text is not in here, so nothing after this can keep or log it. */
+export type TypedAsk = { psid: string; at: number; mid: string; papers: string[] };
+
+/**
+ * Every typed message in the post that asks for a paper: all of them, not only the newest per person. Meta may repeat an echo,
+ * so one without a message id is left out: it could be counted twice. Pure.
+ */
+export const typedAsksIn = (body: unknown, now = Date.now(), botAppIds: string[] = []): TypedAsk[] => {
+   const asks = new Map<string, TypedAsk>();
+   const root = obj(body);
+   for (const entry of root?.object === 'page' && Array.isArray(root.entry) ? root.entry.map(obj) : []) {
+      for (const lane of ['messaging', 'standby'] as const) {
+         for (const event of Array.isArray(entry?.[lane]) ? (entry[lane] as unknown[]) : []) {
+            // The same reading of one echo as above decides who it went to, when, and if a person typed it.
+            const [echo] = parseMetaEchoes({ object: 'page', entry: [{ id: entry?.id, [lane]: [event] }] }, now, botAppIds);
+            const message = obj(obj(event)?.message);
+            const mid = str(message?.mid);
+            if (!echo?.typed || !mid || typeof message?.text !== 'string' || asks.size >= MAX_ECHOES) continue;
+            const papers = papersNamed(message.text);
+            if (papers.length) asks.set(mid, { psid: echo.psid, at: echo.at, mid, papers });
+         }
+      }
+   }
+   return [...asks.values()];
+};
+
 export type EchoSaveResult = 'saved' | 'unknown';
 
 export type MetaEchoesDeps = {
@@ -83,6 +115,8 @@ export type MetaEchoesDeps = {
    signature: () => Promise<'ok' | 'bad' | 'none'>;
    /** public.messenger_echo_seen */
    save: (echo: MetaEcho) => Promise<EchoSaveResult>;
+   /** public.typed_ask_note */
+   noteAsk?: (ask: TypedAsk) => Promise<void>;
    /** telegram_bot_settings.messenger_bot_app_ids: other bots on the Page, whose sends are not "the team typed". */
    botAppIds?: () => Promise<string[]>;
 };
@@ -100,6 +134,8 @@ export type MetaEchoesOutcome = {
    saved: number;
    unknown: number;
    typed: number;
+   /** Typed messages that asked for a paper, and were noted. */
+   asks: number;
    /** App ids, other than our own, that sent something in this post (for the log). */
    otherApps: string[];
    notes: string[];
@@ -107,10 +143,12 @@ export type MetaEchoesOutcome = {
 
 /** Keep the echoes in one webhook post. Never throws for one bad echo: it is noted and the rest go on. */
 export const runMetaEchoes = async (body: unknown, deps: MetaEchoesDeps): Promise<MetaEchoesOutcome> => {
-   const outcome: MetaEchoesOutcome = { echoes: 0, signature: 'not_checked', saved: 0, unknown: 0, typed: 0, otherApps: [], notes: [] };
+   const outcome: MetaEchoesOutcome = { echoes: 0, signature: 'not_checked', saved: 0, unknown: 0, typed: 0, asks: 0, otherApps: [], notes: [] };
    // Cheap first look: most posts carry no echo, and then no setting is read.
    if (!parseMetaEchoes(body).length) return outcome;
-   const echoes = parseMetaEchoes(body, Date.now(), deps.botAppIds ? await deps.botAppIds().catch(() => []) : []);
+   const now = Date.now();
+   const bots = deps.botAppIds ? await deps.botAppIds().catch(() => []) : [];
+   const echoes = parseMetaEchoes(body, now, bots);
    outcome.otherApps = [...new Set(echoes.map((e) => e.otherApp).filter((id): id is string => Boolean(id)))];
    outcome.echoes = echoes.length;
    outcome.signature = await deps.signature();
@@ -124,6 +162,14 @@ export const runMetaEchoes = async (body: unknown, deps: MetaEchoesDeps): Promis
          if (echo.typed) outcome.typed++;
       } catch (err) {
          outcome.notes.push(`${echo.lane} echo to=${echo.psid.slice(0, 4)}…: failed (${err instanceof Error ? err.message : String(err)})`);
+      }
+   }
+   for (const ask of deps.noteAsk ? typedAsksIn(body, now, bots) : []) {
+      try {
+         await deps.noteAsk?.(ask);
+         outcome.asks++;
+      } catch {
+         outcome.notes.push(`a typed ask was not noted (papers=${ask.papers.length})`);
       }
    }
    return outcome;

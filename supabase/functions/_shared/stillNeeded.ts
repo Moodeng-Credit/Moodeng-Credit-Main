@@ -291,7 +291,8 @@ export const neededForAi = (needed: StillNeeded, withDays: boolean, linkId: stri
       if (linkId && a.ref === linkId && a.by !== 'ai') continue;
       const paper = paperIn(needed, a.paper)?.label;
       const said = { by: a.by, words: a.words.slice(0, 300), ...(paper ? { paper } : {}) };
-      if (!asked.some((x) => x.by === said.by && x.words === said.words)) asked.push(said);
+      // The paper too: a message typed in the chat has no words of its own, and can ask for two papers.
+      if (!asked.some((x) => x.by === said.by && x.words === said.words && x.paper === said.paper)) asked.push(said);
    }
    const often = needed.papers.filter((p) => !p.done && p.asked >= ASKED_ENOUGH);
    return {

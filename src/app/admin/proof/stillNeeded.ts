@@ -95,11 +95,14 @@ export function parseStillNeeded(raw: unknown): StillNeeded | null {
    }
    return {
       papers,
-      asks: (Array.isArray(raw.asks) ? raw.asks : []).flatMap((a) =>
-         isObject(a) && isDate(a.at) && (a.by === 'team' || a.by === 'app' || a.by === 'ai')
-            ? [{ at: a.at, by: a.by, words: typeof a.words === 'string' ? a.words : '' }]
-            : []
-      ),
+      asks: (Array.isArray(raw.asks) ? raw.asks : [])
+         .flatMap((a): PastAsk[] =>
+            isObject(a) && isDate(a.at) && (a.by === 'team' || a.by === 'app' || a.by === 'ai')
+               ? [{ at: a.at, by: a.by, words: typeof a.words === 'string' ? a.words : '' }]
+               : []
+         )
+         // One message typed in the chat that asks for two papers comes as two rows with the same words: one line.
+         .filter((a, n, all) => all.findIndex((b) => b.at === a.at && b.by === a.by && b.words === a.words) === n),
       openLinks: count(raw.open_links)
    };
 }

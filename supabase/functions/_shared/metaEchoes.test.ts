@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
-import { botAppIdsFrom, type MetaEcho, parseMetaEchoes, runMetaEchoes } from './metaEchoes.ts';
+import { botAppIdsFrom, type MetaEcho, parseMetaEchoes, runMetaEchoes, typedAsksIn, type TypedAsk } from './metaEchoes.ts';
 import { parseMetaWebhook } from './metaInbound.ts';
 import { metaPostbacks } from './metaMenu.ts';
 import { META_APP_ID } from './metaMessenger.ts';
@@ -108,4 +108,61 @@ Deno.test('the bot-apps setting: ids only, however they were typed in', () => {
    assertEquals(botAppIdsFrom('"555555555555555"'), ['555555555555555']);
    assertEquals(botAppIdsFrom('["555555555555555","666666666666666"]'), ['555555555555555', '666666666666666']);
    assertEquals([botAppIdsFrom(null), botAppIdsFrom(''), botAppIdsFrom('sendpulse')], [[], [], []]);
+});
+
+const ASK = 'Hi Ana, paki-send po ang payslip mo';
+/** One post through the whole path, and everything that was printed meanwhile. */
+const run = async (events: unknown[], over: { noteAsk?: (a: TypedAsk) => Promise<void>; signature?: 'ok' | 'bad'; bots?: string[]; lane?: 'messaging' | 'standby' } = {}) => {
+   const asks: TypedAsk[] = [];
+   const printed: string[] = [];
+   const real = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+   for (const k of ['log', 'warn', 'error', 'info'] as const) console[k] = (...a: unknown[]) => void printed.push(a.map(String).join(' '));
+   try {
+      const outcome = await runMetaEchoes(page(over.lane ?? 'standby', events), {
+         signature: () => Promise.resolve(over.signature ?? 'ok'),
+         save: () => Promise.resolve('saved'),
+         noteAsk: over.noteAsk ?? ((a) => (asks.push(a), Promise.resolve())),
+         botAppIds: () => Promise.resolve(over.bots ?? [])
+      });
+      return { asks, outcome, said: printed.join('\n') + JSON.stringify(outcome) };
+   } finally {
+      Object.assign(console, real);
+   }
+};
+
+Deno.test('a person typed an ask for a paper: noted once, with the papers and never the text', async () => {
+   const { asks, outcome, said } = await run([echo(ANA, T, INBOX_APP, { text: ASK })]);
+   assertEquals(asks, [{ psid: ANA, at: T, mid: `m_${ANA}_${T}`, papers: ['papers_payslips'] }]);
+   assertEquals([outcome.asks, outcome.typed, outcome.saved], [1, 1, 1]);
+   assertEquals([said.includes('paki-send'), said.includes('payslip')], [false, false]);
+});
+
+Deno.test('no ask is noted: no paper named, no text, our own app, another bot, no message id, a post we can not trust', async () => {
+   const none = async (events: unknown[], over = {}) => assertEquals((await run(events, over)).asks, []);
+   await none([echo(ANA, T, INBOX_APP, { text: 'Thanks for sending your payslip' })]);
+   await none([echo(ANA, T, INBOX_APP, { text: undefined, attachments: [{ type: 'image' }] })]);
+   await none([echo(ANA, T, META_APP_ID, { text: ASK })]);
+   await none([echo(ANA, T, '555555555555555', { text: ASK })], { bots: ['555555555555555'] });
+   await none([echo(ANA, T, INBOX_APP, { text: ASK, mid: undefined })]);
+   await none([echo(ANA, T, INBOX_APP, { text: ASK })], { signature: 'bad' });
+   await none([{ sender: { id: ANA }, recipient: { id: PAGE }, timestamp: T, message: { mid: 'm_1', text: ASK } }]);
+});
+
+Deno.test('several typed messages in one post are each noted; the same message twice is one', async () => {
+   const first = echo(ANA, T, INBOX_APP, { text: ASK });
+   const { asks } = await run([first, first, echo(ANA, T + 9000, INBOX_APP, { text: 'and pasend din ng GCash history' }), echo(BEN, T, INBOX_APP, { text: ASK })]);
+   assertEquals(asks.map((a) => [a.psid, a.papers]), [
+      [ANA, ['papers_payslips']],
+      [ANA, ['papers_history']],
+      [BEN, ['papers_payslips']]
+   ]);
+   // Both lanes of one post.
+   const both = { object: 'page', entry: [{ id: PAGE, messaging: [first], standby: [first] }] };
+   assertEquals(typedAsksIn(both, now).length, 1);
+});
+
+Deno.test('the note fails: the two times are still kept, and the log says only how many papers', async () => {
+   const { outcome, said } = await run([echo(ANA, T, INBOX_APP, { text: ASK })], { noteAsk: (a) => Promise.reject(new Error(`bad row ${a.papers} ${ASK}`)) });
+   assertEquals([outcome.saved, outcome.asks, outcome.notes], [1, 0, ['a typed ask was not noted (papers=1)']]);
+   assertEquals(said.includes('payslip'), false);
 });

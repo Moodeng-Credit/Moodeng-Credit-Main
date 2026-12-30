@@ -95,6 +95,14 @@ describe('reading the answer', () => {
       expect(needed?.asks).toEqual([{ at: '2026-04-08T13:32:00Z', by: 'ai', words: '' }]);
       expect(needed).toMatchObject({ openLinks: 0 });
    });
+   it('a message typed in the chat that asks for two papers is one line', () => {
+      const typed = { at: '2026-04-08T13:32:00Z', by: 'team', words: 'typed in the chat', ref: 't1' };
+      const needed = parseStillNeeded({
+         papers: [],
+         asks: [{ ...typed, paper: 'papers_payslips' }, { ...typed, paper: 'papers_history' }, { ...typed, at: '2026-04-08T14:00:00Z' }]
+      });
+      expect(needed?.asks.map(askLine)).toEqual(['9:32 pm · Team · typed in the chat', '10:00 pm · Team · typed in the chat']);
+   });
    it('days that cannot be read: nothing at all, never the wrong days', () => {
       for (const missing of ['no', [null], [{ from: 'soon', to: 1 }]]) expect(parseStillNeeded(raw([paper({ missing })]))).toBeNull();
    });
