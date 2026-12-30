@@ -125,6 +125,7 @@ import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
 import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
+import LockedFormTap from '@/views/dashboard/components/LockedFormTap';
 import SickStep from '@/views/dashboard/components/SickStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
@@ -472,6 +473,9 @@ const REASON_CHECK_IDLE = { status: 'idle' as const, hint: '', suggestion: '', c
 const REASON_CHECK_PENDING = { status: 'pending' as const, hint: '', suggestion: '', category: '' as const };
 
 /** Which loan-form rule stopped a submit, so PostHog shows what trips borrowers (8 of 16 needed 3+ taps). */
+/** For this long after the calendar opened, a tap on it is still meant for the box that opened it. */
+const CALENDAR_SETTLE_MS = 450;
+
 const trackLoanFormRule = (event: string, properties: Record<string, unknown>) => {
    if (!import.meta.env.PROD) return;
    posthog.capture(event, properties);
@@ -968,6 +972,9 @@ export default function LoanRequestModal({
    const verifyAtSubmit = !isIdLoan && !isPending && !journey.onboarding && journey.stage === 'apply';
    // Pre-KYC gate, call booked or done but no ✅ yet: say plainly they're not approved (not "finish setting up").
    const awaitingApproval = formLocked && journey.stage === 'call_booked';
+   const lockedWhy = awaitingApproval
+      ? "You're not approved yet, so you can't send a request. The team approves you after your call."
+      : `Finish setting up first to send a request — you're on step ${journey.step} of 3.`;
    const formRef = useRef<HTMLFormElement | null>(null);
    const reasonTextareaRef = useRef<HTMLTextAreaElement | null>(null);
    const dismissGestureRef = useRef<{ x: number; y: number; mode: DismissGestureMode } | null>(null);
@@ -1141,11 +1148,6 @@ export default function LoanRequestModal({
       if (!min || !Number.isFinite(repay) || repay >= min.amount) return null;
       const key = `${loanAmount}|${totalRepaymentAmount}|${days}`;
       return returnAckRef.current === key ? null : { ...min, key };
-   };
-   const nudgeLockedForm = () => {
-      setVerifyNudge(true);
-      window.setTimeout(() => setVerifyNudge(false), 1200);
-      document.getElementById('loan-verify-top')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
    };
    // Live verdict from the DeepSeek effort check on the reason field. 'idle' = nothing worth
    // checking yet, 'checking' = call in flight, 'weak' = it came back with a hint,
@@ -1858,7 +1860,10 @@ export default function LoanRequestModal({
       if (next !== salaryDay) setSalaryDay?.(next);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- paydayDueDays is rebuilt every render; paydaysKey stands for it
    }, [isOpen, asksPayday, paydayNoFixed, paydayKnown, paydaysKey, today, selectedDate, salaryDay, setSalaryDay]);
+   // A second quick tap lands on the calendar that has just opened: it must not close it again, nor pick a day.
+   const calendarOpenedAt = useRef(0);
    const openDateCalendar = () => {
+      calendarOpenedAt.current = Date.now();
       setCalendarMonth(selectedCalendarDate ?? todayDate);
       setIsCalendarOpen(true);
    };
@@ -3394,7 +3399,7 @@ export default function LoanRequestModal({
                         ) : null}
                         {showVerify ? (
                            <div
-                              className={`flex items-center gap-md-2 overflow-hidden rounded-md-lg border border-md-neutral-400 bg-[#fff6d0] px-md-3 py-md-2 ${
+                              className={`flex shrink-0 items-center gap-md-2 overflow-hidden rounded-md-lg border border-md-neutral-400 bg-[#fff6d0] px-md-3 py-md-2 ${
                                  verifyNudge ? 'blocked-tap-attention' : ''
                               }`}
                               data-tour-target="loan-verification-card"
@@ -3447,7 +3452,7 @@ export default function LoanRequestModal({
                         {topNotice}
 
                         {/* Locked until verified: visible (so they see what they're working toward) but
-                            greyed out; a tap anywhere on it points them at the card above. */}
+                            greyed out; a tap anywhere on it says why, right there, with the button to their next step. */}
                         <div className="relative">
                            <div
                               aria-disabled={formLocked || undefined}
@@ -3616,7 +3621,8 @@ export default function LoanRequestModal({
                                           Set Repayment Date
                                        </label>
                                        <div
-                                          className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
+                                          // Darker while the thumb is on it: an answer before the calendar is drawn on a slow phone.
+                                          className={`relative flex items-center ${inputShellClass} active:!bg-md-primary-100 ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
                                        >
                                           {/* Tap the date or the calendar to pick another day (7..31 days out). */}
                                           <input
@@ -3909,12 +3915,16 @@ export default function LoanRequestModal({
                               </div>
                            </div>
                            {formLocked ? (
-                              <button
-                                 aria-label="Finish setting up first to request a loan"
-                                 className="absolute inset-0 z-10 cursor-not-allowed rounded-md-lg"
-                                 onClick={nudgeLockedForm}
-                                 type="button"
-                              />
+                              <LockedFormTap onTap={() => trackLoanFormRule('loan_form_locked_tap', { stage: journey.stage })} why={lockedWhy}>
+                                 <button
+                                    className="min-h-[44px] w-fit rounded-[12px] bg-md-primary-1200 px-md-3 text-md-b2 font-semibold text-md-neutral-100 transition duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
+                                    onClick={journey.go}
+                                    type="button"
+                                 >
+                                    {journey.cta}
+                                    <span aria-hidden="true"> →</span>
+                                 </button>
+                              </LockedFormTap>
                            ) : null}
                         </div>
 
@@ -3935,9 +3945,7 @@ export default function LoanRequestModal({
                                        ? verifyPendingNote
                                        : verifyAtSubmit
                                          ? "When you send this, you'll verify your ID (about 2 minutes). What you typed is kept."
-                                         : awaitingApproval
-                                           ? "You're not approved yet, so you can't send a request. The team approves you after your call."
-                                           : `Finish setting up first to send a request — you're on step ${journey.step} of 3.`}
+                                         : lockedWhy}
                                  </span>
                               </div>
                               {verifyAtSubmit ? null : (
@@ -4020,6 +4028,9 @@ export default function LoanRequestModal({
                aria-modal="true"
                className="fixed inset-0 z-[90] flex items-center justify-center bg-[#1f1b29]/20 px-[21px]"
                onClick={() => setIsCalendarOpen(false)}
+               onClickCapture={(event) => {
+                  if (Date.now() - calendarOpenedAt.current < CALENDAR_SETTLE_MS) event.stopPropagation();
+               }}
                onMouseDown={(event) => event.stopPropagation()}
                role="dialog"
             >
