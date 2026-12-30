@@ -28,6 +28,7 @@ const STOP_STEP_LABEL: Record<string, string> = {
    left_for_id_check: 'Left for the ID check',
    papers: 'Papers (the form wants a paper first)',
    video_answers: 'Video questions',
+   second_contact: 'Second contact (WhatsApp or Viber)',
    sick: 'Questions about the illness'
 };
 

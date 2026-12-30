@@ -41,9 +41,11 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // "Who is close to a loan" on Home (@/app/admin/close): names, jobs, what is missing, and the questions we ask our AI about them.
 // Admin → Collect saves what was said on a call in the team's log (admin_audit_logs), so that table goes with them.
 // What people wrote on Messenger about paying back (admin_chat_promises) is in their own words.
+// The second contact number typed at the end of a loan request (@/lib/secondContact): save_my_second_contact, and `second_contact_number`
+// with every `users` row.
 // admin_web_pay_papers carries whole money histories (@/app/admin/user/webPayApi).
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/(?:admin_audit_logs|bet_whose)\b|\/functions\/v1\/(?:person-update|close-people)\b|\/rest\/v1\/rpc\/(admin_people_paths|admin_people_standing|admin_stuck_now|admin_stuck_page|admin_stuck_people|admin_stuck_person|admin_stuck_saved|save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|say_cant_get_paper|say_other_proof|say_no_electric_bill|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind|admin_claude_reads|admin_claude_line|admin_claude_skill|admin_judge_claude_read|admin_chat_promises|admin_web_pay_papers)\b/.test(
+   /\/rest\/v1\/(?:admin_audit_logs|bet_whose)\b|\/functions\/v1\/(?:person-update|close-people)\b|\/rest\/v1\/rpc\/(admin_people_paths|admin_people_standing|admin_stuck_now|admin_stuck_page|admin_stuck_people|admin_stuck_person|admin_stuck_saved|save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|say_cant_get_paper|say_other_proof|say_no_electric_bill|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind|admin_claude_reads|admin_claude_line|admin_claude_skill|admin_judge_claude_read|admin_chat_promises|admin_web_pay_papers|save_my_second_contact)\b/.test(
       url
    );
 
@@ -83,7 +85,7 @@ const SENSITIVE_HEADERS = new Set(['authorization', 'cookie', 'set-cookie', 'api
 // JSON body keys whose values are secrets/PII — redact wherever they appear. pay_route, pay_route_at and
 // pay_route_check travel with every `users` row.
 const SENSITIVE_BODY_KEY =
-   /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route|\breach)/i;
+   /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route|second_contact|\breach)/i;
 
 // URL fragments for endpoints whose bodies are all-credential — drop the body wholesale.
 const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/functions\/v1\/(withdraw|repay|lend|fund)/i;

@@ -37,6 +37,7 @@ import { useMyPapersAtOpen } from '@/hooks/useMyPapers';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useSecondContactAsk } from '@/hooks/useSecondContactAsk';
 import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
@@ -90,6 +91,7 @@ import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushS
 import { type QuickQuestion } from '@/lib/quickQuestions';
 import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { saveSecondContact, type SecondContactApp } from '@/lib/secondContact';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
 // HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
 // my_statement_state() says required and stale (switch statement_required). Off / failing → nothing changes.
@@ -126,6 +128,7 @@ import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import LockedFormTap from '@/views/dashboard/components/LockedFormTap';
+import SecondContactStep from '@/views/dashboard/components/SecondContactStep';
 import SickStep from '@/views/dashboard/components/SickStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
@@ -212,6 +215,8 @@ interface LoanRequestModalProps {
    whyNowQuestion?: QuickQuestion | null;
    /** Switch sick_questions: ask how serious it is when the reason mentions illness. Default false: never asked. */
    sickQuestions?: boolean;
+   /** The developer preview only: show "Which do you use most?" without asking the server. */
+   previewSecondContact?: boolean;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -822,7 +827,7 @@ function IdLoanTermsFields({
 // contact step only when they have no verified line yet, and — in the 'open' flow only — the
 // video call when there's no referral code. (In the call/approval flows, PART 1 · Connect happens
 // before any of this; see ConnectStep.)
-type RequestStepKey = 'terms' | 'bio1' | 'bio2' | 'job' | 'contacts' | 'social' | 'videocall' | 'income';
+type RequestStepKey = 'terms' | 'bio1' | 'bio2' | 'job' | 'contacts' | 'social' | 'videocall' | 'income' | 'second_contact';
 
 // Human labels for each possible step key, used by the progress rail below.
 const STEP_KEY_LABEL: Record<RequestStepKey, string> = {
@@ -833,7 +838,8 @@ const STEP_KEY_LABEL: Record<RequestStepKey, string> = {
    contacts: 'Contact',
    social: 'Instagram / TikTok',
    videocall: 'Meet the team',
-   income: 'Proof of income'
+   income: 'Proof of income',
+   second_contact: 'WhatsApp or Viber'
 };
 
 // Progress rail shown at the bottom of the multi-step request flow. Path-aware: the number of
@@ -929,6 +935,7 @@ export default function LoanRequestModal({
    whyNowCard = false,
    whyNowQuestion = null,
    sickQuestions = false,
+   previewSecondContact = false,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -1096,6 +1103,10 @@ export default function LoanRequestModal({
    // Their reason mentions illness: who, how serious, more costs, who else pays (@/lib/sickReason). Asked after the
    // terms; the answers wait on the phone with this exact reason until the request is created (RequestBoard saves them).
    const [showSickStep, setShowSickStep] = useState(false);
+   // "Which do you use most?" (WhatsApp or Viber): the last question, once, and never in the way of the request.
+   const secondContactAsked = useSecondContactAsk(isOpen && !isIdLoan ? user?.id : null) || previewSecondContact;
+   const [showSecondContact, setShowSecondContact] = useState(false);
+   const secondContactDoneRef = useRef(false);
    // "Why now?" (switch why_now_card, default off): one card before the terms for a re-request within 48h
    // of repaying. The server decides (why_now_card_state); off / loading / error = not shown, modal unchanged.
    const [whyNowAnswered, setWhyNowAnswered] = useState(false);
@@ -1428,23 +1439,27 @@ export default function LoanRequestModal({
       ...(needsJobStep || jobStepDone ? (['job'] as const) : []),
       ...(needsVideoCallStep ? (['videocall'] as const) : []),
       // Last, because it's the one step that leaves the form (see handleLoanFormSubmit).
-      ...(needsIncomeStep ? (['income'] as const) : [])
+      ...(needsIncomeStep ? (['income'] as const) : []),
+      // Not behind the proof of income: from there the request goes out by itself.
+      ...(secondContactAsked && !needsIncomeStep ? (['second_contact'] as const) : [])
    ];
-   const currentStepKey: RequestStepKey = showIncomeGate
-      ? 'income'
-      : showSocialStep
-        ? 'social'
-        : showJobStep
-          ? 'job'
-          : showContactsStep
-            ? 'contacts'
-            : showVideoCallStep
-              ? 'videocall'
-              : showBorrowerContextStep
-                ? bioPage === 1
-                   ? 'bio1'
-                   : 'bio2'
-                : 'terms';
+   const currentStepKey: RequestStepKey = showSecondContact
+      ? 'second_contact'
+      : showIncomeGate
+        ? 'income'
+        : showSocialStep
+          ? 'social'
+          : showJobStep
+            ? 'job'
+            : showContactsStep
+              ? 'contacts'
+              : showVideoCallStep
+                ? 'videocall'
+                : showBorrowerContextStep
+                  ? bioPage === 1
+                     ? 'bio1'
+                     : 'bio2'
+                  : 'terms';
    const currentStep = Math.max(1, requestSteps.indexOf(currentStepKey) + 1);
    // Show the rail whenever the borrower is inside the request flow (verified, approved, past the
    // optional referral step) and the journey is more than a single screen.
@@ -1494,6 +1509,7 @@ export default function LoanRequestModal({
          papersRuleOnRef.current = false;
          setShowVideoAnswers(false);
          videoAnswersDoneRef.current = false;
+         setShowSecondContact(false);
          setShowJobStep(false);
          setShowReferralStep(resume.flow.showReferralStep);
          setShowBorrowerContextStep(resume.flow.showBorrowerContextStep);
@@ -1541,6 +1557,7 @@ export default function LoanRequestModal({
       papersRuleOnRef.current = false;
       setShowVideoAnswers(false);
       videoAnswersDoneRef.current = false;
+      setShowSecondContact(false);
       setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
@@ -1707,6 +1724,7 @@ export default function LoanRequestModal({
             bioPage,
             showPapersStep: papersStep !== null,
             showVideoAnswers,
+            showSecondContact,
             showSickStep
          })
       });
@@ -1728,6 +1746,7 @@ export default function LoanRequestModal({
       borrowerContextPromptSeen,
       papersStep,
       showVideoAnswers,
+      showSecondContact,
       showSickStep,
       appliedReferral,
       borrowerContext,
@@ -2531,6 +2550,17 @@ export default function LoanRequestModal({
          return;
       }
 
+      // "Which do you use most?" (WhatsApp or Viber): the very last question, before the ID check or the send. Not when the
+      // form is sending by itself (back from the ID check or /documents): that request goes out without another tap.
+      if (secondContactAsked && !secondContactDoneRef.current && !autoSubmittedRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowSecondContact(true);
+         return;
+      }
+
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
       const bioDone = showBorrowerContextStep || borrowerContextPromptSeen;
@@ -2564,7 +2594,11 @@ export default function LoanRequestModal({
       (!needsVideoCallStep || videoCallStepDone) &&
       incomeDocGate(Number(loanAmount), incomeDocFacts).ok &&
       !(incomeAsk.loanRequest && !incomeAskSkippedRef.current) &&
-      !videoQuestions.due;
+      !videoQuestions.due &&
+      !(secondContactAsked && !secondContactDoneRef.current);
+   // Still a question of ours between the papers step and the send.
+   const askedAfterPapers =
+      (videoQuestions.due && !videoAnswersDoneRef.current) || (secondContactAsked && !secondContactDoneRef.current);
    const working = isSubmitting || looking || isCheckingBeforeVerify;
    // The cover: from the moment it really goes out, or while the form goes on by itself after a later step.
    const covered = isSubmitting || (goingOn && working);
@@ -2683,6 +2717,19 @@ export default function LoanRequestModal({
       keepSickAnswers(user.id, reason, answers);
       setShowSickStep(false);
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
+   };
+
+   // Saved or not, the request goes on: this number is only a second way to reach them.
+   const handleSecondContactAnswer = async (app: SecondContactApp | 'none', digits: string | null) => {
+      const saved = isPreviewUser || (await saveSecondContact(app, digits));
+      trackLoanFormRule('loan_form_second_contact', { app, saved });
+      secondContactDoneRef.current = true;
+      setShowSecondContact(false);
+      // The papers were already checked on the way here.
+      papersPassRef.current = true;
+      setGoingOn(true);
+      look(true);
+      goOn();
    };
 
    const handleSocialStepContinue = (saved: SocialHandles) => {
@@ -2947,8 +2994,8 @@ export default function LoanRequestModal({
             <header
                // Above the cover: they can still close it.
                className={`${covered ? 'relative z-[31] ' : ''}flex touch-none cursor-grab select-none items-center justify-between px-5 active:cursor-grabbing ${
-                  isLoanAccessGated || showContactsStep || showJobStep || showSocialStep
-                     ? 'bg-[#f3ecff] pb-0 pt-5 sm:pt-3'
+                  isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showSecondContact
+                     ? 'bg-[#f3ecff] pb-0 pt-5 dark:bg-[#211735] sm:pt-3'
                      : 'border-b border-[#e7e0ec] pb-4 pt-6 sm:pt-4'
                }`}
                onPointerDown={(event) => startDismissGesture(event, 'down')}
@@ -2957,7 +3004,7 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {papersStep || showVideoAnswers ? (
+                  {papersStep || showVideoAnswers || showSecondContact ? (
                      <h2 className="sr-only">Before you send</h2>
                   ) : showPaydayFirst &&
                   !shouldShowReferralStep &&
@@ -3209,9 +3256,9 @@ export default function LoanRequestModal({
                   onBack={() => setPapersStep(null)}
                   onKeepChecking={keepsChecking ? onClose : undefined}
                   // Only when the ID check really is what comes next.
-                  verifyNext={verifyAtSubmit && !(videoQuestions.due && !videoAnswersDoneRef.current)}
+                  verifyNext={verifyAtSubmit && !askedAfterPapers}
                   // The slide only where this really sends the request.
-                  sendsNow={isVerified && !(videoQuestions.due && !videoAnswersDoneRef.current)}
+                  sendsNow={isVerified && !askedAfterPapers}
                   onSend={() => {
                      setPapersStep(null);
                      setGoingOn(true);
@@ -3239,6 +3286,8 @@ export default function LoanRequestModal({
                      goOn();
                   }}
                />
+            ) : showSecondContact ? (
+               <SecondContactStep onAnswer={handleSecondContactAnswer} onBack={() => setShowSecondContact(false)} />
             ) : showIncomeAsk ? (
                <IncomeAskStep
                   language={reasonLocale === 'fil' ? 'fil' : 'en'}

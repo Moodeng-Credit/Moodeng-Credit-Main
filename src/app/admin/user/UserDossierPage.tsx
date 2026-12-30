@@ -92,6 +92,7 @@ import { ReachBlock } from '@/app/admin/user/ReachBlock';
 import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
 import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
 import { SamePersonBanner } from '@/app/admin/user/SamePersonBanner';
+import { loadSecondContact } from '@/app/admin/user/secondContactApi';
 import StatementsRow from '@/app/admin/user/StatementsRow';
 import TeamSummaries from '@/app/admin/user/TeamSummaries';
 import {
@@ -287,6 +288,8 @@ interface Contact {
    title?: string;
    /** They proved it is theirs. */
    ok?: boolean;
+   /** A few words behind it, like "not checked yet". */
+   note?: string;
 }
 
 type HeaderProps = {
@@ -328,6 +331,16 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
    // Remembered in this browser, so the search box and Home can offer them again.
    const shownName = realName || u.display_name || u.username;
    useEffect(() => noteRecentPerson({ id: u.id, name: shownName }), [u.id, shownName]);
+   const [secondContact, setSecondContact] = useState<Contact | null>(null);
+   useEffect(() => {
+      let gone = false;
+      void loadSecondContact(u.id).then((line) => {
+         if (!gone) setSecondContact(line);
+      });
+      return () => {
+         gone = true;
+      };
+   }, [u.id, turn]);
    const fb = facebookLinks(u);
    const contacts = [
       u.email && !u.email.endsWith('.invalid') && !u.email.endsWith('@moodeng.app')
@@ -357,6 +370,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
            }
          : null,
       u.viber_number ? { label: 'Viber', value: u.viber_number, ok: Boolean(u.viber_verified_at) } : null,
+      secondContact,
       // The number they signed in with: for many people the only phone we have.
       u.phone && u.phone.replace(/\D/g, '') !== u.whatsapp_number?.replace(/\D/g, '')
          ? { label: 'Phone', value: `+${u.phone.replace(/\D/g, '')}`, title: 'The phone they signed in with', ok: true }
@@ -463,7 +477,8 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
                               className="min-w-0 break-all rounded text-white no-underline hover:underline"
                               href={c.href}
                               rel="noreferrer"
-                              target="_blank"
+                              // Opens the Viber app: a new tab would stay empty.
+                              target={c.href.startsWith('viber:') ? undefined : '_blank'}
                               title={c.title}
                            >
                               {c.value}
@@ -474,6 +489,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps)
                            </span>
                         )}
                         {c.ok ? <BadgeCheck aria-label="Confirmed" className="size-4 shrink-0 text-emerald-300" role="img" /> : null}
+                        {c.note ? <span className="shrink-0 font-normal text-[#a89bb8]">{c.note}</span> : null}
                         {c.label === 'Facebook' && fb.search && fb.main !== fb.search ? (
                            <a
                               className={`${LINK} ml-1`}
