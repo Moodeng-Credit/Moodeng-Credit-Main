@@ -76,7 +76,7 @@ import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './who
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
 import { answeredBefore, FIXED_ASK_DAYS, listAsks, listAsksForPay, loadOnFile, paydayHistoryHeld, payPaperHeld, withoutThisSend } from './fileAsks.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
-import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
+import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, type AskItem, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
@@ -2227,7 +2227,8 @@ const OPINION_READS = 3;
 /** One AI question as the borrower sees it (income_documents.questions). `team` is the AI's original wording. */
 // kind: 'text' = typed answer; 'file' = "can you add more?" (they send new files); 'photo' = one screenshot
 // attached as the answer itself (saved as `photo:<storage path>`, see PHOTO_ANSWER_PREFIX).
-export type BorrowerQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' | 'photo' };
+// `items` = the things it is about, one box each (askMore.ts AskItem).
+export type BorrowerQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' | 'photo'; items?: AskItem[] };
 export type BorrowerAnswer = { id: string; a: string; at: string; via: 'page' | 'messenger' };
 
 const QUESTIONS_SYSTEM = `A small lender's team has questions about a borrower's proof-of-income document. The borrowers are Filipino or Indonesian, often not strong readers. Rewrite each team question as the message we send the borrower:

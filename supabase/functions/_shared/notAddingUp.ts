@@ -25,6 +25,7 @@ import { takenOff, trueLines } from './payslipLines.ts';
 import { unseenDays } from './photoGaps.ts';
 import { sameBank } from './proofChecks.ts';
 import { saidPay } from './saidPay.ts';
+import { type AskItem, askItems } from './askMore.ts';
 import { mostRuns, savedRuns, UNNAMED_ASK, UNNAMED_PAYS, unnamedAsk, type UnnamedRun, unnamedRuns, unnamedText } from './unnamedPays.ts';
 import { mostWebRuns, savedWebRuns, WEB_PAYS, type WebRun, webRuns, webRunsWords } from './webPays.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
@@ -164,7 +165,7 @@ export type Doubt = {
    /** What to ask, or what to look at. */
    ask: string;
    /** The same thing asked of them, in the app: no accusing, nothing about what they said before. */
-   borrower?: { en: string; local: string; kind?: 'text' | 'photo' };
+   borrower?: { en: string; local: string; kind?: 'text' | 'photo'; items?: AskItem[] };
    file: DoubtFile | null;
    /** The comparison itself is an AI's read (video answers only). */
    ai?: boolean;
@@ -335,7 +336,7 @@ function names(input: DoubtInput): Found {
                ? approved
                   ? 'The paper is approved.'
                   : `${notCounted}${slip ? 'If their answer explains it, approve the paper and its pay counts.' : 'See if their answer explains it.'}`
-               : `${notCounted}${asked ? 'The app asked them whose it is and why they sent it. No answer yet.' : 'Ask whose it is and why they sent it.'}`,
+               : `${notCounted}${asked ? 'The app asked them whose it is. No answer yet.' : 'Ask whose it is and why they sent it.'}`,
             file: theFile(
                list(d.files).map((f) => obj(f).path),
                null,
@@ -608,27 +609,30 @@ function payslip(input: DoubtInput): Found {
          all.length > 1
             ? `${best.taken ? `of the ${peso(best.taken)} taken off, ` : 'the payslip takes '}${linesText(all, best.taken ? 'is' : 'for', 'and', 'more')}`
             : `${peso(odd.php)}${best.taken ? ` of the ${peso(best.taken)} taken off` : ''} is ${quoted(odd.label, 60)}`;
+      const { reply } = askedOf(input, 'payslip_unexplained');
       return done({
          key: 'payslip_unexplained',
          topic: 'payslip',
          label: DOUBT_LABEL.payslip,
-         text: `${heard ? `On video they said ${quoted(heard.said, 110)}, but ${part}.` : `${upper(part)}.`}${told ? ` ${upper(told)}.` : ''}`,
-         ask: told ? 'Ask if that is it.' : all.length > 1 ? 'Ask what they are.' : 'Ask what it is.',
+         text: `${heard ? `On video they said ${quoted(heard.said, 110)}, but ${part}.` : `${upper(part)}.`}${told ? ` ${upper(told)}.` : ''}${reply ? ` Asked in the app, ${reply}.` : ''}`,
+         ask: reply ? 'See if that explains it.' : told ? 'Ask if that is it.' : all.length > 1 ? 'Ask what they are.' : 'Ask what it is.',
          // A note from the call may explain it already: that one is the team's to look at.
-         ...(told
+         ...(told || reply
             ? {}
             : {
                  borrower:
                     all.length > 1
                        ? {
-                            en: `Your payslip shows money taken for ${all.length} things: ${linesText(all, 'for', 'and', 'more')}. What are they for? If they are loans, how much is left on each?`,
+                            en: `Your payslip shows money taken for ${all.length} things: ${linesText(all, 'for', 'and', 'more')}. What is each one for?`,
+                            ...askItems(all, 'what'),
                             // FIL: native check
-                            local: `May kaltas sa payslip mo: ${linesText(all, 'para sa', 'at', 'pa')}. Para saan ang mga ito? Kung utang, magkano pa ang natitira sa bawat isa?`
+                            local: `May kaltas sa payslip mo: ${linesText(all, 'para sa', 'at', 'pa')}. Para saan ang bawat isa?`
                          }
                        : {
-                            en: `Your payslip shows ${peso(odd.php)} taken for ${quoted(odd.label, 40)}. What is it for? If it is a loan, how much is left?`,
+                            en: `Your payslip shows ${peso(odd.php)} taken for ${quoted(odd.label, 40)}. What is it for?`,
+                            ...askItems([odd], 'what'),
                             // FIL: native check
-                            local: `May kaltas na ${peso(odd.php)} sa payslip mo para sa ${quoted(odd.label, 40)}. Para saan ito? Kung utang, magkano pa ang natitira?`
+                            local: `May kaltas na ${peso(odd.php)} sa payslip mo para sa ${quoted(odd.label, 40)}. Para saan ito?`
                          }
               }),
          file: best.file
@@ -790,15 +794,17 @@ const slipLoanAsk = (loans: Slip['lines'], times: number) => {
    const [top] = loans;
    if (loans.length > 1)
       return {
-         en: `Your payslip shows money taken for ${loans.length} loans: ${linesText(loans, 'for', 'and', 'more')}. How much is left on each, and when is the last payment?`,
+         en: `Your payslip shows money taken for ${loans.length} loans: ${linesText(loans, 'for', 'and', 'more')}. How much is left on each?`,
+         ...askItems(loans, 'left'),
          // FIL: native check
-         local: `May kaltas sa payslip mo para sa ${loans.length} utang: ${linesText(loans, 'para sa', 'at', 'pa')}. Magkano pa ang natitira sa bawat isa, at kailan ang huling bayad?`
+         local: `May kaltas sa payslip mo para sa ${loans.length} utang: ${linesText(loans, 'para sa', 'at', 'pa')}. Magkano pa ang natitira sa bawat isa?`
       };
    const name = quoted(top.label, 40);
    return {
-      en: `${times > 1 ? `${times} of your payslips each show` : 'Your payslip shows'} ${peso(top.php)} taken for ${name}. How much is left to pay, and when is the last payment?`,
+      en: `${times > 1 ? `${times} of your payslips each show` : 'Your payslip shows'} ${peso(top.php)} taken for ${name}. How much is left to pay?`,
+      ...askItems([top], 'left'),
       // FIL: native check
-      local: `May kaltas na ${peso(top.php)} sa ${times > 1 ? `${times} payslip` : 'payslip'} mo para sa ${name}. Magkano pa ang natitira, at kailan ang huling bayad?`
+      local: `May kaltas na ${peso(top.php)} sa ${times > 1 ? `${times} payslip` : 'payslip'} mo para sa ${name}. Magkano pa ang natitira?`
    };
 };
 /** The id of a line's question: `d_<key>`, or with the round in front when it came after an answer (askMore.ts nextRound). */
@@ -826,7 +832,7 @@ const askedOf = (input: DoubtInput, key: string): { asked: boolean; said: string
    return {
       asked: said != null || photo || on('questions').length > 0,
       said,
-      reply: said ? `they said ${quoted(said, 150)}` : photo ? 'they sent a screenshot' : null
+      reply: said ? `they said ${quoted(said, key === 'debts_more' || key === 'payslip_unexplained' ? 400 : 150)}` : photo ? 'they sent a screenshot' : null
    };
 };
 const NO_ANSWER_YET = 'The app asked them. No answer yet.';
@@ -856,6 +862,7 @@ function owesMore(input: DoubtInput, said: number | null): Found {
    const [first, second] = month;
    const others = month.length - 2;
    const { asked, reply } = askedOf(input, 'debts_more');
+   const lent = month.map((g) => ({ label: g[0].name, php: sumPaid(g), kind: 'loans' }));
    return done({
       key: 'debts_more',
       topic: 'debts',
@@ -868,9 +875,10 @@ function owesMore(input: DoubtInput, said: number | null): Found {
          ? {}
          : {
               borrower: {
-                 en: `Your history shows ${peso(paid)} paid to loans in one month, the most to ${first[0].name}. Which loans are these, and how much is left on each?`,
+                 en: `Your history shows ${peso(paid)} paid to loans in one month: ${linesText(lent, 'to', 'and', 'more')}. How much is left on each?`,
                  // FIL: native check
-                 local: `Makikita sa history mo na ${peso(paid)} ang naibayad sa mga utang sa loob ng isang buwan, pinakamalaki sa ${first[0].name}. Anong mga utang ito, at magkano pa ang natitira sa bawat isa?`
+                 local: `Makikita sa history mo na ${peso(paid)} ang naibayad sa mga utang sa loob ng isang buwan: ${linesText(lent, 'sa', 'at', 'pa')}. Magkano pa ang natitira sa bawat isa?`,
+                 ...askItems(lent, 'left')
               }
            }),
       file: first[first.length - 1].file
@@ -899,9 +907,9 @@ function debts(input: DoubtInput): Found {
          ...(first[0].known
             ? {
                  borrower: {
-                    en: `Your history shows a payment to ${first[0].name} on ${dayText(first[first.length - 1].at, input.now)}. How much is left to pay, or is it paid off?`,
+                    en: `Your history shows a payment to ${first[0].name} on ${dayText(first[first.length - 1].at, input.now)}. How much is left to pay?`,
                     // FIL: native check
-                    local: `May bayad ka sa ${first[0].name} noong ${dayText(first[first.length - 1].at, input.now)}. Magkano pa ang natitira, o bayad na ba lahat?`
+                    local: `May bayad ka sa ${first[0].name} noong ${dayText(first[first.length - 1].at, input.now)}. Magkano pa ang natitira?`
                  }
               }
             : {}),
@@ -936,7 +944,7 @@ function debts(input: DoubtInput): Found {
          key: 'debts_payslip',
          topic: 'debts',
          label: DOUBT_LABEL.debts,
-         text: `They say they owe nobody, but the payslip takes ${linesText(loans, 'for', 'and', 'more')}.${said ? ` Asked in the app, they said ${quoted(said, 110)}.` : ''}`,
+         text: `They say they owe nobody, but the payslip takes ${linesText(loans, 'for', 'and', 'more')}.${said ? ` Asked in the app, they said ${quoted(said, loans.length > 1 ? 400 : 110)}.` : ''}`,
          ask: said ? 'See if that fits the payslips.' : 'Ask how many months are left.',
          ...(said ? {} : { borrower: slipLoanAsk(loans, times) }),
          file: slip.file
@@ -1064,14 +1072,14 @@ function otherMoney(input: DoubtInput): Found {
                 : 'Ask how much that person brings home and how often.',
          picked.help
             ? {
-                 en: 'You told us a partner or family member will help you pay. About how much do they earn, and how often are they paid: daily, weekly or monthly?',
+                 en: 'You told us a partner or family member will help you pay. About how much do they earn, and how often?',
                  // FIL: native check
-                 local: 'Sinabi mo na tutulong sa pagbabayad ang partner o kapamilya mo. Mga magkano ang kinikita nila, at gaano kadalas sila sumasahod: araw-araw, lingguhan o buwanan?'
+                 local: 'Sinabi mo na tutulong sa pagbabayad ang partner o kapamilya mo. Mga magkano ang kinikita nila, at gaano kadalas?'
               }
             : {
-                 en: 'Will a partner or family member help you pay this loan? If yes, about how much do they earn, and how often are they paid?',
+                 en: 'If a partner or family member will help you pay this loan, about how much do they earn, and how often?',
                  // FIL: native check
-                 local: 'May partner o kapamilya ba na tutulong sa iyong magbayad ng loan na ito? Kung oo, mga magkano ang kinikita nila, at gaano kadalas sila sumasahod?'
+                 local: 'Kung may partner o kapamilya na tutulong sa pagbabayad ng loan na ito, mga magkano ang kinikita nila, at gaano kadalas?'
               }
       );
       if (who.reply && !nobody) {
@@ -1084,9 +1092,9 @@ function otherMoney(input: DoubtInput): Found {
                : 'Not known yet if that person knows about the loan.',
             `${agree.asked && !agree.reply ? `${NO_ANSWER_YET} ` : ''}We never contact them. They owe nothing.`,
             {
-               en: 'Do they know about this loan, and are they OK with helping?',
+               en: 'Are they OK with helping you pay this loan?',
                // FIL: native check
-               local: 'Alam ba nila ang loan na ito, at OK lang ba sa kanilang tumulong?'
+               local: 'OK lang ba sa kanila na tumulong sa pagbabayad ng loan na ito?'
             }
          );
       }
@@ -1110,7 +1118,7 @@ function otherMoney(input: DoubtInput): Found {
       add(
          'help_side',
          asked,
-         `${head} ${told}${asked.reply ? ` Asked when it last came in, ${asked.reply}.` : ''}`,
+         `${head} ${told}${asked.reply ? ` Asked about it, ${asked.reply}.` : ''}`,
          asked.said && saysNobody(asked.said)
             ? 'It reads as no side income.'
             : asked.reply
@@ -1121,36 +1129,36 @@ function otherMoney(input: DoubtInput): Found {
          picked.side && sent
             ? {
                  en: php
-                    ? `You told us your family sends you about ${peso(php)} a month. When did it last come in, and into which GCash, Maya or bank?`
-                    : 'You told us your family sends you money. About how much a month, and when did it last come in?',
+                    ? `You told us your family sends you about ${peso(php)} a month. Which GCash, Maya or bank does it come into?`
+                    : 'You told us your family sends you money. About how much a month?',
                  // FIL: native check
                  local: php
-                    ? `Sinabi mo na pinapadalhan ka ng pamilya mo ng mga ${peso(php)} kada buwan. Kailan ito huling pumasok, at saang GCash, Maya o bangko?`
-                    : 'Sinabi mo na pinapadalhan ka ng pamilya mo. Mga magkano kada buwan, at kailan huling pumasok?'
+                    ? `Sinabi mo na pinapadalhan ka ng pamilya mo ng mga ${peso(php)} kada buwan. Saang GCash, Maya o bangko ito pumapasok?`
+                    : 'Sinabi mo na pinapadalhan ka ng pamilya mo. Mga magkano kada buwan?'
               }
             : picked.side && php
             ? {
-                 en: `You told us about side income of about ${peso(php)} a month. When did it last come in, and into which GCash, Maya or bank?`,
+                 en: `You told us about side income of about ${peso(php)} a month. Which GCash, Maya or bank does it come into?`,
                  // FIL: native check
-                 local: `Sinabi mo na may sideline ka na mga ${peso(php)} kada buwan. Kailan ito huling pumasok, at saang GCash, Maya o bangko?`
+                 local: `Sinabi mo na may sideline ka na mga ${peso(php)} kada buwan. Saang GCash, Maya o bangko ito pumapasok?`
               }
             : picked.side
               ? {
-                   en: 'You told us about side income. What is it, about how much a month, and when did it last come in?',
+                   en: 'You told us about side income. What is it, and about how much a month?',
                    // FIL: native check
-                   local: 'Sinabi mo na may sideline ka. Ano ito, mga magkano kada buwan, at kailan huling pumasok?'
+                   local: 'Sinabi mo na may sideline ka. Ano ito, at mga magkano kada buwan?'
                 }
               : inAny.side
                 ? {
                      // They just told us what it is: only what is still missing.
-                     en: 'If you have side income that will help you pay, when did it last come in, and into which GCash, Maya or bank?',
+                     en: 'If you have side income that will help you pay, which GCash, Maya or bank does it come into?',
                      // FIL: native check
-                     local: 'Kung may sideline ka na makakatulong sa pagbabayad, kailan ito huling pumasok, at saang GCash, Maya o bangko?'
+                     local: 'Kung may sideline ka na makakatulong sa pagbabayad, saang GCash, Maya o bangko ito pumapasok?'
                   }
                 : {
-                     en: 'Do you have side income that will help you pay? If yes, what is it, about how much a month, and when did it last come in?',
+                     en: 'Do you have side income that will help you pay? If yes, what is it, and about how much a month?',
                      // FIL: native check
-                     local: 'May sideline ka ba na makakatulong sa pagbabayad? Kung oo, ano ito, mga magkano kada buwan, at kailan ito huling pumasok?'
+                     local: 'May sideline ka ba na makakatulong sa pagbabayad? Kung oo, ano ito, at mga magkano kada buwan?'
                   }
       );
    }
@@ -1171,9 +1179,9 @@ function otherMoney(input: DoubtInput): Found {
                    ? NO_ANSWER_YET
                    : 'Ask if a side job, a partner or family helps.',
             {
-               en: 'Does any other money come in besides your pay, like a side job or help from a partner or family? Tell us where it comes from and about how much a month. If there is none, type “only me”.',
+               en: 'Does any other money come in besides your pay, like a side job or help from a partner or family? Tell us where it comes from and about how much a month.',
                // FIL: native check
-               local: 'May iba ka pa bang pinagkukunan ng pera bukod sa sahod mo, tulad ng sideline o tulong ng partner o pamilya? Sabihin kung saan galing at mga magkano kada buwan. Kung wala, i-type ang “ako lang”.'
+               local: 'May iba ka pa bang pinagkukunan ng pera bukod sa sahod mo, tulad ng sideline o tulong ng partner o pamilya? Sabihin kung saan galing at mga magkano kada buwan.'
             }
          );
    }
@@ -1445,9 +1453,9 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
          ...(eachOff || monthOff
             ? {
                  borrower: {
-                    en: 'How much of your pay arrives each payday, after everything is taken off? If it changes, tell us the lowest and the highest.',
+                    en: 'How much of your pay arrives each payday, after everything is taken off?',
                     // FIL: native check
-                    local: 'Magkano ang dumarating na sahod mo kada payday, pagkatapos ng lahat ng kaltas? Kung nagbabago, sabihin ang pinakamababa at pinakamataas.'
+                    local: 'Magkano ang dumarating na sahod mo kada payday, pagkatapos ng lahat ng kaltas?'
                  }
               }
             : {}),
@@ -1507,9 +1515,9 @@ function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null
             ? {}
             : {
                  borrower: {
-                    en: `Your pay of ${money} came in from an account in your own name. Where does your employer send your pay first: which bank or app?`,
+                    en: `Your pay of ${money} came in from an account in your own name. Which bank or app does your employer send it to first?`,
                     // FIL: native check
-                    local: `Ang sahod mo na ${moneyText(row.amount, landed?.currency)} noong ${dayText(day, input.now)} ay galing sa account na nakapangalan sa iyo. Saan unang pinapadala ng employer mo ang sahod: anong bangko o app?`
+                    local: `Ang sahod mo na ${moneyText(row.amount, landed?.currency)} noong ${dayText(day, input.now)} ay galing sa account na nakapangalan sa iyo. Saang bangko o app ito unang pinapadala ng employer mo?`
                  }
               }),
          file: row.file

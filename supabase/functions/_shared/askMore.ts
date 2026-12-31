@@ -24,8 +24,23 @@ export const askRounds = (value: string | null | undefined): number => {
 };
 export const requestQuestionsOn = (value: string | null | undefined): boolean => String(value ?? '').trim().toLowerCase() !== 'off';
 
+/**
+ * One thing a question is about, when it is about several (or about one loan): its name as the paper prints it, the amount next to it, and
+ * what we want to know. left = how much is still owed · what = what it is for. The page shows one small box for each; the question's words say
+ * the same for everywhere else (Messenger, an older page). The answer comes back in words, like every other: "SSS Loan (₱905): ₱4,500 left".
+ */
+export type AskItem = { label: string; amount: number; want: 'left' | 'what' };
+/** More than this is asked in words. */
+export const ASK_ITEMS_MAX = 6;
+/** Names of at most 36 letters: six answers have to fit in the 500 letters of one. Every one of them, or none: a list that leaves something out would look complete. Pure. */
+export const askItems = (lines: ReadonlyArray<{ label: string; php: number }>, want: AskItem['want']): { items?: AskItem[] } =>
+   lines.length >= 1 && lines.length <= ASK_ITEMS_MAX && lines.every((l) => l.label.trim() && l.php > 0)
+      ? { items: lines.map((l) => ({ label: cut(l.label), amount: Math.round(l.php), want })) }
+      : {};
+const cut = (s: string) => (s.trim().length > 36 ? `${s.trim().slice(0, 35).trimEnd()}…` : s.trim());
+
 /** Same shape as incomeDocs.ts BorrowerQuestion; not imported, so this file stays light. */
-export type AskQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' | 'photo' };
+export type AskQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' | 'photo'; items?: AskItem[] };
 type Asked = { id: string; en?: string | null; team?: string | null };
 
 /** The round these questions are in: 1, or the highest rN_ among their ids. Pure. */

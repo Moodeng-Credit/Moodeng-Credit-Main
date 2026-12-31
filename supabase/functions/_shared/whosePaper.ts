@@ -13,18 +13,19 @@ const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s
 
 /**
  * The question, with the name exactly as printed. It accuses nobody: a name from before marriage, or a wife's bank
- * account, is a normal answer. Pure.
+ * account, is a normal answer. One thing is asked: the answer is a tap (mine, husband or wife, parent, employer), and it says why the
+ * paper came. Pure.
  */
 export const whosePaperQuestion = (holder: string, country: 'Philippines' | 'Indonesia') => {
    const name = cut(holder.trim());
    return {
       id: WHOSE_PAPER_ID,
-      team: `The paper is in the name of ${name}. Whose is it, and why did they send it?`,
-      en: `This paper has the name ${name}, not the name on your ID. Whose name is it, and why did you send this paper?`,
+      team: `The paper is in the name of ${name}. Whose is it?`,
+      en: `This paper has the name ${name}, not the name on your ID. Whose name is it?`,
       local:
          country === 'Indonesia'
-            ? `Di dokumen ini tertulis nama ${name}, bukan nama di KTP-mu. Itu nama siapa, dan kenapa kamu mengirim dokumen ini?`
-            : `${name} ang pangalan sa papel na ito, hindi ang pangalan sa ID mo. Kaninong pangalan ito, at bakit mo ito sinend?`,
+            ? `Di dokumen ini tertulis nama ${name}, bukan nama di KTP-mu. Itu nama siapa?`
+            : `${name} ang pangalan sa papel na ito, hindi ang pangalan sa ID mo. Kaninong pangalan ito?`,
       kind: 'text' as const
    };
 };
@@ -34,12 +35,12 @@ export const whoseBusinessQuestion = (business: string, country: 'Philippines' |
    const name = cut(business.trim());
    return {
       id: WHOSE_PAPER_ID,
-      team: `The permit is in the name of ${name}. Is the business theirs?`,
-      en: `This permit has the name ${name}. Is it your business, or whose is it?`,
+      team: `The permit is in the name of ${name}. Whose business is it?`,
+      en: `This permit has the name ${name}. Whose business is it?`,
       local:
          country === 'Indonesia'
-            ? `Izin ini atas nama ${name}. Ini usaha kamu, atau usaha siapa?`
-            : `${name} ang pangalan sa permit na ito. Sa iyo ba ang negosyo, o kanino ito?`,
+            ? `Izin ini atas nama ${name}. Ini usaha siapa?`
+            : `${name} ang pangalan sa permit na ito. Kaninong negosyo ito?`,
       kind: 'text' as const
    };
 };

@@ -951,5 +951,11 @@ export const viPapers: Record<string, string> = {
    'Nobody helps me': 'Không ai giúp tôi',
    'Only me': 'Chỉ mình tôi',
    'No side income': 'Không có thu nhập phụ',
-   'Answer in words': 'Trả lời bằng chữ'
+   'Answer in words': 'Trả lời bằng chữ',
+   'A loan': 'Khoản vay',
+   'What is it for?': 'Khoản này để làm gì?',
+   'How much is left?': 'Còn lại bao nhiêu?',
+   'Who is it, and why this paper?': 'Đó là ai, và vì sao gửi giấy này?',
+   'No need to send it again. One question about it:': 'Không cần gửi lại. Chỉ một câu hỏi về giấy này:',
+   'No need to send it again. A few questions about it:': 'Không cần gửi lại. Chỉ vài câu hỏi về giấy này:'
 };

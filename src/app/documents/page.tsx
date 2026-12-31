@@ -867,7 +867,12 @@ export default function DocumentsPage({
                   ) : null}
                   <PaperQuestionBox
                      addFiles={{ onClick: startOver, label: PAPERS_COPY[ownLang].addFiles }}
-                     ask={{ doc: docId ?? 'preview', total: questionTotal, open: questions }}
+                     ask={{
+                        doc: docId ?? 'preview',
+                        total: questionTotal,
+                        open: questions,
+                        ...(questions.some((q) => q.again) ? { again: true } : {})
+                     }}
                      copy={PAPERS_COPY[ownLang]}
                      language={ownLang}
                      onAnswer={sendAnswer}
