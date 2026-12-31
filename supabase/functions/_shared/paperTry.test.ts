@@ -1,0 +1,225 @@
+// The try door (paperTry.ts): a made-up paper through the whole flow, and nothing leaves. Faked AIs, no network.
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
+
+import { alertGeminiFailure } from './geminiAlert.ts';
+import { NOT_RUN, paperTry, TRY_MAX_FILES, TRY_USER, tryInput } from './paperTry.ts';
+import { memoryDb, valueAt } from './paperTryDb.ts';
+import { apart, nothingLeaves, type Try } from './paperTryNet.ts';
+import { makeStatementPdf } from './statementPdf.test-helper.ts';
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const HOUSE = 'https://house.test';
+Deno.env.set('SUPABASE_URL', HOUSE);
+Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'service');
+Deno.env.set('DEEPSEEK_API_KEY', 'ds-key');
+Deno.env.set('TELEGRAM_API_TOKEN', 'secret-token');
+Deno.env.set('DISCORD_KYC_WEBHOOK_URL', 'https://discord.com/api/webhooks/1/secret-hook');
+
+const day = (n: number) => new Date(Date.now() + 8 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
+const tx = (date: string, amount: number, description: string) => ({ date, amount, description, balance: null, page: 1, source_text: `${date} ${description} ${amount}` });
+const history = (from: number, to: number, more: Any = {}) => ({
+   readable: true, unreadable_reason: null, doc_type: 'gcash_history', holder_name: 'Maria Santos', institution: 'GCash', institution_shown: 'yes', currency: 'PHP', period_start: day(from), period_end: day(to),
+   opening_balance: null, closing_balance: null, payslip: null, payslips: [], fields: [], visual_anomalies: [], id_numbers: [], money_cut_off: false, list_top: 'shown',
+   transactions: Array.from({ length: from - to + 1 }, (_, i) => tx(day(from - i), i % 15 ? -120 - i : 9000, i % 15 ? `Payment to Test Store ${i}` : 'Received from Test Employer')), ...more
+});
+const OPINION = { verdict: 'lend', note: 'LEAN LEND. Pay comes in.', direction: 'LEAN LEND', ask: [], questions: [], repay_chance: 88, reasons: [], mismatches: [] };
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const PNG = (n: number) => b64(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n, 7, 7]));
+const photo = (n = 1) => ({ name: `screen-${n}.png`, mime: 'image/png', base64: PNG(n) });
+
+/** The real database: it can be read where the door may read, and anything else is a failed test. */
+const house = () => {
+   const touched: string[] = [];
+   const rows: Record<string, Any[]> = {
+      telegram_bot_settings: [
+         { key: 'kyc_alert_chat_id', value: '-100777' }, { key: 'fraud_alert_chat_id', value: '-100888' }, { key: 'paper_reader', value: 'claude' }, { key: 'paper_retry', value: 'on' },
+         { key: 'statement_photo_reader', value: 'gemini' }, { key: 'document_scans', value: 'on' }, { key: 'payslip_month', value: 'on' }
+      ],
+      ai_brain_lessons: []
+   };
+   const svc = {
+      from: (table: string) => ({
+         select: () => (touched.push(`read ${table}`), { limit: () => Promise.resolve(rows[table] ? { data: rows[table], error: null } : { data: null, error: { message: `may not read ${table}` } }) }),
+         ...Object.fromEntries(['insert', 'update', 'upsert', 'delete'].map((op) => [op, () => { throw new Error(`WROTE ${op} ${table}`); }]))
+      }),
+      rpc: (fn: string) => {
+         if (fn !== 'gemini_api_key') throw new Error(`CALLED ${fn}`);
+         touched.push(`rpc ${fn}`);
+         return Promise.resolve({ data: 'gem-key', error: null });
+      },
+      get storage() { throw new Error('OPENED storage'); }
+   } as Any;
+   return { svc, touched };
+};
+/** The AIs. `paper` = what the readers see; a function gets the body. */
+const ais = (paper: Any, marks: Any[] = []) => {
+   const calls: string[] = [];
+   const net = ((u: Any, init: Any) => {
+      const url = String(u);
+      const body = String(init?.body ?? '');
+      calls.push(url.split('?')[0]);
+      if (url.startsWith(`${HOUSE}/rest/v1/telegram_bot_settings`)) return Promise.resolve(Response.json([{ key: 'main_ai', value: 'off' }]));
+      if (url.startsWith(`${HOUSE}/rest/v1/rpc/gemini_api_key`)) return Promise.resolve(Response.json('gem-key'));
+      const seen = typeof paper === 'function' ? paper(body) : paper;
+      const isReader = body.includes('You read proof-of-income documents');
+      // The AI that looks at a link as a whole.
+      if (body.includes('FILES YOU') || body.includes('"unseen": all of its files')) return Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ lines: ['A GCash history, 1 to 12 Dec.'], worry: 'none', papers: marks }) }] } }], usageMetadata: {}, choices: [{ message: { content: JSON.stringify({ lines: ['A GCash history.'], worry: 'none', papers: marks }) }, finish_reason: 'stop' }] }));
+      const lines = { lines: [{ text: 'Payment to Test Store 120.00', amount: 120, dir: 'out', betting: false, name: null }], worry: 'none', papers: marks };
+      if (url.includes('googleapis')) return Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(isReader ? seen : lines) }] } }], usageMetadata: {} }));
+      return Promise.resolve(Response.json({ choices: [{ message: { content: JSON.stringify(isReader ? seen : { ...OPINION, ...lines }) }, finish_reason: 'stop' }] }));
+   }) as typeof fetch;
+   return { net, calls };
+};
+const go = async (body: Any, paper: Any, marks: Any[] = []) => {
+   const h = house();
+   const a = ais(paper, marks);
+   const out: Any = await paperTry(body, { svc: h.svc, apiKey: 'ds-key', net: a.net });
+   // Whatever the door: only the AIs and the settings were reached, and nothing in the answer opens anything.
+   for (const url of a.calls) assert(/^https:\/\/(generativelanguage\.googleapis\.com|api\.deepseek\.com)\//.test(url) || url === `${HOUSE}/rest/v1/telegram_bot_settings` || url === `${HOUSE}/rest/v1/rpc/gemini_api_key`, url);
+   assertEquals([...new Set(h.touched)].filter((x) => !['read telegram_bot_settings', 'read ai_brain_lessons', 'rpc gemini_api_key'].includes(x)), []);
+   const text = JSON.stringify(out);
+   for (const secret of ['gem-key', 'ds-key', 'secret-token', 'secret-hook', '-100777', '-100888', '"service"']) assert(!text.includes(secret), secret);
+   return out;
+};
+const t = (name: string, fn: () => Promise<void>) => Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+
+t('the loan form, a good month: read, checked, decided, told; nothing written anywhere', async () => {
+   const out = await go({ files: [photo()], door: 'form', paper: 'papers_history', amount: 20 }, history(29, 0));
+   assertEquals([out.status, out.ok, out.nothing_saved, out.error], [200, true, true, undefined]);
+   assertEquals([out.readable, out.doc_type, out.extracted.list_top, out.extracted.transactions.length], [true, 'gcash_history', 'shown', 30]);
+   assert(out.verdict && out.checks.length && Array.isArray(out.flags));
+   const [row] = out.saved.income_documents;
+   assertEquals([out.switches.payslip_month, out.switches.document_scans, out.switches.paper_checks], ['on', 'on', null]);
+   assertEquals([row.user_id, row.status, row.requested_amount, out.saved.paper_sends[0].paper], [TRY_USER, 'done', 20, 'papers_history']);
+   assert(out.to_team.some((s: Any) => s.text.includes('Proof of income from')) && out.to_team.some((s: Any) => s.files === 1));
+   assert(out.would_write.some((w: Any) => w.table === 'income_documents' && w.op === 'update'));
+   assertEquals(out.not_run, NOT_RUN);
+   // The line of Claude is never asked, though it is the reader on live.
+   assert(!out.refused.some((r: string) => r.includes('claude_line')), out.refused.join());
+});
+
+t('a list too old: the words the person would get, and a second try that knows the first', async () => {
+   const first = await go({ files: [photo()], door: 'form', paper: 'papers_history' }, history(120, 90));
+   assertEquals([first.verdict, first.resend_reason], ['resend', 'old_document']);
+   assertEquals(first.to_person.length, 1);
+   assert(first.to_person[0].text.length > 20 && first.to_person[0].buttons.length === 1);
+   const second = await go({ files: [photo(2)], door: 'form', paper: 'papers_history', before: [first.saved] }, history(29, 0));
+   assertEquals([second.ok, second.verdict === 'resend', second.saved.income_documents.length], [true, false, 1]);
+   assert(second.saved.income_documents[0].id !== first.saved.income_documents[0].id);
+   // The same file again is known from the first try: not read again, and a person decides.
+   const same = await go({ files: [photo()], door: 'form', paper: 'papers_history', before: [first.saved] }, history(29, 0));
+   assertEquals(same.verdict, 'needs_review');
+   assert(same.to_team.some((s: Any) => s.text.includes('Same file they sent')));
+});
+
+t('Documents keeps what they picked; Messenger takes away a photo that is no proof', async () => {
+   const docs = await go({ files: [photo()], door: 'documents', paper: 'papers_history', kind: 'GCash or Maya history', words: 'eto po' }, history(29, 0));
+   assertEquals(docs.saved.income_documents[0].note, 'I have a job · GCash or Maya history — eto po');
+   assertEquals(docs.saved.paper_sends, []);
+   const chat = await go({ files: [photo()], door: 'messenger', paper: 'papers_history' }, { ...history(1, 0), readable: false, unreadable_reason: 'A selfie, not a financial document', doc_type: 'other', transactions: [] });
+   assertEquals([chat.ok, chat.dropped, chat.saved.income_documents], [true, true, []]);
+});
+
+t('a link: the read of the link, the copies of its files, and a second send on the same link', async () => {
+   const marks = [{ n: 1, mark: 'ok' }];
+   const out = await go({ files: [photo(1), photo(2)], door: 'link', paper: 'papers_history' }, history(29, 18), marks);
+   assertEquals([out.ok, out.error, out.saved.income_documents], [true, undefined, []]);
+   const [link] = out.saved.proof_requests;
+   assertEquals([link.status, link.files.length, link.items[0].id, link.submit_count], ['submitted', 2, 'papers_history', 1]);
+   assert(link.ai_read?.at, 'the link was read');
+   assertEquals([out.saved.document_scans.length, out.saved.document_scans[0].slot, out.saved.document_scans[0].extracted.doc_type], [1, link.id, 'gcash_history']);
+   const again = await go({ files: [photo(3)], earlier_files: [photo(1), photo(2)], door: 'link', paper: 'papers_history', before: [{ ...out.saved, proof_requests: [{ ...link, review: 'ask_again', reviewed_by: 'Papers ask again', reviewed_at: new Date().toISOString(), status: 'open' }] }] }, history(17, 0), marks);
+   assertEquals([again.saved.proof_requests[0].id, again.saved.proof_requests[0].files.length, again.saved.proof_requests[0].submit_count], [link.id, 3, 2]);
+   // Read again with all its files, as on live.
+   assertEquals([again.saved.document_scans.length, again.saved.document_scans[0].paths.length], [1, 3]);
+   assertStringIncludes(String(tryInput({ files: [photo(3)], door: 'link', paper: 'papers_history', before: [out.saved] })), 'the 2 files already on that link');
+});
+
+t('a locked PDF: asked for the password, and read once it is typed; the password is nowhere in the answer', async () => {
+   const pdf = { name: 'history.pdf', mime: 'application/pdf', base64: b64(makeStatementPdf(['GCash Transaction History', ...Array.from({ length: 30 }, (_, i) => `${day(29 - i)} Received from Test Employer 400.00`)], 'opensesame99')) };
+   const locked = await go({ files: [pdf], door: 'form', paper: 'papers_history' }, history(29, 0));
+   assertEquals([locked.verdict, locked.resend_reason], ['resend', 'password_protected']);
+   const open = await go({ files: [pdf], door: 'form', paper: 'papers_history', password: 'opensesame99' }, history(29, 0));
+   assertEquals([open.readable, open.extracted?.transactions.length], [true, 30]);
+   assert(!JSON.stringify(open).includes('opensesame99'));
+});
+
+Deno.test('the body: what is refused, and why', () => {
+   const ok = { files: [photo()], door: 'form', paper: 'papers_history' };
+   assert(typeof tryInput(ok) === 'object');
+   for (const [body, why] of [
+      [null, 'object'], [[], 'object'], [{ ...ok, door: 'admin' }, 'door'], [{ ...ok, paper: 'x' }, 'paper'], [{ ...ok, user_id: 'somebody' }, 'not known: user_id'], [{ ...ok, id: 'x' }, 'not known: id'],
+      [{ ...ok, paper: 'papers_bill' }, 'only on a link'], [{ ...ok, files: [] }, 'files'], [{ ...ok, files: Array(TRY_MAX_FILES + 1).fill(photo()) }, 'files'],
+      [{ ...ok, files: [{ ...photo(), mime: 'text/html' }] }, 'mime'], [{ ...ok, files: [{ ...photo(), base64: '***' }] }, 'base64'], [{ ...ok, files: [{ ...photo(), base64: 'A'.repeat(17_000_000) }] }, '12 MB']
+   ] as Any[]) assertStringIncludes(String(tryInput(body)), why);
+   // Rows of another try always become the stand-in's.
+   assertEquals((tryInput({ ...ok, before: [{ income_documents: [{ id: 'a', user_id: 'somebody real' }] }] }) as Any).before.income_documents[0].user_id, TRY_USER);
+});
+
+t('the guard: outside a try nothing changes; inside, everything but the AIs is refused, also what is left behind', async () => {
+   const server = Deno.serve({ port: 0, onListen: () => {} }, () => new Response('through'));
+   const here = `http://localhost:${(server.addr as Deno.NetAddr).port}/`;
+   assertEquals(await (await fetch(here)).text(), 'through');
+   const one: Try = { said: [], refused: [], ai: 0, busy: 0, touched: 0, net: (() => Promise.resolve(new Response('ai'))) as typeof fetch };
+   let later: Promise<number> | null = null;
+   await nothingLeaves(one, async () => {
+      assertEquals((await fetch(here)).status, 503);
+      for (const [url, method] of [
+         [`${HOUSE}/rest/v1/users`, 'GET'], [`${HOUSE}/rest/v1/telegram_bot_settings`, 'PATCH'], [`${HOUSE}/rest/v1/ai_usage`, 'POST'], [`${HOUSE}/functions/v1/kyc-cross-check`, 'POST'],
+         ['https://api.deepseek.com/user/balance', 'GET'], ['https://generativelanguage.googleapis.com/upload/v1beta/files', 'POST'], ['https://api.sendpulse.com/oauth/access_token', 'POST']
+      ]) assertEquals((await fetch(url, { method })).status, 503, url);
+      assertEquals(await (await fetch('https://api.deepseek.com/chat/completions', { method: 'POST' })).text(), 'ai');
+      await alertGeminiFailure('a try', 402);
+      later = new Promise((ok) => setTimeout(async () => ok((await fetch(here)).status), 50));
+   });
+   assertEquals(await later, 503);
+   assertEquals([one.ai, one.said.length], [1, 0]);
+   assertEquals(await (await fetch(here)).text(), 'through');
+   await server.shutdown();
+});
+
+t('another request never becomes part of a try, also when a try loaded a module for the first time', async () => {
+   const on = () => (globalThis as Any).paperTryOn();
+   const seen = { bare: 0, apart: 0, all: 0 };
+   // As kyc-cross-check does it, next to a server that does not.
+   const servers = [(req: Request) => (seen.bare += Number(on()), req.text().then(() => new Response('x'))), (req: Request) => apart(async () => { seen.apart += Number(on()); await req.text(); await new Promise((r) => setTimeout(r, 1)); seen.apart += Number(on()); seen.all++; return new Response('x'); })]
+      .map((h) => Deno.serve({ port: 0, onListen: () => {} }, h));
+   const ask = () => new Deno.Command(Deno.execPath(), { args: ['eval', `for (const p of [${servers.map((s) => (s.addr as Deno.NetAddr).port)}]) await Promise.all(Array.from({ length: 20 }, () => fetch('http://localhost:' + p, { method: 'POST', body: 'x' }).then((r) => r.text())))`] }).output();
+   // After every try of this file, the locked PDF too: nothing was left behind.
+   await ask();
+   assertEquals(seen, { bare: 0, apart: 0, all: 20 });
+   // A module that warm() does not know: the bare server is lost, ours is not.
+   const one: Try = { said: [], refused: [], ai: 0, busy: 0, touched: 0 };
+   await nothingLeaves(one, async () => void (await import(`data:text/javascript,export default ${Date.now()}`)));
+   await ask();
+   assertEquals([seen.apart, seen.all], [0, 40]);
+   assert(seen.bare > 0, 'Deno does this no more: apart() may not be needed');
+   await Promise.all(servers.map((s) => s.shutdown()));
+});
+
+t('it takes too long: what was there, and it says so', async () => {
+   const h = house();
+   const never = ((u: Any) => (String(u).startsWith(HOUSE) ? Promise.resolve(Response.json([])) : new Promise(() => undefined))) as typeof fetch;
+   const out: Any = await paperTry({ files: [photo()], door: 'form', paper: 'papers_history' }, { svc: h.svc, apiKey: 'k', net: never, ms: 1200 });
+   assertEquals([out.status, out.ok, out.saved.income_documents[0].status], [504, false, 'processing']);
+});
+
+Deno.test('the stand-in database answers as the real one, and says when it can not', async () => {
+   const m = memoryDb({ users: [{ id: 'u', market: 'PH' }], docs: [{ id: 'a', user_id: 'u', n: 1, at: '2026-12-01T00:00:00+00:00', x: { y: 'z' }, tags: ['p'] }, { id: 'b', user_id: 'u', n: 2, at: '2026-12-02T00:00:00Z', x: null, tags: [] }] }, {});
+   const ids = async (q: Any) => ((await q).data as Any[]).map((r) => r.id).join('');
+   const d = () => m.svc.from('docs').select('id');
+   assertEquals([await ids(d().gt('n', 1)), await ids(d().order('n', { ascending: false })), await ids(d().in('id', ['a', 'c'])), await ids(d().not('x', 'is', null)), await ids(d().contains('tags', ['p'])), await ids(d().overlaps('tags', ['p', 'q'])), await ids(d().or('n.eq.2,x->y.not.is.null')), await ids(d().gte('at', '2026-12-02T00:00:00.000Z')), await ids(d().limit(1))], ['b', 'ba', 'a', 'a', 'a', 'a', 'ab', 'b', 'a']);
+   assertEquals((await m.svc.from('docs').select('v:x->>y, who:users!docs_user_id_fkey(market)').eq('id', 'a').maybeSingle()).data, { v: 'z', who: { market: 'PH' } });
+   assertEquals((await m.svc.from('docs').select('id', { count: 'exact', head: true })).count, 2);
+   assertEquals([valueAt({ a: { b: 1 } }, 'a->>b'), valueAt({}, 'a->b')], ['1', null]);
+   await m.svc.from('docs').update({ n: 9 }).eq('id', 'a');
+   assertEquals([(m.tables.docs[0] as Any).n, m.writes], [9, [{ table: 'docs', op: 'update', rows: 1, keys: ['n'] }]]);
+   let said = '';
+   try {
+      await m.svc.from('docs').select('id').textSearch('a', 'b');
+   } catch (err) {
+      said = String(err);
+   }
+   assertStringIncludes(said, 'does not know .textSearch()');
+});
