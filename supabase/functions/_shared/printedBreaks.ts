@@ -6,7 +6,7 @@
 //
 // So nothing our reader copied counts by itself: balanceOrder.ts holds each place against the text inside the PDF. A photo and a scan have no such
 // text, so they never give this sign.
-import { type BalanceBreak, type BalanceRow, breaksLine, placesWithText } from './balanceOrder.ts';
+import { type BalanceBreak, type BalanceRow, breaksLine, gcashGapsLine, onGcashList, placesWithText } from './balanceOrder.ts';
 import { MAX_SLIPS } from './incomeDocChecks.ts';
 
 /** Starts the words of such a sign; what the first version wrote began in another way (supabase/queries/link_numbers_left_over.sql). */
@@ -20,3 +20,9 @@ export const printedBreaks = (tx: BalanceRow[], text: string): BalanceBreak[] =>
 /** The sign in the team's words, or null: more than two such places, the number from which the form calls a PDF red. Pure. */
 export const printedBreaksLine = (found: readonly BalanceBreak[]): string | null =>
    found.length > MAX_SLIPS ? `${PRINTED_BREAKS} at ${found.length} places. ${breaksLine(found)}` : null;
+/** The signs of one account of a file: in GCash's own PDF what its list leaves out, in neutral words; anywhere else the line above. Pure. */
+export const printedSigns = (tx: BalanceRow[], text: string): string[] => {
+   const found = printedBreaks(tx, text);
+   const gcash = found.length ? onGcashList(placesWithText(tx, text).rows, found, text) : [];
+   return [gcash.length > MAX_SLIPS ? gcashGapsLine(gcash) : null, printedBreaksLine(found.filter((b) => !gcash.includes(b)))].filter((l): l is string => l !== null);
+};

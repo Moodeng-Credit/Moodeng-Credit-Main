@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { dropInterestTable, type Extracted, type Flag, type Metrics, otherAccountFlags, riskOf, runChecks, scoreOf } from './incomeDocChecks.ts';
+import { GCASH_LIST_GAPS } from './balanceOrder.ts';
 import { payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 
 // Saved income documents, their sums checked again with today's rules (2026-12-15).
@@ -14,7 +15,7 @@ import { payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 // READ ONLY: nothing is saved. The stored flags, score and risk (which limits and the proof gate read) stay as they
 // were graded. Only the arithmetic flags are looked at again; names, gambling, reused files and so on never change.
 
-const MATH = new Set(['balance_math', 'running_balance', 'payslip_math', 'read_unreliable', 'read_slips', 'rows_incomplete']);
+const MATH = new Set(['balance_math', 'running_balance', 'payslip_math', 'read_unreliable', 'read_slips', 'rows_incomplete', GCASH_LIST_GAPS]);
 /** mergeExtracted kept a row that is printed twice on one page only once until this went live (PR #2188). */
 export const REPEAT_ROWS_FIXED_AT = Date.parse('2026-12-13T13:00:00Z');
 
@@ -78,8 +79,8 @@ export const freshMath = (row: SavedDoc, all: SavedDoc[] = []): FreshMath | null
    }).filter((f) => MATH.has(f.code));
    // The other accounts' own balances (docAccounts.ts), or an edited second account would lose its flag here.
    math = [...math, ...otherAccountFlags(now, null).filter((f) => MATH.has(f.code))];
-   // Our reader lost rows of this PDF: only the text of the file says so (balanceOrder.ts), and there is none here. What was saved about its balances stays.
-   if (!(doc.from_photos ?? isPhoto(row.files)) && saved.some((f) => f.code === 'rows_incomplete')) {
+   // Our reader lost rows of this PDF, or it is GCash's own list with movements left out: only the text of the file says so (balanceOrder.ts), and there is none here. What was saved about its balances stays.
+   if (!(doc.from_photos ?? isPhoto(row.files)) && saved.some((f) => f.code === 'rows_incomplete' || f.code === GCASH_LIST_GAPS)) {
       const balance = (f: Flag) => f.code !== 'payslip_math' && MATH.has(f.code);
       math = [...math.filter((f) => !balance(f)), ...saved.filter(balance)];
    }

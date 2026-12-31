@@ -27,7 +27,8 @@ import { ENHANCER_NOTE, fileMarkers, imageInfo, rowKeys, rowOverlap } from './fi
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
-import { CLAUDE_MODEL, waitsForClaude } from './claudeLine.ts';
+import { CLAUDE_MODEL, PAPER_READER_KEY, readerIsClaude, waitsForClaude } from './claudeLine.ts';
+import { GCASH_LIST_GAPS, NEXT_FILE } from './balanceOrder.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, readerKeepsItsPrompt, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import {
    type CardEvidence,
@@ -59,7 +60,7 @@ import {
 } from './garbledWords.ts';
 import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
 import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleInCopy, sampleModeFrom } from './samplePaper.ts';
-import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, NUMBERS_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, othersNotCheckedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { BACKUP_READER_FLAG, backupReaderFlag, GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, NUMBERS_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, othersNotCheckedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { seenOnOthers } from './othersLook.ts';
 import { CHANGED_NUMBERS_KEY, changedFlag, changedNumbersOn, numbersLook } from './changedNumbers.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
@@ -484,10 +485,10 @@ export const signsFromBalance = (tx: ExtractedTransaction[]): { transactions: Ex
    });
    return { transactions, flipped };
 };
-export const READ_FLAGS = new Set([READ_UNRELIABLE, 'read_slips', 'rows_incomplete']);
+export const READ_FLAGS = new Set([READ_UNRELIABLE, 'read_slips', 'rows_incomplete', GCASH_LIST_GAPS]);
 export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === READ_UNRELIABLE);
-/** The numbers are not the whole picture (untrusted read, or rows missing): nothing approves itself on them. */
-export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
+/** The numbers are not the whole picture (untrusted read, rows missing in our list or in GCash's own): nothing approves itself on them. */
+export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete' || f.code === GCASH_LIST_GAPS);
 
 // ---- "Looks edited" is for what the reader SAW (2026-12-13) ------------------------------------------
 // The reader also wrote its own sums into visual_anomalies: rows out of date order, balances that
@@ -753,7 +754,7 @@ export type CheckSection = {
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
-   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'pages_not_read', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end', NUMBERS_UNCHECKED_FLAG] },
+   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'pages_not_read', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end', NUMBERS_UNCHECKED_FLAG, BACKUP_READER_FLAG] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account', OTHERS_UNCHECKED_FLAG] },
@@ -772,7 +773,7 @@ export const buildSections = (flags: Flag[], read: { ok: boolean; note?: string 
    {
       key: 'readable',
       label: 'Readable',
-      status: !read.ok || readUnreliable(flags) ? 'fail' : flags.some((f) => f.code === 'rows_incomplete') ? 'warn' : 'pass',
+      status: !read.ok || readUnreliable(flags) ? 'fail' : flags.some((f) => f.code === 'rows_incomplete' || f.code === GCASH_LIST_GAPS) ? 'warn' : 'pass',
       notes: [...(read.note ? [read.note] : []), ...flags.filter((f) => READ_FLAGS.has(f.code)).map((f) => f.detail)]
    },
    ...SECTIONS.map(({ key, label, codes }) => {
@@ -881,7 +882,7 @@ export const balanceOff = (doc: Extracted): boolean =>
 export const pdfTextForBalance = async (doc: Extracted, files: ReadonlyArray<{ name?: string; mime: string; bytes: Uint8Array }>, passwords: Record<string, string> = {}): Promise<string> => {
    const pdfs = balanceOff(doc) ? files.filter((f) => f.mime === 'application/pdf') : [];
    const texts = await Promise.all(pdfs.map((f) => pdfText(new Uint8Array(f.bytes), f.name ? passwords[f.name] : undefined, BALANCE_TEXT_PAGES).then((p) => p.join('\n')).catch(() => '')));
-   return texts.join('\n');
+   return texts.join(NEXT_FILE);
 };
 
 /** What the garbled-print check looks at: the photos, and the page photos inside a scanned PDF (a small picture is a logo). Pure. */
@@ -952,6 +953,8 @@ export type PdfOpen = {
     * `line`. Absent = Gemini, exactly as before.
     */
    line?: boolean;
+   /** Claude is the paper reader: a picture that Gemini read all the same is marked on the read (backup_read). Absent = not asked. */
+   claudeIsReader?: boolean;
 };
 
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
@@ -1535,6 +1538,7 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
    const twice = again ? sameOff(off, slipsOff(again)) : [];
    return {
       ...doc,
+      ...(again?.backup_read ? { backup_read: true as const } : {}),
       ...(payslipAddsUp(doc.payslip) === false ? { payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) } : {}),
       ...(twice.length ? { sums_off: twice } : {}),
       // No second answer: nobody knows if it is the paper or our read. Not asked of them, and no automatic yes.
@@ -1758,6 +1762,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
 
    // Did Claude's batch read any page of this send (claudeLine.ts)?
    let claudeRead = false;
+   let backupRead = false;
    const read = (batch: ChatPart[][], of: string, system: string) =>
       deepseekJson<Record<string, unknown>>(
          apiKey,
@@ -1767,7 +1772,11 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          {
             feature: open.feature ?? 'income_read',
             ...(open.batchTimeoutMs ? { timeoutMs: open.batchTimeoutMs } : {}),
-            ...(open.line ? { line: true, onModel: (model: string) => void (model === CLAUDE_MODEL && (claudeRead = true)) } : {})
+            ...(open.line ? { line: true } : {}),
+            onModel: (model: string) => {
+               if (model === CLAUDE_MODEL) claudeRead = true;
+               else if (batch.flat().some((p) => p.type === 'image_url')) backupRead = true;
+            }
          }
       ).then((raw) => {
          const text = !batch.flat().some((p) => p.type === 'image_url');
@@ -1818,7 +1827,12 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const photoPages = photosOf(0, pages.map((p) => p.parts)).map((p) => p !== null);
    /** The send with the photo reader's name on it, when it read any of it. */
    const gemini = await geminiOnly();
-   const signed = (doc: Extracted): Extracted => named(notRead ? { ...doc, pages_not_read: notRead } : doc);
+   const signed = (doc: Extracted): Extracted =>
+      named({
+         ...doc,
+         ...(notRead ? { pages_not_read: notRead } : {}),
+         ...(open.claudeIsReader && (backupRead || open.photoReader?.byGemini) ? { backup_read: true as const } : {})
+      });
    const named = (doc: Extracted): Extracted =>
       claudeRead || open.photoReader?.model === CLAUDE_MODEL
          ? { ...doc, read_by: CLAUDE_MODEL }
@@ -3672,7 +3686,7 @@ export const analyseIncomeDocument = async (
          .limit(20),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, CHANGED_NUMBERS_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, CHANGED_NUMBERS_KEY, PAPER_READER_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -4226,6 +4240,7 @@ export const analyseIncomeDocument = async (
          // Claude may read it when it is the paper reader, but only while a paper here can wait (ourFault below). With
          // paper_retry off nothing would ever read it again: straight to Gemini then.
          line: waits,
+         claudeIsReader: readerIsClaude(settingOf(chatRows, PAPER_READER_KEY)),
          ...photoReaderIf(photosOn, supabase, { line: waits }),
          ...(paperCutOffOn(chatRows) ? { refuseCutOff: true } : {}),
          ...(unreadPhotosOn(chatRows) ? { refuseUnread: true } : {}),
@@ -4537,6 +4552,7 @@ export const analyseIncomeDocument = async (
    if (sampleOpen.length && !sample) flags.push(notLookedFlag(SAMPLE_UNCHECKED_FLAG, sampleOpen.map((p) => loaded[p.file ?? 0]?.name ?? 'a photo')));
    if (garbledOpen.length && !garbled) flags.push(notLookedFlag(GARBLED_UNCHECKED_FLAG, garbledOpen.map((i) => wordsFiles[i] ?? 'a photo')));
    if (!othersAnswered) flags.push(othersNotCheckedFlag());
+   if (doc.backup_read) flags.push(backupReaderFlag());
    flags.push(...madeUp.map(madeUpFlag));
    if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
@@ -4771,7 +4787,8 @@ export const analyseIncomeDocument = async (
    if (numbersSeen) looks.push({ look: 'numbers', photos: numbers.length, answered: numbers.length - numbersSeen.open.length });
    const numbersFlag: Flag | null = numbersSeen && (changedFlag(numbersSeen.signs) ?? (numbersSeen.open.length ? notLookedFlag(NUMBERS_UNCHECKED_FLAG, numbersSeen.open.map((i) => wordsFiles[i] ?? 'a photo')) : null));
    const autoApprove = wouldApprove && !numbersFlag;
-   const heldYes = numbersFlag ? NOT_LOOKED.has(numbersFlag.code) : couldLater;
+   // Not on pictures only the backup reader read: that is for a person, and no later look gives the yes back.
+   const heldYes = !doc.backup_read && (numbersFlag ? NOT_LOOKED.has(numbersFlag.code) : couldLater);
    const checksSaved = (numbersFlag ? withFlag(checks, numbersFlag) : checks).map((c) => (heldYes && c.key === 'readable' ? { ...c, held_yes: { at: new Date().toISOString(), amount: askedAmount } } : c));
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on

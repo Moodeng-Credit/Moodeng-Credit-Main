@@ -2,7 +2,8 @@
 // reported not one number that looks changed; a made-up statement with digits out of line was approved by itself. So a send that is about to get an
 // automatic yes, and whose pictures Claude's batch did not read, gets this one look with this one question.
 //
-//   switch    telegram_bot_settings.changed_numbers = 'on'. Anything else, or no row = the look is never made.
+//   switch    telegram_bot_settings.changed_numbers = 'on'. Anything else, or no row = the look is never made. OFF, and it stays off for now: pictures read
+//             by the backup reader get no automatic yes at all (backup_reader_only, notLooked.ts), and that covers what this look was made for.
 //   a find    must be seen by two reads. Orange "visual_anomaly" with the place and the sign named: no automatic yes, a person looks. The
 //             borrower is told nothing. Never a no.
 //   no answer NUMBERS_UNCHECKED_FLAG: not checked is not clean (notLooked.ts). The later look asks again, and the yes comes back (yesAgain.ts).

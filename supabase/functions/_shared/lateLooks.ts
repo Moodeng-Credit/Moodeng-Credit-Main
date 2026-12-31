@@ -33,7 +33,7 @@ import {
 } from './incomeDocs.ts';
 import { copiesDue, LATE_DAYS, LATE_WAITS_H, lateScanLook, lateSignLook, SCAN_FIELDS, SIGN_FIELDS } from './lateCopies.ts';
 import { linksDue, lateLinkFiles } from './lateLinkFiles.ts';
-import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, NUMBERS_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { GARBLED_UNCHECKED_FLAG, type LookAnswer, LATER_LOOKS, notLooked, NUMBERS_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { seenOnOthers } from './othersLook.ts';
 import { notTheirOwn } from './ownAccounts.ts';
 import { openPhotos, sampleFlag, sampleIn } from './samplePaper.ts';
@@ -67,7 +67,7 @@ type Row = {
 };
 const FIELDS =
    'id, user_id, status, decision, verdict, doc_type, created_at, analyzed_at, files, flags, checks, memo, score, extracted, metrics, file_hashes, row_keys, id_hashes';
-const triesOf = (r: Pick<Row, 'flags'>) => Math.max(0, ...(r.flags ?? []).filter((f) => NOT_LOOKED.has(f.code)).map((f) => f.tries ?? 0));
+const triesOf = (r: Pick<Row, 'flags'>) => Math.max(0, ...(r.flags ?? []).filter((f) => LATER_LOOKS.has(f.code)).map((f) => f.tries ?? 0));
 
 /** Is it this paper's turn? Pure. */
 export const lateLookDue = (r: Pick<Row, 'status' | 'decision' | 'flags' | 'created_at' | 'analyzed_at'>, now: number): boolean => {
@@ -75,7 +75,7 @@ export const lateLookDue = (r: Pick<Row, 'status' | 'decision' | 'flags' | 'crea
    return (
       r.status === 'done' &&
       !r.decision &&
-      notLooked(r.flags) &&
+      (r.flags ?? []).some((f) => LATER_LOOKS.has(f.code)) &&
       wait !== undefined &&
       now - Date.parse(r.created_at) < LATE_DAYS * 24 * HOUR &&
       now - Date.parse(r.analyzed_at ?? r.created_at) >= wait * HOUR
@@ -186,12 +186,12 @@ export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: bo
    // Every look has its answer and only the yes is still to be given (it was night, or a question to our database failed).
    if (heldYesOf(r) && !notLooked(r.flags)) return await yesAgain(svc, id, { dry: opts.dry, now: deps.now() });
    if (!opts.dry && !lateLookDue(r, deps.now())) return { ok: false, error: 'not due' };
-   const codes = [...new Set((r.flags ?? []).filter((f) => NOT_LOOKED.has(f.code)).map((f) => f.code))];
+   const codes = [...new Set((r.flags ?? []).filter((f) => LATER_LOOKS.has(f.code)).map((f) => f.code))];
    if (!codes.length) return { ok: false, error: 'nothing open' };
    const stamp = new Date(deps.now()).toISOString();
    if (!opts.dry) {
       // Counted before the look, and by one run only: whoever comes second finds another time on the row.
-      const flags = (r.flags ?? []).map((f) => (NOT_LOOKED.has(f.code) ? { ...f, tries: (f.tries ?? 0) + 1 } : f));
+      const flags = (r.flags ?? []).map((f) => (LATER_LOOKS.has(f.code) ? { ...f, tries: (f.tries ?? 0) + 1 } : f));
       let mine = svc.from('income_documents').update({ flags, analyzed_at: stamp }).eq('id', id).is('decision', null);
       mine = r.analyzed_at ? mine.eq('analyzed_at', r.analyzed_at) : mine.is('analyzed_at', null);
       const { data: claimed } = await mine.select('id');
@@ -248,7 +248,7 @@ export async function startLateLooks(
    try {
       const now = opts.now ?? Date.now();
       const lists = await Promise.all(
-         [...NOT_LOOKED].map((code) =>
+         [...LATER_LOOKS].map((code) =>
             svc
                .from('income_documents')
                .select('id, status, decision, flags, created_at, analyzed_at')

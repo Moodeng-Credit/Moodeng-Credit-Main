@@ -20,6 +20,7 @@ import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { biggestBet } from './betSize.ts';
 import { betNamedIn } from './freetimeGambling.ts';
 import type { PhotoCheck } from './statementGambling.ts';
+import { GCASH_LIST_GAPS } from './balanceOrder.ts';
 import { NOT_LOOKED } from './notLooked.ts';
 import { MADE_UP_FLAG } from './paperFake.ts';
 import { isWebPayFind } from './webPays.ts';
@@ -43,10 +44,10 @@ const NUMBERS_LOOK = 'A number looks changed: ';
  * The flags as the AI opinion gets them: without anything from the backup reader, so exactly as if there were none. What
  * the opinion asks is sent to the borrower, and a word this reader may have misread is for the team only. The same for
  * “Web Pay” paid again and again (webPays.ts), for a date or address that can't be real (paperFake.ts), for
- * words that may say it is a sample, and for a look that got no answer (notLooked.ts): nothing about those is asked of the borrower. Pure.
+ * words that may say it is a sample, for a look that got no answer (notLooked.ts), and for what GCash's own list leaves out (balanceOrder.ts): nothing about those is asked of the borrower. Pure.
  */
 export const flagsForOpinion = <T extends Flag[] | null | undefined>(flags: T): T =>
-   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f) && f.code !== MADE_UP_FLAG && f.code !== SAMPLE_LOOK && !NOT_LOOKED.has(f.code) && !f.detail.startsWith(NUMBERS_LOOK)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
+   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f) && f.code !== MADE_UP_FLAG && f.code !== SAMPLE_LOOK && !NOT_LOOKED.has(f.code) && f.code !== GCASH_LIST_GAPS && !f.detail.startsWith(NUMBERS_LOOK)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
 /**
  * The same photos checked again: a name the backup reader saw the first time, or one they told us themselves, stays, also when Gemini now finds nothing
  * (a person looks at it). Not when betting is found for certain: that decides. Pure.

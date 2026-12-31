@@ -32,6 +32,8 @@ export const PHOTO_READER_BUDGET_MS = 85_000;
 export type PagePhoto = { name: string; mime: string; data: string; note?: string };
 export type PhotoReader = {
    model: string;
+   /** Did Gemini give any of the reads so far (not the look for the dates alone)? Absent = not known. */
+   readonly byGemini?: boolean;
    /** Are the days of a history checked against what is printed (historyDates.ts)? Absent = no. */
    dates?: () => Promise<boolean>;
    /** One answer per picture, in order; or (together) one answer for all of them. Throws when any picture was not read. */
@@ -79,10 +81,14 @@ export type PhotoReaderDeps = {
 export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
    const deadline = Date.now() + (deps.budgetMs ?? PHOTO_READER_BUDGET_MS);
    let claude = false;
+   let byGemini = false;
    return {
       /** Who read the pictures so far: Claude's batch once it gave an answer. */
       get model() {
          return claude ? CLAUDE_MODEL : GEMINI_MODEL;
+      },
+      get byGemini() {
+         return byGemini;
       },
       ...(deps.dates ? { dates: deps.dates } : {}),
       read: async (photos, { system, feature, together }) => {
@@ -100,6 +106,7 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
          );
          for (const o of outcomes) deps.onUsage?.({ input: o.input, output: o.output, tries: o.tries });
          if (outcomes.some((o) => o.by === CLAUDE_MODEL && o.raw)) claude = true;
+         if (feature !== 'history_dates' && outcomes.some((o) => o.by !== CLAUDE_MODEL && o.raw)) byGemini = true;
          const error = callsError(outcomes);
          const slow = outcomes.filter((o) => o.asks > 1).length;
          if (slow) console.warn(JSON.stringify({ evt: 'photo_reader_slow', photos: outcomes.length, asked_again: slow, ms: Date.now() - now, error }));

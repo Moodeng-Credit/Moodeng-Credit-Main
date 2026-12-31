@@ -7,11 +7,11 @@ import { saveFileChecks } from './fileChecks.ts';
 import { fileMarkers } from './fileForensics.ts';
 import { balanceOff, pdfTextForBalance, withRowsOfFile, signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { balancePlaces, placesWithText } from './balanceOrder.ts';
+import { balancePlaces, GCASH_LIST_GAPS, isGcashList, placesWithText } from './balanceOrder.ts';
 import { balanceFlags, closeGap, dropInterestTable } from './incomeDocChecks.ts';
 import { oneRepeatDropped, REPEAT_ROWS_FIXED_AT } from './savedDocMath.ts';
 import { asOpened } from './lockedPdfs.ts';
-import { printedBreaks, printedBreaksLine } from './printedBreaks.ts';
+import { printedSigns } from './printedBreaks.ts';
 import { otherAccounts } from './docAccounts.ts';
 import { nameLevel } from './nameLevel.ts';
 import { type NotLooked, notLookedOf, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
@@ -165,7 +165,7 @@ const signed = (a: Extracted) => signsFromBalance(Array.isArray(a.transactions) 
 /** Balances that do not follow in the text of the PDF itself, on each account of it (printedBreaks.ts). Never from a photo or a scan. */
 export const numbersOff = async (doc: Extracted, files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): Promise<string[]> => {
    const text = await pdfTextForBalance(doc, files);
-   return text ? [doc, ...otherAccounts(doc)].flatMap((a) => printedBreaksLine(printedBreaks(signed(a), text)) ?? []) : [];
+   return text ? [doc, ...otherAccounts(doc)].flatMap((a) => printedSigns(signed(a), text)) : [];
 };
 /**
  * What the team is told about a file of a proof link, or null: a look without an answer, and each sign that keeps the link open, with what was
@@ -198,6 +198,8 @@ export const placesOf = (doc: Extracted, text = '') => {
    );
    const of = (t: string) => each.reduce((n, e) => n + (e.checked ?? []).filter((b) => b.text === t).length, 0);
    return {
+      // GCash's own PDF by its title and columns: what its list leaves out is no sign there.
+      ...(text ? { gcash_list: text.split('\f').some(isGcashList) } : {}),
       explained: causes,
       not_explained: rows.length,
       ...(each.some((e) => e.checked) ? { in_the_pdf: { printed: of('printed'), lost: of('lost'), misread: of('misread'), rows_we_lost: rows.reduce((n, r) => n + (('lost_rows' in r && r.lost_rows) || 0), 0) } } : {}),
@@ -225,7 +227,7 @@ const sumText = (papers: ReadonlyArray<Pick<ReturnType<typeof placesOf>, 'in_the
    for (const { in_the_pdf: t } of papers) if (t && t.printed + t.lost + t.misread) for (const k of Object.keys(sum) as Array<keyof typeof sum>) sum[k] += k === 'papers' ? 1 : t[k];
    return { ...sum, ...put };
 };
-const BALANCE_CODES = new Set(['running_balance', 'balance_math', 'read_unreliable', 'read_slips', 'rows_incomplete']);
+const BALANCE_CODES = new Set(['running_balance', 'balance_math', 'read_unreliable', 'read_slips', 'rows_incomplete', GCASH_LIST_GAPS]);
 /**
  * The same for papers sent on the form (kyc-cross-check {"form_balance_dry": <days>}): what the saved read says about its balances today, next to what
  * was saved with it. Reads saved rows only; saves and tells nothing.
@@ -290,7 +292,7 @@ export async function linkNumbersDry(svc: SupabaseClient, days: number) {
       const text = await savedPdfText(svc, r.extracted, r.paths);
       const { doc, said } = asReadToday(r.extracted, pdf ? text : null);
       const places = placesOf(doc, text ?? '');
-      const numbers = text ? [doc, ...otherAccounts(doc)].flatMap((a) => printedBreaksLine(printedBreaks(signed(a), text)) ?? []) : [];
+      const numbers = text ? [doc, ...otherAccounts(doc)].flatMap((a) => printedSigns(signed(a), text)) : [];
       const n = places.not_explained;
       const why = !n ? (Object.keys(places.explained).length ? 'every place is explained' : null) : !pdf ? 'photos: our read, never a sign' : text === null ? 'a file is gone: could not be checked' : !text ? 'a scan: no text in it' : places.in_the_pdf?.printed ? 'at most two places the PDF prints so' : 'our read: the PDF does not print it so';
       if (why || seen.length || said.put_in)

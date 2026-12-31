@@ -4,7 +4,8 @@
 //   kyc-cross-check {"paper_try": {files, door, paper, ...}}, admin token only.
 //
 // Gemini reads the paper then. On live Claude's batch reads what comes in by the app: {"question_only": true} gives its questions, and
-// {"reads": [{hash, answer}]} takes its answers (paperTryLine.ts).
+// {"reads": [{hash, answer}]} takes its answers (paperTryLine.ts). Gemini stands in for the usual reader; {"backup_reader": true} = as if Claude did not come
+// and Gemini was only the backup: pictures it read then never approve themselves (notLooked.ts).
 //
 // It does not copy the flow, it runs it: analyseIncomeDocument for a paper sent in the app or on Messenger, rereadProof for one on a proof
 // link. What they work on is a stand-in: a made-up person and their rows in memory (paperTryDb.ts), and a guard in front of
@@ -21,6 +22,7 @@ import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { memoryDb, type Row } from './paperTryDb.ts';
 import { type GivenRead, givenReads, tryLine } from './paperTryLine.ts';
+import { PAPER_READER_KEY } from './claudeLine.ts';
 import { apart, nothingLeaves, PERSON_CHAT, type Said, TEAM_CHAT, type Try } from './paperTryNet.ts';
 import { PAPER_RETRY_KEY } from './paperWait.ts';
 import { rereadProof } from './proofRequests.ts';
@@ -49,7 +51,7 @@ export const NOT_RUN = [
    'where the pay arrives (pay_landings), limits and tiers after a yes, the hold of a loan request: database work after the read',
    'the backup for proof links (Claude) when Gemini does not answer: the link then comes back unread',
    'push, Messenger, email: the stand-in has only Telegram; the words are the same ones',
-   'Claude’s line: a paper Claude would read is read by Gemini here, unless you give its answers ("question_only", then "reads")',
+   'Claude’s line: a paper Claude would read is read by Gemini here, unless you give its answers ("question_only", then "reads"), and counts as the usual reader ("backup_reader": true = as the backup)',
    'the clock: the paper is read as if it was sent now, on the real day of today'
 ];
 
@@ -73,6 +75,8 @@ export type TryInput = {
    questionOnly: boolean;
    /** The look for changed numbers (changedNumbers.ts) on or off for this try. Null = as the setting says. */
    numbersLook: boolean | null;
+   /** Gemini reads as the backup, not in the place of the usual reader. */
+   backupReader: boolean;
    /** Only that look, on these files, with these settings: the paper is not read and nothing else is asked. */
    numbersOnly: NumbersTry | null;
    /** Claude's answers to them. Null = Gemini reads, as before. */
@@ -104,7 +108,7 @@ export const startList = (earn: string | null) => ({
 export const tryInput = (raw: unknown): TryInput | string => {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'paper_try takes an object';
    const b = raw as Row;
-   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'question_only', 'numbers_look', 'reads', 'needed', 'before', 'earlier_files'];
+   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'question_only', 'numbers_look', 'backup_reader', 'reads', 'needed', 'before', 'earlier_files'];
    const odd = Object.keys(b).filter((k) => !known.includes(k));
    if (odd.length) return `not known: ${odd.slice(0, 5).join(', ')}`;
    const door = DOORS.find((d) => d === b.door);
@@ -140,8 +144,10 @@ export const tryInput = (raw: unknown): TryInput | string => {
    const numbers = b.numbers_look === undefined || typeof b.numbers_look === 'boolean' ? null : numbersTry(b.numbers_look);
    if (typeof numbers === 'string') return `numbers_look: ${numbers}`;
    if (b.question_only !== undefined && typeof b.question_only !== 'boolean') return 'question_only: true or false';
+   if (b.backup_reader !== undefined && typeof b.backup_reader !== 'boolean') return 'backup_reader: true or false';
    const reads = b.reads === undefined ? null : givenReads(b.reads);
    if (typeof reads === 'string') return reads;
+   if (b.backup_reader && (b.question_only || reads)) return 'backup_reader: not with question_only or reads, those are Claude';
    if (door === 'link' && (b.question_only || reads)) return 'question_only and reads: not for a link, Gemini reads those on live too';
    const amount = money(b.amount, 20);
    const typed = words(b.words, 250);
@@ -164,6 +170,7 @@ export const tryInput = (raw: unknown): TryInput | string => {
       asked: b.asked !== false,
       questionOnly: b.question_only === true,
       numbersLook: typeof b.numbers_look === 'boolean' ? b.numbers_look : null,
+      backupReader: b.backup_reader === true,
       numbersOnly: numbers,
       reads,
       before
@@ -242,10 +249,10 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
       return { status: 502, ok: false, error: err instanceof Error ? err.message : String(err) };
    }
    const byLine = input.questionOnly || input.reads !== null;
-   // The live settings, but for two: every post goes to a chat that does not exist, and a read that fails says so now instead of waiting
+   // The live settings, but for three (the third: who the usual reader is, see backup_reader): every post goes to a chat that does not exist, and a read that fails says so now instead of waiting
    // for another try (which is also what keeps it out of Claude's line). With the questions or answers of the line a paper may wait, as on live.
    const chats = settings.filter((s) => /_chat_id$/.test(String(s.key))).map((s) => ({ key: s.key, value: TEAM_CHAT }));
-   const own = new Map<string, unknown>([...settings.map((s) => [s.key, s.value] as const), ...chats.map((s) => [s.key, s.value] as const), [PAPER_RETRY_KEY, byLine ? 'on' : 'off'], ['kyc_alert_chat_id', TEAM_CHAT], ...(input.numbersLook === null ? [] : [[CHANGED_NUMBERS_KEY, input.numbersLook ? 'on' : 'off'] as const])]);
+   const own = new Map<string, unknown>([...settings.map((s) => [s.key, s.value] as const), ...chats.map((s) => [s.key, s.value] as const), [PAPER_RETRY_KEY, byLine ? 'on' : 'off'], [PAPER_READER_KEY, byLine || input.backupReader ? 'claude' : 'gemini'], ['kyc_alert_chat_id', TEAM_CHAT], ...(input.numbersLook === null ? [] : [[CHANGED_NUMBERS_KEY, input.numbersLook ? 'on' : 'off'] as const])]);
 
    const now = new Date(began).toISOString();
    const id = crypto.randomUUID();
@@ -373,7 +380,7 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
       ok: !late && !failed && !waits,
       ...(late ? { error: 'it took too long: this is what was there by then' } : failed ? { error: failed } : waits ? { error: `the paper waits: ${ofLine.ask.length} question(s) in "ask" have no read. Give those too, with the ones before` } : {}),
       nothing_saved: true,
-      read_by: byLine ? 'given' : 'the AIs directly, never Claude’s line',
+      read_by: byLine ? 'given' : input.backupReader ? 'the AIs directly, as the backup reader' : 'the AIs directly, never Claude’s line',
       ...(ofLine ?? {}),
       switches: Object.fromEntries(SWITCHES.map((k) => [k, settings.find((s) => s.key === k)?.value ?? null])),
       day: new Date(began + 8 * 3_600_000).toISOString().slice(0, 10),

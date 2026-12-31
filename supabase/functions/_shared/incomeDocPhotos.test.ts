@@ -20,6 +20,7 @@ import type { PhotoCheck } from './statementGambling.ts';
 import { brokenPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
+const { setLineStore } = await import('./claudeLine.ts');
 const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
 const { GAMBLING_DECIDED_BY } = await import('./incomeDocGambling.ts');
 const { incomePost } = await import('./incomePost.ts');
@@ -974,5 +975,28 @@ e2e('their answers would approve it, and nobody looked for changed numbers yet: 
       const d = w.doc();
       assertEquals([d.decision ?? null, flagCodes(d).includes('numbers_not_checked'), d.checks.some((c: Any) => c.held_yes)], [on ? null : 'approved', on, on]);
       if (on) assert(!/look changed|not looked at/i.test(toBorrower(sent)));
+   }
+});
+
+e2e('Claude is the reader, and the pictures were read by the backup reader: a person looks, they are told nothing; read by Claude it approves itself', async () => {
+   proofread = {};
+   const photos = CLEAN.map((t) => line(t));
+   try {
+      // failed = Claude could not; 21 hours = no batch came; answered = Claude read it; null = Gemini is the reader.
+      const old = new Date(Date.now() - 21 * 3_600_000).toISOString();
+      for (const [row, marked] of [[{ status: 'failed', answer: null }, true], [{ status: 'waiting', answer: null, asked_at: old }, true], [{ status: 'answered', answer: HISTORY }, false], [null, false]] as Any[]) {
+         const w = world();
+         w.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' }, ...(row ? [{ key: 'paper_reader', value: 'claude' }, { key: 'paper_retry', value: 'on' }] : []));
+         setLineStore({ on: () => Promise.resolve(!!row), find: () => Promise.resolve(row), add: () => Promise.resolve() });
+         const sent = await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+         const d = w.doc();
+         const label = JSON.stringify(row?.status ?? 'gemini');
+         assertEquals([d.decision ?? null, flagCodes(d).includes('backup_reader_only'), d.extracted.backup_read ?? false, d.checks.some((c: Any) => c.held_yes)], [marked ? null : 'approved', marked, marked, false], label);
+         assertEquals([d.verdict, d.checks.find((c: Any) => c.key === 'authentic').status], marked ? ['needs_review', 'skip'] : ['looks_good', 'pass'], label);
+         assert(!/backup reader|changed number/i.test(toBorrower(sent) + toOpinion(sent)), label);
+         if (marked) assert(/backup reader, which does not see changed numbers/.test(toTeam(sent)), label);
+      }
+   } finally {
+      setLineStore(null);
    }
 });
