@@ -58,7 +58,7 @@ import { otherLanguage } from '@/lib/otherLanguages';
 import { documentFault, FAULT_COPY, faultSend } from '@/lib/paperFaults';
 import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
-import { type MyPapers, type PaperId, PAPERS_COPY, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { type MyPapers, paperFixLine, type PaperId, PAPERS_COPY, sawFind, SKIPPED_ANSWER } from '@/lib/papersStep';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -563,6 +563,8 @@ export default function DocumentsPage({
    const doorRow = rowOfDoc(myPapers, preview?.papers ? 'preview' : docId);
    const rowFault = otherLanguage(locale) ? null : rowCard(doorRow, ownLang);
    const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang)) : null;
+   // A statement page without its list: the reason alone says "no money coming in". English here; the page translates it.
+   const noList = doorRow?.state === 'not_enough' && sawFind(doorRow) === 'summary' ? paperFixLine(doorRow, 'en') : null;
    // Read well, and it is still not what we need: that, not "the team is reviewing it".
    // Not where this card leads on to their next step (the sign-up, the loan form, the ID check): there it stays.
    const isLastStop = !signupOpen && !fromLoan && !fromVerify;
@@ -1153,7 +1155,8 @@ export default function DocumentsPage({
                      }
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b> {RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
+                     <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b>{' '}
+                     {noList ?? RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
                   </div>
                   {/* Garbled print: a person helps them on; a new paper can still be sent, and a person looks at it. */}
                   {reason === 'garbled_print' ? null : <PrimaryButton onClick={() => startOver()}>Send again</PrimaryButton>}
