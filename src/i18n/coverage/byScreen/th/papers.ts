@@ -697,6 +697,12 @@ export const thPapers: Record<string, string> = {
    'We see 12 days so far. Send it from 23 Dec to today.': 'ตอนนี้เราเห็น 12 วัน ส่งตั้งแต่ 23 ธ.ค. ถึงวันนี้',
    'This is one half. Send the other payslip too.': 'นี่แค่ครึ่งเดือน ส่งสลิปอีกใบด้วย',
    'We need 2–3 months of payments. Send the older ones too.': 'เราต้องการรายการรับเงิน 2–3 เดือน ส่งรายการที่เก่ากว่ามาด้วย',
+   'This is more than one account. Send the rest of the one you use most.':
+      'นี่มีมากกว่าหนึ่งบัญชี ส่งส่วนที่เหลือของบัญชีที่คุณใช้บ่อยที่สุด',
+   'Some pages are missing. Send every page.': 'มีบางหน้าขาดไป ส่งให้ครบทุกหน้า',
+   'Your screenshots start in the middle. Scroll to the top and start there.':
+      'ภาพหน้าจอของคุณเริ่มจากตรงกลาง เลื่อนขึ้นไปบนสุดแล้วเริ่มจากตรงนั้น',
+   'This page has no list of transactions. Send every page.': 'หน้านี้ไม่มีรายการธุรกรรม ส่งให้ครบทุกหน้า',
    'No money comes in here. Send the account you use most.': 'ไม่มีเงินเข้าในบัญชีนี้ ส่งประวัติของบัญชีที่คุณใช้บ่อยที่สุด',
    'Your pay isn’t on this. Send the account it goes into.': 'ไม่มีเงินเดือนของคุณในนี้ ส่งประวัติของบัญชีที่เงินเดือนเข้า',
    'This isn’t a GCash or bank history. Send that.': 'นี่ไม่ใช่ประวัติ GCash หรือธนาคาร ส่งประวัตินั้นมา',

@@ -42,6 +42,11 @@ export default function FaultCard({
             </h3>
             <p className="mt-1 text-pretty text-[15px] leading-[20px] text-[#594d65] dark:text-[#d9cfe8]" data-testid="paper-fix">
                {keepDates(fault.send)}
+               {fault.list?.map((line) => (
+                  <span className="mt-1 block font-semibold tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]" data-i18n-skip="" key={line}>
+                     {keepDates(line)}
+                  </span>
+               ))}
                {also ? <span className="mt-1 block">{keepDates(also)}</span> : null}
             </p>
          </div>

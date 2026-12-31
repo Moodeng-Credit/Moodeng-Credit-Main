@@ -142,7 +142,7 @@ export type PaperSaw = {
    provider?: SawApp;
    /** A history: how it was sent, by whatever door. One PDF among the files = pdf. */
    as?: 'photos' | 'pdf';
-   /** Its photos show the newest end of the list, or start in the middle of it; and the date the screen prints for it. No card says it yet. */
+   /** Its photos show the newest end of the list, or start in the middle of it; and the date the screen prints for it (`as_of`: no card says it yet). */
    top?: 'shown' | 'not_shown';
    as_of?: string;
    /** wrong_paper: what it is. `orders`: short_earnings. */
@@ -159,14 +159,14 @@ export type PaperSaw = {
    /** half_month: the same payslip twice. */
    same?: true;
    shape?: 'one_screen' | 'one_day';
-   /** short_history: `pages` = its last pages are not in the file, and `to` is the last day we have. No card says it yet. */
+   /** short_history: `pages` = its last pages are not in the file, and `to` is the last day we have. */
    cut?: 'amounts' | 'top' | 'corners' | 'pages';
-   /** short_history: one send with this many accounts of one bank or app, and the days of each. One month of ONE of them is needed. No card says it yet. */
+   /** short_history: one send with this many accounts of one bank or app, and the days of each. One month of ONE of them is needed. */
    accounts?: number;
    account_days?: AccountDays[];
    /** cut_off: the page numbers that are not in the file, out of how many. */
    pages?: { missing: number[]; of: number };
-   /** no_money: `no_rows` = the page has its dates but no list of transactions. No card says it yet. */
+   /** no_money: `no_rows` = the page has its dates but no list of transactions. */
    why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows';
    flow?: 'out_only' | 'small' | 'empty';
    /** Only when the own-name check already says so. */
@@ -835,13 +835,54 @@ export function missingDaysLine(
    return TWO_MONTHS_COPY[lang].addNow(list.map((r) => rangeWords(r, today, lang)).join(and), sameApp(paper.hint));
 }
 
+/**
+ * What we saw on a history that says more than "too few days" or "no money" (server 20261231150000, found with made-up test papers), or
+ * null. In this order: several accounts in one send are never a month, whatever their days; then pages that are not in the file; then
+ * screenshots that start below the top of the list, while the newest days are among the missing ones. summary = a page without its
+ * list. The card (paperFaults) and the one-line fix (paperFixLine) read this same rule. Pure.
+ */
+export function sawFind(paper: Pick<Paper, 'id' | 'code' | 'saw' | 'window'>): 'accounts' | 'pages' | 'middle' | 'summary' | null {
+   const { id, code, saw, window: held } = paper;
+   if (id !== 'papers_history' || !saw) return null;
+   if (code === 'no_money') return saw.why === 'no_rows' ? 'summary' : null;
+   if (code !== 'short_history') return null;
+   if (saw.accounts) return 'accounts';
+   if (saw.cut === 'pages' && saw.to) return 'pages';
+   const newest = held?.seen
+      .map((r) => r.to)
+      .sort()
+      .at(-1);
+   return saw.top === 'not_shown' && (!held || !newest || newest < held.to) ? 'middle' : null;
+}
+/** The same four in one line, for a row without its card. Whole sentences without numbers: the pages in other languages translate them. */
+const SAW_LINE: Record<NonNullable<ReturnType<typeof sawFind>>, Record<PapersLanguage, string>> = {
+   accounts: {
+      en: 'This is more than one account. Send the rest of the one you use most.',
+      fil: 'Higit sa isang account ito. I-send ang kulang ng account na pinakagamit mo.' // FIL: native check
+   },
+   pages: {
+      en: 'Some pages are missing. Send every page.',
+      fil: 'May kulang na page. I-send ang lahat ng page.' // FIL: native check
+   },
+   middle: {
+      en: 'Your screenshots start in the middle. Scroll to the top and start there.',
+      fil: 'Wala ang itaas ng listahan mo. Pumunta sa pinakataas at doon magsimula.' // FIL: native check
+   },
+   summary: {
+      en: 'This page has no list of transactions. Send every page.',
+      fil: 'Walang listahan sa page na ito. I-send ang lahat ng page.' // FIL: native check
+   }
+};
+
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(
-   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window'> & { label?: string; hint?: string },
+   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'saw'> & { label?: string; hint?: string },
    lang: PapersLanguage,
    locale?: string | null
 ): string {
    const fil = lang === 'fil';
+   const find = sawFind(paper);
+   if (find) return SAW_LINE[find][lang];
    // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
    switch (paper.code) {
