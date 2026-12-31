@@ -53,7 +53,7 @@ SQL
   awk 'index($0, "CREATE OR REPLACE FUNCTION public.get_my_income_document") == 1 { on = 1 } on { print } on && /^\$function\$;/ { exit }' $M/20261213200000_*.sql; } | run
 run -1 -f $M/20261231200000_no_answer_is_not_clean.sql >/dev/null
 for m in 20261231150000 20261231160000; do saw_pieces $m | run -1; done
-[ -n "${BEFORE:-}" ] || for _ in 1 2; do run -1 -f $M/20261231210000_links_nobody_looked.sql >/dev/null; run -1 -f $M/20261231220000_link_numbers.sql >/dev/null; done
+[ -n "${BEFORE:-}" ] || for _ in 1 2; do run -1 -f $M/20261231210000_links_nobody_looked.sql >/dev/null; run -1 -f $M/20261231220000_link_numbers.sql >/dev/null; run -1 -f $M/20261231230000_numbers_not_checked.sql >/dev/null; done
 # The stories of clean_for_loan (nobody decided yet) and of last_check (approved, a request waits), with their own made-up people.
 helpers() { awk -v f="create function pg_temp.$2(" 'index($0, f) == 1 { on = 1 } on { print } on && /\$\$;$/ { exit }' $T/$1.test.sql | sed "s/pg_temp.$2(/pg_temp.$3(/"; }
 { helpers clean_for_loan u u; helpers clean_for_loan look clean; helpers clean_for_loan good somebody; helpers last_check look last; helpers last_check good asks; cat $T/links_nobody_looked.test.sql; } | run -At

@@ -18,7 +18,9 @@ import { hearGateTry } from '../_shared/hearGate.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
 import { paperTry } from '../_shared/paperTry.ts';
 import { apart } from '../_shared/paperTryNet.ts';
-import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
+import { numbersLookDry } from '../_shared/changedNumbers.ts';
+import { dryPictures, incomeDocReadDry } from '../_shared/incomeDocDry.ts';
+import { geminiKeyOf } from '../_shared/incomeDocPapers.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import {
    ackUnaskedProof,
@@ -406,6 +408,8 @@ const handle = async (req: Request): Promise<Response> => {
       ask_only?: boolean;
       /** An income_documents id, or { files: [{ mime, base64 }] }. */
       income_doc_read_dry?: unknown;
+      /** The look for changed numbers on the pictures of one paper, always dry (_shared/changedNumbers.ts). */
+      numbers_look_dry?: unknown;
       /** One made-up paper through the whole flow, nothing kept (_shared/paperTry.ts). */
       paper_try?: unknown;
       prescreen_payslip?: string;
@@ -1124,6 +1128,11 @@ const handle = async (req: Request): Promise<Response> => {
    if (body.income_doc_read_dry !== undefined) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const { status, ...out } = await incomeDocReadDry(svc, body.income_doc_read_dry, Deno.env.get('DEEPSEEK_API_KEY'));
+      return jsonResponse(out, status);
+   }
+   if (body.numbers_look_dry !== undefined) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { status, ...out } = await numbersLookDry(svc, body.numbers_look_dry, dryPictures, () => geminiKeyOf(svc));
       return jsonResponse(out, status);
    }
    // Read-only: one made-up paper through the whole flow (the read, the checks, the questions, the words to everybody), with a stand-in

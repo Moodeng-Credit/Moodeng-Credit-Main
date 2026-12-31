@@ -474,3 +474,41 @@ t('a week of trips: the betting look says it is no account history, and that is 
    const wallet: Any = await paperTry({ files: [photo()], door: 'form', paper: 'papers_history' }, { svc: h.svc, apiKey: 'ds-key', net: ((u: Any, init: Any) => (String(init?.body ?? '').includes('Copy EVERY transaction line') ? net(u, init) : b.net(u, init))) as typeof fetch });
    assertEquals(codes(wallet), ['gambling_not_checked']);
 });
+
+t('changed numbers, before the automatic yes: a find is for a person, no answer waits for the later look, off = as before; and the look alone', async () => {
+   const pay = { employer: 'Test Employer', gross_pay: 20000, total_deductions: 1500, net_pay: 18500, deduction_sections: [] };
+   const slip = { ...history(30, 1, { doc_type: 'payslip', institution: null, transactions: [] }), payslip: pay, payslips: [{ ...pay, period_start: day(30), period_end: day(1), frequency: 'monthly' }] };
+   const settings = [{ key: 'income_doc_tiers', value: JSON.stringify([{ min: 1, months: 0, autoApprove: true }]) }];
+   const found = [{ where: 'Net pay', number: '18,500.00', what: 'font', how: 'Thinner digits than the gross pay above', sure: true }];
+   let looks = 0;
+   const send = async (signs: Any[] | null, more: Any = { numbers_look: true }, set: Any[] = settings) => {
+      const h = house(set);
+      const a = ais(slip);
+      looks = 0;
+      const net = ((u: Any, init: Any) => {
+         if (!String(init?.body ?? '').includes('do not look like the numbers around them')) return a.net(u, init);
+         looks++;
+         return Promise.resolve(signs ? Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ signs }) }] } }] }) : new Response('busy', { status: 400 }));
+      }) as typeof fetch;
+      return (await paperTry({ files: [photo()], door: 'form', paper: 'papers_payslips', amount: 20, ...more }, { svc: h.svc, apiKey: 'ds-key', net })) as Any;
+   };
+   const codes = (out: Any) => out.flags.map((f: Any) => f.code).filter((c: string) => /visual|numbers/.test(c));
+   const good = await send([]);
+   assertEquals([good.decision, codes(good), good.looks.find((l: Any) => l.look === 'numbers'), looks], ['approved', [], { look: 'numbers', photos: 1, answered: 1 }, 1]);
+   const bad = await send(found);
+   assertEquals([bad.decision, bad.verdict, codes(bad), bad.checks.find((c: Any) => c.key === 'authentic').status, bad.to_person, looks], [null, 'needs_review', ['visual_anomaly'], 'warn', [], 2]);
+   assert(bad.to_team.some((s: Any) => s.text.includes('Thinner digits than the gross pay')));
+   assertEquals(bad.questions.map((q: Any) => q.id), good.questions.map((q: Any) => q.id));
+   const silent = await send(null);
+   assertEquals([silent.decision, silent.verdict, codes(silent), silent.to_person], [null, 'needs_review', ['numbers_not_checked'], []]);
+   assertEquals([silent.checks.filter((c: Any) => c.held_yes).length, bad.checks.filter((c: Any) => c.held_yes).length], [1, 0]);
+   // No row = the look is not made.
+   const off = await send(found, {});
+   assertEquals([off.decision, looks], ['approved', 0]);
+   // A paper that would not approve itself anyway (another name on it) is not looked at.
+   const other = await send(found, { numbers_look: true, name: 'Juan Dela Test' });
+   assertEquals([other.decision, looks, codes(other)], [null, 0, []]);
+   const alone = await send(found, { numbers_look: { reads: 3, level: 'low' } });
+   assertEquals([alone.status, alone.ok, alone.nothing_saved, alone.find, alone.pairs, looks, alone.saved], [200, true, true, true, [true, true, true], 3, undefined]);
+   assertEquals((await send([], { numbers_look: { reads: 9 } })).status, 400);
+});
