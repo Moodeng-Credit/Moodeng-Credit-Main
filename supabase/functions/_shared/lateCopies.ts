@@ -9,7 +9,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { garbledLineOf, garbledLook } from './garbledWords.ts';
 import { type AutoCheck, flagsOf, heldPlan } from './heldAsk.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { type Extracted, pdfWords, photosForSample, photosForWords, readPdfInfo } from './incomeDocs.ts';
+import { type Extracted, notePicturePdfs, pdfWords, photosForSample, photosForWords, readPdfInfo } from './incomeDocs.ts';
 import { GARBLED_UNCHECKED_FLAG, NOT_LOOKED_MARK, type NotLooked, notLookedOf, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { asOpened } from './lockedPdfs.ts';
 import { paperChecks, type PaperChecks, withMadeUp, withNotLooked, withSample } from './paperChecks.ts';
@@ -221,6 +221,7 @@ const lookAtSign = async (svc: SupabaseClient, n: NotLooked, r: Sign): Promise<C
       files.push(await asOpened(svc, 'pre-screenings', path, { name: f?.name || path, mime: f?.mime || data.type, bytes: new Uint8Array(await data.arrayBuffer()) }));
    }
    if (files.some((f) => isLocked(f.bytes))) return open;
+   await notePicturePdfs(files);
    const key = () => geminiKeyOf(svc);
    const words = files.flatMap((f, i) => photosForWords([f]).map(() => n.files[i]));
    const [sample, garbled] = await Promise.all([
