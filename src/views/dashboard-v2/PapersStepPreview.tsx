@@ -14,7 +14,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|cashshot|gscore|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
  * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
@@ -22,6 +22,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
  * ?state=history-month-<1–12> (monthStates.ts): days of that month are missing. Clock at the 28th of it, 2026.
  * &as=photos|pdf: how that history was sent ("Easier: get the PDF …" shows after photos only).
  * &app=<id of SAW_APPS>: the card's history comes from that app.
+ * &choice=1: with "Send something else" and "Keep my limit" behind "I can't get this".
  * &form=1: in the form's own frame, with the progress pill in its top bar.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
@@ -330,6 +331,32 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
          { ...PAY_LANDS, state: 'waiting_team', cash: 'said' }
       ]
    },
+   // They said "paid in cash" but had named a bank: one screenshot of it is still asked for.
+   cashshot: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...PAY_LANDS, hint: 'A screenshot of your BPI showing your pay for 30 Nov', state: 'missing' }
+      ]
+   },
+   gscore: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         {
+            id: 'papers_gscore',
+            label: 'Your GScore',
+            hint: 'A screenshot of the GScore screen in your GCash app',
+            code: null,
+            days: null,
+            doc: null,
+            state: 'missing'
+         }
+      ]
+   },
    medical: {
       on: true,
       park: true,
@@ -451,6 +478,8 @@ export default function PapersStepPreview() {
                preview={params.get('net') !== 'real'}
                // &slide=1: the send control is the slide.
                sendsNow={params.get('slide') === '1'}
+               // &choice=1: a good repeat borrower, who may send something else or keep the limit they have.
+               previewChoice={params.get('choice') === '1' ? { usd: 60, kept: false, other: true } : undefined}
                previewSentAs={params.get('as') === 'photos' ? 'photos' : params.get('as') === 'pdf' ? 'pdf' : undefined}
             />
          </div>

@@ -29,7 +29,8 @@ import {
    missingDays,
    MONTH_SPARE,
    rangeWords,
-   sameApp
+   sameApp,
+   TWO_MONTHS_COPY
 } from '@/lib/twoMonths';
 
 export type FaultVariant =
@@ -227,6 +228,15 @@ export const FAULT_COPY = {
       other: 'Mag-send ng ibang document'
    }
 } as const satisfies Record<PapersLanguage, unknown>;
+
+/**
+ * The words on a fix card's one button, on every door (the loan form, /documents). rest = only some days are missing: they add to what we
+ * have. quiet = that same file again would not help: the history of another account. Pure.
+ */
+export const faultSend = (fault: Pick<PaperFault, 'action' | 'variant'>, lang: PapersLanguage, rest = false): string =>
+   fault.action === 'add' || rest
+      ? (TWO_MONTHS_COPY[lang] ?? TWO_MONTHS_COPY.en).addRest
+      : (FAULT_COPY[lang] ?? FAULT_COPY.en)[fault.variant === 'quiet' ? 'now' : 'again'];
 
 /**
  * The app they sent it from: where the days we hold came from (only those add up), read on the paper, or the one the rule asks for
