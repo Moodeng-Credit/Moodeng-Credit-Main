@@ -136,6 +136,91 @@ describe('the words', () => {
    });
 });
 
+describe('the second set: two employers, a covered value, a tiny copy', () => {
+   const JOBS = [
+      { from: '2026-11-16', to: '2026-11-30', n: 1 },
+      { from: '2026-11-01', to: '2026-11-15', n: 1 }
+   ];
+   const PAYSLIPS = { id: 'papers_payslips', label: 'Payslips for the whole month' };
+   const EMPLOYERS = {
+      ...PAYSLIPS,
+      code: 'half_month',
+      paid: 'twice',
+      want: [
+         { from: '2026-11-16', to: '2026-11-30', have: true },
+         { from: '2026-11-01', to: '2026-11-15' }
+      ],
+      saw: { slips: [...JOBS].reverse(), same: true, employers: 2, employer_slips: JOBS }
+   };
+   const COVERED = { ...PAYSLIPS, code: 'unreadable', saw: { why: 'covered' } };
+   const LOW_RES = { code: 'unreadable', saw: { why: 'low_res' } };
+
+   it('one rule picks them, employers before every other half-month card', () => {
+      expect([EMPLOYERS, COVERED, LOW_RES].map((r) => sawFind(rowOf(r)))).toEqual(['employers', 'covered', 'low_res']);
+      expect(card({ ...EMPLOYERS, saw: { slips: JOBS } }).variant).toBe('plain');
+      expect(card({ ...LOW_RES, saw: { why: 'small' } }).variant).toBe('small');
+      expect(sawFind(rowOf({ ...EMPLOYERS, code: 'old_history' }))).toBeNull();
+   });
+   it('names the payslip that is missing when the row does, else the job', () => {
+      expect(words(EMPLOYERS)).toEqual([
+         'employers',
+         'These payslips are from 2 employers',
+         'We need both payslips of ONE job. Send 1 to 15 Nov of the job you have now.',
+         'Newest job: 16 to 30 Nov',
+         'Other job: 1 to 15 Nov'
+      ]);
+      const general = 'We need both payslips of ONE job. Send the other payslip of the job you have now.';
+      expect(card({ ...EMPLOYERS, want: undefined }).send).toBe(general);
+      // Both of a newer month are asked: no single one to name.
+      expect(card({ ...EMPLOYERS, want: EMPLOYERS.want.map(({ from, to }) => ({ from, to })) }).send).toBe(general);
+      expect(card({ ...EMPLOYERS, saw: { employers: 2 } }).list).toBeUndefined();
+   });
+   it('paid by the week: not "both"', () => {
+      const weeks = [{ from: '2026-11-16', to: '2026-11-29', n: 2 }, JOBS[1]];
+      expect(card({ ...EMPLOYERS, want: undefined, saw: { employers: 2, employer_slips: weeks } }).send).toBe(
+         'We need all payslips of ONE job. Send the other payslips of the job you have now.'
+      );
+   });
+   it('covered and too small', () => {
+      expect(words(COVERED)).toEqual([
+         'covered',
+         'Part of your payslip is covered',
+         'Take the photo again with nothing over the numbers: no finger, no glare.'
+      ]);
+      expect(words(LOW_RES)).toEqual([
+         'low_res',
+         'This picture is too small to read',
+         'Send the screenshot itself, not a copy from a chat or a photo of a screen.'
+      ]);
+   });
+   it('Filipino, own pictures, and the same on a closed row in every language', async () => {
+      const all = [EMPLOYERS, COVERED, LOW_RES];
+      for (const r of all) {
+         expect(card(r, 'fil').title).not.toBe(card(r).title);
+         expect(card(r, 'fil').send).not.toBe(card(r).send);
+         expect(paperFixLine(rowOf(r), 'fil')).not.toBe(paperFixLine(rowOf(r), 'en'));
+      }
+      expect(all.map((r) => faultPicture(card(r)))).toEqual(
+         ['half_month-employers', 'unreadable-covered', 'unreadable-low_res'].map((p) => `/papers-faults/${p}.webp`)
+      );
+      for (const locale of ['id', 'th', 'vi'] as const) {
+         const map = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         for (const r of all) expect(getTranslation(map, paperFixLine(rowOf(r), 'en')), locale).toBeTruthy();
+      }
+   });
+   it('the guides: the missing half by its days, a photo of the paper, a screenshot', () => {
+      const guide = (r: Record<string, unknown>) => openGuide(rowOf(r), card(r), 'en', {}, NOW)?.guide;
+      expect([guide(EMPLOYERS)?.id, guide(EMPLOYERS)?.steps[0].text]).toEqual(['payslip_halves', 'Find your payslip for 1 to 15 Nov']);
+      expect(guide(COVERED)?.id).toBe('payslip_paper');
+      expect(guide({ ...LOW_RES, ...PAYSLIPS })?.id).toBe('payslip_site');
+   });
+   it('an old payslip is spoken of as a payslip', () => {
+      const old = { ...PAYSLIPS, code: 'old_history', saw: { from: '2026-08-01', to: '2026-08-31' } };
+      expect(words(old)).toEqual(['ends', 'This payslip is from August', 'Send your latest payslips.']);
+      expect(paperFixLine(rowOf(old), 'en')).toBe('This is too old. Send your latest payslips.');
+   });
+});
+
 describe('where the link goes', () => {
    const guide = (more: Record<string, unknown>, picks = {}, way?: 'pdf' | 'shots') => {
       const row = rowOf(more);

@@ -750,6 +750,12 @@ export const idPapers: Record<string, string> = {
    'We need 2–3 months of payments. Send the older ones too.': 'Kami butuh riwayat pembayaran 2–3 bulan. Kirim juga yang lebih lama.',
    'This is more than one account. Send the rest of the one you use most.':
       'Ini lebih dari satu rekening. Kirim sisa dari yang paling sering kamu pakai.',
+   'These payslips are from more than one employer. Send the other one of the job you have now.':
+      'Slip gaji ini dari lebih dari satu perusahaan. Kirim yang satunya lagi dari pekerjaanmu sekarang.',
+   'Part of this is covered. Take the photo again with nothing over the numbers.':
+      'Sebagian tertutup. Foto lagi tanpa ada yang menutupi angkanya.',
+   'This picture is too small to read. Send the screenshot itself, not a copy.':
+      'Gambar ini terlalu kecil untuk dibaca. Kirim screenshot aslinya, bukan salinan.',
    'Some pages are missing. Send every page.': 'Ada halaman yang kurang. Kirim semua halaman.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Screenshot-mu mulai dari tengah. Gulir ke paling atas dan mulai dari sana.',
@@ -878,7 +884,8 @@ export const idPapers: Record<string, string> = {
    'Our team looks at it first.': 'Tim kami melihatnya dulu.',
    'The other papers are still needed.': 'Dokumen lainnya masih diperlukan.',
    'You told us you can’t get it.': 'Kamu bilang tidak bisa mendapatkannya.',
-   'Tell us there which paper you can’t get. It is still needed here.': 'Beri tahu kami di sana dokumen mana yang tidak bisa kamu dapatkan. Di sini dokumen itu masih diperlukan.',
+   'Tell us there which paper you can’t get. It is still needed here.':
+      'Beri tahu kami di sana dokumen mana yang tidak bisa kamu dapatkan. Di sini dokumen itu masih diperlukan.',
    'You told us you’re paid in cash.': 'Kamu bilang gajimu dibayar tunai.',
    'You told us you’re paid in cash. We still need one thing:': 'Kamu bilang gajimu dibayar tunai. Kami masih perlu satu hal:',
    'You told us how you pay for electricity.': 'Kamu sudah memberi tahu cara kamu membayar listrik.',

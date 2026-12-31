@@ -164,10 +164,14 @@ export type PaperSaw = {
    /** short_history: one send with this many accounts of one bank or app, and the days of each. One month of ONE of them is needed. */
    accounts?: number;
    account_days?: AccountDays[];
+   /** half_month: the payslips are of this many employers, and the days and number of payslips of each. A month of ONE of them is needed. */
+   employers?: number;
+   employer_slips?: Array<DayRange & { n: number }>;
    /** cut_off: the page numbers that are not in the file, out of how many. */
    pages?: { missing: number[]; of: number };
    /** no_money: `no_rows` = the page has its dates but no list of transactions. */
-   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows';
+   /** unreadable: `covered` = the net pay on a payslip is covered or cut off; `low_res` = the picture is tiny, a copy. */
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows' | 'covered' | 'low_res';
    flow?: 'out_only' | 'small' | 'empty';
    /** Only when the own-name check already says so. */
    other_name?: true;
@@ -269,7 +273,7 @@ const SAW_SHAPES = ['one_screen', 'one_day'] as const;
 const SAW_CUTS = ['amounts', 'top', 'corners', 'pages'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
 const LIST_TOPS = ['shown', 'not_shown'] as const;
-const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows'] as const;
+const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows', 'covered', 'low_res'] as const;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
 const countOf = (v: unknown, max = 50): number | undefined =>
@@ -286,6 +290,12 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       return a && b && a <= b ? { from: a, to: b } : null;
    });
    const accounts = countOf(r.accounts, 10);
+   const employers = countOf(r.employers, 5);
+   const employerSlips = (Array.isArray(r.employer_slips) ? r.employer_slips : []).flatMap((a: unknown) => {
+      const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
+      const [first, last, n] = [dayOf(x.from), dayOf(x.to), countOf(x.n)];
+      return first && last && first <= last && n ? [{ from: first, to: last, n }] : [];
+   });
    const accountDays = (Array.isArray(r.account_days) ? r.account_days : []).flatMap((a: unknown): AccountDays[] => {
       const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
       const [first, last, days] = [dayOf(x.from), dayOf(x.to), countOf(x.days, 1100)];
@@ -308,6 +318,8 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       cut: oneOf(SAW_CUTS, r.cut),
       accounts: accounts && accounts > 1 ? accounts : undefined,
       // One account we can't read the days of = the list is not whole: only how many there are.
+      employers: employers && employers > 1 ? employers : undefined,
+      employer_slips: employers && employers > 1 && employerSlips.length === employers ? employerSlips : undefined,
       account_days: accounts && accounts > 1 && accountDays.length === accounts ? accountDays : undefined,
       pages: of && missing.length && missing.every((n) => n !== undefined) ? { missing: missing as number[], of } : undefined,
       why: oneOf(SAW_WHYS, r.why),
@@ -839,11 +851,17 @@ export function missingDaysLine(
  * What we saw on a history that says more than "too few days" or "no money" (server 20261231150000, found with made-up test papers), or
  * null. In this order: several accounts in one send are never a month, whatever their days; then pages that are not in the file; then
  * screenshots that start below the top of the list, while the newest days are among the missing ones. summary = a page without its
- * list. The card (paperFaults) and the one-line fix (paperFixLine) read this same rule. Pure.
+ * list. And from the second set (20261231160000): payslips of several employers, never a month together, whatever their days; and two
+ * reasons a paper could not be read that ask for something else than "a clearer one". The card (paperFaults) and the one-line fix
+ * (paperFixLine) read this same rule. Pure.
  */
-export function sawFind(paper: Pick<Paper, 'id' | 'code' | 'saw' | 'window'>): 'accounts' | 'pages' | 'middle' | 'summary' | null {
+export type SawFind = 'accounts' | 'pages' | 'middle' | 'summary' | 'employers' | 'covered' | 'low_res';
+export function sawFind(paper: Pick<Paper, 'id' | 'code' | 'saw' | 'window'>): SawFind | null {
    const { id, code, saw, window: held } = paper;
-   if (id !== 'papers_history' || !saw) return null;
+   if (!saw) return null;
+   if (code === 'unreadable') return saw.why === 'covered' || saw.why === 'low_res' ? saw.why : null;
+   if (code === 'half_month') return id === 'papers_payslips' && saw.employers ? 'employers' : null;
+   if (id !== 'papers_history') return null;
    if (code === 'no_money') return saw.why === 'no_rows' ? 'summary' : null;
    if (code !== 'short_history') return null;
    if (saw.accounts) return 'accounts';
@@ -854,8 +872,20 @@ export function sawFind(paper: Pick<Paper, 'id' | 'code' | 'saw' | 'window'>): '
       .at(-1);
    return saw.top === 'not_shown' && (!held || !newest || newest < held.to) ? 'middle' : null;
 }
-/** The same four in one line, for a row without its card. Whole sentences without numbers: the pages in other languages translate them. */
-const SAW_LINE: Record<NonNullable<ReturnType<typeof sawFind>>, Record<PapersLanguage, string>> = {
+/** The same in one line, for a row without its card. Whole sentences without numbers: the pages in other languages translate them. */
+const SAW_LINE: Record<SawFind, Record<PapersLanguage, string>> = {
+   employers: {
+      en: 'These payslips are from more than one employer. Send the other one of the job you have now.',
+      fil: 'Magkaibang employer ang mga payslip na ito. I-send ang isa pa ng trabaho mo ngayon.' // FIL: native check
+   },
+   covered: {
+      en: 'Part of this is covered. Take the photo again with nothing over the numbers.',
+      fil: 'May natatakpan dito. Kunan ulit nang walang takip ang mga numero.' // FIL: native check
+   },
+   low_res: {
+      en: 'This picture is too small to read. Send the screenshot itself, not a copy.',
+      fil: 'Masyadong maliit ang picture na ito. I-send ang mismong screenshot, hindi kopya.' // FIL: native check
+   },
    accounts: {
       en: 'This is more than one account. Send the rest of the one you use most.',
       fil: 'Higit sa isang account ito. I-send ang kulang ng account na pinakagamit mo.' // FIL: native check

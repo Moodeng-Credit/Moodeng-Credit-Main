@@ -50,7 +50,7 @@ const one = (
    code: PaperCode,
    variant: FaultVariant,
    saw?: PaperSaw,
-   extra: Partial<Pick<Paper, 'days' | 'window' | 'from' | 'cash'>> = {}
+   extra: Partial<Pick<Paper, 'days' | 'window' | 'from' | 'cash' | 'want'>> = {}
 ): FaultState => ({
    code,
    variant,
@@ -148,6 +148,29 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'half_month-second_half': one('payslips', 'half_month', 'second_half', { slips: [{ from: '2026-11-16', to: '2026-11-30' }] }),
    'half_month-weekly': one('payslips', 'half_month', 'weekly', { slips: [DEC.week] }),
    'half_month-same': one('payslips', 'half_month', 'same', { slips: [DEC.first], same: true }),
+   // The rows as the server gives them for the second set of made-up test papers (20261231160000).
+   'half_month-employers': one(
+      'payslips',
+      'half_month',
+      'employers',
+      {
+         slips: [
+            { from: '2026-11-01', to: '2026-11-15' },
+            { from: '2026-11-16', to: '2026-11-30' }
+         ],
+         employers: 2,
+         employer_slips: [
+            { from: '2026-11-16', to: '2026-11-30', n: 1 },
+            { from: '2026-11-01', to: '2026-11-15', n: 1 }
+         ]
+      },
+      {
+         want: [
+            { from: '2026-11-16', to: '2026-11-30', have: true },
+            { from: '2026-11-01', to: '2026-11-15' }
+         ]
+      }
+   ),
    'half_month-plain': one('payslips', 'half_month', 'plain'),
 
    'wrong_paper-payslip': one('history', 'wrong_paper', 'payslip', { kind: 'payslip' }),
@@ -170,6 +193,8 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'cut_off-plain': one('history', 'cut_off', 'plain'),
 
    'unreadable-blur': one('payslips', 'unreadable', 'blur', { why: 'blur' }),
+   'unreadable-covered': one('payslips', 'unreadable', 'covered', { why: 'covered' }),
+   'unreadable-low_res': one('history', 'unreadable', 'low_res', { why: 'low_res' }),
    'unreadable-dark': one('payslips', 'unreadable', 'dark', { why: 'dark' }),
    'unreadable-glare': one('history', 'unreadable', 'glare', { why: 'glare' }),
    'unreadable-small': one('payslips', 'unreadable', 'small', { why: 'small' }),

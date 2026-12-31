@@ -4,7 +4,7 @@
 // - the app is never asked when the paper said it. Else they pick once, and later guides open on it (guidePick);
 // - an app whose way in we could not confirm gets the plain steps and "Still stuck? …": never a menu name we are not sure of.
 // Pure, but for guidePick / saveGuidePick. The card: @/components/papersGuide/AppGuide.
-import { type FaultPaper, paperApp, type PaperFault, shortHistoryDays } from '@/lib/paperFaults';
+import { daysWords, type FaultPaper, nextSlip, paperApp, type PaperFault, shortHistoryDays } from '@/lib/paperFaults';
 import {
    EARNING_WAYS,
    type GuideFix,
@@ -448,12 +448,16 @@ export function openGuide(
       const what = fault.code === 'short_earnings' ? monthsBefore(paper, lang) : fault.code === 'old_history' ? thisMonth(lang) : null;
       return { guide: otherGuide(picks.earnings, fix === 'newest' ? 'dates' : fix, what, lang), asked: 'earnings' };
    }
-   if (fault.code === 'half_month')
-      return { guide: otherGuide('payslip_halves', 'dates', otherHalf(paper, fault.variant, lang), lang), asked: null };
+   if (fault.code === 'half_month') {
+      // Several employers: the one that is missing of the job they have now, when the row names it.
+      const next = fault.variant === 'employers' ? nextSlip(paper) : null;
+      const what = next ? daysWords(next, lang === 'fil') : otherHalf(paper, fault.variant, lang);
+      return { guide: otherGuide('payslip_halves', 'dates', what, lang), asked: null };
+   }
    // The card already says how it came: a photo of a paper, or a photo of a screen.
-   if (fault.variant === 'corners' || fix === 'still' || fix === 'light' || fix === 'close')
+   if (fault.variant === 'corners' || fault.variant === 'covered' || fix === 'still' || fix === 'light' || fix === 'close')
       return { guide: otherGuide('payslip_paper', fix, null, lang), asked: null };
-   if (fault.variant === 'glare' || fault.variant === 'give_up')
+   if (fault.variant === 'glare' || fault.variant === 'low_res' || fault.variant === 'give_up')
       return { guide: otherGuide('payslip_site', 'clear', null, lang), asked: null };
    if (!isPick(PAYSLIP_WAYS, picks.payslip)) return { pick: 'payslip' };
    return { guide: otherGuide(picks.payslip, fix, null, lang), asked: 'payslip' };
