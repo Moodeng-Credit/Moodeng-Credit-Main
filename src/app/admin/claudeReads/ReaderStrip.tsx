@@ -7,7 +7,7 @@ import { type ClaudeLine, loadClaudeLine, type PaperReader, setPaperReader } fro
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 // On top of Claude's answers: who reads the papers people send (George 2026-12-28: Claude in batches on his computer,
-// Gemini as the backup), and which papers wait for the next batch. The switch changes telegram_bot_settings.paper_reader
+// 2027-01-01: the Claude API as the first backup, Gemini as the second), and which papers wait for the next batch. The switch changes telegram_bot_settings.paper_reader
 // and nothing else: what happens with a read paper is decided by the same rules either way.
 
 /** The batch's hours on George's computer, in Philippine time. */
@@ -15,7 +15,7 @@ export const BATCH_HOURS = 'every 2 hours, 7:00 to 23:00';
 const READER: Record<PaperReader, { chip: string; words: string; ask: string }> = {
    claude: {
       chip: 'Claude, in batches',
-      words: `Claude reads every new paper in the next batch on George’s computer (${BATCH_HOURS} Philippine time). Until then the paper says “Waits for Claude” on Income papers and on the person’s page, and there is nothing to do. Gemini still does the videos and the chat.`,
+      words: `Claude reads every new paper in the next batch on George’s computer (${BATCH_HOURS} Philippine time). Until then the paper says “Waits for Claude” on Income papers and on the person’s page, and there is nothing to do. If no batch reads it for about 2 and a half hours, the Claude API reads it, paid from George’s API credits. Gemini reads it only when the API can’t. Gemini still does the videos and the chat.`,
       ask: 'Switch to Claude? New papers will wait for the next batch.'
    },
    gemini: {
@@ -34,6 +34,18 @@ export const waitingWords = (line: Pick<ClaudeLine, 'papers_waiting' | 'question
    const looks = line.questions_waiting;
    if (!papers) return looks ? `No paper waits. ${looks} second look${looks === 1 ? ' waits' : 's wait'}.` : 'Nothing waits for Claude.';
    return `${papers} paper${papers === 1 ? ' waits' : 's wait'} for the next batch.`;
+};
+
+/** Who answered in the last day, in one sentence. Pure. */
+export const lastDayWords = (
+   line: Pick<ClaudeLine, 'answered_last_day' | 'answered_by_api_last_day' | 'given_to_gemini_last_day'>
+): string => {
+   const api = line.answered_by_api_last_day ?? 0;
+   const gemini = line.given_to_gemini_last_day;
+   if (!line.answered_last_day && !gemini) return '';
+   const parts = [`${line.answered_last_day} answered by Claude${api ? ` (${api} by the API because no batch came in time)` : ''}`];
+   if (gemini) parts.push(`${gemini} given to Gemini because Claude could not read them`);
+   return ` In the last day: ${parts.join(', ')}.`;
 };
 
 type Props = {
@@ -147,11 +159,7 @@ export default function ReaderStrip({ preview }: Props) {
          ) : null}
          <p className="bento-dim mt-3">
             {line.last_answer_at ? `Claude’s last answers came ${when(line.last_answer_at)}.` : 'Claude has not answered a paper yet.'}
-            {line.answered_last_day ? ` In the last day: ${line.answered_last_day} answered` : ''}
-            {line.answered_last_day && line.given_to_gemini_last_day
-               ? `, ${line.given_to_gemini_last_day} given to Gemini because Claude could not read them`
-               : ''}
-            {line.answered_last_day ? '.' : ''}
+            {lastDayWords(line)}
          </p>
       </div>
    );

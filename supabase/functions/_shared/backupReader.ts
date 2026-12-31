@@ -67,7 +67,9 @@ export const askBackup = async (
    parts: AiPart[],
    maxTokens: number,
    until: number,
-   used: (input: number, output: number) => void = () => undefined
+   used: (input: number, output: number) => void = () => undefined,
+   /** The day "today" is for it: a paper that waited in the line (paperLineApi.ts) was sent on an earlier one. */
+   asked: number = Date.now()
 ): Promise<unknown> => {
    const content = toClaudeContent(parts);
    const client = await claude(key);
@@ -78,7 +80,7 @@ export const askBackup = async (
             // Its thinking counts as output.
             max_tokens: maxTokens + 8_000,
             ...SAME_FOR_ALL,
-            system: withToday(system),
+            system: withToday(system, asked),
             messages: [{ role: 'user', content }]
          },
          { signal: AbortSignal.timeout(Math.max(1, until - Date.now())) }

@@ -34,6 +34,7 @@ import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
 import { postFileFinds } from '../_shared/fileFindPosts.ts';
 import { checkBackupCredit, checkGeminiCredit } from '../_shared/geminiCredit.ts';
+import { runPaperLine } from '../_shared/paperLineApi.ts';
 import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
 import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
@@ -578,6 +579,17 @@ serve(async (req) => {
    if (body.event === 'backup_credit') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return new Response(JSON.stringify(await checkBackupCredit(svc, { dry: true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+   }
+   // Papers that wait too long for Claude's batch: the Claude API answers them (paperLineApi.ts). It answers this call at once and
+   // works on. {"try": "<hash>"} = one question, the answer comes back here and nothing is saved.
+   if (body.event === 'paper_line') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const work = runPaperLine(svc, typeof body.try === 'string' ? { tryHash: body.try } : {});
+      if (typeof body.try !== 'string') {
+         (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(work);
+         return new Response(JSON.stringify({ ok: true, started: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify(await work), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
    }
    // New files with a find: only shows what it would post. dry: false posts them now.
    if (body.event === 'file_finds') {

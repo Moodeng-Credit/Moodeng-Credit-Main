@@ -10,7 +10,7 @@ import type { ClaudeLine } from '@/app/admin/claudeReads/claudeReadsApi';
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc }) }));
 
-const { default: ReaderStrip, waitingWords } = await import('@/app/admin/claudeReads/ReaderStrip');
+const { default: ReaderStrip, lastDayWords, waitingWords } = await import('@/app/admin/claudeReads/ReaderStrip');
 
 // Admin → Claude's answers, the strip on top: who reads the papers people send, and what waits. Made-up people.
 const line = (more: Partial<ClaudeLine> = {}): ClaudeLine => ({
@@ -34,6 +34,19 @@ describe('what waits, in words', () => {
       expect(waitingWords(line({ papers_waiting: waiting.slice(0, 1), questions_waiting: 3 }))).toBe('1 paper waits for the next batch.');
       expect(waitingWords(line({ papers_waiting: waiting, questions_waiting: 9 }))).toBe('2 papers wait for the next batch.');
       expect(waitingWords(line({ questions_waiting: 1 }))).toBe('No paper waits. 1 second look waits.');
+   });
+});
+
+describe('who answered in the last day, in words', () => {
+   it('names the API and Gemini only when they read something', () => {
+      expect(lastDayWords(line())).toBe('');
+      expect(lastDayWords(line({ answered_last_day: 9 }))).toBe(' In the last day: 9 answered by Claude.');
+      expect(lastDayWords(line({ answered_last_day: 9, answered_by_api_last_day: 4 }))).toBe(
+         ' In the last day: 9 answered by Claude (4 by the API because no batch came in time).'
+      );
+      expect(lastDayWords(line({ given_to_gemini_last_day: 1 }))).toBe(
+         ' In the last day: 0 answered by Claude, 1 given to Gemini because Claude could not read them.'
+      );
    });
 });
 
@@ -84,7 +97,8 @@ describe('the strip', () => {
       expect(box.textContent).toContain('2 papers wait for the next batch.');
       expect(box.textContent).toContain('Ana Cruz');
       expect(box.textContent).toContain('Ben Reyes');
-      expect(box.textContent).toContain('In the last day: 40 answered, 2 given to Gemini because Claude could not read them.');
+      expect(box.textContent).toContain('In the last day: 40 answered by Claude, 2 given to Gemini because Claude could not read them.');
+      expect(box.textContent).toContain('the Claude API reads it, paid from George’s API credits. Gemini reads it only when the API can’t.');
    });
 
    it('the switch asks first; No changes nothing; Yes saves it and loads again', async () => {
