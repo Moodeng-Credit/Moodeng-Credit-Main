@@ -767,8 +767,8 @@ function wrongPaper(paper: FaultPaper, fil: boolean): Words {
    // What it is comes first: "another name is on this payslip" would be wrong of a chat.
    const wrong = wrongKind(paper);
    if (wrong) {
-      const { title, why, send } = wrongKindWords(wrong, paper, fil ? 'fil' : 'en');
-      return say(wrong, title, `${why} ${send}`);
+      const { title, line } = wrongKindWords(wrong, paper, fil ? 'fil' : 'en');
+      return say(wrong, title, line);
    }
    const own = id === 'papers_history' || id === 'papers_payslips' || id === 'papers_pay_lands';
    if (own && saw?.other_name)

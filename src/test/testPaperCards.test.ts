@@ -234,14 +234,14 @@ describe('five more wrong papers: an ID, a credit card bill, a loan schedule, a 
          ['credit_card', 'This is a credit card bill', 'It shows what you spent, not what you earn. Send your payslips.'],
          ['loan_schedule', 'This is a loan schedule', 'It shows what you owe, not what you earn. Send your payslips.'],
          ['chat', 'This is a chat', 'A chat can’t show your pay. Send your payslips.'],
-         ['photo', 'This is a photo, not a paper', 'We need the paper itself. Send your payslips.']
+         ['photo', 'There’s no paper in this picture', 'Take a photo of your payslip, or send the file.']
       ]);
       expect(KINDS.map((k) => card(wrong(k)).send)).toEqual([
          'It doesn’t show your money. Send your GCash or bank history.',
          'It shows what you spent, not what you earn. Send your GCash or bank history.',
          'It shows what you owe, not what you earn. Send your GCash or bank history.',
          'A chat can’t show your money. Send your GCash or bank history.',
-         'We need the paper itself. Send your GCash or bank history.'
+         'Send your GCash or bank history.'
       ]);
       expect(card(wrong('id_card', LANDS)).send).toBe('It doesn’t show your pay. Send the account your pay goes into.');
       expect(card(wrong('chat', EARNINGS)).send).toBe('A chat can’t show what you earn. Send your earnings or sales.');
@@ -275,6 +275,18 @@ describe('five more wrong papers: an ID, a credit card bill, a loan schedule, a 
             const { title, send } = card(wrong('photo', row), lang);
             expect(`${title} ${send}`).not.toMatch(/selfie|face|mukha|person|tao|room|\byou\b|\bikaw\b/i);
          }
+   });
+   it('a photo of no paper: never as if photos were not allowed, also on a closed row', () => {
+      for (const row of [{}, PAYSLIPS, LANDS, EARNINGS])
+         for (const lang of ['en', 'fil'] as const) {
+            const { title, send } = card(wrong('photo', row), lang);
+            expect(`${title} ${send} ${paperFixLine(rowOf(wrong('photo', row)), lang)}`).not.toMatch(
+               /not a paper|the paper itself|hindi papel|papel mismo|not a photo|no photos/i
+            );
+         }
+      expect(card(wrong('photo', LANDS)).send).toBe('Send the account your pay goes into.');
+      expect(card(wrong('photo', EARNINGS)).send).toBe('Send your earnings or sales.');
+      expect(paperFixLine(rowOf(wrong('photo', PAYSLIPS)), 'en')).toBe('There’s no paper in this picture. Send your payslips.');
    });
    it('the link opens what the plain card of that row opens', () => {
       const open = (r: Record<string, unknown>) => openGuide(rowOf(r), card(r), 'en', {}, NOW);

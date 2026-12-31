@@ -942,15 +942,15 @@ const WRONG_KIND_IS: Record<WrongKind, Record<PapersLanguage, string>> = {
    credit_card: { en: 'This is a credit card bill', fil: 'Credit card bill ito' },
    loan_schedule: { en: 'This is a loan schedule', fil: 'Schedule ito ng loan' },
    chat: { en: 'This is a chat', fil: 'Chat ito' },
-   // Never who or what is on it.
-   photo: { en: 'This is a photo, not a paper', fil: 'Photo ito, hindi papel' }
+   // Never who or what is on it, and never as if photos were not allowed: most papers come as a photo.
+   photo: { en: 'There’s no paper in this picture', fil: 'Walang papel sa picture na ito' }
 };
-/** The title, why it cannot stand in, and the one thing to send for this row. Pure. */
+/** The title, the card's line (why it cannot stand in, then what to send), and only what to send, for a row without its card. Pure. */
 export function wrongKindWords(
    kind: WrongKind,
    { id, label }: { id: PaperId; label?: string },
    lang: PapersLanguage
-): { title: string; why: string; send: string } {
+): { title: string; line: string; send: string } {
    const fil = lang === 'fil';
    const earnings = label === 'Proof of what you earn';
    const send =
@@ -970,6 +970,11 @@ export function wrongKindWords(
                ? 'I-send ang payslips mo.'
                : 'Send your payslips.';
    const money = id === 'papers_history';
+   if (kind === 'photo') {
+      const payslip = id === 'papers_payslips' && !earnings;
+      const take = fil ? 'Kunan ng photo ang payslip mo, o i-send ang file.' : 'Take a photo of your payslip, or send the file.'; // FIL: native check
+      return { title: WRONG_KIND_IS.photo[lang], line: payslip ? take : send, send };
+   }
    const why = {
       id_card: money
          ? fil
@@ -998,10 +1003,9 @@ export function wrongKindWords(
               : 'A chat can’t show what you earn.'
            : fil
              ? 'Hindi makikita sa chat ang sahod mo.' // FIL: native check
-             : 'A chat can’t show your pay.',
-      photo: fil ? 'Ang papel mismo ang kailangan namin.' : 'We need the paper itself.' // FIL: native check
+             : 'A chat can’t show your pay.'
    }[kind];
-   return { title: WRONG_KIND_IS[kind][lang], why, send };
+   return { title: WRONG_KIND_IS[kind][lang], line: `${why} ${send}`, send };
 }
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
