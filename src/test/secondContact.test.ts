@@ -343,6 +343,9 @@ describe('the team side', () => {
       });
       expect(secondContactLine({ ...row, second_contact_checked_at: '2026-12-31T00:00:00Z' })?.note).toBe('checked');
       expect(secondContactLine({ ...row, second_contact_app: 'viber' })?.href).toBe('viber://chat?number=%2B639170000001');
+      const checked = { ...row, second_contact_checked_at: '2026-12-31T00:00:00Z' };
+      expect(secondContactLine(checked)?.title).toBe('A WhatsApp message from this number has reached us');
+      expect(secondContactLine({ ...checked, second_contact_app: 'viber' })?.title).toBe('A Viber message from this number has reached us');
    });
    it('never answered: no line; neither: said so', () => {
       expect(secondContactLine(null)).toBeNull();
