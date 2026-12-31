@@ -116,7 +116,7 @@ import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoRe
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { onlyMoneyIn, BALANCE_SLACK, BUSINESS_NAME_FLAG, type Extracted, type ExtractedTransaction, type FileFacts, type Flag, HISTORY_TYPES, type IncomeDocStep, type LoanContext, MISSING_PART, type Metrics, NO_INCOME_LEFT, type NotIncome, type Nullable, type PdfInfo, READ_UNRELIABLE, type SalaryDoc, balanceBreakRefs, computeMetrics, countsForGambling, dropInterestTable, gating, isPayroll, money, monthlyIncomeUsd, nameFlags, nameMismatchFlag, notIncomeRows, oddMoneyReason, otherAccountFlags, riskOf, round2, runChecks, salaryCheck, sameFileFlag, scoreOf, scoreParts } from './incomeDocChecks.ts';
+import { balancePlaces, onlyMoneyIn, BALANCE_SLACK, BUSINESS_NAME_FLAG, type Extracted, type ExtractedTransaction, type FileFacts, type Flag, HISTORY_TYPES, type IncomeDocStep, type LoanContext, MISSING_PART, type Metrics, NO_INCOME_LEFT, type NotIncome, type Nullable, type PdfInfo, READ_UNRELIABLE, type SalaryDoc, balanceBreakRefs, computeMetrics, countsForGambling, dropInterestTable, gating, isPayroll, money, monthlyIncomeUsd, nameFlags, nameMismatchFlag, notIncomeRows, oddMoneyReason, otherAccountFlags, riskOf, round2, runChecks, salaryCheck, sameFileFlag, scoreOf, scoreParts } from './incomeDocChecks.ts';
 
 // These moved to ./incomeDocChecks.ts and are passed on here, so every old import keeps working.
 export { BUSINESS_NAME_FLAG, FLAG_ONLY, MAX_SLIPS, MIN_MONTH_SHARE, NO_INCOME_LEFT, READ_UNRELIABLE, balanceBreakRefs, balanceFlags, computeMetrics, dropInterestTable, hasRegularPay, monthlyIncome, monthlyIncomeUsd, nameFlags, nameMismatchFlag, neverPayRefs, notIncomeRows, otherAccountFlags, phoneKey, riskOf, runChecks, salaryCheck, salaryFlags, saysPay, scoreOf, scoreParts, statementNumber } from './incomeDocChecks.ts';
@@ -840,6 +840,16 @@ export const pdfWords = async (files: ReadonlyArray<{ name: string; mime: string
                .catch(() => '')
          )
    );
+
+/** The longest PDF whose text is held against the rows. */
+const BALANCE_TEXT_PAGES = 80;
+/** What is printed inside the PDFs of a send, for a balance that does not follow (balanceOrder.ts). '' when every balance follows: no file is opened then. */
+export const pdfTextForBalance = async (doc: Extracted, files: ReadonlyArray<{ name?: string; mime: string; bytes: Uint8Array }>, passwords: Record<string, string> = {}): Promise<string> => {
+   const off = [doc, ...otherAccounts(doc)].some((a) => Array.isArray(a.transactions) && balancePlaces(signsFromBalance(a.transactions).transactions).breaks.length > 0);
+   const pdfs = off ? files.filter((f) => f.mime === 'application/pdf') : [];
+   const texts = await Promise.all(pdfs.map((f) => pdfText(new Uint8Array(f.bytes), f.name ? passwords[f.name] : undefined, BALANCE_TEXT_PAGES).then((p) => p.join('\n')).catch(() => '')));
+   return texts.join('\n');
+};
 
 /** What the garbled-print check looks at: the photos, and the page photos inside a scanned PDF (a small picture is a logo). Pure. */
 const SCAN_PAGE_BYTES = 60_000;
@@ -4424,7 +4434,9 @@ export const analyseIncomeDocument = async (
    let metrics = withPayMonth(computeMetrics(doc), month);
    // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
    const halfHold = month != null && month.status !== 'full';
+   const pdfWritten = await pdfTextForBalance(doc, loaded, passwords);
    const flags = runChecks(doc, metrics, {
+      pdfText: pdfWritten,
       pdfs,
       step,
       files: facts,
@@ -4451,7 +4463,7 @@ export const analyseIncomeDocument = async (
                : 'The pay period is not printed: waiting for the other payslip (or that it covers the whole month) before it counts.'
       });
    }
-   flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
+   flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null, pdfWritten));
    if (garbled) flags.push(garbled);
    if (sample) flags.push(sampleFlag(sample));
    // The words our main reader copied off the paper, against the same strict list: for a person, never the automatic no.

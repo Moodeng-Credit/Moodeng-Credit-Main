@@ -5,9 +5,12 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { lateLinkFiles, linksDue } from './lateLinkFiles.ts';
 import { lateLook } from './lateLooks.ts';
 import { keepFound, type PaperChecks } from './paperChecks.ts';
-import { checkSavedScan, linkNews, linkNumbersDry, numbersOff } from './paperChecksRun.ts';
+import { balanceFlags } from './incomeDocChecks.ts';
+import { signsFromBalance } from './incomeDocs.ts';
+import { checkSavedScan, formBalanceDry, linkNews, linkNumbersDry, numbersOff, placesOf } from './paperChecksRun.ts';
 import { memoryDb } from './paperTryDb.ts';
-import { moneyIn, printedBreaks, printedBreaksLine, PRINTED_BREAKS } from './printedBreaks.ts';
+import { moneyIn } from './balanceOrder.ts';
+import { printedBreaks, printedBreaksLine, PRINTED_BREAKS } from './printedBreaks.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { copyProofFiles } from './proofRequests.ts';
 
@@ -152,10 +155,12 @@ const rows = (balances: number[], amount = -10): Any[] => balances.map((balance,
 /** The text of a PDF as pdf.js gives it: each row its date, reference, amount and balance. */
 const asText = (tx: Any[]) => ['Opening balance 100.00', ...tx.map((t, i) => `Nov ${i + 1}, 2026 Payment to Sample 90000000${i}1234 ${Math.abs(t.amount).toFixed(2)} ${t.balance.toFixed(2)}`), 'Page 1 of 1'].join('\n');
 /** Three balances changed by hand: 70, 40 and 10 became 270, 240 and 210. */
+/** One time for all of them: on a busy computer two calls of new Date() put them in another order. */
+const NOW = new Date().toISOString();
 const CHANGED = rows([90, 80, 270, 60, 50, 240, 30, 20, 210, 0]);
 Deno.test('a balance that does not follow is a sign only when the PDF itself prints it so, and at more than two places', () => {
    const line = printedBreaksLine(printedBreaks(CHANGED, asText(CHANGED))) ?? '';
-   for (const w of [PRINTED_BREAKS, '80.00, then −10.00, then 270.00']) assertStringIncludes(line, w);
+   for (const w of [PRINTED_BREAKS, 'from 80.00 to 270.00 with a row of −10.00: 180.00 has no row']) assertStringIncludes(line, w);
    assert(printedBreaks([...CHANGED].reverse(), asText(CHANGED)).length > 2, 'our rows the other way round');
    // Our reader copied the balances wrong; the paper is fine.
    const good = rows([90, 80, 70, 60, 50, 40, 30, 20, 10, 0]);
@@ -182,12 +187,51 @@ Deno.test('a photo never gives a numbers sign; what the reader saw stays one; th
    assertStringIncludes(linkNews(checks({}), null, true, ['Row 4 is in another font']) ?? '', 'it looks changed: Row 4 is in another font');
    assertEquals([linkNews(c, null, true), linkNews(c, c, true, ['Row 4 is in another font'])], ['🟠 x at 3 places', null]);
    assertEquals(keepFound(checks({}), c)?.numbers, c.numbers, 'a later look at the name keeps them');
-   const copy = (id: string, path: string, extracted: Any): Any => ({ id, origin: 'proof_request', readable: true, slot: LINK, paths: [path], doc_type: 'bank_statement', created_at: new Date().toISOString(), extracted });
+   const copy = (id: string, path: string, extracted: Any): Any => ({ id, origin: 'proof_request', readable: true, slot: LINK, paths: [path], doc_type: 'bank_statement', created_at: NOW, extracted });
    const m = memoryDb(
       { document_scans: [copy('a', 't/1.pdf', doc), copy('b', 't/2.jpg', doc), copy('c', 't/3.pdf', { ...doc, transactions: rows([90, 80, 270, 60]) }), copy('d', 't/other.pdf', doc), copy('e', 't/5.jpg', { ...doc, transactions: [], visual_anomalies: ['Net pay is off'] }), copy('f', 't/6.pdf', { ...doc, transactions: rows([90, 80]) })] },
       { file: (p) => ({ mime: 'application/pdf', bytes: p === 't/other.pdf' ? makeStatementPdf(['Nothing of it 1.00']) : pdf }) }
    );
    const dry: Any = await linkNumbersDry(m.svc, 30);
    assertEquals([dry.copies, dry.would_hold, dry.found.map((f: Any) => f.copy), m.writes.length], [6, 2, ['a', 'e'], 0]);
-   assertEquals(dry.falls_away.map((f: Any) => [f.copy, f.why_not.split(':')[0]]), [['b', 'photos'], ['c', 'one or two rows'], ['d', 'the text of the PDF does not say so']]);
+   assertEquals(dry.falls_away.map((f: Any) => [f.copy, f.why_not.split(':')[0]]), [['b', 'photos'], ['c', 'at most two places the PDF prints so'], ['d', 'our read']]);
+   assertEquals([dry.found[0].explained, dry.found[0].in_the_pdf, dry.found[0].rows[0].at, dry.found[0].rows[0].around.length], [{}, { printed: 6, lost: 0, misread: 0, rows_we_lost: 0 }, 'T3', 5]);
+   assertEquals(dry.places_in_pdfs.printed, 8, 'six on one copy, two on another');
+});
+
+// A GCash PDF: three times GCash printed a payment above the cash-in of the same minute that paid for it. The text of a PDF has no columns, so our
+// reader guesses in or out from the words: some are the wrong way round.
+const GCASH: Any[] = [
+   ['2026-11-01', 500, 620.26], ['2026-11-02', -50, 450.26], ['2026-11-02', -120, 500.26], ['2026-11-03', -450, 0.26], ['2026-11-04', -104, 146.26], ['2026-11-04', 250, 250.26],
+   ['2026-11-05', -100, 46.26], ['2026-11-06', 518, 562.26], ['2026-11-06', -2, 44.26], ['2026-11-06', -40, 522.26], ['2026-11-07', -22.26, 500], ['2026-11-07', -200, 300], ['2026-11-08', -10, 290]
+].map(([date, amount, balance]) => ({ date, amount, balance, description: 'Sample', page: 1, source_text: '' }));
+Deno.test('GCash prints two rows of one minute the other way round: no sign, on a link or on the form, also with in and out read wrong', async () => {
+   const read = (tx: Any[]): Any => ({ doc_type: 'gcash_history', readable: true, transactions: tx, opening_balance: null, closing_balance: null });
+   const wrongWay = GCASH.map((t, i) => ([1, 4, 5, 8].includes(i) ? { ...t, amount: -t.amount } : t));
+   for (const tx of [GCASH, wrongWay, [...GCASH].reverse(), [...wrongWay].reverse()]) {
+      const places = placesOf(read(tx));
+      assertEquals([places.not_explained, Object.keys(places.explained), places.explained.order >= 3], [0, ['order'], true], JSON.stringify(places));
+      assertEquals(balanceFlags({ ...read(tx), transactions: signsFromBalance(tx).transactions }, false), []);
+   }
+   const pdf = [{ mime: 'application/pdf', bytes: makeStatementPdf(asText(GCASH).split('\n')) }];
+   assertEquals(await numbersOff(read(wrongWay), pdf), []);
+   // A number changed inside one of those pairs: the balance, or the amount. No order explains it.
+   for (const change of [{ balance: 3146.26 }, { amount: -1104 }]) {
+      const bad = GCASH.map((t, i) => (i === 4 ? { ...t, ...change } : t));
+      const [flag] = balanceFlags({ ...read(bad), transactions: signsFromBalance(bad).transactions }, false);
+      assertEquals(flag?.code, 'running_balance', JSON.stringify(change));
+      assert(placesOf(read(bad)).rows.some((r) => r.around.some((x: Any) => x[1] === bad[4].amount && x[2] === bad[4].balance)), 'the rows are shown');
+   }
+   // Three changed numbers, each inside a pair: a sign on a link too.
+   const three = GCASH.map((t, i) => ([1, 4, 8].includes(i) ? { ...t, balance: t.balance + 3000 } : t));
+   assertStringIncludes((await numbersOff(read(three), [{ mime: 'application/pdf', bytes: makeStatementPdf(asText(three).split('\n')) }]))[0], '3,450.26');
+});
+
+Deno.test('the form, dry: which saved papers lose their balance flag today, which keep it and with which rows; nothing is written', async () => {
+   const red = [{ code: 'running_balance', severity: 'red', detail: 'x' }];
+   const paper = (id: string, tx: Any[], flags: Any[], mime = 'application/pdf'): Any => ({ id, status: 'done', doc_type: 'gcash_history', created_at: NOW, decision: null, verdict: 'needs_review', files: [{ mime }], flags, extracted: { doc_type: 'gcash_history', readable: true, transactions: tx } });
+   const m = memoryDb({ income_documents: [paper('order', GCASH, red), paper('changed', CHANGED, red), paper('photo', CHANGED, [], 'image/png'), paper('fine', rows([90, 80, 70]), [])] }, {});
+   const out: Any = await formBalanceDry(m.svc, 30);
+   assertEquals([out.histories, out.running_balance_was, out.loses_it, out.keeps_it, out.gets_it, out.papers.map((p: Any) => p.paper), m.writes.length], [4, 2, 1, 1, 0, ['order', 'changed', 'photo'], 0]);
+   assertEquals([out.papers[0].now, out.papers[1].now, out.papers[2].now, out.papers[1].rows[0].at], [[], ['running_balance (red)'], ['read_unreliable (orange)'], 'T3']);
 });
