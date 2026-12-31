@@ -11,6 +11,8 @@
 --      - it was saved in the last 3 days, and after the day this went live (file_find_posts_from): no post for old files that
 --        are read again;
 --      - it belongs to somebody with an account.
+--    At most 3 posts about one person in 24 hours: twenty screenshots sent at once must not fill the chat. The rest of that
+--    person's files are marked as told without a post; the admin still shows every one of them.
 --    p_claim true = they are marked as told in the same step, so two runs never tell one file twice. false = only looks.
 -- 3) public.untake_file_finds(p_etags): a post that did not go out is free again for the next run.
 -- 4) Switch telegram_bot_settings.file_find_posts: 'on'. 'off' stops the posts at once.
@@ -97,10 +99,23 @@ begin
                where d.files @> jsonb_build_array(jsonb_build_object('path', f.name)) order by d.created_at desc limit 1)
            ) as doc_type
     from files f
+  ), ranked as (
+    select w.*,
+           (select count(*) from public.file_find_posts p
+             where p.user_id = w.user_id and p.told_at > now() - interval '24 hours') as told_today,
+           row_number() over (partition by w.user_id order by w.created_at) as nth
+    from who w
+    where w.user_id is not null
   ), picked as (
-    select * from who where user_id is not null
+    select * from ranked where told_today + nth <= 3
     order by created_at
     limit greatest(1, least(coalesce(p_limit, 5), 20))
+  ), quiet as (
+    -- Past the third post about one person in a day: marked as told, not posted.
+    insert into public.file_find_posts (etag, user_id)
+    select etag, user_id from ranked where p_claim and told_today + nth > 3
+    on conflict (etag) do nothing
+    returning etag
   ), claimed as (
     insert into public.file_find_posts (etag, user_id)
     select etag, user_id from picked where p_claim

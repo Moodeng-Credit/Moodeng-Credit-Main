@@ -52,7 +52,8 @@ export const fileFindCard = (find: FileFind, person: FindPerson | null): TeamCar
       const says = CHECK_SAYS[kind]?.[state];
       return says ? [short(reason ? `${says}. ${reason}` : says, 320)] : [];
    });
-   const paper = paperWords(find.doc_type);
+   // "Other paper" says nothing: the line is left out.
+   const paper = find.doc_type === 'other' ? null : paperWords(find.doc_type);
    return {
       title: `${FILE_FIND_TITLE}${nameOf(person)}`,
       url,

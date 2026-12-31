@@ -23,7 +23,7 @@ limit, hold, approval or message reads them, and no borrower sees them.
 
 ## The team's post
 
-A **new** file with an AI find (look or can't be real) or any other "can't be real" find also gets one short post in the team's chat: whose file, what was found, a button to their page. Never twice for the same file, and not for old files that are read again. It decides nothing either. Switch `file_find_posts` in `telegram_bot_settings` (`off` stops it at once), code `_shared/fileFindPosts.ts`, every 15 minutes in `loan-weekly-digest`. Try it with `loan-weekly-digest {"event":"file_finds"}`: it only shows what it would post (with `"dry": false` it posts now).
+A **new** file with an AI find (look or can't be real) or any other "can't be real" find also gets one short post in the team's chat: whose file, what was found, a button to their page. Never twice for the same file, not for old files that are read again, and at most 3 posts about one person in a day. It decides nothing either. Switch `file_find_posts` in `telegram_bot_settings` (`off` stops it at once), code `_shared/fileFindPosts.ts`, every 15 minutes in `loan-weekly-digest`. Try it with `loan-weekly-digest {"event":"file_finds"}`: it only shows what it would post (with `"dry": false` it posts now).
 
 ## Where the answers come from
 
