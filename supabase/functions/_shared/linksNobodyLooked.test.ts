@@ -9,7 +9,8 @@ import { balanceFlags } from './incomeDocChecks.ts';
 import { signsFromBalance } from './incomeDocs.ts';
 import { checkSavedScan, formBalanceDry, linkNews, linkNumbersDry, numbersOff, placesOf } from './paperChecksRun.ts';
 import { memoryDb } from './paperTryDb.ts';
-import { moneyIn, printedBreaks, printedBreaksLine, PRINTED_BREAKS } from './printedBreaks.ts';
+import { moneyIn } from './balanceOrder.ts';
+import { printedBreaks, printedBreaksLine, PRINTED_BREAKS } from './printedBreaks.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { copyProofFiles } from './proofRequests.ts';
 
@@ -157,7 +158,7 @@ const asText = (tx: Any[]) => ['Opening balance 100.00', ...tx.map((t, i) => `No
 const CHANGED = rows([90, 80, 270, 60, 50, 240, 30, 20, 210, 0]);
 Deno.test('a balance that does not follow is a sign only when the PDF itself prints it so, and at more than two places', () => {
    const line = printedBreaksLine(printedBreaks(CHANGED, asText(CHANGED))) ?? '';
-   for (const w of [PRINTED_BREAKS, '80.00, then −10.00, then 270.00']) assertStringIncludes(line, w);
+   for (const w of [PRINTED_BREAKS, 'from 80.00 to 270.00 with a row of −10.00: 180.00 has no row']) assertStringIncludes(line, w);
    assert(printedBreaks([...CHANGED].reverse(), asText(CHANGED)).length > 2, 'our rows the other way round');
    // Our reader copied the balances wrong; the paper is fine.
    const good = rows([90, 80, 70, 60, 50, 40, 30, 20, 10, 0]);
@@ -191,8 +192,9 @@ Deno.test('a photo never gives a numbers sign; what the reader saw stays one; th
    );
    const dry: Any = await linkNumbersDry(m.svc, 30);
    assertEquals([dry.copies, dry.would_hold, dry.found.map((f: Any) => f.copy), m.writes.length], [6, 2, ['a', 'e'], 0]);
-   assertEquals(dry.falls_away.map((f: Any) => [f.copy, f.why_not.split(':')[0]]), [['b', 'photos'], ['c', 'one or two rows'], ['d', 'the text of the PDF does not say so']]);
-   assertEquals([dry.found[0].explained_by_order, dry.found[0].not_explained, dry.found[0].rows[0].at, dry.found[0].rows[0].around.length], [0, dry.found[0].not_explained, 'T3', 5]);
+   assertEquals(dry.falls_away.map((f: Any) => [f.copy, f.why_not.split(':')[0]]), [['b', 'photos'], ['c', 'at most two places the PDF prints so'], ['d', 'our read']]);
+   assertEquals([dry.found[0].explained, dry.found[0].in_the_pdf, dry.found[0].rows[0].at, dry.found[0].rows[0].around.length], [{}, { printed: 6, lost: 0, misread: 0, rows_we_lost: 0 }, 'T3', 5]);
+   assertEquals(dry.places_in_pdfs.printed, 8, 'six on one copy, two on another');
 });
 
 // A GCash PDF: three times GCash printed a payment above the cash-in of the same minute that paid for it. The text of a PDF has no columns, so our
@@ -206,7 +208,7 @@ Deno.test('GCash prints two rows of one minute the other way round: no sign, on 
    const wrongWay = GCASH.map((t, i) => ([1, 4, 5, 8].includes(i) ? { ...t, amount: -t.amount } : t));
    for (const tx of [GCASH, wrongWay, [...GCASH].reverse(), [...wrongWay].reverse()]) {
       const places = placesOf(read(tx));
-      assertEquals([places.not_explained, places.explained_by_order >= 3], [0, true], JSON.stringify(places));
+      assertEquals([places.not_explained, Object.keys(places.explained), places.explained.order >= 3], [0, ['order'], true], JSON.stringify(places));
       assertEquals(balanceFlags({ ...read(tx), transactions: signsFromBalance(tx).transactions }, false), []);
    }
    const pdf = [{ mime: 'application/pdf', bytes: makeStatementPdf(asText(GCASH).split('\n')) }];

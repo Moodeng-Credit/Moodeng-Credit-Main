@@ -14,7 +14,7 @@ for (const [k, v] of Object.entries({
 const { accountsLine, allRows, otherAccounts, pageGroups, pagesInSend, splitAccounts, splitByPage } = await import('./docAccounts.ts');
 const {
    analyseIncomeDocument,
-   balanceBreakRefs,
+   balancePlaces,
    balanceFlags,
    computeMetrics,
    gamblingInSend,
@@ -89,9 +89,11 @@ const peso = (): Any => ({
 const income = (d: Any) => monthlyIncomeUsd(d, computeMetrics(d));
 const split = (parts: Any[]) => splitAccounts(parts, mergeExtracted, income);
 
-Deno.test('the old way made the breaks: both accounts mixed by date do not add up, each one alone does', () => {
+Deno.test('both accounts mixed by date do not follow as one list, each one alone does', () => {
    const mixed = mergeExtracted([riyal(), peso()]);
-   assert(balanceBreakRefs(mixed.transactions).length > 2, 'this is the false red');
+   // Seven false breaks once; since 2026-12-31 the check sees two lists that take turns (balanceOrder.ts).
+   const { breaks, causes } = balancePlaces(mixed.transactions);
+   assertEquals([breaks, (causes.two_lists ?? 0) > 2], [[], true]);
    assertEquals(balanceFlags(riyal(), false), []);
    assertEquals(balanceFlags(peso(), false), []);
 });
