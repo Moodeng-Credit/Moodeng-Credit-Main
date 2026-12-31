@@ -749,7 +749,7 @@ describe('papers step: paid in cash (20261215250000)', () => {
       expect(supa.rpcCalls.filter((c) => c.fn === 'say_paid_in_cash')).toHaveLength(1);
       const row = container.querySelector('[data-testid=paper-papers_pay_lands]');
       expect(row?.getAttribute('data-state')).toBe('waiting_team');
-      expect(row?.textContent).toContain('Sent. Our team will check it.');
+      expect(row?.textContent).toContain('Your request can go out without it.');
       expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
       // The payslips are still missing: nothing else is loosened.
       expect(sendButton()?.disabled).toBe(true);
@@ -767,7 +767,7 @@ describe('papers step: paid in cash (20261215250000)', () => {
       const props = modalProps();
       await open(props);
       await submit();
-      expect(container.textContent).toContain('Sent. Our team will check it.');
+      expect(container.textContent).toContain('Your request can go out without it.');
       expect(container.querySelector('[data-testid=paper-papers_pay_lands] input[type=file]')).toBeNull();
       expect(sendButton()?.disabled).toBe(false);
    });
