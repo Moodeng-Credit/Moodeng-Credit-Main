@@ -176,12 +176,12 @@ describe('each door', () => {
    });
    it('/documents in another language: a statement page without its list says so; with the reason alone it keeps the reason', async () => {
       const spy = vi.spyOn(localization, 'useOptionalLocalization').mockReturnValue({ locale: 'id' } as never);
-      const said = async (more: string) => {
+      const page = async (more: string) => {
          await show('/documents-preview', `/documents-preview?phase=resend&reason=no_income${more}`, DocumentsAskPreview);
          return host.textContent;
       };
-      expect(await said('&row=no_money-summary')).toContain('This page has no list of transactions. Send every page.');
-      for (const more of ['&row=no_money-empty', '']) expect(await said(more)).toContain('We couldn’t see money coming in.');
+      expect(await page('&row=no_money-summary')).toContain('This page has no list of transactions. Send every page.');
+      for (const more of ['&row=no_money-empty', '']) expect(await page(more)).toContain('We couldn’t see money coming in.');
       act(() => root.render(null));
       spy.mockRestore();
    });
