@@ -1,6 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 
 import { fetchWithEarlyAnswers } from '@/lib/supabase/earlyAnswers';
+import { fetchNearDatabase } from '@/lib/supabase/functionRegion';
 
 function readSupabaseBrowserEnv(): { url: string; key: string } {
    const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
@@ -17,9 +18,7 @@ export function isSupabaseBrowserConfigured(): boolean {
 function supabaseBrowserConfigErrorMessage(): string {
    const { url, key } = readSupabaseBrowserEnv();
    if (url.startsWith('encrypted:') || key.startsWith('encrypted:')) {
-      return (
-         'Supabase env values are still encrypted. Run `pnpm run dev` or `pnpm run dev:local` (dotenvx) and add `.env.keys` from the team so VITE_SUPABASE_URL decrypts to https://….supabase.co.'
-      );
+      return 'Supabase env values are still encrypted. Run `pnpm run dev` or `pnpm run dev:local` (dotenvx) and add `.env.keys` from the team so VITE_SUPABASE_URL decrypts to https://….supabase.co.';
    }
    if (!url) {
       return 'Missing VITE_SUPABASE_URL. Set it to your project URL (https://….supabase.co).';
@@ -48,7 +47,8 @@ export function createSupabaseBrowserClient() {
    // a second factor; see useMfa.ts for the (separate, aal2) TOTP 2FA path.
    return createBrowserClient(url, key, {
       auth: { experimental: { passkey: true } },
-      global: { fetch: fetchWithEarlyAnswers }
+      // Server functions run next to the database (functionRegion.ts); every other call goes out as it always did.
+      global: { fetch: fetchNearDatabase(fetchWithEarlyAnswers) }
    });
 }
 
