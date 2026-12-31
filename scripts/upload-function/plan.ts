@@ -112,7 +112,22 @@ export function expectedVerifyJwt(configToml: string, fn: string): boolean {
    return true;
 }
 
-/** Type errors in the output of `deno check`, as 'file|TS1234|message', without line numbers (a merge moves lines). */
+/**
+ * The same text without the folder the copy sits in. The copy to upload is checked in '<work>/<fn>/build' and the
+ * live copy in '<work>/<fn>/check-live', and deno writes the whole address into some messages, for example
+ * TS2305: Module '"file:///…/build/supabase/functions/_shared/x.ts"' has no exported member 'y'.
+ * Left like that, the same error reads differently in the two copies and counts as new. What stays is the path
+ * from supabase/functions/ on ('_shared/x.ts'), like the file name in front of every error.
+ * Every address or path that ends in supabase/functions/ is cut, with file:// in front or not. An address on the web stays.
+ */
+export function withoutCopyFolder(text: string): string {
+   return text.replace(/(?:file:\/\/|(?<![\w:/.%-]))\/[^\s"'`]*\/supabase\/functions\//g, '');
+}
+
+/**
+ * Type errors in the output of `deno check`, as 'file|TS1234|message', without line numbers (a merge moves lines)
+ * and without the folder the copy sits in (see withoutCopyFolder), so two copies of the same code give the same list.
+ */
 export function typeErrors(denoOutput: string): string[] {
    // eslint-disable-next-line no-control-regex
    const lines = denoOutput.replace(/\u001b\[[0-9;]*m/g, '').split('\n');
@@ -121,7 +136,7 @@ export function typeErrors(denoOutput: string): string[] {
    for (const line of lines) {
       const head = /^(TS\d+) \[ERROR\]: (.*)$/.exec(line.trim());
       if (head) {
-         open = { code: head[1], message: head[2] };
+         open = { code: head[1], message: withoutCopyFolder(head[2]) };
          continue;
       }
       const at = /^\s*at (file:\/\/\S+?):\d+:\d+\s*$/.exec(line);
