@@ -142,12 +142,12 @@ describe('the one line, and where a tap goes', () => {
       const p = pill([HISTORY('done'), BILL('waiting_team')], { park: false });
       expect(p).toMatchObject({ words: 'Our team is checking 1 paper', ready: false, jump: { to: 'paper', id: 'papers_bill' } });
    });
-   it('an open question adds no bar, but it comes before "Send"', () => {
+   it('an open question adds no bar: that paper’s bar waits for the answer, and it comes before "Send"', () => {
       const ask = { doc: 'made-up', total: 1, open: [{ id: 'q', q: 'What for?', kind: 'text' as const }] };
       const p = pill([HISTORY('done'), PAYSLIPS('done', { ask })]);
       expect(bars(p)).toEqual([
          ['done', 1],
-         ['done', 1]
+         ['part', 0.5]
       ]);
       expect(p).toMatchObject({ words: '2 of 2 in. Next: one question', ready: false, jump: { to: 'paper', id: 'papers_payslips' } });
    });

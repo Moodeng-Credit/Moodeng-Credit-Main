@@ -49,7 +49,6 @@ const COPY = {
       back: 'Kembali',
       next: 'Lanjut',
       questions: {
-         questionOf: (n: number, total: number) => (total > 1 ? `Pertanyaan ${n} dari ${total}` : 'Satu pertanyaan'),
          answerLabel: 'Jawabanmu',
          answerHint: 'Tulis jawabanmu',
          answerHintFile: 'Tidak bisa kirim? Tulis alasannya',
@@ -89,7 +88,6 @@ const COPY = {
       back: 'Back',
       next: 'Continue',
       questions: {
-         questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
          answerLabel: 'Your answer',
          answerHint: 'Type your answer',
          answerHintFile: 'Can’t send it? Tell us why',
@@ -262,6 +260,7 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
                        addFiles={{ onClick: () => setPicking(true), label: t.addMore }}
                        ask={{ doc: status.id, total: open.length, open }}
                        copy={t.questions}
+                       language={lang}
                        onAnswer={answer}
                        place="id_income_question"
                     />

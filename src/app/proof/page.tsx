@@ -464,6 +464,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                }}
                ask={ask}
                copy={PAPERS_COPY[ownLang]}
+               language={ownLang}
                onAnswer={(id, answer) => onAnswer(id, typeof answer === 'string' ? answer : [answer])}
                place="proof_question"
             />

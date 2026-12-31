@@ -88,7 +88,9 @@ describe('on the loan form', () => {
       await act(async () =>
          root.render(h(PapersStep, { language: 'en', reason: 'food', amount: 15, repay: 16.5, initial: row([P1, P2]), onSend }))
       );
-      expect(host.querySelector('[data-testid="paper-question"]')?.textContent).toContain(P1.q);
+      expect(host.querySelector('[data-testid="paper-question"]')?.textContent).toContain(
+         'Did you change this photo in an app, like Remini?'
+      );
       await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="papers-send"]')!.click());
       await act(async () => new Promise((r) => setTimeout(r, 20)));
       expect(onSend).toHaveBeenCalledTimes(1);

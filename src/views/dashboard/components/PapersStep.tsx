@@ -1367,6 +1367,8 @@ function PaperRow({
                   addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
                   ask={paper.ask}
                   copy={copy}
+                  language={language}
+                  silent={preview}
                   onAnswer={onAnswer}
                   place="loan_papers_question"
                />
@@ -1380,7 +1382,8 @@ function PaperRow({
                   whose={paper.whose}
                />
             ) : null}
-            {(canNote && paperTakesNote(paper) && howTo === null) || words.saved || words.draft !== null ? (
+            {/* Under an open question it would be one more place to write the answer. */}
+            {(canNote && paperTakesNote(paper) && howTo === null && !paper.ask) || words.saved || words.draft !== null ? (
                <PaperNote
                   beside={done && !paper.checking && !paper.ask && !paper.whose}
                   language={language}

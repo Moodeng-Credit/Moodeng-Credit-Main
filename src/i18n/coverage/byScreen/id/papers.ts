@@ -927,5 +927,27 @@ export const idPapers: Record<string, string> = {
    // Papers go into the folder, or are slid over to the team.
    'Drag your paper into the folder': 'Seret dokumenmu ke dalam folder',
    'Drag your papers into the folder': 'Seret semua dokumenmu ke dalam folder',
-   'Slide to send to the team': 'Geser untuk kirim ke tim'
+   'Slide to send to the team': 'Geser untuk kirim ke tim',
+   // The answers to tap under a question about a paper (src/lib/paperQuestionCard.ts)
+   Yes: 'Ya',
+   No: 'Tidak',
+   Skip: 'Lewati',
+   'Skip for now': 'Lewati dulu',
+   'It’s mine': 'Punyaku',
+   'My employer': 'Tempat kerjaku',
+   'They know, and it’s OK': 'Mereka tahu, dan setuju',
+   'They don’t know yet': 'Mereka belum tahu',
+   'They know, but it’s not OK': 'Mereka tahu, tapi tidak setuju',
+   'Something else': 'Yang lain',
+   'Another one': 'Yang lain',
+   Lowest: 'Terendah',
+   'Highest, if it changes': 'Tertinggi, kalau berubah',
+   'All paid': 'Sudah lunas',
+   Daily: 'Harian',
+   Weekly: 'Mingguan',
+   Monthly: 'Bulanan',
+   'Nobody helps me': 'Tidak ada yang membantu',
+   'Only me': 'Hanya aku',
+   'No side income': 'Tidak ada penghasilan tambahan',
+   'Answer in words': 'Jawab dengan kata-kata'
 };
