@@ -6,6 +6,7 @@
 // It is put there once, when kyc-cross-check starts, and never taken away: work that a try left behind is still inside it.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { LineStore } from './claudeLine.ts';
 import { DEEPSEEK_CHAT_URL } from './mainAi.ts';
 import { OCR_URL } from './statementOcr.ts';
 
@@ -18,6 +19,10 @@ export type Try = {
    /** Calls under way. */
    busy: number;
    touched: number;
+   /** The questions for Claude's batch only: no AI is asked, whoever wants one. How many were held back. */
+   heldBack?: number;
+   /** Claude's line for this try: a list in memory (paperTry.ts). Absent = the line is not asked. */
+   line?: LineStore;
    /** Tests only: the AIs and the settings. */
    net?: typeof fetch;
 };
@@ -60,6 +65,10 @@ const answer = async (t: Try, input: Request | URL | string, init?: RequestInit)
    const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
    if (isAi(u, method)) {
+      if (t.heldBack !== undefined) {
+         t.heldBack++;
+         return json({ error: 'paper_try: no AI is asked, only the questions are wanted' }, 503);
+      }
       t.ai++;
       return await (t.net ?? real)(input, init);
    }
@@ -102,6 +111,9 @@ const guarded: typeof fetch = async (input, init) => {
 globalThis.fetch = guarded;
 // For the "our AI is down" posts (geminiAlert.ts, deepseekAlert.ts): they post once in hours, and a try must not use that one up.
 (globalThis as { paperTryOn?: () => boolean }).paperTryOn = () => inside.getStore() !== undefined;
+
+// Claude's line inside a try (claudeLine.ts tryStore).
+(globalThis as { paperTryLine?: () => LineStore | null }).paperTryLine = () => inside.getStore()?.line ?? null;
 
 /**
  * Every request of the function starts outside of any try, whatever ran before it. Needed: the first time a module is loaded with

@@ -229,13 +229,19 @@ export const setLineStore = (store: LineStore | null): void => {
 };
 
 /**
+ * Inside a try of a made-up paper (paperTry.ts) the line is a list in memory: paperTryNet.ts hands it out there, and only there. Outside of a
+ * try there is none, and the real line is asked. By a name on globalThis, as geminiAlert.ts does: this file may not import that one.
+ */
+const tryStore = (): LineStore | null => (globalThis as { paperTryLine?: () => LineStore | null }).paperTryLine?.() ?? null;
+
+/**
  * The door. Null = ask Gemini as before (reader is Gemini, not a question for Claude, Claude failed on it, or the line
  * is broken). Else the answer: Claude's, or "waits for Claude". Never throws.
  */
 export const claudeInstead = async (
    feature: string,
    body: string,
-   store: LineStore | null = testStore ?? realStore()
+   store: LineStore | null = tryStore() ?? testStore ?? realStore()
 ): Promise<Response | null> => {
    if (!store) return null;
    try {

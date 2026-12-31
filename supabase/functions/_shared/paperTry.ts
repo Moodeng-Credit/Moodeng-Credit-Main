@@ -3,6 +3,9 @@
 //
 //   kyc-cross-check {"paper_try": {files, door, paper, ...}}, admin token only.
 //
+// Gemini reads the paper then. On live Claude's batch reads what comes in by the app: {"question_only": true} gives its questions, and
+// {"reads": [{hash, answer}]} takes its answers (paperTryLine.ts).
+//
 // It does not copy the flow, it runs it: analyseIncomeDocument for a paper sent in the app or on Messenger, rereadProof for one on a proof
 // link. What they work on is a stand-in: a made-up person and their rows in memory (paperTryDb.ts), and a guard in front of
 // fetch (paperTryNet.ts). So no row, no file, no message, no post, no question in Claude's line: the AIs are asked directly.
@@ -16,6 +19,7 @@ import { fromBase64 } from './base64.ts';
 import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER_PHOTO_NOTE_UNASKED } from './incomeDocs.ts';
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { memoryDb, type Row } from './paperTryDb.ts';
+import { type GivenRead, givenReads, tryLine } from './paperTryLine.ts';
 import { apart, nothingLeaves, PERSON_CHAT, type Said, TEAM_CHAT, type Try } from './paperTryNet.ts';
 import { PAPER_RETRY_KEY } from './paperWait.ts';
 import { rereadProof } from './proofRequests.ts';
@@ -44,7 +48,7 @@ export const NOT_RUN = [
    'where the pay arrives (pay_landings), limits and tiers after a yes, the hold of a loan request: database work after the read',
    'the backup for proof links (Claude) when Gemini does not answer: the link then comes back unread',
    'push, Messenger, email: the stand-in has only Telegram; the words are the same ones',
-   'Claude’s line: the AIs are asked directly, so a paper Claude would read is read by Gemini here',
+   'Claude’s line: a paper Claude would read is read by Gemini here, unless you give its answers ("question_only", then "reads")',
    'the clock: the paper is read as if it was sent now, on the real day of today'
 ];
 
@@ -64,6 +68,10 @@ export type TryInput = {
    needed: unknown;
    /** Messenger: did we ask for it? It is all that differs there: the reader never gets the words of a chat. */
    asked: boolean;
+   /** Only the questions for Claude's batch: no AI is asked. */
+   questionOnly: boolean;
+   /** Claude's answers to them. Null = Gemini reads, as before. */
+   reads: GivenRead[] | null;
    before: Saved;
    /** The files already on the link of `before`, in its order: a link is read again with all its files. */
    earlier: TryFile[];
@@ -91,7 +99,7 @@ export const startList = (earn: string | null) => ({
 export const tryInput = (raw: unknown): TryInput | string => {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'paper_try takes an object';
    const b = raw as Row;
-   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'needed', 'before', 'earlier_files'];
+   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'question_only', 'reads', 'needed', 'before', 'earlier_files'];
    const odd = Object.keys(b).filter((k) => !known.includes(k));
    if (odd.length) return `not known: ${odd.slice(0, 5).join(', ')}`;
    const door = DOORS.find((d) => d === b.door);
@@ -124,6 +132,10 @@ export const tryInput = (raw: unknown): TryInput | string => {
    const onLink = before.proof_requests[before.proof_requests.length - 1];
    const held = door === 'link' && Array.isArray(onLink?.files) ? onLink.files.length : 0;
    if (earlierCount !== held) return held ? `earlier_files: the ${held} files already on that link, in its order (a link is read again with all its files)` : 'earlier_files: only for a link with a send before this one';
+   if (b.question_only !== undefined && typeof b.question_only !== 'boolean') return 'question_only: true or false';
+   const reads = b.reads === undefined ? null : givenReads(b.reads);
+   if (typeof reads === 'string') return reads;
+   if (door === 'link' && (b.question_only || reads)) return 'question_only and reads: not for a link, Gemini reads those on live too';
    const amount = money(b.amount, 20);
    const typed = words(b.words, 250);
    const picked = [words(b.earn, 60) ?? 'I have a job', words(b.kind, 60)].filter(Boolean).join(' · ');
@@ -143,6 +155,8 @@ export const tryInput = (raw: unknown): TryInput | string => {
       // Not given = the list as the loan form starts with it; null = nobody has a list for them (paper rule off, another country).
       needed: b.needed === undefined ? startList(words(b.earn, 60)) : b.needed,
       asked: b.asked !== false,
+      questionOnly: b.question_only === true,
+      reads,
       before
    };
 };
@@ -211,10 +225,11 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
    } catch (err) {
       return { status: 502, ok: false, error: err instanceof Error ? err.message : String(err) };
    }
+   const byLine = input.questionOnly || input.reads !== null;
    // The live settings, but for two: every post goes to a chat that does not exist, and a read that fails says so now instead of waiting
-   // for another try (which is also what keeps it out of Claude's line).
+   // for another try (which is also what keeps it out of Claude's line). With the questions or answers of the line a paper may wait, as on live.
    const chats = settings.filter((s) => /_chat_id$/.test(String(s.key))).map((s) => ({ key: s.key, value: TEAM_CHAT }));
-   const own = new Map<string, unknown>([...settings.map((s) => [s.key, s.value] as const), ...chats.map((s) => [s.key, s.value] as const), [PAPER_RETRY_KEY, 'off'], ['kyc_alert_chat_id', TEAM_CHAT]]);
+   const own = new Map<string, unknown>([...settings.map((s) => [s.key, s.value] as const), ...chats.map((s) => [s.key, s.value] as const), [PAPER_RETRY_KEY, byLine ? 'on' : 'off'], ['kyc_alert_chat_id', TEAM_CHAT]]);
 
    const now = new Date(began).toISOString();
    const id = crypto.randomUUID();
@@ -277,7 +292,9 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
       }
    });
    await warm();
-   const t: Try = { said: [], refused: [], ai: 0, busy: 0, touched: began, net: deps.net };
+   const t: Try = { said: [], refused: [], ai: 0, busy: 0, touched: began, net: deps.net, ...(input.questionOnly ? { heldBack: 0 } : {}) };
+   const line = byLine ? tryLine(input.reads ?? [], input.files, () => void (t.touched = Date.now())) : null;
+   if (line) t.line = line.store;
    const until = began + (deps.ms ?? TRY_MS);
    let late = false;
    let failed: string | null = null;
@@ -305,6 +322,25 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
       return { status: 500, ok: false, error: err instanceof Error ? err.message : String(err) };
    }
 
+   const ofLine = await line?.result();
+   if (input.questionOnly && ofLine) {
+      const row = db.tables.income_documents.find((r) => r.id === id);
+      return {
+         status: late ? 504 : 200,
+         ok: !late && !failed,
+         ...(late ? { error: 'it took too long: these are the questions there were by then' } : failed ? { error: failed } : {}),
+         nothing_saved: true,
+         question_only: true,
+         door: input.door,
+         paper: input.paper,
+         ai_calls: t.ai,
+         held_back: t.heldBack ?? 0,
+         ...ofLine,
+         // No question = the flow did not get to a reader (a locked PDF, a file it can't open): this is what it said instead.
+         ...(ofLine.ask.length ? {} : { verdict: row?.verdict ?? null, resend_reason: row?.resend_reason ?? null, why: row?.error ?? null })
+      };
+   }
+   const waits = !!ofLine?.ask.length;
    const doc = link ? null : (db.tables.income_documents.find((r) => r.id === id) ?? null);
    const proof = link ? (db.tables.proof_requests.find((r) => r.id === linkId) ?? null) : null;
    const scans = db.tables.document_scans.filter((s) => s.origin === 'proof_request' && !input.before.document_scans.some((b) => b.id === s.id && b.created_at < now));
@@ -318,10 +354,11 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
    });
    return {
       status: late ? 504 : 200,
-      ok: !late && !failed,
-      ...(late ? { error: 'it took too long: this is what was there by then' } : failed ? { error: failed } : {}),
+      ok: !late && !failed && !waits,
+      ...(late ? { error: 'it took too long: this is what was there by then' } : failed ? { error: failed } : waits ? { error: `the paper waits: ${ofLine.ask.length} question(s) in "ask" have no read. Give those too, with the ones before` } : {}),
       nothing_saved: true,
-      read_by: 'the AIs directly, never Claude’s line',
+      read_by: byLine ? 'given' : 'the AIs directly, never Claude’s line',
+      ...(ofLine ?? {}),
       switches: Object.fromEntries(SWITCHES.map((k) => [k, settings.find((s) => s.key === k)?.value ?? null])),
       day: new Date(began + 8 * 3_600_000).toISOString().slice(0, 10),
       door: input.door,
