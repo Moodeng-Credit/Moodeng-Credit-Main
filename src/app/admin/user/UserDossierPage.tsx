@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
@@ -57,6 +57,7 @@ import {
 } from '@/app/admin/user/cashoutCheckins';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
+import ExtensionContractLine, { useExtensionContracts } from '@/app/admin/user/ExtensionContractLine';
 import FilesSection from '@/app/admin/user/files/FilesSection';
 import { type PaperOpen, paperRoom } from '@/app/admin/user/files/paperRoom';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
@@ -607,6 +608,7 @@ function Loans({ d }: { d: Dossier }) {
    const loans: DossierLoan[] = d.loans;
    // "Move my due date": the moves the borrower made themselves, under that loan's due day.
    const dueMoves = useLoanDueMoves(d.user.id);
+   const extensionContracts = useExtensionContracts(d.user.id);
    const chart = useMemo(
       () =>
          [...loans]
@@ -702,13 +704,16 @@ function Loans({ d }: { d: Dossier }) {
                            <td className="pr-3 text-[#cfc6dd]">
                               {dueDay(l.due_date)}
                               {(dueMoves[l.id] ?? []).map((m) => (
-                                 <span
-                                    className="block text-xs font-bold text-[#f3c86b]"
-                                    data-testid="loan-due-move"
-                                    key={m.paid ? `paid-${m.to}-${m.paid.fee}` : m.moveNo}
-                                 >
-                                    {dueMoveLine(m)}
-                                 </span>
+                                 <Fragment key={m.paid ? `paid-${m.to}-${m.paid.fee}` : m.moveNo}>
+                                    <span className="block text-xs font-bold text-[#f3c86b]" data-testid="loan-due-move">
+                                       {dueMoveLine(m)}
+                                    </span>
+                                    {m.paid && !m.paid.byTeam ? (
+                                       <ExtensionContractLine
+                                          row={extensionContracts.find((c) => c.loan_id === l.id && c.new_due_on === m.to)}
+                                       />
+                                    ) : null}
+                                 </Fragment>
                               ))}
                               {!l.repaid_at && !l.refunded_at && l.loan_status !== 'Requested' && nextPart(l) ? (
                                  <span className={`block text-xs font-bold ${o === 'overdue' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>
