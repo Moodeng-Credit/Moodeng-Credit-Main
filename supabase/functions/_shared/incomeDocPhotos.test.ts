@@ -960,3 +960,19 @@ e2e('our database does not say whether another account sent it: no automatic yes
    assertEquals(d.checks.find((c: Any) => c.key === 'unique').status, 'skip');
    assert(!/another account|other account/i.test(toBorrower(sent)));
 });
+
+e2e('their answers would approve it, and nobody looked for changed numbers yet: the yes waits for that look', async () => {
+   proofread = {};
+   const photos = CLEAN.map((t) => line(t));
+   for (const on of [true, false]) {
+      const w = world();
+      await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+      assertEquals(w.doc().decision, 'approved', 'the switch was off then');
+      Object.assign(w.doc(), { decision: null, decided_by: null, questions: [{ id: 'q1', en: 'Who pays you?' }], answers: [{ id: 'q1', a: 'Test Employer' }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+      if (on) w.tables.telegram_bot_settings.push({ key: 'changed_numbers', value: 'on' });
+      const sent = await run(photos, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      const d = w.doc();
+      assertEquals([d.decision ?? null, flagCodes(d).includes('numbers_not_checked'), d.checks.some((c: Any) => c.held_yes)], [on ? null : 'approved', on, on]);
+      if (on) assert(!/look changed|not looked at/i.test(toBorrower(sent)));
+   }
+});

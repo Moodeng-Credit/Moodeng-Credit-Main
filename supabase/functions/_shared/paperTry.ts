@@ -16,7 +16,8 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { fromBase64 } from './base64.ts';
-import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER_PHOTO_NOTE_UNASKED } from './incomeDocs.ts';
+import { CHANGED_NUMBERS_KEY, type NumbersTry, numbersTry, tryNumbers } from './changedNumbers.ts';
+import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER_PHOTO_NOTE_UNASKED, photosForWords } from './incomeDocs.ts';
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { memoryDb, type Row } from './paperTryDb.ts';
 import { type GivenRead, givenReads, tryLine } from './paperTryLine.ts';
@@ -70,6 +71,10 @@ export type TryInput = {
    asked: boolean;
    /** Only the questions for Claude's batch: no AI is asked. */
    questionOnly: boolean;
+   /** The look for changed numbers (changedNumbers.ts) on or off for this try. Null = as the setting says. */
+   numbersLook: boolean | null;
+   /** Only that look, on these files, with these settings: the paper is not read and nothing else is asked. */
+   numbersOnly: NumbersTry | null;
    /** Claude's answers to them. Null = Gemini reads, as before. */
    reads: GivenRead[] | null;
    before: Saved;
@@ -99,7 +104,7 @@ export const startList = (earn: string | null) => ({
 export const tryInput = (raw: unknown): TryInput | string => {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'paper_try takes an object';
    const b = raw as Row;
-   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'question_only', 'reads', 'needed', 'before', 'earlier_files'];
+   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'question_only', 'numbers_look', 'reads', 'needed', 'before', 'earlier_files'];
    const odd = Object.keys(b).filter((k) => !known.includes(k));
    if (odd.length) return `not known: ${odd.slice(0, 5).join(', ')}`;
    const door = DOORS.find((d) => d === b.door);
@@ -132,6 +137,8 @@ export const tryInput = (raw: unknown): TryInput | string => {
    const onLink = before.proof_requests[before.proof_requests.length - 1];
    const held = door === 'link' && Array.isArray(onLink?.files) ? onLink.files.length : 0;
    if (earlierCount !== held) return held ? `earlier_files: the ${held} files already on that link, in its order (a link is read again with all its files)` : 'earlier_files: only for a link with a send before this one';
+   const numbers = b.numbers_look === undefined || typeof b.numbers_look === 'boolean' ? null : numbersTry(b.numbers_look);
+   if (typeof numbers === 'string') return `numbers_look: ${numbers}`;
    if (b.question_only !== undefined && typeof b.question_only !== 'boolean') return 'question_only: true or false';
    const reads = b.reads === undefined ? null : givenReads(b.reads);
    if (typeof reads === 'string') return reads;
@@ -156,6 +163,8 @@ export const tryInput = (raw: unknown): TryInput | string => {
       needed: b.needed === undefined ? startList(words(b.earn, 60)) : b.needed,
       asked: b.asked !== false,
       questionOnly: b.question_only === true,
+      numbersLook: typeof b.numbers_look === 'boolean' ? b.numbers_look : null,
+      numbersOnly: numbers,
       reads,
       before
    };
@@ -206,7 +215,7 @@ const warm = () =>
    ));
 
 /** The switches a read depends on: kept with the answer, so it can be read later. */
-const SWITCHES = ['paper_checks', 'paper_cut_off', 'sample_papers', 'unread_photo_blocks', 'payslip_month', 'document_scans', 'statement_photo_reader', 'history_dates', 'garbled_words', 'paper_reader'];
+const SWITCHES = ['paper_checks', 'paper_cut_off', 'sample_papers', 'unread_photo_blocks', 'payslip_month', 'document_scans', 'statement_photo_reader', 'history_dates', 'garbled_words', 'paper_reader', CHANGED_NUMBERS_KEY];
 
 type Out = { status: number; ok: boolean } & Record<string, unknown>;
 
@@ -215,6 +224,13 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
    if (typeof input === 'string') return { status: 400, ok: false, error: input };
    if (!deps.apiKey) return { status: 500, ok: false, error: 'no AI key' };
    const began = Date.now();
+   if (input.numbersOnly) {
+      const how = input.numbersOnly;
+      const key = async () => (await deps.svc.rpc('gemini_api_key')).data as string | null;
+      const t: Try = { said: [], refused: [], ai: 0, busy: 0, touched: began, net: deps.net };
+      const said = await nothingLeaves(t, () => tryNumbers(photosForWords(input.files), how, key));
+      return { status: said.ok ? 200 : 502, nothing_saved: true, numbers_look: true, ai_calls: t.ai, ...said };
+   }
    let settings: Row[];
    let lessons: Row[];
    try {
@@ -229,7 +245,7 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
    // The live settings, but for two: every post goes to a chat that does not exist, and a read that fails says so now instead of waiting
    // for another try (which is also what keeps it out of Claude's line). With the questions or answers of the line a paper may wait, as on live.
    const chats = settings.filter((s) => /_chat_id$/.test(String(s.key))).map((s) => ({ key: s.key, value: TEAM_CHAT }));
-   const own = new Map<string, unknown>([...settings.map((s) => [s.key, s.value] as const), ...chats.map((s) => [s.key, s.value] as const), [PAPER_RETRY_KEY, byLine ? 'on' : 'off'], ['kyc_alert_chat_id', TEAM_CHAT]]);
+   const own = new Map<string, unknown>([...settings.map((s) => [s.key, s.value] as const), ...chats.map((s) => [s.key, s.value] as const), [PAPER_RETRY_KEY, byLine ? 'on' : 'off'], ['kyc_alert_chat_id', TEAM_CHAT], ...(input.numbersLook === null ? [] : [[CHANGED_NUMBERS_KEY, input.numbersLook ? 'on' : 'off'] as const])]);
 
    const now = new Date(began).toISOString();
    const id = crypto.randomUUID();

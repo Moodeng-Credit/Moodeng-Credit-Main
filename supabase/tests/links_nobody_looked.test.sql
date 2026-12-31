@@ -72,6 +72,12 @@ select pg_temp.want('the switch off holds nothing', pg_temp.sign('{"hold": ["reu
 update public.telegram_bot_settings set value = 'on' where key = 'paper_checks';
 select pg_temp.want('nothing was turned down', (select count(*)::text from public.users where loan_access_status = 'rejected'), '0');
 
+-- ── a look for changed numbers without an answer (20261231230000) ──
+select pg_temp.somebody(20);
+select pg_temp.want('all clean', pg_temp.clean(20), 'clean');
+insert into public.income_documents (user_id, created_at, status, flags) values (pg_temp.u(20), now() - interval '3 hours', 'done', '[{"code": "numbers_not_checked", "detail": "Not looked at for numbers"}]');
+select pg_temp.want('not while that look is open', pg_temp.clean(20), 'no: Not looked at for numbers');
+
 -- ── why ──
 insert into public.users (id, username) values (pg_temp.u(50), 'sample50');
 insert into public.send_links (token, user_id) values ('tok', pg_temp.u(50));
