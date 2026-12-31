@@ -518,3 +518,36 @@ Deno.test('payslipWords: the days come from everything they sent, by any door', 
    assertEquals(await words({ document_scans: { data: [scan({ ...read(late), readable: false })], error: null } }), null);
    assertEquals(await words({ document_scans: scans, income_documents: { data: null, error: { message: 'down' } } }), null);
 });
+
+Deno.test('"I can’t get this" about one paper: only the other one is asked for (2027-01-01)', () => {
+   const HISTORY = { id: 'papers_history', kind: 'proof', label: 'One month of GCash or bank history' };
+   const BILL = { id: 'papers_bill', kind: 'proof', label: 'The prescription or hospital bill', paper_kind: 'medical' };
+   const LANDS = { id: 'papers_pay_lands', kind: 'proof', label: 'Where your pay arrives' };
+   const link = {
+      items: [HISTORY, BILL, LANDS],
+      answers: { papers_pay_lands: { text: 'My pay is in cash', missing: true } } as Record<string, { text?: string; missing?: boolean }>,
+      files: [
+         { item: 'papers_history', path: 'm/1.jpg' },
+         { item: 'papers_bill', path: 'm/2.jpg' }
+      ],
+      marks: [
+         { item: 'papers_history', mark: 'missing', need: 'part' },
+         { item: 'papers_bill', mark: 'ok' },
+         { item: 'papers_pay_lands', mark: 'missing', need: 'nothing' }
+      ]
+   };
+   const HISTORY_WORDS = 'Only part of “One month of GCash or bank history” arrived. Please send all of it, every page.';
+   assertEquals(rowsAsked(link, 'read'), [HISTORY]);
+   assertEquals(missingNote(link, 'read'), HISTORY_WORDS);
+   const days = 'Please send your GCash history from Dec 1 to Dec 30, all pages.';
+   assertEquals(missingNote(link, 'read', days, 'gcash'), days);
+   // Said without a reason: still not asked for.
+   assertEquals(rowsAsked({ ...link, answers: { papers_pay_lands: { missing: true } } }, 'nothing'), []);
+   // The only one missing is the one they can't get: nothing to ask, a person.
+   assertEquals(missingNote({ ...link, marks: link.marks.slice(1) }, 'read'), null);
+   // Nobody said "I can't get this": both, as before.
+   for (const answers of [{}, { papers_pay_lands: { missing: false } }]) {
+      assertEquals(rowsAsked({ ...link, answers }, 'read'), [HISTORY, LANDS]);
+      assertEquals(missingNote({ ...link, answers }, 'read'), `${HISTORY_WORDS} We did not get “Where your pay arrives”. Please send it.`);
+   }
+});
