@@ -38,13 +38,14 @@ import {
    honestChecks,
    missingProof,
    onFileLines,
-   oneAnswer,
    payAccountGap,
    type StatementOnFile,
    withMoneyOut,
    withPayAccountGap
 } from './incomeCard.ts';
-import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
+import { docMonthlyPhp, ladderForMonthlyPhp, saidIncome } from './incomeLadder.ts';
+import { summaryOn, SUMMARY_SWITCH, writeSummary } from './plainSummary.ts';
+import { limitWords, type ProofPostInput, proofPostText, summaryFacts } from './proofPost.ts';
 import { isPlacedBand, saidPay, saidPayCode } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
 import { isName, nameLevel } from './nameLevel.ts';
@@ -3687,7 +3688,7 @@ export const analyseIncomeDocument = async (
          .limit(20),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, CHANGED_NUMBERS_KEY, PAPER_READER_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, CHANGED_NUMBERS_KEY, PAPER_READER_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH, SUMMARY_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3795,9 +3796,9 @@ export const analyseIncomeDocument = async (
       .limit(1)
       .maybeSingle();
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
-   const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
+   const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting, headed = false) => {
       await announce();
-      const text = resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
+      const text = headed ? withoutRowCodes(body) : resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
@@ -3822,7 +3823,8 @@ export const analyseIncomeDocument = async (
    let unlockLine: string | null = null;
    // Which looks at the photos got an answer (notLooked.ts), on the "Not AI-made" check of whatever is saved.
    const looks: LookAnswer[] = [];
-   const finish = async (patch: Record<string, unknown>, replyText?: string, more: { missing?: string[]; onFile?: string | null } = {}) => {
+   // headed = the new post (proofPost.ts): it says who it is and who it is only for by itself.
+   const finish = async (patch: Record<string, unknown>, replyText?: string, more: { missing?: string[]; onFile?: string | null; headed?: boolean } = {}) => {
       if (looks.length && Array.isArray(patch.checks)) patch = { ...patch, checks: (patch.checks as CheckSection[]).map((c) => (c.key === 'not_ai' ? { ...c, looks } : c)) };
       if (retry) {
          const { data: now } = await supabase.from('income_documents').select('decision').eq('id', id).maybeSingle();
@@ -3833,7 +3835,9 @@ export const analyseIncomeDocument = async (
          .update({ ...(waits || retry ? { read_retry_at: null } : {}), ...patch, analyzed_at: new Date().toISOString() })
          .eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
-      if (replyText && teamOnly) replyText = `${closedAccount ? BLOCKED_LINE : TEAM_ONLY_LINE}\n${replyText}`;
+      if (more.headed) {
+         // Nothing put in front of it.
+      } else if (replyText && teamOnly) replyText = `${closedAccount ? BLOCKED_LINE : TEAM_ONLY_LINE}\n${replyText}`;
       else if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
@@ -3854,13 +3858,13 @@ export const analyseIncomeDocument = async (
                   sampleClosed: patch.decided_by === SAMPLE_DECIDED_BY,
                   blocked: closedAccount || (!canAsk && !teamOnly),
                   resendText: patch.verdict === 'resend' ? resendText(patch.resend_reason as ResendReason, patch.extracted as Extracted | null) : null,
-                  ...more,
+                  missing: more.missing,
                   onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
                   buttons
                }),
             { title: `📄 Proof of income: ${who}`, url: docUrl, buttons }
          );
-         await reply(replyText, post, waiting, !closed);
+         await reply(replyText, post, waiting, !closed, more.headed === true);
       }
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
       // they're asked to resend it or it approved itself (those get their own message).
@@ -3871,13 +3875,16 @@ export const analyseIncomeDocument = async (
    // If it also carries fake signs (e.g. an AI-made image), the borrower is still only asked for a
    // real document, but the team gets a 🚨 alert in the fraud group + Discord and it stays on the
    // admin "to review" list (risk 'red').
-   const askResend = async (patch: Record<string, unknown>, reason: ResendReason, teamNote: string) => {
+   const askResend = async (patch: Record<string, unknown>, reason: ResendReason, teamNote: string, newPost?: (why: string) => string) => {
       // Gambling is red but not a fake sign: it's in the team note (memo), not a fraud alert.
       // An AI stamp alone is not one either: it may be a photo enhancer (ENHANCER_NOTE). It is still red on the review list.
       const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG && f.code !== 'ai_label');
       const result = await finish(
          { ...patch, ...(teamOnly ? { verdict: 'needs_review' } : { verdict: 'resend', resend_reason: reason }), checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
-         `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${resendText(reason, patch.extracted as Extracted | null)}\n\n${teamNote}`.slice(0, 3900)
+         newPost
+            ? newPost(resendText(reason, patch.extracted as Extracted | null) ?? '')
+            : `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${resendText(reason, patch.extracted as Extracted | null)}\n\n${teamNote}`.slice(0, 3900),
+         { headed: !!newPost }
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
@@ -4605,7 +4612,6 @@ export const analyseIncomeDocument = async (
    // ... and no income figure either: a later team approval must not set a tier from a read we don't trust.
    if (badRead) metrics = { ...metrics, income_in: null };
    const score: number | null = badRead ? null : scoreOf(doc, metrics, flags);
-   const scoreText = score == null ? 'no score (our read can’t be trusted)' : `score ${score}/100`;
    // ✅ only for what the paper shows; the rest is "not shown yet" (incomeCard.ts). Display only.
    const evidence: CardEvidence = {
       months: metrics.months_covered ?? null,
@@ -4666,6 +4672,8 @@ export const analyseIncomeDocument = async (
    const savedMetrics = (papers: PayPaper[]): Metrics => (papers.length ? { ...metrics, pay_papers: papers } : metrics);
 
    let aiNote: AiDirection | null = null;
+   // Kept for the team's post: their loans with us and the work they stated (proofPost.ts).
+   let borrowerSeen: Awaited<ReturnType<typeof borrowerContext>> | null = null;
    if (verdict !== 'resend' && !badRead) {
       try {
          // What the AI said about their earlier sends, so its view of the same person stays steady.
@@ -4678,6 +4686,7 @@ export const analyseIncomeDocument = async (
             .order('created_at', { ascending: false })
             .limit(3);
          const borrower = await borrowerContext(supabase, row.user_id);
+         borrowerSeen = borrower;
          aiNote = await writeDirection(apiKey, {
             borrower,
             earlier_opinions_on_this_borrower: earlierOpinions(borrower, (earlier ?? []) as Array<{ created_at: string; ai_note: string }>),
@@ -4748,11 +4757,46 @@ export const analyseIncomeDocument = async (
    // borrower or anyone with a funded loan gets no new loans). Before any resend ask: they are not asked for more.
    const gamblingReject = gambling && canAsk ? await rejectForGambling(supabase, row.user_id, user, 'proof of income', gambling.bet) : null;
    const rejectedNow = closedForGambling(gamblingReject);
+   // The team's post (proofPost.ts): everything in it is already known here, except what they are asked and "In short".
+   const loansSeen = borrowerSeen
+      ? {
+           repaid: borrowerSeen.repaid_count,
+           late: borrowerSeen.loans_with_us.filter((l) => l.status === 'repaid' && l.days_late > 0).length,
+           open: borrowerSeen.loans_with_us.filter((l) => l.status === 'open').length,
+           overdue: borrowerSeen.loans_with_us.filter((l) => l.status === 'open' && l.days_late > 0).length
+        }
+      : null;
+   const postOf = (more: Pick<ProofPostInput, 'outcome'> & Partial<ProofPostInput>): ProofPostInput => ({
+      who,
+      whoLine,
+      loanLine,
+      onlyForTeam: closedAccount ? BLOCKED_LINE : teamOnly ? TEAM_ONLY_LINE : canAsk ? null : BLOCKED_LINE,
+      betting: gamblingReject?.line ?? null,
+      paper: {
+         doc_type: doc.doc_type,
+         from: doc.payslip?.employer ?? doc.institution,
+         currency: doc.currency,
+         period_start: doc.period_start,
+         period_end: doc.period_end,
+         months: metrics.months_covered ?? null,
+         holder: doc.holder_name?.trim() || null
+      },
+      money: { in: metrics.total_in, out: metrics.total_out, net: metrics.net_pay, gross: metrics.gross_pay, pay: metrics.pay ?? null },
+      flags,
+      checks,
+      notLooked: NOT_LOOKED,
+      missing: rejectedNow ? [] : missing,
+      asked: [],
+      onFile: papersLine || null,
+      loans: loansSeen,
+      ...more
+   });
    if (verdict === 'resend' && reason && !rejectedNow)
       return askResend(
          { ...patch, metrics: savedMetrics(await papersRead) },
          reason,
-         [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n')
+         [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n'),
+         (why) => proofPostText(postOf({ outcome: 'sent_back', outcomeWhy: why ? (canAsk ? `We asked them: ${why}` : `Not asked. It would have been: ${why}`) : null, missing: [] }))
       );
    // What it would be without the looks that got no answer (notLooked.ts): those only stop the automatic yes below. Everything asked of the
    // borrower goes by this, so nothing is asked because of them.
@@ -4761,9 +4805,6 @@ export const analyseIncomeDocument = async (
    const ruleWith = (these: Flag[]) =>
       yesRule({ flags: these, docType: doc.doc_type, step, aiRule, leanSwitch: leanSwitchRow?.value, direction: aiNote?.direction, votes: aiNote?.votes ?? null, score, askedAmount });
    const rule = ruleWith(known);
-   const stepAuto = rule?.how === 'step';
-   const leanAuto = rule?.how === 'lean';
-   const aiAuto = rule !== null && !stepAuto;
    // Never on a read with rows missing: the income (and the limit it sets) would come from part of the picture.
    // Never with gambling lines (red already stops all three; named here so no later change can let it through).
    // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
@@ -4788,6 +4829,49 @@ export const analyseIncomeDocument = async (
    if (numbersSeen) looks.push({ look: 'numbers', photos: numbers.length, answered: numbers.length - numbersSeen.open.length });
    const numbersFlag: Flag | null = numbersSeen && (changedFlag(numbersSeen.signs) ?? (numbersSeen.open.length ? notLookedFlag(NUMBERS_UNCHECKED_FLAG, numbersSeen.open.map((i) => wordsFiles[i] ?? 'a photo')) : null));
    const autoApprove = wouldApprove && !numbersFlag;
+   const monthlyPhp = halfHold
+      ? null
+      : docMonthlyPhp({
+           currency: doc.currency,
+           doc_type: doc.doc_type,
+           net_pay: metrics.net_pay,
+           gross_pay: metrics.gross_pay,
+           months_covered: metrics.months_covered,
+           regular_deposits: metrics.regular_deposits,
+           pay: metrics.pay,
+           income_in: metrics.income_in,
+           monthly_in: metrics.monthly_in
+        });
+   const outcome: ProofPostInput['outcome'] = rejectedNow ? 'turned_down' : autoApprove ? 'approved' : 'decide';
+   const postBase = postOf({
+      outcome,
+      outcomeWhy: rejectedNow
+         ? null
+         : autoApprove
+           ? rule!.how === 'step'
+              ? `Rule: the $${step!.min} step approves itself when every check passes.`
+              : rule!.how === 'lean'
+                ? `Rule: every check passed and the AI's answer was ${aiNote!.direction.toLowerCase()}.`
+                : `Rule: every check passed and all ${aiNote!.votes.length} AI reads said yes, for $${askedAmount}.`
+           : noPayShown && rule !== null
+             ? PAY_NOT_SHOWN_LINE
+             : null,
+      flags: numbersFlag ? [...flags, numbersFlag] : flags,
+      limit: halfHold
+         ? outcome === 'turned_down'
+            ? null
+            : 'No limit plan from this yet: half a month of pay is not counted.'
+         : monthlyPhp == null
+           ? null
+           : limitWords({ outcome, plan: ladderForMonthlyPhp(monthlyPhp), monthlyPhp, payProven: evidence.paySeenLanding || doc.payslip?.net_pay != null })
+   });
+   // "In short" (plainSummary.ts) is written while the questions below are worded, so it costs the read no time of its own. It gives up
+   // by itself: late, no key or an answer that fails its check = the post goes out without that part.
+   const summaryUntil = Math.min(Date.now() + 25_000, startedAt + 135_000);
+   const inShortAsked: Promise<string | null> =
+      summaryOn(chatRows) && summaryUntil - Date.now() > 5_000
+         ? writeSummary(supabase, summaryFacts(postBase, { work: borrowerSeen?.their_answers?.work ?? null, firstReaderNote: aiNote?.note ?? null, doesNotFit: aiNote?.mismatches ?? [] }), summaryUntil)
+         : Promise.resolve(null);
    // Not on pictures only the backup reader read: that is for a person, and no later look gives the yes back.
    const heldYes = !doc.backup_read && (numbersFlag ? NOT_LOOKED.has(numbersFlag.code) : couldLater);
    const checksSaved = (numbersFlag ? withFlag(checks, numbersFlag) : checks).map((c) => (heldYes && c.key === 'readable' ? { ...c, held_yes: { at: new Date().toISOString(), amount: askedAmount } } : c));
@@ -4883,25 +4967,8 @@ export const analyseIncomeDocument = async (
            ...payPaper,
            ...(payPaper.length || paperInSend || paperHeld ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
         ];
-   // "Approved automatically" only when it really was (a blocked borrower, a read with rows missing: not).
-   const conclusion = rejectedNow
-      ? gamblingReject?.done === 'stopped'
-         ? '🚫 No new loans, automatically: gambling'
-         : '🚫 Rejected automatically: gambling'
-      : !autoApprove
-      ? VERDICT_LINE[numbersFlag ? 'needs_review' : verdict]
-      : stepAuto
-      ? `✅ Approved automatically ($${step!.min} step)`
-      : leanAuto
-        ? `✅ Approved automatically: AI said ${aiNote!.direction}`
-        : aiAuto
-        ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
-        : VERDICT_LINE[verdict];
-   // One answer: it never says "approve" while part of the proof is missing.
    /** The row with that flag on it, as if it had been there with the others. */
    const withNumbers = (f: Flag) => ({ flags: [...flags, f], risk: riskOf([...flags, f]), memo: `${memo}\n🟠 ${f.detail}` });
-   const headline = rejectedNow ? conclusion : oneAnswer(conclusion, { looksGood: !numbersFlag && verdict === 'looks_good', decided: autoApprove, missing });
-   const unproven = missing.length > 0 && !autoApprove;
    const result = await finish(
       {
          ...patch,
@@ -4914,36 +4981,10 @@ export const analyseIncomeDocument = async (
          ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: rule!.by } : {}),
          ...(rejectedNow ? { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY } : {})
       },
-      [
-         `${headline} · ${scoreText}${aiNote && !unproven ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
-         gamblingReject?.line ?? null,
-         noPayShown && !rejectedNow && (stepAuto || aiAuto) ? PAY_NOT_SHOWN_LINE : null,
-         // What approving this does to their credit ladder (2026-11-27): said at sign-up vs what it shows.
-         halfHold ? '🪜 No tier from this yet: half a month of pay is not counted.' : incomeLadderLine(
-            said,
-            docMonthlyPhp({
-               currency: doc.currency,
-               doc_type: doc.doc_type,
-               net_pay: metrics.net_pay,
-               gross_pay: metrics.gross_pay,
-               months_covered: metrics.months_covered,
-               regular_deposits: metrics.regular_deposits,
-               pay: metrics.pay,
-               income_in: metrics.income_in,
-               monthly_in: metrics.monthly_in
-            })
-         ),
-         aiNote ? opinionText(aiNote, unproven) : null,
-         numbersFlag ? `🟠 ${numbersFlag.detail}` : null,
-         checkLine,
-         rejectedNow ? null : wantedLine(wanted.team),
-         papersLine ? `📁 Already on file\n${papersLine}` : null,
-         memo
-      ]
-         .filter(Boolean)
-         .join('\n\n')
-         .slice(0, 3900),
-      { missing: autoApprove || rejectedNow ? [] : missing, onFile: papersLine || null }
+      // Each thing once, the outcome first (proofPost.ts). The score, the ticks, the AI's opinion and the reader's memo stay on the row
+      // and its admin page.
+      proofPostText({ ...postBase, asked: questions.map((q) => q.en), wanted: rejectedNow ? null : wantedLine(wanted.team), inShort: await inShortAsked }),
+      { missing: autoApprove || rejectedNow ? [] : missing, onFile: papersLine || null, headed: true }
    );
    // Their other undecided sends now say the same (and this one, when two were read side by side).
    await restateSends(supabase, row.user_id);

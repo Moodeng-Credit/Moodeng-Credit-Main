@@ -2,13 +2,14 @@
 // and kept for good, one worn at a time (or none). It never touches the limit and says so. Renders NOTHING while
 // loading, when the read fails, or when the switch is off: the bakery is then exactly what it was.
 // One purple button per card; the buy has a confirm step; the worn outfit shows on the dashboard hero.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { newTradeKey } from '@/views/pandesal/api';
 import { PANDESAL_KEYS, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { RollIcon } from '@/views/pandesal/art';
+import { WARDROBE_HASH } from '@/views/pandesal/entry';
 import { bt, type PdlLang } from '@/views/pandesal/strings';
 import type { WardrobeId, WardrobeState } from '@/views/pandesal/types';
 import { WARDROBE_ART, wardrobeCards, wardrobeName } from '@/views/pandesal/wardrobe';
@@ -32,6 +33,11 @@ export function WardrobeShelf({ lang, onSpend }: { lang: PdlLang; onSpend: (spen
    const buyKey = useRef<{ item: WardrobeId; key: string } | null>(null);
    const top = useRef<HTMLElement>(null);
    const s = q.data ?? null;
+   // Opened from her place ("Moodeng's wardrobe"): start here, not at the top of the bakery.
+   const ready = Boolean(s);
+   useEffect(() => {
+      if (ready && window.location.hash === `#${WARDROBE_HASH}`) top.current?.scrollIntoView?.();
+   }, [ready]);
    if (!s) return null;
 
    const patch = (fn: (old: WardrobeState) => WardrobeState) =>

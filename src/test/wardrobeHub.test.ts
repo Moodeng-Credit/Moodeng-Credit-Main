@@ -13,11 +13,17 @@ import { WaitHubView } from '@/views/pandesal/WaitHubPage';
 // "While you wait" hub with Moodeng's wardrobe switched off: byte-for-byte origin/staging. The fixtures were
 // captured with THIS file on a checkout of untouched origin/staging (CAPTURE=1); never re-capture. One exception
 // (2026-12-06): re-captured once to drop the removed "+$1 for sure" tile (data-tile="bar"), nothing else changed.
+// The page was named "Moodeng's place" on 2027-01-01: `fixture` swaps that one title, the files are untouched. Without
+// her room (no `room` in the answer) nothing else on it moved.
 
 const box = vi.hoisted(() => ({ locale: 'en' as 'en' | 'fil' }));
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: box.locale }) }));
 
 const FIX = 'src/test/fixtures/wardrobe-off/';
+const fixture = (name: string) =>
+   readFileSync(FIX + name, 'utf8')
+      .replace('<b>While you wait</b>', '<b>Moodeng&#x27;s place</b>')
+      .replace('<b>Habang naghihintay ka</b>', '<b>Bahay ni Moodeng</b>');
 const CAPTURE = process.env.CAPTURE === '1';
 
 /** The hub home with its reads answered (hub_state, my_pandesal); `extra` answers more keys (my_wardrobe). */
@@ -52,7 +58,7 @@ describe('hub, wardrobe off: exactly the base branch', () => {
                writeFileSync(`${FIX}hub-${preset}-${locale}.html`, html);
                return;
             }
-            expect(html).toBe(readFileSync(`${FIX}hub-${preset}-${locale}.html`, 'utf8'));
+            expect(html).toBe(fixture(`hub-${preset}-${locale}.html`));
          });
       }
    }
@@ -67,7 +73,7 @@ describe('hub, wardrobe on', () => {
    it('answered "off" (switch off), or on with nothing worn: still exactly the base branch', async () => {
       box.locale = 'en';
       for (const preset of HUB_PRESETS) {
-         const base = readFileSync(`${FIX}hub-${preset}-en.html`, 'utf8');
+         const base = fixture(`hub-${preset}-en.html`);
          expect(await hubHtml([preset], withWardrobe)).toBe(base);
          expect(await hubHtml([preset, 'wardrobe'], withWardrobe)).toBe(base);
       }
@@ -82,8 +88,8 @@ describe('hub, wardrobe on', () => {
             html
                .replace(/<img class="hip dressed" src="\/wardrobe\/chef\.webp" alt="[^"]*"/, '<img class="hip" src="X" alt="Moodeng"')
                .replaceAll('/wardrobe/chef.webp', 'X')
-         ).toBe(readFileSync(`${FIX}hub-${preset}-en.html`, 'utf8').replace(/\/pandesal\/h-(hungry|eat)\.webp/g, 'X'));
+         ).toBe(fixture(`hub-${preset}-en.html`).replace(/\/pandesal\/h-(hungry|eat)\.webp/g, 'X'));
       }
-      expect(await hubHtml(['broken_streak', 'dressed'], withWardrobe)).toBe(readFileSync(`${FIX}hub-broken_streak-en.html`, 'utf8'));
+      expect(await hubHtml(['broken_streak', 'dressed'], withWardrobe)).toBe(fixture(`hub-broken_streak-en.html`));
    });
 });

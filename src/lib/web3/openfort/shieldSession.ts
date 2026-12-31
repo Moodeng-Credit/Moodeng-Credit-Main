@@ -9,9 +9,13 @@
 // This keeps the promise in the borrower onboarding copy true: Moodeng never sees or
 // holds the key, and the user can still `exportPrivateKey()` to leave for MetaMask.
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { nearDatabase } from '@/lib/supabase/functionRegion';
 import { OPENFORT_SHIELD_SESSION_URL } from '@/lib/web3/openfort/config';
 import type { PendingAutoPayKey } from '@/lib/web3/openfort/pendingAutoPayKey';
 import { WalletGateError } from '@/lib/web3/openfort/walletFaceGate';
+
+/** Called with a plain fetch, not through the Supabase client, so it is sent next to the database here. */
+const SHIELD_SESSION_ADDRESS = nearDatabase(OPENFORT_SHIELD_SESSION_URL);
 
 /**
  * Mint a one-time Shield encryption session id via the edge function.
@@ -31,7 +35,7 @@ export const createShieldEncryptionSession = async (): Promise<string> => {
       throw new Error('You need to be signed in to create your Instant Wallet.');
    }
 
-   const response = await fetch(OPENFORT_SHIELD_SESSION_URL, {
+   const response = await fetch(SHIELD_SESSION_ADDRESS, {
       method: 'POST',
       headers: {
          'Content-Type': 'application/json',
@@ -86,7 +90,7 @@ export const prepareInstantWalletGas = async (): Promise<InstantWalletGasMode> =
       } = await getSupabaseBrowserClient().auth.getSession();
       if (!session?.access_token) return 'sponsored';
 
-      const response = await fetch(OPENFORT_SHIELD_SESSION_URL, {
+      const response = await fetch(SHIELD_SESSION_ADDRESS, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
          body: JSON.stringify({ action: 'gas_prep' })
@@ -106,7 +110,7 @@ export const fetchPendingAutoPayKey = async (): Promise<PendingAutoPayKey | null
       data: { session }
    } = await getSupabaseBrowserClient().auth.getSession();
    if (!OPENFORT_SHIELD_SESSION_URL || !session?.access_token) return null;
-   const response = await fetch(OPENFORT_SHIELD_SESSION_URL, {
+   const response = await fetch(SHIELD_SESSION_ADDRESS, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ action: 'pending_auto_pay_key' })

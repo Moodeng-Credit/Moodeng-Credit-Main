@@ -33,6 +33,13 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
 
+   // The interview: no signal, a browser that can't record, a file that is not a video, too many papers (2027-01-01)
+   'Could not start. Check your connection and tap Start again.': 'Hindi nakapagsimula. Tingnan ang internet mo at i-tap ulit ang Start.', // FIL: native check
+   'This browser can’t record. Use your phone’s camera, or type your answer.': 'Hindi makapag-record ang browser na ito. Gamitin ang camera ng phone mo, o i-type ang sagot mo.', // FIL: native check
+   'That is not a video. Please record one.': 'Hindi ito video. Mag-record ng isa.', // FIL: native check
+   'That video is empty. Please record it again.': 'Walang laman ang video. I-record ulit.', // FIL: native check
+   'We can’t open that video. Please record it again.': 'Hindi namin mabuksan ang video. I-record ulit.', // FIL: native check
+   'You can add 6 files here. We took the first 6.': '6 files lang ang puwede rito. Kinuha namin ang unang 6.', // FIL: native check
    // Sign in with Google from inside another app
    'at the top right, choose': 'sa kanang itaas, piliin ang',
    ', then tap Google there. Or use email below.': ', tapos i-tap ang Google doon. O gamitin ang email sa ibaba.',

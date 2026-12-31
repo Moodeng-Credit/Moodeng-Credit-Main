@@ -4107,8 +4107,7 @@ export default function LoanRequestModal({
                                                       ? 'Message us to help write this in English'
                                                       : 'Message us for help wording this'
                                                 }
-                                                context={{ page: 'Loan request', step: 'loan-reason' }}
-                                                topic={`Loan reason flagged (${liveReasonCheck.category || reasonQuality.code || 'weak'}): "${reason}"`}
+                                                topic={`Please help me word my loan reason: "${reason}"`}
                                              />
                                           </div>
                                        );

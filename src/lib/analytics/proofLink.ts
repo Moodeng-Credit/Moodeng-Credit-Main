@@ -13,6 +13,9 @@ export type ProofLinkEvent =
    | 'proof_link_send'
    | 'proof_link_sent'
    | 'proof_link_more_opened'
+   // After a send: how many papers are enough, need more, are being read, or they can't get; and a tap on "add" of one that needs more.
+   | 'proof_rows_seen'
+   | 'proof_row_more_tap'
    | 'proof_link_failed';
 
 const KNOWN_Q = new Set(['q_job', 'q_payday', 'q_abroad', 'q_company', 'q_contact']);

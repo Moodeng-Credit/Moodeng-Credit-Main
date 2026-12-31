@@ -509,8 +509,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Previous Updates': 'Mga nakaraang update',
 
    // src/views/support/components/NeedMoreHelp.tsx
-   'Message the team and a real person will reply — here and by email.':
-      'I-message ang team at isang totoong tao ang sasagot — rito at sa email.',
+   'Message the team and a real person will reply on Messenger.': 'I-message ang team at isang totoong tao ang sasagot sa Messenger.',
 
    // src/views/transactions/TransactionDetail.tsx
    Due: 'Due',

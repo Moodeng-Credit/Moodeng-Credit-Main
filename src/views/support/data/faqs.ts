@@ -21,14 +21,14 @@ You also earn Pandesal points when you pay a loan back in full and on time.`
 
 Moodeng Credit is operated by Building Credit Asia LLC, a Colorado limited liability company in the United States.
 
-You can reach us in the live chat at moodeng.app/help or at support@moodeng.app. Read our story at moodeng.app/about.`
+You can reach us on Messenger: tap "Chat on Messenger" at moodeng.app/help. Or email support@moodeng.app. Read our story at moodeng.app/about.`
    },
    {
       id: 'is-this-message-from-moodeng',
       question: 'How do I know a message is really from Moodeng?',
       answer: `Our website is moodeng.app. You sign in, ask for a loan and repay only there. You repay to your own Moodeng wallet, never to a person.
 
-We do message you about your own request or loan, on the channels you gave us. Not sure a message is from us? Do not tap the link. Open moodeng.app/help yourself and ask us in the live chat, or email support@moodeng.app.
+We do message you about your own request or loan, on the channels you gave us. Not sure a message is from us? Do not tap the link. Open moodeng.app/help yourself and tap "Chat on Messenger" to ask us, or email support@moodeng.app.
 
 Never share your sign-in code or your wallet key in a chat or a call, even with someone who says they are from Moodeng. If you already did, tell us right away and do not add USDC to your wallet until we answer.
 
@@ -65,7 +65,7 @@ Moo-lenders do not see your ID documents or contact details. We never ask for ac
    {
       id: 'cannot-pay-on-my-date',
       question: 'What if I cannot pay on my date?',
-      answer: `Message us before the date. Use the live chat in the app or email support@moodeng.app.
+      answer: `Message us before the date. Tap "Chat on Messenger" at moodeng.app/help or email support@moodeng.app.
 
 You can pay a part now on the Repay screen. That brings down what is left. The rest is still due on your date.
 
@@ -181,14 +181,14 @@ Makakakuha ka rin ng Pandesal points kapag nabayaran mo ang loan nang buo at on 
 
 Ang Moodeng Credit ay pinapatakbo ng Building Credit Asia LLC, isang Colorado limited liability company sa United States.
 
-Makokontak mo kami sa live chat sa moodeng.app/help o sa support@moodeng.app. Basahin ang kuwento namin sa moodeng.app/about.`
+Makokontak mo kami sa Messenger: i-tap ang "Mag-chat sa Messenger" sa moodeng.app/help. Puwede ka ring mag-email sa support@moodeng.app. Basahin ang kuwento namin sa moodeng.app/about.`
    },
    {
       id: 'is-this-message-from-moodeng',
       question: 'Paano ko malalaman kung galing talaga sa Moodeng ang message?',
       answer: `Ang website namin ay moodeng.app. Doon ka lang magsa-sign in, hihiram at magbabayad. Sa sarili mong Moodeng wallet ka magbabayad, hindi kailanman sa isang tao.
 
-Nagme-message talaga kami tungkol sa sarili mong request o loan, sa mga channel na ibinigay mo sa amin. Hindi ka sigurado kung galing sa amin ang message? Huwag i-tap ang link. Ikaw mismo ang magbukas ng moodeng.app/help at magtanong sa amin sa live chat, o mag-email sa support@moodeng.app.
+Nagme-message talaga kami tungkol sa sarili mong request o loan, sa mga channel na ibinigay mo sa amin. Hindi ka sigurado kung galing sa amin ang message? Huwag i-tap ang link. Ikaw mismo ang magbukas ng moodeng.app/help at i-tap ang "Mag-chat sa Messenger" para magtanong sa amin, o mag-email sa support@moodeng.app.
 
 Huwag na huwag ibigay ang sign-in code o wallet key mo sa chat o sa call, kahit sa taong nagsasabing taga-Moodeng siya. Kung naibigay mo na, sabihin agad sa amin at huwag magdagdag ng USDC sa wallet mo hangga't hindi kami sumasagot.
 
@@ -225,7 +225,7 @@ Hindi nakikita ng mga moo-lender ang mga ID document o contact details mo. Hindi
    {
       id: 'cannot-pay-on-my-date',
       question: 'Paano kung hindi ako makakabayad sa petsa ko?',
-      answer: `I-message kami bago ang petsang iyon. Gamitin ang live chat sa app o mag-email sa support@moodeng.app.
+      answer: `I-message kami bago ang petsang iyon. I-tap ang "Mag-chat sa Messenger" sa moodeng.app/help o mag-email sa support@moodeng.app.
 
 Puwede kang magbayad ng bahagi ngayon sa Magbayad screen. Mababawasan nito ang natitira. Due pa rin sa petsa mo ang natitira.
 
@@ -340,14 +340,14 @@ Kamu juga mendapat poin Pandesal saat melunasi pinjaman tepat waktu.`
 
 Moodeng Credit dioperasikan oleh Building Credit Asia LLC, perseroan terbatas (LLC) dari Colorado, Amerika Serikat.
 
-Kamu bisa menghubungi kami lewat live chat di moodeng.app/help atau di support@moodeng.app. Baca cerita kami di moodeng.app/about.`
+Kamu bisa menghubungi kami lewat Messenger: ketuk "Chat di Messenger" di moodeng.app/help. Atau kirim email ke support@moodeng.app. Baca cerita kami di moodeng.app/about.`
    },
    {
       id: 'is-this-message-from-moodeng',
       question: 'Bagaimana aku tahu sebuah pesan benar-benar dari Moodeng?',
       answer: `Situs web kami adalah moodeng.app. Kamu masuk, mengajukan pinjaman, dan membayar kembali hanya di sana. Kamu membayar ke dompet Moodeng milikmu sendiri, tidak pernah ke orang lain.
 
-Kami memang mengirim pesan ke kamu tentang permintaan atau pinjamanmu sendiri, lewat saluran yang kamu berikan. Tidak yakin sebuah pesan dari kami? Jangan ketuk link-nya. Buka sendiri moodeng.app/help dan tanya kami di live chat, atau kirim email ke support@moodeng.app.
+Kami memang mengirim pesan ke kamu tentang permintaan atau pinjamanmu sendiri, lewat saluran yang kamu berikan. Tidak yakin sebuah pesan dari kami? Jangan ketuk link-nya. Buka sendiri moodeng.app/help dan ketuk "Chat di Messenger" untuk bertanya ke kami, atau kirim email ke support@moodeng.app.
 
 Jangan pernah membagikan kode masuk atau kunci dompetmu lewat chat atau telepon, bahkan ke orang yang mengaku dari Moodeng. Kalau sudah terlanjur, segera beri tahu kami dan jangan tambahkan USDC ke dompetmu sampai kami menjawab.
 
@@ -384,7 +384,7 @@ Moo-lender tidak melihat dokumen ID atau data kontakmu. Kami tidak pernah memint
    {
       id: 'cannot-pay-on-my-date',
       question: 'Bagaimana kalau aku tidak bisa membayar tepat waktu?',
-      answer: `Kirim pesan ke kami sebelum tanggalnya. Pakai live chat di aplikasi atau kirim email ke support@moodeng.app.
+      answer: `Kirim pesan ke kami sebelum tanggalnya. Ketuk "Chat di Messenger" di moodeng.app/help atau kirim email ke support@moodeng.app.
 
 Kamu bisa membayar sebagian sekarang di layar Bayar. Itu mengurangi sisa utangmu. Sisanya tetap jatuh tempo pada tanggal yang sama.
 
@@ -499,14 +499,14 @@ const THAI_FAQS: FAQItem[] = [
 
 Moodeng Credit ดำเนินการโดย Building Credit Asia LLC บริษัทจำกัดความรับผิดในรัฐโคโลราโด สหรัฐอเมริกา
 
-ติดต่อเราได้ทางแชทสดที่ moodeng.app/help หรือที่ support@moodeng.app อ่านเรื่องราวของเราได้ที่ moodeng.app/about`
+ติดต่อเราได้ทาง Messenger โดยแตะ "แชทบน Messenger" ที่ moodeng.app/help หรือส่งอีเมลถึง support@moodeng.app อ่านเรื่องราวของเราได้ที่ moodeng.app/about`
    },
    {
       id: 'is-this-message-from-moodeng',
       question: 'จะรู้ได้อย่างไรว่าข้อความมาจาก Moodeng จริง?',
       answer: `เว็บไซต์ของเราคือ moodeng.app คุณเข้าสู่ระบบ ขอเงินกู้ และชำระคืนที่นั่นเท่านั้น คุณชำระคืนเข้ากระเป๋าเงิน Moodeng ของคุณเอง ไม่ใช่ส่งให้บุคคลใด
 
-เราส่งข้อความหาคุณเกี่ยวกับคำขอหรือเงินกู้ของคุณเอง ทางช่องทางที่คุณให้ไว้กับเรา ไม่แน่ใจว่าข้อความมาจากเราหรือไม่? อย่าแตะลิงก์ ให้เปิด moodeng.app/help ด้วยตัวเองแล้วถามเราในแชทสด หรือส่งอีเมลถึง support@moodeng.app
+เราส่งข้อความหาคุณเกี่ยวกับคำขอหรือเงินกู้ของคุณเอง ทางช่องทางที่คุณให้ไว้กับเรา ไม่แน่ใจว่าข้อความมาจากเราหรือไม่? อย่าแตะลิงก์ ให้เปิด moodeng.app/help ด้วยตัวเองแล้วแตะ "แชทบน Messenger" เพื่อถามเรา หรือส่งอีเมลถึง support@moodeng.app
 
 อย่าบอกรหัสเข้าสู่ระบบหรือคีย์กระเป๋าเงินของคุณในแชทหรือทางโทรศัพท์เด็ดขาด แม้อีกฝ่ายจะบอกว่ามาจาก Moodeng หากบอกไปแล้ว โปรดแจ้งเราทันที และอย่าเติม USDC เข้ากระเป๋าเงินจนกว่าเราจะตอบ
 
@@ -543,7 +543,7 @@ Moo-lender จะไม่เห็นเอกสารประจำตัว
    {
       id: 'cannot-pay-on-my-date',
       question: 'ถ้าฉันชำระตามวันที่กำหนดไม่ได้ ต้องทำอย่างไร?',
-      answer: `ส่งข้อความหาเราก่อนถึงวันนั้น ใช้แชทสดในแอปหรือส่งอีเมลถึง support@moodeng.app
+      answer: `ส่งข้อความหาเราก่อนถึงวันนั้น แตะ "แชทบน Messenger" ที่ moodeng.app/help หรือส่งอีเมลถึง support@moodeng.app
 
 คุณชำระบางส่วนตอนนี้ได้ในหน้าจอชำระคืน ซึ่งช่วยลดยอดที่เหลือ ส่วนที่เหลือยังครบกำหนดในวันเดิม
 
@@ -658,14 +658,14 @@ Bạn cũng nhận điểm Pandesal khi trả khoản vay đủ và đúng hạn
 
 Moodeng Credit do Building Credit Asia LLC vận hành, một công ty trách nhiệm hữu hạn ở bang Colorado, Hoa Kỳ.
 
-Bạn có thể liên hệ với chúng tôi qua chat trực tuyến tại moodeng.app/help hoặc support@moodeng.app. Đọc câu chuyện của chúng tôi tại moodeng.app/about.`
+Bạn có thể liên hệ với chúng tôi qua Messenger: nhấn "Chat trên Messenger" tại moodeng.app/help. Hoặc gửi email đến support@moodeng.app. Đọc câu chuyện của chúng tôi tại moodeng.app/about.`
    },
    {
       id: 'is-this-message-from-moodeng',
       question: 'Làm sao biết một tin nhắn thật sự đến từ Moodeng?',
       answer: `Trang web của chúng tôi là moodeng.app. Bạn chỉ đăng nhập, yêu cầu vay và trả nợ ở đó. Bạn trả nợ vào ví Moodeng của chính bạn, không bao giờ trả cho một cá nhân nào.
 
-Chúng tôi có nhắn cho bạn về yêu cầu hoặc khoản vay của chính bạn, qua những kênh bạn đã cho chúng tôi. Không chắc tin nhắn là của chúng tôi? Đừng nhấn vào link. Hãy tự mở moodeng.app/help và hỏi chúng tôi trong chat trực tuyến, hoặc gửi email đến support@moodeng.app.
+Chúng tôi có nhắn cho bạn về yêu cầu hoặc khoản vay của chính bạn, qua những kênh bạn đã cho chúng tôi. Không chắc tin nhắn là của chúng tôi? Đừng nhấn vào link. Hãy tự mở moodeng.app/help và nhấn "Chat trên Messenger" để hỏi chúng tôi, hoặc gửi email đến support@moodeng.app.
 
 Đừng bao giờ chia sẻ mã đăng nhập hoặc khóa ví trong tin nhắn hay cuộc gọi, kể cả với người nói rằng họ là người của Moodeng. Nếu bạn đã lỡ chia sẻ, hãy báo cho chúng tôi ngay và đừng nạp USDC vào ví cho đến khi chúng tôi trả lời.
 
@@ -702,7 +702,7 @@ Moo-lender không thấy giấy tờ tùy thân hay thông tin liên hệ của 
    {
       id: 'cannot-pay-on-my-date',
       question: 'Nếu tôi không thể trả đúng ngày thì sao?',
-      answer: `Hãy nhắn cho chúng tôi trước ngày đó. Dùng chat trực tuyến trong ứng dụng hoặc gửi email đến support@moodeng.app.
+      answer: `Hãy nhắn cho chúng tôi trước ngày đó. Nhấn "Chat trên Messenger" tại moodeng.app/help hoặc gửi email đến support@moodeng.app.
 
 Bạn có thể trả một phần ngay bây giờ trên màn hình "Trả nợ". Việc đó làm giảm số tiền còn lại. Phần còn lại vẫn đến hạn vào ngày bạn đã chọn.
 

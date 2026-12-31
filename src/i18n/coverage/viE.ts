@@ -1312,11 +1312,6 @@ export const vietnameseCoverageE: Record<string, string> = {
    'Switch to light mode': 'Chuyển sang chế độ sáng',
    'Switch to dark mode': 'Chuyển sang chế độ tối',
 
-   // src/components/support/LiveChatHost.tsx
-   'Message from Moodeng Support': 'Tin nhắn từ bộ phận hỗ trợ Moodeng',
-   'The team replied to your chat. Tap to read it.': 'Đội ngũ đã trả lời cuộc trò chuyện của bạn. Nhấn để đọc.',
-   'Open chat': 'Mở trò chuyện',
-
    // src/components/worldId/useWorldIdVerification.ts
    'You must be logged in to verify your World ID.': 'Bạn cần đăng nhập để xác minh World ID.',
    'World ID verification was accepted, but the account status did not update.':

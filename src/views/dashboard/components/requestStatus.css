@@ -27,6 +27,11 @@
    --rs-label-todo: #6b5c7c;
    --rs-hair: #eee8f5;
 }
+/* With large text the four names printed over each other: they keep their size. */
+.rs-steps {
+   -webkit-text-size-adjust: 100%;
+   text-size-adjust: 100%;
+}
 .dark .rs-card,
 .dark .rs-steps {
    --rs-card: #1b1525;

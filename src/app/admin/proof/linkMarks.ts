@@ -18,6 +18,8 @@ export interface LinkAnswer {
    mark: 'clean' | 'missing' | 'problem' | 'person' | 'wait' | null;
    why: string | null;
    code: string | null;
+   /** Next to a paper the app asks for: what they say they can't get. A person decides that one. */
+   also?: string | null;
    app_asks: number;
    /** The app may still ask them again by itself. */
    asks: boolean;
@@ -125,7 +127,10 @@ export function linkLine(link: MarkedLink, answer: LinkAnswer | null | undefined
    }
    if (answer.mark === 'missing') {
       const missing = `Something missing: ${why || 'a paper'}.`;
-      if (whose === 'app') return `${missing} The app asks them again by itself, between 8 AM and 9 PM Philippine time. Nothing to do.`;
+      // The app asks for one paper, and they say they can't get another: that one is still a person's call.
+      const also = plain(answer.also ?? null);
+      const rest = also ? `Also: ${also}. One of you decides that.` : 'Nothing to do.';
+      if (whose === 'app') return `${missing} The app asks them again by itself, between 8 AM and 9 PM Philippine time. ${rest}`;
       if (late) return `${missing} ${tooLate}`;
       if (answer.app_asks >= 2) return `${missing} The app asked 2 times. Now one of you asks.`;
       return `${missing} One of you decides.`;

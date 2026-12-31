@@ -847,8 +847,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Using USDC on Moodeng Credit': 'Sử dụng USDC trên Moodeng Credit',
 
    // src/views/support/components/NeedMoreHelp.tsx
-   'Message the team and a real person will reply — here and by email.':
-      'Nhắn tin cho đội ngũ và một người thật sẽ trả lời bạn — tại đây và qua email.',
+   'Message the team and a real person will reply on Messenger.': 'Nhắn tin cho đội ngũ và một người thật sẽ trả lời bạn trên Messenger.',
    'Get In Touch': 'Liên hệ ngay',
 
    // src/views/transactions/TransactionDetail.tsx

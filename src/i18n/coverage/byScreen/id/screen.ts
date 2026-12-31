@@ -1,5 +1,11 @@
 // Indonesian for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idScreen: Record<string, string> = {
+   'Could not start. Check your connection and tap Start again.': 'Tidak bisa mulai. Cek koneksimu lalu ketuk Mulai lagi.',
+   'This browser can’t record. Use your phone’s camera, or type your answer.': 'Browser ini tidak bisa merekam. Pakai kamera HP-mu, atau ketik jawabanmu.',
+   'That is not a video. Please record one.': 'Itu bukan video. Silakan rekam satu.',
+   'That video is empty. Please record it again.': 'Video itu kosong. Silakan rekam lagi.',
+   'We can’t open that video. Please record it again.': 'Kami tidak bisa membuka video itu. Silakan rekam lagi.',
+   'You can add 6 files here. We took the first 6.': 'Kamu bisa menambahkan 6 file di sini. Kami ambil 6 yang pertama.',
    'Moodeng Credit': 'Moodeng Credit',
    'Every week': 'Setiap minggu',
    'It changes': 'Berubah-ubah',

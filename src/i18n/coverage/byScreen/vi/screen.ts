@@ -1,5 +1,11 @@
 // Vietnamese for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viScreen: Record<string, string> = {
+   'Could not start. Check your connection and tap Start again.': 'Không bắt đầu được. Kiểm tra mạng rồi nhấn Bắt đầu lần nữa.',
+   'This browser can’t record. Use your phone’s camera, or type your answer.': 'Trình duyệt này không quay được. Dùng camera của điện thoại, hoặc gõ câu trả lời.',
+   'That is not a video. Please record one.': 'Đó không phải video. Vui lòng quay một video.',
+   'That video is empty. Please record it again.': 'Video đó trống. Vui lòng quay lại.',
+   'We can’t open that video. Please record it again.': 'Chúng tôi không mở được video đó. Vui lòng quay lại.',
+   'You can add 6 files here. We took the first 6.': 'Bạn có thể thêm 6 tệp ở đây. Chúng tôi lấy 6 tệp đầu tiên.',
    'Moodeng Credit': 'Moodeng Credit',
    'Every week': 'Mỗi tuần',
    'It changes': 'Không cố định',

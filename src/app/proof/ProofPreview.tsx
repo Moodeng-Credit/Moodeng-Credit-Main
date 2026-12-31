@@ -14,6 +14,10 @@ import {
    PROOF_PAGE_QUESTIONS_SAMPLE,
    PROOF_PAGE_SAMPLE,
    PROOF_PAGE_SENDING_SAMPLE,
+   PROOF_PAGE_SENT_MORE_CLOSED_SAMPLE,
+   PROOF_PAGE_SENT_MORE_SAMPLE,
+   PROOF_PAGE_SENT_OK_SAMPLE,
+   PROOF_PAGE_SENT_READING_SAMPLE,
    PROOF_PAGE_SENT_SAMPLE,
    PROOF_PAGE_TWO_MONTHS_SAMPLE,
    PROOF_PAGE_WEB_PAY_SAMPLE
@@ -34,6 +38,10 @@ const SAMPLES: Record<string, ProofPagePreview> = {
    questions: PROOF_PAGE_QUESTIONS_SAMPLE,
    sending: PROOF_PAGE_SENDING_SAMPLE,
    sent: PROOF_PAGE_SENT_SAMPLE,
+   'sent-more': PROOF_PAGE_SENT_MORE_SAMPLE,
+   'sent-more-closed': PROOF_PAGE_SENT_MORE_CLOSED_SAMPLE,
+   'sent-ok': PROOF_PAGE_SENT_OK_SAMPLE,
+   'sent-reading': PROOF_PAGE_SENT_READING_SAMPLE,
    'two-months': PROOF_PAGE_TWO_MONTHS_SAMPLE,
    'web-pay': PROOF_PAGE_WEB_PAY_SAMPLE
 };
@@ -45,6 +53,18 @@ export default function ProofPreview() {
    useBadPhone();
    // ?row=<name> (doorStates.ts): signed in, and that paper was not enough.
    const row = doorRow(params.get('row'));
+   const sent = name?.startsWith('sent-') ? SAMPLES[name] : undefined;
+   // On a sent link the row stands next to the others. ?plain = as the page looks when the server has no word for the papers.
+   if (sent)
+      return (
+         <ProofRequestPage
+            preview={{
+               ...sent,
+               papers: row ? doorPapers(params.get('row')) : undefined,
+               request: { ...sent.request!, rows: params.has('plain') ? undefined : sent.request!.rows }
+            }}
+         />
+      );
    if (row)
       return (
          <ProofRequestPage

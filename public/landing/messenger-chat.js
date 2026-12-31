@@ -1,25 +1,28 @@
 // "Chat on Messenger" — the help button on the landing pages, in place of the green chat bubble.
 // Filipino borrowers message businesses on Messenger ("PM us"); a bare green bubble read as SMS.
-// Messages to the Moodeng Credit Page become Discord #web-support tickets and the team's replies go
-// back on Messenger (supabase/functions/_shared/messengerSupport.ts), so this reaches the same people.
+// The team answers in the Moodeng Credit Page's inbox.
 //
-// The old chat widget still loads on these pages with data-launcher="hidden" (no bubble), as the
-// fallback where Messenger can't be opened. Same routing as the app's MessengerChatButton:
-//   iPhone, Facebook app's browser → links to other apps are dropped there → the web chat
+// Same routing as the app (src/lib/support/messengerRoute.ts):
+//   iPhone, Facebook app's browser → links to other apps are dropped there → our Facebook Page
 //   Android                        → fb-messenger:// (m.me never opens Messenger from Chrome);
-//                                     still on this page 1.5s later → the web chat
+//                                     still on this page 1.5s later → our Facebook Page
 //   computer                       → facebook.com/messages in a new tab (messenger.com asks to sign in again)
 //   everything else                → m.me (iPhone Safari/Chrome, Messenger's own browser)
+// Our Page is a normal web page with a Message button, so it opens where links to other apps are dropped. It took the
+// place of our own chat box on 2027-01-01: the team works in Messenger, not in that box. PostHog's `route` was
+// 'web_chat' for 'no_messenger' until then.
 (function () {
    try {
       var PAGE_ID = '1148756028310286';
+      // Must stay the same as SUPPORT_FACEBOOK_URL in src/views/support/constants.ts.
+      var FACEBOOK_PAGE_URL = 'https://www.facebook.com/profile.php?id=61589106561061';
       var ua = navigator.userAgent || '';
       var ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
       var android = /Android/i.test(ua);
       var fbAppIos = ios && /\bFBAN\/FBIOS\b/.test(ua) && (/\bIABMV\//.test(ua) || /\bFBOP\/5\b/.test(ua));
       var desktop =
          !ios && !android && !/Mobile/i.test(ua) && !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
-      var route = fbAppIos ? 'web_chat' : android ? 'android_app' : desktop ? 'desktop' : 'm_me';
+      var route = fbAppIos ? 'no_messenger' : android ? 'android_app' : desktop ? 'desktop' : 'm_me';
       var href =
          route === 'android_app'
             ? 'fb-messenger://user-thread/' + PAGE_ID
@@ -27,14 +30,9 @@
               ? 'https://www.facebook.com/messages/t/' + PAGE_ID
               : 'https://m.me/' + PAGE_ID;
 
-      var openWebChat = function () {
-         var tries = 0;
-         var attempt = function () {
-            if (window.MoodengSupport && typeof window.MoodengSupport.open === 'function') return window.MoodengSupport.open();
-            if (++tries < 40) setTimeout(attempt, 250);
-            else window.location.href = 'mailto:support@moodeng.app';
-         };
-         attempt();
+      // Where Messenger can't be opened: our Facebook Page, in this same tab (a new one may not open there).
+      var openFacebookPage = function () {
+         window.location.href = FACEBOOK_PAGE_URL;
       };
 
       var track = function (event) {
@@ -72,17 +70,17 @@
          '<span>Chat on Messenger</span>';
       a.addEventListener('click', function (event) {
          track('support_messenger_tapped');
-         if (route === 'web_chat') {
+         if (route === 'no_messenger') {
             event.preventDefault();
-            openWebChat();
+            openFacebookPage();
             return;
          }
          if (route === 'android_app') {
-            // The link navigates by itself; if Messenger didn't take it we're still here → web chat.
+            // The link navigates by itself; if Messenger didn't take it we're still here → our Page.
             setTimeout(function () {
                if (document.visibilityState === 'visible') {
                   track('support_messenger_fallback');
-                  openWebChat();
+                  openFacebookPage();
                }
             }, 1500);
          }

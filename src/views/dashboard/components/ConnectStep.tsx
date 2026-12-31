@@ -498,7 +498,12 @@ export default function ConnectStep({
                </p>
             ) : null}
 
-            {error ? <p className="text-center text-md-b3 font-normal text-md-red-500" role="alert">{error}</p> : null}
+            {/* A label of the box: tapping "Tell us a little about what you need." puts them in it. */}
+            {error ? (
+               <label className="block text-center text-md-b3 font-normal text-md-red-500" htmlFor="connect-reason" role="alert">
+                  {error}
+               </label>
+            ) : null}
 
             <div className="mt-auto flex flex-col gap-1 pt-1">
                <PrimaryButton

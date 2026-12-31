@@ -8,11 +8,10 @@ import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
-import '@/test/showRaiseAmounts';
-
 import { ToastProvider } from '@/components/ToastSystem/contexts/ToastContext';
 
 import { store } from '@/store/store';
+import '@/test/showRaiseAmounts';
 import { withoutSlots } from '@/test/withoutSlots';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
@@ -136,9 +135,9 @@ const setLeft =
       Object.assign(w, { play: { ...w.play, left: n } });
 
 describe('switch on: ONE Play on the dashboard, and it is the Today card', () => {
-   it('no Play card on the dashboard: before today_state is read it is exactly the base dashboard', async () => {
+   it('no Play card on the dashboard: before today_state is read it is exactly the base dashboard (hub off: no door)', async () => {
       box.locale = 'en';
-      const on = await dashboard(['base']);
+      const on = await dashboard(['base'], (w) => Object.assign(w, { on: { ...w.on, hub: false } }));
       expect(on).not.toContain('play-entry-card');
       expect(on).not.toContain('today-card');
       expect(on).toBe(readFileSync(FIX + 'dashboard-games-off-en.html', 'utf8'));
@@ -286,14 +285,18 @@ describe('where it goes', () => {
       expect(m.where()).toBe('/while-you-wait');
       m.done();
    });
-   it('Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off', async () => {
+   it('Account: a quiet "Games" row (Filipino "Mga laro") to Moodeng\'s place with the hub on, else to /play; nothing when off', async () => {
       box.locale = 'en';
-      let m = await mountWith(createElement(GamesAccountRow), {});
+      let m = await mountWith(createElement(GamesAccountRow), { hub: false });
       const row = m.host.querySelector('[data-testid=games-account-row]');
       expect(row?.textContent).toBe('Games›');
       expect(row?.className).not.toMatch(/6b55f7/);
       await tap(row);
       expect(m.where()).toBe('/play');
+      m.done();
+      m = await mountWith(createElement(GamesAccountRow), { games: true, hub: true });
+      await tap(m.host.querySelector('[data-testid=games-account-row]'));
+      expect(m.where()).toBe('/while-you-wait');
       m.done();
       box.locale = 'fil';
       m = await mountWith(createElement(GamesAccountRow), { games: false, hub: true });

@@ -1689,6 +1689,8 @@ export default function ContactsStep({
                   </>
                ) : (
                   <OptionCard
+                     // Sign-up: the only thing to do here, so it is the filled button (28 of 61 people who left never tapped it).
+                     main={onboardingPage && !whatsappEnabled}
                      badge={codeFirstMessenger || desktopMessenger ? '1 min' : '1 tap'}
                      disabled={startingChannel !== null}
                      done={messengerVerified}
@@ -1836,6 +1838,8 @@ export default function ContactsStep({
             {onboardingPage && canContinue ? (
                <p className="mb-1 text-center text-md-b2 font-[590] text-[#1f7a3d]">You&apos;re connected ✓</p>
             ) : null}
+            {/* Sign-up, not connected yet: no grey Continue under the one button to tap. It comes once it can be tapped. */}
+            {onboardingPage && !contactVerified ? null : (
             <PrimaryButton
                busy={isSubmitting || (continueTurnsOnPush && push.isBusy)}
                disabled={(!canContinue && !continueTurnsOnPush) || isSubmitting || (continueTurnsOnPush && push.isBusy)}
@@ -1843,6 +1847,7 @@ export default function ContactsStep({
             >
                {isSubmitting ? 'Submitting…' : continueTurnsOnPush ? (push.isBusy ? 'Turning on…' : 'Turn on reminders and continue') : 'Continue'}
             </PrimaryButton>
+            )}
             {!contactVerified && hasReminderStep ? (
                <p className="text-center text-md-b3 text-[#877897]">Connect Facebook to continue.</p>
             ) : null}
