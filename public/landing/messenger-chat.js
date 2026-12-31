@@ -3,16 +3,19 @@
 // The team answers in the Moodeng Credit Page's inbox.
 //
 // Same routing as the app (src/lib/support/messengerRoute.ts):
-//   iPhone, Facebook app's browser → links to other apps are dropped there → an email to us
+//   iPhone, Facebook app's browser → links to other apps are dropped there → our Facebook Page
 //   Android                        → fb-messenger:// (m.me never opens Messenger from Chrome);
-//                                     still on this page 1.5s later → an email to us
+//                                     still on this page 1.5s later → our Facebook Page
 //   computer                       → facebook.com/messages in a new tab (messenger.com asks to sign in again)
 //   everything else                → m.me (iPhone Safari/Chrome, Messenger's own browser)
-// The email took the place of our own chat box on 2027-01-01: the team works in Messenger, not in that box. PostHog's `route` was
+// Our Page is a normal web page with a Message button, so it opens where links to other apps are dropped. It took the
+// place of our own chat box on 2027-01-01: the team works in Messenger, not in that box. PostHog's `route` was
 // 'web_chat' for 'no_messenger' until then.
 (function () {
    try {
       var PAGE_ID = '1148756028310286';
+      // Must stay the same as SUPPORT_FACEBOOK_URL in src/views/support/constants.ts.
+      var FACEBOOK_PAGE_URL = 'https://www.facebook.com/profile.php?id=61589106561061';
       var ua = navigator.userAgent || '';
       var ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
       var android = /Android/i.test(ua);
@@ -27,9 +30,9 @@
               ? 'https://www.facebook.com/messages/t/' + PAGE_ID
               : 'https://m.me/' + PAGE_ID;
 
-      // Where Messenger can't be opened: write us an email instead.
-      var openEmail = function () {
-         window.location.href = 'mailto:support@moodeng.app';
+      // Where Messenger can't be opened: our Facebook Page, in this same tab (a new one may not open there).
+      var openFacebookPage = function () {
+         window.location.href = FACEBOOK_PAGE_URL;
       };
 
       var track = function (event) {
@@ -69,15 +72,15 @@
          track('support_messenger_tapped');
          if (route === 'no_messenger') {
             event.preventDefault();
-            openEmail();
+            openFacebookPage();
             return;
          }
          if (route === 'android_app') {
-            // The link navigates by itself; if Messenger didn't take it we're still here → email.
+            // The link navigates by itself; if Messenger didn't take it we're still here → our Page.
             setTimeout(function () {
                if (document.visibilityState === 'visible') {
                   track('support_messenger_fallback');
-                  openEmail();
+                  openFacebookPage();
                }
             }, 1500);
          }

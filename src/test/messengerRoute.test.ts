@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { MESSENGER_PAGE_ID } from '@/config/contactVerification';
 import { messengerHref } from '@/lib/support/messengerRoute';
+import { SUPPORT_FACEBOOK_URL } from '@/views/support/constants';
 
 const M_ME = `https://m.me/${MESSENGER_PAGE_ID}`;
 
@@ -32,4 +34,8 @@ describe('messengerHref', () => {
       expect(textOf('a'.repeat(500))).toBe('a'.repeat(200));
       expect(textOf(`${'a'.repeat(199)}🦛🦛`)).toBe(`${'a'.repeat(199)}🦛`);
    });
+});
+
+it("the landing pages' own script opens the same Facebook Page as the app", () => {
+   expect(readFileSync('public/landing/messenger-chat.js', 'utf8')).toContain(`'${SUPPORT_FACEBOOK_URL}'`);
 });
