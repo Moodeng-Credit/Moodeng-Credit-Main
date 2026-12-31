@@ -821,6 +821,38 @@ export const readProofAnswers = async (supabase: SupabaseClient, id: string) => 
    return { ok: true };
 };
 
+/** What link_mark says of a link (public.link_missing). `also` = the papers they say they can't get, next to one the app asks for. */
+export type LinkMark = { mark?: string | null; why?: string | null; also?: string | null; skip?: boolean | null };
+/**
+ * The line under "your decision" on the post of a read, or null: nobody has to do anything, the post stays as it was. A
+ * link that waits for a person went out as an ordinary post, without a sound at night (2027-01-01). Pure.
+ */
+export const needsPerson = (mark: LinkMark | null | undefined): string | null => {
+   const line = (words: string) => `👉 ${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+   const also = typeof mark?.also === 'string' ? mark.also.trim() : '';
+   // `skip` = the app has asked twice, or left this send to a person: then it does not ask for the rest either.
+   if (also) return line(mark?.skip ? `${also}.` : `${also}. The app asks them for the rest by itself.`);
+   const why = typeof mark?.why === 'string' ? mark.why.trim() : '';
+   return (mark?.mark === 'person' || mark?.mark === 'problem') && why ? line(why) : null;
+};
+/** The two first lines of that post, and what goes under them. Pure. */
+export const readPostHead = (read: Pick<FollowupRead, 'worry' | 'by'>, who: string, decide: string | null) => ({
+   telegram: [
+      `${WORRY_ICON[read.worry]} AI read of ${who}'s proof ${decide ? '· your decision' : '(not a decision)'}${read.by ? ` · read by ${read.by}, our backup AI` : ''}`,
+      ...(decide ? [decide] : [])
+   ],
+   discord: `${WORRY_ICON[read.worry]} AI read — ${who}${decide ? ' · your decision' : ''}`
+});
+/** Never in the way of the post: no answer = the post as it always was. */
+const decideLine = async (supabase: SupabaseClient, id: string): Promise<string | null> => {
+   try {
+      const { data, error } = await supabase.rpc('link_missing', { p_id: id });
+      return error ? null : needsPerson(data as LinkMark | null);
+   } catch {
+      return null;
+   }
+};
+
 /** `answered` = their answers to our questions (this read writes no new ones). Without it, questions may follow. */
 const postFollowupRead = async (
    supabase: SupabaseClient,
@@ -904,6 +936,7 @@ const postFollowupRead = async (
          .from('proof_requests')
          .update({ ai_read: { ...read, at: new Date().toISOString() } })
          .eq('id', row.id);
+      const head = readPostHead(read, who, await decideLine(supabase, row.id));
       const checked = (read.checks ?? []).map(checkLine);
       const body = [
          ...(answered ? [`They answered the AI's questions:`, ...answered, '', 'With the answers:'] : []),
@@ -911,7 +944,7 @@ const postFollowupRead = async (
          ...read.lines.map((l) => `• ${l}`)
       ];
       const text = [
-         `${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)${read.by ? ` · read by ${read.by}, our backup AI` : ''}`,
+         ...head.telegram,
          ...body
       ].join('\n');
       if (chatId) {
@@ -923,8 +956,8 @@ const postFollowupRead = async (
          {
             embeds: [
                {
-                  title: `${WORRY_ICON[read.worry]} AI read — ${who}`,
-                  description: `${body.join('\n').slice(0, 3800)}\n${ADMIN_URL}`,
+                  title: head.discord,
+                  description: `${[...head.telegram.slice(1), ...body].join('\n').slice(0, 3800)}\n${ADMIN_URL}`,
                   color: 0x6b55f7
                }
             ]

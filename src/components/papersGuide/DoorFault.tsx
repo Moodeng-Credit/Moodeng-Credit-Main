@@ -10,8 +10,8 @@ import { fetchMyPapers } from '@/lib/papersApi';
 import type { MyPapers, PapersLanguage } from '@/lib/papersStep';
 import { paperSentAs, readSentAs, type SentAs } from '@/lib/pdfFirst';
 
-/** Their own list, for a door they are signed in on. Null = not looked, no list for them, or it could not be read: the door as it was. */
-export function useMyPapers(on: boolean, amount: number | null, preview?: MyPapers): MyPapers | null {
+/** Their own list, for a door they are signed in on. Null = not looked, no list for them, or it could not be read: the door as it was. A new `turn` = look again. */
+export function useMyPapers(on: boolean, amount: number | null, preview?: MyPapers, turn = 0): MyPapers | null {
    const [papers, setPapers] = useState<MyPapers | null>(preview ?? null);
    useEffect(() => {
       if (!on || preview) return undefined;
@@ -20,7 +20,7 @@ export function useMyPapers(on: boolean, amount: number | null, preview?: MyPape
       return () => {
          alive = false;
       };
-   }, [on, amount, preview]);
+   }, [on, amount, preview, turn]);
    return on || preview ? papers : null;
 }
 
