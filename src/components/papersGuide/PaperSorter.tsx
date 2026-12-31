@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Check, FileText, ImagePlus, Loader2 } from 'lucide-react';
 
@@ -99,7 +99,7 @@ export function PaperSorter({
             ? [words.full, words.fullLine]
             : [
                  // In pieces: the page translates each one by itself.
-                 <>
+                 <Fragment key="still">
                     <span>{words.still}</span>{' '}
                     {toDo.map(({ paper }, i) => (
                        <span key={paper.id}>
@@ -107,7 +107,7 @@ export function PaperSorter({
                           <span>{paperText(paper.label, language)}</span>
                        </span>
                     ))}
-                 </>,
+                 </Fragment>,
                  words.sorted(inNow)
               ];
    const picture = start || busy ? 'payslips_before-have_one' : full ? 'short_history-one_go' : 'short_history-gap';
