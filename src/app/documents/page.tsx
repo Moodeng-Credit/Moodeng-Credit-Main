@@ -565,8 +565,12 @@ export default function DocumentsPage({
    const rowFault = otherLanguage(locale) ? null : rowCard(doorRow, ownLang);
    const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang)) : null;
    // Read well, and it is still not what we need: that, not "the team is reviewing it".
+   // Not where this card leads on to their next step (the sign-up, the loan form, the ID check): there it stays.
+   const isLastStop = !signupOpen && !fromLoan && !fromVerify;
    const stillNeeded =
-      phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending && !waitingRead && rowFault?.fault ? rowFault : null;
+      phase === 'in_review' && isLastStop && !currentQuestion && !weakSend && !usefulPending && !waitingRead && rowFault?.fault
+         ? rowFault
+         : null;
 
    const facebookButton = (
       <a

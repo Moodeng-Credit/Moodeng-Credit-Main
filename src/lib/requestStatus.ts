@@ -262,8 +262,9 @@ export function continueRequest(
       showVideoCallStep: false,
       contactsStepDone: Boolean(local?.flow.contactsStepDone || request.stepsDone?.contacts),
       videoCallStepDone: Boolean(local?.flow.videoCallStepDone || request.stepsDone?.video_call),
-      // The answers themselves are only on the phone they were typed on. Without them (and none on the account) the send stops on
-      // "Your info is missing", so another phone asks: the team's "about_you" is not used here.
+      // The answers are on the account as soon as the step is finished (LoanRequestModal), and the form skips the step when they are there.
+      // "about_you" alone is not enough: if that save did not get through, the send would stop on "Your info is missing". So another
+      // phone goes by the account, and asks only when it has none.
       borrowerContextPromptSeen: local?.flow.borrowerContextPromptSeen ?? false,
       showPapersStep: check === null
    } as const;

@@ -79,5 +79,8 @@ export function linkCard(
       const fault = paperFault(row, lang, now);
       if (fault) return { row, fault };
    }
-   return { row: null, fault: documentFault(reason, lang) };
+   const fault = documentFault(reason, lang);
+   // This page has no password box, so nothing was tried yet: never "still locked".
+   if (reason === 'password_protected') fault.title = lang === 'fil' ? 'May password ang PDF mo' : 'Your PDF has a password'; // FIL: native check
+   return { row: null, fault };
 }

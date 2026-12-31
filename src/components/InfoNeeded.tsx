@@ -1,10 +1,7 @@
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import DoorFault, { useMyPapers } from '@/components/papersGuide/DoorFault';
-
 import { sendIncomeDocPassword, sendProofPdfPassword } from '@/app/documents/incomeDocUpload';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
-import { rowCard, rowOfLabel } from '@/lib/doorFault';
 import {
    afterRead,
    fetchInfoNeeded,
@@ -18,6 +15,7 @@ import {
    type PaperTitle,
    sendLinkScreenshots
 } from '@/lib/infoNeeded';
+import { loadWithRetry } from '@/lib/lazyPage';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { type MyPapers, paperText } from '@/lib/papersStep';
 
@@ -73,6 +71,8 @@ export function useInfoNeeded(enabled = true, preview?: InfoNeeded) {
    }, [pdfOpened, preview, refresh]);
    return { ...state, refresh, onOpened };
 }
+
+type HomeFaults = typeof import('@/components/papersGuide/HomeFaults').default;
 
 const rowClass = 'flex flex-col gap-3 rounded-[16px] bg-[#f8f1ff] px-4 py-3.5 dark:bg-[#221a31]';
 const labelClass = 'text-[16px] font-bold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]';
@@ -255,10 +255,29 @@ export function InfoNeededRows({
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    const locale = useOptionalLocalization()?.locale;
-   // What was wrong with the paper they sent, where the list has it (@/lib/doorFault); else its name.
-   const mine = useMyPapers(info.items.some((item) => item.kind !== 'question') && Boolean(info.token), info.amount, papers);
-   const cardOf = (item: InfoNeeded['items'][number]) =>
-      item.kind === 'question' || otherLanguage(locale) ? null : rowCard(rowOfLabel(mine, item.label), language === 'fil' ? 'fil' : 'en');
+   // What was wrong with the paper they sent, where their list has it (@/lib/doorFault); else its name. Its words are English and Filipino.
+   const asksPapers = Boolean(info.token) && info.items.some((item) => item.kind !== 'question') && !otherLanguage(locale);
+   // Until its file is here, or when the connection fails on it: the plain lines, as before.
+   const [Faults, setFaults] = useState<HomeFaults | null>(null);
+   useEffect(() => {
+      if (!asksPapers) return undefined;
+      let alive = true;
+      void loadWithRetry(() => import('@/components/papersGuide/HomeFaults')).then(
+         (file) => alive && setFaults(() => file.default),
+         () => undefined
+      );
+      return () => {
+         alive = false;
+      };
+   }, [asksPapers]);
+   const plain = (item: InfoNeeded['items'][number]) => (
+      <div className="min-w-0" key={item.label}>
+         <p className={labelClass}>
+            {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
+         </p>
+         {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
+      </div>
+   );
    const send = () => {
       onSend?.();
       window.location.assign(`/proof/${info.token}`);
@@ -267,27 +286,11 @@ export function InfoNeededRows({
       <div className="flex flex-col gap-3">
          {info.items.length ? (
             <div className={rowClass}>
-               {info.items.map((item) => (
-                  <div className="min-w-0" key={item.label}>
-                     {cardOf(item) ? (
-                        <DoorFault
-                           card={cardOf(item)!}
-                           language={language === 'fil' ? 'fil' : 'en'}
-                           onSend={send}
-                           paperName={paperText(item.label, language, locale)}
-                           place="home"
-                           preview={Boolean(papers)}
-                        />
-                     ) : (
-                        <>
-                           <p className={labelClass}>
-                              {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
-                           </p>
-                           {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
-                        </>
-                     )}
-                  </div>
-               ))}
+               {asksPapers && Faults ? (
+                  <Faults info={info} language={language === 'fil' ? 'fil' : 'en'} onSend={send} papers={papers} plain={plain} />
+               ) : (
+                  info.items.map(plain)
+               )}
                {/* A button, not a link: Clarity records where every link on the page goes, and this one is the key to their page. */}
                <button className={gold ? 'ns-btn' : buttonClass} onClick={send} type="button">
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}

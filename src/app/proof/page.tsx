@@ -1037,7 +1037,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      const earlier = request.file_counts?.[item.id] ?? 0;
                      const pdfCard = item.id === WEB_PAY_ROW ? webPayCard(ownLang) : null;
                      const AddIcon = pdfCard ? FileText : ImagePlus;
-                     const card =
+                     const fix =
                         !pdfCard && !a.missing && !mine.length && !otherLanguage(locale)
                            ? rowCard(rowOfItem(myPapers, item.id), ownLang)
                            : null;
@@ -1067,10 +1067,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     <FaultCard fault={pdfCard} skipTranslate={ownLang === 'fil'} />
                                  </div>
                               )
-                           ) : card ? (
+                           ) : fix ? (
                               <div id={`item-${item.id}-label`}>
                                  <DoorFault
-                                    card={card}
+                                    card={fix}
                                     language={ownLang}
                                     onOpen={(open) => setGuideItem((now) => (open ? item.id : now === item.id ? null : now))}
                                     onSend={() => {
@@ -1140,7 +1140,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                               </div>
                            ) : (
                               // Behind the guide it is only hidden: the guide's button opens this row's own file picker.
-                              <div className={howTo || (card && guideItem === item.id) ? 'hidden' : 'flex flex-col gap-3'}>
+                              <div className={howTo || (fix && guideItem === item.id) ? 'hidden' : 'flex flex-col gap-3'}>
                                  {pdfCard && !mine.length ? (
                                     <button
                                        className="-my-1.5 min-h-11 self-start pr-4 text-left text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
