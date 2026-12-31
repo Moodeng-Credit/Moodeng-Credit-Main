@@ -785,6 +785,19 @@ export const viPapers: Record<string, string> = {
    'There’s no paper in this picture. Send your earnings or sales.':
       'Không có giấy tờ nào trong ảnh này. Hãy gửi thu nhập hoặc doanh số của bạn.',
    'There’s no paper in this picture. Send your payslips.': 'Không có giấy tờ nào trong ảnh này. Hãy gửi phiếu lương của bạn.',
+   'This page has no list of transactions. Send the whole statement, with every page.':
+      'Trang này không có danh sách giao dịch. Hãy gửi toàn bộ sao kê, đủ mọi trang.',
+   'Part of your paper is covered. Take the photo again with nothing over the numbers: no finger, no glare.':
+      'Một phần giấy tờ của bạn bị che. Chụp lại, đừng để gì che các con số: không ngón tay, không lóa sáng.',
+   'This picture is too small to read. Send the screenshot itself, not a copy from a chat or a photo of a screen.':
+      'Ảnh này quá nhỏ, không đọc được. Hãy gửi chính ảnh chụp màn hình, không phải bản sao từ đoạn chat hay ảnh chụp lại màn hình.',
+   'Your paper is blurry. Hold the phone still and take it again.': 'Ảnh giấy tờ của bạn bị mờ. Giữ yên điện thoại và chụp lại.',
+   'Your paper is too dark. Take it near a window or a light.': 'Ảnh giấy tờ của bạn quá tối. Hãy chụp gần cửa sổ hoặc đèn.',
+   'There’s a glare on your paper. Take a screenshot, not a photo of the screen.':
+      'Giấy tờ của bạn bị lóa sáng. Hãy chụp màn hình, đừng chụp lại màn hình bằng máy ảnh.',
+   'The words on your paper are too small. Come closer. One page a photo.':
+      'Chữ trên giấy tờ của bạn quá nhỏ. Chụp gần hơn. Mỗi ảnh một trang.',
+   'We can’t open this file. Send a screenshot or a photo.': 'Chúng tôi không mở được tệp này. Hãy gửi ảnh chụp màn hình hoặc ảnh chụp.',
    'Some pages are missing. Send every page.': 'Thiếu một số trang. Hãy gửi đủ mọi trang.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Ảnh chụp màn hình bắt đầu từ giữa danh sách. Cuộn lên trên cùng và bắt đầu từ đó.',

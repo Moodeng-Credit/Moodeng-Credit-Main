@@ -19,6 +19,7 @@ import {
    SAW_APPS,
    type SawApp,
    sawFind,
+   type SawWhy,
    type WrongKind,
    wrongKind,
    wrongKindWords
@@ -891,8 +892,12 @@ function cutOff(paper: FaultPaper, fil: boolean): Words {
 
 // ── 6 ── cannot read it ─────────────────────────────────────────────────────────────────────────────────────────────
 function unreadable(paper: FaultPaper, fil: boolean): Words {
-   const it = noun(paper, fil);
-   switch (paper.saw?.why) {
+   const app = paper.id === 'papers_history' || paper.id === 'papers_pay_lands';
+   return unreadableWords(paper.saw?.why, noun(paper, fil), app, fil);
+}
+/** `it` = what the paper is called; `app` = it comes out of an app. Also for a paper nobody named (documentFault). Pure. */
+function unreadableWords(why: PaperSaw['why'], it: string, app: boolean, fil: boolean): Words {
+   switch (why) {
       case 'covered':
          return say(
             'covered',
@@ -937,7 +942,7 @@ function unreadable(paper: FaultPaper, fil: boolean): Words {
          return say(
             'file',
             fil ? `Hindi mabuksan ang file ng ${it} mo` : `We can’t open your ${it} file`, // FIL: native check
-            paper.id === 'papers_history' || paper.id === 'papers_pay_lands'
+            app
                ? fil
                   ? 'Mag-send ng screenshots, o ang PDF mula sa app.' // FIL: native check
                   : 'Send screenshots, or the PDF from the app.'
@@ -1007,15 +1012,16 @@ function lockedPdf(paper: FaultPaper, fil: boolean): Words {
 }
 
 // ── 8 ── no money coming in ─────────────────────────────────────────────────────────────────────────────────────────
+const noListWords = (fil: boolean): Words =>
+   say(
+      'summary',
+      fil ? 'Walang listahan sa page na ito' : 'This page has no list of transactions', // FIL: native check
+      fil ? 'I-send ang buong statement, lahat ng page.' : 'Send the whole statement, with every page.' // FIL: native check
+   );
 function noMoney(paper: FaultPaper, fil: boolean): Words {
    const most = fil ? 'I-send ang account na mas ginagamit mo.' : 'Send the account you use most.';
    // Its days are printed and no row at all: the list is on the other pages. Not an account without money.
-   if (sawFind(paper) === 'summary')
-      return say(
-         'summary',
-         fil ? 'Walang listahan sa page na ito' : 'This page has no list of transactions', // FIL: native check
-         fil ? 'I-send ang buong statement, lahat ng page.' : 'Send the whole statement, with every page.' // FIL: native check
-      );
+   if (sawFind(paper) === 'summary') return noListWords(fil);
    switch (paper.saw?.flow) {
       case 'out_only':
          return say(
@@ -1089,8 +1095,28 @@ function shortEarnings(paper: FaultPaper, fil: boolean): Words {
 }
 
 // ── /documents: the same cards, for a paper sent without a row ──────────────────────────────────────────────────────
+const NOT_READ: ReadonlySet<string | null> = new Set(['unreadable', 'scanned_pdf', 'unsupported_file']);
+/**
+ * The check's reason with the server's one word about the paper (`why`): the words of that card, for "your paper". null = the word says
+ * no more than the reason does. Pure.
+ */
+function whyFault(reason: string | null, why: SawWhy | null, lang: PapersLanguage): PaperFault | null {
+   const fil = lang === 'fil';
+   if (reason === 'no_income' && why === 'no_rows') return { code: 'no_money', picture: 'summary', ...noListWords(fil) };
+   if (!NOT_READ.has(reason) || !why || why === 'no_rows') return null;
+   // The two file reasons say which file already.
+   if (why === 'file') return reason === 'unreadable' ? documentFault('unsupported_file', lang) : null;
+   return { code: 'unreadable', picture: why, ...unreadableWords(why, fil ? 'papel' : 'paper', false, fil) }; // FIL: native check
+}
+/** The same in one line, for the languages without cards (the page translates the English), or null: the reason's own line. Pure. */
+export function whyLine(reason: string | null, why: SawWhy | null): string | null {
+   const fault = whyFault(reason, why, 'en');
+   return fault && `${fault.title}. ${fault.send}`;
+}
 /** The check's reason (incomeDocs.ts ResendReason) as a card. The page does not know which paper was asked. Pure. */
-export function documentFault(reason: string | null, lang: PapersLanguage): PaperFault {
+export function documentFault(reason: string | null, lang: PapersLanguage, why: SawWhy | null = null): PaperFault {
+   const known = whyFault(reason, why, lang);
+   if (known) return known;
    const fil = lang === 'fil';
    const card = (code: PaperCode, ...words: Parameters<typeof say>): PaperFault => ({ code, picture: words[0], ...say(...words) });
    switch (reason) {

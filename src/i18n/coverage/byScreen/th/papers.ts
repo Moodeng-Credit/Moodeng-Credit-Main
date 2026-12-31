@@ -724,6 +724,19 @@ export const thPapers: Record<string, string> = {
    'There’s no paper in this picture. Send the account your pay goes into.': 'ไม่มีเอกสารในภาพนี้ ส่งบัญชีที่เงินเดือนของคุณเข้า',
    'There’s no paper in this picture. Send your earnings or sales.': 'ไม่มีเอกสารในภาพนี้ ส่งรายได้หรือยอดขายของคุณ',
    'There’s no paper in this picture. Send your payslips.': 'ไม่มีเอกสารในภาพนี้ ส่งสลิปเงินเดือนของคุณ',
+   'This page has no list of transactions. Send the whole statement, with every page.':
+      'หน้านี้ไม่มีรายการเงินเข้าออก ส่งรายการเดินบัญชีทั้งฉบับให้ครบทุกหน้า',
+   'Part of your paper is covered. Take the photo again with nothing over the numbers: no finger, no glare.':
+      'เอกสารของคุณมีบางส่วนถูกบัง ถ่ายใหม่โดยไม่ให้มีอะไรบังตัวเลข ทั้งนิ้วและแสงสะท้อน',
+   'This picture is too small to read. Send the screenshot itself, not a copy from a chat or a photo of a screen.':
+      'ภาพนี้เล็กเกินไปจนอ่านไม่ได้ ส่งภาพหน้าจอต้นฉบับ ไม่ใช่สำเนาจากแชตหรือรูปถ่ายหน้าจอ',
+   'Your paper is blurry. Hold the phone still and take it again.': 'ภาพเอกสารของคุณเบลอ ถือโทรศัพท์ให้นิ่งแล้วถ่ายใหม่',
+   'Your paper is too dark. Take it near a window or a light.': 'ภาพเอกสารของคุณมืดเกินไป ถ่ายใกล้หน้าต่างหรือแสงไฟ',
+   'There’s a glare on your paper. Take a screenshot, not a photo of the screen.':
+      'มีแสงสะท้อนบนเอกสารของคุณ ให้แคปหน้าจอ ไม่ใช่ถ่ายรูปหน้าจอ',
+   'The words on your paper are too small. Come closer. One page a photo.':
+      'ตัวหนังสือบนเอกสารของคุณเล็กเกินไป ถ่ายใกล้ขึ้น หนึ่งหน้าต่อหนึ่งรูป',
+   'We can’t open this file. Send a screenshot or a photo.': 'เราเปิดไฟล์นี้ไม่ได้ ส่งภาพหน้าจอหรือรูปถ่าย',
    'Some pages are missing. Send every page.': 'มีบางหน้าขาดไป ส่งให้ครบทุกหน้า',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'ภาพหน้าจอของคุณเริ่มจากตรงกลาง เลื่อนขึ้นไปบนสุดแล้วเริ่มจากตรงนั้น',
