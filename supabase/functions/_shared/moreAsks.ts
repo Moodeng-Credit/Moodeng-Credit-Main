@@ -30,6 +30,8 @@ export const SPENDING_ACCOUNT_ID = 'p9';
 
 /** Small change between two wallets says nothing; from here the other account is part of their money. */
 export const OTHER_ACCOUNT_MIN = 500;
+/** How many days of the other account we ask for, today included. */
+export const ASK_DAYS = 30;
 /** Earnings screens covering fewer days than this are not a month of pay. */
 export const MONTH_DAYS = 26;
 
@@ -130,7 +132,12 @@ export const spendingAccountMissing = (
          .filter((p): p is [number, number] => p !== null)
          .map(([a, b]): [number, number] => (own ? [Math.max(a, own[0]), Math.min(b, own[1])] : [a, b]))
          .filter(([a, b]) => b >= a);
-      if (own ? daysCovered(seen) >= (own[1] - own[0] + 1) / 2 : seen.length) continue;
+      // Half of the same days, or half of the last ASK_DAYS of them: those are the days we ask for, and with two months of
+      // bank history they are less than half of it. Whoever sends exactly what we asked is not asked again.
+      const last: [number, number] | null = own && [Math.max(own[0], own[1] - ASK_DAYS + 1), own[1]];
+      const half = (span: [number, number]) =>
+         daysCovered(seen.map(([a, b]): [number, number] => [Math.max(a, span[0]), Math.min(b, span[1])]).filter(([a, b]) => b >= a)) >= (span[1] - span[0] + 1) / 2;
+      if (own && last ? half(own) || half(last) : seen.length) continue;
       const askedAt = docs.findIndex((o) => o.asked);
       const unsure = askedAt > 0 && docs.slice(0, askedAt).some((o, n) => n !== i && o.doc_type === 'bank_statement' && o.transactions.length > 0 && !numbered(o));
       return { key: 'spending_account', ...found, unsure };
@@ -155,6 +162,20 @@ export const restOfPayMissing = (doc: Doc, others: readonly Doc[]): Extract<Miss
 
 const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const peso = (n: number) => `₱${n.toLocaleString('en-US')}`;
+
+/**
+ * The days we ask for, with exact dates (George, 2026-12-31: never "the last 30 days"). `today` = the day of the ask in
+ * Manila (yyyy-mm-dd). "December 2 to December 31, 2026", over New Year with both years. Pure.
+ */
+export const askedDays = (today: string): { en: string; fil: string; id: string } => {
+   const to = new Date(`${today.slice(0, 10)}T00:00:00Z`);
+   const from = new Date(to.getTime() - (ASK_DAYS - 1) * 86_400_000);
+   const say = (d: Date, locale: string, year: boolean) =>
+      d.toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+   const both = from.getUTCFullYear() !== to.getUTCFullYear();
+   const span = (locale: string, word: string) => `${say(from, locale, both)} ${word} ${say(to, locale, true)}`;
+   return { en: span('en-US', 'to'), fil: span('en-US', 'hanggang'), id: span('id-ID', 'sampai') };
+};
 
 /** What the team reads under "Still missing". Pure. */
 export const missingPaperName = (m: MissingPaper): string =>
@@ -184,27 +205,28 @@ export const missingPaperFlag = (m: MissingPaper, said: string | null = null) =>
 
 /**
  * The question for the borrower. One ask for earnings: the loan form's row needs about two months of payments, so this
- * says the same and nobody is asked twice. Pure.
+ * says the same and nobody is asked twice. `today` = the day of the ask in Manila, for the exact dates. Pure.
  */
-export const missingPaperQuestion = (m: MissingPaper, country: 'Philippines' | 'Indonesia'): BorrowerQuestion => {
+export const missingPaperQuestion = (m: MissingPaper, country: 'Philippines' | 'Indonesia', today: string): BorrowerQuestion => {
    const id = country === 'Indonesia';
+   const days = askedDays(today);
    if (m.key === 'other_account')
       return {
          id: OTHER_ACCOUNT_ID,
-         team: `Their history shows transfers with their other wallet (…${m.last4}). Asked for that wallet's last 30 days.`,
-         en: `We also see your other account (number ending ${m.last4}). Please send its last 30 days too.`,
+         team: `Their history shows transfers with their other wallet (…${m.last4}). Asked for that wallet from ${days.en}.`,
+         en: `We also see your other account (number ending ${m.last4}). Please send its history too, from ${days.en}.`,
          local: id
-            ? `Kami juga melihat akunmu yang lain (nomor berakhiran ${m.last4}). Tolong kirim riwayat 30 hari terakhirnya juga.` // ID: native check
-            : `Nakita rin namin ang isa mo pang account (number na nagtatapos sa ${m.last4}). Paki-send din ang huling 30 days nito.`, // FIL: native check
+            ? `Kami juga melihat akunmu yang lain (nomor berakhiran ${m.last4}). Tolong kirim riwayatnya juga, dari ${days.id}.` // ID: native check
+            : `Nakita rin namin ang isa mo pang account (number na nagtatapos sa ${m.last4}). Paki-send din ang history nito, mula ${days.fil}.`, // FIL: native check
          kind: 'file'
       };
    if (m.key === 'spending_account')
       return {
          id: SPENDING_ACCOUNT_ID,
-         team: `${m.n} transfers out name nobody (${peso(m.php)}). Asked for the last 30 days of the account the money goes to.`,
-         en: `Your bank history shows ${m.n} transfers out, ${peso(m.php)} in all, but not where the money went. Please send the last 30 days of the account you send it to, like GCash, Maya or another bank.`,
+         team: `${m.n} transfers out name nobody (${peso(m.php)}). Asked for the account the money goes to, from ${days.en}.`,
+         en: `Your bank history shows ${m.n} transfers out, ${peso(m.php)} in all, but not where the money went. Please send the history of the account you send it to (GCash, Maya or another bank), from ${days.en}.`,
          // Pesos only, so no Indonesian. FIL: native check
-         local: `May ${m.n} transfer palabas sa bank history mo, ${peso(m.php)} lahat, pero hindi nakasulat kung saan napunta ang pera. Paki-send ang huling 30 days ng account na pinapadalhan mo, tulad ng GCash, Maya o ibang bank.`,
+         local: `May ${m.n} transfer palabas sa bank history mo, ${peso(m.php)} lahat, pero hindi nakasulat kung saan napunta ang pera. Paki-send ang history ng account na pinapadalhan mo (GCash, Maya o ibang bank), mula ${days.fil}.`,
          kind: 'file'
       };
    const dates = m.from === m.to ? shortDay(m.from) : `${shortDay(m.from)} to ${shortDay(m.to)}`;
