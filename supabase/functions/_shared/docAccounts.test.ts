@@ -1,5 +1,6 @@
 // deno test --no-check --allow-env --allow-read supabase/functions/_shared/docAccounts.test.ts
 // Two accounts in one send are never read as one history (George, 2026-12-16). Made-up people, banks and amounts only.
+import { balancePlaces } from './balanceOrder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -14,7 +15,6 @@ for (const [k, v] of Object.entries({
 const { accountsLine, allRows, otherAccounts, pageGroups, pagesInSend, splitAccounts, splitByPage } = await import('./docAccounts.ts');
 const {
    analyseIncomeDocument,
-   balancePlaces,
    balanceFlags,
    computeMetrics,
    gamblingInSend,
