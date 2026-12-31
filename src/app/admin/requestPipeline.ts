@@ -617,7 +617,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
                   'now',
                   hidden.length
                      ? 'Betting may be hidden: a person must compare'
-                     : `${php >= SMALL_BETS_UNDER ? 'A lot of' : php > 0 ? 'A little' : 'Some'} betting${php > 0 ? `, ₱${Math.round(php).toLocaleString('en-US')}` : ''}: a person must decide`,
+                     : `${php >= SMALL_BETS_UNDER ? 'A lot of' : php > 0 ? 'A little' : 'Some'} betting${php > 0 ? `, ₱${Math.round(php).toLocaleString('en-US')} in one paper` : ''}: a person must decide`,
                   req.hold_since
                ],
                board: ['todo', '', null],
