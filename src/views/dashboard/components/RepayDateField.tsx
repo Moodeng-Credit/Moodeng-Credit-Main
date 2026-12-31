@@ -11,8 +11,8 @@ import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import '@/views/dashboard/components/repayDay.css';
 import RepayWeekStrip from '@/views/dashboard/components/RepayWeekStrip';
 
-/** Next to the sentence when a day moved, 48 px. Empty until the pictures are made: the sentence then starts at the left. */
-const DUE_DAY_PICTURES: { holiday?: string; birthday?: string } = {};
+/** Next to the sentence when a day moved, 48 px: resting in a hammock, or holding a birthday cake. */
+const DUE_DAY_PICTURES = { holiday: '/hippos/due-day/holiday.webp', birthday: '/hippos/due-day/birthday.webp' };
 
 /**
  * The repayment date on the request form and the edit sheet (George, 2026-12-31: "it automatically pushes it +2, and it
