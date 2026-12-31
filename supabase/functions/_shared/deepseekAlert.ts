@@ -61,6 +61,8 @@ export const alertDeepSeekFailure = async (source: string, status: number): Prom
    try {
       // Gemini is the main AI (mainAi.ts): chatFetch has told the team already.
       if (await geminiOnly()) return;
+      // A paper that is only tried (paperTryNet.ts): no post, and the one post in hours is not used up.
+      if ((globalThis as { paperTryOn?: () => boolean }).paperTryOn?.()) return;
       const now = Date.now();
       if (now - lastAlertAt < ALERT_WINDOW_MS) return;
       lastAlertAt = now;

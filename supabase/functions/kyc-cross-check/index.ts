@@ -16,6 +16,8 @@ import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
+import { paperTry } from '../_shared/paperTry.ts';
+import { apart } from '../_shared/paperTryNet.ts';
 import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import {
@@ -386,7 +388,7 @@ const findMatches = (identities: Identity[]): Finding[] => {
    return findings;
 };
 
-serve(async (req) => {
+const handle = async (req: Request): Promise<Response> => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
    if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
 
@@ -403,6 +405,8 @@ serve(async (req) => {
       ask_only?: boolean;
       /** An income_documents id, or { files: [{ mime, base64 }] }. */
       income_doc_read_dry?: unknown;
+      /** One made-up paper through the whole flow, nothing kept (_shared/paperTry.ts). */
+      paper_try?: unknown;
       prescreen_payslip?: string;
       photos?: unknown[];
       keep?: boolean;
@@ -1096,6 +1100,13 @@ serve(async (req) => {
       const { status, ...out } = await incomeDocReadDry(svc, body.income_doc_read_dry, Deno.env.get('DEEPSEEK_API_KEY'));
       return jsonResponse(out, status);
    }
+   // Read-only: one made-up paper through the whole flow (the read, the checks, the questions, the words to everybody), with a stand-in
+   // person in memory. Nothing saved, posted or sent. See _shared/paperTry.ts.
+   if (body.paper_try !== undefined) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { status, ...out } = await paperTry(body.paper_try, { svc, apiKey: Deno.env.get('DEEPSEEK_API_KEY') });
+      return jsonResponse(out, status);
+   }
    // A finished 30-day statement (trigger borrower_statements_finished_card, migration 20261206180000): its card in
    // the Pre Screening group, once per statement. See _shared/statementCard.ts.
    if (body.statement_card) {
@@ -1303,4 +1314,6 @@ serve(async (req) => {
       red,
       orange
    });
-});
+};
+// Each request on its own: a paper that is only tried (paperTry.ts) must never reach into another one.
+serve((req) => apart(() => handle(req)));

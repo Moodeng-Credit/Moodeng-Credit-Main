@@ -46,6 +46,8 @@ Deno.test('all pictures: only one with rows of the newest day can show the newes
    // The newest day runs over two pictures: the lower one starts in the middle, the upper one has the top.
    assertEquals(of([[1, { top: 'not_shown' }], [3, { top: 'shown' }]]), { list_top: 'shown' });
    assertEquals(of([[1, { top: 'not_shown' }]]), { list_top: 'not_shown' });
+   // A row with its time on it is that day too.
+   assertEquals(of([[1, { top: 'shown' }]], [{ date: '2026-12-23 10:14', page: 1 }]), { list_top: 'shown' });
    // An older picture says "shown" (taken another day): it says nothing about the newest end.
    assertEquals(of([[2, { top: 'shown' }]]), {});
    // The date of the list: the newest printed, never before the newest row or after today.
