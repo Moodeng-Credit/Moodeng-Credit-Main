@@ -77,6 +77,10 @@ describe('the first script', () => {
       expect(walletFiles('src/main.tsx')).toEqual([]);
    });
 
+   it('leaves the bar with their next step, for signed-in borrowers only, out of it', () => {
+      expect([...reach('src/main.tsx').keys()].filter((f) => /JourneyNudge\.tsx$|NextStepCard\.tsx$|papersStep\.ts$/.test(f))).toEqual([]);
+   });
+
    it('loads whatever uses a wallet with walletPage, which brings the wallet stack', () => {
       const wrong: string[] = [];
       let right = 0;

@@ -23,7 +23,7 @@ import Loading from '@/components/Loading';
 import LoanFormLink from '@/components/LoanFormLink';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
 import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
-import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
+import { JourneyNudgeHost } from '@/components/onboarding/JourneyNudgeHost';
 import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { RoleGuard } from '@/components/RoleGuard';
@@ -1535,7 +1535,7 @@ export default function App() {
             {/* Fallback */}
             <Route path="*" element={<Navigate to={user?.id && username ? '/' : '/request-board'} replace />} />
          </PageRoutes>
-         <JourneyNudge bottomNavVisible={showBottomNav} />
+         <JourneyNudgeHost bottomNavVisible={showBottomNav} />
          {showBottomNav ? <BottomNav payOnly={bottomNavMode === 'pay-only'} /> : null}
       </BottomNavActionProvider>
    );
