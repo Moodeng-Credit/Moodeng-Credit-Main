@@ -51,9 +51,8 @@ const BASE_SEPOLIA_USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as const;
  */
 export const getOpenfortUsdcAddress = (): `0x${string}` | null => {
    if (OPENFORT_CHAIN_ID === 84532) return BASE_SEPOLIA_USDC;
-   const tokenConfig = getAllowedChainTokenConfig() as Record<string, string> | null;
-   const address = tokenConfig?.USDC;
-   return address ? (address as `0x${string}`) : null;
+   const { USDC } = getAllowedChainTokenConfig();
+   return USDC ? (USDC as `0x${string}`) : null;
 };
 
 /**

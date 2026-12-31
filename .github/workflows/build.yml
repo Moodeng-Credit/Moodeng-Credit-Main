@@ -57,6 +57,9 @@ jobs:
       - name: Check the size of the first load
         run: node scripts/check-first-load.mjs
 
+      - name: TEMPORARY list
+        run: NODE_OPTIONS="--max-old-space-size=8192" node scripts/first-load.mjs 2>/dev/null
+
       - name: Run unit tests
         run: pnpm test
 
