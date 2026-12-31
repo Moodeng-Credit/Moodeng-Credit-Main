@@ -32,6 +32,7 @@ import { callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
+import { postFileFinds } from '../_shared/fileFindPosts.ts';
 import { checkBackupCredit, checkGeminiCredit } from '../_shared/geminiCredit.ts';
 import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
 import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
@@ -558,8 +559,9 @@ serve(async (req) => {
 
    if (body.event === 'unsent_requests') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      // This runs every 15 minutes, so it also watches the credit of Gemini (once an hour) and the backup AI. Never throws.
-      if (body.test !== true) await Promise.all([checkGeminiCredit(svc), checkBackupCredit(svc)]);
+      // This runs every 15 minutes, so it also watches the credit of Gemini (once an hour) and the backup AI, and tells the
+      // team about new files with a find. Never throws.
+      if (body.test !== true) await Promise.all([checkGeminiCredit(svc), checkBackupCredit(svc), postFileFinds(svc)]);
       try {
          return new Response(JSON.stringify(await sendUnsentRequestAlerts(svc, body.test === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
@@ -576,6 +578,11 @@ serve(async (req) => {
    if (body.event === 'backup_credit') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return new Response(JSON.stringify(await checkBackupCredit(svc, { dry: true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+   }
+   // New files with a find: only shows what it would post. dry: false posts them now.
+   if (body.event === 'file_finds') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return new Response(JSON.stringify(await postFileFinds(svc, { dry: body.dry !== false })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
    }
    if (body.event === 'signal_report') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

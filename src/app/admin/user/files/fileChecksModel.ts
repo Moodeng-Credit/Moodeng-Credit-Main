@@ -2,7 +2,7 @@ import { notSaved, type SentFile } from '@/app/admin/user/files/filesModel';
 import { bkkDate } from '@/app/admin/user/userDossierModel';
 import { evidenceBucketOf } from '@/lib/evidence/teamView';
 
-import { CHECK_KINDS, type CheckKind, type CheckState } from '../../../../../supabase/functions/_shared/fileCheckKinds';
+import { CHECK_KINDS, CHECK_SAYS, type CheckKind, type CheckState } from '../../../../../supabase/functions/_shared/fileCheckKinds';
 
 // The three lines on every photo and PDF (George, 29 Dec 2026: "when i tap on it, it should have 1) not ai 2) not fake
 // address or numbers 3) not fake due dates"): what they say for each answer. Only 'ok' gets a tick, and it says what was not
@@ -21,27 +21,9 @@ export type LineState = CheckState | 'none';
 export type CheckLine = { kind: CheckKind; state: LineState; says: string; why: string | null };
 
 const SAYS: Record<CheckKind, Record<LineState, string>> = {
-   ai: {
-      ok: 'No AI stamp found',
-      look: 'AI or editing: look at it',
-      bad: 'Made with AI',
-      cannot: 'AI: can’t tell',
-      none: 'AI: not checked yet'
-   },
-   numbers: {
-      ok: 'No fake address or number found',
-      look: 'Address or number: look at it',
-      bad: 'A name, address or number can’t be real',
-      cannot: 'Address and numbers: can’t tell',
-      none: 'Address and numbers: not checked yet'
-   },
-   dates: {
-      ok: 'No fake date found',
-      look: 'Dates: look at them',
-      bad: 'A date can’t be real',
-      cannot: 'Dates: can’t tell',
-      none: 'Dates: not checked yet'
-   }
+   ai: { ...CHECK_SAYS.ai, none: 'AI: not checked yet' },
+   numbers: { ...CHECK_SAYS.numbers, none: 'Address and numbers: not checked yet' },
+   dates: { ...CHECK_SAYS.dates, none: 'Dates: not checked yet' }
 };
 const CHAT_WHY = 'It came through Messenger, which takes an AI stamp out of a photo.';
 
