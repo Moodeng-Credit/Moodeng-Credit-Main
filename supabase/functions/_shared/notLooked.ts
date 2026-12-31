@@ -12,7 +12,20 @@ export const GARBLED_UNCHECKED_FLAG = 'garbled_not_checked';
 export const OTHERS_UNCHECKED_FLAG = 'other_accounts_not_checked';
 /** Changed numbers on a picture (changedNumbers.ts). */
 export const NUMBERS_UNCHECKED_FLAG = 'numbers_not_checked';
-export const NOT_LOOKED: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, NUMBERS_UNCHECKED_FLAG]);
+/** The looks that are asked again later (lateLooks.ts). */
+export const LATER_LOOKS: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, NUMBERS_UNCHECKED_FLAG]);
+/**
+ * Claude is the reader and these pictures were read by the backup reader: the batch did not come for 20 hours, or Claude could not (claudeLine.ts). That
+ * one does not see a number that was changed (a made-up statement with digits out of line passed it), so nobody has looked for that: a person does.
+ * No later look takes this one away.
+ */
+export const BACKUP_READER_FLAG = 'backup_reader_only';
+export const backupReaderFlag = (): { code: string; severity: 'orange'; detail: string } => ({
+   code: BACKUP_READER_FLAG,
+   severity: 'orange',
+   detail: 'Read by the backup reader, which does not see changed numbers: look at the pictures. Nothing the borrower did.'
+});
+export const NOT_LOOKED: ReadonlySet<string> = new Set([...LATER_LOOKS, BACKUP_READER_FLAG]);
 export const notLooked = (flags: ReadonlyArray<{ code: string }> | null | undefined): boolean =>
    (flags ?? []).some((f) => NOT_LOOKED.has(f.code));
 
@@ -43,7 +56,7 @@ export const othersNotCheckedFlag = (): { code: string; severity: 'orange'; deta
  * sign-up grade (grade.not_looked). `files` = their paths, for the later look. app_private.papers_not_looked reads both.
  */
 export type NotLooked = {
-   /** NOT_LOOKED codes that are open. */
+   /** LATER_LOOKS codes that are open. */
    codes: string[];
    files: string[];
    /** The team's line. */

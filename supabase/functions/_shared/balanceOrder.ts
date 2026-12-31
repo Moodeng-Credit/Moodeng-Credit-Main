@@ -331,6 +331,40 @@ export const placesWithText = <T extends BalanceRow>(tx: T[], text: string): { r
    return { rows, places: { ...places, breaks: places.breaks.map(named), still: places.still.map((k) => order[k]) }, checked: checked && checked.map(named) };
 };
 
+/** Between the texts of two PDFs of one send. */
+export const NEXT_FILE = '\n\f\n';
+/**
+ * Is this the text of GCash's own PDF, "GCash Transaction History"? By what the file prints at its top, never by what our reader thinks the bank is:
+ * the title on a line of its own, and under it the heads of the columns. Pure.
+ */
+export const isGcashList = (text: string): boolean => {
+   const top = text.split('\n').filter((l) => l.trim()).slice(0, 14);
+   const title = top.findIndex((l) => /^\s*GCash Transaction History\b/i.test(l));
+   const heads = top.slice(title + 1).join(' ');
+   return title >= 0 && ['description', 'reference', 'debit', 'credit', 'balance'].every((w) => new RegExp(`\\b${w}\\b`, 'i').test(heads));
+};
+/**
+ * The places that stand in GCash's own PDF. GCash's list does not print every movement: seen on a real one (2027-01-01), a refund, money in and a payment
+ * without a row, in both directions, with the stripes of the table unbroken. So there it is no sign of a change. A changed number can't be told from
+ * a missing row on such a list, so there is no exception: a person looks at all of them. Pure.
+ */
+export const onGcashList = (rows: readonly BalanceRow[], breaks: readonly BalanceBreak[], text: string): BalanceBreak[] => {
+   const lists = breaks.length ? text.split('\f').filter(isGcashList) : [];
+   if (!lists.length) return [];
+   const fours = new Set(lists.flatMap((t) => moneyIn(t).map((_m, k, all) => all.slice(k, k + 4).join('|'))));
+   const four = (a: BalanceRow, b: BalanceRow) => [a.amount, a.balance as number, b.amount, b.balance as number].map(cents).join('|');
+   return breaks.filter((b) => fours.has(four(rows[b.i - 1], rows[b.i])) || fours.has(four(rows[b.i], rows[b.i - 1])));
+};
+/** Money that moved and has no row in GCash's list (a person looks: it can be anything). The flag of its own, never "running_balance". */
+export const GCASH_LIST_GAPS = 'gcash_list_gaps';
+/** In the team's words, for the form and for links. Pure. */
+export const gcashGapsLine = (places: readonly BalanceBreak[]): string => {
+   const sum = (sign: 1 | -1) => Math.abs(round2(places.reduce((n, b) => (Math.sign(b.missing) === sign ? n + b.missing : n), 0)));
+   const [out, into] = [sum(-1), sum(1)];
+   const said = [out ? `${php(out)} went out` : '', into ? `${php(into)} came in` : ''].filter(Boolean).join(' and ');
+   return `GCash’s list leaves some movements out: at ${places.length} places the balance moves with no row. ${said} that the list does not show.`;
+};
+
 const php = (n: number) => `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** "from 4,858.81 to 3,858.81 with a row of −500.00: 500.00 has no row". The sign of the amount is our reader's: the smaller gap of the two is the one said. */
 export const breakWords = (b: BalanceBreak): string => {

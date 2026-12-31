@@ -1,5 +1,5 @@
 import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
-import { type BalanceBreak, BALANCE_SLACK, balanceBreakRefs, balancePlaces, type BalancePlaces, breaksLine, dayIn, moneyIn, placesWithText } from './balanceOrder.ts';
+import { type BalanceBreak, BALANCE_SLACK, balanceBreakRefs, balancePlaces, type BalancePlaces, breaksLine, dayIn, GCASH_LIST_GAPS, gcashGapsLine, moneyIn, onGcashList, placesWithText } from './balanceOrder.ts';
 import type { BetSize } from './betSize.ts';
 import { isJapanesePay, PER_USD } from './foreignPay.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, isAiSize } from './fileForensics.ts';
@@ -104,6 +104,8 @@ export type Extracted = {
    pages_not_read?: number;
    /** Rows our reader lost or copied wrong, put right from the text inside the PDF (rowsFromText.ts). Absent = none. */
    rows_from_text?: number;
+   /** Pictures of this send were read by the backup reader although Claude is the reader (backupRead in notLooked.ts). Absent = no. */
+   backup_read?: true;
    /** The daily interest that was left out of the list (dropInterestTable): the closing balance may have it in it. Absent = none. */
    interest_apart?: number;
    /** Rows that came twice in this send (screenshots that overlap, or a PDF and screenshots of the same days) and were counted once (rowsOnce.ts). Absent = none. */
@@ -671,7 +673,7 @@ export const rowOnlyInText = (tx: ExtractedTransaction[], amount: number, text: 
 export const balanceFlags = (doc: Balanced, photoRead: boolean, text = ''): Flag[] => {
    const flags: Flag[] = [];
    const tx = doc.transactions;
-   const { places, checked } = placesWithText(tx, photoRead ? '' : text);
+   const { rows, places, checked } = placesWithText(tx, photoRead ? '' : text);
    const gap = closeGap(doc, places);
    const expectedClose = gap === null ? null : (doc.closing_balance as number) - gap;
    const mathOff = gap !== null && Math.abs(gap) > BALANCE_SLACK;
@@ -697,7 +699,12 @@ export const balanceFlags = (doc: Balanced, photoRead: boolean, text = ''): Flag
          });
       }
    } else {
-      const real: BalanceBreak[] = checked ? checked.filter((b) => b.text === 'printed') : places.breaks;
+      const printed: BalanceBreak[] = checked ? checked.filter((b) => b.text === 'printed') : places.breaks;
+      // What GCash's own list does not print is no sign of a change, and it is in the closing balance too.
+      const gcash = onGcashList(rows, printed, text);
+      const real = printed.filter((b) => !gcash.includes(b));
+      const gcashGap = gcash.length > 0 && Math.abs((gap ?? 0) - places.breaks.reduce((n, b) => n + b.missing, 0)) <= BALANCE_SLACK;
+      if (gcash.length > MAX_SLIPS) flags.push({ code: GCASH_LIST_GAPS, severity: 'orange', detail: gcashGapsLine(gcash) });
       const ours = checked ? checked.filter((b) => b.text !== 'printed') : [];
       if (ours.length) {
          const lost = ours.reduce((n, b) => n + (b.rows ?? 0), 0);
@@ -710,7 +717,7 @@ export const balanceFlags = (doc: Balanced, photoRead: boolean, text = ''): Flag
       // With rows of ours missing the sum can't fit either.
       if (mathOff && !ours.length && text && rowOnlyInText(tx, gap as number, text)) {
          flags.push({ code: 'rows_incomplete', severity: 'orange', detail: `Our reader’s mistake, not the paper’s: a row of ${Math.abs(gap as number)} is in this PDF and not in our list. Money in and out are not the whole picture: open the PDF.` });
-      } else if (mathOff && !ours.length) {
+      } else if (mathOff && !ours.length && !gcashGap) {
          flags.push({
             code: 'balance_math',
             severity: 'red',
@@ -1037,7 +1044,7 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    // spots in one picture) takes 5 more, not 10 each.
    const kinds = new Map<string, { severity: Flag['severity']; times: number }>();
    for (const f of flags) {
-      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || GAMBLING_HOLD_FLAGS.has(f.code) || NOT_LOOKED.has(f.code) || (f.severity !== 'red' && f.severity !== 'orange')) continue;
+      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || GAMBLING_HOLD_FLAGS.has(f.code) || NOT_LOOKED.has(f.code) || f.code === GCASH_LIST_GAPS || (f.severity !== 'red' && f.severity !== 'orange')) continue;
       const k = kinds.get(f.code);
       if (k) {
          k.times++;

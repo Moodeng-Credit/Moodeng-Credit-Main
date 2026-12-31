@@ -78,6 +78,8 @@ export const UNTRUSTED_FLAGS: ReadonlySet<string> = new Set([
    'payslip_math',
    'read_unreliable',
    'rows_incomplete',
+   'gcash_list_gaps',
+   'backup_reader_only',
    'read_slips',
    'name_mismatch',
    'name_unsure',
