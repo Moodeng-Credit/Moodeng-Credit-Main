@@ -7,6 +7,7 @@ import { chip, ChoiceChips } from '@/components/aboutYou/moneyParts';
 import { NewNumberRow } from '@/components/aboutYou/ReachStep';
 
 import { useLocalization } from '@/i18n';
+import type { DealLang, DealSign } from '@/lib/firstLoanDeal';
 import {
    ANSWER_COPY,
    ANSWER_DAYS,
@@ -20,8 +21,9 @@ import {
    type AppAnswer,
    type CantPayPreview,
    type CantPaySheet,
-   extendPaid,
+   type ExtensionContract,
    inAnswerWindow,
+   loadExtensionContract,
    loadReminderAnswerState,
    moveDayLabel,
    moveDays,
@@ -33,8 +35,11 @@ import {
    PAID_KINDS,
    paidDayLabel,
    type PaidKind,
-   type ReminderAnswerState
+   PREVIEW_CONTRACT,
+   type ReminderAnswerState,
+   signExtension
 } from '@/lib/reminderAnswers';
+import ContractSheet from '@/views/dashboard-v2/components/ContractSheet';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // "Can't pay on time?" under the Repay button and on the dashboard's loan card (src/lib/reminderAnswers.ts): one small
@@ -42,8 +47,10 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 // outside the 3-day window, or when the state can't be read.
 // Switch move_due_date: when the server offers it for this loan (state.moves), the links are "Move my due date" (pick a
 // day, moved at once) and "Call me". After the last move, or with the switch off, exactly as before.
-// Switch paid_extension: when the server offers it (state.paid), the sheet has one more chip under the days, "1 month ·
-// $3 fee"; with no free move left, the card's first link is "Extend 1 month" (the same sheet, that chip only).
+// Switch paid_extension: when the server offers it (state.paid), the sheet has two more choices under the days, a week or
+// a month for a fee; with no free move, the card's first link is "Extend my due date" (the same sheet, those choices only).
+// "Read and sign" opens the contract; the date moves when they sign it, never before. A late loan the team opened
+// (offer.opened): "Extend my due date" is the card's button.
 
 type Sheet = CantPaySheet | null;
 
@@ -84,6 +91,8 @@ export default function CantPayCard({
    const [pickPaid, setPickPaid] = useState<PaidKind | null>(preview?.pickPaid ?? null);
    const [moved, setMoved] = useState<MoveResult | null>(preview?.moved ?? null);
    const [refused, setRefused] = useState(false);
+   // The contract they are reading, over the sheet.
+   const [contract, setContract] = useState<ExtensionContract | null>(preview?.contract ?? null);
 
    useEffect(() => {
       if (preview || !ask) return;
@@ -103,6 +112,8 @@ export default function CantPayCard({
    const open = openFor(state, loanId);
    const offer = state.moves?.[loanId] ?? null;
    const paidOffer = state.paid?.[loanId] ?? null;
+   // One paid choice and no free day: nothing to choose, so the sheet asks no question (openPaid picks it).
+   const onlyChoice = !offer && paidOffer != null && PAID_KINDS.filter((k) => paidOffer[k]).length === 1;
    // The paid choice picked (only one the server offers now).
    const paid = pickPaid && paidOffer ? paidOffer[pickPaid] : null;
    const lang = answerLang(locale);
@@ -126,38 +137,57 @@ export default function CantPayCard({
       setRefused(false);
       setSheet('move');
    };
-   // No free move on offer: the same sheet with the paid choices only, none picked.
+   // No free move on offer: the same sheet with the paid choices only. One choice = picked, two = none picked.
    const openPaid = () => {
+      const kinds = PAID_KINDS.filter((k) => paidOffer?.[k]);
       setPickDay(null);
-      setPickPaid(null);
+      setPickPaid(kinds.length === 1 ? kinds[0] : null);
       setReason(null);
       setRefused(false);
       setSheet('move');
    };
-   const extend = async () => {
-      if (busy || !pickPaid || !paid || !reason || !paidOffer) return;
+   // A paid choice: the contract first. Its words and numbers are the server's, read now.
+   const readContract = async () => {
+      if (busy || !pickPaid || !paid || !reason) return;
       setBusy(true);
       setError(false);
-      const r: MoveResult = preview
-         ? { status: 'extended', dueOn: paid.newDueOn, owed: paid.owedAfter, fee: paid.fee }
-         : await extendPaid(loanId, pickPaid, paidOffer.dueOn, paid.fee, reason);
+      const r = preview ? { contract: PREVIEW_CONTRACT } : await loadExtensionContract(loanId, pickPaid);
       setBusy(false);
-      // 'changed' with the due day it showed: only the fee changed (a setting). Nothing happened: a refusal, and the
-      // card reads the state again on close.
-      if (r.status === 'extended' || r.status === 'already' || (r.status === 'changed' && r.dueOn && r.dueOn !== paidOffer.dueOn)) {
-         // Only that it happened goes to analytics: never the day, the reason or the amount.
-         if (r.status !== 'changed') posthog.capture('reminder_answer', { answer: 'paid_extension' });
-         setMoved(r);
-         setSheet('moved');
-         if (!preview) void loadReminderAnswerState().then(setState);
+      if ('contract' in r) {
+         posthog.capture('extension_contract', { step: 'opened' });
+         setContract(r.contract);
       } else if (r.status === 'error') {
          setError(true);
       } else {
          setRefused(true);
       }
    };
+   // Signed = extended: one step on the server.
+   const sign = async (name: string, signLang: DealLang): Promise<DealSign> => {
+      if (!contract || !pickPaid || !paid || !reason) return { ok: false, problem: 'other' };
+      const r = preview
+         ? ({ status: 'extended', dueOn: paid.newDueOn, owed: contract.owed, fee: contract.fee } as const)
+         : await signExtension(loanId, pickPaid, contract, reason, name, signLang);
+      if (r.status === 'name') return { ok: false, problem: 'name' };
+      if (r.status === 'error') return { ok: false, problem: 'other' };
+      // 'changed' with the due day it showed: only an amount changed (they paid a part, or a setting). Nothing happened:
+      // a refusal, and the card reads the state again on close.
+      if (r.status === 'extended' || r.status === 'already' || (r.status === 'changed' && r.dueOn && r.dueOn !== contract.dueOn)) {
+         // Only that it happened goes to analytics: never the day, the reason, the name or the amount.
+         if (r.status !== 'changed') {
+            posthog.capture('reminder_answer', { answer: 'paid_extension' });
+            posthog.capture('extension_contract', { step: 'signed' });
+         }
+         setMoved(r);
+         setSheet('moved');
+         if (!preview) void loadReminderAnswerState().then(setState);
+         return { ok: true };
+      }
+      setRefused(true);
+      return { ok: true };
+   };
    const move = async () => {
-      if (pickPaid) return extend();
+      if (pickPaid) return readContract();
       if (busy || !pickDay || !reason || !offer) return;
       setBusy(true);
       setError(false);
@@ -216,7 +246,7 @@ export default function CantPayCard({
          className={`rounded-[18px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${newNumber ? '' : className}`}
          data-testid="cant-pay-card"
       >
-         <h3 className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.title}</h3>
+         <h3 className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{paidOffer?.opened ? t.moreTime : t.title}</h3>
          {open ? (
             <p className="mt-1 text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="cant-pay-state">
                {open.answer === 'more_days' ? t.askedDays(open.days) : state.numberWrong ? t.askedMessage : t.askedCall}
@@ -228,6 +258,18 @@ export default function CantPayCard({
             <div className="mt-3 flex flex-col items-center">
                <PrimaryButton data-testid="cant-pay-move" onClick={openMove}>
                   {t.moveMine}
+               </PrimaryButton>
+               {!asked('call') && state.phone ? (
+                  <button className={`${link} mt-1`} onClick={() => setSheet('call')} type="button">
+                     {t.callMe}
+                  </button>
+               ) : null}
+            </div>
+         ) : paidOffer?.opened ? (
+            // The team opened this late loan for them: the same place and look as "Move my due date".
+            <div className="mt-3 flex flex-col items-center">
+               <PrimaryButton data-testid="cant-pay-extend" onClick={openPaid}>
+                  {t.extendDue}
                </PrimaryButton>
                {!asked('call') && state.phone ? (
                   <button className={`${link} mt-1`} onClick={() => setSheet('call')} type="button">
@@ -272,7 +314,17 @@ export default function CantPayCard({
          {sheet ? (
             <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1b1430]/40" data-testid="cant-pay-sheet" onClick={close}>
                <div
-                  aria-label={sheet === 'call' ? t.callThis : sheet === 'move' ? t.whenPay : sheet === 'moved' ? t.moved : t.title}
+                  aria-label={
+                     sheet === 'call'
+                        ? t.callThis
+                        : sheet === 'move'
+                          ? onlyChoice
+                             ? t.extendDue
+                             : t.whenPay
+                          : sheet === 'moved'
+                            ? t.moved
+                            : t.title
+                  }
                   aria-modal="true"
                   // The move sheets (their due day, amount, reason) are masked whole in session recordings.
                   className={`flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-[0_-6px_30px_rgba(59,47,74,0.18)] dark:bg-dv2-card${sheet === 'move' || sheet === 'moved' ? ' ph-no-capture' : ''}`}
@@ -284,7 +336,9 @@ export default function CantPayCard({
                   {sheet === 'move' && (offer || paidOffer) ? (
                      <>
                         <div>
-                           <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.whenPay}</h3>
+                           <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">
+                              {onlyChoice ? t.extendDue : t.whenPay}
+                           </h3>
                            {/* "No extra fee." while a free day is the pick (always, as before, with no paid choice offered); never
                                with a paid choice picked (its own fee line shows instead). */}
                            {offer && !pickPaid && (pickDay || !paidOffer) ? (
@@ -329,7 +383,7 @@ export default function CantPayCard({
                               ) : null}
                               <div
                                  aria-label={t.needLonger}
-                                 className="grid grid-cols-2 gap-2"
+                                 className={`grid gap-2 ${onlyChoice ? 'grid-cols-1' : 'grid-cols-2'}`}
                                  data-testid="paid-choices"
                                  role="radiogroup"
                               >
@@ -382,7 +436,7 @@ export default function CantPayCard({
                               {busy ? (
                                  <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" />
                               ) : paid ? (
-                                 t.extendTo(paidDayLabel(paid.newDueOn, lang))
+                                 t.readSign
                               ) : pickDay ? (
                                  moveToLabel(pickDay, locale)
                               ) : (
@@ -494,6 +548,16 @@ export default function CantPayCard({
                   )}
                </div>
             </div>
+         ) : null}
+         {contract ? (
+            <ContractSheet
+               initialLang={lang}
+               masked
+               onClose={() => setContract(null)}
+               onSign={sign}
+               testId="extension-contract"
+               text={contract.text}
+            />
          ) : null}
       </>
    );

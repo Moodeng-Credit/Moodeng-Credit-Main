@@ -18,7 +18,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
  * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
- * ?state=question-<name>+<name> (paperQuestionStates.ts): what we ask about a paper that is in.
+ * ?state=question-<name>+<name> (paperQuestionStates.ts): what we ask about a paper that is in. &again=1: they sent it twice.
  * ?state=history-month-<1–12> (monthStates.ts): days of that month are missing. Clock at the 28th of it, 2026.
  * &as=photos|pdf: how that history was sent ("Easier: get the PDF …" shows after photos only).
  * &app=<id of SAW_APPS>: the card's history comes from that app.
@@ -388,10 +388,10 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
 
 const ASKS = 'question-';
 /** question-<name>+<name>: a payslip that is in, with those questions open (paperQuestionStates.ts). */
-function asked(key: string | null, lang: 'en' | 'fil'): Extract<MyPapers, { on: true }> | null {
+function asked(key: string | null, lang: 'en' | 'fil', again: boolean): Extract<MyPapers, { on: true }> | null {
    const open = key?.startsWith(ASKS) ? sampleQuestions(key.slice(ASKS.length), lang) : [];
    if (!open.length) return null;
-   const ask = { doc: 'made-up', total: open.length, open };
+   const ask = { doc: 'made-up', total: open.length, open, ...(again ? { again: true as const } : {}) };
    return {
       on: true,
       park: true,
@@ -407,7 +407,7 @@ export default function PapersStepPreview() {
    const [params] = useSearchParams();
    const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
    const state =
-      asked(params.get('state'), language) ??
+      asked(params.get('state'), language, params.get('again') === '1') ??
       faultState(params.get('state'), params.get('app')) ??
       STATES[params.get('state') ?? 'missing'] ??
       STATES.missing;

@@ -1,4 +1,4 @@
-import { type FocusEvent, useEffect, useId, useRef, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { Loader2, Plus } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -13,6 +13,11 @@ import {
    amountAnswer,
    type AmountBox,
    type CardLanguage,
+   inOrder,
+   type ItemSaid,
+   itemsAnswer,
+   itemWordsMax,
+   maySkip,
    QUESTION_COPY,
    questionCard,
    type QuestionTap,
@@ -46,6 +51,13 @@ const smallAnswer = answerClass.replace('min-h-[54px]', 'min-h-[48px]').replace(
 const leaveClass = `${big} border-[#e5ddf0] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#d9cfe8]`;
 const field =
    'w-full rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 text-[16px] text-[#3b2f4a] placeholder:text-[#70617f] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff] dark:placeholder:text-[#b9abcc]';
+/** One of a few that can be on. */
+const toggleClass = (on: boolean) =>
+   `min-h-[48px] rounded-[12px] border-2 px-1 text-[15px] font-bold transition-colors ${
+      on
+         ? 'border-[#6b55f7] bg-[#f3ecff] text-[#4b36d6] dark:bg-[#2a1f45] dark:text-[#b4a6ff]'
+         : 'border-[#e5ddf0] text-[#594d65] dark:border-[#3a2d4f] dark:text-[#d9cfe8]'
+   }`;
 const linkClass =
    'min-h-[44px] self-center text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 disabled:opacity-50 dark:text-[#b4a6ff]';
 
@@ -95,6 +107,7 @@ export function PaperQuestionBox({
    const [text, setText] = useState('');
    const [typed, setTyped] = useState<Partial<Record<AmountBox['id'], string>>>({});
    const [every, setEvery] = useState<string | null>(null);
+   const [items, setItems] = useState<ItemSaid[]>([]);
    /** They want to say it in their own words. */
    const [writing, setWriting] = useState(false);
    const [busy, setBusy] = useState<string | null>(null);
@@ -116,6 +129,7 @@ export function PaperQuestionBox({
       setText('');
       setTyped({});
       setEvery(null);
+      setItems([]);
       setWriting(false);
       setFailed(false);
       if (firstKey.current !== key) title.current?.focus({ preventScroll: true });
@@ -169,7 +183,27 @@ export function PaperQuestionBox({
    const many = card.way === 'choice' && card.taps.length > 6;
    const words = card.way === 'words' || writing;
    const quick = 'quick' in card && !writing ? card.quick : null;
-   const amount = card.way === 'amount' ? amountAnswer(card, typed, every, language) : null;
+   const amount =
+      card.way === 'amount'
+         ? amountAnswer(card, typed, every, language)
+         : card.way === 'items'
+           ? itemsAnswer(card.items, items, language)
+           : null;
+   const onItemKey = (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== 'Enter') return;
+      if (amount !== null) return void send('send', 'number', amount);
+      const boxes = [...(e.currentTarget.closest('ul')?.querySelectorAll('input') ?? [])];
+      boxes[boxes.indexOf(e.currentTarget) + 1]?.focus();
+   };
+   const sayItem = (i: number, more: ItemSaid) =>
+      setItems((now) => {
+         const next = [...now];
+         next[i] = { ...now[i], ...more };
+         return next;
+      });
+   // Sent twice instead of answered: said once, above the first question.
+   const mustAnswer = inOrder(ask.open).filter((q) => !maySkip(q)).length;
+   const again = ask.again && firstKey.current === key && !card.skip ? own.again(mustAnswer) : null;
 
    return (
       <>
@@ -182,6 +216,14 @@ export function PaperQuestionBox({
             data-way={card.way}
             key={key}
          >
+            {again ? (
+               <p
+                  className="text-pretty text-[16px] font-semibold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]"
+                  data-testid="paper-question-again"
+               >
+                  {again}
+               </p>
+            ) : null}
             {/* The server's words are in their own language: never half-translated in place. */}
             {card.fact ? (
                <p
@@ -242,11 +284,7 @@ export function PaperQuestionBox({
                <div
                   aria-label={card.title}
                   // As many beside each other as the words have room for: measured in the text's own size, so big text gets fewer.
-                  className={`grid gap-2 ${
-                     many
-                        ? 'grid-cols-[repeat(auto-fill,minmax(5.7em,1fr))] text-[15px]'
-                        : 'grid-cols-[repeat(auto-fill,minmax(7em,1fr))] text-[16px]'
-                  }`}
+                  className={`grid gap-2 ${many ? 'grid-cols-[repeat(auto-fill,minmax(5.7em,1fr))] text-[15px]' : 'grid-cols-[repeat(auto-fill,minmax(7em,1fr))] text-[16px]'}`}
                   role="group"
                >
                   {card.taps.map((t) => tapped(t, many ? smallAnswer : answerClass))}
@@ -313,11 +351,7 @@ export function PaperQuestionBox({
                         {card.every.map((e) => (
                            <button
                               aria-checked={every === e.id}
-                              className={`min-h-[48px] rounded-[12px] border-2 px-1 text-[15px] font-bold transition-colors ${
-                                 every === e.id
-                                    ? 'border-[#6b55f7] bg-[#f3ecff] text-[#4b36d6] dark:bg-[#2a1f45] dark:text-[#b4a6ff]'
-                                    : 'border-[#e5ddf0] text-[#594d65] dark:border-[#3a2d4f] dark:text-[#d9cfe8]'
-                              }`}
+                              className={toggleClass(every === e.id)}
                               data-testid={`paper-every-${e.id}`}
                               disabled={busy !== null}
                               key={e.id}
@@ -330,6 +364,113 @@ export function PaperQuestionBox({
                         ))}
                      </div>
                   ) : null}
+                  {sendButton(amount !== null, () => amount && void send('send', 'number', amount))}
+               </>
+            ) : null}
+
+            {card.way === 'items' && !writing ? (
+               <>
+                  <ul className="flex flex-col gap-4">
+                     {card.items.map((item, i) => {
+                        const said = items[i] ?? {};
+                        const owes = item.want === 'left' || said.is === 'loan';
+                        return (
+                           <li className="flex flex-col gap-2" data-testid={`paper-item-${i}`} key={`${i}-${item.label}`}>
+                              {card.items.length > 1 ? (
+                                 <p className="flex items-baseline justify-between gap-3 text-[16px] font-semibold leading-[20px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                                    <span className="min-w-0 break-words" data-i18n-skip>
+                                       {item.label}
+                                    </span>
+                                    <span className="shrink-0 text-[14px] tabular-nums text-[#594d65] dark:text-[#d9cfe8]" data-i18n-skip>
+                                       {`₱${item.amount.toLocaleString('en-US')}`}
+                                    </span>
+                                 </p>
+                              ) : null}
+                              {item.want === 'what' ? (
+                                 <div
+                                    aria-label={item.label}
+                                    className="grid grid-cols-[repeat(auto-fit,minmax(7em,1fr))] gap-2 text-[16px]"
+                                    role="radiogroup"
+                                 >
+                                    {(['loan', 'other'] as const).map((is) => (
+                                       <button
+                                          aria-checked={said.is === is}
+                                          className={toggleClass(said.is === is)}
+                                          data-testid={`paper-item-${i}-${is}`}
+                                          disabled={busy !== null}
+                                          key={is}
+                                          onClick={() => sayItem(i, { is })}
+                                          role="radio"
+                                          type="button"
+                                       >
+                                          {is === 'loan' ? own.loan : own.notLoan}
+                                       </button>
+                                    ))}
+                                 </div>
+                              ) : null}
+                              {owes && item.want === 'what' ? (
+                                 <p className="text-[14px] font-semibold leading-[18px] text-[#3b2f4a] dark:text-[#f5f0ff]">{own.left}</p>
+                              ) : null}
+                              {owes ? (
+                                 <div className="grid grid-cols-[repeat(auto-fit,minmax(7em,1fr))] gap-2 text-[16px]">
+                                    <span className="relative block">
+                                       <span
+                                          aria-hidden="true"
+                                          className="absolute inset-y-0 left-3 grid place-items-center text-[18px] font-bold text-[#594d65] dark:text-[#d9cfe8]"
+                                       >
+                                          ₱
+                                       </span>
+                                       <input
+                                          aria-label={`${item.label}: ${own.left}`}
+                                          autoComplete="off"
+                                          className={`${field} min-h-[54px] !pl-8 !text-[18px] font-bold tabular-nums`}
+                                          data-ph-mask="true"
+                                          data-testid={`paper-item-${i}-left`}
+                                          disabled={busy !== null}
+                                          // The keyboard's own key: the next box, and with all of them filled it sends.
+                                          enterKeyHint={amount === null ? 'next' : 'send'}
+                                          inputMode="numeric"
+                                          onFocus={intoView}
+                                          onKeyDown={onItemKey}
+                                          onChange={(e) => sayItem(i, { left: typedPesos(e.target.value), paid: false })}
+                                          type="text"
+                                          value={said.left ?? ''}
+                                       />
+                                    </span>
+                                    <button
+                                       aria-pressed={said.paid === true}
+                                       className={`${toggleClass(said.paid === true)} !px-4`}
+                                       data-testid={`paper-item-${i}-paid`}
+                                       disabled={busy !== null}
+                                       onClick={() => sayItem(i, { paid: !said.paid, left: '' })}
+                                       type="button"
+                                    >
+                                       {own.paid}
+                                    </button>
+                                 </div>
+                              ) : null}
+                              {item.want === 'what' && said.is === 'other' ? (
+                                 <input
+                                    aria-label={`${item.label}: ${own.what}`}
+                                    autoComplete="off"
+                                    className={`${field} min-h-[54px]`}
+                                    data-ph-mask="true"
+                                    data-testid={`paper-item-${i}-what`}
+                                    disabled={busy !== null}
+                                    enterKeyHint={amount === null ? 'next' : 'send'}
+                                    maxLength={itemWordsMax(card.items.length)}
+                                    onFocus={intoView}
+                                    onKeyDown={onItemKey}
+                                    onChange={(e) => sayItem(i, { what: e.target.value })}
+                                    placeholder={own.what}
+                                    type="text"
+                                    value={said.what ?? ''}
+                                 />
+                              ) : null}
+                           </li>
+                        );
+                     })}
+                  </ul>
                   {sendButton(amount !== null, () => amount && void send('send', 'number', amount))}
                </>
             ) : null}
@@ -380,7 +521,11 @@ export function PaperQuestionBox({
                      maxLength={500}
                      onChange={(e) => setText(e.target.value)}
                      onFocus={intoView}
-                     placeholder={card.way === 'words' && card.files ? copy.answerHintFile : copy.answerHint}
+                     placeholder={
+                        card.way === 'words' && card.files
+                           ? copy.answerHintFile
+                           : ((card.way === 'choice' ? card.hint : null) ?? copy.answerHint)
+                     }
                      ref={box}
                      rows={2}
                      value={text}
@@ -403,7 +548,7 @@ export function PaperQuestionBox({
                   {own.skip}
                </button>
             ) : null}
-            {card.way === 'amount' && !writing ? (
+            {(card.way === 'amount' || card.way === 'items') && !writing ? (
                <button
                   className={`${linkClass} -my-2`}
                   data-testid="paper-answer-words"

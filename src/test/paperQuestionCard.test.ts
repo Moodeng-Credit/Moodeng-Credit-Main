@@ -11,9 +11,17 @@ import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 
 import { loadScreenCoverage } from '@/i18n/coverage';
 import { buildPhraseMap, getTranslation } from '@/i18n/phraseTranslation';
-import { amountAnswer, inOrder, questionCard, questionWords, typedPesos } from '@/lib/paperQuestionCard';
+import { amountAnswer, inOrder, itemsAnswer, itemWordsMax, questionCard, questionWords, typedPesos } from '@/lib/paperQuestionCard';
 import { papersPill } from '@/lib/papersPill';
-import { type Paper, type PaperAsk, PAPERS_COPY, type PapersLanguage, SKIPPED_ANSWER } from '@/lib/papersStep';
+import {
+   type Paper,
+   type PaperAsk,
+   PAPERS_COPY,
+   type PapersLanguage,
+   parsePaperAsk,
+   type QuestionItem,
+   SKIPPED_ANSWER
+} from '@/lib/papersStep';
 import { QUESTION_NAMES, sampleQuestions } from '@/views/dashboard-v2/paperQuestionStates';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 
@@ -40,12 +48,16 @@ describe('the way to answer fits the question', () => {
       ['numbers', 'words'],
       ['deduction', 'words'],
       ['long', 'words'],
+      ['loan', 'items'],
+      ['loans', 'items'],
+      ['deductions', 'items'],
+      ['six', 'items'],
       ['other', 'words'],
       ['file', 'words']
    ])('%s: %s', (name, way) => {
       for (const lang of ['en', 'fil'] as const) expect(card(name, lang).way).toBe(way);
    });
-   it('every sample is covered above', () => expect(QUESTION_NAMES).toHaveLength(13));
+   it('every sample is covered above', () => expect(QUESTION_NAMES).toHaveLength(17));
    it('the same thing asked in a later round is answered the same way; the AI’s own question is words, whatever it says', () => {
       const [q] = sampleQuestions('pay', 'en');
       expect(questionCard({ doc: 'd', total: 1, open: [{ ...q, id: 'r2_d_pay_amount' }] }, 'en')).toMatchObject({
@@ -75,7 +87,7 @@ describe('the title is the question', () => {
          fact: 'On your payslip for Dec 1–15, your pay minus the deductions is ₱8,100, but the take-home pay says ₱9,300.'
       });
       expect(card('deduction')).toMatchObject({
-         title: 'What is it for? If it is a loan, how much is left?',
+         title: 'What is it for?',
          fact: 'Your payslip shows ₱1,200 taken for “Coop”.'
       });
       expect(card('name', 'fil').fact).toBe('JUAN DELA CRUZ ang pangalan sa papel na ito, hindi ang pangalan sa ID mo.');
@@ -141,6 +153,68 @@ describe('amounts', () => {
    });
 });
 
+describe('several loans or deductions in one question', () => {
+   const items = (name: string) => (card(name) as { items: QuestionItem[] }).items;
+   it('the list is not said twice: above the boxes only what it is about', () => {
+      expect(card('loans')).toMatchObject({ fact: 'Your payslip shows money taken for 3 loans.', title: 'How much is left on each?' });
+      expect(card('loans', 'fil').fact).toBe('May kaltas sa payslip mo para sa 3 utang.');
+      expect(card('loan').fact).toBe('Your payslip shows ₱905 taken for “SSS Loan”.');
+   });
+   it('sent back in words, each with its printed name and amount; nothing goes while one is open', () => {
+      const loans = items('loans');
+      expect(itemsAnswer(loans, [{ left: '4,500' }, { paid: true }], 'en')).toBeNull();
+      expect(itemsAnswer(loans, [{ left: '4,500' }, { paid: true }, { left: '900' }], 'en')).toBe(
+         'Pag-IBIG MP Loan (₱1,200): ₱4,500 is left; SSS Loan (₱905): all paid; Coop Loan (₱462): ₱900 is left'
+      );
+      expect(itemsAnswer(items('loan'), [{ paid: true }], 'fil')).toBe('SSS Loan (₱905): bayad na lahat');
+      const what = items('deductions');
+      expect(itemsAnswer(what, [{ is: 'loan' }, { is: 'other', what: 'savings' }], 'en')).toBeNull();
+      expect(
+         itemsAnswer(
+            what,
+            [
+               { is: 'loan', left: '4,500' },
+               { is: 'other', what: ' ' }
+            ],
+            'en'
+         )
+      ).toBeNull();
+      expect(
+         itemsAnswer(
+            what,
+            [
+               { is: 'loan', left: '4,500' },
+               { is: 'other', what: 'My savings' }
+            ],
+            'en'
+         )
+      ).toBe('SUNNYBANK (₱1,440): a loan, ₱4,500 is left; Coop (₱600): My savings');
+   });
+   it('six long ones still fit in one answer', () => {
+      const long = Array.from({ length: 6 }, () => ({ label: 'x'.repeat(36), amount: 12_345, want: 'what' as const }));
+      const said = itemsAnswer(long, Array(6).fill({ is: 'other', what: 'y'.repeat(itemWordsMax(6)) }), 'en')!;
+      const owed = itemsAnswer(long, Array(6).fill({ is: 'loan', left: '99,999' }), 'fil')!;
+      expect(Math.max(said.length, owed.length)).toBeLessThanOrEqual(500);
+   });
+   it('a list we can not read whole is no list: words, as before', () => {
+      const q = (raw: unknown) => parsePaperAsk({ doc: 'd', total: 1, open: [{ id: 'd_debts_payslip', q: 'How much?', items: raw }] })!;
+      const good = { label: 'A', amount: 5, want: 'left' };
+      expect(questionCard(q([good]), 'en')?.way).toBe('items');
+      for (const bad of [
+         undefined,
+         [],
+         'x',
+         [good, { ...good, want: 'why' }],
+         [{ ...good, amount: '5' }],
+         [{ ...good, label: ' ' }],
+         Array(7).fill(good)
+      ])
+         expect(questionCard(q(bad), 'en')?.way).toBe('words');
+      // The other places that show a question have no pesos.
+      expect(questionCard(q([good]), 'id')?.way).toBe('words');
+   });
+});
+
 it('the new words are there in Indonesian, Thai and Vietnamese', async () => {
    for (const locale of ['id', 'th', 'vi'] as const) {
       const map = buildPhraseMap(locale, await loadScreenCoverage(locale));
@@ -156,6 +230,12 @@ it('the new words are there in Indonesian, Thai and Vietnamese', async () => {
          'Monthly',
          'Lowest',
          'Highest, if it changes',
+         'A loan',
+         'What is it for?',
+         'How much is left?',
+         'Who is it, and why this paper?',
+         'No need to send it again. One question about it:',
+         'No need to send it again. A few questions about it:',
          '1 of 2'
       ];
       for (const text of [...words, ...['edited', 'name', 'agree'].flatMap(taps), 'Someone else', 'Something else', 'Another one'])
@@ -266,6 +346,73 @@ describe('every answer moves something', () => {
       // Once for a paper, not once for each question.
       expect(capture.mock.calls.filter(([e]) => e === 'paper_questions_shown')).toHaveLength(1);
       expect(JSON.stringify(capture.mock.calls)).not.toContain('Ana');
+   });
+
+   it('one small box for each loan, and one answer', async () => {
+      const onAnswer = vi.fn(async (_id: string, _said: string | File) => true);
+      await act(async () =>
+         root.render(h(PaperQuestionBox, { ask: ask('loans'), copy: PAPERS_COPY.en, language: 'en', place: 't', onAnswer, silent: true }))
+      );
+      const send = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Send answer') as HTMLButtonElement;
+      await type('paper-item-0-left', '4500');
+      await click('paper-item-1-paid');
+      expect(send().disabled).toBe(true);
+      await click('paper-item-2-paid');
+      // A number after all: no longer "all paid".
+      await type('paper-item-2-left', '900');
+      expect(at('paper-item-2-paid')?.getAttribute('aria-pressed')).toBe('false');
+      await act(async () => send().click());
+      expect(onAnswer.mock.calls).toEqual([
+         ['d_debts_payslip', 'Pag-IBIG MP Loan (₱1,200): ₱4,500 is left; SSS Loan (₱905): all paid; Coop Loan (₱462): ₱900 is left']
+      ]);
+   });
+
+   it('sent twice: "no need to send it again" once, above the first question, and never over one they may leave', async () => {
+      const show = (names: string, again?: true) =>
+         act(async () =>
+            root.render(
+               h(PaperQuestionBox, {
+                  ask: { ...ask(names), ...(again ? { again } : {}) },
+                  copy: PAPERS_COPY.en,
+                  language: 'en',
+                  place: 't',
+                  onAnswer: async () => true,
+                  silent: true
+               })
+            )
+         );
+      const line = () => at('paper-question-again')?.textContent ?? null;
+      await show('pay+edited', true);
+      expect(line()).toBe('No need to send it again. One question about it:');
+      await show('edited', true);
+      expect(line()).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(host);
+      await show('pay+name', true);
+      expect(line()).toBe('No need to send it again. A few questions about it:');
+      await show('name', true);
+      expect(line()).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(host);
+      await show('pay');
+      expect(line()).toBeNull();
+   });
+
+   it('"Someone else" asks who, and why this paper', async () => {
+      await act(async () =>
+         root.render(
+            h(PaperQuestionBox, {
+               ask: ask('name'),
+               copy: PAPERS_COPY.fil,
+               language: 'fil',
+               place: 't',
+               onAnswer: async () => true,
+               silent: true
+            })
+         )
+      );
+      await click('paper-answer-other');
+      expect(host.querySelector('textarea')?.placeholder).toBe('Sino ito, at bakit ang papel na ito?');
    });
 
    it('not saved: the question stays and says so', async () => {

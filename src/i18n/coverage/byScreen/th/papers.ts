@@ -891,5 +891,11 @@ export const thPapers: Record<string, string> = {
    'Nobody helps me': 'ไม่มีใครช่วย',
    'Only me': 'ฉันคนเดียว',
    'No side income': 'ไม่มีรายได้เสริม',
-   'Answer in words': 'ตอบเป็นข้อความ'
+   'Answer in words': 'ตอบเป็นข้อความ',
+   'A loan': 'เงินกู้',
+   'What is it for?': 'เป็นค่าอะไร?',
+   'How much is left?': 'เหลืออีกเท่าไหร่?',
+   'Who is it, and why this paper?': 'เป็นใคร และทำไมถึงส่งเอกสารนี้?',
+   'No need to send it again. One question about it:': 'ไม่ต้องส่งอีกแล้ว มีคำถามเดียวเกี่ยวกับเอกสารนี้:',
+   'No need to send it again. A few questions about it:': 'ไม่ต้องส่งอีกแล้ว มีแค่ไม่กี่คำถามเกี่ยวกับเอกสารนี้:'
 };

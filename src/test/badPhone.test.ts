@@ -128,12 +128,42 @@ describe('on the page', () => {
       expect(onAnswer).toHaveBeenCalledTimes(2);
       expect(host.querySelector('[role=alert]')).toBeNull();
    });
+   it('several loans: the keyboard’s key goes to the next box, and with all of them filled it sends', async () => {
+      const onAnswer = vi.fn(async (_id: string, _said: string | File) => true);
+      const [q] = sampleQuestions('loans', 'en');
+      await act(async () =>
+         root.render(
+            h(PaperQuestionBox, {
+               ask: { doc: 'd', total: 1, open: [q] },
+               copy: PAPERS_COPY.en,
+               language: 'en',
+               place: 't',
+               silent: true,
+               onAnswer
+            })
+         )
+      );
+      const boxes = [...host.querySelectorAll('input')];
+      expect(boxes).toHaveLength(3);
+      for (const [i, box] of boxes.entries()) {
+         box.focus();
+         await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, String(1000 + i));
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+         });
+         expect(box.getAttribute('enterkeyhint')).toBe(i < 2 ? 'next' : 'send');
+         await act(async () => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+         if (i < 2) expect(document.activeElement).toBe(boxes[i + 1]);
+      }
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+      expect(onAnswer.mock.calls[0][1]).toContain('1,002');
+   });
    it('a screen reader: what we saw is read with the question, the answers are one group with its name, in the order on the screen', async () => {
       await ask('name');
       const title = host.querySelector('h3')!;
       expect(document.getElementById(title.getAttribute('aria-describedby')!)?.textContent).toContain('JUAN DELA CRUZ');
       const group = host.querySelector('[role=group]')!;
-      expect(group.getAttribute('aria-label')).toBe('Whose name is it, and why did you send this paper?');
+      expect(group.getAttribute('aria-label')).toBe('Whose name is it?');
       expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
          'It’s mine',
          'Husband or wife',

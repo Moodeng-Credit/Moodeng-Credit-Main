@@ -91,7 +91,7 @@ describe('the name on their proof of income', () => {
    });
    it('asked in the app: waits for the answer, then shows it in their words', () => {
       const line = (over: Record<string, unknown>) => on({ ...paper('LORNA S CRUZ'), questions: [{ id: 'n1' }], ...over }).lines[0];
-      expect(line({}).ask).toBe('Its pay is not counted. The app asked them whose it is and why they sent it. No answer yet.');
+      expect(line({}).ask).toBe('Its pay is not counted. The app asked them whose it is. No answer yet.');
       const answers = [{ id: 'n1', a: 'My name before I got married' }];
       expect(line({ answers }).text).toContain('They say: “My name before I got married”');
       expect(line({ answers }).ask).toBe('Its pay is not counted. If their answer explains it, approve the paper and its pay counts.');
@@ -236,9 +236,7 @@ describe('the payslip', () => {
       );
       expect(line.file?.path).toBe('u/slip.jpg');
       // Asked in the app too (2026-12-24): what it is, never what they said on video.
-      expect(line.borrower?.en).toBe(
-         'Your payslip shows ₱1,440 taken for “Other Company Charge”. What is it for? If it is a loan, how much is left?'
-      );
+      expect(line.borrower?.en).toBe('Your payslip shows ₱1,440 taken for “Other Company Charge”. What is it for?');
       expect(line.borrower?.local).toContain('Para saan ito?');
    });
    it('is quiet when they named it, when it is small, or when every line has a kind', () => {
@@ -459,7 +457,7 @@ describe('"no debts"', () => {
          'They said they pay ₱2,000 a month on loans, but ₱6,800 went to lenders in one month: Dragon Loans took ₱6,000 in 3 payments (20 Nov to 5 Dec), and Atome took ₱800 on 5 Dec.'
       );
       expect(more[0].borrower?.en).toBe(
-         'Your history shows ₱6,800 paid to loans in one month, the most to Dragon Loans. Which loans are these, and how much is left on each?'
+         'Your history shows ₱6,800 paid to loans in one month: ₱6,000 to “Dragon Loans” and ₱800 to “Atome”. How much is left on each?'
       );
       // They answered: their words are on the line, and it is not asked again. Asked and still open: not again either.
       const again = (a: string | null) =>
@@ -715,7 +713,7 @@ describe('the pay itself', () => {
          'The ₱7,990 on 30 Nov is about the payslip’s take-home, ₱8,000, so the pay did land. It came in under their own name, “Andres Demo Reyes”: moved from an account we have not seen, often a payroll bank.'
       );
       expect(quiet.borrower?.en).toBe(
-         'Your pay of ₱7,990 on 30 Nov came in from an account in your own name. Where does your employer send your pay first: which bank or app?'
+         'Your pay of ₱7,990 on 30 Nov came in from an account in your own name. Which bank or app does your employer send it to first?'
       );
       // The same to the peso, and they answered: their words, and no second question.
       const same = history([['2026-11-30', 8000, 'Andres Demo Reyes — Transfer', 2]], {});
@@ -735,7 +733,11 @@ describe('the pay itself', () => {
          [row('Jo Demo Reyes')],
          [row('Demo Reyes Trading')]
       ])
-         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['unnamed', 'name', 'pay'], unread: [] });
+         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({
+            lines: [],
+            clear: ['unnamed', 'name', 'pay'],
+            unread: []
+         });
    });
 });
 
@@ -868,8 +870,7 @@ describe('other money when pay is low', () => {
       papers.map((p) => ({ doc_type: 'payslip', created_at: '2026-12-16T02:00:00Z', ...p }));
    const help = (input: DoubtInput) => notAddingUp(input).lines.filter((l) => l.topic === 'help');
    const at = (input: DoubtInput) => help(input).map((l) => `${l.key}${l.borrower ? '?' : ''}`);
-   const PARTNER =
-      'Will a partner or family member help you pay this loan? If yes, about how much do they earn, and how often are they paid?';
+   const PARTNER = 'If a partner or family member will help you pay this loan, about how much do they earn, and how often?';
 
    it('nothing named yet: asked once, openly', () => {
       const [line, ...rest] = help({ ...low, signUp: form({ payback: 'payday' }) });
@@ -907,9 +908,7 @@ describe('other money when pay is low', () => {
       );
       expect(line.borrower?.en).toBe(PARTNER);
       const side = help({ ...low, video: says('From my salary, and my sideline.') })[0];
-      expect(side.borrower?.en).toBe(
-         'Do you have side income that will help you pay? If yes, what is it, about how much a month, and when did it last come in?'
-      );
+      expect(side.borrower?.en).toBe('Do you have side income that will help you pay? If yes, what is it, and about how much a month?');
       // Saying there is none names nobody.
       for (const no of ['My partner has no job.', 'Wala akong sideline.', 'I don’t have a side job, only my salary.'])
          expect(at({ ...low, video: says(no) }), no).toEqual(['help_any?']);
@@ -923,7 +922,7 @@ describe('other money when pay is low', () => {
       const two = help({ ...picked, docs: told(asked('help_partner', '₱700 a day')) });
       expect(two.map((l) => [l.key, l.borrower?.en])).toEqual([
          ['help_partner', undefined],
-         ['help_agree', 'Do they know about this loan, and are they OK with helping?']
+         ['help_agree', 'Are they OK with helping you pay this loan?']
       ]);
       expect(two[0].text).toContain('they said “₱700 a day”');
       expect(two[1].ask).toBe('We never contact them. They owe nothing.');
@@ -941,21 +940,17 @@ describe('other money when pay is low', () => {
       expect([line.key, line.borrower?.en]).toEqual(['help_partner', PARTNER]);
       expect(line.text).toContain('Asked about other money, they said “Asawa ko, 5,000 a month”.');
       const [side] = help({ ...low, docs: told(asked('help_any', 'Online selling, 3,000 a month')) });
-      expect(side.borrower?.en).toBe(
-         'If you have side income that will help you pay, when did it last come in, and into which GCash, Maya or bank?'
-      );
+      expect(side.borrower?.en).toBe('If you have side income that will help you pay, which GCash, Maya or bank does it come into?');
    });
    it('side income they gave at sign-up: only what is missing', () => {
       const [line, ...rest] = help({ ...low, signUp: form({ payback: 'side', side: { has: 'yes', from: ['sell'], amount: 3000 } }) });
       expect(rest).toEqual([]);
       expect(line.text).toBe('Proven pay ₱11,400 a month (payslips). They say they have side income of ₱3,000 a month (selling things).');
-      expect(line.borrower?.en).toBe(
-         'You told us about side income of about ₱3,000 a month. When did it last come in, and into which GCash, Maya or bank?'
-      );
+      expect(line.borrower?.en).toBe('You told us about side income of about ₱3,000 a month. Which GCash, Maya or bank does it come into?');
       const none = help({ ...low, signUp: form({ payback: 'side' }), docs: told(asked('help_side', 'Wala na po')) })[0];
       expect([none.ask, none.borrower]).toEqual(['It reads as no side income.', undefined]);
       expect(help({ ...low, signUp: form({ payback: 'side' }) })[0].borrower?.en).toBe(
-         'You told us about side income. What is it, about how much a month, and when did it last come in?'
+         'You told us about side income. What is it, and about how much a month?'
       );
    });
    it('they said there is no side income: a note, after everything else', () => {
@@ -992,10 +987,10 @@ describe('other money when pay is low', () => {
       const [line] = help({ ...low, signUp: form({ payback: 'payday', side }) });
       expect(line.text).toBe('Proven pay ₱11,400 a month (payslips). They say their family sends them ₱4,000 a month.');
       expect(line.borrower?.en).toBe(
-         'You told us your family sends you about ₱4,000 a month. When did it last come in, and into which GCash, Maya or bank?'
+         'You told us your family sends you about ₱4,000 a month. Which GCash, Maya or bank does it come into?'
       );
       expect(help({ ...low, signUp: form({ side: { ...side, amount: null } }) })[0].borrower?.en).toBe(
-         'You told us your family sends you money. About how much a month, and when did it last come in?'
+         'You told us your family sends you money. About how much a month?'
       );
       expect(help({ ...low, signUp: form({ side: { ...side, from: ['family', 'sell'] } }) })[0].borrower?.en).toContain(
          'about side income'
@@ -1157,9 +1152,7 @@ describe('a loan on the payslip next to "no loan"', () => {
       const found = notAddingUp({ ...base, ...no, scans: [slip(claim)] });
       const line = found.lines.find((l) => l.key === 'debts_payslip');
       expect(line?.text).toContain('₱1,000 for “Demo Salary Loan”');
-      expect(line?.borrower?.en).toBe(
-         'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay, and when is the last payment?'
-      );
+      expect(line?.borrower?.en).toBe('Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay?');
       expect(found.clear).not.toContain('debts');
    });
    // The same day: "a one time deduction", and two payslips took it. Nobody noticed.
@@ -1234,19 +1227,35 @@ describe('every loan and bank on the payslip', () => {
       expect([line.key, found.lines.length]).toEqual(['payslip_unexplained', 1]);
       expect(line.text).toBe('Of the ₱1,600 taken off, ₱450 is “SUNNY SAVINGS BANK”, ₱400 is “SUNNYBANK” and ₱350 is “EASTERN DEMO BANK”.');
       expect(line.borrower?.en).toBe(
-         'Your payslip shows money taken for 3 things: ₱450 for “SUNNY SAVINGS BANK”, ₱400 for “SUNNYBANK” and ₱350 for “EASTERN DEMO BANK”. What are they for? If they are loans, how much is left on each?'
+         'Your payslip shows money taken for 3 things: ₱450 for “SUNNY SAVINGS BANK”, ₱400 for “SUNNYBANK” and ₱350 for “EASTERN DEMO BANK”. What is each one for?'
       );
       // They said "no debts": never called clear while the banks are open.
       expect(found.clear).not.toContain('debts');
    });
    it('a few pesos to a bank is not worth a question', () => {
-      const found = notAddingUp({ ...base, scans: [slip([['SSS Contribution', 1400], ['SUNNYBANK', 200]])] });
+      const found = notAddingUp({
+         ...base,
+         scans: [
+            slip([
+               ['SSS Contribution', 1400],
+               ['SUNNYBANK', 200]
+            ])
+         ]
+      });
       expect(found.lines).toEqual([]);
    });
    it('one bank or one loan keeps the words it had', () => {
-      const one = notAddingUp({ ...base, scans: [slip([['SSS Contribution', 600], ['SUNNYBANK', 1000]])] }).lines[0];
+      const one = notAddingUp({
+         ...base,
+         scans: [
+            slip([
+               ['SSS Contribution', 600],
+               ['SUNNYBANK', 1000]
+            ])
+         ]
+      }).lines[0];
       expect(one.text).toBe('₱1,000 of the ₱1,600 taken off is “SUNNYBANK”.');
-      expect(one.borrower?.en).toBe('Your payslip shows ₱1,000 taken for “SUNNYBANK”. What is it for? If it is a loan, how much is left?');
+      expect(one.borrower?.en).toBe('Your payslip shows ₱1,000 taken for “SUNNYBANK”. What is it for?');
    });
    it('"no debts" next to several loans: all of them are named and asked about', () => {
       const loans: Array<[string, number]> = [
@@ -1256,10 +1265,14 @@ describe('every loan and bank on the payslip', () => {
          ['Demo Salary Loan', 400],
          ['Pag-IBIG MP Ln', 500]
       ];
-      const line = notAddingUp({ ...base, ...no, scans: [slip([['SSS Contribution', 100], ...loans])] }).lines.find((l) => l.key === 'debts_payslip');
-      expect(line?.text).toContain('₱500 for “Pag-IBIG MP Ln”, ₱400 for “Demo Salary Loan”, ₱300 for “SSS SLOAN”, ₱200 for “Demo Coop Loan” and 1 more.');
+      const line = notAddingUp({ ...base, ...no, scans: [slip([['SSS Contribution', 100], ...loans])] }).lines.find(
+         (l) => l.key === 'debts_payslip'
+      );
+      expect(line?.text).toContain(
+         '₱500 for “Pag-IBIG MP Ln”, ₱400 for “Demo Salary Loan”, ₱300 for “SSS SLOAN”, ₱200 for “Demo Coop Loan” and 1 more.'
+      );
       expect(line?.borrower?.en).toBe(
-         'Your payslip shows money taken for 5 loans: ₱500 for “Pag-IBIG MP Ln”, ₱400 for “Demo Salary Loan”, ₱300 for “SSS SLOAN”, ₱200 for “Demo Coop Loan” and 1 more. How much is left on each, and when is the last payment?'
+         'Your payslip shows money taken for 5 loans: ₱500 for “Pag-IBIG MP Ln”, ₱400 for “Demo Salary Loan”, ₱300 for “SSS SLOAN”, ₱200 for “Demo Coop Loan” and 1 more. How much is left on each?'
       );
    });
 });

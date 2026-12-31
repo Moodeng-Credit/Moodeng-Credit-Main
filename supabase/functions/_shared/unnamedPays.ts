@@ -169,8 +169,8 @@ export const unnamedAsk = (runs: readonly UnnamedRun[]): { en: string; local: st
    const r = runs[0];
    const [money, day] = [peso(r.php), dayForThem(r.d)];
    return {
-      en: `Your history shows ${r.n} QR payments of ${money} on ${day}, but not who got the money. Who did you pay, and what was it for?`,
+      en: `Your history shows ${r.n} QR payments of ${money} on ${day}, but not who got the money. Who did you pay?`,
       // FIL: native check
-      local: `May ${r.n} QR payment na tig-${money} sa history mo noong ${day}, pero hindi nakasulat kung sino ang nakatanggap. Sino ang binayaran mo, at para saan ito?`
+      local: `May ${r.n} QR payment na tig-${money} sa history mo noong ${day}, pero hindi nakasulat kung sino ang nakatanggap. Sino ang binayaran mo?`
    };
 };
