@@ -4,6 +4,7 @@
 // on the team card: a range proves the document spans those days, not that every row is shown (a cropped
 // screenshot). Calendar-month statements are fine: this month + last month together cover the window, and last
 // month's full statement (a PDF) is enough on its own (monthShown): many banks have no file for this month yet.
+// An account with nothing new for a while: the 30 days end on the newest day shown (historyUntil).
 // Dates are Manila days (Asia/Manila, UTC+8, no DST). Pure: no Deno, no npm, so vitest imports it too.
 
 export type Range = { from: string; to: string };
@@ -21,6 +22,8 @@ export type Coverage = {
    window: Range;
    /** Enough only because last month's full statement was sent (monthShown): that month. Absent otherwise. */
    month?: Range;
+   /** The month looked at ends before today, on the newest day shown (historyUntil): that month, enough or not. */
+   quiet?: Range;
 };
 export const WINDOW_DAYS = 30;
 export const LOOKBACK_DAYS = 35;
@@ -106,6 +109,22 @@ export const monthShown = (files: ReadonlyArray<{ mime: string; range: Range | n
    return files.some((f) => f.mime === 'application/pdf' && f.range && f.range.from <= m.from && f.range.to >= m.to) ? m : null;
 };
 
+/**
+ * THE DAY A MONTH OF HISTORY ENDS ON: app_private.history_until, the one rule, said here for this step (a test and
+ * month_end_leftovers.sh compare the two, day by day). An account with no rows for some days cannot send those days, so
+ * the newest day shown ends the month when it is the end of last month or later, or at most QUIET_DAYS before today. Pure.
+ */
+export const QUIET_DAYS = 14;
+export const historyUntil = (shown: string, today: string): string =>
+   shown >= [lastMonthOf(today).to, addDays(today, -QUIET_DAYS)].sort()[0] ? shown : today;
+/** Days we asked for stay good this many days, also when the month has moved on (app_private.history_ask_good_days). */
+export const ASK_GOOD_DAYS = 3;
+/**
+ * A file's days. on = the day we read it: an ask can only be about files we had (absent = today). prints = the last day it is
+ * for, when its last pages were not sent: those days are there, so the month never ends before them.
+ */
+export type ReadRange = Range & { on?: string; prints?: string };
+
 const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
    const out: Range[] = [];
    let start: number | null = null;
@@ -120,9 +139,12 @@ const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
    return out;
 };
 
-/** Which of the last `windowDays` days (ending today, Manila) the files cover. Pure. */
+/**
+ * Which days of the month the files cover: the `windowDays` days up to today (Manila), or up to the newest day shown when
+ * the account has nothing after it (historyUntil). Pure.
+ */
 export const coverageOf = (
-   files: ReadonlyArray<Range | null>,
+   files: ReadonlyArray<ReadRange | null>,
    today: string,
    opts: { minDays?: number; windowDays?: number; lookbackDays?: number; quietGapDays?: number; month?: Range | null } = {}
 ): Coverage => {
@@ -130,10 +152,17 @@ export const coverageOf = (
    const lookback = Math.max(windowDays, opts.lookbackDays ?? LOOKBACK_DAYS);
    const minDays = Math.min(windowDays, Math.max(1, opts.minDays ?? MIN_DAYS_DEFAULT));
    const t = dayNo(today);
+   const usable = files.filter((f): f is ReadRange => Boolean(f && isIsoDay(f.from) && isIsoDay(f.to) && f.from <= today));
+   /** Where the month ended on a day we may have asked: today, or up to ASK_GOOD_DAYS before it, with the files of then. */
+   const endOn = (day: string): number | null => {
+      const newest = usable.filter((f) => (f.on ?? today) <= day).map((f) => [f.prints ?? f.to, day].sort()[0]).sort().pop();
+      return newest ? dayNo(historyUntil(newest, day)) : null;
+   };
+   const ends = Array.from({ length: ASK_GOOD_DAYS + 1 }, (_, back) => endOn(isoOf(t - back))).filter((e): e is number => e !== null);
+   const oldest = Math.min(t - lookback + 1, ...ends.map((e) => e - windowDays + 1));
    const covered = new Set<number>();
-   for (const f of files) {
-      if (!f || !isIsoDay(f.from) || !isIsoDay(f.to)) continue;
-      const a = Math.max(dayNo(f.from), t - lookback + 1);
+   for (const f of usable) {
+      const a = Math.max(dayNo(f.from), oldest);
       const b = Math.min(dayNo(f.to), t);
       for (let d = a; d <= b; d++) covered.add(d);
    }
@@ -144,20 +173,27 @@ export const coverageOf = (
       const gap = sorted[i] - sorted[i - 1] - 1;
       if (gap > 0 && gap <= quiet) for (let d = sorted[i - 1] + 1; d < sorted[i]; d++) covered.add(d);
    }
-   const windowList = Array.from({ length: windowDays }, (_, i) => t - windowDays + 1 + i);
-   const days = Math.min(windowDays, covered.size);
+   const upTo = (end: number) => Array.from({ length: windowDays }, (_, i) => end - windowDays + 1 + i);
+   const held = (end: number) => upTo(end).filter((d) => covered.has(d)).length;
+   const lately = Math.min(windowDays, [...covered].filter((d) => d >= t - lookback + 1).length);
    const last = covered.size ? Math.max(...covered) : Number.NEGATIVE_INFINITY;
-   const recent = days >= minDays && last >= t - (RECENT_DAYS - 1);
+   const recent = lately >= minDays && last >= t - (RECENT_DAYS - 1);
    // The last 30 days are not all here, but last month's full statement is: its own days count.
    const month = !recent && opts.month ? opts.month : null;
+   // Else the month up to the newest day shown, or the one we asked for in the last days when only that one is whole.
+   const now = ends[0] ?? t;
+   const end = month ? t : !recent && held(now) < minDays ? (ends.find((e) => held(e) >= minDays) ?? now) : now;
+   const windowList = upTo(end);
+   const days = recent || end === t ? lately : held(end);
    return {
       days: month ? Math.max(days, Math.min(windowDays, daysBetween(month.from, month.to) + 1)) : days,
-      complete: recent || Boolean(month),
+      complete: recent || Boolean(month) || (end !== t && days >= minDays),
       all: windowList.every((d) => covered.has(d)),
       seen: runs(windowList, covered, true),
       need: runs(windowList, covered, false),
-      window: { from: isoOf(windowList[0]), to: today },
-      ...(month ? { month } : {})
+      window: { from: isoOf(windowList[0]), to: isoOf(end) },
+      ...(month ? { month } : {}),
+      ...(end !== t ? { quiet: { from: isoOf(windowList[0]), to: isoOf(end) } } : {})
    };
 };
 

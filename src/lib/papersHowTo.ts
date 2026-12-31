@@ -125,7 +125,8 @@ function historyPlan(paper: Pick<FaultPaper, 'id'>, { code, variant }: Pick<Pape
       case 'short_history':
          return variant === 'one_screen' ? { fix: 'end', shots: true } : { fix: 'dates' };
       case 'old_history':
-         return { fix: 'dates' };
+         // Nothing newer in that account: the guide asks which one they use now.
+         return variant === 'quiet' ? { fix: 'list', other: true } : { fix: 'dates' };
       case 'cut_off':
          return variant === 'top' ? { fix: 'whole', shots: true } : { fix: 'file' };
       case 'unreadable':

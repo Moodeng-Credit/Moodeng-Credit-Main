@@ -64,6 +64,7 @@ describe('every variant', () => {
       ['short_history-no_dates', 'Your history misses the dates we need | Send it from 30 Oct to today. | again'],
       ['short_history-plain', 'Your history shows 12 days | Send the last 30 days, or all of last month. | again'],
       ['old_history-ends', 'Your history ends on 12 Oct | Send the last 30 days, up to today. | again'],
+      ['old_history-quiet', 'Your history shows nothing after 12 Oct | Send the history of the account you use now. | again'],
       ['old_history-payslip', 'This payslip is from September | Send your latest payslips. | again'],
       ['old_history-earnings', 'These earnings are from September | Send this month’s earnings. | again'],
       ['old_history-lands', 'Your pay history stops on 28 Nov | Send it from 30 Nov to today, so your pay shows. | again'],

@@ -144,6 +144,8 @@ export type PaperSaw = {
    /** First and last day on it, YYYY-MM-DD. */
    from?: string;
    to?: string;
+   /** old_history: a second list of this account stops on the same old day, so it most likely has nothing newer. That day. */
+   quiet_since?: string;
    /** The newest file and the ones before it are counted together, so only the missing days are asked. Two months always are. */
    adds_up?: boolean;
    /** half_month: the days of each payslip we hold for that month. */
@@ -276,6 +278,7 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       provider: oneOf(Object.keys(SAW_APPS) as SawApp[], r.provider),
       kind: oneOf(SAW_KINDS, r.kind),
       ...(from && to && from > to ? {} : { from: from ?? undefined, to: to ?? undefined }),
+      quiet_since: dayOf(r.quiet_since) ?? undefined,
       adds_up: r.adds_up === true || undefined,
       // One payslip we can't read the days of = the others alone would be the wrong ask.
       slips: slips.length && slips.length <= 10 && slips.every((s) => s !== null) ? (slips as DayRange[]) : undefined,
