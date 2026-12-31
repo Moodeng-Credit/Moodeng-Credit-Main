@@ -442,3 +442,87 @@
 .pdl-hub .tile:focus-visible,.pdl-hub .go:focus-visible{outline:3px solid #7a9cff;outline-offset:2px}
 .pdl-hub .board li.ok .rk{color:#3f8a5a}
 .pdl-hub .board li .dy{font-size:13px}
+
+/* ---------- Moodeng's room (2027-01-01) ---------- */
+/* Everything in the scene is placed in % of the picture, so it keeps its spot at every width. Left = the middle of the
+   thing, bottom = where it stands (hanging things use top). */
+.pdl-hub .top-bar h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.01em;line-height:1.2}
+.pdl-hub .room-wrap{scroll-margin-top:10px}
+.pdl-hub .room{position:relative;aspect-ratio:1080/802;overflow:hidden;background:#f1d9a6}
+.pdl-hub .room img{position:absolute}
+.pdl-hub .room .room-bg{inset:0;width:100%;height:100%;object-fit:cover}
+.pdl-hub .room .rm{transform:translateX(-50%);height:auto;z-index:2}
+.pdl-hub .room .rm-curtains{left:30.3%;top:9.5%;width:62%;z-index:1}
+.pdl-hub .room .rm-painting{left:84%;top:29%;width:21%;z-index:1;filter:drop-shadow(0 2px 2px rgba(80,45,15,.3))}
+.pdl-hub .room .rm-capiz{left:61.5%;top:4%;width:11.5%;z-index:2}
+.pdl-hub .room .rm-sampaguita{left:16.5%;bottom:45.6%;width:9.5%}
+.pdl-hub .room .rm-fishbowl{left:26%;bottom:45.6%;width:10.5%}
+.pdl-hub .room .rm-radio{left:36.6%;bottom:45.6%;width:10.5%}
+.pdl-hub .room .rm-fan{left:70%;bottom:24%;width:16.5%}
+.pdl-hub .room .rm-rattan{left:86%;bottom:14%;width:26%}
+.pdl-hub .room .rm-plant{left:10.5%;bottom:17%;width:20%}
+.pdl-hub .room .rm-mat{left:52%;bottom:5.5%;width:56%}
+.pdl-hub .room .hip{z-index:4;height:45%;left:52%;clip-path:inset(0 0 1.8% 0);right:auto;bottom:9%;transform:translateX(-50%);filter:drop-shadow(0 4px 3px rgba(70,35,10,.3))}
+.pdl-hub .room .hip.dressed{height:51%;left:52%;clip-path:none;right:auto;bottom:8%}
+.pdl-hub .room .room-shelf{position:absolute;z-index:2;left:65.5%;width:30.5%;bottom:75.6%;height:18%;display:flex;align-items:flex-end;justify-content:space-around}
+.pdl-hub .room .room-shelf img{position:static;height:auto}
+.pdl-hub .room .room-shelf .t1{height:46%}
+.pdl-hub .room .room-shelf .t3{height:70%}
+.pdl-hub .room .room-shelf .t5{height:80%}
+.pdl-hub .room .room-shelf .t10{height:100%}
+.pdl-hub .room .say{left:auto;right:12px;top:12px;max-width:calc(100% - 24px);border-radius:16px 16px 16px 5px;animation:pdl-say .22s cubic-bezier(.2,.9,.3,1)}
+.pdl-hub .room .roll{left:55%;right:auto;bottom:26%;width:40px}
+.pdl-hub .room .heart{position:absolute;left:61%;right:auto;bottom:52%}
+/* The feed's bite, kept centred (the shared keyframes would drop the translateX). */
+.pdl-hub .place.fx-fed .hip{animation:pdl-munch-c .5s ease .8s 2}
+.pdl-hub .room .rm.in{animation:pdl-settle .42s cubic-bezier(.22,1,.36,1)}
+@keyframes pdl-munch-c{50%{transform:translateX(-50%) translateY(-6px) scale(1.03)}}
+@keyframes pdl-settle{from{transform:translateX(-50%) translateY(-14px) scale(1.07)}55%{transform:translateX(-50%) translateY(0) scale(.98,.96)}to{transform:translateX(-50%)}}
+@keyframes pdl-say{from{transform:translateY(6px)}}
+.pdl-hub.still .room .rm.in,.pdl-hub.still .room .say,.pdl-hub.still .place.fx-fed .hip{animation:none}
+
+/* For her room: one surface, a line between things */
+.pdl-hub .rl{margin-top:22px}
+.pdl-hub .tro-s{margin-top:18px}
+.pdl-hub .rl h2,.pdl-hub .tro-s h2{margin:0;font-size:18px;font-weight:900;letter-spacing:-.01em;line-height:1.2}
+.pdl-hub .rl-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;margin:0 2px 8px}
+.pdl-hub .rl-h span{font-size:14px;font-weight:700;color:var(--deep);font-variant-numeric:tabular-nums}
+.pdl-hub .rl ul{list-style:none;margin:0;padding:0 12px;background:#fffdf8;border-radius:18px}
+.pdl-hub .rl li{display:flex;align-items:center;gap:12px;min-height:76px;padding:8px 0}
+.pdl-hub .rl li + li{border-top:1px solid #f3dfc0}
+.pdl-hub .rl-art{flex:0 0 60px;height:60px;display:flex;align-items:center;justify-content:center}
+.pdl-hub .rl-art img{max-width:100%;max-height:100%;object-fit:contain}
+.pdl-hub .rl-w{flex:1;min-width:0}
+.pdl-hub .rl-w b,.pdl-hub .rl-ask b{display:block;font-size:16px;font-weight:800;line-height:1.2}
+.pdl-hub .rl-p{display:inline-flex;align-items:center;gap:5px;margin-top:3px;font-size:15px;font-weight:800;color:#6b4417;font-variant-numeric:tabular-nums}
+.pdl-hub .rl-p img{width:22px;height:18px;object-fit:contain}
+.pdl-hub .rl-s{flex:0 1 auto;max-width:42%;text-align:right;font-size:14px;font-weight:700;line-height:1.2;color:var(--deep)}
+.pdl-hub .rl li[data-state=owned] .rl-s{color:#2f7a3a}
+.pdl-hub .rl-get{flex:0 0 auto;min-height:44px;padding:4px 18px;border:0;border-radius:14px;background:#e6e0ff;color:#3d29b5!important;font-size:16px;font-weight:800;cursor:pointer}
+.pdl-hub .rl-get:active{background:#d8cfff}
+.pdl-hub .rl-ask{flex:1;min-width:0}
+.pdl-hub .rl-ask > div{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
+.pdl-hub .rl-yes{min-height:44px;padding:4px 18px;border:0;border-radius:14px;background:var(--pu);color:#fff!important;font-size:16px;font-weight:800;cursor:pointer}
+.pdl-hub .rl-yes[disabled]{background:#8f86c4}
+.pdl-hub .rl-no{min-height:44px;padding:4px 10px;border:0;background:none;color:var(--pud)!important;font-size:15px;font-weight:700;cursor:pointer}
+.pdl-hub .rl-note,.pdl-hub .rl-full{margin:0 2px 8px;font-size:14px;font-weight:700;color:var(--deep)}
+.pdl-hub .rl-ask .rl-note{margin:6px 0 0}
+
+/* Earned by paying on time: the trophies stand on one wooden board */
+.pdl-hub .tro-s h2{margin:0 2px}
+.pdl-hub .tro-s ul{position:relative;list-style:none;display:flex;margin:10px 0 0;padding:0}
+.pdl-hub .tro-s li{flex:0 0 25%;min-width:0;text-align:center}
+.pdl-hub .tro-s li span{display:flex;height:86px;align-items:flex-end;justify-content:center;padding-bottom:0}
+
+.pdl-hub .tro-s ul::before{content:"";position:absolute;left:0;right:0;top:86px;height:9px;border-radius:3px;background:#b9783a;box-shadow:0 2px 0 #8a5424}
+.pdl-hub .tro-s li img{height:auto}
+.pdl-hub .tro-s .t1{height:44px}
+.pdl-hub .tro-s .t3{height:62px}
+.pdl-hub .tro-s .t5{height:70px}
+.pdl-hub .tro-s .t10{height:86px}
+.pdl-hub .tro-s li b{display:block;padding:17px 3px 0;font-size:13px;font-weight:800;line-height:1.2}
+.pdl-hub .tro-s .next img{opacity:.32;filter:grayscale(1)}
+.pdl-hub .tro-s .next b{font-weight:700;color:#6d6078}
+.pdl-hub .tro-s p{margin:6px 2px 0;font-size:14px;font-weight:700;color:var(--deep)}
+/* Two-line name above the picture, so a narrow phone never draws her over it. */
+.pdl-hub .tile[data-tile=wardrobe]{padding-bottom:50px}

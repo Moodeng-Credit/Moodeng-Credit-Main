@@ -50,6 +50,10 @@ import {
    type PandesalClaim,
    type PandesalSummary,
    type RewardAmounts,
+   ROOM_IDS,
+   type RoomBuyResult,
+   type RoomId,
+   type RoomItem,
    type TodayGoal,
    type TodayLimitSlice,
    type TodayState,
@@ -607,6 +611,21 @@ export const readMissionUse = (raw: unknown): MissionUseResult => {
 const wardrobeId = (v: unknown): WardrobeId | null =>
    (WARDROBE_IDS as readonly string[]).includes(v as string) ? (v as WardrobeId) : null;
 
+const roomId = (v: unknown): RoomId | null => ((ROOM_IDS as readonly string[]).includes(v as string) ? (v as RoomId) : null);
+
+/** my_wardrobe().room: the things for her room, in the server's order. Without art in the app = left out. */
+const readRoom = (raw: unknown): RoomItem[] => {
+   const out: RoomItem[] = [];
+   for (const r of Array.isArray(raw) ? raw : []) {
+      const it = obj(r);
+      const id = roomId(it?.id);
+      const price = whole(it?.price);
+      if (!it || !id || !price || out.some((x) => x.id === id)) continue;
+      out.push({ id, price, owned: bool(it.owned) });
+   }
+   return out;
+};
+
 /** my_wardrobe(): {ok:false} / garbage = null (hidden). Items without art in the app are left out. */
 export const readWardrobe = (raw: unknown): WardrobeState | null => {
    const o = obj(raw);
@@ -624,21 +643,28 @@ export const readWardrobe = (raw: unknown): WardrobeState | null => {
    const wornId = wardrobeId(o.worn);
    const worn = wornId && items.some((i) => i.id === wornId && i.owned) ? wornId : null;
    for (const i of items) i.worn = i.id === worn;
-   return items.length ? { spend, worn, items } : null;
+   const room = readRoom(o.room);
+   return items.length ? { spend, worn, items, ...(room.length ? { room } : {}) } : null;
 };
 
 const WARDROBE_REFUSALS: WardrobeRefusal[] = ['off', 'unknown_item', 'too_fast', 'not_now', 'owned', 'short', 'error'];
-export const readWardrobeBuy = (raw: unknown, asked: WardrobeId): WardrobeBuyResult => {
+const readBuy = <T extends string>(
+   raw: unknown,
+   asked: T,
+   idOf: (v: unknown) => T | null
+): { ok: true; item: T; price: number; spend: number; repeat: boolean } | { ok: false; reason: WardrobeRefusal; need: number | null } => {
    const o = obj(raw) ?? {};
    if (o.ok === true) {
       const spend = whole(o.to_spend);
       const price = whole(o.price);
-      if (spend !== null && price !== null) return { ok: true, item: wardrobeId(o.item) ?? asked, price, spend, repeat: bool(o.repeat) };
+      if (spend !== null && price !== null) return { ok: true, item: idOf(o.item) ?? asked, price, spend, repeat: bool(o.repeat) };
       return { ok: false, reason: 'error', need: null };
    }
    const reason = WARDROBE_REFUSALS.includes(o.reason as WardrobeRefusal) ? (o.reason as WardrobeRefusal) : 'error';
    return { ok: false, reason, need: reason === 'short' ? whole(o.need) : null };
 };
+export const readWardrobeBuy = (raw: unknown, asked: WardrobeId): WardrobeBuyResult => readBuy(raw, asked, wardrobeId);
+export const readRoomBuy = (raw: unknown, asked: RoomId): RoomBuyResult => readBuy(raw, asked, roomId);
 
 export const readWardrobeWear = (raw: unknown): WardrobeWearResult => {
    const o = obj(raw) ?? {};
@@ -697,6 +723,7 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    missionUse: () => act(rpc, 'daily_mission_use', undefined, readMissionUse),
    wardrobe: () => read(rpc, 'my_wardrobe', readWardrobe),
    wardrobeBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readWardrobeBuy(raw, item)),
+   roomBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readRoomBuy(raw, item)),
    wardrobeWear: (item) => act(rpc, 'wardrobe_wear', { p_item: item }, readWardrobeWear),
    event: (kind, fields) => {
       // screen_event: at most 2 kB and 60 a minute on the server; dropped quietly on any failure.

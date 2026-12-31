@@ -8,13 +8,12 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import '@/test/showRaiseAmounts';
-
 import { ToastProvider } from '@/components/ToastSystem/contexts/ToastContext';
 
 import { store } from '@/store/store';
-import { withoutSlots } from '@/test/withoutSlots';
 import { bakeryPageHtml } from '@/test/bakeryClarity.render';
+import '@/test/showRaiseAmounts';
+import { withoutSlots } from '@/test/withoutSlots';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import { readWardrobe, readWardrobeBuy, readWardrobeWear } from '@/views/pandesal/api';
@@ -54,9 +53,14 @@ vi.mock('@/views/dashboard-v2/useDashboardV2Preview', () => ({
 const FIX = 'src/test/fixtures/wardrobe-off/';
 const CAPTURE = process.env.CAPTURE === '1';
 
-/** The dashboard with its reads answered; `wardrobe` = also answer my_wardrobe (as the app would after its fetch). */
+/**
+ * The dashboard with its reads answered; `wardrobe` = also answer my_wardrobe (as the app would after its fetch). The hub
+ * is off here: with it on, Moodeng is the door to her place (since 2027-01-01, src/test/moodengsPlace.test.ts).
+ */
 const dashboard = async (presets: string[], wardrobe = false) => {
-   const api = createMockPandesalApi(makeWorld(...presets));
+   const world = makeWorld(...presets);
+   world.on = { ...world.on, hub: false };
+   const api = createMockPandesalApi(world);
    const client = new QueryClient();
    const summary = await api.summary();
    const entry = entryFrom(summary, summary?.on.bakery ? await api.bakery() : null);

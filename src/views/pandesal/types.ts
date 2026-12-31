@@ -266,6 +266,8 @@ export interface PandesalApi {
    wardrobe(): Promise<WardrobeState | null>;
    /** `key`: one fresh uuid per intended purchase; the same key again never charges twice. */
    wardrobeBuy(item: WardrobeId, key: string): Promise<WardrobeBuyResult>;
+   /** One thing for Moodeng's room (wardrobe_buy with a room id): the same rules and request key as an outfit. */
+   roomBuy(item: RoomId, key: string): Promise<RoomBuyResult>;
    /** null = no outfit. */
    wardrobeWear(item: WardrobeId | null): Promise<WardrobeWearResult>;
    /** Measurement (screen_event): fire and forget, never throws, never blocks. */
@@ -346,9 +348,17 @@ export type MissionUseResult =
 export const WARDROBE_IDS = ['salakot', 'jeepney', 'crown', 'chef', 'raincoat', 'jersey', 'barong', 'gradcap'] as const;
 export type WardrobeId = (typeof WARDROBE_IDS)[number];
 export type WardrobeItem = { id: WardrobeId; price: number; owned: boolean; worn: boolean };
-export type WardrobeState = { spend: number; worn: WardrobeId | null; items: WardrobeItem[] };
+/** Moodeng's room (20270101200000): things from the same catalogue that stand in her room instead of being worn. */
+export const ROOM_IDS = ['mat', 'sampaguita', 'plant', 'curtains', 'fan', 'radio', 'capiz', 'rattan', 'painting', 'fishbowl'] as const;
+export type RoomId = (typeof ROOM_IDS)[number];
+export type RoomItem = { id: RoomId; price: number; owned: boolean };
+/** `room` is absent when the server sends none (older server): Moodeng's place then shows without the room. */
+export type WardrobeState = { spend: number; worn: WardrobeId | null; items: WardrobeItem[]; room?: RoomItem[] };
 export type WardrobeRefusal = 'off' | 'unknown_item' | 'too_fast' | 'not_now' | 'owned' | 'short' | 'error';
 export type WardrobeBuyResult =
    | { ok: true; item: WardrobeId; price: number; spend: number; repeat: boolean }
+   | { ok: false; reason: WardrobeRefusal; need: number | null };
+export type RoomBuyResult =
+   | { ok: true; item: RoomId; price: number; spend: number; repeat: boolean }
    | { ok: false; reason: WardrobeRefusal; need: number | null };
 export type WardrobeWearResult = { ok: true; worn: WardrobeId | null } | { ok: false; reason: 'off' | 'too_fast' | 'not_owned' | 'error' };

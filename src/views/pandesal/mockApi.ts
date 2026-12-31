@@ -13,6 +13,7 @@ import {
    readLessonWeek,
    readLimitClaim,
    readMissionUse,
+   readRoomBuy,
    readSummary,
    readToday,
    readTrade,
@@ -20,7 +21,15 @@ import {
    readWardrobeBuy,
    readWardrobeWear
 } from '@/views/pandesal/api';
-import { type ItemId, type PandesalApi, type TradeResult, WARDROBE_IDS, type WardrobeId } from '@/views/pandesal/types';
+import {
+   type ItemId,
+   type PandesalApi,
+   ROOM_IDS,
+   type RoomId,
+   type TradeResult,
+   WARDROBE_IDS,
+   type WardrobeId
+} from '@/views/pandesal/types';
 
 type Item = { id: ItemId; price: number };
 export type MockWorld = {
@@ -73,6 +82,8 @@ export type MockWorld = {
    daily: MockDaily;
    /** Moodeng's wardrobe: the switch (with spending), what they own and wear, prices in Pandesal. */
    wardrobe: { on: boolean; owned: WardrobeId[]; worn: WardrobeId | null; prices: Record<WardrobeId, number> };
+   /** Moodeng's room (needs the wardrobe switch): null = a server without it. */
+   room: { owned: RoomId[]; prices: Record<RoomId, number> } | null;
 };
 
 /** The catalogue's prices (20261201203000_moodeng_wardrobe.sql seed). */
@@ -85,6 +96,20 @@ const WARDROBE_PRICES: Record<WardrobeId, number> = {
    jersey: 40,
    barong: 50,
    gradcap: 60
+};
+
+/** The room's prices (20270101200000_moodengs_room.sql seed). */
+export const ROOM_PRICES: Record<RoomId, number> = {
+   mat: 8,
+   sampaguita: 10,
+   plant: 12,
+   curtains: 15,
+   fan: 18,
+   radio: 20,
+   capiz: 25,
+   rattan: 30,
+   painting: 35,
+   fishbowl: 45
 };
 
 export type MockDaily = {
@@ -181,7 +206,8 @@ export const baseWorld = (): MockWorld => ({
    gamesCap: 10,
    clarity: true,
    daily: baseDaily(),
-   wardrobe: { on: false, owned: [], worn: null, prices: { ...WARDROBE_PRICES } }
+   wardrobe: { on: false, owned: [], worn: null, prices: { ...WARDROBE_PRICES } },
+   room: null
 });
 
 /** Named starting points (the prototypes' reviewer presets, minus "save for next month"). */
@@ -291,6 +317,13 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    today_waited: (w) => Object.assign(w, { daily: { ...w.daily, waitedOut: 50, goal: { kind: 'next', amount: 1 } } }),
    // Moodeng's wardrobe (switch 'wardrobe'; off in every other preset)
    wardrobe: (w) => Object.assign(w, { wardrobe: { ...w.wardrobe, on: true } }),
+   // Moodeng's room: open and empty / with three things in it.
+   room: (w) => Object.assign(w, { wardrobe: { ...w.wardrobe, on: true }, room: { owned: [], prices: { ...ROOM_PRICES } } }),
+   furnished: (w) =>
+      Object.assign(w, {
+         wardrobe: { ...w.wardrobe, on: true },
+         room: { owned: ['mat', 'plant', 'curtains'], prices: { ...ROOM_PRICES } }
+      }),
    dressed: (w) => Object.assign(w, { wardrobe: { ...w.wardrobe, on: true, owned: ['salakot', 'chef'], worn: 'chef' } })
 };
 
@@ -570,7 +603,8 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                price: w.wardrobe.prices[id],
                owned: w.wardrobe.owned.includes(id),
                worn: id === w.wardrobe.worn
-            }))
+            })),
+            ...(w.room ? { room: ROOM_IDS.map((id) => ({ id, price: w.room?.prices[id], owned: w.room?.owned.includes(id) })) } : {})
          });
       },
       wardrobeBuy: async (item, key) => {
@@ -587,6 +621,21 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          wardrobeKeys.set(key, item);
          return readWardrobeBuy({ ok: true, item, price, to_spend: w.spend, repeat: false }, item);
       },
+      roomBuy: async (item, key) => {
+         await wait('wardrobe_buy');
+         const first = roomKeys.get(key);
+         if (first && w.room)
+            return readRoomBuy({ ok: true, item: first, price: w.room.prices[first], to_spend: w.spend, repeat: true }, item);
+         if (!w.wardrobe.on || !spendOn()) return readRoomBuy(off, item);
+         if (!w.room) return readRoomBuy({ ok: false, reason: 'unknown_item' }, item);
+         if (w.room.owned.includes(item)) return readRoomBuy({ ok: false, reason: 'owned' }, item);
+         const price = w.room.prices[item];
+         if (w.spend < price) return readRoomBuy({ ok: false, reason: 'short', need: price - w.spend }, item);
+         w.spend -= price;
+         w.room.owned.push(item);
+         roomKeys.set(key, item);
+         return readRoomBuy({ ok: true, item, price, to_spend: w.spend, repeat: false }, item);
+      },
       wardrobeWear: async (item) => {
          await wait('wardrobe_wear');
          if (!w.wardrobe.on || !spendOn()) return readWardrobeWear(off);
@@ -599,6 +648,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       }
    };
    const wardrobeKeys = new Map<string, WardrobeId>();
+   const roomKeys = new Map<string, RoomId>();
    // bakery_trade with a key: the same key again answers the first result (repeat: true) and takes nothing twice.
    const byKey = new Map<string, TradeResult>();
    const keyedTrade = async (item: ItemId, key: string): Promise<TradeResult> => {
@@ -722,6 +772,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       lessonAnswer: safe(api.lessonAnswer, () => readLessonAnswer(err)),
       wardrobe: safe(api.wardrobe, () => null),
       wardrobeBuy: (item, key) => api.wardrobeBuy(item, key).catch(() => readWardrobeBuy(err, item)),
+      roomBuy: (item, key) => api.roomBuy(item, key).catch(() => readRoomBuy(err, item)),
       wardrobeWear: safe(api.wardrobeWear, () => readWardrobeWear(err)),
       event: api.event
    };
