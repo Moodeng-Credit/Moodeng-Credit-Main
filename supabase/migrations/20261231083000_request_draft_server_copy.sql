@@ -64,7 +64,7 @@ $o$, $n$    nullif(left(btrim(coalesce(p_stopped_at, '')), 40), ''),
 $n$),
         ($o$    stopped_at = excluded.stopped_at,
     started_at$o$, $n$    stopped_at = excluded.stopped_at,
-    -- 20261231080000: left out = stays. A new request (the last one was sent, or a week went by) starts without them.
+    -- 20261231083000: left out = stays. A new request (the last one was sent, or a week went by) starts without them.
     pay_in_parts = case when excluded.pay_in_parts is not null then excluded.pay_in_parts
                         when d.sent_at is null and d.updated_at > now() - interval '7 days' and d.amount is not distinct from excluded.amount then d.pay_in_parts end,
     referral_code = coalesce(excluded.referral_code, case when d.sent_at is null and d.updated_at > now() - interval '7 days' then d.referral_code end),
@@ -85,7 +85,7 @@ $n$),
       select * from (values
         ($o$ and x.sent_at is null and x.stopped_at in ('papers', 'video_answers')$o$, $n$ and x.sent_at is null$n$),
         ($o$'due_date', d.due_date, 'stopped_at', d.stopped_at);$o$, $n$'due_date', d.due_date, 'stopped_at', d.stopped_at,
-      -- 20261231080000: false = only for the page to compare with, no card
+      -- 20261231083000: false = only for the page to compare with, no card
       'card', coalesce(d.stopped_at in ('papers', 'video_answers'), false),
       'pay_in_parts', d.pay_in_parts, 'steps_done', d.steps_done, 'referral', app_private.draft_referral(v_uid, d.referral_code));$n$)
       ) t(old, new)

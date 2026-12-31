@@ -15,7 +15,7 @@ type RequestBase = { amount: number; repay: number | null; reason: string; at: s
 /** Filled in, stopped on the papers or the video questions: it is not on the board and nobody else sees it. */
 export type DraftRequest = RequestBase & { stage: 'draft'; dueDate: string | null; step: 'papers' | 'video_answers' } & DraftKept;
 /**
- * What the team's copy keeps besides the terms (migration 20261231080000), for a phone that has no copy of its own. An older database
+ * What the team's copy keeps besides the terms (migration 20261231083000), for a phone that has no copy of its own. An older database
  * sends none of it. `payInParts` null = not known.
  */
 type DraftKept = {

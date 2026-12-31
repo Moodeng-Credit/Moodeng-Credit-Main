@@ -1,4 +1,4 @@
--- Checks for 20261231080000_request_draft_server_copy (run by request_draft_copy.sh). Made-up people and numbers only.
+-- Checks for 20261231083000_request_draft_server_copy (run by request_draft_copy.sh). Made-up people and numbers only.
 \if :{?before}
 -- Drafts from before the migration, and what each owner saw then.
 update public.telegram_bot_settings set value = 'on' where key = 'request_status_card';

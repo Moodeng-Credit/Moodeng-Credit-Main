@@ -323,7 +323,7 @@ describe('going on from the card', () => {
    });
 });
 
-// Migration 20261231080000: the team's copy also keeps "in 2 parts", the code and the finished steps, wherever they stopped.
+// Migration 20261231083000: the team's copy also keeps "in 2 parts", the code and the finished steps, wherever they stopped.
 describe('what the team’s copy keeps for another phone', () => {
    const now = Date.parse('2026-12-21T07:00:00Z');
    const CODE = { id: 'r1', code: 'SAMPLE', boostAmount: 0 };
