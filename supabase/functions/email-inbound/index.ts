@@ -4,6 +4,7 @@ import { isCallInbox } from '../_shared/placeholderEmail.ts';
 
 import { isAutomatedEmail } from '../_shared/inboundEmailFilter.ts';
 import { alertTeam, postToTicket } from '../_shared/supportTickets.ts';
+import { isTicketDoor, ticketDoor } from '../_shared/ticketDoor.ts';
 import { recordVoucherEmailEvent } from '../_shared/voucherClaims.ts';
 
 // Inbound-email → support ticket.
@@ -11,18 +12,14 @@ import { recordVoucherEmailEvent } from '../_shared/voucherClaims.ts';
 // support@moodeng.app lives on Namecheap Private Email (IMAP/SMTP only, no REST API). Rather
 // than poll IMAP from an edge function (a bad fit for Deno Deploy's socket model), inbound mail
 // is *forwarded* into a webhook provider — Resend Inbound (MX on a reply subdomain) or a
-// Cloudflare Email Worker — which POSTs the parsed message here. We mirror it into the same
-// widget_conversations ticket model the live chat uses (a row + a Discord forum thread), so the
-// team replies to email the same way as to chat. The widget API opens channel 'email' threads in
-// their own forum (its SUPPORT_EMAIL_CHANNEL_ID env var on Vercel) so they don't mix with Messenger
-// and website chats in #web-support; without it they fall back to the shared forum. The message goes through the widget API's /api/message
-// (_shared/supportTickets.ts), exactly like a website chat message: saved in widget_messages and posted
-// by the Discord bot into the ticket thread with Reply / Resolve / Quick reply. (It used to post with
-// a Discord webhook secret that was never set on this project, so no email ever reached Discord.)
+// Cloudflare Email Worker — which POSTs the parsed message here. We keep it in the same
+// widget_conversations ticket model as Messenger and the website chat: one row per conversation, the
+// messages in widget_messages. The message is saved through the ticket door (_shared/ticketDoor.ts,
+// reached by postToTicket in _shared/supportTickets.ts), which also posts the email to the team's
+// Telegram. Until 2027-01-01 the door was a program on Vercel that copied tickets to Discord, where
+// nobody read them; this function hosts the door now (see the top of the handler).
 //
-// Replies: a team member's Reply in Discord is saved as an 'agent' message, and the existing
-// nudge-away-replies sweep emails it to the sender (visitor_email). The team can also reply straight
-// from the mailbox: the sender's address is on the ticket.
+// Replies: the team answers from the support@ mailbox. The sender's address is on the Telegram post.
 //
 // Sending events: the same Resend webhook also delivers email.delivered / email.opened /
 // email.bounced for mail we send. Voucher emails stamp their claim and update the team's card
@@ -261,6 +258,12 @@ serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
    if (req.method !== 'POST') return jsonResponse({ error: 'method_not_allowed' }, 405);
 
+   // The ticket door (_shared/ticketDoor.ts): other functions save a ticket message at <this function>/api/message.
+   // It has its own check (the ticket's token), so it comes before the mail secret.
+   if (isTicketDoor(req.url)) {
+      return ticketDoor(req, createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''));
+   }
+
    const secret = Deno.env.get('EMAIL_INBOUND_SECRET')?.trim();
    if (!secret) {
       console.error('[email-inbound] EMAIL_INBOUND_SECRET not set — refusing to accept unauthenticated mail');
@@ -371,7 +374,7 @@ serve(async (req) => {
       if (await postToTicket(conv, ticketText)) return;
       await alertTeam(
          supabase,
-         `📧 An email to support@ from ${email.fromName ? `${email.fromName} <${email.fromEmail}>` : email.fromEmail} couldn't reach the Discord support ticket:\n"${email.subject}"\n> ${email.body.slice(0, 400)}`
+         `📧 An email to support@ from ${email.fromName ? `${email.fromName} <${email.fromEmail}>` : email.fromEmail} couldn't be saved as a ticket:\n"${email.subject}"\n> ${email.body.slice(0, 400)}`
       );
    };
 
