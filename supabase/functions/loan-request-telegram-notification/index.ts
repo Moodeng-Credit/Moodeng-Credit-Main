@@ -27,7 +27,7 @@ import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { sendIdTelegram } from '../_shared/idTrack.ts';
-import { holdCardNote } from '../_shared/requestHoldWords.ts';
+import { holdCardNote, readWaitCardNote } from '../_shared/requestHoldWords.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -322,7 +322,16 @@ serve(async (req) => {
       const loanUrl = buildLoanUrl(loan.id);
       // A request on hold isn't shown to lenders yet: tell the team why, and don't broadcast it.
       const cap = loan.borrower_user_id ? await capStatus(supabase, loan.id).catch(() => null) : null;
+      // Sent before we had read their papers: our software's turn, not "they have not sent the info".
+      const readWait =
+         loan.on_hold_since && loan.on_hold_reason === 'awaiting_proof'
+            ? await supabase.rpc('request_read_message', { p_loan: loan.id, p_kind: 'state' }).then(
+                 ({ data }) => readWaitCardNote((data as { state?: unknown } | null)?.state),
+                 () => null
+              )
+            : null;
       const holdNote =
+         readWait ? readWait :
          loan.on_hold_since && loan.on_hold_reason === 'over_cap'
             ? `🚧 OVER THEIR CAP: cap $${cap?.cap ?? '?'}, $${cap?.inUse ?? '?'} already in use, asking $${loan.loan_amount}.` +
               (cap?.note ? ` Cap note: ${cap.note}` : '') +

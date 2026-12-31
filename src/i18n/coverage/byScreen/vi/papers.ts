@@ -4,7 +4,9 @@ export const viPapers: Record<string, string> = {
    'We got your paper 💜': 'Chúng tôi đã nhận được giấy tờ của bạn 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời. Bạn không cần gửi lại.',
-   'You can go back and send your request now.': 'Bạn có thể quay lại và gửi yêu cầu ngay bây giờ.',
+   'You can send your request now. We will read your paper after that.':
+      'Bạn có thể gửi yêu cầu ngay bây giờ. Sau đó chúng tôi sẽ đọc giấy tờ của bạn.',
+   'We read new papers a few times a day. No need to send it again.': 'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Không cần gửi lại.',
    'You can finish your loan request after we read it.': 'Bạn có thể hoàn tất yêu cầu vay sau khi chúng tôi đọc xong.',
    'You can close this page.': 'Bạn có thể đóng trang này.',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':

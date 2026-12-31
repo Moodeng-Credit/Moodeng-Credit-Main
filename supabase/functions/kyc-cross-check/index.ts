@@ -58,6 +58,7 @@ import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { checkProofBets } from '../_shared/proofBets.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
+import { tellRequestRead } from '../_shared/requestRead.ts';
 import {
    pingProofRequest,
    readProofAnswers,
@@ -467,6 +468,8 @@ const handle = async (req: Request): Promise<Response> => {
       proof_fund_anyway?: string;
       proof_back_on_board?: string;
       papers_waiting?: string;
+      request_up?: string;
+      request_needs?: string;
       pay_landing_backfill?: boolean;
       after?: string;
       prescreen?: string;
@@ -1023,6 +1026,14 @@ const handle = async (req: Request): Promise<Response> => {
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_fund_anyway ? await postFundAnyway(svc, id) : await postBackOnBoard(svc, id));
+   }
+   // {"request_up": loan id} / {"request_needs": loan id}: a request that was sent before we had read its papers is on the board now, or
+   // needs one more thing (called by app_private.request_read_up and read_wait_tell, 20261231235500).
+   if (body.request_up || body.request_needs) {
+      const id = body.request_up ?? body.request_needs ?? '';
+      if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad loan id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tellRequestRead(svc, id, body.request_up ? 'up' : 'needs'));
    }
    // {"papers_waiting": id}: papers they sent wait for a person to look (called by app_private.papers_ask).
    if (body.papers_waiting) {

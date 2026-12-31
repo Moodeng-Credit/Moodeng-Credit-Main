@@ -4,7 +4,10 @@ export const idPapers: Record<string, string> = {
    'We got your paper 💜': 'Dokumenmu sudah kami terima 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban. Tidak perlu mengirimnya lagi.',
-   'You can go back and send your request now.': 'Kamu bisa kembali dan mengirim permintaanmu sekarang.',
+   'You can send your request now. We will read your paper after that.':
+      'Kamu bisa mengirim permintaanmu sekarang. Setelah itu kami membaca dokumenmu.',
+   'We read new papers a few times a day. No need to send it again.':
+      'Kami membaca dokumen baru beberapa kali sehari. Tidak perlu dikirim lagi.',
    'You can finish your loan request after we read it.': 'Kamu bisa menyelesaikan permintaan pinjamanmu setelah kami membacanya.',
    'You can close this page.': 'Kamu boleh tutup halaman ini.',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':

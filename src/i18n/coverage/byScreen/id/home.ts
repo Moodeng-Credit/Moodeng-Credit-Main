@@ -491,4 +491,24 @@ export const idHome: Record<string, string> = {
    'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'PDF ini terkunci. Dari GCash? Ketik nomor GCash-mu. Kalau bukan, ketik kata sandi file-nya.',
    'It is locked. Type the file’s password.': 'PDF ini terkunci. Ketik kata sandi file-nya.',
+   'Sent. We’ll read your papers':
+      'Terkirim. Berikutnya kami membaca dokumenmu',
+   'This can take an hour or two. If they’re okay, it goes to moo-lenders by itself.':
+      'Ini bisa memakan waktu satu atau dua jam. Kalau dokumennya oke, permintaanmu otomatis sampai ke moo-lenders.',
+   'We read papers sent at night in the morning. If they’re okay, it goes to moo-lenders by itself.':
+      'Dokumen yang dikirim malam kami baca di pagi hari. Kalau oke, permintaanmu otomatis sampai ke moo-lenders.',
+   'A clearer proof of income':
+      'Bukti penghasilan yang lebih jelas',
+   'We need one for this amount.':
+      'Kami butuh ini untuk jumlah ini.',
+   'The one you sent doesn’t show your income clearly enough.':
+      'Yang kamu kirim belum cukup jelas menunjukkan penghasilanmu.',
+   'The one you sent shows too few days for this amount.':
+      'Yang kamu kirim harinya terlalu sedikit untuk jumlah ini.',
+   'The one you sent is too old for this loan.':
+      'Yang kamu kirim sudah terlalu lama untuk pinjaman ini.',
+   'We couldn’t read the one you sent. Sorry, that was on our side.':
+      'Kami tidak bisa membaca yang kamu kirim. Maaf, itu dari pihak kami.',
+   'Send your GCash, Maya or bank history for these days, every page. Payslips for the same days are fine too.':
+      'Kirim riwayat GCash, Maya, atau bank untuk hari-hari ini, semua halaman. Slip gaji untuk hari yang sama juga boleh.',
 };

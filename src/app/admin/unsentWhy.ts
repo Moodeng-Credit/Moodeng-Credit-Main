@@ -13,7 +13,23 @@ export type WhyPaper = {
    ask?: { open?: Array<{ q: string; optional?: boolean }> };
    checking?: boolean;
    whose?: { who?: string | null; name?: string | null };
+   /** 'claude' = sent, and in Claude's waiting line. */
+   wait?: string | null;
 };
+
+/** Sent before we had read their proof of income: what still keeps it off the board (app_private.request_read_state). */
+export type ReadWait = { state: 'unread' | 'question' | 'needs' | 'team'; missing?: string | null } | null;
+/** The same, in the team's words. Pure. */
+export const readWaitWords = (r: ReadWait | undefined): string | null =>
+   !r
+      ? null
+      : r.state === 'unread'
+        ? 'proof of income: Claude reads it at the next batch'
+        : r.state === 'question'
+          ? 'proof of income: our AI asked them something, not answered'
+          : r.state === 'needs'
+            ? 'proof of income: read, not enough for this amount. The app asks them for a clearer one'
+            : 'proof of income: read, not enough. Something else came in since, a person decides';
 
 /** Where someone who is not approved yet stands (app_private.person_stage, the same words as Stuck people). */
 export type StuckFact = {
@@ -33,7 +49,7 @@ export type UnsentWhy = {
    park: boolean;
    pass: { reason: string; ends_at: string; by: string | null } | null;
    papers: WhyPaper[] | null;
-   sent: { id: string; amount: number; hold: string | null; hold_since: string | null; created_at: string } | null;
+   sent: { id: string; amount: number; hold: string | null; hold_since: string | null; created_at: string; read?: ReadWait } | null;
    out: { id: string; amount: number; repay: number | null; due_date: string | null } | null;
    /** What the paper checks found (public.admin_paper_checks). */
    checks?: PaperCheck[];
@@ -101,6 +117,8 @@ export function paperLine(p: WhyPaper, checks?: readonly PaperCheck[]): PaperLin
    if (p.state === 'reading') return { label: p.label, words: 'Sent, being read', tone: 'wait' };
    const failed = p.state === 'waiting_team' ? failedOn(p.id, checks) : [];
    if (failed.length) return { label: p.label, words: `Sent, a person must look: ${failed.join('; ')}`, tone: 'wait' };
+   if (p.state === 'waiting_team' && p.wait === 'claude')
+      return { label: p.label, words: 'Sent, Claude reads it at the next batch', tone: 'wait' };
    if (p.state === 'waiting_team') return { label: p.label, words: 'Sent, our read failed: a person must look', tone: 'wait' };
    if (p.state === 'not_enough') {
       const why = p.code === 'short_history' && p.days ? `history shows ${p.days} days` : (CODE_WORDS[p.code ?? ''] ?? 'needs a fix');
@@ -153,9 +171,10 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
    if (why.sent) {
       const sent = `Sent ${money(why.sent.amount)} on ${day(why.sent.created_at)}`;
       if (why.sent.hold === 'awaiting_proof') {
+         const income = readWaitWords(why.sent.read);
          const what = blocking.length
             ? blocking.map((p) => `${p.label.toLowerCase()} (${p.words.toLowerCase()})`).join('; ')
-            : 'nobody has looked yet';
+            : (income ?? 'nobody has looked yet');
          return {
             papers,
             checks,

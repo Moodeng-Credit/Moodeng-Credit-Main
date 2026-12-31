@@ -4,7 +4,8 @@ export const thPapers: Record<string, string> = {
    'We got your paper 💜': 'เราได้รับเอกสารของคุณแล้ว 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ ไม่ต้องส่งอีก',
-   'You can go back and send your request now.': 'คุณกลับไปส่งคำขอของคุณได้เลยตอนนี้',
+   'You can send your request now. We will read your paper after that.': 'คุณส่งคำขอได้เลยตอนนี้ แล้วเราจะอ่านเอกสารของคุณหลังจากนั้น',
+   'We read new papers a few times a day. No need to send it again.': 'เราอ่านเอกสารใหม่วันละหลายรอบ ไม่ต้องส่งซ้ำ',
    'You can finish your loan request after we read it.': 'คุณทำคำขอเงินกู้ให้เสร็จได้หลังจากเราอ่านเอกสารแล้ว',
    'You can close this page.': 'คุณปิดหน้านี้ได้เลย',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
