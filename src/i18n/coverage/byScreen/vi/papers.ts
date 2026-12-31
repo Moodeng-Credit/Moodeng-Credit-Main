@@ -752,6 +752,12 @@ export const viPapers: Record<string, string> = {
    'This is one half. Send the other payslip too.': 'Đây mới là một nửa. Hãy gửi cả phiếu lương còn lại.',
    'We need 2–3 months of payments. Send the older ones too.':
       'Chúng tôi cần các khoản nhận trong 2–3 tháng. Hãy gửi cả những khoản cũ hơn.',
+   'This is more than one account. Send the rest of the one you use most.':
+      'Đây là nhiều hơn một tài khoản. Gửi phần còn thiếu của tài khoản bạn dùng nhiều nhất.',
+   'Some pages are missing. Send every page.': 'Thiếu một số trang. Hãy gửi đủ mọi trang.',
+   'Your screenshots start in the middle. Scroll to the top and start there.':
+      'Ảnh chụp màn hình bắt đầu từ giữa danh sách. Cuộn lên trên cùng và bắt đầu từ đó.',
+   'This page has no list of transactions. Send every page.': 'Trang này không có danh sách giao dịch. Hãy gửi đủ mọi trang.',
    'No money comes in here. Send the account you use most.': 'Không có tiền vào ở đây. Hãy gửi tài khoản bạn dùng nhiều nhất.',
    'Your pay isn’t on this. Send the account it goes into.': 'Giấy này không có lương của bạn. Hãy gửi tài khoản nhận lương.',
    'This isn’t a GCash or bank history. Send that.': 'Đây không phải lịch sử GCash hay ngân hàng. Hãy gửi lịch sử đó.',

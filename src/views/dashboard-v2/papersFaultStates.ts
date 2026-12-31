@@ -99,6 +99,39 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'short_history-no_dates': one('two', 'short_history', 'no_dates', gcash),
    'short_history-plain': one('history', 'short_history', 'plain', undefined, { days: 12 }),
 
+   // The rows as the server gives them for four of the made-up test papers (20261231150000).
+   'short_history-accounts': one(
+      'history',
+      'short_history',
+      'accounts',
+      {
+         as: 'pdf',
+         accounts: 2,
+         account_days: [
+            { last4: '4417', from: '2026-11-01', to: '2026-11-15', days: 15 },
+            { last4: '6620', from: '2026-11-16', to: '2026-11-30', days: 15 }
+         ]
+      },
+      { days: 15, window: { from: '2026-11-01', to: '2026-11-30', seen: [{ from: '2026-11-01', to: '2026-11-15' }], as: 'pdf' } }
+   ),
+   'short_history-middle': one(
+      'history',
+      'short_history',
+      'middle',
+      { ...gcash, as: 'photos', top: 'not_shown', from: '2026-12-02', to: '2026-12-25', adds_up: true },
+      {
+         days: 24,
+         window: { from: '2026-12-02', to: '2026-12-31', seen: [{ from: '2026-12-02', to: '2026-12-25' }], app: 'gcash', as: 'photos' }
+      }
+   ),
+   'short_history-pages': one(
+      'history',
+      'short_history',
+      'pages',
+      { as: 'pdf', cut: 'pages', from: '2026-11-01', to: '2026-11-14', adds_up: true },
+      { days: 14, window: { from: '2026-11-01', to: '2026-11-30', seen: [{ from: '2026-11-01', to: '2026-11-14' }], as: 'pdf' } }
+   ),
+
    'old_history-ends': one('history', 'old_history', 'ends', { from: '2026-09-14', to: '2026-10-12' }),
    'old_history-quiet': one('history', 'old_history', 'quiet', {
       from: '2026-09-14',
@@ -153,6 +186,7 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'no_money-out_only': one('history', 'no_money', 'out_only', { flow: 'out_only' }),
    'no_money-small_in': one('history', 'no_money', 'small_in', { flow: 'small' }),
    'no_money-empty': one('history', 'no_money', 'empty', { flow: 'empty' }),
+   'no_money-summary': one('history', 'no_money', 'summary', { why: 'no_rows' }),
    'no_money-cash': one('lands', 'no_money', 'cash'),
    'no_money-plain': one('history', 'no_money', 'plain'),
 

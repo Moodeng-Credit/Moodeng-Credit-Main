@@ -17,7 +17,8 @@ import {
    type PaperSaw,
    type PapersLanguage,
    SAW_APPS,
-   type SawApp
+   type SawApp,
+   sawFind
 } from '@/lib/papersStep';
 import {
    addNowIn,
@@ -41,6 +42,8 @@ export type FaultVariant =
    | 'so_far'
    | 'one_screen'
    | 'no_dates'
+   | 'accounts'
+   | 'middle'
    // old_history
    | 'ends'
    | 'quiet'
@@ -55,7 +58,7 @@ export type FaultVariant =
    | 'home_screen'
    | 'history'
    | 'other_name'
-   // cut_off
+   // cut_off (pages: short_history too)
    | 'top'
    | 'corners'
    | 'pages'
@@ -75,6 +78,7 @@ export type FaultVariant =
    | 'out_only'
    | 'small_in'
    | 'empty'
+   | 'summary'
    | 'cash'
    // short_earnings
    | 'months'
@@ -96,13 +100,15 @@ export type PaperFault = {
    alt?: string;
    title: string;
    send: string;
+   /** What the two sentences are about, one a line: each account with its days. */
+   list?: string[];
    action: FaultAction;
 };
 /**
  * A card's words. Two that are no fault code, in the same card: 'web_pay', a link's own ask (webPayCard), and 'payslips_before',
  * which payslips to send before the first one (@/lib/payslipsBefore).
  */
-export type FaultCardWords = Pick<PaperFault, 'picture' | 'month' | 'alt' | 'title' | 'send'> & {
+export type FaultCardWords = Pick<PaperFault, 'picture' | 'month' | 'alt' | 'title' | 'send' | 'list'> & {
    code: PaperCode | 'web_pay' | 'payslips_before';
    variant: string;
 };
@@ -170,6 +176,10 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'payslips_before-week',
    'payslips_before-day',
    'short_history-one_go',
+   'short_history-accounts',
+   'short_history-middle',
+   'short_history-pages',
+   'no_money-summary',
    'old_history-lands_plain',
    'wrong_paper-not_payslip'
 ]);
@@ -452,6 +462,29 @@ function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
          ? `${days} araw pa lang ang nasa ${it} mo` // FIL: native check
          : `Your ${it} shows ${days} ${days === 1 ? 'day' : 'days'} so far`;
 
+   const find = sawFind(paper);
+   if (find === 'accounts') return severalAccounts(paper, fil);
+   if (find === 'pages' && saw?.to)
+      return say(
+         'pages',
+         fil ? `Hanggang ${dayMonthOf(saw.to)} lang ang statement mo` : `Your statement stops at ${dayMonthOf(saw.to)}`, // FIL: native check
+         saw.as === 'pdf'
+            ? fil
+               ? 'May kulang na page. I-send ang buong PDF, lahat ng page.' // FIL: native check
+               : 'Some pages are missing. Send the whole PDF, every page.'
+            : fil
+              ? 'May kulang na page. I-send ang lahat ng page.' // FIL: native check
+              : 'Some pages are missing. Send every page.'
+      );
+   if (find === 'middle')
+      return say(
+         'middle',
+         fil ? 'Wala ang itaas ng listahan mo' : 'Your screenshots start in the middle', // FIL: native check
+         fil
+            ? `Pumunta sa pinakataas ng history mo at kunan ang bawat screen pababa. Kailangan namin ang ${list}.` // FIL: native check
+            : `Scroll to the very top of your history, then screenshot down from there. We need ${list}.`,
+         rest ? 'add' : 'again'
+      );
    if (rest && paper.window) {
       const { seen } = paper.window;
       if (isCrumb(paper))
@@ -513,6 +546,31 @@ function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
          all
       );
    return say('plain', fil ? `Kulang ang araw sa ${it} mo` : `Your ${it} is too short`, all); // FIL: native check
+}
+
+/** More than this many lines and the card is a list, not an ask: the accounts with the most days stay. */
+const ACCOUNTS_SHOWN = 3;
+/** "1 to 15 Nov", "28 Nov to 3 Dec". */
+const daysWords = ({ from, to }: DayRange, fil: boolean): string =>
+   monthIndex(from) === monthIndex(to)
+      ? halfWords(dayNo(from), dayNo(to), from, fil)
+      : `${dayMonthOf(from)} ${fil ? 'hanggang' : 'to'} ${dayMonthOf(to)}`;
+/** Several accounts in one send: their days never add up. Each by the last four numbers printed on it, else by its place. */
+function severalAccounts({ saw, from }: FaultPaper, fil: boolean): Words {
+   const each = (saw?.account_days ?? []).map((a, i) => ({ ...a, name: a.last4 ? `•••${a.last4}` : `Account ${i + 1}` }));
+   const most = new Set([...each].sort((a, b) => b.days - a.days).slice(0, ACCOUNTS_SHOWN));
+   const lines = each.filter((a) => most.has(a)).map((a) => `${a.name}: ${daysWords(a, fil)}`);
+   return {
+      ...say(
+         'accounts',
+         fil ? `${saw?.accounts} account ang mga ito` : `These are ${saw?.accounts} accounts`, // FIL: native check
+         fil
+            ? `${from ? 'Dalawang buwan' : 'Isang buwan'} ng ISANG account ang kailangan. I-send ang kulang ng account na pinakagamit mo.` // FIL: native check
+            : `We need ${from ? 'two months' : 'one month'} of ONE of them. Send the rest of the one you use most.`,
+         'add'
+      ),
+      ...(lines.length ? { list: lines } : {})
+   };
 }
 
 // ── 2 ── too old ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -869,6 +927,13 @@ function lockedPdf(paper: FaultPaper, fil: boolean): Words {
 // ── 8 ── no money coming in ─────────────────────────────────────────────────────────────────────────────────────────
 function noMoney(paper: FaultPaper, fil: boolean): Words {
    const most = fil ? 'I-send ang account na mas ginagamit mo.' : 'Send the account you use most.';
+   // Its days are printed and no row at all: the list is on the other pages. Not an account without money.
+   if (sawFind(paper) === 'summary')
+      return say(
+         'summary',
+         fil ? 'Walang listahan sa page na ito' : 'This page has no list of transactions', // FIL: native check
+         fil ? 'I-send ang buong statement, lahat ng page.' : 'Send the whole statement, with every page.' // FIL: native check
+      );
    switch (paper.saw?.flow) {
       case 'out_only':
          return say(

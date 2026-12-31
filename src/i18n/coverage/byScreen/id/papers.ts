@@ -748,6 +748,12 @@ export const idPapers: Record<string, string> = {
    'We see 12 days so far. Send it from 23 Dec to today.': 'Baru 12 hari yang kami lihat. Kirim dari 23 Des sampai hari ini.',
    'This is one half. Send the other payslip too.': 'Ini baru setengah. Kirim juga slip gaji yang satunya.',
    'We need 2–3 months of payments. Send the older ones too.': 'Kami butuh riwayat pembayaran 2–3 bulan. Kirim juga yang lebih lama.',
+   'This is more than one account. Send the rest of the one you use most.':
+      'Ini lebih dari satu rekening. Kirim sisa dari yang paling sering kamu pakai.',
+   'Some pages are missing. Send every page.': 'Ada halaman yang kurang. Kirim semua halaman.',
+   'Your screenshots start in the middle. Scroll to the top and start there.':
+      'Screenshot-mu mulai dari tengah. Gulir ke paling atas dan mulai dari sana.',
+   'This page has no list of transactions. Send every page.': 'Halaman ini tidak punya daftar transaksi. Kirim semua halaman.',
    'No money comes in here. Send the account you use most.':
       'Tidak ada uang masuk di sini. Kirim riwayat rekening yang paling sering kamu pakai.',
    'Your pay isn’t on this. Send the account it goes into.': 'Gajimu tidak ada di sini. Kirim riwayat rekening tempat gajimu masuk.',

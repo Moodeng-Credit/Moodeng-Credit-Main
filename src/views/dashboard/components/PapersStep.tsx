@@ -87,7 +87,8 @@ import {
    paperTakesPlatformPay,
    paperText,
    payAccountAsked,
-   type PayslipPaid
+   type PayslipPaid,
+   sawFind
 } from '@/lib/papersStep';
 import { dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
 import { paperSentAs, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
@@ -863,7 +864,13 @@ function PaperRow({
    const noteBeside =
       canNote && done && !paper.checking && !paper.ask && !paper.whose && !words.saved && words.draft === null && paperTakesNote(paper);
    const noteTapped = useRef(false);
-   const guideRow: GuideRow = { id: paper.id, label: paper.label, state: shown.state, code: cardCode };
+   // A page without its list: the pictures of a whole list, not those of money coming in.
+   const guideRow: GuideRow = {
+      id: paper.id,
+      label: paper.label,
+      state: shown.state,
+      code: cardCode === 'no_money' && sawFind(shown) === 'summary' ? 'short_history' : cardCode
+   };
    const filling = canUpload && Boolean(tray?.files.length);
    // One line until it is its turn or they tap it. Never while it has something of theirs, or a question, in it.
    const closed =
@@ -1132,7 +1139,8 @@ function PaperRow({
                            hint: paper.hint,
                            kind: paper.kind,
                            from: paper.from,
-                           window: paper.window
+                           window: paper.window,
+                           saw: paper.saw
                         },
                         language,
                         locale
