@@ -139,6 +139,9 @@ export type PaperSaw = {
    provider?: SawApp;
    /** A history: how it was sent, by whatever door. One PDF among the files = pdf. */
    as?: 'photos' | 'pdf';
+   /** Its photos show the newest end of the list, or start in the middle of it; and the date the screen prints for it. No card says it yet. */
+   top?: 'shown' | 'not_shown';
+   as_of?: string;
    /** wrong_paper: what it is. `orders`: short_earnings. */
    kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
    /** First and last day on it, YYYY-MM-DD. */
@@ -257,6 +260,7 @@ const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'ot
 const SAW_SHAPES = ['one_screen', 'one_day'] as const;
 const SAW_CUTS = ['amounts', 'top', 'corners'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
+const LIST_TOPS = ['shown', 'not_shown'] as const;
 const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file'] as const;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
@@ -293,6 +297,8 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       other_name: r.other_name === true || undefined,
       is_file: r.is_file === true || undefined,
       as: oneOf(SENT_AS, r.as),
+      top: oneOf(LIST_TOPS, r.top),
+      as_of: dayOf(r.as_of) ?? undefined,
       files: countOf(r.files),
       tries: countOf(r.tries)
    };

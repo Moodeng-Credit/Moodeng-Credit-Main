@@ -19,6 +19,7 @@ import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { STATEMENT_NOTE } from './statementRead.ts';
 import { photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs } from './pdfUnlock.ts';
+import { pageTop } from './listTop.ts';
 import { makePhotoReader, PHOTO_READER_KEY, photoReaderOnValue } from './photoReader.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -160,6 +161,10 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       // null = the usual reader.
       read_by: out.doc?.read_by ?? null,
       money_cut_off: out.doc?.money_cut_off === true,
+      // Is the newest end of the list in the photos (listTop.ts): the whole send, then what each photo says.
+      list_top: out.doc?.list_top ?? null,
+      as_of: out.doc?.as_of ?? null,
+      tops: answers.filter((a) => !a.text).map((a) => pageTop(a.raw)),
       ...dryRows(answers),
       would_refuse_cut_off: wouldRefuse(answers),
       switch_on: switchOn,

@@ -248,6 +248,8 @@ const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: An
       sent.push(`${url} ${body}`);
       if (url.includes('generativelanguage')) {
          if (body.includes('Copy the lines this paper prints')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: printedLines }) }] } }] }));
+         // The photo reader (switch on): the history itself.
+         if (body.includes('You read proof-of-income documents')) return Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(history) }] } }], usageMetadata: {} }));
          if (body.includes('Proofread this paper')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(proofread) }] } }] }));
          if (!gemini) return Promise.resolve(new Response('{"error":{"code":402,"message":"credit"}}', { status: 402 }));
          return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: gemini }) }] } }] })));
@@ -284,6 +286,25 @@ e2e('whole read, clean photos: checked, and it can still approve itself', async 
    assertEquals(gemini(sent).length, 1);
    assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['pass', 'checked', []]);
    assertEquals(w.doc().decision, 'approved');
+});
+
+e2e('whole read, the top of the list (listTop.ts): one line for the team, and nothing that counts moves', async () => {
+   const read = async (more: Any) => {
+      const w = world();
+      w.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' });
+      const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...HISTORY, ...more });
+      const { extracted, checks, ...rest } = w.doc();
+      const top = (checks as Any[]).filter((c) => c.key === 'list_top');
+      return { top, said: toTeam(sent), asked: toBorrower(sent), saved: extracted.list_top ?? null, same: [rest.decision, rest.verdict, rest.score, rest.risk, rest.flags, rest.memo, rest.metrics, rest.questions ?? null, (checks as Any[]).filter((c) => c.key !== 'list_top')] };
+   };
+   const plain = await read({});
+   assertEquals([plain.top, plain.saved], [[], null]);
+   for (const [list_top, words] of [['shown', 'nothing newer than 5 Dec'], ['not_shown', 'there may be rows after 5 Dec']] as const) {
+      const got = await read({ list_top });
+      assertEquals([got.saved, got.top.length, got.top[0]?.status, got.top[0]?.notes[0].includes(words)], [list_top, 1, 'skip', true]);
+      assertEquals(got.same, plain.same);
+      assert(got.said.includes(words) && !got.asked.includes(words));
+   }
 });
 
 e2e('whole read, Gemini down: told to the team, not approved, nobody turned down', async () => {
