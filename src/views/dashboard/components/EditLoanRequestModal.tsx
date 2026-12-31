@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { X } from 'lucide-react';
 
@@ -14,16 +14,16 @@ import {
    buildPaydaySplit,
    freeDueDay,
    lastPickDay,
-   noDueReason,
    paydayDueDay,
+   paydayDueOptions,
    paydayDueSuggestion,
    splitFitsPaydays
 } from '@/lib/paydayDates';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Loan } from '@/types/loanTypes';
-import NoDueDayNote from '@/views/dashboard/components/NoDueDayNote';
-import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
+import RepayDateField from '@/views/dashboard/components/RepayDateField';
+import RepayDaySheet from '@/views/dashboard/components/RepayDaySheet';
 
 // Edit sheet for a borrower's own pending request (George, 2026-12-03: "so people don't have to delete and create
 // a new one"). Saves through public.edit_loan_request (20261203090000_edit_loan_request.sql), which re-checks
@@ -31,7 +31,7 @@ import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 // Deleting and re-posting counted toward the repost cooldown; an edit doesn't.
 
 const REASON_MIN_LENGTH = 40;
-const DAY_MS = 86400000;
+const DATE_FIELD_ID = 'editRepaymentDate';
 
 const localDay = (date: Date) =>
    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -72,6 +72,8 @@ export default function EditLoanRequestModal({
    const [amount, setAmount] = useState('');
    // null = they have not picked a day here yet.
    const [pickedDay, setPickedDay] = useState<string | null>(null);
+   const [calendarOpen, setCalendarOpen] = useState(false);
+   const closeCalendar = useCallback(() => setCalendarOpen(false), []);
    const [reason, setReason] = useState('');
    const [split, setSplit] = useState(false);
    const [error, setError] = useState('');
@@ -82,6 +84,7 @@ export default function EditLoanRequestModal({
       if (!loan) return;
       setAmount(String(Number(loan.loanAmount)));
       setPickedDay(null);
+      setCalendarOpen(false);
       setReason(loan.reason ?? '');
       setSplit(Boolean(loan.repaymentSchedule?.length));
       setError('');
@@ -115,23 +118,26 @@ export default function EditLoanRequestModal({
    // nearest allowed day when we don't know it. One on a holiday or their birthday starts on the nearest free day.
    const currentDay = loan.dueDate ? loan.dueDate.slice(0, 10) : '';
    const currentFits = currentDay >= minDay && currentDay <= maxDay;
-   const dueDay =
-      pickedDay ??
-      (currentFits
-         ? freeDueDay(currentDay, maxDay, noDays)
-         : (paydayDueDay(paydays, todayDay, noDays) ?? freeDueDay(currentDay > maxDay ? maxDay : minDay, maxDay, noDays)));
+   const filledDay = paydayDueDay(paydays, todayDay, noDays);
+   const wantedDay = pickedDay ?? (currentFits ? currentDay : null);
+   const dueDay = wantedDay ? freeDueDay(wantedDay, maxDay, noDays) : (filledDay ?? freeDueDay(currentDay > maxDay ? maxDay : minDay, maxDay, noDays));
    const originalAmount = Number(loan.loanAmount);
    const amountNum = Number(amount);
    const amountOk =
       Number.isFinite(amountNum) && amountNum > 0 && amountNum <= originalAmount && Math.round(amountNum * 100) === amountNum * 100;
-   const inWindow = Boolean(dueDay) && dueDay >= minDay && dueDay <= maxDay;
-   const noDue = inWindow ? noDueReason(dueDay, noDays) : null;
-   const dayOk = inWindow && !noDue;
+   const dayOk = dueDay >= minDay && dueDay <= maxDay;
    const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay) && splitFitsPaydays(paydays, todayDay, dueDay, noDays);
    const splitOn = split && splitAvailable;
    const total = amountOk ? withOldLoanExtra(fixedRepayment(amountNum, { split: splitOn }), oldLoanExtra, splitOn) : null;
    const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays, noDays) : null;
-   const days = dayOk ? Math.round((Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${todayDay}T00:00:00Z`)) / DAY_MS) : null;
+   // The day(s) they told us, for the row of days and the calendar; an old range is not exact enough to draw.
+   const exactPaydays = paydayInfo?.exact ? paydays : [];
+   const bestDays = paydayDueOptions(exactPaydays, todayDay, noDays);
+   const useDay = (day: string) => {
+      setPickedDay(day);
+      setCalendarOpen(false);
+      setError('');
+   };
    // A day that is not a payday + 2 gets the request form's advice; they can still save any day (George, 2026-12-27).
    const paydaySuggestion = dayOk && paydayInfo?.exact ? paydayDueSuggestion(paydays, todayDay, dueDay, noDays) : null;
    const trimmedReason = reason.trim();
@@ -147,10 +153,6 @@ export default function EditLoanRequestModal({
                ? `You can only lower the amount here (up to $${originalAmount}). To borrow more, delete this request and ask again.`
                : 'Enter how much you want to borrow.'
          );
-         return;
-      }
-      if (noDue) {
-         setError(noDue === 'birthday' ? 'That day is your birthday. Pick another day.' : 'That day is a holiday. Pick another day.');
          return;
       }
       if (!dayOk) {
@@ -243,36 +245,23 @@ export default function EditLoanRequestModal({
                   <span className="text-md-b3 text-md-neutral-1000">Up to ${originalAmount}</span>
                </label>
 
-               <div className="flex flex-col gap-md-2">
-                  <label className="flex flex-col gap-md-1">
-                     <span className="text-md-b2 font-[590] text-md-heading">Repayment date</span>
-                     <input
-                        className={inputClass}
-                        max={maxDay}
-                        min={minDay}
-                        onChange={(event) => setPickedDay(event.target.value)}
-                        type="date"
-                        value={dueDay}
-                     />
-                     <span className="text-md-b3 text-md-neutral-1000">
-                        {days != null ? `${days} days to pay` : `${PICK_MIN_DAYS} to ${PICK_MAX_DAYS} days away`}
-                     </span>
+               <div className="flex flex-col gap-md-1">
+                  <label className="text-md-b2 font-[590] text-md-heading" htmlFor={DATE_FIELD_ID}>
+                     Repayment date
                   </label>
-                  {/* Outside the label: a tap on the advice must not open the date field. */}
-                  {noDue ? (
-                     <NoDueDayNote
-                        onUse={(day) => {
-                           setPickedDay(day);
-                           setError('');
-                        }}
-                        suggestion={freeDueDay(dueDay, maxDay, noDays)}
-                        todayDay={todayDay}
-                        why={noDue}
-                     />
-                  ) : null}
-                  {paydaySuggestion ? (
-                     <PaydayDateAdvice paydays={paydays} suggestion={paydaySuggestion} todayDay={todayDay} onUse={setPickedDay} />
-                  ) : null}
+                  <RepayDateField
+                     bestDays={bestDays}
+                     day={dueDay}
+                     filledDay={filledDay}
+                     id={DATE_FIELD_ID}
+                     noDays={noDays}
+                     onOpen={() => setCalendarOpen(true)}
+                     onUse={useDay}
+                     paydays={exactPaydays}
+                     suggestion={paydaySuggestion}
+                     todayDay={todayDay}
+                     usualDay={wantedDay ?? undefined}
+                  />
                </div>
 
                {splitAvailable ? (
@@ -349,6 +338,20 @@ export default function EditLoanRequestModal({
                   {saving ? 'Saving...' : 'Save changes'}
                </button>
             </div>
+            {/* Inside this box: a tap on the calendar must not count as a tap outside the edit sheet. */}
+            <RepayDaySheet
+               bestDays={bestDays}
+               fieldId={DATE_FIELD_ID}
+               maxDay={maxDay}
+               minDay={minDay}
+               noDays={noDays}
+               onClose={closeCalendar}
+               onUse={useDay}
+               open={calendarOpen}
+               paydays={exactPaydays}
+               selected={dueDay}
+               todayDay={todayDay}
+            />
          </div>
       </div>
    );

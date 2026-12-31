@@ -47,11 +47,14 @@ export const parsePaydayDue = (raw: unknown): PaydayDue | null => {
 
 const previewOverride = (): PaydayDue | null => {
    // Dev previews only (/loan-request-preview?paydays=20 or ?paydays=15,31&payday_exact=1; ?paydays= asks): no server there.
-   // &no_days=2027-01-01,2027-01-14:birthday for the days that can't be picked.
+   // &no_days=2027-01-01:holiday:New Year's Day,2027-01-14:birthday for the days that can't be picked.
    if (!import.meta.env.DEV || typeof window === 'undefined') return null;
    const q = new URLSearchParams(window.location.search);
    if (!q.has('paydays')) return null;
-   const noDays = (q.get('no_days') ?? '').split(',').map((part) => ({ day: part.split(':')[0], why: part.split(':')[1] }));
+   const noDays = (q.get('no_days') ?? '').split(',').map((part) => {
+      const [day, why, name] = part.split(':');
+      return { day, why, name };
+   });
    return parsePaydayDue({
       on: true,
       paydays: (q.get('paydays') ?? '').split(',').filter(Boolean),

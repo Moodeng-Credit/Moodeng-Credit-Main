@@ -12,7 +12,7 @@ import {
    useState
 } from 'react';
 
-import { CalendarDays, Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Loader2, Ticket, TriangleAlert, X } from 'lucide-react';
+import { Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Loader2, Ticket, TriangleAlert, X } from 'lucide-react';
 import posthog from 'posthog-js';
 import { DayPicker } from 'react-day-picker';
 import { useDispatch } from 'react-redux';
@@ -42,6 +42,7 @@ import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { useRepayDayWords } from '@/i18n/repayDayWords';
 import { currentSentences } from '@/i18n/sentences';
 import { LettersLeftLabel, LettersMissingLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
@@ -70,7 +71,7 @@ import {
    buildPaydaySplit,
    freeDueDay,
    lastPickDay,
-   movedPast,
+   movedFrom,
    type NoDueDay,
    noDueReason,
    paydayBefore,
@@ -102,7 +103,7 @@ import {
    reasonLength,
    reasonMissing
 } from '@/lib/reasonQuality';
-import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
 import type { ContinueCheck } from '@/lib/requestStatus';
 import { saveSecondContact, type SecondContactApp } from '@/lib/secondContact';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
@@ -137,9 +138,9 @@ import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 import PapersWeHave from '@/views/dashboard/components/PapersWeHave';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
-import { noDueDaysLine } from '@/views/dashboard/components/NoDueDayNote';
-import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
+import RepayDateField from '@/views/dashboard/components/RepayDateField';
+import RepayDaySheet, { CALENDAR_SETTLE_MS } from '@/views/dashboard/components/RepayDaySheet';
 import JobStep from '@/views/dashboard/components/JobStep';
 import LockedFormTap from '@/views/dashboard/components/LockedFormTap';
 import SecondContactStep from '@/views/dashboard/components/SecondContactStep';
@@ -316,8 +317,6 @@ const parseIsoDate = (value: string) => {
    return new Date(year, month - 1, day);
 };
 
-/** YYYY-MM-DD days as the calendar wants them. */
-const calendarDays = (days: string[]) => days.map(parseIsoDate).filter((d): d is Date => Boolean(d));
 const NO_DAYS: NoDueDay[] = [];
 
 const formatDateInputValue = (date: Date) => {
@@ -500,9 +499,6 @@ const REASON_CHECK_IDLE = { status: 'idle' as const, hint: '', suggestion: '', c
 const REASON_CHECK_PENDING = { status: 'pending' as const, hint: '', suggestion: '', category: '' as const };
 
 /** Which loan-form rule stopped a submit, so PostHog shows what trips borrowers (8 of 16 needed 3+ taps). */
-/** For this long after the calendar opened, a tap on it is still meant for the box that opened it. */
-const CALENDAR_SETTLE_MS = 450;
-
 const trackLoanFormRule = (event: string, properties: Record<string, unknown>) => {
    if (!import.meta.env.PROD) return;
    posthog.capture(event, properties);
@@ -1194,6 +1190,7 @@ export default function LoanRequestModal({
    // 'unavailable' = the check couldn't run, so we stay silent rather than praise unchecked text.
    // `suggestion` is a ready-to-post English rewrite built from their text (the translation when
    // it wasn't in English); `category` says why it was flagged, or 'tip' for a pass with advice.
+   const dayWords = useRepayDayWords();
    const reasonLocale = (useOptionalLocalization()?.locale ?? 'en') as ReasonCheckLocale;
    // HOOK statement step: required and stale → the step first; the form can't be sent until it is done (or
    // they took the "a person decides" way). Indonesia is never asked (the server says so too).
@@ -1331,7 +1328,6 @@ export default function LoanRequestModal({
    const paydayDue = paydayDueDay(paydays, today, noDays);
    // They may pick another day; a day that is not a payday + 2 gets one suggestion (George, 2026-12-13).
    const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today, noDays) : [];
-   const dueMovedPast = paydayDueDays.includes(selectedDate) ? movedPast(selectedDate, paydays, noDays) : null;
    const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate, noDays) : null;
    const paydaysKey = paydayDue ? paydays.join(',') : '';
    useEffect(() => {
@@ -1345,16 +1341,12 @@ export default function LoanRequestModal({
       canSplitRepayment(Number(loanAmount), today, selectedDate) &&
       splitFitsPaydays(paydays, today, selectedDate, noDays);
    const splitOn = splitAvailable && payInParts;
-   const splitPreview = (() => {
-      const total = Number(totalRepaymentAmount);
-      if (!splitAvailable || !Number.isFinite(total) || total <= 0) return null;
-      return buildPaydaySplit(total, today, selectedDate, paydays, noDays);
-   })();
    const selectedCalendarDate = parseIsoDate(selectedDate);
+   // A draft can hold anything: only a real day is shown.
+   const shownDay = selectedCalendarDate ? selectedDate : '';
    const todayDate = parseIsoDate(today) ?? new Date();
    const maxLoanDate = addDays(todayDate, idLoanRules ? idLoanRules.maxTermDays : 120);
    const allowYearEditing = shouldAllowDateYearEditing(todayDate);
-   const selectedDateLabel = selectedCalendarDate ? formatDateLabel(selectedCalendarDate) : '';
    const selectedDateDigits = selectedCalendarDate ? formatDateDigits(selectedCalendarDate, allowYearEditing) : '';
    const [typedDateDigits, setTypedDateDigits] = useState(selectedDateDigits);
    const [calendarMonth, setCalendarMonth] = useState(selectedCalendarDate ?? todayDate);
@@ -1501,7 +1493,7 @@ export default function LoanRequestModal({
 
    useEffect(() => {
       setTypedDateDigits(selectedDateDigits);
-   }, [selectedDateLabel, selectedDateDigits]);
+   }, [selectedDateDigits]);
 
    useEffect(() => {
       setCalendarMonth(selectedCalendarDate ?? todayDate);
@@ -1908,9 +1900,8 @@ export default function LoanRequestModal({
    // all read it), so the terms are written into that state instead of being typed. The amount starts
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
    // Payday + 2 (above): the latest payday + 2 they can pick, else 30 days.
-   const fixedTermDate =
-      paydayDue ??
-      freeDueDay(formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS)), formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS)), noDays);
+   const plainTermDate = formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
+   const fixedTermDate = paydayDue ?? freeDueDay(plainTermDate, formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS)), noDays);
    const fixedTermTotal = isIdLoan ? null : withOldLoanExtra(fixedRepayment(Number(loanAmount), { split: splitOn }), oldLoanExtra, splitOn);
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
    const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
@@ -1926,8 +1917,8 @@ export default function LoanRequestModal({
    const pickMinDate = formatDateInputValue(addDays(todayDate, PICK_MIN_DAYS));
    const pickMaxDate = lastPickDay(paydays, today, noDays);
    const canPickDay = (day: string) => day >= pickMinDate && day <= pickMaxDate && !noDueReason(day, noDays);
-   const noDaysInReach = noDays.filter((d) => d.day >= pickMinDate && d.day <= pickMaxDate);
    const datePickedRef = useRef(false);
+   const [justFilled, setJustFilled] = useState(0);
    useEffect(() => {
       if (isOpen) return;
       datePickedRef.current = false;
@@ -1946,14 +1937,34 @@ export default function LoanRequestModal({
       if (datePickedRef.current && canPickDay(selectedDate)) return;
       if (datePickedRef.current && parseIsoDate(selectedDate)) setOldDay(selectedDate);
       datePickedRef.current = false;
-      if (selectedDate !== fixedTermDate) selectCalendarDate(parseIsoDate(fixedTermDate) ?? undefined);
+      if (selectedDate === fixedTermDate) return;
+      selectCalendarDate(parseIsoDate(fixedTermDate) ?? undefined);
+      setJustFilled((count) => count + 1);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- selectCalendarDate is recreated every render
    }, [isOpen, isIdLoan, selectedDate, fixedTermDate, pickMinDate, pickMaxDate, noDays, paydayPending]);
-   const pickDate = (date: Date | undefined) => {
-      if (date) datePickedRef.current = true;
+   // The form has just set the date by itself: the row of days shows the way there, for a second.
+   useEffect(() => {
+      if (!justFilled) return undefined;
+      const timer = window.setTimeout(() => setJustFilled(0), 1000);
+      return () => window.clearTimeout(timer);
+   }, [justFilled]);
+   const pickDay = (day: string) => {
+      datePickedRef.current = true;
       setOldDay(null);
-      selectCalendarDate(date);
+      setJustFilled(0);
+      selectCalendarDate(parseIsoDate(day));
+      setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
    };
+   // Both ways to pay, on the two tiles: in 2 parts the total is a little lower.
+   const tiles = (() => {
+      const amount = Number(loanAmount);
+      const once = withOldLoanExtra(fixedRepayment(amount), oldLoanExtra, false);
+      const inParts = fixedRepayment(amount, { split: true });
+      if (!splitAvailable || once === null || inParts === null) return null;
+      const parts = buildPaydaySplit(inParts, today, selectedDate, paydays, noDays);
+      const halfway = paydays.length ? undefined : buildTwoPartSchedule(inParts, today, selectedDate)[0].due;
+      return { once: once - feeDiscount, parts, part1Moved: movedFrom(parts[0].due, paydays, noDays, halfway) };
+   })();
    // Their payday answer (PaydayPicker): saved for next time, and the date follows it unless they pick one later.
    const pickPaydays = (next: number[]) => {
       setPickedPaydays(next);
@@ -1986,9 +1997,7 @@ export default function LoanRequestModal({
       setCalendarMonth(selectedCalendarDate ?? todayDate);
       setIsCalendarOpen(true);
    };
-   const pickedDays = selectedCalendarDate
-      ? Math.round((selectedCalendarDate.getTime() - todayDate.getTime()) / 86400000)
-      : FIXED_TERM_DAYS;
+   const closeDateCalendar = useCallback(() => setIsCalendarOpen(false), []);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
       const next = fixedTermTotal === null ? '' : fixedTermTotal.toFixed(2);
@@ -3844,61 +3853,38 @@ export default function LoanRequestModal({
                                        <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repaymentDate">
                                           Set Repayment Date
                                        </label>
-                                       <div
-                                          // Darker while the thumb is on it: an answer before the calendar is drawn on a slow phone.
-                                          className={`relative flex items-center ${inputShellClass} active:!bg-md-primary-100 ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
+                                       <RepayDateField
+                                          bestDays={paydayDueDays}
+                                          day={shownDay}
+                                          filledDay={fixedTermDate}
+                                          id="repaymentDate"
+                                          invalid={Boolean(termErrors.date)}
+                                          justFilled={justFilled > 0}
+                                          noDays={noDays}
+                                          onOpen={openDateCalendar}
+                                          onUse={pickDay}
+                                          paydays={paydayKnown ? paydays : []}
+                                          suggestion={paydaySuggestion}
+                                          todayDay={today}
+                                          usualDay={!paydayDue && selectedDate === fixedTermDate ? plainTermDate : undefined}
                                        >
-                                          {/* Tap the date or the calendar to pick another day (7..31 days out). */}
-                                          <input
-                                             readOnly
-                                             aria-label="Repayment date"
-                                             id="repaymentDate"
-                                             onClick={openDateCalendar}
-                                             type="text"
-                                             value={selectedDateLabel}
-                                             className="min-w-0 flex-1 cursor-pointer bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
-                                          />
-                                          <button
-                                             aria-label="Choose repayment date"
-                                             className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100 transition duration-150 ease-out active:scale-95"
-                                             onClick={openDateCalendar}
-                                             type="button"
-                                          >
-                                             <CalendarDays aria-hidden="true" className="h-6 w-6" strokeWidth={1.6} />
-                                          </button>
-                                       </div>
-                                       {termErrors.date ? <FieldError message={termErrors.date} /> : null}
-                                       {oldDay ? (
-                                          <p
-                                             className="text-pretty text-[14px] font-[590] leading-[19px] text-md-heading"
-                                             data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
-                                             data-testid="loan-old-day"
-                                             ref={oldDayNote}
-                                          >
-                                             {reasonLocale === 'fil'
-                                                ? `${dayMonthOf(oldDay)} ang pinili mo dati. Hindi na puwede ang araw na iyon, kaya bago na ito.` // FIL: native check
-                                                : `You picked ${dayMonthOf(oldDay)} before. That day no longer works, so this is a new one.`}
-                                          </p>
-                                       ) : null}
-                                       {paydaySuggestion ? (
-                                          <PaydayDateAdvice
-                                             paydays={paydays}
-                                             suggestion={paydaySuggestion}
-                                             todayDay={today}
-                                             onUse={(day) => {
-                                                pickDate(parseIsoDate(day));
-                                                setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
-                                             }}
-                                          />
-                                       ) : (
+                                          {termErrors.date ? <FieldError message={termErrors.date} /> : null}
+                                          {oldDay ? (
+                                             <p
+                                                className="text-pretty text-[14px] font-[590] leading-[19px] text-md-heading"
+                                                data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
+                                                data-testid="loan-old-day"
+                                                ref={oldDayNote}
+                                             >
+                                                {reasonLocale === 'fil'
+                                                   ? `${dayMonthOf(oldDay)} ang pinili mo dati. Hindi na puwede ang araw na iyon, kaya bago na ito.` // FIL: native check
+                                                   : `You picked ${dayMonthOf(oldDay)} before. That day no longer works, so this is a new one.`}
+                                             </p>
+                                          ) : null}
+                                       </RepayDateField>
+                                       {paydaySuggestion ? null : (
                                           <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                             {!paydayKnown || !paydayDueDays.includes(selectedDate)
-                                                ? `${pickedDays} days to pay. On time = probably a bigger limit next time.`
-                                                : dueMovedPast === 'birthday'
-                                                  ? `${pickedDays} days to pay: after your payday and your birthday. On time = probably a bigger limit next time.`
-                                                  : dueMovedPast === 'holiday'
-                                                    ? `${pickedDays} days to pay: after your payday and the holiday. On time = probably a bigger limit next time.`
-                                                    : `${pickedDays} days to pay: 2 days after your payday. On time = probably a bigger limit next time.`}
+                                             On time = probably a bigger limit next time.
                                           </p>
                                        )}
                                     </div>
@@ -3915,16 +3901,14 @@ export default function LoanRequestModal({
                                                 {
                                                    on: false,
                                                    title: 'All at once',
-                                                   detail: selectedDateLabel ? `By ${selectedDateLabel}` : ''
+                                                   lines: tiles ? [`$${tiles.once.toFixed(2)} · ${dayWords.day(selectedDate)}`] : []
                                                 },
                                                 {
                                                    on: true,
                                                    title: 'In 2 parts',
-                                                   detail: splitPreview
-                                                      ? splitPreview
-                                                           .map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`)
-                                                           .join(' + ')
-                                                      : 'Half each time'
+                                                   lines: tiles
+                                                      ? tiles.parts.map((part) => `$${part.amount.toFixed(2)} · ${dayWords.day(part.due)}`)
+                                                      : []
                                                 }
                                              ].map((option) => {
                                                 const active = payInParts === option.on;
@@ -3946,15 +3930,28 @@ export default function LoanRequestModal({
                                                       >
                                                          {option.title}
                                                       </span>
-                                                      {option.detail ? (
-                                                         <span className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                                            {option.detail}
+                                                      {option.lines.map((line) => (
+                                                         <span
+                                                            className="text-md-b3 font-normal tabular-nums leading-[18px] text-md-neutral-1200"
+                                                            data-i18n-skip
+                                                            key={line}
+                                                         >
+                                                            {line}
                                                          </span>
-                                                      ) : null}
+                                                      ))}
                                                    </button>
                                                 );
                                              })}
                                           </div>
+                                          {payInParts && tiles?.part1Moved ? (
+                                             <p
+                                                className="text-pretty text-md-b2 font-medium text-md-heading"
+                                                data-i18n-skip
+                                                data-testid="repay-part-1"
+                                             >
+                                                {dayWords.movedPart1(tiles.part1Moved, tiles.parts[0].due)}
+                                             </p>
+                                          ) : null}
                                        </div>
                                     ) : null}
                                  </>
@@ -4277,7 +4274,22 @@ export default function LoanRequestModal({
             ) : null}
             {covered ? <SendingCover doing={isSubmitting ? 'Sending your request…' : 'Getting your request ready…'} /> : null}
          </section>
-         {isCalendarOpen ? (
+         {isIdLoan ? null : (
+            <RepayDaySheet
+               bestDays={paydayDueDays}
+               fieldId="repaymentDate"
+               maxDay={pickMaxDate}
+               minDay={pickMinDate}
+               noDays={noDays}
+               onClose={closeDateCalendar}
+               onUse={pickDay}
+               open={isCalendarOpen}
+               paydays={paydayKnown ? paydays : []}
+               selected={shownDay}
+               todayDay={today}
+            />
+         )}
+         {isIdLoan && isCalendarOpen ? (
             <div
                aria-label="Choose repayment date"
                aria-modal="true"
@@ -4320,24 +4332,10 @@ export default function LoanRequestModal({
                      month={calendarMonth}
                      onMonthChange={setCalendarMonth}
                      selected={selectedCalendarDate}
-                     onSelect={isIdLoan ? selectCalendarDate : pickDate}
-                     disabled={
-                        isIdLoan
-                           ? { before: todayDate, after: maxLoanDate }
-                           : [
-                                { before: addDays(todayDate, PICK_MIN_DAYS), after: parseIsoDate(pickMaxDate) ?? todayDate },
-                                ...calendarDays(noDaysInReach.map((d) => d.day))
-                             ]
-                     }
+                     onSelect={selectCalendarDate}
+                     disabled={{ before: todayDate, after: maxLoanDate }}
                      fixedWeeks
                      showOutsideDays
-                     modifiers={
-                        isIdLoan ? undefined : { payday: calendarDays(paydayDueDays), off: calendarDays(noDaysInReach.map((d) => d.day)) }
-                     }
-                     modifiersClassNames={{
-                        payday: '[&>button]:ring-2 [&>button]:ring-inset [&>button]:ring-md-yellow-700 [&>button]:font-semibold',
-                        off: '[&>button]:line-through'
-                     }}
                      components={{ Nav: EmptyCalendarNav }}
                      classNames={{
                         root: 'text-md-heading',
@@ -4356,20 +4354,6 @@ export default function LoanRequestModal({
                         disabled: '[&>button]:cursor-not-allowed [&>button]:text-md-neutral-600 [&>button]:opacity-40'
                      }}
                   />
-                  {!isIdLoan && paydayDueDays.length ? (
-                     <p className="mt-md-1 flex items-center gap-md-1 text-md-b3 text-md-neutral-1200" data-testid="payday-calendar-key">
-                        <span aria-hidden="true" className="inline-block h-4 w-4 rounded-md-md ring-2 ring-inset ring-md-yellow-700" />
-                        {paydayDueDays.some((day) => movedPast(day, paydays, noDays)) ? 'After your payday' : '2 days after your payday'}
-                     </p>
-                  ) : null}
-                  {!isIdLoan && noDaysInReach.length ? (
-                     <p className="mt-md-1 flex items-center gap-md-1 text-md-b3 text-md-neutral-1200" data-testid="no-due-calendar-key">
-                        <span aria-hidden="true" className="grid h-4 w-4 shrink-0 place-items-center text-md-neutral-900 line-through">
-                           {Number(noDaysInReach[0].day.slice(8))}
-                        </span>
-                        {noDueDaysLine(noDaysInReach)}
-                     </p>
-                  ) : null}
                </div>
             </div>
          ) : null}

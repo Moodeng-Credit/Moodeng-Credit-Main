@@ -86,7 +86,9 @@ describe('page stylesheets', () => {
       // New on 2026-12-31: the progress pill over the papers step. Every class starts with ppl-, so no other page changes.
       'src/components/papersGuide/papersPill.css',
       // New on 2026-12-31: a question about a paper slides in. Every class starts with pq-, so no other page changes.
-      'src/components/paperQuestion.css'
+      'src/components/paperQuestion.css',
+      // New on 2026-12-31: the repayment day on the loan request. Every class starts with repay-, so no other page changes.
+      'src/views/dashboard/components/repayDay.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
