@@ -11,7 +11,7 @@ describe('SENTENCES', () => {
    it.each(SUPPORTED_LOCALES.map((l) => l.code))('%s keeps the number and the name', (code) => {
       const s = SENTENCES[code];
       expect(s.uniqueLenders(3)).toContain('3');
-      expect(s.moreCharactersToGo(7)).toContain('7');
+      for (const say of [s.lettersMissing, s.lettersMissingEnglish, s.lettersLeft]) expect(say(7)).toContain('7');
       expect(s.fundLoanTitle('Maria')).toContain('Maria');
       expect(s.fundedLoanBody('Maria')).toContain('Maria');
       expect(s.lenderSpread('juan')).toMatch(/(^|\s)juan('s|[\s.])/);
@@ -23,7 +23,9 @@ describe('SENTENCES', () => {
 
    it('keeps the original English', () => {
       expect(SENTENCES.en.uniqueLenders(1)).toBe('1 Unique Lender');
-      expect(SENTENCES.en.moreCharactersToGo(2)).toBe('2 more characters to go');
+      expect(SENTENCES.en.lettersMissing(12)).toBe('12 more letters');
+      expect(SENTENCES.en.lettersMissing(1)).toBe('1 more letter');
+      expect(SENTENCES.en.lettersMissingEnglish(12)).toBe('12 more letters, in English.');
       expect(SENTENCES.en.lenderSpread('Ana')).toBe("Shows how Ana's funded loan history is spread across moo-lenders.");
       expect(SENTENCES.en.fundLoanTitle('Ana')).toBe('Fund Ana’s loan');
    });

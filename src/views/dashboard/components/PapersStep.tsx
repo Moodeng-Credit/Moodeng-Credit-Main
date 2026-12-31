@@ -29,11 +29,12 @@ import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
+import { type CantEnd, cantEnd, endOf, toldUs } from '@/lib/cantGet';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { FAULT_COPY, heldMonth, heldMonthLine, paperFault } from '@/lib/paperFaults';
+import { FAULT_COPY, faultSend, heldMonth, heldMonthLine, paperFault } from '@/lib/paperFaults';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
    answerPaperQuestion,
@@ -61,6 +62,7 @@ import {
 import { papersPill } from '@/lib/papersPill';
 import {
    afterCantGet,
+   asksPayScreenshot,
    cardReplyCode,
    keepDates,
    missingDaysLine,
@@ -132,6 +134,9 @@ const messengerHref = () =>
 
 /** tries = how many passwords did not open their PDF: the locked card says it itself. */
 type RowNote = { kind: 'error'; text: string; tries?: number } | { kind: 'fix'; code: PaperCode };
+
+/** The list is asked again after "I can't get this": what is true then is on the screen at once, or after this long as it was. */
+const END_WAIT_MS = 4_000;
 
 /** The server takes this many passwords for one file (income_documents.password_tries). */
 const PDF_TRIES = 5;
@@ -216,20 +221,36 @@ export default function PapersStep({
       setPapers(initial);
    }, [initial]);
 
-   const refresh = useCallback(async () => {
-      if (preview) return;
+   /** Papers that were still asked when the whole list was called off (they keep their limit, a pass): not needed, never "We have this". */
+   const [notNeeded, setNotNeeded] = useState<PaperId[]>([]);
+   const callOff = useCallback(() => {
+      setPapers((prev) => {
+         const open = prev.papers.filter((p) => p.state !== 'done').map((p) => p.id);
+         if (open.length) setNotNeeded((had) => [...new Set([...had, ...open])]);
+         return { ...prev, papers: prev.papers.map((p) => ({ ...p, state: 'done' as const, ask: undefined, checking: false })) };
+      });
+   }, []);
+
+   /** The fresh list, or null when it could not be read. */
+   const refresh = useCallback(async (): Promise<MyPapers | null> => {
+      if (preview) return null;
       const next = await fetchMyPapers(reason, amount);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current) return next;
       // Turned off, or a pass, meanwhile: nothing left to ask here.
       if (next && !next.on) {
-         setPapers((prev) => ({
-            ...prev,
-            papers: prev.papers.map((p) => ({ ...p, state: 'done' as const, ask: undefined, checking: false }))
-         }));
-         return;
+         callOff();
+         return next;
       }
-      if (next) setPapers(next);
-   }, [preview, reason, amount]);
+      if (next) {
+         setPapers(next);
+         setNotNeeded([]);
+      }
+      return next;
+   }, [preview, reason, amount, callOff]);
+
+   /** Where a way out left them. null = the list could not be read just after. */
+   const tellEnd = (way: 'cant_get' | 'no_bill' | 'paid_cash' | 'other' | 'keep_limit', paper: PaperId | null, end: CantEnd | null) =>
+      track('papers_step_cant_get_end', { way, paper, end: end ?? 'not_known' });
 
    // The reason changed (to or from a bill): the list changes with it.
    useEffect(() => {
@@ -359,7 +380,8 @@ export default function PapersStep({
       const ok = await sayPaidInCash();
       if (!aliveRef.current) return;
       if (!ok) setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.sendFailed } }));
-      await refresh();
+      const next = await refresh();
+      if (ok) tellEnd('paid_cash', paper.id, endOf(next, paper.id));
       if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
    };
 
@@ -381,6 +403,7 @@ export default function PapersStep({
             p.id === paper.id ? { ...p, state: 'waiting_team' as const, code: null, none: 'said' as const } : p
          )
       }));
+      tellEnd('no_bill', paper.id, 'goes_out');
       void refresh();
       return true;
    };
@@ -396,8 +419,21 @@ export default function PapersStep({
       track('papers_step_cant_get_said', { paper: paper.id, ok: note !== null });
       if (note !== null && aliveRef.current) written.said(paper.id, note);
       // A row that asks for more payments then waits for a person (20261231070000): show it at once.
-      if (note !== null) void refresh();
-      return note !== null;
+      if (note === null) return false;
+      if (preview) {
+         // As the server does it: earnings that are too short wait for a person then.
+         if (paper.code === 'short_earnings')
+            setPapers((prev) => ({
+               ...prev,
+               papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const, code: null } : p))
+            }));
+         return true;
+      }
+      // The box says what is true now, so the list comes first; a slow one is not waited for.
+      const fresh = refresh();
+      void fresh.then((next) => tellEnd('cant_get', paper.id, endOf(next, paper.id)));
+      await Promise.race([fresh, new Promise((done) => window.setTimeout(done, END_WAIT_MS))]);
+      return true;
    };
 
    // Good repeat borrowers: something else for a paper they can't get, or the limit they have without papers.
@@ -416,6 +452,7 @@ export default function PapersStep({
          ok = result.ok && result.id !== null && (await sayOtherProof(paper.id, result.id, what));
       }
       track('papers_step_other_sent', { paper: paper.id, ok });
+      if (ok) tellEnd('other', paper.id, papers.park ? 'goes_out' : 'still_needed');
       if (!ok || !aliveRef.current) return ok;
       setPapers((prev) => ({
          ...prev,
@@ -424,11 +461,17 @@ export default function PapersStep({
       void refresh();
       return true;
    };
+   const [kept, setKept] = useState(false);
    const keepLimit = async (): Promise<boolean> => {
       const ok = preview || (await chooseLimit('keep'));
       track('papers_step_keep_limit', { ok });
       // No papers needed any more: the list ticks itself off and the request can go.
-      if (ok) await refresh();
+      if (ok && preview) callOff();
+      if (ok) {
+         setKept(true);
+         const next = await refresh();
+         tellEnd('keep_limit', null, next && !next.on ? 'goes_out' : next ? 'still_needed' : null);
+      }
       return ok;
    };
 
@@ -474,6 +517,10 @@ export default function PapersStep({
    const active = open && asks.includes(open) ? open : (asks[0] ?? null);
    useEffect(() => setOpen(active), [active]);
    const cantAsks = papers.papers.filter((p) => asks.includes(p.id));
+   /** "I can't get this" was just answered: its box stays, also when nothing is asked any more. */
+   const [cantDone, setCantDone] = useState(false);
+   /** "How to get it" in that box: the guide opens in the paper's own row. */
+   const [guideFrom, setGuideFrom] = useState<PaperId | null>(null);
 
    // Nothing left for them to send now, and something is on its way: the wait, once for the whole list.
    const onItsWay = Object.values(sent).find((s) => s && s.n < s.total) ?? null;
@@ -577,7 +624,7 @@ export default function PapersStep({
                   onPaidCash={() => void paidCash(paper)}
                   onNoBill={(how) => noBill(paper, how)}
                   // Another account was saved and looked at: ask the server what it still needs.
-                  onAccountChanged={refresh}
+                  onAccountChanged={async () => void (await refresh())}
                   onHold={(on) => setHold(on)}
                   preview={preview}
                   onAnswer={(questionId, said) => answer(paper, questionId, said)}
@@ -588,6 +635,9 @@ export default function PapersStep({
                   onKeepWords={() => written.keep(paper.id)}
                   onSaveWords={() => void written.save(paper.id)}
                   onGuideShown={guideShown}
+                  notNeeded={notNeeded.includes(paper.id)}
+                  openGuide={guideFrom === paper.id}
+                  onGuideOpened={() => setGuideFrom(null)}
                   person={person}
                   previewSentAs={previewSentAs}
                   onGuideSheet={(from) => track('papers_guide_sheet', { paper: paper.id, from })}
@@ -632,7 +682,15 @@ export default function PapersStep({
                   {REQUEST_COPY[language].keepChecking}
                </button>
             ) : null}
-            {cantAsks.length ? (
+            {kept && !cantAsks.length ? (
+               <p
+                  className="pt-3 text-center text-[15px] font-semibold leading-[20px] text-[#256b30] dark:text-[#a5e8bb]"
+                  data-end="kept_limit"
+                  role="status"
+               >
+                  {copy.keptLimit}
+               </p>
+            ) : cantAsks.length || cantDone ? (
                <CantGetPaper
                   href={messengerHref()}
                   language={language}
@@ -644,6 +702,18 @@ export default function PapersStep({
                   keepUsd={choice.usd !== null && (amount === null || amount <= choice.usd) ? choice.usd : null}
                   onKeep={keepLimit}
                   papers={cantAsks}
+                  rows={papers.papers}
+                  park={papers.park}
+                  onEnded={setCantDone}
+                  onGuide={
+                     otherLanguage(locale) && language !== 'fil'
+                        ? undefined
+                        : (id) => {
+                             track('papers_step_cant_get_guide', { paper: id });
+                             setOpen(id);
+                             setGuideFrom(id);
+                          }
+                  }
                />
             ) : null}
             <div className="flex flex-wrap items-center justify-center gap-x-6 text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">
@@ -701,6 +771,9 @@ function PaperRow({
    onSaveWords,
    onGuideShown,
    onGuideSheet,
+   notNeeded,
+   openGuide,
+   onGuideOpened,
    person,
    previewSentAs
 }: {
@@ -746,6 +819,11 @@ function PaperRow({
    onSaveWords: () => void;
    onGuideShown: (guide: GuideKey) => void;
    onGuideSheet: (from: 'upload' | 'fix' | 'strip') => void;
+   /** Not asked any more, and never sent. */
+   notNeeded: boolean;
+   /** "How to get it" was tapped in the "I can't get this" box. */
+   openGuide: boolean;
+   onGuideOpened: () => void;
    person?: string;
    previewSentAs?: SentAs;
 }) {
@@ -762,6 +840,7 @@ function PaperRow({
    // "Can you add …?" about a paper that is already ticked or with the team: the row has no upload button then.
    const asksFiles = !canUpload && !reading && paper.ask?.open[0]?.kind === 'file';
    const account = payAccountAsked(paper);
+   const told = toldUs(paper, words.saved);
    const picker = usePickerWatch();
    const input = useRef<HTMLInputElement>(null);
    const camera = useRef<HTMLInputElement>(null);
@@ -844,6 +923,8 @@ function PaperRow({
          void savePaidOften(paid.send);
       }
    }, [paid.drop, paid.send, paidPhone, person, preview]);
+   // They told us they can't get it, and it is still asked: said on the row for as long as their note is there.
+   const cantSaid = canUpload && afterCantGet(words.saved) !== null;
    const passwordInput = useRef<HTMLInputElement>(null);
    const toPassword = useRef(false);
    const card = fault ?? before;
@@ -859,6 +940,7 @@ function PaperRow({
       sentAs: previewSentAs ?? paperSentAs(shown, readSentAs(person, paper.doc)),
       off: filling,
       saved: true,
+      cant: canUpload && !other && (openGuide || cantSaid),
       asksPassword: action === 'password',
       onSend: () => picker.open(input.current),
       onPassword: () => {
@@ -866,6 +948,13 @@ function PaperRow({
       }
    });
    const howOpen = cardGuide.open;
+   const guideReady = useRef(cardGuide.show);
+   guideReady.current = cardGuide.show;
+   useEffect(() => {
+      if (!openGuide || notActive || !cardGuide.hasGuide) return;
+      guideReady.current();
+      onGuideOpened();
+   }, [openGuide, notActive, cardGuide.hasGuide, onGuideOpened]);
    const closeGuide = useRef(cardGuide.close);
    closeGuide.current = cardGuide.close;
    useEffect(() => {
@@ -955,7 +1044,7 @@ function PaperRow({
                {note.text}
             </p>
          ) : null}
-         <div className={card ? 'hidden' : 'flex items-start gap-3'}>
+         <div className={card || howOpen ? 'hidden' : 'flex items-start gap-3'}>
             {canUpload && !closed ? (
                // People tap the circle like a tick box: it does what the row's own button does. Screen readers get that button.
                <button
@@ -985,7 +1074,7 @@ function PaperRow({
                   // They share a line; with big text or on a narrow phone the link goes under it, never over it.
                   <div className="flex flex-wrap items-center justify-between gap-x-3">
                      <p className="text-[14px] font-semibold text-[#22693a] dark:text-[#7ee2a0]">
-                        {two ? TRAY_COPY[language].both : copy.have}
+                        {notNeeded ? copy.notNeeded : two ? TRAY_COPY[language].both : copy.have}
                      </p>
                      {noteBeside ? (
                         <button
@@ -1018,10 +1107,19 @@ function PaperRow({
                      ) : null}
                   </>
                ) : paper.state === 'waiting_team' ? (
-                  <p className="flex items-center gap-1.5 text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                     <Clock3 aria-hidden="true" size={14} />
-                     {heldBack ? copy.waitingHold : copy.waiting}
-                  </p>
+                  told && cantEnd(paper, park) === 'goes_out' ? (
+                     // Nothing was sent here: what they said, and what it means for the request.
+                     <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]" data-end="goes_out">
+                        <span className="block">{{ cash: copy.cashTold, none: copy.noBillTold, cant: copy.cantGetTold }[told]}</span>
+                        <span className="font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]">{copy.cantGetGoes}</span>{' '}
+                        {park ? <span>{copy.cantGetLook}</span> : null}
+                     </p>
+                  ) : (
+                     <p className="flex items-center gap-1.5 text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                        <Clock3 aria-hidden="true" size={14} />
+                        {heldBack ? copy.waitingHold : copy.waiting}
+                     </p>
+                  )
                ) : fixCode ? (
                   <p className="text-[14px] font-semibold leading-[19px] text-[#b4540a] dark:text-[#ffb067]" data-testid="paper-fix">
                      {paperFixLine(
@@ -1047,6 +1145,11 @@ function PaperRow({
                      data-testid="paper-hint"
                      className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}
                   >
+                     {asksPayScreenshot(paper.hint) ? (
+                        <span className="block font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]" data-end="screenshot">
+                           {copy.cashShot}
+                        </span>
+                     ) : null}
                      {two && over && paper.state === 'missing' ? <span className="block font-semibold">{twoWords.why(over)}</span> : null}
                      {rest ??
                         (other ? null : paper.state === 'missing' ? pdfHint(paper.hint, language) : null) ??
@@ -1150,11 +1253,7 @@ function PaperRow({
                         ) : (
                            <Upload aria-hidden="true" size={18} strokeWidth={2.5} />
                         )}
-                        {noBillStep === 'last'
-                           ? copy.lastBillAdd
-                           : action === 'add' || rest
-                             ? twoWords.addRest
-                             : faultCopy[fault?.variant === 'quiet' ? 'now' : 'again']}
+                        {noBillStep === 'last' ? copy.lastBillAdd : faultSend(fault, language, action === 'add' || Boolean(rest))}
                      </PrimaryButton>
                   ) : action === 'message' ? (
                      <a
@@ -1220,7 +1319,7 @@ function PaperRow({
                   </>
                )
             ) : null}
-            {canUpload && !filling && !card ? (
+            {canUpload && !filling && !card && !howOpen ? (
                <button
                   className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#7a68c9] dark:text-[#b4a6ff]"
                   onClick={upload}
@@ -1340,6 +1439,17 @@ function PaperRow({
                   whose={paper.whose}
                />
             ) : null}
+            {cantSaid && !howOpen ? (
+               <div className="flex flex-col gap-1 pl-9" data-end="still_needed" data-testid={`paper-still-${paper.id}`}>
+                  <p className="text-[14px] font-semibold leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">{copy.cantGetStill}</p>
+                  {/* A card has its own link to the guide. */}
+                  {cardGuide.hasGuide && (!card || before?.variant === 'ask') ? (
+                     <button className={cardLink} data-testid={`paper-still-how-${paper.id}`} onClick={cardGuide.show} type="button">
+                        {twoWords.how}
+                     </button>
+                  ) : null}
+               </div>
+            ) : null}
             {/* Under an open question it would be one more place to write the answer. */}
             {(canNote && paperTakesNote(paper) && !howOpen && !paper.ask && !noteBeside) || words.saved || words.draft !== null ? (
                <PaperNote
@@ -1355,7 +1465,15 @@ function PaperRow({
          </div>
          {sheet && guide && canUpload ? (
             <GuideSheet
-               button={rest ? twoWords.addRest : paper.state === 'missing' ? copy.upload : copy.uploadAgain}
+               button={
+                  rest
+                     ? twoWords.addRest
+                     : fault?.variant === 'quiet'
+                       ? faultSend(fault, language)
+                       : paper.state === 'missing'
+                         ? copy.upload
+                         : copy.uploadAgain
+               }
                closeLabel={guideWords(language).close}
                onClose={() => setSheet(false)}
                // One tap: the sheet goes first (so "Open in Chrome" is not hidden behind it), then the picker.

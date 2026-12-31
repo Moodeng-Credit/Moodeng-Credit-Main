@@ -139,6 +139,9 @@ export type PaperSaw = {
    provider?: SawApp;
    /** A history: how it was sent, by whatever door. One PDF among the files = pdf. */
    as?: 'photos' | 'pdf';
+   /** Its photos show the newest end of the list, or start in the middle of it; and the date the screen prints for it. No card says it yet. */
+   top?: 'shown' | 'not_shown';
+   as_of?: string;
    /** wrong_paper: what it is. `orders`: short_earnings. */
    kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
    /** First and last day on it, YYYY-MM-DD. */
@@ -257,6 +260,7 @@ const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'ot
 const SAW_SHAPES = ['one_screen', 'one_day'] as const;
 const SAW_CUTS = ['amounts', 'top', 'corners'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
+const LIST_TOPS = ['shown', 'not_shown'] as const;
 const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file'] as const;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
@@ -293,6 +297,8 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       other_name: r.other_name === true || undefined,
       is_file: r.is_file === true || undefined,
       as: oneOf(SENT_AS, r.as),
+      top: oneOf(LIST_TOPS, r.top),
+      as_of: dayOf(r.as_of) ?? undefined,
       files: countOf(r.files),
       tries: countOf(r.tries)
    };
@@ -468,8 +474,20 @@ export const PAPERS_COPY = {
       cantGetWhy: 'Why can’t you get it?',
       cantGetExample: 'Example: My boss doesn’t give payslips',
       cantGetSend: 'Tell the team',
-      cantGetSaved: 'Thank you. Our team can read this now.',
-      cantGetStill: 'If you get it later, you can still send it here.',
+      // What is true after they told us (src/lib/cantGet.ts). Never "we will write to you": nothing sends that.
+      cantGetStill: 'You still need this paper to send your request.',
+      cantGetRead: 'Our team can read why you can’t get it.',
+      cantGetGuide: 'Here is how to get it, step by step.',
+      cantGetGoes: 'Your request can go out without it.',
+      cantGetLook: 'Our team looks at it first.',
+      cantGetOthers: 'The other papers are still needed.',
+      cantGetTold: 'You told us you can’t get it.',
+      cantGetChat: 'Tell us there which paper you can’t get. It is still needed here.',
+      cashTold: 'You told us you’re paid in cash.',
+      cashShot: 'You told us you’re paid in cash. We still need one thing:',
+      noBillTold: 'You told us how you pay for electricity.',
+      notNeeded: 'Not needed now',
+      keptLimit: 'You keep your limit. No papers needed now.',
       cantGetFacebook: 'Message us on Facebook',
       otherTitle: 'Send something else',
       otherHint: {
@@ -538,8 +556,20 @@ export const PAPERS_COPY = {
       cantGetWhy: 'Bakit hindi mo ito makuha?',
       cantGetExample: 'Halimbawa: Hindi nagbibigay ng payslip ang boss ko',
       cantGetSend: 'Sabihin sa team',
-      cantGetSaved: 'Salamat. Mababasa na ito ng team namin.',
-      cantGetStill: 'Kung makuha mo ito mamaya, pwede mo pa rin itong i-send dito.',
+      // FIL: native check, these thirteen
+      cantGetStill: 'Kailangan mo pa rin ito para ma-send ang request mo.',
+      cantGetRead: 'Mababasa ng team namin kung bakit hindi mo ito makuha.',
+      cantGetGuide: 'Ito ang paraan para makuha ito, isa-isang hakbang.',
+      cantGetGoes: 'Puwedeng matuloy ang request mo kahit wala ito.',
+      cantGetLook: 'Titingnan muna ito ng team namin.',
+      cantGetOthers: 'Kailangan pa rin ang ibang papers.',
+      cantGetTold: 'Sinabi mo na hindi mo ito makuha.',
+      cantGetChat: 'Sabihin doon kung aling papel ang hindi mo makuha. Kailangan pa rin ito dito.',
+      cashTold: 'Sinabi mo na cash ang sahod mo.',
+      cashShot: 'Sinabi mo na cash ang sahod mo. May isa pa kaming kailangan:',
+      noBillTold: 'Sinabi mo kung paano mo binabayaran ang kuryente.',
+      notNeeded: 'Hindi na kailangan ngayon',
+      keptLimit: 'Pareho pa rin ang limit mo. Wala nang kailangang papers ngayon.',
       cantGetFacebook: 'I-message kami sa Facebook',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
       otherTitle: 'Mag-send ng iba',
@@ -649,6 +679,8 @@ const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{
 // your pay for 30 Nov".
 // FIL: native check
 const PAY_SCREENSHOT = /^A screenshot of your (.{2,40}) showing your pay for (\d{1,2} [A-Z][a-z]{2})$/;
+/** The "Where your pay arrives" row asks for that one screenshot now. Pure. */
+export const asksPayScreenshot = (hint: string): boolean => PAY_SCREENSHOT.test(hint);
 // Over $20 the history is two months. Signed a betting limit: from the same app as last time.
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;

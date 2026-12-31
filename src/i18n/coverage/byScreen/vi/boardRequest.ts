@@ -628,6 +628,9 @@ export const viBoardRequest: Record<string, string> = {
    'Step 1 of 4: Your goal': 'Bước 1/4: Mục tiêu của bạn',
    'Step 1 of 4: Book call': 'Bước 1/4: Đặt lịch gọi',
    'Step 1 of 4: Messenger': 'Bước 1/4: Messenger',
+   'Write in English.': 'Viết bằng tiếng Anh.',
+   'Like this:': 'Ví dụ:',
+   'Long enough': 'Đủ dài rồi',
    'Please add a little more — at least 40 characters (12/41).': 'Vui lòng viết thêm một chút — tối thiểu 40 ký tự (12/41).',
    // The slide that sends the request, and the cover while it goes out.
    'Slide to send your request': 'Trượt để gửi yêu cầu của bạn',
