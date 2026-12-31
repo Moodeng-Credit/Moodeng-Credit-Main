@@ -1583,6 +1583,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // Base lessons hook: returning borrowers tick "I chose Base" before the paste box unlocks (null / unlocked when off).
    const baseTick = useCashOutBaseTick();
    const amtNum = parseFloat(amount);
+   const allIn = spendable != null && spendable > 0 && amtNum === spendable;
    // The cap is the verified on-chain balance — never the loan estimate. Until it
    // loads (`spendable == null`) the amount can't be validated, so send stays off.
    // USDC has 6 decimals: more than that can't be sent exactly (and String(1e-7) would be '1e-7').
@@ -1823,13 +1824,19 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      </div>
                      <button
                         type="button"
-                        disabled={spendable == null}
+                        // It is all already (the amount starts there): the button says so, a tap had nothing left to change.
+                        aria-pressed={allIn}
+                        disabled={spendable == null || allIn}
                         onClick={() => {
                            if (spendable != null) setAmount(String(spendable));
                         }}
-                        className="min-h-[52px] rounded-[14px] bg-[#fff1c2] px-4 text-[15px] font-extrabold text-[#6b4a00] disabled:opacity-50 dark:bg-[#3a2e10] dark:text-[#ffe27a]"
+                        className={`min-h-[52px] rounded-[14px] px-4 text-[15px] font-extrabold ${
+                           allIn
+                              ? 'text-[#1f7a3d] dark:text-[#8fe3a8]'
+                              : 'bg-[#fff1c2] text-[#6b4a00] disabled:opacity-50 dark:bg-[#3a2e10] dark:text-[#ffe27a]'
+                        }`}
                      >
-                        All
+                        {allIn ? <span>All ✓</span> : 'All'}
                      </button>
                   </div>
                   <span className="text-[14px] font-semibold text-[#7a6a4f] dark:text-[#bfb29a]">

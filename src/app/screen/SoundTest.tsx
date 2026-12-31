@@ -7,7 +7,9 @@ import { afterSoundTry, checkSoundTest, SOUND_LINE, SOUND_TEST_SECONDS, soundCop
 import { wavFromMediaFile } from '@/lib/wavAudio';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
-type Phase = 'idle' | 'listening' | 'checking' | 'passed';
+type Phase = 'idle' | 'asking' | 'listening' | 'checking' | 'passed';
+/** The phone's question can stay unanswered, and some in-app browsers never ask: then on to the video, which has its own ways round. */
+const MIC_WAIT_MS = 12_000;
 
 /** `onDone` = go on to the video (passed, the tries are used up, or this phone / our side can't run the test). */
 export function SoundTest({
@@ -27,13 +29,13 @@ export function SoundTest({
    const [left, setLeft] = useState(SOUND_TEST_SECONDS);
    const alive = useRef(true);
    const stream = useRef<MediaStream | null>(null);
-   useEffect(
-      () => () => {
+   useEffect(() => {
+      alive.current = true;
+      return () => {
          alive.current = false;
          stream.current?.getTracks().forEach((t) => t.stop());
-      },
-      []
-   );
+      };
+   }, []);
    const L = (key: Parameters<typeof soundCopy>[0]) => soundCopy(key, locale);
 
    // This phone can't run it (no microphone access here, no recorder): the video recorder has its own ways round that.
@@ -45,12 +47,24 @@ export function SoundTest({
    const start = async () => {
       if (previewResult) return;
       if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return cant('no_recorder');
+      // Said at once: the phone may take a moment to ask, and until then the tap looked dead (22 dead taps in 30 days).
+      setPhase('asking');
       // The same microphone settings the video recorder will use (src/lib/micFilterTest.ts).
       const mic = micForRecording();
+      let late = false;
+      const stall = window.setTimeout(() => {
+         late = true;
+         if (alive.current) cant('no_answer');
+      }, MIC_WAIT_MS);
       try {
-         stream.current = await navigator.mediaDevices.getUserMedia({ audio: mic.audio });
+         const got = await navigator.mediaDevices.getUserMedia({ audio: mic.audio });
+         window.clearTimeout(stall);
+         // Allowed after we went on, or after they left this step: free the microphone.
+         if (late || !alive.current) return got.getTracks().forEach((t) => t.stop());
+         stream.current = got;
       } catch {
-         return cant('mic_blocked');
+         window.clearTimeout(stall);
+         return late || !alive.current ? undefined : cant('mic_blocked');
       }
       const chunks: Blob[] = [];
       let rec: MediaRecorder;
@@ -81,9 +95,14 @@ export function SoundTest({
          } else if (next === 'go_on' && result === 'skip') onDone();
          else setPhase('idle');
       };
+      try {
+         rec.start();
+      } catch {
+         stream.current.getTracks().forEach((t) => t.stop());
+         return cant('recorder_failed');
+      }
       setLeft(SOUND_TEST_SECONDS);
       setPhase('listening');
-      rec.start();
       const tick = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
       window.setTimeout(() => {
          window.clearInterval(tick);
@@ -91,10 +110,16 @@ export function SoundTest({
       }, SOUND_TEST_SECONDS * 1000);
    };
 
+   // Not heard: the reason and its button are under the first screen of a small phone.
+   const root = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+      if (phase === 'idle' && last) root.current?.scrollIntoView?.({ block: 'end' });
+   }, [phase, last]);
+
    const failed = last === 'none' || last === 'hard' ? last : null;
    const usedUp = failed && afterSoundTry(failed, tries) === 'go_on';
    return (
-      <div className="flex flex-col gap-3">
+      <div className="flex scroll-mb-4 flex-col gap-3" ref={root}>
          <div className="rounded-[14px] bg-[#f4f1fb] px-4 py-3 text-[15px] leading-[21px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]">
             <b className="block text-[16px]">🎙 {L('title')}</b>
             <span className="mt-1 block">{L('ask')}</span>
@@ -122,6 +147,14 @@ export function SoundTest({
             <PrimaryButton onClick={() => void start()}>{failed ? L('again') : L('start')}</PrimaryButton>
          ) : null}
          {phase === 'idle' && usedUp ? <PrimaryButton onClick={onDone}>{L('goOn')}</PrimaryButton> : null}
+         {phase === 'asking' ? (
+            <>
+               <PrimaryButton busy>{L('asking')}</PrimaryButton>
+               <p className="text-center text-[15px] font-semibold leading-[20px] text-[#594d65] dark:text-[#d9cfe8]" role="status">
+                  {L('allow')}
+               </p>
+            </>
+         ) : null}
          {phase === 'listening' ? (
             <PrimaryButton disabled>
                {L('listening')} · {left}

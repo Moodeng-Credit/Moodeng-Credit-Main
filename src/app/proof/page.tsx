@@ -654,6 +654,18 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       return true;
    };
 
+   /** What is still missing comes into view and shakes, on every tap: it may be on the screen already, and then nothing moved. */
+   const pointAt = (id: string) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      // After the red border is drawn: that sets the class anew.
+      window.setTimeout(() => {
+         el.classList.remove('connect-shake');
+         void el.offsetWidth;
+         el.classList.add('connect-shake');
+      }, 0);
+   };
    const send = async () => {
       if (request?.items.some((i) => i.kind === 'promise')) {
          setError('Please sign your promise first, above.');
@@ -663,12 +675,12 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          trackProofLink('proof_link_not_ready', { missing: missing.map((i) => askedCode(i.id)), needs_new: needsNew });
       if (missing.length) {
          setShowMissing(true);
-         document.getElementById(`item-${missing[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+         pointAt(`item-${missing[0].id}`);
          return;
       }
       if (needsNew) {
          setShowMissing(true);
-         document.getElementById('ask-again')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+         pointAt('ask-again');
          return;
       }
       const sending = {
@@ -1341,6 +1353,16 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         data-testid="proof-send-bar"
                      >
                         {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
+                        {showMissing && missing.length ? (
+                           // Right above the button they tapped: which one is left, by its name.
+                           <p
+                              className="line-clamp-2 text-[14px] font-semibold text-[#c0392b] dark:text-[#ff9b8f]"
+                              data-testid="proof-left"
+                              role="alert"
+                           >
+                              <span>Still needed:</span> <span>{paperText(missing[0].label, ownLang, locale)}</span>
+                           </p>
+                        ) : null}
                         {showMissing && needsNew && !missing.length ? (
                            <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
                               Please add the new photo or PDF first. If you can’t, tap “I don’t have this” and tell us why.

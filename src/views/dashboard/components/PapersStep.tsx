@@ -1101,12 +1101,23 @@ function PaperRow({
                   <Plus size={14} strokeWidth={3} />
                </button>
             ) : (
+               // Nothing to tap here: with us it is a clock, never an empty circle (people tapped that like a tick box). A
+               // closed row is one button as a whole, over this.
                <span
                   className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${
-                     done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
+                     done
+                        ? 'bg-[#2f8a4a] text-white'
+                        : closed
+                          ? 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
+                          : 'bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a1740] dark:text-[#b4a6ff]'
                   }`}
+                  data-testid={`paper-mark-${paper.id}`}
                >
-                  {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
+                  {done ? (
+                     <Check aria-hidden="true" size={15} strokeWidth={3} />
+                  ) : closed ? null : (
+                     <Clock3 aria-hidden="true" size={15} strokeWidth={2.5} />
+                  )}
                </span>
             )}
             <div className="min-w-0 flex-1">

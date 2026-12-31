@@ -8,7 +8,8 @@ import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 // onboarding's income step (src/views/indonesia/steps/IncomeStep.tsx). Files go to the private
 // income-docs bucket; submit_income_document() records the send and pings the team.
 
-export const MAX_FILES = 6;
+/** What one send takes (submit_income_document, since 2026-12-23), the same as /send. */
+export const MAX_FILES = 10;
 export const MAX_BYTES = 10 * 1024 * 1024;
 /** What the picker asks for: what the paper reader can open. Without HEIC here an iPhone hands its photo over as a JPEG. */
 export const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
