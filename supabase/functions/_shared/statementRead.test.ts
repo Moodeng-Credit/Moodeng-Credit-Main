@@ -150,9 +150,11 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
       { from: '2026-11-12', to: '2026-11-28' }
    ]);
    assertEquals(r.coverage.need, [
-      { from: '2026-11-06', to: '2026-11-11' },
-      { from: '2026-11-29', to: '2026-11-30' }
+      // Nothing after the 28th: the month ends there (quietUntil).
+      { from: '2026-10-30', to: '2026-10-31' },
+      { from: '2026-11-06', to: '2026-11-11' }
    ]);
+   assert((state.saved[0].files as Array<{ on?: string }>).every((f) => f.on === '2026-11-30') && !JSON.stringify(r).includes('"on"'));
    assertEquals(r.coverage.days, 22);
    assertEquals(r.coverage.complete, false);
    assertEquals(r.problem, null);
