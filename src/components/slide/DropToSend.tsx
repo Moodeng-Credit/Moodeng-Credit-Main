@@ -73,7 +73,7 @@ export default function DropToSend({
       <div className="relative flex w-full flex-col gap-3" data-testid="drop-to-send" ref={frame}>
          <div
             aria-hidden="true"
-            className={`relative h-[132px] w-full select-none rounded-[20px] border-2 transition-colors duration-150 ${
+            className={`relative min-h-[132px] w-full select-none rounded-[20px] px-3 pb-[9px] pt-[99px] border-2 transition-colors duration-150 ${
                open
                   ? 'border-[#6b55f7] bg-[#efebff] dark:bg-[#2a1f4d]'
                   : 'border-[#cfc6fb] bg-[#f6f3ff] dark:border-[#4a3d80] dark:bg-[#231a3d]'
@@ -112,9 +112,7 @@ export default function DropToSend({
                </div>
             )}
             <Folder open={open} part="front" />
-            <p className="absolute inset-x-3 bottom-[9px] text-center text-[16px] font-bold leading-[20px] text-[#3c2a9e] dark:text-[#d6ccff]">
-               {inside ? doing : label}
-            </p>
+            <p className="text-center text-[16px] font-bold leading-[20px] text-[#3c2a9e] dark:text-[#d6ccff]">{inside ? doing : label}</p>
          </div>
          <span aria-live="polite" className="sr-only">
             {inside ? doing : null}

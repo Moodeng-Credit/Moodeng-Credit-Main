@@ -1552,7 +1552,10 @@ export default function LoanRequestModal({
             window.requestAnimationFrame(() => document.getElementById(first)?.scrollIntoView?.({ block: 'center' }));
          }
          if (resume.flow.showPapersStep && !isIdLoan) {
+            // On a slow line the terms are on the screen first: "Checking…" on their button, or they send from there meanwhile.
+            look(true);
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
+               look(false);
                // No answer: still the place to come back to, so the draft keeps it.
                if (res) setPapersBack(false);
                if (res && res.on && papersStepNeeded(res)) {

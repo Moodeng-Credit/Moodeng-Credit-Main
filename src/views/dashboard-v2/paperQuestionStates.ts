@@ -62,6 +62,11 @@ const SAID: Record<string, Said> = {
       en: 'Does any other money come in besides your pay, like a side job or help from a partner or family? Tell us where it comes from and about how much a month. If there is none, type “only me”.',
       fil: 'May iba ka pa bang pinagkukunan ng pera bukod sa sahod mo, tulad ng sideline o tulong ng partner o pamilya? Sabihin kung saan galing at mga magkano kada buwan. Kung wala, i-type ang “ako lang”.'
    },
+   long: {
+      id: 'd_payslip_unexplained',
+      en: 'Your payslip shows money taken for 4 things: ₱1,200 for “Multi-Purpose Cooperative Loan”, ₱850 for “Salary Advance Balance”, ₱640 for “Uniform and Equipment” and 1 more. What are they for? If they are loans, how much is left on each?',
+      fil: 'May kaltas sa payslip mo: ₱1,200 para sa “Multi-Purpose Cooperative Loan”, ₱850 para sa “Salary Advance Balance”, ₱640 para sa “Uniform and Equipment” at 1 pa. Para saan ang mga ito? Kung utang, magkano pa ang natitira sa bawat isa?'
+   },
    file: {
       id: 'q2',
       en: 'Can you add 2 more months of your bank history?',

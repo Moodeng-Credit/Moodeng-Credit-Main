@@ -353,7 +353,7 @@ describe('the card on the page', () => {
       );
    const show = (state: string, lang = 'en') => open(`/papers-step-preview?state=${state}&lang=${lang}`, PapersStepPreview);
    const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid=${id}]`);
-   const said = (id: string) => at(id)?.textContent?.replaceAll('\u00a0', ' ');
+   const said = (id: string) => at(id)?.textContent?.replaceAll('\u00a0', ' ').replaceAll('\u2060', '');
    const filled = () =>
       host.querySelectorAll(
          '[data-testid^="paper-papers_"]:not([data-state=done]) :is(a, button)[class*="bg-[#6b55f7]"], [data-testid^="paper-papers_"] button[class*="bg-[#e8e3ef]"]'

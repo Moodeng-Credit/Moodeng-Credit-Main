@@ -1,6 +1,7 @@
 import '@/components/papersGuide/papersPill.css';
 
 import type { PapersPill as Pill } from '@/lib/papersPill';
+import { keepDates } from '@/lib/papersStep';
 
 // The progress pill: one bar a paper, a small Moodeng where the filled part ends, the next thing in one line. It sits in the form's
 // own top bar, next to the close button, so it is always there and covers nothing. What it shows: @/lib/papersPill.
@@ -67,7 +68,7 @@ export default function PapersPill({ pill, skipTranslate, onTap }: { pill: Pill;
             }`}
             data-testid="papers-pill-words"
          >
-            {pill.words}
+            {keepDates(pill.words)}
          </span>
       </button>
    );
