@@ -84,7 +84,7 @@ type Out = { status: number; ok: boolean } & Record<string, unknown>;
 const no = (status: number, error: string): Out => ({ status, ok: false, error });
 
 /** A saved send's files, opened the way the live read opens them. Nothing is noted about a locked one. */
-export const savedFiles = async (svc: SupabaseClient, id: string): Promise<{ files: DryFile[]; passwords: Record<string, string> } | Out> => {
+const savedFiles = async (svc: SupabaseClient, id: string): Promise<{ files: DryFile[]; passwords: Record<string, string> } | Out> => {
    const { data: row } = await svc.from('income_documents').select('id, user_id, files').eq('id', id).maybeSingle();
    if (!row) return no(404, 'not found');
    const files: DryFile[] = [];
@@ -112,18 +112,13 @@ export const savedFiles = async (svc: SupabaseClient, id: string): Promise<{ fil
    return files.length ? { files, passwords } : no(404, 'no files');
 };
 
-/** The pictures of a saved send, or the given ones, for {"numbers_look_dry": …} (changedNumbers.ts). */
-export const dryPictures: DryPictures = async (svc, input) => {
-   const id = (input as { id?: unknown } | null)?.id;
-   if (id !== undefined) {
-      if (typeof id !== 'string' || !UUID_RE.test(id)) return no(400, 'bad id');
-      const saved = await savedFiles(svc, id);
-      if ('status' in saved) return saved;
-      const { data } = await svc.from('income_documents').select('doc_type, model, decided_by, decision').eq('id', id).maybeSingle();
-      return { photos: photosForWords(saved.files), of: { id: id.slice(0, 8), ...(data as Record<string, unknown> | null) } };
-   }
-   const given = dryFiles(input);
-   return typeof given === 'string' ? no(400, given) : { photos: photosForWords(given), of: {} };
+/** The pictures of a saved send, for {"numbers_look_dry": …} (changedNumbers.ts). */
+export const dryPictures: DryPictures = async (svc, id) => {
+   if (!UUID_RE.test(id)) return no(400, 'bad id');
+   const saved = await savedFiles(svc, id);
+   if ('status' in saved) return saved;
+   const { data } = await svc.from('income_documents').select('doc_type, model, decided_by, decision').eq('id', id).maybeSingle();
+   return { photos: photosForWords(saved.files), of: { id: id.slice(0, 8), ...(data as Record<string, unknown> | null) } };
 };
 
 export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiKey: string | undefined, read: typeof readIncomeDoc = readIncomeDoc): Promise<Out> {

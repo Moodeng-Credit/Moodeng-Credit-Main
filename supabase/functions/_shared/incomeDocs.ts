@@ -4933,8 +4933,9 @@ export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = 
  */
 /** Was every picture of it looked at for changed numbers? Pure. */
 const numbersLooked = (checks: CheckSection[] | null): boolean => (checks ?? []).some((c) => c.looks?.some((l) => l.look === 'numbers' && l.answered >= l.photos));
-/** The files that may hold a picture: a PDF may be a scan. Pure. */
-const picturesOf = (files: unknown): string[] => ((files ?? []) as Array<{ path?: string; name?: string }>).map((f) => f.name ?? f.path ?? 'a photo');
+/** The files that may hold a picture. A PDF read by its text has none; one whose pages were read as photos has. Pure. */
+export const picturesOf = (files: unknown, fromPhotos: boolean | undefined): string[] =>
+   ((files ?? []) as Array<{ path?: string; name?: string; mime?: string }>).filter((f) => fromPhotos !== false || f.mime !== 'application/pdf').map((f) => f.name ?? f.path ?? 'a photo');
 
 export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    // Claim it first, so a double call doesn't post twice.
@@ -5137,7 +5138,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    ) {
       // The look for changed numbers comes before every automatic yes (changedNumbers.ts). It can take a minute and more, and this call has little left:
       // the later look asks, and the yes comes back after it.
-      const pictures = changedNumbersOn(chatRows) && doc?.read_by !== CLAUDE_MODEL && !numbersLooked(claimed.checks as CheckSection[] | null) ? picturesOf(claimed.files) : [];
+      const pictures = changedNumbersOn(chatRows) && doc?.read_by !== CLAUDE_MODEL && !numbersLooked(claimed.checks as CheckSection[] | null) ? picturesOf(claimed.files, doc?.from_photos) : [];
       if (pictures.length) {
          const flag = notLookedFlag(NUMBERS_UNCHECKED_FLAG, pictures);
          const amount = judgedAsk(claimed, loans).amount;

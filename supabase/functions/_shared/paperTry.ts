@@ -16,8 +16,8 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { fromBase64 } from './base64.ts';
-import { CHANGED_NUMBERS_KEY } from './changedNumbers.ts';
-import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER_PHOTO_NOTE_UNASKED } from './incomeDocs.ts';
+import { CHANGED_NUMBERS_KEY, type NumbersTry, numbersTry, tryNumbers } from './changedNumbers.ts';
+import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER_PHOTO_NOTE_UNASKED, photosForWords } from './incomeDocs.ts';
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { memoryDb, type Row } from './paperTryDb.ts';
 import { type GivenRead, givenReads, tryLine } from './paperTryLine.ts';
@@ -73,6 +73,8 @@ export type TryInput = {
    questionOnly: boolean;
    /** The look for changed numbers (changedNumbers.ts) on or off for this try. Null = as the setting says. */
    numbersLook: boolean | null;
+   /** Only that look, on these files, with these settings: the paper is not read and nothing else is asked. */
+   numbersOnly: NumbersTry | null;
    /** Claude's answers to them. Null = Gemini reads, as before. */
    reads: GivenRead[] | null;
    before: Saved;
@@ -135,7 +137,8 @@ export const tryInput = (raw: unknown): TryInput | string => {
    const onLink = before.proof_requests[before.proof_requests.length - 1];
    const held = door === 'link' && Array.isArray(onLink?.files) ? onLink.files.length : 0;
    if (earlierCount !== held) return held ? `earlier_files: the ${held} files already on that link, in its order (a link is read again with all its files)` : 'earlier_files: only for a link with a send before this one';
-   if (b.numbers_look !== undefined && typeof b.numbers_look !== 'boolean') return 'numbers_look: true or false';
+   const numbers = b.numbers_look === undefined || typeof b.numbers_look === 'boolean' ? null : numbersTry(b.numbers_look);
+   if (typeof numbers === 'string') return `numbers_look: ${numbers}`;
    if (b.question_only !== undefined && typeof b.question_only !== 'boolean') return 'question_only: true or false';
    const reads = b.reads === undefined ? null : givenReads(b.reads);
    if (typeof reads === 'string') return reads;
@@ -161,6 +164,7 @@ export const tryInput = (raw: unknown): TryInput | string => {
       asked: b.asked !== false,
       questionOnly: b.question_only === true,
       numbersLook: typeof b.numbers_look === 'boolean' ? b.numbers_look : null,
+      numbersOnly: numbers,
       reads,
       before
    };
@@ -220,6 +224,13 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
    if (typeof input === 'string') return { status: 400, ok: false, error: input };
    if (!deps.apiKey) return { status: 500, ok: false, error: 'no AI key' };
    const began = Date.now();
+   if (input.numbersOnly) {
+      const how = input.numbersOnly;
+      const key = async () => (await deps.svc.rpc('gemini_api_key')).data as string | null;
+      const t: Try = { said: [], refused: [], ai: 0, busy: 0, touched: began, net: deps.net };
+      const said = await nothingLeaves(t, () => tryNumbers(photosForWords(input.files), how, key));
+      return { status: said.ok ? 200 : 502, nothing_saved: true, numbers_look: true, ai_calls: t.ai, ...said };
+   }
    let settings: Row[];
    let lessons: Row[];
    try {

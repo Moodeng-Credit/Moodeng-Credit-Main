@@ -6,7 +6,8 @@
 //   a find    must be seen by two reads. Orange "visual_anomaly" with the place and the sign named: no automatic yes, a person looks. The
 //             borrower is told nothing. Never a no.
 //   no answer NUMBERS_UNCHECKED_FLAG: not checked is not clean (notLooked.ts). The later look asks again, and the yes comes back (yesAgain.ts).
-//   try it    kyc-cross-check {"numbers_look_dry": {"id": "<income document>"}} or {"files": [...]}, numbersLookDry below: nothing is saved.
+//   try it    a made-up paper: kyc-cross-check {"paper_try": {files, door, paper, "numbers_look": {"reads": 3}}}. A real one we have:
+//             {"numbers_look_dry": {"id": "<income document>", "reads": 3}}. Both take other words and settings (numbersTry). Nothing is saved.
 //
 // Not its job: words on the paper (samplePaper.ts, garbledWords.ts), and sums. Whether a balance follows is worked out in code from the rows
 // (incomeDocChecks.balanceFlags), for every reader; asked to add up, the AI makes up its own.
@@ -141,37 +142,64 @@ export const numbersLook = async (photos: readonly WordsPhoto[], keyOf: () => Pr
    return key ? await lookForChanged(photos, readSignsWith(key), { until }) : { signs: [], open: photos.map((_p, i) => i) };
 };
 
-type Out = { status: number; ok: boolean } & Record<string, unknown>;
-export type DryPictures = (svc: SupabaseClient, input: unknown) => Promise<{ photos: WordsPhoto[]; of: Record<string, unknown> } | { status: number; ok: boolean; error?: string }>;
+/** `how` of a try: other instructions or settings than the ones in the code, and how many reads of each picture. */
+export type NumbersTry = NumbersHow & { reads: number };
+/** {"reads"?: 2 to 5, "system"?, "level"?: low|medium|high, "sharp"?: high|ultra}, or what is wrong with it. Pure. */
+export const numbersTry = (raw: unknown): NumbersTry | string => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'takes an object';
+   const b = raw as Record<string, unknown>;
+   const odd = Object.keys(b).filter((k) => !['reads', 'system', 'level', 'sharp'].includes(k));
+   if (odd.length) return `not known: ${odd.slice(0, 5).join(', ')}`;
+   const reads = b.reads === undefined ? 2 : b.reads;
+   if (typeof reads !== 'number' || !Number.isInteger(reads) || reads < 2 || reads > 5) return 'reads: 2 to 5';
+   if (b.level !== undefined && !['low', 'medium', 'high'].includes(String(b.level))) return 'level: low, medium or high';
+   if (b.sharp !== undefined && !['high', 'ultra'].includes(String(b.sharp))) return 'sharp: high or ultra';
+   if (b.system !== undefined && (typeof b.system !== 'string' || !b.system.trim() || b.system.length > 12_000)) return 'system: up to 12000 letters';
+   return { reads, system: b.system as string | undefined, level: b.level as NumbersHow['level'], sharp: b.sharp as NumbersHow['sharp'] };
+};
 /**
- * {"numbers_look_dry": {"id" | "files", "reads"?: 2 to 3, "system"?, "level"?: low|medium|high, "sharp"?: high|ultra}}: what the look says about each
- * picture, each read apart, and whether it would be a find. With other words or settings to try them before they are in the code. Saves, posts and
- * sends nothing.
+ * What the look says about each picture, every read apart. `find` = what the first two reads together come to, as on live; `pairs` = the same for each
+ * two of the reads, so three reads are three tries. null = no answer. Saves, posts and sends nothing.
  */
-export async function numbersLookDry(svc: SupabaseClient, input: unknown, pictures: DryPictures, keyOf: () => Promise<string | null>): Promise<Out> {
-   const asked = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-   const reads = asked.reads === undefined ? 2 : Number(asked.reads);
-   if (![2, 3].includes(reads)) return { status: 400, ok: false, error: 'reads: 2 or 3' };
-   if (asked.level !== undefined && !['low', 'medium', 'high'].includes(String(asked.level))) return { status: 400, ok: false, error: 'level: low, medium or high' };
-   if (asked.sharp !== undefined && !['high', 'ultra'].includes(String(asked.sharp))) return { status: 400, ok: false, error: 'sharp: high or ultra' };
-   if (asked.system !== undefined && (typeof asked.system !== 'string' || asked.system.length > 12_000)) return { status: 400, ok: false, error: 'system: up to 12000 letters' };
-   const got = await pictures(svc, asked);
-   if (!('photos' in got)) return got;
+export async function tryNumbers(photos: readonly WordsPhoto[], how: NumbersTry, keyOf: () => Promise<string | null>, ms = 125_000) {
+   if (!photos.length) return { ok: true, pictures: 0, find: false, note: 'no picture in it (a PDF with text): this look has nothing to do' };
    const key = await keyOf().catch(() => null);
-   if (!key) return { status: 500, ok: false, error: 'no Gemini key' };
-   const how: NumbersHow = { system: asked.system as string | undefined, level: asked.level as NumbersHow['level'], sharp: asked.sharp as NumbersHow['sharp'] };
+   if (!key) return { ok: false, error: 'no Gemini key' };
    const read = readSignsWith(key, how);
    const began = Date.now();
-   const each = await sideBySide(got.photos.slice(0, LOOK_MAX_PHOTOS), 6, async (photo) => {
-      const out: Array<{ ms: number; signs: NumberSign[] | null }> = [];
-      for (let i = 0; i < reads; i++) {
-         const at = Date.now();
-         // The call itself is stopped at 150 s.
-         const left = began + 130_000 - at;
-         out.push({ signs: left > 8_000 ? await read(photo, Math.min(READ_MS, left)) : null, ms: Date.now() - at });
-      }
-      const [a, b] = [out[0].signs, out[1].signs];
-      return { reads: out, find: a && b ? inBothReads(a, b).length > 0 : a && !sureSigns(a).length ? false : null };
+   const two = (a: NumberSign[] | null, b: NumberSign[] | null) => (a && b ? inBothReads(a, b).length > 0 : null);
+   const each = await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), 6, async (photo) => {
+      const reads = await Promise.all(
+         Array.from({ length: how.reads }, async () => {
+            const at = Date.now();
+            const left = began + ms - at;
+            return { signs: left > 5_000 ? await read(photo, Math.min(READ_MS, left)) : null, ms: Date.now() - at };
+         })
+      );
+      const signs = reads.map((r) => r.signs);
+      return { find: two(signs[0], signs[1]), pairs: signs.flatMap((a, i) => signs.slice(i + 1).map((b) => two(a, b))), sure: signs.map((s) => s && sureSigns(s).length), reads };
    });
-   return { status: 200, ok: true, ...got.of, pictures: each.length, find: each.some((e) => e.find === true), no_answer: each.filter((e) => e.find === null).length, seconds: Math.round((Date.now() - began) / 1000), each };
+   return {
+      ok: true,
+      how: { reads: how.reads, level: how.level ?? 'medium', sharp: how.sharp ?? 'ultra', own_words: how.system !== undefined },
+      pictures: each.length,
+      find: each.some((e) => e.find === true),
+      pairs: each[0].pairs.map((_p, i) => (each.some((e) => e.pairs[i] === true) ? true : each.some((e) => e.pairs[i] === null) ? null : false)),
+      no_answer: each.reduce((n, e) => n + e.sure.filter((x) => x === null).length, 0),
+      seconds: Math.round((Date.now() - began) / 1000),
+      each
+   };
+}
+
+type Out = { status: number; ok: boolean } & Record<string, unknown>;
+export type DryPictures = (svc: SupabaseClient, id: string) => Promise<{ photos: WordsPhoto[]; of: Record<string, unknown> } | { status: number; ok: boolean; error?: string }>;
+/** {"numbers_look_dry": {"id": "<income document>", ...the same settings}}: a real paper we have. Given files go through the try door (paperTry.ts "numbers_look"). */
+export async function numbersLookDry(svc: SupabaseClient, input: unknown, pictures: DryPictures, keyOf: () => Promise<string | null>): Promise<Out> {
+   const { id, ...rest } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+   const how = numbersTry(rest);
+   if (typeof how === 'string') return { status: 400, ok: false, error: how };
+   const got = await pictures(svc, String(id ?? ''));
+   if (!('photos' in got)) return got;
+   const said = await tryNumbers(got.photos, how, keyOf);
+   return { status: said.ok ? 200 : 500, ...got.of, ...said };
 }
