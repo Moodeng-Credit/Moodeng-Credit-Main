@@ -1,7 +1,8 @@
 // The net pay a photo does not show (2026-12-31). A thumb lay over it, and the reader gave gross minus deductions as if it was printed.
-// The reader is asked to name it and to copy the printed words of the net pay (PAYSLIP rule in incomeDocs.ts SYSTEM). When it names it, or
-// copies no words with a number in them, the net pay was not read from the paper: it is taken off. With unread_photo_blocks on the photo
-// is asked for again when it was named, or when a second read copies no words either. A read that says nothing about it (another reader, an older one) is left as it is. Never for the text of a PDF.
+// The reader is asked to name an amount it can't see, and to copy the printed words of the net pay (PAYSLIP rule in incomeDocs.ts SYSTEM).
+// ONLY when it names the net pay as hidden is it taken off, and with unread_photo_blocks on the photo is asked for again. No copied words
+// alone refuses nothing and asks nothing: another reader (Claude's batch) may not copy them, and a good payslip must never come back.
+// The net pay then stays as read and the team gets one line. Never for the text of a PDF.
 // Pure: no I/O.
 import { imageInfo } from './fileForensics.ts';
 
@@ -11,9 +12,11 @@ export const netPayHidden = (raw: unknown): 'named' | 'no_words' | null => {
    if (Array.isArray(p.hidden) && p.hidden.some((h) => typeof h === 'string' && /\bnet[ _]?pay\b/i.test(h))) return 'named';
    return typeof p.net_pay_text === 'string' && p.net_pay != null && !/\d/.test(p.net_pay_text) ? 'no_words' : null;
 };
-/** The payslip as read, without a net pay nobody saw. */
-export const withoutHidden = <T>(raw: T): T => (netPayHidden(raw) ? { ...raw, net_pay: null } : raw);
+/** The payslip as read, without a net pay the reader says it can't see. */
+export const withoutHidden = <T>(raw: T): T => (netPayHidden(raw) === 'named' ? { ...raw, net_pay: null } : raw);
 
+/** The team's line when no words were copied for it. */
+export const NO_WORDS_LINE = 'net pay: the reader copied no printed words for it.';
 /** The team's words; the paper is refused like a photo nobody could read. */
 export const NET_PAY_HIDDEN = 'the net pay on the payslip is covered or cut off';
 

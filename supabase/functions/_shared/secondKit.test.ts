@@ -31,13 +31,13 @@ const raw = (over: Record<string, unknown> = {}) => ({
    transactions: [],
    payslip: { employer: 'Sample Foods', gross_pay: 20000, total_deductions: 1500, net_pay: 18500, ...over }
 });
-Deno.test('a net pay nobody can see is never taken from the sum', () => {
+Deno.test('a net pay the reader names as covered is never taken from the sum', () => {
    const read = (over: Record<string, unknown>, opts = {}) => {
       const d = normalizeExtracted(raw(over), opts);
-      return [d.payslip?.net_pay ?? null, d.net_pay_hidden ?? false, d.net_pay_unsure ?? false];
+      return [d.payslip?.net_pay ?? null, d.net_pay_hidden ?? false, d.net_pay_no_words ?? false];
    };
    assertEquals(read({ hidden: ['net_pay'], net_pay_text: '' }), [null, true, false]);
-   assertEquals(read({ hidden: [], net_pay_text: '' }), [null, false, true]);
+   assertEquals(read({ hidden: [], net_pay_text: '' }), [18500, false, true], 'no words: it stays as read');
    assertEquals(read({ hidden: [], net_pay_text: 'NET PAY 18,500.00' }), [18500, false, false]);
    assertEquals(read({}), [18500, false, false], 'a reader that says nothing about it: as before');
    assertEquals(read({ hidden: ['net_pay'], net_pay_text: '' }, { text: true }), [18500, false, false], 'the text of a PDF hides nothing');
@@ -63,16 +63,22 @@ const readBy = async (answers: Array<Array<Record<string, unknown>>>, photos: nu
    );
    return { doc: out.doc, calls };
 };
-Deno.test('a covered net pay: the photo is asked for again; without words it is read once more first', async () => {
+Deno.test('named as covered: the photo is asked for again; no words copied: nothing is asked', async () => {
    const covered = await readBy([[raw({ hidden: ['net_pay'], net_pay_text: '' })]], 1);
    assertEquals(
       [covered.doc?.readable, covered.doc?.net_pay_hidden, covered.doc?.doc_type, cutOffRefused(covered.doc)],
       [false, true, 'payslip', false]
    );
-   const twice = await readBy([[raw({ net_pay_text: '' })], [raw({ net_pay_text: '' })]], 1);
-   assertEquals([twice.doc?.readable, twice.calls], [false, 2]);
-   const second = await readBy([[raw({ net_pay_text: '' })], [raw({ net_pay_text: 'Net pay 18,500.00' })]], 1);
-   assertEquals([second.doc?.readable, second.doc?.payslip?.net_pay], [true, 18500]);
+   for (const refuse of [true, false]) {
+      const bare = await readBy([[raw({ net_pay_text: '' })]], 1, refuse);
+      assertEquals([bare.doc?.readable, bare.doc?.payslip?.net_pay, bare.doc?.net_pay_no_words, bare.calls], [true, 18500, true, 1]);
+   }
+   const other = await readBy([[raw()]], 1);
+   assertEquals(
+      [other.doc?.readable, other.doc?.payslip?.net_pay, other.doc?.net_pay_no_words],
+      [true, 18500, undefined],
+      'a reader that does not know the key'
+   );
    const off = await readBy([[raw({ hidden: ['net_pay'], net_pay_text: '' })]], 1, false);
    assertEquals([off.doc?.readable, off.doc?.payslip?.net_pay], [true, null], 'the switch off: only taken off');
 });
@@ -157,6 +163,17 @@ Deno.test('looks alone: the paper is ok and the team gets a line; a real sign ke
       'a typed answer is left as it was, and carries the worry'
    );
    assertEquals(marksNeedASign({ ...read, reasons: ['edited', 'gambling'] }, items).worry, 'serious');
+   // A paper about their income keeps its mark, and everything with it.
+   for (const id of ['papers_payslips', 'papers_history', 'papers_pay_lands', 'cf_bank', 'wallet', 'work']) {
+      const pay = { ...read, marks: [{ item: id, mark: 'problem' as const, why: 'looks fabricated with plain fonts' }] };
+      assertEquals(marksNeedASign(pay, [{ id, kind: 'proof', label: 'x' }]), pay, id);
+   }
+   // Next to one of those the bill is ok, and the link is still held.
+   const mixed = marksNeedASign(
+      { ...read, marks: [...read.marks, { item: 'papers_payslips', mark: 'problem' as const, why: 'looks odd' }] },
+      [...items, { id: 'papers_payslips', kind: 'proof', label: 'Payslips' }]
+   );
+   assertEquals([mixed.marks?.map((m) => m.mark), mixed.worry, mixed.reasons], [['ok', 'problem'], 'serious', ['edited']]);
 });
 
 Deno.test('the door: a list to start with, and a photo on Messenger nobody asked for', () => {

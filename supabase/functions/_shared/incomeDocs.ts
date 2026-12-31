@@ -80,7 +80,7 @@ import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, type AskItem, askRounds, f
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
-import { NET_PAY_HIDDEN, netPayHidden, tinyPhoto, withoutHidden } from './hiddenPay.ts';
+import { NET_PAY_HIDDEN, netPayHidden, NO_WORDS_LINE, tinyPhoto, withoutHidden } from './hiddenPay.ts';
 import { inTheirPlace, rowsOnce, twiceWords } from './rowsOnce.ts';
 import { rowsToPutBack } from './rowsPutBack.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
@@ -1112,7 +1112,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
            }
          : {}),
       ...(cut ? { money_cut_off: true as const } : {}),
-      ...(hidden.includes('named') ? { net_pay_hidden: true as const } : hidden.includes('no_words') ? { net_pay_unsure: true as const } : {})
+      ...(hidden.includes('named') ? { net_pay_hidden: true as const } : hidden.includes('no_words') ? { net_pay_no_words: true as const } : {})
    };
 };
 
@@ -1372,6 +1372,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       ...(back.length ? { rows_put_back: back.length } : {}),
       ...(copies.length > back.length ? { rows_twice: copies.length - back.length } : {}),
       ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {}),
+      ...(payslip?.net_pay != null && read.some((p) => p.net_pay_no_words && p.payslip?.net_pay === payslip.net_pay) ? { net_pay_no_words: true as const } : {}),
       ...(payslip?.net_pay == null && read.some((p) => p.net_pay_hidden) ? { net_pay_hidden: true as const } : {})
    };
 };
@@ -1541,12 +1542,6 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    // the first one stands.
    const alone = await Promise.all(
       first.map(async (doc, i) => {
-         // A net pay with no printed words: read once more before anybody is asked for the photo again (hiddenPay.ts).
-         if (doc.net_pay_unsure && open.refuseUnread === true) {
-            const again = await reader.read([photos[i]], opts).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(noAnswer(null));
-            if (!again) return doc;
-            return again.net_pay_unsure ? { ...again, net_pay_hidden: true as const } : again;
-         }
          if (!unread(doc, i)) return seen(doc, i);
          const again = await reader.read([photos[i]], opts).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(noAnswer(doc));
          return unread(again, i) ? { ...again, photo_unread: from + i + 1 } : seen(again, i);
@@ -4421,7 +4416,7 @@ export const analyseIncomeDocument = async (
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
    const mixed = loaded.some((f) => f.mime === 'application/pdf') && loaded.some((f) => f.mime !== 'application/pdf');
    const cameTwice = twiceWords(doc.rows_twice, mixed);
-   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '');
+   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '') + (doc.net_pay_no_words ? `\nℹ️ ${NO_WORDS_LINE}` : '');
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);

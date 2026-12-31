@@ -1,10 +1,14 @@
-// A "problem" on a paper needs a sign a person can check (George, 2026-12-22: "it needs evidence"; the made-up test bills of 2026-12-31).
+// A "problem" on a bill or a GScore needs a sign a person can check (George, 2026-12-22: "it needs evidence"; the made-up test bills of 2026-12-31).
 //
 // The link reader called a plain electric bill "fabricated" because of its plain fonts and missing layout details. Bills of small cooperatives
 // look like that. So its reason must name one of the signs below; "plain", "generic", "no logo", "looks made up" alone is a line for the
 // team, and the paper is "ok". Decided by the words of the reason only: what our own code finds (an AI stamp, a test name) comes after this
 // and keeps its mark.
+// ONLY the bill, the electric bill and the GScore. A payslip, a history or another paper about their income keeps its "problem" whatever the
+// words are, and a person looks: whether those follow is for the owner to say.
 // Pure, no imports.
+
+const PAPERS: ReadonlySet<string> = new Set(['papers_bill', 'papers_electric', 'papers_gscore']);
 
 const SIGNS: readonly RegExp[] = [
    // numbers that do not fit
@@ -53,11 +57,11 @@ const ACCUSES =
 
 /**
  * The read with every "problem" that names no sign turned "ok", and one note for the team for each. The reason "edited" goes with it, and
- * "serious" becomes "some", unless another mark, reason or line still carries them. Only papers: a typed answer is as it was. Lines never
+ * "serious" becomes "some", unless another mark, reason or line still carries them. Only the papers in PAPERS. Lines never
  * change. Pure.
  */
 export const marksNeedASign = <R extends Read>(read: R, items: ReadonlyArray<{ id: string; kind: string; label: string }>): R => {
-   const paper = (id: string) => items.find((it) => it.id === id && it.kind !== 'question');
+   const paper = (id: string) => items.find((it) => it.id === id && it.kind !== 'question' && PAPERS.has(it.id));
    const bare = (read.marks ?? []).filter((m) => m.mark === 'problem' && paper(m.item) && !namesASign(m.why));
    if (!bare.length) return read;
    const marks = (read.marks ?? []).map((m) => (bare.includes(m) ? { item: m.item, mark: 'ok' } : m));
