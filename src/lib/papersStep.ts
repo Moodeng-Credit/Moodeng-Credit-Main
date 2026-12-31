@@ -297,6 +297,10 @@ const SAW_CUTS = ['amounts', 'top', 'corners', 'pages'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
 const LIST_TOPS = ['shown', 'not_shown'] as const;
 const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows', 'covered', 'low_res'] as const;
+/** Why a paper was refused, in one word: `saw.why` on a row, and beside the reason on /documents and a send link (server 20261231210000). */
+export type SawWhy = (typeof SAW_WHYS)[number];
+/** The server's word, or null: none, an older server, or one we do not know yet. Pure. */
+export const sawWhy = (raw: unknown): SawWhy | null => oneOf(SAW_WHYS, raw) ?? null;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
 const countOf = (v: unknown, max = 50): number | undefined =>
