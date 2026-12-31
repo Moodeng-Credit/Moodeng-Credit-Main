@@ -67,7 +67,7 @@ export const SOUND_COPY: Record<
       id: 'Dekatkan HP ke mulut. Ketuk tombol lalu ucapkan:'
    },
    start: { en: 'Start sound test', fil: 'Simulan ang sound test', id: 'Mulai tes suara' },
-   asking: { en: 'Turning on your microphone…', fil: 'Binubuksan ang microphone mo…', id: 'Menyalakan mikrofonmu…' }, // FIL: native check
+   asking: { en: 'Turning on your microphone…', fil: 'Binubuksan ang mic…', id: 'Menyalakan mikrofonmu…' }, // FIL: native check
    allow: {
       en: 'Tap Allow if your phone asks.',
       fil: 'I-tap ang Allow kung magtanong ang phone mo.',
