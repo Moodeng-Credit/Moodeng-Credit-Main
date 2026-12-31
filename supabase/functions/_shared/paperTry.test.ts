@@ -1,7 +1,9 @@
 // The try door (paperTry.ts): a made-up paper through the whole flow, and nothing leaves. Faked AIs, no network.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 
+import { claudeInstead, LINE_BUCKET, setLineStore } from './claudeLine.ts';
 import { alertGeminiFailure } from './geminiAlert.ts';
+import { setMainAi } from './mainAi.ts';
 import { NOT_RUN, paperTry, TRY_MAX_FILES, TRY_USER, tryInput } from './paperTry.ts';
 import { memoryDb, valueAt } from './paperTryDb.ts';
 import { apart, nothingLeaves, type Try } from './paperTryNet.ts';
@@ -239,4 +241,125 @@ Deno.test('the stand-in database answers as the real one, and says when it can n
       said = String(err);
    }
    assertStringIncludes(said, 'does not know .textSearch()');
+});
+
+/** The answer without what is another one each time (ids, times, seconds) and without who read it. */
+const NOT_STEADY = new Set(['seconds', 'read_by', 'model', 'ai_calls', 'ask', 'used', 'to_gemini', 'not_used', 'asked_and_empty', 'read_tries', 'read_retry_at']);
+const steady = (v: Any): Any =>
+   Array.isArray(v)
+      ? v.map(steady)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v).filter(([k]) => !NOT_STEADY.has(k)).map(([k, x]) => [k, k === 'would_write' ? (x as Any[]).map((w) => [w.table, w.op, w.rows].join()).sort() : steady(x)]))
+        : typeof v === 'string'
+          ? v.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/try-[0-9a-f]{8}/g, 'try').replace(/\d{4}-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)/g, 'time')
+          : v;
+const TWO = [photo(1), photo(2)];
+const READS = [history(29, 15), history(14, 0)];
+/** What a reader sees on each of the two photos, and how many times one was asked. */
+const byPhoto = () => {
+   const seen = { n: 0 };
+   return { seen, paper: (body: string) => ((seen.n += body.includes('You read proof-of-income documents') ? 1 : 0), body.includes('Photo 2 of 2') ? READS[1] : READS[0]) };
+};
+
+t('question_only: the questions of the line as the batch gets them; no AI is asked, nothing is written', async () => {
+   const { seen, paper } = byPhoto();
+   const out = await go({ files: TWO, door: 'form', paper: 'papers_history', question_only: true }, paper);
+   assertEquals([out.status, out.ok, out.error, out.question_only, out.nothing_saved, out.ai_calls, seen.n], [200, true, undefined, true, true, 0, 0]);
+   assertEquals([out.ask.length, out.used, out.to_gemini, out.not_used], [2, [], [], []]);
+   for (const [i, q] of out.ask.entries()) {
+      assertEquals([q.files.length, q.files[0].sent, q.files[0].mime], [1, i, 'image/png']);
+      assertStringIncludes(q.system, 'You read proof-of-income documents');
+      assert(!q.system.startsWith('Today is'), 'the day is put on top by line.py, from the day it was asked');
+      assertEquals(q.turns[0].parts[1], { file: q.files[0].name, mime: 'image/png' });
+      assertStringIncludes(q.turns[0].parts[0].text, `Photo ${i + 1} of 2 (screen-${i + 1}.png)`);
+      assertEquals(q.hash.length, 64);
+   }
+   // Nothing of a decision, a message or a row in it.
+   for (const key of ['saved', 'verdict', 'to_person', 'would_write']) assertEquals(key in out, false, key);
+   // The same send again asks the same questions: the answers can be given by their hash.
+   const again = await go({ files: TWO, door: 'form', paper: 'papers_history', question_only: true }, paper);
+   assertEquals(again.ask.map((q: Any) => q.hash), out.ask.map((q: Any) => q.hash));
+});
+
+t('reads: the given answers go through the whole flow, and it ends as when Gemini gave the same ones', async () => {
+   const body = { files: TWO, door: 'form', paper: 'papers_history', amount: 20 };
+   const gemini = await go(body, byPhoto().paper);
+   const { ask } = await go({ ...body, question_only: true }, READS[0]);
+   const { seen, paper } = byPhoto();
+   const given = await go({ ...body, reads: [{ hash: ask[1].hash, answer: READS[1] }, { hash: ask[0].hash, answer: READS[0] }] }, paper);
+   assertEquals([given.ok, given.read_by, given.ask, given.used.length, given.to_gemini, given.not_used, seen.n], [true, 'given', [], 2, [], [], 0]);
+   assertEquals([given.extracted.read_by, given.saved.income_documents[0].model], ['claude-batch', 'claude-batch'], 'signed as on live');
+   assertEquals(given.extracted.transactions.length, 30);
+   assertEquals(steady(given), steady(gemini));
+});
+
+t('a bad given read is a failed answer of the line: Gemini reads that one; a missing one leaves the paper waiting', async () => {
+   const body = { files: TWO, door: 'form', paper: 'papers_history' };
+   const { ask } = await go({ ...body, question_only: true }, READS[0]);
+   for (const bad of [null, [], {}, 'not json', 7]) {
+      const { seen, paper } = byPhoto();
+      const out = await go({ ...body, reads: [{ hash: ask[0].hash, answer: READS[0] }, { hash: ask[1].hash, answer: bad }] }, paper);
+      assertEquals([out.ok, out.used, out.to_gemini, seen.n, out.extracted.transactions.length], [true, [ask[0].hash], [ask[1].hash], 1, 30], JSON.stringify(bad));
+   }
+   const { seen, paper } = byPhoto();
+   const other = 'a'.repeat(64);
+   const half = await go({ ...body, reads: [{ hash: ask[0].hash, answer: READS[0] }, { hash: other, answer: READS[1] }] }, paper);
+   assertEquals([half.ok, half.ask.map((q: Any) => q.hash), half.not_used, seen.n, half.to_person], [false, [ask[1].hash], [other], 0, []]);
+   assertStringIncludes(half.error, 'the paper waits: 1 question');
+   const [row] = half.saved.income_documents;
+   assertEquals([row.status, row.extracted ?? null], ['failed', null]);
+   assertStringIncludes(row.error, 'waits for Claude');
+});
+
+t('a second question after the first answer is in "ask" too', async () => {
+   // The balances do not follow: that photo is looked at once more.
+   const rows = [[9000, 9100], [-100, 9000], [-50, 7000], [-20, 6980]].map(([amount, balance], i) => ({ ...tx(day(20 - i), amount, `Row ${i}`), balance }));
+   const broken = history(20, 17, { transactions: rows });
+   const body = { files: [photo()], door: 'form', paper: 'papers_history' };
+   const first = await go({ ...body, question_only: true }, broken);
+   const reads = [{ hash: first.ask[0].hash, answer: broken }];
+   const second = await go({ ...body, question_only: true, reads }, broken);
+   assertEquals([second.ask.length, second.used, second.ai_calls], [1, [first.ask[0].hash], 0]);
+   assert(second.ask[0].hash !== first.ask[0].hash && second.ask[0].system.includes('THIS PICTURE WAS READ ONCE ALREADY'));
+   const done = await go({ ...body, reads: [...reads, { hash: second.ask[0].hash, answer: broken }] }, broken);
+   assertEquals([done.ok, done.ask, done.used.length, done.readable], [true, [], 2, true]);
+});
+
+t('a PDF with text: its text is the question; a link and a wrong body are refused', async () => {
+   setMainAi({ gemini: true, key: 'gem-key' });
+   try {
+      const pdf = makeStatementPdf(['GCash Transaction History', ...Array.from({ length: 30 }, (_, i) => `${day(29 - i)} Received from Test Employer 400.00`)]);
+      const file = { name: 'history.pdf', mime: 'application/pdf', base64: b64(pdf) };
+      const out = await go({ files: [file], door: 'documents', paper: 'papers_history', question_only: true }, READS[0]);
+      assert(out.ask.length >= 1 && out.ai_calls === 0, JSON.stringify(out).slice(0, 300));
+      for (const q of out.ask) assertEquals(q.files, []);
+      assertStringIncludes(JSON.stringify(out.ask[0].turns), 'PDF text');
+      const read = await go({ files: [file], door: 'documents', paper: 'papers_history', reads: out.ask.map((q: Any) => ({ hash: q.hash, answer: READS[0] })) }, (body: string) => { if (body.includes('You read proof-of-income documents')) throw new Error('a reader was asked'); return {}; });
+      assertEquals([read.ok, read.read_by, read.extracted.read_by], [true, 'given', 'claude-batch']);
+   } finally {
+      setMainAi(null);
+   }
+   const body = { files: [photo()], door: 'form', paper: 'papers_history' };
+   const wrong = (more: Any) => tryInput({ ...body, ...more });
+   assertStringIncludes(wrong({ door: 'link', question_only: true }) as string, 'not for a link');
+   assertStringIncludes(wrong({ door: 'link', reads: [{ hash: 'a'.repeat(64), answer: {} }] }) as string, 'not for a link');
+   for (const reads of [[], {}, [{ hash: 'x', answer: {} }], [{ hash: 'a'.repeat(64) }], [{ hash: 'a'.repeat(64), answer: {} }, { hash: 'a'.repeat(64), answer: {} }]]) assertStringIncludes(wrong({ reads }) as string, 'reads');
+   assertEquals(typeof wrong({ question_only: 'yes' }), 'string');
+});
+
+t('the real line is never touched by a try, nor the list of a try by anybody else', async () => {
+   const real: string[] = [];
+   const mark = (what: string) => (real.push(what), Promise.reject(new Error('the real line was used')));
+   setLineStore({ on: () => mark('on'), find: () => mark('find'), add: () => mark('add') } as Any);
+   try {
+      const out = await go({ files: [photo()], door: 'form', paper: 'papers_history', question_only: true }, READS[0]);
+      assertEquals([out.ask.length, real], [1, []]);
+      assert(!out.refused?.some((r: string) => r.includes('claude_line') || r.includes(LINE_BUCKET)));
+      // Outside of a try the door of the line goes to the real one.
+      assertEquals((globalThis as Any).paperTryLine(), null);
+      assertEquals(await claudeInstead('income_read', '{}'), null);
+      assertEquals(real, ['on']);
+   } finally {
+      setLineStore(null);
+   }
 });
