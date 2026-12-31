@@ -376,18 +376,18 @@ export const idBoardRequest: Record<string, string> = {
    'Everything else is done. Send it and your loan request goes out by itself.':
       'Yang lain sudah selesai. Kirim ini dan permintaan pinjamanmu akan terkirim sendiri.',
    'Change the amount': 'Ubah jumlahnya',
-   'Your loan is due the day after, so your salary is in.': 'Pinjamanmu jatuh tempo sehari setelahnya, jadi gajimu sudah masuk.',
+   'Your loan is due 2 days after, so your salary is in.': 'Pinjamanmu jatuh tempo 2 hari setelahnya, jadi gajimu sudah masuk.',
    'This amount needs proof of income — the last step.': 'Jumlah ini perlu bukti penghasilan — langkah terakhir.',
-   'We recommend paying the day after, when your salary is in.': 'Kami sarankan bayar sehari setelahnya, saat gajimu sudah masuk.',
-   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
-      '30 hari untuk membayar: sehari setelah gajianmu. Tepat waktu = kemungkinan limit lebih besar berikutnya.',
+   'We recommend paying 2 days after, when your salary is in.': 'Kami sarankan bayar 2 hari setelahnya, saat gajimu sudah masuk.',
+   '30 days to pay: 2 days after your payday. On time = probably a bigger limit next time.':
+      '30 hari untuk membayar: 2 hari setelah gajianmu. Tepat waktu = kemungkinan limit lebih besar berikutnya.',
    '30 days to pay. On time = probably a bigger limit next time.':
       '30 hari untuk membayar. Tepat waktu = kemungkinan limit lebih besar berikutnya.',
    'Half each time': 'Setengah setiap kali',
    'Taking a closer look…': 'Sedang dilihat lebih teliti…',
    'Finish setting up first to request a loan': 'Selesaikan pendaftaran dulu untuk mengajukan pinjaman',
    'Checking...': 'Mengecek...',
-   'Day after your payday': 'Sehari setelah gajianmu',
+   '2 days after your payday': '2 hari setelah gajianmu',
    'For $20.00 over a month or less, moo-lenders usually look for at least':
       'Untuk $20.00 selama sebulan atau kurang, moo-lender biasanya mengharapkan setidaknya',
    'For $20.00 over about 1.5 months, moo-lenders usually look for at least':
@@ -553,6 +553,20 @@ export const idBoardRequest: Record<string, string> = {
    'By 25/01/2027': 'Paling lambat 25/01/2027',
    'ID check': 'Cek ID',
    Live: 'Tayang',
+   // Days nobody repays on: big holidays and their birthday (2026-12-31)
+   "Holidays and your birthday can't be picked": 'Hari libur dan ulang tahunmu tidak bisa dipilih',
+   "Your birthday can't be picked": 'Hari ulang tahunmu tidak bisa dipilih',
+   "Holidays can't be picked": 'Hari libur tidak bisa dipilih',
+   'After your payday': 'Setelah gajianmu',
+   'That day is your birthday.': 'Hari itu ulang tahunmu.',
+   'That day is a holiday.': 'Hari itu hari libur.',
+   'Enjoy it, and repay on another day.': 'Nikmati harinya, dan bayar di hari lain.',
+   'That day is your birthday. Pick another day.': 'Hari itu ulang tahunmu. Pilih hari lain.',
+   'That day is a holiday. Pick another day.': 'Hari itu hari libur. Pilih hari lain.',
+   '30 days to pay: after your payday and your birthday. On time = probably a bigger limit next time.':
+      '30 hari untuk membayar: setelah gajian dan ulang tahunmu. Tepat waktu = kemungkinan limit lebih besar berikutnya.',
+   '30 days to pay: after your payday and the holiday. On time = probably a bigger limit next time.':
+      '30 hari untuk membayar: setelah gajianmu dan hari libur. Tepat waktu = kemungkinan limit lebih besar berikutnya.',
    'Use Jan 15 · 20 days': 'Pakai 15 Jan · 20 hari',
    'Use Feb 15 · 20 days': 'Pakai 15 Feb · 20 hari',
    'Use Mar 15 · 20 days': 'Pakai 15 Mar · 20 hari',

@@ -268,6 +268,20 @@ export const filBoardRequest: Record<string, string> = {
    'By 25/01/2027': 'Hanggang 25/01/2027',
    'ID check': 'ID check',
    Live: 'Live',
+   // Days nobody repays on: big holidays and their birthday (2026-12-31)
+   "Holidays and your birthday can't be picked": 'Hindi puwede ang holidays at ang birthday mo',
+   "Your birthday can't be picked": 'Hindi puwede ang birthday mo',
+   "Holidays can't be picked": 'Hindi puwede ang holidays',
+   'After your payday': 'Pagkatapos ng sahod mo',
+   'That day is your birthday.': 'Birthday mo ang araw na iyon.',
+   'That day is a holiday.': 'Holiday ang araw na iyon.',
+   'Enjoy it, and repay on another day.': 'I-enjoy mo muna, at sa ibang araw na magbayad.',
+   'That day is your birthday. Pick another day.': 'Birthday mo ang araw na iyon. Pumili ng ibang araw.',
+   'That day is a holiday. Pick another day.': 'Holiday ang araw na iyon. Pumili ng ibang araw.',
+   '30 days to pay: after your payday and your birthday. On time = probably a bigger limit next time.':
+      '30 araw para magbayad: pagkatapos ng sahod at birthday mo. On time = malamang mas mataas na limit sa susunod.',
+   '30 days to pay: after your payday and the holiday. On time = probably a bigger limit next time.':
+      '30 araw para magbayad: pagkatapos ng sahod mo at ng holiday. On time = malamang mas mataas na limit sa susunod.',
    'Use Jan 15 · 20 days': 'Gamitin ang Jan 15 · 20 araw',
    'Use Feb 15 · 20 days': 'Gamitin ang Feb 15 · 20 araw',
    'Use Mar 15 · 20 days': 'Gamitin ang Mar 15 · 20 araw',

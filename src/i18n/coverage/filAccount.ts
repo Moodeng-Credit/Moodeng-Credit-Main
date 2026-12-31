@@ -90,8 +90,8 @@ export const filipinoCoverageAccount: Record<string, string> = {
       'na ibabalik, mga 10% kada buwan. Bihirang mapondohan ang mas mababa roon.',
    'Use $24.00': 'Gamitin ang $24.00',
    'Keep $24.00 and send': 'Hayaan sa $24.00 at i-send',
-   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
-      '30 araw para magbayad: isang araw pagkatapos ng sahod mo. On time = malamang mas mataas na limit sa susunod.',
+   '30 days to pay: 2 days after your payday. On time = probably a bigger limit next time.':
+      '30 araw para magbayad: 2 araw pagkatapos ng sahod mo. On time = malamang mas mataas na limit sa susunod.',
 
    // The proof link
    'Please sign your promise first, above.': 'Pirmahan muna ang pangako mo sa itaas.',
