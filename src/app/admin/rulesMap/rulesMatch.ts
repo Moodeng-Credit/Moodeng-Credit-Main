@@ -315,6 +315,7 @@ const DOC_RULE: Record<string, string> = {
    sample_not_checked: 'f_sample',
    garbled_not_checked: 'f_garbled',
    other_accounts_not_checked: 'f_edit',
+   numbers_not_checked: 'f_edit',
    made_up_paper: 'f_edit',
    balance_math: 'f_edit',
    running_balance: 'f_edit',

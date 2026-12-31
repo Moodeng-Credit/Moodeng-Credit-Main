@@ -37,6 +37,8 @@ const BACKUP_SAW = '🎰 Our backup reader saw ';
 export const isBackupFind = (f: Pick<Flag, 'code' | 'detail'>): boolean => f.code === GAMBLING_MAYBE_FLAG && f.detail.startsWith(BACKUP_SAW);
 // samplePaper.ts SAMPLE_LOOK_FLAG, by its word: that file loads the readers, and this one is imported by them.
 const SAMPLE_LOOK = 'sample_paper_look';
+// changedNumbers.ts NUMBERS_MARK, for the same reason.
+const NUMBERS_LOOK = 'A number looks changed: ';
 /**
  * The flags as the AI opinion gets them: without anything from the backup reader, so exactly as if there were none. What
  * the opinion asks is sent to the borrower, and a word this reader may have misread is for the team only. The same for
@@ -44,7 +46,7 @@ const SAMPLE_LOOK = 'sample_paper_look';
  * words that may say it is a sample, and for a look that got no answer (notLooked.ts): nothing about those is asked of the borrower. Pure.
  */
 export const flagsForOpinion = <T extends Flag[] | null | undefined>(flags: T): T =>
-   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f) && f.code !== MADE_UP_FLAG && f.code !== SAMPLE_LOOK && !NOT_LOOKED.has(f.code)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
+   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f) && f.code !== MADE_UP_FLAG && f.code !== SAMPLE_LOOK && !NOT_LOOKED.has(f.code) && !f.detail.startsWith(NUMBERS_LOOK)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
 /**
  * The same photos checked again: a name the backup reader saw the first time, or one they told us themselves, stays, also when Gemini now finds nothing
  * (a person looks at it). Not when betting is found for certain: that decides. Pure.

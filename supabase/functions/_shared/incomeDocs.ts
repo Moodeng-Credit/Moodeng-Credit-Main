@@ -59,8 +59,9 @@ import {
 } from './garbledWords.ts';
 import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
 import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleInCopy, sampleModeFrom } from './samplePaper.ts';
-import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, OTHERS_UNCHECKED_FLAG, othersNotCheckedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, NUMBERS_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, othersNotCheckedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { seenOnOthers } from './othersLook.ts';
+import { CHANGED_NUMBERS_KEY, changedFlag, changedNumbersOn, numbersLook } from './changedNumbers.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { fetchStillNeeded } from './stillNeeded.ts';
@@ -749,7 +750,7 @@ export type CheckSection = {
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
-   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
+   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end', NUMBERS_UNCHECKED_FLAG] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account', OTHERS_UNCHECKED_FLAG] },
@@ -786,6 +787,14 @@ export const buildSections = (flags: Flag[], read: { ok: boolean; note?: string 
       return { key, label, status, notes: mine.map((f) => f.detail) };
    })
 ];
+
+/** The look before the yes comes last: it must be over by then, with time left to save and to tell (a call is stopped at 150 s). */
+const NUMBERS_UNTIL_MS = 125_000;
+/** One more flag on the check it belongs to. Pure. */
+export const withFlag = (checks: CheckSection[], f: Flag): CheckSection[] => {
+   const key = SECTIONS.find((x) => x.codes.includes(f.code))?.key;
+   return checks.map((c) => (c.key !== key ? c : { ...c, notes: [...c.notes, f.detail], status: f.severity === 'red' ? ('fail' as const) : NOT_LOOKED.has(f.code) ? (c.status === 'pass' ? ('skip' as const) : c.status) : c.status === 'fail' ? c.status : ('warn' as const) }));
+};
 
 /** The verdict for a send that was read. Fake signs always win over a fixable problem. Pure. */
 export const verdictOf = (flags: Flag[], docType: Extracted['doc_type']): { verdict: Verdict; reason: ResendReason | null } => {
@@ -3605,7 +3614,7 @@ export const analyseIncomeDocument = async (
          .limit(20),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, CHANGED_NUMBERS_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -4673,11 +4682,20 @@ export const analyseIncomeDocument = async (
    // Never when a look at its photos got no answer (notLooked.ts): last, so `couldPass` says that was all that stopped it.
    const nothingElse = !noPayShown && canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length;
    const couldPass = nothingElse && !gamblingHeld(flags) && rule !== null;
-   const autoApprove = couldPass && !notLooked(flags) && !doc.sums_unsure;
+   const wouldApprove = couldPass && !notLooked(flags) && !doc.sums_unsure;
    // Held only by looks of ours without an answer, the betting look too: kept on the row, so its yes comes back when they have one (yesAgain.ts).
    const allKnown = known.filter((f) => f.code !== GAMBLING_UNCHECKED_FLAG);
-   const heldYes = !autoApprove && nothingElse && !doc.sums_unsure && !gamblingHeld(allKnown) && ruleWith(allKnown) !== null;
-   const checksSaved = heldYes ? checks.map((c) => (c.key === 'readable' ? { ...c, held_yes: { at: new Date().toISOString(), amount: askedAmount } } : c)) : checks;
+   const couldLater = !wouldApprove && nothingElse && !doc.sums_unsure && !gamblingHeld(allKnown) && ruleWith(allKnown) !== null;
+   // A number that looks changed (changedNumbers.ts): only before an automatic yes, now or later, and only on pictures Claude's batch did not read.
+   // Now while there is time for it; else the later look asks, and the yes comes after.
+   const numbers = (wouldApprove || couldLater) && changedNumbersOn(chatRows) && doc.read_by !== CLAUDE_MODEL ? photosForWords(loaded) : [];
+   const numbersMs = Math.min(85_000, NUMBERS_UNTIL_MS - (Date.now() - startedAt));
+   const numbersSeen = numbers.length ? (wouldApprove && numbersMs > 15_000 ? await numbersLook(numbers, () => geminiKeyOf(supabase), numbersMs) : { signs: [], open: numbers.map((_p, i) => i) }) : null;
+   if (numbersSeen) looks.push({ look: 'numbers', photos: numbers.length, answered: numbers.length - numbersSeen.open.length });
+   const numbersFlag: Flag | null = numbersSeen && (changedFlag(numbersSeen.signs) ?? (numbersSeen.open.length ? notLookedFlag(NUMBERS_UNCHECKED_FLAG, numbersSeen.open.map((i) => wordsFiles[i] ?? 'a photo')) : null));
+   const autoApprove = wouldApprove && !numbersFlag;
+   const heldYes = numbersFlag ? NOT_LOOKED.has(numbersFlag.code) : couldLater;
+   const checksSaved = (numbersFlag ? withFlag(checks, numbersFlag) : checks).map((c) => (heldYes && c.key === 'readable' ? { ...c, held_yes: { at: new Date().toISOString(), amount: askedAmount } } : c));
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4776,7 +4794,7 @@ export const analyseIncomeDocument = async (
          ? '🚫 No new loans, automatically: gambling'
          : '🚫 Rejected automatically: gambling'
       : !autoApprove
-      ? VERDICT_LINE[verdict]
+      ? VERDICT_LINE[numbersFlag ? 'needs_review' : verdict]
       : stepAuto
       ? `✅ Approved automatically ($${step!.min} step)`
       : leanAuto
@@ -4785,15 +4803,18 @@ export const analyseIncomeDocument = async (
         ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
         : VERDICT_LINE[verdict];
    // One answer: it never says "approve" while part of the proof is missing.
-   const headline = rejectedNow ? conclusion : oneAnswer(conclusion, { looksGood: verdict === 'looks_good', decided: autoApprove, missing });
+   /** The row with that flag on it, as if it had been there with the others. */
+   const withNumbers = (f: Flag) => ({ flags: [...flags, f], risk: riskOf([...flags, f]), memo: `${memo}\n🟠 ${f.detail}` });
+   const headline = rejectedNow ? conclusion : oneAnswer(conclusion, { looksGood: !numbersFlag && verdict === 'looks_good', decided: autoApprove, missing });
    const unproven = missing.length > 0 && !autoApprove;
    const result = await finish(
       {
          ...patch,
          metrics: halfOnList && metrics.pay_month ? { ...savedMetrics(payPapers), pay_month: { ...metrics.pay_month, ask: half[0].en } } : savedMetrics(payPapers),
-         ...(wanted.team.length || heldYes ? { checks: wanted.team.length ? withWanted(checksSaved, wanted.team) : checksSaved } : {}),
+         ...(numbersFlag ? withNumbers(numbersFlag) : {}),
+         ...(wanted.team.length || heldYes || numbersFlag ? { checks: wanted.team.length ? withWanted(checksSaved, wanted.team) : checksSaved } : {}),
          // A resend ask that was not sent (they were rejected instead) is saved as a read for the team.
-         verdict: rejectedNow && verdict === 'resend' ? 'needs_review' : verdict,
+         verdict: numbersFlag || (rejectedNow && verdict === 'resend') ? 'needs_review' : verdict,
          questions: questions.length ? questions : null,
          ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: rule!.by } : {}),
          ...(rejectedNow ? { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY } : {})
@@ -4818,6 +4839,7 @@ export const analyseIncomeDocument = async (
             })
          ),
          aiNote ? opinionText(aiNote, unproven) : null,
+         numbersFlag ? `🟠 ${numbersFlag.detail}` : null,
          checkLine,
          rejectedNow ? null : wantedLine(wanted.team),
          papersLine ? `📁 Already on file\n${papersLine}` : null,
@@ -4909,6 +4931,12 @@ export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = 
  * the KYC chat + Discord). Runs once per round of questions (askMore.ts: what is still open is asked again). Approves by itself only when the re-read says LEAN LEND
  * or LEND (leanLendAutoApproves: never on fraud signs or a resend ask) and nobody has decided yet.
  */
+/** Was every picture of it looked at for changed numbers? Pure. */
+const numbersLooked = (checks: CheckSection[] | null): boolean => (checks ?? []).some((c) => c.looks?.some((l) => l.look === 'numbers' && l.answered >= l.photos));
+/** The files that may hold a picture. A PDF read by its text has none; one whose pages were read as photos has. Pure. */
+export const picturesOf = (files: unknown, fromPhotos: boolean | undefined): string[] =>
+   ((files ?? []) as Array<{ path?: string; name?: string; mime?: string }>).filter((f) => fromPhotos !== false || f.mime !== 'application/pdf').map((f) => f.name ?? f.path ?? 'a photo');
+
 export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    // Claim it first, so a double call doesn't post twice.
    const { data: claimed } = await supabase
@@ -4933,7 +4961,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const [{ data: user, error: userError }, { data: chatRows }, { data: loans }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
       supabase.from('users').select('username, display_name, market, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH, ASK_ROUNDS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH, ASK_ROUNDS_SWITCH, CHANGED_NUMBERS_KEY]),
       supabase
          .from('loans')
          .select('loan_amount, total_repayment_amount, due_date, loan_status, created_at, funded_at, on_hold_reason')
@@ -5108,7 +5136,20 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !!doc &&
       !payNotShown(claimed.flags as Flag[] | null, await needsPayPaperNow(supabase, claimed.user_id, id, doc, claimed.metrics))
    ) {
-      const { data: won } = await supabase
+      // The look for changed numbers comes before every automatic yes (changedNumbers.ts). It can take a minute and more, and this call has little left:
+      // the later look asks, and the yes comes back after it.
+      const pictures = changedNumbersOn(chatRows) && doc?.read_by !== CLAUDE_MODEL && !numbersLooked(claimed.checks as CheckSection[] | null) ? picturesOf(claimed.files, doc?.from_photos) : [];
+      if (pictures.length) {
+         const flag = notLookedFlag(NUMBERS_UNCHECKED_FLAG, pictures);
+         const amount = judgedAsk(claimed, loans).amount;
+         const checks = withFlag((claimed.checks ?? []) as CheckSection[], flag).map((c) => (c.key === 'readable' ? { ...c, held_yes: { at: new Date().toISOString(), amount } } : c));
+         await supabase
+            .from('income_documents')
+            .update({ flags: [...((claimed.flags ?? []) as Flag[]), flag], checks, verdict: 'needs_review', analyzed_at: new Date().toISOString() })
+            .eq('id', id)
+            .is('decision', null);
+      }
+      const { data: won } = pictures.length ? { data: null } : await supabase
          .from('income_documents')
          .update({ decision: 'approved', decided_at: new Date().toISOString(), decided_by: `auto (AI ${ai.direction.toLowerCase()}, with their answers)` })
          .eq('id', id)

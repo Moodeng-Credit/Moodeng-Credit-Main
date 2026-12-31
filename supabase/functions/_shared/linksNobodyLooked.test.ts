@@ -7,6 +7,8 @@ import { lateLook } from './lateLooks.ts';
 import { keepFound, type PaperChecks } from './paperChecks.ts';
 import { checkSavedScan, linkNews, linkNumbersDry, numbersOff } from './paperChecksRun.ts';
 import { memoryDb } from './paperTryDb.ts';
+import { moneyIn, printedBreaks, printedBreaksLine, PRINTED_BREAKS } from './printedBreaks.ts';
+import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { copyProofFiles } from './proofRequests.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -147,19 +149,45 @@ Deno.test('a sample on a copy that was made later is for a person: the account s
 });
 
 const rows = (balances: number[], amount = -10): Any[] => balances.map((balance, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, description: 'Sample', amount, balance }));
-Deno.test('numbers that do not follow, by the form’s own check, and what the reader saw: the team hears both', async () => {
-   const good: Any = { doc_type: 'bank_statement', transactions: rows([90, 80, 70, 60, 50]) };
-   const bad: Any = { ...good, transactions: rows([90, 80, 270, 260, 250]) };
-   assertEquals([numbersOff(good), numbersOff({ doc_type: 'payslip', transactions: [] } as Any)], [[], []]);
-   assertEquals([numbersOff(bad).length, numbersOff({ ...good, transactions: [], accounts: [bad] }).length], [1, 1]);
-   assertStringIncludes(numbersOff(bad)[0], 'T3');
-   assert(/misread/.test(numbersOff(bad, true)[0]), 'on a photo it is called what it most likely is');
-   const c = checks({ numbers: numbersOff(bad) });
-   assertStringIncludes(linkNews(c, null, true, ['Row 4 is in another font']) ?? '', 'it looks changed: Row 4 is in another font');
-   assertStringIncludes(linkNews(c, null, true) ?? '', 'T3');
-   assertEquals(linkNews(c, c, true, ['Row 4 is in another font']), null, 'once');
+/** The text of a PDF as pdf.js gives it: each row its date, reference, amount and balance. */
+const asText = (tx: Any[]) => ['Opening balance 100.00', ...tx.map((t, i) => `Nov ${i + 1}, 2026 Payment to Sample 90000000${i}1234 ${Math.abs(t.amount).toFixed(2)} ${t.balance.toFixed(2)}`), 'Page 1 of 1'].join('\n');
+/** Three balances changed by hand: 70, 40 and 10 became 270, 240 and 210. */
+const CHANGED = rows([90, 80, 270, 60, 50, 240, 30, 20, 210, 0]);
+Deno.test('a balance that does not follow is a sign only when the PDF itself prints it so, and at more than two places', () => {
+   const line = printedBreaksLine(printedBreaks(CHANGED, asText(CHANGED))) ?? '';
+   for (const w of [PRINTED_BREAKS, '80.00, then −10.00, then 270.00']) assertStringIncludes(line, w);
+   assert(printedBreaks([...CHANGED].reverse(), asText(CHANGED)).length > 2, 'our rows the other way round');
+   // Our reader copied the balances wrong; the paper is fine.
+   const good = rows([90, 80, 70, 60, 50, 40, 30, 20, 10, 0]);
+   assertEquals(printedBreaks(CHANGED, asText(good)), []);
+   // Our reader left rows out: every number is right, and another row stands between them.
+   const long = rows(Array.from({ length: 30 }, (_, i) => 1000 - 10 * i));
+   assertEquals(printedBreaks(long.filter((_: Any, i: number) => i % 5 !== 3), asText(long)), []);
+   // An amount copied wrong on a list with the newest row on top.
+   const down = rows([10, 20, 30, 40, 50, 60, 70, 80]);
+   assertEquals(printedBreaks(down.map((t, i) => (i % 2 ? { ...t, amount: -11 } : t)), asText(down)), []);
+   // One changed balance is two places: not enough, as on the form.
+   const one = rows([90, 80, 270, 60, 50, 40]);
+   assertEquals(printedBreaksLine(printedBreaks(one, asText(one))), null);
+   assertEquals([printedBreaks(CHANGED, ''), moneyIn('Ref 9257577672600 576.00 5,544.25 PHP1.50 12.345 v1.2')], [[], ['576.00', '5544.25', '1.50']]);
+});
+
+Deno.test('a photo never gives a numbers sign; what the reader saw stays one; the dry list says why the others fall away', async () => {
+   const doc: Any = { doc_type: 'bank_statement', transactions: CHANGED };
+   const pdf = makeStatementPdf(asText(CHANGED).split('\n'));
+   assertEquals(await numbersOff(doc, [{ mime: 'image/jpeg', bytes: new Uint8Array([1]) }]), []);
+   assertEquals((await numbersOff(doc, [{ mime: 'application/pdf', bytes: pdf }])).length, 1);
+   assertEquals((await numbersOff({ ...doc, transactions: [], accounts: [doc] }, [{ mime: 'application/pdf', bytes: pdf }])).length, 1, 'a second account in the same file');
+   const c = checks({ numbers: ['x at 3 places'] });
+   assertStringIncludes(linkNews(checks({}), null, true, ['Row 4 is in another font']) ?? '', 'it looks changed: Row 4 is in another font');
+   assertEquals([linkNews(c, null, true), linkNews(c, c, true, ['Row 4 is in another font'])], ['🟠 x at 3 places', null]);
    assertEquals(keepFound(checks({}), c)?.numbers, c.numbers, 'a later look at the name keeps them');
-   const m = memoryDb({ document_scans: [{ id: SCAN, origin: 'proof_request', readable: true, slot: LINK, paths: ['t/1.pdf'], doc_type: 'bank_statement', created_at: new Date().toISOString(), extracted: bad }, { id: 'b', origin: 'proof_request', readable: true, slot: LINK, paths: ['t/2.pdf'], doc_type: 'bank_statement', created_at: new Date().toISOString(), extracted: good }] }, {});
+   const copy = (id: string, path: string, extracted: Any): Any => ({ id, origin: 'proof_request', readable: true, slot: LINK, paths: [path], doc_type: 'bank_statement', created_at: new Date().toISOString(), extracted });
+   const m = memoryDb(
+      { document_scans: [copy('a', 't/1.pdf', doc), copy('b', 't/2.jpg', doc), copy('c', 't/3.pdf', { ...doc, transactions: rows([90, 80, 270, 60]) }), copy('d', 't/other.pdf', doc), copy('e', 't/5.jpg', { ...doc, transactions: [], visual_anomalies: ['Net pay is off'] }), copy('f', 't/6.pdf', { ...doc, transactions: rows([90, 80]) })] },
+      { file: (p) => ({ mime: 'application/pdf', bytes: p === 't/other.pdf' ? makeStatementPdf(['Nothing of it 1.00']) : pdf }) }
+   );
    const dry: Any = await linkNumbersDry(m.svc, 30);
-   assertEquals([dry.copies, dry.would_hold, dry.links, m.writes.length], [2, 1, 1, 0]);
+   assertEquals([dry.copies, dry.would_hold, dry.found.map((f: Any) => f.copy), m.writes.length], [6, 2, ['a', 'e'], 0]);
+   assertEquals(dry.falls_away.map((f: Any) => [f.copy, f.why_not.split(':')[0]]), [['b', 'photos'], ['c', 'one or two rows'], ['d', 'the text of the PDF does not say so']]);
 });
