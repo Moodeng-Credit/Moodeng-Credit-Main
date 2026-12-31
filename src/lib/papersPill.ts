@@ -3,7 +3,7 @@
 // cards (heldDays, shortHistoryDays, `want`), so the two can never disagree. Pure. Drawn by @/components/papersGuide/PapersPill.
 import { otherLanguage, type OtherLanguage } from '@/lib/otherLanguages';
 import { heldDays, heldMonth, paperApp } from '@/lib/paperFaults';
-import { type Paper, type PaperId, papersCanSend, type PapersLanguage, SAW_APPS } from '@/lib/papersStep';
+import { type Paper, type PaperId, paperOnlySaid, papersCanSend, type PapersLanguage, SAW_APPS } from '@/lib/papersStep';
 
 /** done = ours · with_us = sent, not counted yet · part = some of it is here · stub = it came, nothing of it counts · empty = nothing. */
 export type PillKind = 'done' | 'with_us' | 'part' | 'stub' | 'empty';
@@ -89,6 +89,8 @@ type Words = {
    question: ((n: number) => string) | null;
    allIn: string;
    allSent: string;
+   /** Nothing stands in the way, but one of them was never sent: they told us (paid in cash, no electric bill), or it is not needed. */
+   allSet: string;
    reading: (n: number) => string;
    team: (n: number) => string;
 };
@@ -99,6 +101,7 @@ const WORDS: Record<PapersLanguage | OtherLanguage, Words> = {
       question: (n) => (n === 1 ? 'one question' : `${n} questions`),
       allIn: 'All in. Send your request',
       allSent: 'All sent. Send your request',
+      allSet: 'All set. Send your request',
       reading: (n) => `We are reading ${n} ${n === 1 ? 'paper' : 'papers'}`,
       team: (n) => `Our team is checking ${n} ${n === 1 ? 'paper' : 'papers'}`
    },
@@ -109,6 +112,7 @@ const WORDS: Record<PapersLanguage | OtherLanguage, Words> = {
       question: (n) => (n === 1 ? 'isang tanong' : `${n} tanong`),
       allIn: 'Kumpleto na. I-send ang request',
       allSent: 'Na-send na lahat. I-send ang request',
+      allSet: 'Ayos na lahat. I-send ang request',
       reading: (n) => `Binabasa namin ang ${n} papel`,
       team: (n) => `Tinitingnan ng team ang ${n} papel`
    },
@@ -119,6 +123,7 @@ const WORDS: Record<PapersLanguage | OtherLanguage, Words> = {
       question: null,
       allIn: 'Lengkap. Kirim pengajuanmu',
       allSent: 'Semua terkirim. Kirim pengajuanmu',
+      allSet: 'Semua siap. Kirim pengajuanmu',
       reading: (n) => `Kami sedang membaca ${n} dokumen`,
       team: (n) => `Tim kami mengecek ${n} dokumen`
    },
@@ -128,6 +133,7 @@ const WORDS: Record<PapersLanguage | OtherLanguage, Words> = {
       question: null,
       allIn: 'ครบแล้ว ส่งคำขอได้เลย',
       allSent: 'ส่งครบแล้ว ส่งคำขอได้เลย',
+      allSet: 'พร้อมแล้ว ส่งคำขอได้เลย',
       reading: (n) => `เรากำลังอ่านเอกสาร ${n} ฉบับ`,
       team: (n) => `ทีมของเรากำลังตรวจ ${n} ฉบับ`
    },
@@ -137,12 +143,16 @@ const WORDS: Record<PapersLanguage | OtherLanguage, Words> = {
       question: null,
       allIn: 'Đủ rồi. Gửi yêu cầu của bạn',
       allSent: 'Đã gửi hết. Gửi yêu cầu của bạn',
+      allSet: 'Xong cả rồi. Gửi yêu cầu của bạn',
       reading: (n) => `Chúng tôi đang đọc ${n} giấy tờ`,
       team: (n) => `Đội ngũ đang kiểm tra ${n} giấy tờ`
    }
 };
 
-/** Everything the pill shows, or null: no papers on the list, no pill. sending = on their way from this phone right now. Pure. */
+/**
+ * Everything the pill shows, or null: no papers on the list, no pill. sending = on their way from this phone right now. told = rows that
+ * count without the paper they ask for: "I can't get this", or not needed any more. Pure.
+ */
 export function papersPill(
    papers: readonly Paper[],
    {
@@ -150,8 +160,16 @@ export function papersPill(
       locale = null,
       park,
       sending = new Set(),
+      told = new Set(),
       now = new Date()
-   }: { lang: PapersLanguage; locale?: string | null; park: boolean; sending?: ReadonlySet<PaperId>; now?: Date }
+   }: {
+      lang: PapersLanguage;
+      locale?: string | null;
+      park: boolean;
+      sending?: ReadonlySet<PaperId>;
+      told?: ReadonlySet<PaperId>;
+      now?: Date;
+   }
 ): PapersPill | null {
    if (!papers.length) return null;
    const w = WORDS[(lang === 'fil' ? null : otherLanguage(locale)) ?? lang];
@@ -177,7 +195,11 @@ export function papersPill(
    const asks = papers.findIndex((p) => owed(p, sending) > 0);
    if (asks >= 0) return make(w.question ? then(w.question(papers.reduce((n, p) => n + owed(p, sending), 0))) : count, at(asks));
    if (!sending.size && papersCanSend({ on: true, park, papers: [...papers] }))
-      return make(done === papers.length ? w.allIn : w.allSent, { to: 'send' }, true);
+      return make(
+         papers.some((p) => told.has(p.id) || paperOnlySaid(p)) ? w.allSet : done === papers.length ? w.allIn : w.allSent,
+         { to: 'send' },
+         true
+      );
    const ours = segments.findIndex((s) => s.kind === 'with_us');
    const team = papers.filter((p) => p.state === 'waiting_team').length;
    const reading = segments.filter((s) => s.kind === 'with_us').length - team;
