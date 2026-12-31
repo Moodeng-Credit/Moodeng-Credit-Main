@@ -629,6 +629,9 @@ export const idBoardRequest: Record<string, string> = {
    'Step 1 of 4: Your goal': 'Langkah 1 dari 4: Tujuanmu',
    'Step 1 of 4: Book call': 'Langkah 1 dari 4: Jadwalkan panggilan',
    'Step 1 of 4: Messenger': 'Langkah 1 dari 4: Messenger',
+   'Write in English.': 'Tulis dalam bahasa Inggris.',
+   'Like this:': 'Contohnya:',
+   'Long enough': 'Sudah cukup panjang',
    'Please add a little more — at least 40 characters (12/41).': 'Tambahkan sedikit lagi — minimal 40 karakter (12/41).',
    // The slide that sends the request, and the cover while it goes out.
    'Slide to send your request': 'Geser untuk kirim permintaanmu',

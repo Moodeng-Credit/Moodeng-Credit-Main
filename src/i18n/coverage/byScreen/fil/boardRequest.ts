@@ -344,6 +344,9 @@ export const filBoardRequest: Record<string, string> = {
    'Step 1 of 4: Your goal': 'Hakbang 1 sa 4: Ang goal mo',
    'Step 1 of 4: Book call': 'Hakbang 1 sa 4: Mag-book ng call',
    'Step 1 of 4: Messenger': 'Hakbang 1 sa 4: Messenger',
+   'Write in English.': 'Isulat sa English.', // FIL: native check
+   'Like this:': 'Ganito:', // FIL: native check
+   'Long enough': 'Sapat na ang haba', // FIL: native check
    'Please add a little more — at least 40 characters (12/41).': 'Magdagdag pa nang kaunti — kahit 40 character (12/41).',
    '1 day': '1 araw',
    // The slide that sends the request, and the cover while it goes out.
