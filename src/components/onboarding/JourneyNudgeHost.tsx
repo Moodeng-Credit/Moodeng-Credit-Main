@@ -13,8 +13,8 @@ type Nudge = ComponentType<{ bottomNavVisible: boolean }>;
 let nudge: Nudge | null = null;
 
 export function JourneyNudgeHost({ bottomNavVisible }: { bottomNavVisible: boolean }) {
-   const signedIn = useSelector((state: RootState) => Boolean(state.auth.user));
-   const isBorrower = useSelector((state: RootState) => state.auth.user?.userRole === 'borrower');
+   const signedIn = useSelector((state: RootState) => Boolean(state.auth?.user));
+   const isBorrower = useSelector((state: RootState) => state.auth?.user?.userRole === 'borrower');
    const [Shown, setShown] = useState<Nudge | null>(() => nudge);
 
    useEffect(() => {

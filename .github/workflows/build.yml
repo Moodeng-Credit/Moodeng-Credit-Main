@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
 
     strategy:
       matrix:
@@ -74,6 +74,13 @@ jobs:
           VITE_WORLD_ID_ACTION_ID: placeholder
           CI: 'false'
           NODE_OPTIONS: --max-old-space-size=8192
+      - name: TEMPORARY like a phone
+        run: |
+          pnpm exec playwright install --with-deps chromium >/dev/null 2>&1
+          node scripts/phone-load.mjs both/before both/after
+          node scripts/phone-load.mjs both/before both/after --shots both/shots
+          node scripts/phone-load.mjs both/before both/after --shots both/shots --dark
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: both
