@@ -29,7 +29,7 @@ import { rejectForGambling } from './incomeDocGambling.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { bettingFound, bettingView, clashOf, madeUpOnFile, type MarkedFile, notCheckedWords, stampedFile } from './photoGambling.ts';
 import { AI_STAMP_WORDS, isAiStamp } from './paperChecks.ts';
-import { monthOnlyEnd, monthOnlyWords } from './statementTeam.ts';
+import { monthOnlyEnd } from './statementTeam.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { mostRuns, runsWords, savedRuns, type UnnamedRun } from './unnamedPays.ts';
@@ -127,7 +127,7 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       if (s.status === 'partial') body.push(`🟠 Partial: only ${days} of 30 days`);
       if (s.status === 'open') body.push('🟠 Not finished');
       const ends = monthOnlyEnd(s);
-      if (ends) body.push(`🟠 ${monthOnlyWords(ends)}: nothing shown after ${shortDate(ends)}`);
+      if (ends) body.push(`🟠 Last month’s statement: nothing shown after ${shortDate(ends)}`);
       body.push(clash ? '🔴 Money in: not counted, see above' : `💰 Money in: ${peso(s.income_in_php)}`);
       if (s.second_account === 'none') body.push(`🟠 ${Number(s.income_in_php) < LITTLE_MONEY_PHP ? 'Little money here — they' : 'We asked for the account they spend from — they'} say it is the only account they use`);
       else if (s.second_account) body.push(`➕ We asked for a second account — they added ${statementApp(s.second_account)} too`);

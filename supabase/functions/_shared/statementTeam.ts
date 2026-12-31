@@ -44,15 +44,11 @@ const ALT_WORDS: Record<string, string> = {
 const peso = (n: number | null | undefined) => `₱${Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US')}`;
 
 /**
- * Complete by a month that ended before the last week (last month's statement, or a list with nothing after that day:
- * statementCoverage monthShown and quietUntil): the day it ends, else null. Any other complete statement shows the week
- * before it was sent. Pure.
+ * Complete by last month's full statement alone (statementCoverage.monthShown): the day it ends, else null. Any other
+ * complete statement shows the week before it was sent. Pure.
  */
 export const monthOnlyEnd = (s: { status: string; date_to?: string | null; submitted_at?: string | null }): string | null =>
    s.status === 'complete' && s.date_to && s.submitted_at && s.date_to < addDays(manilaToday(Date.parse(s.submitted_at)), -(RECENT_DAYS - 1)) ? s.date_to : null;
-
-/** What such a statement is called: "last month's statement" only when it ends with a month. Pure. */
-export const monthOnlyWords = (end: string): string => (addDays(end, 1).endsWith('-01') ? 'Last month’s statement' : 'A month up to that day');
 
 /** The one line. `fresh` false (required, nothing recent on file) → the old-app line. Pure. */
 export const statementTeamLine = (row: StatementRow | null, fresh: boolean): string => {
@@ -75,8 +71,7 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
    else if (row.unlock === 'failed') suffix.push('🔒 could not open');
    if (row.holder_match === false) suffix.push(row.holder_said_mine ? '⚠️ other name on it (they say it is theirs)' : '⚠️ other name on it');
    if (row.route === 'photo') suffix.push('photo of a screen');
-   const ends = monthOnlyEnd(row);
-   if (ends) suffix.push(`${monthOnlyWords(ends).replace(/^./, (c) => c.toLowerCase())}, nothing after ${ends}`);
+   if (monthOnlyEnd(row)) suffix.push(`last month’s statement, nothing after ${row.date_to}`);
    if (row.page_capped) suffix.push('long PDF: not every page read for amounts, all pages checked for gambling names');
    const madeUp = madeUpOnFile(row);
    return [...(clash ? [`🔴 ${clash}`] : []), ...(madeUp ? [`🔴 ${madeUp}`] : []), ...(stampedFile(row) ? ['🔴 AI stamp on a file, maybe a photo enhancer: ask for the original photo'] : []), [...parts, ...suffix].join(' · ')].join('\n');

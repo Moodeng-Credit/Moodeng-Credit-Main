@@ -211,6 +211,7 @@ export const webPayDays = (from: string | undefined, now = new Date()): { ranges
 export const FAULT_COPY = {
    en: {
       again: 'Send it again',
+      now: 'Send that history',
       shots: 'Send screenshots instead',
       password: 'Try a password again',
       message: 'Message us on Facebook',
@@ -219,6 +220,7 @@ export const FAULT_COPY = {
    // FIL: native check
    fil: {
       again: 'I-send ulit',
+      now: 'I-send ang history na iyon', // FIL: native check
       shots: 'Screenshots na lang ang i-send',
       password: 'Subukan ulit ang password',
       message: 'I-message kami sa Facebook',

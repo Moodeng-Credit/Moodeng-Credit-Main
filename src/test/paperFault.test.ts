@@ -441,6 +441,13 @@ describe('the card on the page', () => {
       }
    }, 60_000);
 
+   it('an account with nothing newer: the button is about the other one, not "again"', async () => {
+      await show('old_history-quiet');
+      expect(said('paper-fault-send')).toBe('Send that history');
+      await show('old_history-ends');
+      expect(said('paper-fault-send')).toBe('Send it again');
+   });
+
    it('"Where is the password?" goes back into the box', async () => {
       await show('locked_pdf-gcash');
       expect(said('paper-how')).toBe('Where is the password?');

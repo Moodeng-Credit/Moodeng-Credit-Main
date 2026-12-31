@@ -46,7 +46,7 @@ import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions, toLines } from './intakeHistory.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from './intakeRead.ts';
-import { addDays, coverageOf, type Coverage, fileRange, isIsoDay, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, monthShown, type Range, type ReadRange, RECENT_DAYS, thinStatement } from './statementCoverage.ts';
+import { addDays, coverageOf, type Coverage, fileRange, isIsoDay, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, monthShown, type Range, thinStatement } from './statementCoverage.ts';
 import { type GapRow, tailCut } from './photoGaps.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
 import { fileMarkers } from './fileForensics.ts';
@@ -87,7 +87,7 @@ export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'ol
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
 /** What a statement's first page prints: its last day and its two balances. They tell when the last pages were not sent. */
 export type Printed = { to: string; open: number; close: number };
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null; printed?: Printed | null; clash?: string | null; on?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null; printed?: Printed | null; clash?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
 export type FileOut = {
    path: string;
    mime: string;
@@ -103,8 +103,6 @@ export type FileOut = {
    names_unchecked?: boolean;
    /** The last day and balances printed on it, for the count of days over all files (cutOf). Never in the reply. */
    printed?: Printed;
-   /** The day we read it: days we asked for after that stay good for a while (statementCoverage.ASK_GOOD_DAYS). Never in the reply. */
-   on?: string;
    /**
     * This history and another one of theirs can't both be true for one account (paperClash.ts, George 2026-12-29): the
     * words for the team. From then on the money in of this statement is not counted. Never in the reply.
@@ -119,7 +117,7 @@ export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'on' | 'clash' | 'ai_stamp' | 'made_up'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp' | 'made_up'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -435,17 +433,14 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    await deps.saveDraft(id, merged);
    // A first page prints the whole month, also when the last pages were not sent (its days
    // then counted as 30). The days after the last row are then not counted, and are asked for.
-   for (const x of results) if (x.out.from && x.out.to) x.out.on = today;
    const shown = shownFiles([...row.files, ...results.map((x) => x.out)], merged);
    const counted = ranges(shown);
    // Last month's full statement is enough (monthShown). Its money in, betting and lenders are then read from its first
    // day, not only from the 35 days: else a "complete" month would show a third of the pay and miss earlier betting.
    const month = monthShown(shown, today);
    const coverage = coverageOf(counted, today, { minDays, month });
-   // The month that ends on the newest day shown (statementCoverage quietUntil), when that is before the last week: the same.
-   const m = coverage.month ?? (coverage.quiet && coverage.quiet.to < addDays(today, -(RECENT_DAYS - 1)) ? coverage.quiet : undefined);
-   for (const x of results) if (x.out.problem === 'old' && x.out.to && ((coverage.month && x.out.to >= coverage.month.to) || (coverage.quiet && x.out.to >= coverage.quiet.from))) x.out.problem = null;
-   const since = [addDays(today, -(LOOKBACK_DAYS - 1)), ...(m ? [m.from] : [])].sort()[0];
+   if (coverage.month) for (const x of results) if (x.out.problem === 'old' && x.out.to && x.out.to >= coverage.month.to) x.out.problem = null;
+   const since = [addDays(today, -(LOOKBACK_DAYS - 1)), ...(coverage.month ? [coverage.month.from] : [])].sort()[0];
    const recent: StatementTx[] = merged.filter((t) => t.date.slice(0, 10) >= since && t.date.slice(0, 10) <= today);
    const lists = await deps.lists().catch(() => DEFAULT_LISTS);
    const facts = historyFacts({ transactions: recent }, lists, null, today);
@@ -453,6 +448,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const countedIn = countedCurrency(recent);
    const once = moneyInOnce(recent, countedIn);
    // Money in is one month's: with last month's statement accepted, pages of this month never add to it.
+   const m = coverage.month;
    const inMonth = m ? once.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) : once;
    const moneyIn = inMonth === recent ? facts.money_in : historyFacts({ transactions: inMonth }, lists, null, today).money_in;
    // Money in a currency we have no rate for: how much came in is not known, so nothing is said about it.
@@ -587,7 +583,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, on: _on, clash: _clash, ai_stamp: _stamp, made_up: _madeUp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, made_up: _madeUp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
@@ -604,7 +600,7 @@ const fileOf = (f: { mime?: string | null; from?: string | null; to?: string | n
    mime: f.mime ?? '',
    range: f.from && f.to && f.problem !== 'wrong_doc' && f.problem !== 'unreadable' ? { from: f.from, to: f.to } : null
 });
-type SavedFile = { mime?: string | null; from?: string | null; to?: string | null; problem?: string | null; printed?: Printed | null; on?: string | null };
+type SavedFile = { mime?: string | null; from?: string | null; to?: string | null; problem?: string | null; printed?: Printed | null };
 /**
  * The end of a statement whose last pages were not sent (photoGaps.tailCut over the rows of every file so far). Only when a
  * row of the last day shown has its balance: without one, a single misread row would look like missing pages. Pure.
@@ -624,11 +620,10 @@ const shownFiles = (files: readonly SavedFile[], rows: readonly GapRow[]) => {
    return files.map((f) => {
       const { mime, range } = fileOf(f);
       const clip = cut && range && range.to >= cut.from && (f.printed || mime.startsWith('image/'));
-      return { mime, on: f.on, ...(clip ? { prints: range.to } : {}), range: clip ? (range.from < cut.from ? { from: range.from, to: addDays(cut.from, -1) } : null) : range };
+      return { mime, range: clip ? (range.from < cut.from ? { from: range.from, to: addDays(cut.from, -1) } : null) : range };
    });
 };
-const ranges = (files: ReadonlyArray<{ range: Range | null; on?: string | null; prints?: string }>): Array<ReadRange | null> =>
-   files.map((f) => (f.range ? { ...f.range, ...(f.on ? { on: f.on } : {}), ...(f.prints ? { prints: f.prints } : {}) } : null));
+const ranges = (files: ReadonlyArray<{ range: Range | null }>) => files.map((f) => f.range);
 
 /** Opens a PDF with unpdf (pdf.js). A wrong or missing password is a plain "no"; nothing is logged. */
 export const openPdfWithUnpdf = async (bytes: Uint8Array<ArrayBuffer>, password?: string): Promise<OpenResult> => {

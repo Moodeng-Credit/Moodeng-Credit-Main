@@ -1,7 +1,6 @@
 #!/bin/bash
 # Runs month_end_leftovers.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins and the clock of
-# history_ask_follows_rule.sh, the rule as 20261231050000 leaves it (kept as "_before"), statement_submit from its own migration, then
-# 20261231120000 twice. history_quiet_until and the days an ask stays good are compared with statementCoverage.ts day by day (needs deno).
+# history_ask_follows_rule.sh, the rule as 20261231050000 leaves it (kept as "_before"), then 20261231120000 twice.
 set -euo pipefail
 export PGOPTIONS='--client-min-messages=warning'
 cd "$(dirname "$0")/../.."
@@ -34,16 +33,9 @@ run --single-transaction -f $M/20261231030000_history_window_app.sql
 psql -qXAt -d "$db" -c "select pg_get_functiondef('app_private.papers_history_ok(uuid)'::regprocedure)" -c "select ';'" -c "select pg_get_functiondef('app_private.paper_link_scans(uuid)'::regprocedure)" -c "select ';'" | clock | run
 clock < $M/20261231050000_history_ask_follows_rule.sql | run --single-transaction
 run -c "do \$\$ begin execute replace(pg_get_functiondef('app_private.history_until(date,date)'::regprocedure), 'app_private.history_until(', 'app_private.history_until_before('); end \$\$"
-cut_fn 20261223160000 public.statement_submit | clock | run
 run -c "do \$\$ declare r record; begin
   for r in select p.oid, p.proname from pg_proc p where p.pronamespace = 'app_private'::regnamespace and p.proname in ('history_days_list', 'history_month_ok', 'papers_history_ok') loop
     execute replace(replace(pg_get_functiondef(r.oid), 'app_private.' || r.proname || '(', 'app_private.' || r.proname || '_before('), 'app_private.history_month_ok(', 'app_private.history_month_ok_before('); end loop; end \$\$"
 run -c "do \$\$ begin execute replace(pg_get_functiondef('app_private.history_month_ok_before(uuid)'::regprocedure), 'app_private.history_days_list(', 'app_private.history_days_list_before('); end \$\$"
 for _ in 1 2; do run --single-transaction -f $M/20261231120000_month_end_leftovers.sql; done
-# the reader's own words for the same rule: every newest day 0 to 70 days before every day of a year
-deno eval "import { addDays, ASK_GOOD_DAYS, quietUntil } from '$PWD/supabase/functions/_shared/statementCoverage.ts';
-  console.log('good,,' + ASK_GOOD_DAYS);
-  for (let i = 0; i < 366; i++) for (let k = 0; k <= 70; k++) { const t = addDays('2026-12-01', i), z = addDays(t, -k); console.log([z, t, quietUntil(z, t)].join(',')); }" > "${TMPDIR:-/tmp}/$db.csv"
-run -c "create table public.reader (shown text, today text, until text)" -c "\\copy public.reader from '${TMPDIR:-/tmp}/$db.csv' csv"
-rm -f "${TMPDIR:-/tmp}/$db.csv"
 run -At -v run_tests=1 -f $t
