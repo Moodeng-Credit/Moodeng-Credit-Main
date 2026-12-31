@@ -5,10 +5,11 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { saveFileChecks } from './fileChecks.ts';
 import { fileMarkers } from './fileForensics.ts';
-import { pdfTextForBalance, signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
+import { balanceOff, pdfTextForBalance, withRowsOfFile, signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { placesWithText } from './balanceOrder.ts';
-import { balanceFlags, dropInterestTable } from './incomeDocChecks.ts';
+import { balancePlaces, placesWithText } from './balanceOrder.ts';
+import { balanceFlags, closeGap, dropInterestTable } from './incomeDocChecks.ts';
+import { oneRepeatDropped, REPEAT_ROWS_FIXED_AT } from './savedDocMath.ts';
 import { asOpened } from './lockedPdfs.ts';
 import { printedBreaks, printedBreaksLine } from './printedBreaks.ts';
 import { otherAccounts } from './docAccounts.ts';
@@ -205,17 +206,24 @@ export const placesOf = (doc: Extracted, text = '') => {
 };
 /** What is printed inside the PDFs of a saved paper, for the dry calls: a locked one in the copy that was opened. Null = a file is gone. */
 const savedPdfText = async (svc: SupabaseClient, doc: Extracted, paths: readonly string[]): Promise<string | null> => {
-   if (!paths.some((p) => mimeOfPath(p) === 'application/pdf') || !placesOf(doc).not_explained) return '';
+   if (!paths.some((p) => mimeOfPath(p) === 'application/pdf') || !balanceOff(doc)) return '';
    const got = await loadPaths(svc, paths, paths.length);
    if (got.paths.length < paths.length) return null;
    const bytes = await Promise.all(got.bytes.map(async (b, i) => (await asOpened(svc, got.buckets[i], got.paths[i], { bytes: b })).bytes));
    return await pdfTextForBalance(doc, asFiles(got.paths, bytes));
 };
+/** A saved read as the reader hands it on today: with the rows it had lost and the PDF has (rowsFromText.ts). `put_in` / `put_right` = how many. */
+const asReadToday = (saved: Extracted, text: string | null): { doc: Extracted; said: { put_in?: number; put_right?: number } } => {
+   const first = saved.transactions?.[0]?.page ?? 1;
+   const { doc, added, fixed } = text ? withRowsOfFile(saved, [{ page: first, text }]) : { doc: saved, added: 0, fixed: 0 };
+   return { doc, said: added || fixed ? { put_in: added, put_right: fixed } : {} };
+};
 /** Over all papers: what the PDFs say about the places nothing explains. `lost` and `misread` are our reader's. */
-const sumText = (papers: ReadonlyArray<Pick<ReturnType<typeof placesOf>, 'in_the_pdf'>>) => {
+const sumText = (papers: ReadonlyArray<Pick<ReturnType<typeof placesOf>, 'in_the_pdf'> & { put_in?: number; put_right?: number }>) => {
+   const put = { put_in: papers.reduce((n, p) => n + (p.put_in ?? 0), 0), put_right: papers.reduce((n, p) => n + (p.put_right ?? 0), 0) };
    const sum = { papers: 0, printed: 0, lost: 0, misread: 0, rows_we_lost: 0 };
    for (const { in_the_pdf: t } of papers) if (t && t.printed + t.lost + t.misread) for (const k of Object.keys(sum) as Array<keyof typeof sum>) sum[k] += k === 'papers' ? 1 : t[k];
-   return sum;
+   return { ...sum, ...put };
 };
 const BALANCE_CODES = new Set(['running_balance', 'balance_math', 'read_unreliable', 'read_slips', 'rows_incomplete']);
 /**
@@ -237,16 +245,23 @@ export async function formBalanceDry(svc: SupabaseClient, days: number) {
    for (const r of rows) {
       if (!r.extracted || !Array.isArray(r.extracted.transactions)) continue;
       // As the reader hands it on today: a bank's interest table under the list is not part of it.
-      const doc = dropInterestTable(r.extracted);
+      const saved = dropInterestTable(r.extracted);
       // As the first read decides it (incomeDocs.ts): photos when the read says so, else when every file is one.
-      const photos = doc.from_photos ?? (!!r.files?.length && r.files.every((f) => f.mime !== 'application/pdf'));
-      const text = await savedPdfText(svc, doc, (r.files ?? []).flatMap((f) => (f.path ? [f.path] : [])));
-      const now = [...balanceFlags({ ...doc, transactions: signed(doc) }, photos, text ?? ''), ...otherAccounts(doc).flatMap((a) => balanceFlags({ ...a, transactions: signed(a) }, a.from_photos, text ?? ''))];
+      const photos = saved.from_photos ?? (!!r.files?.length && r.files.every((f) => f.mime !== 'application/pdf'));
+      const text = await savedPdfText(svc, saved, (r.files ?? []).flatMap((f) => (f.path ? [f.path] : [])));
+      const { doc, said } = asReadToday(saved, photos ? null : text);
+      const again = [...balanceFlags({ ...doc, transactions: signed(doc) }, photos, text ?? ''), ...otherAccounts(doc).flatMap((a) => balanceFlags({ ...a, transactions: signed(a) }, a.from_photos, text ?? ''))];
+      // Until then a row printed twice on a page was read once: that is an old read of ours, never a new mark (savedDocMath.ts says it the same way).
+      const oldRead = Date.parse(r.created_at) < REPEAT_ROWS_FIXED_AT && oneRepeatDropped(doc);
+      const now = again.filter((f) => !(oldRead && f.code === 'balance_math'));
+      const tx = signed(doc);
+      const gap = closeGap({ ...doc, transactions: tx }, balancePlaces(tx));
+      const sum = gap ? { closing_minus_rows: gap, rows: tx.length, rows_without_balance: tx.filter((t) => t.balance == null).length, one_row_is_that_much: tx.some((t) => Math.abs(Math.abs(t.amount) - Math.abs(gap)) < 0.02) } : null;
       const was = (r.flags ?? []).filter((f) => BALANCE_CODES.has(f.code));
       const places = placesOf(doc, text ?? '');
-      if (!was.length && !now.length && !Object.keys(places.explained).length) continue;
+      if (!was.length && !again.length && !Object.keys(places.explained).length && !said.put_in) continue;
       const codes = (f: Flag[]) => [...new Set(f.map((x) => `${x.code} (${x.severity})`))].sort();
-      papers.push({ paper: r.id.slice(0, 8), day: r.created_at.slice(0, 10), type: r.doc_type, photos, decision: r.decision, verdict: r.verdict, was: codes(was), now: codes(now), ...(text === null ? { note: 'a file is gone: not held against its text' } : {}), ...places });
+      papers.push({ paper: r.id.slice(0, 8), day: r.created_at.slice(0, 10), type: r.doc_type, photos, decision: r.decision, verdict: r.verdict, was: codes(was), now: codes(now), ...said, ...(oldRead ? { old_read: 'only this saved read, from before a row printed twice was read twice (2026-12-13): a new paper of this kind gets no mark' } : {}), ...(sum && Math.abs(sum.closing_minus_rows) > 1 ? { sum } : {}), ...(text === null ? { note: 'a file is gone: not held against its text' } : {}), ...places });
    }
    const had = papers.filter((p) => p.was.some((c) => c.startsWith('running_balance')));
    const has = (p: { now: string[] }) => p.now.some((c) => c.startsWith('running_balance'));
@@ -273,12 +288,13 @@ export async function linkNumbersDry(svc: SupabaseClient, days: number) {
       const seen = seenOn(r.extracted);
       const pdf = r.paths.some((p) => mimeOfPath(p) === 'application/pdf');
       const text = await savedPdfText(svc, r.extracted, r.paths);
-      const places = placesOf(r.extracted, text ?? '');
-      const numbers = text ? [r.extracted, ...otherAccounts(r.extracted)].flatMap((a) => printedBreaksLine(printedBreaks(signed(a), text)) ?? []) : [];
+      const { doc, said } = asReadToday(r.extracted, pdf ? text : null);
+      const places = placesOf(doc, text ?? '');
+      const numbers = text ? [doc, ...otherAccounts(doc)].flatMap((a) => printedBreaksLine(printedBreaks(signed(a), text)) ?? []) : [];
       const n = places.not_explained;
       const why = !n ? (Object.keys(places.explained).length ? 'every place is explained' : null) : !pdf ? 'photos: our read, never a sign' : text === null ? 'a file is gone: could not be checked' : !text ? 'a scan: no text in it' : places.in_the_pdf?.printed ? 'at most two places the PDF prints so' : 'our read: the PDF does not print it so';
-      if (why || seen.length)
-         all.push({ copy: r.id.slice(0, 8), link: r.slot?.slice(0, 8) ?? null, day: r.created_at.slice(0, 10), type: r.doc_type, holds: numbers.length + seen.length > 0, ...places, numbers, seen, ...(numbers.length || !why ? {} : { why_not: why }) });
+      if (why || seen.length || said.put_in)
+         all.push({ copy: r.id.slice(0, 8), link: r.slot?.slice(0, 8) ?? null, day: r.created_at.slice(0, 10), type: r.doc_type, holds: numbers.length + seen.length > 0, ...said, ...places, numbers, seen, ...(numbers.length || !why ? {} : { why_not: why }) });
    }
    const found = all.filter((f) => f.holds);
    return { ok: true, copies: rows.length, would_hold: found.length, links: new Set(found.map((f) => f.link)).size, places_in_pdfs: sumText(all), found, falls_away: all.filter((f) => !f.holds) };

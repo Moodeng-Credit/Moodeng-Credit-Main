@@ -9,11 +9,16 @@
 //   try it    a made-up paper: kyc-cross-check {"paper_try": {files, door, paper, "numbers_look": {"reads": 3}}}. A real one we have:
 //             {"numbers_look_dry": {"id": "<income document>", "reads": 3}}. Both take other words and settings (numbersTry). Nothing is saved.
 //
+// What it can and can't see (tried 2026-12-31): digits out of line or squeezed together, yes. ONE amount in another font, no: a made-up paper with
+// exactly that gave no sign in any read, and "high" thinking took too long to answer. So "nothing found" never means that no number was changed.
+// A number that is covered is not a sign either: people cover their balance on purpose, and hidden or cut-off amounts have their own checks.
+//
 // Not its job: words on the paper (samplePaper.ts, garbledWords.ts), and sums. Whether a balance follows is worked out in code from the rows
 // (incomeDocChecks.balanceFlags), for every reader; asked to add up, the AI makes up its own.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { dayIn } from './balanceOrder.ts';
 import { toBase64 } from './base64.ts';
 import type { WordsPhoto } from './garbledWords.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
@@ -29,14 +34,14 @@ Go through every column of numbers from top to bottom, then every other number (
 - digits that sit lower or higher than the rest of the same number, or than its neighbours on the same line
 - another font, another size, thicker or thinner digits than the other numbers of that column
 - a gap inside a number, or digits that touch or overlap the number or the line next to them
-- a box, a patch or a different background behind a number, or a number that covers a line of the table
+- a number that covers a line of the table, or part of another number
 - a number that is sharper or more blurred than everything around it
 
-This is NOT a sign, never report it: a whole column, a heading, a total or a net pay line that is bold or larger by design; colours an app uses for money in and out; a crooked, folded, dark or blurred photo where everything is affected alike; compression noise around all text; handwriting; numbers that are cut off at the edge of the picture; a sum or a balance that does not add up; a name, a date or a word you find odd.
+This is NOT a sign, never report it: a number that somebody covered, crossed out or made black, and a box, patch or other colour over or behind a number; a whole column, a heading, a total or a net pay line that is bold or larger by design; colours an app uses for money in and out; a crooked, folded, dark or blurred photo where everything is affected alike; compression noise around all text; handwriting; numbers that are cut off at the edge of the picture; a sum or a balance that does not add up; a name, a date or a word you find odd.
 
 Report only what you can point at: the row or label it stands in, the number exactly as printed, and what is different from which neighbour. When you are not certain, set "sure" to false. Most papers have nothing: then "signs" is [].
 
-Reply with JSON only: {"signs":[{"where":"the row or label, as printed","number":"as printed","what":"lower | font | size | thickness | gap | touches | patch | sharpness","how":"one short sentence: what is different, and from which number next to it","sure":true}]}`;
+Reply with JSON only: {"signs":[{"where":"the row or label, as printed","number":"as printed","what":"lower | font | size | thickness | gap | touches | sharpness","how":"one short sentence: what is different, and from which number next to it","sure":true}]}`;
 
 export type NumberSign = { where: string; number: string; what: string; how: string; sure: boolean };
 export type NumbersHow = { system?: string; level?: 'low' | 'medium' | 'high'; sharp?: 'high' | 'ultra' };
@@ -51,16 +56,24 @@ export const signsOf = (raw: unknown): NumberSign[] | null => {
       .filter((s) => s.number && s.how)
       .slice(0, 40);
 };
-/** Only what it is sure of, and can point at: with a digit in it. Pure. */
-export const sureSigns = (signs: readonly NumberSign[]): NumberSign[] => signs.filter((s) => s.sure && /\d/.test(s.number));
+/** Covered is not changed: said by its name, or in its words. */
+const covered = (s: NumberSign): boolean => /patch|cover|box|background/i.test(s.what) || /\b(patch|box|rectang\w*)\b|\bcover(s|ed|ing)? (the|this|part of the) (number|amount|balance)|blacked out|crossed out/i.test(s.how);
+/** Only what it is sure of, and can point at: with a digit in it, and not covered. Pure. */
+export const sureSigns = (signs: readonly NumberSign[]): NumberSign[] => signs.filter((s) => s.sure && /\d/.test(s.number) && !covered(s));
 const digits = (s: string) => s.replace(/\D/g, '');
+/** The day and the time of its row, however it is written ("Nov 30, 2026 2:31 PM, Credit"), or null: a day alone has many rows. */
+const rowOf = (s: NumberSign): string | null => {
+   const day = dayIn(s.where) ?? /\b([A-Z][a-z]{2})[a-z]*\.? \d{1,2}\b/.exec(s.where)?.[0].toLowerCase();
+   const time = /\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?/i.exec(s.where);
+   return day && time ? `${day} ${Number(time[1])}:${time[2]}${(time[3] ?? '').toLowerCase()}` : null;
+};
 /**
- * The two reads of one picture, together: the numbers both name. A picture with many changed numbers may give each read a different part of them:
+ * The two reads of one picture, together: the numbers both name, or two numbers of one row (its amount in one read, its balance in the other). A picture with many changed numbers may give each read a different part of them:
  * three or more in both reads is one find too, though none is the same. Pure.
  */
 export const inBothReads = (a: readonly NumberSign[], b: readonly NumberSign[]): NumberSign[] => {
    const [x, y] = [sureSigns(a), sureSigns(b)];
-   const same = x.filter((s) => y.some((t) => digits(t.number) === digits(s.number)));
+   const same = x.filter((s) => y.some((t) => digits(t.number) === digits(s.number) || (rowOf(s) !== null && rowOf(s) === rowOf(t))));
    return same.length ? same : x.length >= 3 && y.length >= 3 ? x : [];
 };
 

@@ -33,6 +33,18 @@ Deno.test('two reads must see it; an unsure sign is none; no answer is open, nev
    assertEquals(inBothReads([sign('1'), sign('2')], [sign('4'), sign('5'), sign('6')]).length, 0);
 });
 
+Deno.test('two numbers of one row are one find, by its day and time; a covered number is none', () => {
+   const at = (where: string, number: string, more: Partial<NumberSign> = {}) => sign(number, { where, ...more });
+   const both = (a: NumberSign, b: NumberSign) => inBothReads([a], [b]).length;
+   assertEquals(both(at('Nov 30, 2026 2:31 PM', '9,300.00'), at('Nov 30, 2026 2:31 PM, Credit', '12 ,198.25')), 1);
+   assertEquals(both(at('Nov 30 2:31 PM', '9,300.00'), at('Nov 30 02:31 PM', '12,198.25')), 1);
+   assertEquals(both(at('Nov 30, 2026 2:31 PM', '9,300.00'), at('Nov 30, 2026 2:31 AM', '12,198.25')), 0);
+   assertEquals(both(at('Nov 30, 2026', '9,300.00'), at('Nov 30, 2026', '12,198.25')), 0, 'a day has many rows');
+   assertEquals(both(at('Net pay', '9,300.00'), at('Net pay', '12,198.25')), 0);
+   for (const s of [{ what: 'patch', how: 'A dark patch.' }, { what: 'touches', how: 'A dark rectangular box sits over the number.' }, { what: 'font', how: 'Something covers the balance.' }]) assertEquals(both(at('Balance', '1.00', s), at('Balance', '1.00', s)), 0, s.how);
+   assertEquals(both(at('Net pay', '1.00', { how: 'It covers a line of the table.' }), at('Net pay', '1.00')), 1);
+});
+
 Deno.test('the answer, the switch, the settings of a try', () => {
    assertEquals([signsOf({}), signsOf(null), signsOf({ signs: [] }), signsOf({ signs: [{ number: 12, how: 'x', sure: 'yes' }, { where: 'a' }] })], [null, null, [], [{ where: '', number: '12', what: '', how: 'x', sure: false }]]);
    assertEquals([changedNumbersOn([]), changedNumbersOn(null), changedNumbersOn([{ key: 'changed_numbers', value: ' ON ' }]), changedNumbersOn([{ key: 'changed_numbers', value: 'off' }])], [false, false, true, false]);

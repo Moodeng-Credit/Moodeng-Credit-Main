@@ -83,7 +83,7 @@ const reordered = (tx: BalanceRow[], at: number, open: boolean): [number, number
    return null;
 };
 /** Is the newest row on top? By the steps that only fit one way. */
-const newestOnTop = (tx: BalanceRow[]): boolean => {
+export const newestOnTop = (tx: BalanceRow[]): boolean => {
    let [down, up] = [0, 0];
    for (let i = 1; i < tx.length; i++) {
       const [a, b] = [tx[i - 1], tx[i]];
@@ -91,7 +91,8 @@ const newestOnTop = (tx: BalanceRow[]): boolean => {
       if (steps(a.balance, b as Row)) down++;
       if (steps(b.balance, a as Row)) up++;
    }
-   return up > down;
+   // The same amount in and out all the time fits both ways: then the days say it.
+   return up === down ? tx.length > 1 && tx[0].date > tx[tx.length - 1].date : up > down;
 };
 /** Two or three lists that take turns, each following by itself: is that the whole list? */
 const takeTurns = (rows: Row[]): boolean => {
@@ -190,8 +191,22 @@ export const balancePlaces = (tx: BalanceRow[]): BalancePlaces => {
 export const balanceBreakRefs = (tx: BalanceRow[]): string[] => balancePlaces(tx).breaks.map((b) => b.at);
 
 // ── held against the text inside the PDF ─────────────────────────────────────────────────────────────────────
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const DAY = /\b(\d{4})-(\d{2})-(\d{2})\b|\b([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}),? (\d{4})\b|\b(\d{1,2}) ([A-Z][a-z]{2})[a-z]*\.?,? (\d{4})\b/;
+/** The day printed in a line, as 2026-12-05, or null. 05/12/2026 can be two days, so it is none. Pure. */
+export const dayIn = (line: string): string | null => {
+   const m = DAY.exec(line);
+   if (!m) return null;
+   const month = m[2] ? Number(m[2]) : MONTHS.indexOf((m[4] ?? m[8]).toLowerCase()) + 1;
+   const [y, d] = [Number(m[1] ?? m[6] ?? m[9]), Number(m[3] ?? m[5] ?? m[7])];
+   const day = new Date(Date.UTC(y, month - 1, d));
+   return month > 0 && day.getUTCMonth() === month - 1 && day.getUTCDate() === d ? day.toISOString().slice(0, 10) : null;
+};
+/** Every amount of money in the text with its place. Pure. */
+export const moneyAt = (text: string): Array<{ value: number; at: number }> =>
+   [...text.matchAll(/(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d.,]*\d)/g)].map((m) => ({ value: Number(m[0].replace(/,/g, '')), at: m.index }));
 /** Every amount of money in the text, in its order: "1,234.50", "76.00". A reference number has no cents. Pure. */
-export const moneyIn = (text: string): string[] => (text.match(/(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d.,]*\d)/g) ?? []).map((m) => m.replace(/,/g, ''));
+export const moneyIn = (text: string): string[] => moneyAt(text).map((m) => m.value.toFixed(2));
 const cents = (n: number) => Math.abs(n).toFixed(2);
 /**
  * printed   both rows stand in the file right after each other, exactly so, and no row anywhere in it makes the step: the paper itself does not add up
@@ -234,30 +249,80 @@ export const breaksInText = (tx: BalanceRow[], breaks: readonly BalanceBreak[], 
    });
 };
 
+type Worded = BalanceRow & { description?: string };
+/** Longer lists than this are paired one by one: the table below would get too big. */
+const ALIGN_ROWS = 2_500;
+/**
+ * Which printed row each of ours is, when the same amount and balance come again and again (a wallet that goes to 0.06 ten times a day) and one of
+ * them is lost: the most rows in the order of the file, and of equal ones those with the same day and words. One of ours that is out of order has none.
+ */
+const aligned = (tx: Worded[], printed: string[], linesOf: (k: number) => string): Array<number | undefined> => {
+   const wanted = new Set(tx.map((t) => (t.balance == null ? '' : `${cents(t.amount)}|${cents(t.balance)}`)));
+   const pairs = printed.flatMap((m, k) => (k + 1 < printed.length && wanted.has(`${m}|${printed[k + 1]}`) ? [{ k, key: `${m}|${printed[k + 1]}` }] : []));
+   const days = pairs.map((p) => dayIn(linesOf(p.k)));
+   const lines = pairs.map((p) => linesOf(p.k).toLowerCase());
+   const run = (rows: Worded[]): { score: number; spots: Array<number | undefined> } => {
+      const [n, m] = [rows.length, pairs.length];
+      const best = new Uint32Array((n + 1) * (m + 1));
+      const keys = rows.map((t) => (t.balance == null ? null : `${cents(t.amount)}|${cents(t.balance)}`));
+      const words = rows.map((t) => (t.description ?? '').toLowerCase().match(/[\p{L}]{3,}/gu) ?? []);
+      const worth = (a: number, b: number) => (keys[a] !== pairs[b].key ? 0 : 8 + (days[b] === rows[a].date.slice(0, 10) ? 2 : 0) + (words[a].length && words[a].filter((w) => lines[b].includes(w)).length * 2 > words[a].length ? 1 : 0));
+      for (let a = n - 1; a >= 0; a--)
+         for (let b = m - 1; b >= 0; b--) {
+            const at = a * (m + 1) + b;
+            const w = worth(a, b);
+            best[at] = Math.max(best[at + m + 1], best[at + 1], w ? w + best[at + m + 2] : 0);
+         }
+      const spots: Array<number | undefined> = rows.map(() => undefined);
+      for (let a = 0, b = 0; a < n && b < m; ) {
+         const at = a * (m + 1) + b;
+         const w = worth(a, b);
+         if (w && best[at] === w + best[at + m + 2]) spots[a++] = pairs[b++].k;
+         else if (best[at] === best[at + m + 1]) a++;
+         else b++;
+      }
+      return { score: best[0], spots };
+   };
+   const down = run(tx);
+   const up = run([...tx].reverse());
+   return down.score >= up.score ? down.spots : up.spots.reverse();
+};
 /**
  * Our rows as the file prints them, by their place in the text (an amount with its balance), or null when it does not have most of them. Our reader, or
- * a day that can't be sorted, may have put a row somewhere else: that is no place, and a place next to it must not be hidden by it. Pure.
+ * a day that can't be sorted, may have put a row somewhere else: that is no place, and a place next to it must not be hidden by it. `spots` = where
+ * each row's amount stands among all the amounts of the text (moneyAt). Pure.
  */
-const fileOrder = (tx: BalanceRow[], text: string): number[] | null => {
-   const printed = moneyIn(text);
+export const fileOrder = (tx: Worded[], text: string): { order: number[]; spots: Array<number | undefined> } | null => {
+   const money = moneyAt(text);
+   const printed = money.map((m) => cents(m.value));
    const at = new Map<string, number[]>();
    for (let k = 0; k + 1 < printed.length; k++) at.set(`${printed[k]}|${printed[k + 1]}`, [...(at.get(`${printed[k]}|${printed[k + 1]}`) ?? []), k]);
-   let found = 0;
-   let last = -1;
-   const place = tx.map((t) => {
-      const spot = t.balance == null ? undefined : at.get(`${cents(t.amount)}|${cents(t.balance)}`)?.shift();
-      if (spot !== undefined) found++;
-      // One we can't find stays behind the row it came after.
-      return (last = spot ?? last);
+   const times = new Map<string, number>();
+   for (const t of tx) if (t.balance != null) times.set(`${cents(t.amount)}|${cents(t.balance)}`, (times.get(`${cents(t.amount)}|${cents(t.balance)}`) ?? 0) + 1);
+   // Which of several equal ones is ours is only a question when the file has more of them than we have.
+   const unsure = tx.length <= ALIGN_ROWS && [...times].some(([key, n]) => n < (at.get(key)?.length ?? 0));
+   const lineOf = (k: number) => {
+      const end = text.indexOf('\n', money[k].at);
+      return text.slice(text.lastIndexOf('\n', money[k].at) + 1, end < 0 ? text.length : end);
+   };
+   const spots = unsure ? aligned(tx, printed, lineOf) : tx.map(() => undefined);
+   const taken = new Set(spots);
+   tx.forEach((t, i) => {
+      if (spots[i] === undefined && t.balance != null) spots[i] = at.get(`${cents(t.amount)}|${cents(t.balance)}`)?.find((k) => !taken.has(k));
+      taken.add(spots[i]);
    });
-   return found >= 0.8 * tx.length ? tx.map((_t, k) => k).sort((a, b) => place[a] - place[b] || a - b) : null;
+   if (spots.filter((s) => s !== undefined).length < 0.8 * tx.length) return null;
+   let last = -1;
+   // One we can't find stays behind the row it came after.
+   const place = spots.map((s) => (last = s ?? last));
+   return { order: tx.map((_t, k) => k).sort((a, b) => place[a] - place[b] || a - b), spots };
 };
 /**
  * The places of these rows, with the text of the PDF when there is one ('' = none): in the order of the file, and each held against it. `rows` = the
  * list the places are about; `at` names a row by its number in our own list. Pure.
  */
 export const placesWithText = <T extends BalanceRow>(tx: T[], text: string): { rows: T[]; places: BalancePlaces; checked: CheckedBreak[] | null } => {
-   const order = text ? fileOrder(tx, text) : null;
+   const order = text ? (fileOrder(tx, text)?.order ?? null) : null;
    const rows = order ? order.map((k) => tx[k]) : tx;
    const places = balancePlaces(rows);
    const checked = text ? breaksInText(rows, places.breaks, text) : null;
