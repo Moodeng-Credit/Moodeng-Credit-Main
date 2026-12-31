@@ -22,6 +22,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { linkCard } from '@/lib/doorFault';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { otherLanguage } from '@/lib/otherLanguages';
+import { whyLine } from '@/lib/paperFaults';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
@@ -203,7 +204,10 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    // The page has no sign-in: only that there is a question, never the question. It is on the home screen.
    const questions = stage === 'got' && !more ? (link?.last?.questions ?? 0) : 0;
    // A clear photo of the wrong thing: the real reason, not "add a clearer photo".
-   const wrong = stage === 'unclear' && needsDifferentPaper(link?.last?.reason) ? RESEND_FIX[link?.last?.reason ?? ''] : null;
+   const { reason = null, why = null } = link?.last ?? {};
+   const wrong = stage === 'unclear' && needsDifferentPaper(reason) ? RESEND_FIX[reason ?? ''] : null;
+   // What is the matter with it, in the card's own words (the languages without cards; English here, the page translates it).
+   const matter = stage === 'unclear' ? whyLine(reason, why) : null;
    const says =
       !stage || more
          ? null
@@ -212,16 +216,20 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
            : slow
              ? SAYS.got
              : wrong
-               ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: wrong }
-               : SAYS[stage];
+               ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: matter ?? wrong }
+               : matter
+                 ? { ...SAYS.unclear, subtitle: matter }
+                 : SAYS[stage];
    // The same card as everywhere: with no sign-in only the check's reason is known, and the paper the link is for (@/lib/doorFault).
    const refused =
       !more && (stage === 'unclear' || stage === 'locked') && !otherLanguage(appLocale)
          ? linkCard(
-              stage === 'locked' ? 'password_protected' : (link?.last?.reason ?? null),
+              stage === 'locked' ? 'password_protected' : reason,
               link?.paper ?? null,
               language,
-              params.get('m') === '2'
+              params.get('m') === '2',
+              undefined,
+              why
            )
          : null;
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.

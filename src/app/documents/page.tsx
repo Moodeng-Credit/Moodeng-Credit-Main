@@ -55,10 +55,10 @@ import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { otherLanguage } from '@/lib/otherLanguages';
-import { documentFault, FAULT_COPY, faultSend } from '@/lib/paperFaults';
+import { documentFault, FAULT_COPY, faultSend, whyLine } from '@/lib/paperFaults';
 import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
-import { type MyPapers, paperFixLine, type PaperId, PAPERS_COPY, sawFind, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { type MyPapers, type PaperId, PAPERS_COPY, sawWhy, SKIPPED_ANSWER } from '@/lib/papersStep';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -184,6 +184,7 @@ export default function DocumentsPage({
    preview?: {
       phase: DocumentsPhase;
       reason?: string;
+      why?: string | null;
       /** With phase resend + reason password_protected: the "that didn't open it" line, with this many tries left. */
       wrongLeft?: number;
       checkingStep?: 1 | 2 | 3;
@@ -219,6 +220,7 @@ export default function DocumentsPage({
    const [sentCount, setSentCount] = useState(0);
    const [checkingStep, setCheckingStep] = useState<1 | 2 | 3>(preview?.checkingStep ?? 1);
    const [reason, setReason] = useState<string | null>(preview?.reason ?? null);
+   const [why, setWhy] = useState(sawWhy(preview?.why));
    // Their latest send, for "Sent 3 files today 2:25 PM" and the reply-by time.
    const [sentAt, setSentAt] = useState<number | null>(preview?.sentAt ?? null);
    const [fileCount, setFileCount] = useState<number>(preview?.fileCount ?? 0);
@@ -361,6 +363,7 @@ export default function DocumentsPage({
          }
          if (!status) return setPhase('pick');
          setReason(status.reason);
+         setWhy(sawWhy(status.why));
          setSentAt(Date.parse(status.sent_at));
          setFileCount(status.file_count);
          setDocId(status.id);
@@ -562,9 +565,9 @@ export default function DocumentsPage({
    const myPapers = useMyPapers(phase === 'resend' || phase === 'in_review', requestedAmount, preview?.papers);
    const doorRow = rowOfDoc(myPapers, preview?.papers ? 'preview' : docId);
    const rowFault = otherLanguage(locale) ? null : rowCard(doorRow, ownLang);
-   const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang)) : null;
-   // A statement page without its list: the reason alone says "no money coming in". English here; the page translates it.
-   const noList = doorRow?.state === 'not_enough' && sawFind(doorRow) === 'summary' ? paperFixLine(doorRow, 'en') : null;
+   const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang, why)) : null;
+   // The languages without cards: what is the matter with it, in the card's own words. English here; the page translates it.
+   const matter = whyLine(reason, why ?? (doorRow?.state === 'not_enough' ? sawWhy(doorRow.saw?.why) : null));
    // Read well, and it is still not what we need: that, not "the team is reviewing it".
    // Not where this card leads on to their next step (the sign-up, the loan form, the ID check): there it stays.
    const isLastStop = !signupOpen && !fromLoan && !fromVerify;
@@ -1156,7 +1159,7 @@ export default function DocumentsPage({
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
                      <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b>{' '}
-                     {noList ?? RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
+                     {matter ?? RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
                   </div>
                   {/* Garbled print: a person helps them on; a new paper can still be sent, and a person looks at it. */}
                   {reason === 'garbled_print' ? null : <PrimaryButton onClick={() => startOver()}>Send again</PrimaryButton>}
@@ -1224,7 +1227,7 @@ export function DocumentsPreview({ ask, papers }: { ask?: IncomeDocQuestion[]; p
          preview={{
             phase,
             // &phase=resend&reason=password_protected (&left=4 after a wrong try, &left=0 after the last one).
-            ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
+            ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable', why: params.get('why') } : {}),
             ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
             ...(waiting ? { waiting: true, canSend: params.has('cansend') } : {}),

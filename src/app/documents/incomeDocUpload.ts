@@ -31,6 +31,8 @@ export type IncomeDocStatus = {
    file_count: number;
    sent_at: string;
    reason: string | null;
+   /** One word about the paper itself, beside the reason (sawWhy); none on an older server. */
+   why?: string | null;
 } | null;
 
 /** Their latest proof-of-income send (get_my_income_document), or null when none / on error. */

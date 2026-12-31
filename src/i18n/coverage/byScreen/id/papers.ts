@@ -778,6 +778,19 @@ export const idPapers: Record<string, string> = {
       'Tidak ada dokumen di gambar ini. Kirim rekening tempat gajimu masuk.',
    'There’s no paper in this picture. Send your earnings or sales.': 'Tidak ada dokumen di gambar ini. Kirim penghasilan atau penjualanmu.',
    'There’s no paper in this picture. Send your payslips.': 'Tidak ada dokumen di gambar ini. Kirim slip gajimu.',
+   'This page has no list of transactions. Send the whole statement, with every page.':
+      'Halaman ini tidak memuat daftar transaksi. Kirim seluruh rekening koran, dengan semua halamannya.',
+   'Part of your paper is covered. Take the photo again with nothing over the numbers: no finger, no glare.':
+      'Sebagian dokumenmu tertutup. Foto lagi tanpa ada yang menutupi angkanya: jangan ada jari atau pantulan cahaya.',
+   'This picture is too small to read. Send the screenshot itself, not a copy from a chat or a photo of a screen.':
+      'Gambar ini terlalu kecil untuk dibaca. Kirim screenshot aslinya, bukan salinan dari chat atau foto layar.',
+   'Your paper is blurry. Hold the phone still and take it again.': 'Foto dokumenmu buram. Pegang HP dengan stabil dan foto lagi.',
+   'Your paper is too dark. Take it near a window or a light.': 'Foto dokumenmu terlalu gelap. Foto di dekat jendela atau lampu.',
+   'There’s a glare on your paper. Take a screenshot, not a photo of the screen.':
+      'Ada pantulan cahaya di dokumenmu. Ambil screenshot, bukan foto layar.',
+   'The words on your paper are too small. Come closer. One page a photo.':
+      'Tulisan di dokumenmu terlalu kecil. Foto lebih dekat. Satu halaman per foto.',
+   'We can’t open this file. Send a screenshot or a photo.': 'Kami tidak bisa membuka file ini. Kirim screenshot atau foto.',
    'Some pages are missing. Send every page.': 'Ada halaman yang kurang. Kirim semua halaman.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Screenshot-mu mulai dari tengah. Gulir ke paling atas dan mulai dari sana.',
