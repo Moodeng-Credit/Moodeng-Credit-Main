@@ -135,7 +135,7 @@ describe('words', () => {
          'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.'
       );
       expect(paperFixLine({ id: 'papers_history', code: 'cut_off', days: null }, 'en')).toBe(
-         'The amounts are cut off. Send the PDF file itself, or the whole page.'
+         'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.'
       );
       expect(paperFixLine({ id: 'papers_payslips', code: 'wrong_paper', days: null, label: 'Proof of what you earn' }, 'en')).toBe(
          'This doesn’t show what you earn. Send your earnings or sales.'

@@ -20,6 +20,7 @@ import type { CheckKind, CheckState, OneCheck } from './fileCheckKinds.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues } from './fileForensics.ts';
 import { type MadeUpFind, type MadeUpKind, madeUpFinds, type Printed } from './paperFake.ts';
 import { pictureLook } from './pictureKind.ts';
+import { type PageFacts, pageFacts, pagesAsPictures } from './picturePdf.ts';
 import type { PaperPrint, SampleFound } from './samplePaper.ts';
 
 export type FileResult = Partial<Record<CheckKind, OneCheck>>;
@@ -66,10 +67,13 @@ const worst = (found: readonly OneCheck[]): OneCheck | null => {
 const DRAWN_NOTE =
    'No AI stamp, but no part of this picture is perfectly flat, as it is in a real screenshot: it looks drawn or redrawn by a tool. A photo enhancer does that too: ask for the original.';
 
+/** A PDF of screenshots says what any of its pictures says. Pure. */
+const withPages = (own: ReturnType<typeof fileMarkers>, pages: readonly PageFacts[]): ReturnType<typeof fileMarkers> =>
+   pages.reduce((all, { markers: m }) => ({ aiLabel: all.aiLabel ?? m.aiLabel, generator: all.generator ?? m.generator, editor: all.editor ?? m.editor }), own);
 /** What was found in a file, kept for as long as its bytes are: withDrawn and aiOf both ask. */
 const marks = new WeakMap<Uint8Array, ReturnType<typeof fileMarkers>>();
 const marksOf = (b: Uint8Array) => {
-   const m = marks.get(b) ?? fileMarkers(b);
+   const m = marks.get(b) ?? withPages(fileMarkers(b), pageFacts(b));
    marks.set(b, m);
    return m;
 };
@@ -166,17 +170,21 @@ export const withDrawn = async (s: SendRead, now: () => number = () => performan
    let opened = 0;
    for (let i = 0; i < files.length && opened < DRAWN_LOOKS && now() - start < DRAWN_MS; i++) {
       const f = files[i];
-      if (isPdf(f)) continue;
-      try {
-         const m = marksOf(f.bytes);
-         // The answer is already there, and a drawn look can't change it.
-         if (m.generator || m.aiLabel) continue;
-         const look = await pictureLook(f.bytes);
-         // A screenshot that packs well is told by its size alone: that costs nothing and does not count.
-         if (look.smooth) opened++;
-         if (look.kind === 'drawn') files[i] = { ...f, drawn: true };
-      } catch {
-         // Left as it is: the other checks still count.
+      // Screenshots in a PDF: each of them is looked at, as loose ones are.
+      const pictures = isPdf(f) ? pagesAsPictures(f.bytes) : [f.bytes];
+      for (const [n, picture] of pictures.entries()) {
+         if (n && (files[i].drawn || opened >= DRAWN_LOOKS || now() - start >= DRAWN_MS)) break;
+         try {
+            const m = marksOf(f.bytes);
+            // The answer is already there, and a drawn look can't change it.
+            if (m.generator || m.aiLabel) continue;
+            const look = await pictureLook(picture);
+            // A screenshot that packs well is told by its size alone: that costs nothing and does not count.
+            if (look.smooth) opened++;
+            if (look.kind === 'drawn') files[i] = { ...f, drawn: true };
+         } catch {
+            // Left as it is: the other checks still count.
+         }
       }
    }
    return { ...s, files };

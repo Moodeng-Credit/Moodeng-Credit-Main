@@ -25,7 +25,7 @@ export const thPapers: Record<string, string> = {
    '2 pictures didn’t go up.': 'อัปโหลดไม่สำเร็จ 2 รูป',
    'That’s 100, the most at one time. Send these, then add the rest.':
       'ครบ 100 รูปแล้ว ซึ่งเป็นจำนวนสูงสุดต่อครั้ง ส่งชุดนี้ก่อน แล้วค่อยเพิ่มที่เหลือ',
-   'One file is over 10 MB. Take a screenshot of it instead.': 'มีไฟล์ใหญ่กว่า 10 MB ถ่ายภาพหน้าจอแทน',
+   'One file is over 10 MB. Add the screenshots themselves instead.': 'มีไฟล์ใหญ่กว่า 10 MB เพิ่มภาพหน้าจอโดยตรงแทน',
    'Start over': 'เริ่มใหม่',
    'Add more pictures': 'เพิ่มรูปอีก',
    'Send everything': 'ส่งทั้งหมด',
@@ -367,8 +367,8 @@ export const thPapers: Record<string, string> = {
       'เราเปิดรูปประเภทนั้นไม่ได้ โปรดส่งภาพหน้าจอหรือรูป JPG/PNG แทน',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'เราอ่านได้ไม่ชัด โปรดถ่ายใหม่ในที่สว่าง ให้เห็นครบทั้ง 4 มุมและตัวเลขคมชัด',
-   'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.':
-      'ยอดเงินในเอกสารนี้ถูกตัดขาด โปรดส่งไฟล์ PDF จากแอปของคุณโดยตรง ไม่ใช่ภาพหน้าจอของไฟล์ ไม่มี PDF? ส่งทั้งหน้า ให้เห็นยอดเงินและยอดคงเหลือทุกบรรทัด',
+   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
+      'ยอดเงินในนี้ถูกตัดขาด กรุณาส่งอีกครั้งโดยให้เห็นยอดเงินทุกบรรทัด ส่งเป็นภาพหน้าจอก็ได้ หรือ PDF จากแอปของคุณก็ได้',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'ตัวหนังสือที่พิมพ์ในรูปนี้บางคำออกมาผิด โปรดส่งข้อความถึงเราทาง Facebook เพื่อดำเนินการต่อ',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
@@ -783,7 +783,7 @@ export const thPapers: Record<string, string> = {
    'This isn’t an electric bill. Send your electric bill.': 'นี่ไม่ใช่บิลค่าไฟ ส่งบิลค่าไฟของคุณ',
    'This isn’t a bill. Send the bill.': 'นี่ไม่ใช่บิล ส่งบิลมา',
    'This isn’t your GScore. Send a screenshot of it.': 'นี่ไม่ใช่ GScore ของคุณ ส่งภาพหน้าจอ GScore มา',
-   'The amounts are cut off. Send the PDF file itself, or the whole page.': 'ยอดเงินถูกตัดขาด ส่งตัวไฟล์ PDF เลย หรือส่งทั้งหน้า',
+   'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.': 'ยอดเงินถูกตัดขาด ส่งอีกครั้งโดยให้เห็นยอดเงิน ภาพหน้าจอก็ได้',
    'We can’t use this photo. Message us on Facebook to continue.': 'เราใช้รูปนี้ไม่ได้ ส่งข้อความถึงเราทาง Facebook เพื่อดำเนินการต่อ',
    'We can’t read this. Send a clearer one.': 'เราอ่านอันนี้ไม่ออก ส่งอันที่ชัดกว่านี้',
    'Who is that to you?': 'เขาเป็นอะไรกับคุณ?',

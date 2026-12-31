@@ -111,7 +111,8 @@ import type { MoneyReason } from './moneyReason.ts';
 import { ACCOUNTS_NOTE, accountLabel, allRows, otherAccounts, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { listTopCheck, type PageTop, pageTop, withListTop } from './listTop.ts';
 import { datesOf, photoGaps, tailCut, unseenDays, pageDays, type PageDays } from './photoGaps.ts';
-import { keepPicturePages, PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
+import { keepPicturePages, pageFacts, pdfJpegs, PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
+export { pdfJpegs } from './picturePdf.ts';
 import { anyUnsure, dateDoubt, dateLinesNote, dateLookPrompt, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
@@ -231,7 +232,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - Before you call a total wrong, do the math the way payroll does. Rows like Late, Tardiness, Undertime, Absence, Cash advance or Loan are SUBTRACTED from pay even when the template lists them under Earnings without a minus sign (e.g. Basic 6,600 + Overtime 546.56 − Late 426.65 + COLA 500 = 7,219.91, printed as 7,220). Totals rounded to the whole peso are fine. Only report a total that is off by more than 1 after trying that.
 - A payslip from a small branch often shows a franchise brand's logo (Generika, Mercury Drug, 7-Eleven, Jollibee…) next to the owner's own company name (e.g. "ALIOA DRUGSTORE OPC"): that is one employer, not a mismatch. Put the company name in employer and mention the brand in institution.
 - If you cannot read it (blank, not a financial document, password-protected, too blurry), set readable false, say why in unreadable_reason, and leave the lists empty.
-- Not proof of income: set readable false, doc_type other, and start unreadable_reason with what it is (e.g. "GCrypto home screen, ₱0 balance, no history"). This covers: an app's home or wallet screen that shows only a balance, buttons or ads and no list of money received (GCash/Maya home, GCrypto, GSave, a crypto or stock app); a loan app or lending screen; a receipt or bill for something they paid or bought; a single "Sent" transfer; an ID, selfie, job photo or chat screenshot; an error page, a loading or "something went wrong" screen, a Moodeng (moodeng.app) screen or a step of cashing out a loan (a wallet's receive address or QR code, a USDC/crypto send or cash-out screen). A GCash or Maya transaction list counts as history even if most rows are money out.
+- Not proof of income: set readable false, doc_type other, and start unreadable_reason with what it is (e.g. "GCrypto home screen, ₱0 balance, no history"). This covers: an app's home or wallet screen that shows only a balance, buttons or ads and no list of money received (GCash/Maya home, GCrypto, GSave, a crypto or stock app); a loan app or lending screen; a receipt or bill for something they paid or bought; a single "Sent" transfer; an ID, selfie, job photo or chat screenshot; an error page, a loading or "something went wrong" screen, a Moodeng (moodeng.app) screen or a step of cashing out a loan (a wallet's receive address or QR code, a USDC/crypto send or cash-out screen). A GCash or Maya transaction list counts as history even if most rows are money out. A bank's or wallet's own Notifications or Inbox list counts as its history too (bank_statement, gcash_history or maya_history) when its lines say that money came in or went out, each with its amount and its day: copy those lines as rows, and leave out the lines with no amount (offers, load notices). Such a list with no amounts on it is not a history.
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
@@ -672,7 +673,7 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    // A history with the amount / balance columns cut off (moneyCutOff): the photo is clear, the amounts are missing.
-   cut_off: 'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
+   cut_off: 'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.',
    // Printed words came out wrong (garbledWords.ts). Never which ones: that would teach how to fix a fake.
    garbled_print: 'We can’t use this photo: some printed words on it came out wrong.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
@@ -752,7 +753,7 @@ export type CheckSection = {
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
-   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end', NUMBERS_UNCHECKED_FLAG] },
+   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'pages_not_read', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end', NUMBERS_UNCHECKED_FLAG] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account', OTHERS_UNCHECKED_FLAG] },
@@ -1310,29 +1311,6 @@ export const openLockedPdf = async (bytes: Uint8Array, passwords: string[]): Pro
    return null;
 };
 
-/**
- * The page photos inside a scanned PDF (iPhone "Scan Document", scanner apps): each page is usually
- * one JPEG stored as-is (/Filter /DCTDecode), so its bytes can be taken out and read as an image.
- * Pure; returns [] when there are none (e.g. compressed object streams).
- */
-export const pdfJpegs = (bytes: Uint8Array, max = PICTURE_PDF_MAX): Uint8Array[] => {
-   const text = new TextDecoder('latin1').decode(bytes);
-   const found: Uint8Array[] = [];
-   const re = /<<([^]*?)>>\s*stream\r?\n/g;
-   for (let m = re.exec(text); m && found.length < max; m = re.exec(text)) {
-      const dict = m[1];
-      if (!/\/Subtype\s*\/Image/.test(dict) || !/\/Filter\s*\/DCTDecode/.test(dict)) continue;
-      const start = m.index + m[0].length;
-      const declared = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
-      const end = declared ? start + Number(declared[1]) : text.indexOf('endstream', start);
-      if (end <= start || end > bytes.length) continue;
-      const jpeg = bytes.subarray(start, end);
-      // Small images are logos and icons, not pages.
-      if (jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg.length > 50_000) found.push(jpeg);
-   }
-   return found;
-};
-
 /** A photo's own full read of its payslip knows the deductions best: they go with it onto the list (payslipSum.ts). Pure. */
 const withTotals = (doc: Extracted, slips: Slip[]): Slip[] => {
    const p = doc.payslip;
@@ -1684,6 +1662,8 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    // picture = a page of screenshots made into a PDF: days can be missing between its pages, as between screenshots.
    const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; picture?: true; note?: string; text?: string }> = [];
    const unreadable: string[] = [];
+   /** Pages of a very long PDF of screenshots that nobody read. */
+   let notRead = 0;
    for (const [file, f] of files.entries()) {
       if (f.mime === 'application/pdf') {
          const password = open.passwords?.[f.name] ?? f.password;
@@ -1723,7 +1703,10 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          }
          // Screenshots made into a PDF on the phone, and not all of them can be taken out as they are: each page is read like a screenshot.
          const pictures = picturePdfPages(f.bytes);
-         const drawn = open.photoReader && pictures > scans.length && texts.length <= PICTURE_PDF_MAX ? await onePagePdfs(f.bytes, password, texts.length) : null;
+         const most = Math.min(texts.length, PICTURE_PDF_MAX);
+         const drawn = open.photoReader && pictures > scans.length ? await onePagePdfs(f.bytes, password, most) : null;
+         // More pages than we read: the first ones are read, and the days on them count. The rest is asked for by its dates, never a plain no.
+         if (pictures && (drawn || scans.length)) notRead += Math.max(0, texts.length - (drawn ? most : scans.length));
          if (drawn) {
             for (const page of drawn) {
                pages.push({
@@ -1738,8 +1721,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
             }
             continue;
          }
-         // More pages than we read: half a history is never handed on.
-         if (!scans.length || texts.length > PICTURE_PDF_MAX) {
+         if (!scans.length || (!pictures && texts.length > PICTURE_PDF_MAX)) {
             unreadable.push(f.name);
             continue;
          }
@@ -1836,7 +1818,8 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const photoPages = photosOf(0, pages.map((p) => p.parts)).map((p) => p !== null);
    /** The send with the photo reader's name on it, when it read any of it. */
    const gemini = await geminiOnly();
-   const signed = (doc: Extracted): Extracted =>
+   const signed = (doc: Extracted): Extracted => named(notRead ? { ...doc, pages_not_read: notRead } : doc);
+   const named = (doc: Extracted): Extracted =>
       claudeRead || open.photoReader?.model === CLAUDE_MODEL
          ? { ...doc, read_by: CLAUDE_MODEL }
          : gemini
@@ -3971,6 +3954,8 @@ export const analyseIncomeDocument = async (
    // 1. Load the files.
    const loaded: LoadedFile[] = [];
    const pdfs: PdfInfo[] = [];
+   /** Whose file each of them is. */
+   const pdfFile = new Map<PdfInfo, Uint8Array>();
    const hashes: string[] = [];
    const facts: FileFacts[] = [];
    let locked = false;
@@ -4011,6 +3996,7 @@ export const analyseIncomeDocument = async (
             continue;
          }
          pdfs.push(info);
+         pdfFile.set(info, bytes);
       } else if (!IMAGE_TYPES.has(mime)) {
          unsupported = true; // HEIC etc.
          if (/^image\//i.test(mime || (f.mime ?? ''))) otherPhotos.push({ name: f.name ?? f.path, mime: mime || (f.mime ?? ''), bytes });
@@ -4054,6 +4040,7 @@ export const analyseIncomeDocument = async (
          if (!pw) continue;
          passwords[f.name] = pw;
          pdfs.push(f.info);
+         pdfFile.set(f.info, f.bytes);
          loaded.push({ name: f.name, mime: f.mime, bytes: f.bytes });
       }
       locked = all.stillLocked > 0;
@@ -4062,6 +4049,18 @@ export const analyseIncomeDocument = async (
 
    if (announced) await sendFiles();
    await notePicturePdfs(loaded);
+   // Screenshots in a PDF: each one is checked as the file it was, next to the PDF itself. What the PDF says already is said once.
+   for (const info of pdfs) if (picturePdfPages(pdfFile.get(info) ?? new Uint8Array())) info.pictures = true;
+   for (const f of loaded.filter((x) => x.mime === 'application/pdf' && pageFacts(x.bytes).length)) {
+      const whole = fileMarkers(f.bytes);
+      for (const [i, { image, markers: m }] of pageFacts(f.bytes).entries()) {
+         facts.push({
+            name: `${f.name}, page ${i + 1}`,
+            image,
+            markers: { aiLabel: whole.aiLabel ? null : m.aiLabel, generator: whole.generator ? null : m.generator, editor: whole.editor ? null : m.editor }
+         });
+      }
+   }
 
    // AI labels and generator tags are in the file itself: a fake sign, so it always goes to the team.
    let fileWarnings = facts

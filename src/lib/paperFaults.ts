@@ -886,7 +886,7 @@ function cutOff(paper: FaultPaper, fil: boolean): Words {
    return say(
       'plain',
       fil ? `Putol ang mga halaga sa ${it} mo` : `The amounts on your ${it} are cut off`, // FIL: native check
-      fil ? 'I-send ang PDF file mismo, o ang buong page.' : 'Send the PDF file itself, or the whole page.' // FIL: native check
+      fil ? 'I-send ulit, kita ang halaga. Pwede ang screenshots.' : 'Send it again, amounts showing. Screenshots are fine.' // FIL: native check
    );
 }
 
@@ -1146,7 +1146,7 @@ export function documentFault(reason: string | null, lang: PapersLanguage, why: 
             'cut_off',
             'plain',
             fil ? 'Putol ang mga halaga' : 'The amounts are cut off', // FIL: native check
-            fil ? 'I-send ang PDF file mismo, o ang buong page.' : 'Send the PDF file itself, or the whole page.' // FIL: native check
+            fil ? 'I-send ulit, kita ang halaga. Pwede ang screenshots.' : 'Send it again, amounts showing. Screenshots are fine.' // FIL: native check
          );
       case 'garbled_print':
          return card(

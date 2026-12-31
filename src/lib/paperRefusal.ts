@@ -6,7 +6,7 @@ export const RESEND_FIX: Record<string, string> = {
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    cut_off:
-      'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
+      'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.',
    garbled_print: 'Some printed words on this photo came out wrong. Please message us on Facebook to continue.',
    not_financial: 'This isn’t a money paper. Send your payslip, or your GCash or bank history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',

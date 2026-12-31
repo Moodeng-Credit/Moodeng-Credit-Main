@@ -1122,8 +1122,8 @@ export function paperFixLine(
          return fil ? 'Hindi ito ang GScore mo. I-send ang screenshot nito.' : 'This isn’t your GScore. Send a screenshot of it.';
       case 'cut_off':
          return fil
-            ? 'Putol ang mga halaga. I-send ang PDF file mismo, o ang buong page.' // FIL: native check
-            : 'The amounts are cut off. Send the PDF file itself, or the whole page.';
+            ? 'Putol ang mga halaga. I-send ulit, kita ang halaga. Pwede ang screenshots.' // FIL: native check
+            : 'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.';
       case 'garbled_print':
          return fil
             ? 'Hindi namin magamit ang photo na ito. I-message kami sa Facebook para makapagpatuloy.' // FIL: native check

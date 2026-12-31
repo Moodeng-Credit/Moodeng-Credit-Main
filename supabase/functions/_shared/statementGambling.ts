@@ -276,8 +276,10 @@ export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: Gambl
  */
 const drawnPages = async (f: GamblingFile, password: string | null, max = PICTURE_PDF_PAGES): Promise<{ pages: GamblingFile[]; more: boolean }> => {
    const count = (await pdfText(new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer>, password ?? undefined)).length;
-   const pages = count > max ? null : await onePagePdfs(f.bytes, password ?? undefined, count);
-   return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages };
+   // Screenshots in one long PDF: its first pages are looked at, and `more` says that it was not all of them.
+   const most = picturePdfPages(f.bytes) ? Math.min(count, max) : count;
+   const pages = most > max ? null : await onePagePdfs(f.bytes, password ?? undefined, most);
+   return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages || most < count };
 };
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
@@ -508,7 +510,7 @@ export async function scanForGambling(opts: {
          let scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
          // Screenshots made into a PDF: their pictures can't be taken out as they are, so each page is looked at (picturePdf.ts).
          const pictures = picturePdfPages(f.bytes);
-         if (pictures > scan.pages.length && pictures <= PICTURE_PDF_MAX) scan = await drawnPages(f, password, PICTURE_PDF_MAX);
+         if (pictures > scan.pages.length) scan = await drawnPages(f, password, PICTURE_PDF_MAX);
          if (!scan.pages.length || scan.more) unreadScans += 1;
          if (scan.pages.length) checked.pdfs += 1;
          if (scan.pages.some(isPdf)) drawn.push(scan.pages.map((p) => p.name));

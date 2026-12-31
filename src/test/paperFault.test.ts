@@ -83,7 +83,7 @@ describe('every variant', () => {
       ['cut_off-top', 'The top of your history is missing | Send the whole screen, with the dates. | again'],
       ['cut_off-corners', 'Your payslip doesn’t fit in the photo | Take it again with all four corners in. | again'],
       ['cut_off-pages', 'Your history is missing page 2 | Send all 3 pages. | again'],
-      ['cut_off-plain', 'The amounts on your history are cut off | Send the PDF file itself, or the whole page. | again'],
+      ['cut_off-plain', 'The amounts on your history are cut off | Send it again, amounts showing. Screenshots are fine. | again'],
       ['unreadable-blur', 'Your payslip is blurry | Hold the phone still and take it again. | again'],
       ['unreadable-dark', 'Your payslip is too dark | Take it near a window or a light. | again'],
       ['unreadable-glare', 'There’s a glare on your history | Take a screenshot, not a photo of the screen. | again'],

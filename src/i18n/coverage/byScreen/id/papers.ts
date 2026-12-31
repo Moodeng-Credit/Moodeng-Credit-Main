@@ -25,7 +25,7 @@ export const idPapers: Record<string, string> = {
    '2 pictures didn’t go up.': '2 gambar gagal diunggah.',
    'That’s 100, the most at one time. Send these, then add the rest.':
       'Sudah 100, paling banyak untuk sekali kirim. Kirim ini dulu, lalu tambahkan sisanya.',
-   'One file is over 10 MB. Take a screenshot of it instead.': 'Ada file lebih dari 10 MB. Ambil screenshot-nya saja.',
+   'One file is over 10 MB. Add the screenshots themselves instead.': 'Ada file lebih dari 10 MB. Tambahkan screenshot-nya langsung saja.',
    'Start over': 'Mulai ulang',
    'Add more pictures': 'Tambah gambar lagi',
    'Send everything': 'Kirim semuanya',
@@ -380,8 +380,8 @@ export const idPapers: Record<string, string> = {
       'Kami tidak bisa membuka jenis foto itu. Tolong kirim screenshot atau foto JPG/PNG.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Kami tidak bisa membacanya dengan jelas. Tolong foto ulang di tempat terang, 4 sudutnya terlihat dan angkanya tajam.',
-   'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.':
-      'Jumlahnya tidak terlihat utuh di sini. Tolong kirim file PDF langsung dari aplikasimu, bukan screenshot-nya. Tidak ada PDF? Kirim halaman penuh, dengan jumlah dan saldo terlihat di setiap baris.',
+   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
+      'Jumlah uangnya terpotong di sini. Tolong kirim lagi dengan jumlah terlihat di setiap baris. Screenshot boleh, PDF dari aplikasimu juga boleh.',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'Beberapa tulisan cetak di foto ini tampil salah. Tolong kirim pesan ke kami di Facebook untuk lanjut.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
@@ -841,8 +841,7 @@ export const idPapers: Record<string, string> = {
    'This isn’t an electric bill. Send your electric bill.': 'Ini bukan tagihan listrik. Kirim tagihan listrikmu.',
    'This isn’t a bill. Send the bill.': 'Ini bukan tagihan. Kirim tagihannya.',
    'This isn’t your GScore. Send a screenshot of it.': 'Ini bukan GScore kamu. Kirim screenshot-nya.',
-   'The amounts are cut off. Send the PDF file itself, or the whole page.':
-      'Jumlahnya tidak terlihat utuh. Kirim file PDF-nya langsung, atau halaman penuh.',
+   'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.': 'Jumlah uangnya terpotong. Kirim lagi dengan jumlahnya terlihat. Screenshot boleh.',
    'We can’t use this photo. Message us on Facebook to continue.':
       'Kami tidak bisa memakai foto ini. Kirim pesan ke kami di Facebook untuk lanjut.',
    'We can’t read this. Send a clearer one.': 'Kami tidak bisa membaca ini. Kirim yang lebih jelas.',

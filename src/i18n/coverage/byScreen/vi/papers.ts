@@ -25,7 +25,7 @@ export const viPapers: Record<string, string> = {
    '2 pictures didn’t go up.': '2 ảnh chưa tải lên được.',
    'That’s 100, the most at one time. Send these, then add the rest.':
       'Đã đủ 100 ảnh, mức tối đa mỗi lần. Hãy gửi số này trước, rồi thêm phần còn lại.',
-   'One file is over 10 MB. Take a screenshot of it instead.': 'Có một tệp lớn hơn 10 MB. Hãy chụp màn hình thay thế.',
+   'One file is over 10 MB. Add the screenshots themselves instead.': 'Có một tệp lớn hơn 10 MB. Hãy thêm trực tiếp các ảnh chụp màn hình.',
    'Start over': 'Làm lại từ đầu',
    'Add more pictures': 'Thêm ảnh',
    'Send everything': 'Gửi tất cả',
@@ -386,8 +386,8 @@ export const viPapers: Record<string, string> = {
       'Chúng tôi không mở được loại ảnh đó. Vui lòng gửi ảnh chụp màn hình hoặc ảnh JPG/PNG.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Chúng tôi không đọc rõ. Vui lòng chụp lại ở nơi đủ sáng, thấy đủ 4 góc và các con số rõ nét.',
-   'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.':
-      'Các số tiền trên này bị cắt mất. Vui lòng gửi chính tệp PDF từ ứng dụng của bạn, không phải ảnh chụp màn hình của nó. Không có PDF? Hãy gửi cả trang, thấy rõ số tiền và số dư trên từng dòng.',
+   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
+      'Số tiền trên này bị cắt mất. Hãy gửi lại sao cho thấy số tiền ở mọi dòng. Ảnh chụp màn hình cũng được, PDF từ ứng dụng của bạn cũng được.',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'Một số chữ in trên ảnh này bị sai. Vui lòng nhắn tin cho chúng tôi trên Facebook để tiếp tục.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
@@ -846,7 +846,7 @@ export const viPapers: Record<string, string> = {
    'This isn’t an electric bill. Send your electric bill.': 'Đây không phải hóa đơn tiền điện. Hãy gửi hóa đơn tiền điện của bạn.',
    'This isn’t a bill. Send the bill.': 'Đây không phải hóa đơn. Hãy gửi hóa đơn.',
    'This isn’t your GScore. Send a screenshot of it.': 'Đây không phải GScore của bạn. Hãy gửi ảnh chụp màn hình GScore.',
-   'The amounts are cut off. Send the PDF file itself, or the whole page.': 'Các số tiền bị cắt mất. Hãy gửi chính tệp PDF, hoặc cả trang.',
+   'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.': 'Các số tiền bị cắt mất. Gửi lại cho thấy rõ số tiền. Ảnh chụp màn hình cũng được.',
    'We can’t use this photo. Message us on Facebook to continue.':
       'Chúng tôi không dùng được ảnh này. Nhắn tin cho chúng tôi trên Facebook để tiếp tục.',
    'We can’t read this. Send a clearer one.': 'Chúng tôi không đọc được. Hãy gửi bản rõ hơn.',
