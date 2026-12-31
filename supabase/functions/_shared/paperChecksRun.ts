@@ -5,9 +5,11 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { saveFileChecks } from './fileChecks.ts';
 import { fileMarkers } from './fileForensics.ts';
-import { signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
+import { pdfText, signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { balanceFlags } from './incomeDocChecks.ts';
+import { balanceBreakRefs, MAX_SLIPS } from './incomeDocChecks.ts';
+import { asOpened } from './lockedPdfs.ts';
+import { printedBreaks, printedBreaksLine } from './printedBreaks.ts';
 import { otherAccounts } from './docAccounts.ts';
 import { nameLevel } from './nameLevel.ts';
 import { type NotLooked, notLookedOf, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
@@ -157,12 +159,16 @@ export const unreadChecks = (origin: string, bytes: readonly Uint8Array[], print
 const LINK_SIGNS: ReadonlySet<HoldCode> = new Set(['edited', 'reused', 'made_up', 'sample']);
 /** What the reader saw on it that looks changed, in its own words: the form's "visual_anomaly". Pure. */
 const seenOn = (doc: Extracted | null): string[] => (Array.isArray(doc?.visual_anomalies) ? doc!.visual_anomalies.filter((v) => typeof v === 'string' && v.trim() !== '') : []);
-/** Rows whose balance does not follow, on each account of it, worked out as the form does (incomeDocs.ts: signs from the balance first). Pure. */
-export const numbersOff = (doc: Extracted, onlyPhotos = false): string[] =>
-   [doc, ...otherAccounts(doc)].flatMap((a) => {
-      if (!Array.isArray(a.transactions) || !a.transactions.length) return [];
-      return balanceFlags({ ...a, transactions: signsFromBalance(a.transactions).transactions }, a.from_photos ?? doc.from_photos ?? onlyPhotos).map((f) => f.detail);
-   });
+/** The longest PDF whose text is held against the rows. */
+const TEXT_PAGES = 80;
+/** Balances that do not follow in the text of the PDF itself, on each account of it (printedBreaks.ts). Never from a photo or a scan. */
+export const numbersOff = async (doc: Extracted, files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): Promise<string[]> => {
+   const accounts = [doc, ...otherAccounts(doc)].map((a) => signsFromBalance(Array.isArray(a.transactions) ? a.transactions : []).transactions);
+   // Most papers have nothing to hold against it: then no file is opened for this.
+   if (!accounts.some((tx) => balanceBreakRefs(tx).length > MAX_SLIPS)) return [];
+   const texts = await Promise.all(files.filter((f) => f.mime === 'application/pdf').map((f) => pdfText(new Uint8Array(f.bytes), undefined, TEXT_PAGES).then((p) => p.join('\n')).catch(() => '')));
+   return accounts.flatMap((tx) => texts.flatMap((text) => printedBreaksLine(printedBreaks(tx, text)) ?? []));
+};
 /**
  * What the team is told about a file of a proof link, or null: a look without an answer, and each sign that keeps the link open, with what was
  * seen. Only what is new since `was`. `sampleTold` = a sample has a post of its own (actOnSample). Pure.
@@ -178,9 +184,9 @@ export const linkNews = (checks: PaperChecks | null, was: PaperChecks | null, sa
 
 /**
  * Which copies off a proof link would keep it open for their numbers or for what the reader saw (kyc-cross-check {"link_numbers_dry": <days>}).
- * Reads saved copies, no AI; saves and tells nothing. Ids are only the start of one.
+ * Reads saved copies and, for a PDF whose rows break, its text; no AI; saves and tells nothing. Ids are only the start of one.
  */
-export async function linkNumbersDry(svc: Pick<SupabaseClient, 'from'>, days: number) {
+export async function linkNumbersDry(svc: SupabaseClient, days: number) {
    const { data, error } = await svc
       .from('document_scans')
       .select('id, slot, paths, doc_type, created_at, extracted')
@@ -191,12 +197,26 @@ export async function linkNumbersDry(svc: Pick<SupabaseClient, 'from'>, days: nu
       .limit(500);
    if (error) return { ok: false, error: error.message };
    const rows = (data ?? []) as Array<{ id: string; slot: string | null; paths: string[]; doc_type: string | null; created_at: string; extracted: Extracted }>;
-   const found = rows.flatMap((r) => {
-      const numbers = numbersOff(r.extracted, r.paths.every((p) => mimeOfPath(p) !== 'application/pdf'));
+   const all = [];
+   for (const r of rows) {
       const seen = seenOn(r.extracted);
-      return numbers.length || seen.length ? [{ copy: r.id.slice(0, 8), link: r.slot?.slice(0, 8) ?? null, day: r.created_at.slice(0, 10), type: r.doc_type, numbers, seen }] : [];
-   });
-   return { ok: true, copies: rows.length, would_hold: found.length, links: new Set(found.map((f) => f.link)).size, found };
+      // How many breaks our reader's own rows have: what falls away is told too, with the reason.
+      const breaks = [r.extracted, ...otherAccounts(r.extracted)].reduce((n, a) => n + balanceBreakRefs(signsFromBalance(Array.isArray(a.transactions) ? a.transactions : []).transactions).length, 0);
+      const pdf = r.paths.some((p) => mimeOfPath(p) === 'application/pdf');
+      let numbers: string[] = [];
+      let why = !breaks ? null : breaks <= MAX_SLIPS ? 'one or two rows: not enough' : !pdf ? 'photos: our read, never a sign' : 'the text of the PDF does not say so: our read';
+      if (breaks > MAX_SLIPS && pdf) {
+         const got = await loadPaths(svc, r.paths, r.paths.length);
+         // A locked PDF in the copy that was opened, as when it was sent.
+         const bytes = await Promise.all(got.bytes.map(async (b, i) => (await asOpened(svc, got.buckets[i], got.paths[i], { bytes: b })).bytes));
+         numbers = await numbersOff(r.extracted, asFiles(got.paths, bytes));
+         if (got.paths.length < r.paths.length) why = 'a file is gone: could not be checked';
+      }
+      if (breaks || seen.length)
+         all.push({ copy: r.id.slice(0, 8), link: r.slot?.slice(0, 8) ?? null, day: r.created_at.slice(0, 10), type: r.doc_type, holds: numbers.length + seen.length > 0, breaks_in_our_rows: breaks, numbers, seen, ...(numbers.length || !why ? {} : { why_not: why }) });
+   }
+   const found = all.filter((f) => f.holds);
+   return { ok: true, copies: rows.length, would_hold: found.length, links: new Set(found.map((f) => f.link)).size, found, falls_away: all.filter((f) => !f.holds) };
 }
 
 /** Right after a copy is saved, in the background. Never throws. */
@@ -251,7 +271,7 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
          reused: reused ?? was?.hold.includes('reused') ?? false,
          printed: print?.printed
       });
-      const numbers = s.origin === 'proof_request' ? numbersOff(s.doc, s.paths.every((p) => mimeOfPath(p) !== 'application/pdf')) : [];
+      const numbers = s.origin === 'proof_request' ? await numbersOff(s.doc, asFiles(s.paths, s.bytes ?? [])) : [];
       const all = looked && numbers.length ? { ...looked, numbers: numbers.slice(0, 5).map((n) => n.slice(0, 400)) } : looked;
       const checks = withOpen(sample ? withSample(all, sample.words) : all, reused === null);
       const { error } = await svc.rpc('document_scan_checked', {
