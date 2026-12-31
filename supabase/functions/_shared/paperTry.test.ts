@@ -380,6 +380,11 @@ t('a look that got no answer is never a clean one: no automatic yes, a line for 
    const codes = (out: Any) => out.flags.map((f: Any) => f.code).filter((c: string) => /sample/.test(c));
    const notAi = (out: Any) => out.checks.find((c: Any) => c.key === 'not_ai').status;
 
+   // As the backup reader the same paper is for a person (notLooked.ts); in a try Gemini else stands for the usual reader.
+   const backup = await go({ files: [photo()], door: 'form', paper: 'papers_payslips', amount: 20, backup_reader: true }, slip(), [], settings, () => nothing);
+   assertEquals([backup.decision, backup.verdict, backup.flags.map((f: Any) => f.code).includes('backup_reader_only'), backup.to_person, backup.read_by], [null, 'needs_review', true, [], 'the AIs directly, as the backup reader']);
+   for (const bad of [{ backup_reader: 'yes' }, { backup_reader: true, question_only: true }]) assertStringIncludes(tryInput({ files: [photo()], door: 'form', paper: 'papers_history', ...bad }) as string, 'backup_reader');
+
    const good = await send(() => nothing);
    assertEquals([good.decision, codes(good), notAi(good), good.looks.find((l: Any) => l.look === 'sample')], ['approved', [], 'pass', { look: 'sample', photos: 1, answered: 1 }]);
 
