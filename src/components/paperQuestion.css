@@ -1,0 +1,18 @@
+/* The next question comes in from the right, once. */
+.pq-card {
+   animation: pq-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.pq-card[data-first] {
+   animation: none;
+}
+@keyframes pq-in {
+   from {
+      opacity: 0;
+      transform: translateX(28px);
+   }
+}
+@media (prefers-reduced-motion: reduce) {
+   .pq-card {
+      animation: none;
+   }
+}

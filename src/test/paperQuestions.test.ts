@@ -89,7 +89,11 @@ describe('PaperQuestionBox', () => {
       el.remove();
    });
    const show = (open: Array<{ id: string; q: string; kind: 'text' | 'file' | 'photo' }>, onAnswer = vi.fn(async () => true)) => {
-      act(() => root.render(h(PaperQuestionBox, { ask: { doc: 'd1', total: 2, open }, copy: PAPERS_COPY.en, place: 't', onAnswer })));
+      act(() =>
+         root.render(
+            h(PaperQuestionBox, { ask: { doc: 'd1', total: 2, open }, copy: PAPERS_COPY.en, language: 'en', place: 't', onAnswer })
+         )
+      );
       return onAnswer;
    };
    const button = (text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
@@ -102,16 +106,16 @@ describe('PaperQuestionBox', () => {
    };
    it('one question at a time; an empty answer cannot be sent; the words go out trimmed', async () => {
       const onAnswer = show([Q2 as never]);
-      expect(el.textContent).toContain('Question 2 of 2');
+      expect(el.textContent).toContain('2 of 2');
       expect(button('Send answer').disabled).toBe(true);
       type('  One client ');
       await act(async () => button('Send answer').click());
       expect(onAnswer).toHaveBeenCalledWith('q2', 'One client');
    });
    it('a screenshot question always has a way out', async () => {
-      const onAnswer = show([{ id: 'p2', q: 'Screenshot?', kind: 'photo' }]);
+      const onAnswer = show([{ id: 'd_debts_answer', q: 'Screenshot?', kind: 'photo' }]);
       await act(async () => button('I don’t have this').click());
-      expect(onAnswer).toHaveBeenCalledWith('p2', 'I don’t have this');
+      expect(onAnswer).toHaveBeenCalledWith('d_debts_answer', 'I don’t have this');
    });
    it('not saved: says so and keeps their words', async () => {
       show(

@@ -1,7 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
-import posthog from 'posthog-js';
-
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 
 import { answerQuestion, fetchPaperQuestions, type PaperQuestions } from '@/lib/paperQuestions';
@@ -47,7 +45,6 @@ export default function PaperQuestionsCard({
    const [ask, setAsk] = useState<PaperQuestions | null>(preview ?? null);
    const [thanks, setThanks] = useState(false);
    const turn = useRef(0);
-   const seen = useRef('');
    const load = useCallback(async () => {
       if (preview) return;
       const mine = ++turn.current;
@@ -67,11 +64,6 @@ export default function PaperQuestionsCard({
          document.removeEventListener('visibilitychange', onShow);
       };
    }, [load]);
-   useEffect(() => {
-      if (!ask || preview || seen.current === ask.doc) return;
-      seen.current = ask.doc;
-      posthog.capture('paper_questions_shown', { open: ask.open.length, form: Boolean(ask.paper) });
-   }, [ask, preview]);
 
    const copy = COPY[language] ?? COPY.en;
    if (!ask) {
@@ -94,7 +86,6 @@ export default function PaperQuestionsCard({
    };
    const onAnswer = async (questionId: string, answer: string | File) => {
       const ok = preview ? true : await answerQuestion(ask, questionId, answer);
-      posthog.capture('paper_questions_answer', { photo: typeof answer !== 'string', ok });
       if (!ok) return false;
       turn.current++;
       const open = ask.open.filter((q) => q.id !== questionId);
@@ -117,8 +108,10 @@ export default function PaperQuestionsCard({
             addFiles={{ onClick: () => void addFiles(), label: (PAPERS_COPY[language] ?? PAPERS_COPY.en).addFiles }}
             ask={ask}
             copy={PAPERS_COPY[language] ?? PAPERS_COPY.en}
+            language={language}
             onAnswer={onAnswer}
             place="home_paper_question"
+            silent={Boolean(preview)}
          />
       </section>
    );

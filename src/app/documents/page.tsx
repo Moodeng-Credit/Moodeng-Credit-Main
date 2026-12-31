@@ -5,6 +5,7 @@ import posthog from 'posthog-js';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
+import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import FaultCard from '@/components/papersGuide/FaultCard';
 import '@/components/papersGuide/papersGuide.css';
 import DropToSend from '@/components/slide/DropToSend';
@@ -40,7 +41,6 @@ import {
    type IncomeDocStatus,
    MAX_BYTES,
    MAX_FILES,
-   PHOTO_ACCEPT,
    sendIncomeDocPassword,
    uploadIncomeDocuments
 } from '@/app/documents/incomeDocUpload';
@@ -55,8 +55,9 @@ import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { documentFault, FAULT_COPY } from '@/lib/paperFaults';
+import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
-import { SKIP_IS_AN_ANSWER, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { PAPERS_COPY, SKIPPED_ANSWER } from '@/lib/papersStep';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -228,19 +229,12 @@ export default function DocumentsPage({
    const [docId, setDocId] = useState<string | null>(null);
    const [questions, setQuestions] = useState<IncomeDocQuestion[]>(preview?.questions ?? []);
    const [questionTotal, setQuestionTotal] = useState(preview?.questions?.length ?? 0);
-   const [answer, setAnswer] = useState('');
-   const [answering, setAnswering] = useState(false);
-   const [answerError, setAnswerError] = useState<string | null>(null);
-   const [answerPhoto, setAnswerPhoto] = useState<File | null>(null);
-   const answerPhotoRef = useRef<HTMLInputElement>(null);
    const [answeredAll, setAnsweredAll] = useState(false);
    const inputRef = useRef<HTMLInputElement>(null);
    // Messenger on Android may block the photo picker ("Please allow all media…"): notice it and offer the
    // camera instead (PickerHelp, same as pre-screening #1680).
    const picker = usePickerWatch();
-   const answerPicker = usePickerWatch();
    const cameraRef = useRef<HTMLInputElement>(null);
-   const answerCameraRef = useRef<HTMLInputElement>(null);
    const navigate = useNavigate();
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const ownLang = locale === 'fil' ? 'fil' : 'en';
@@ -509,24 +503,18 @@ export default function DocumentsPage({
       setPhase('checking');
    };
 
-   const sendAnswer = async () => {
-      const current = questions[0];
-      const isPhoto = current?.kind === 'photo';
-      if (!current || !docId || (isPhoto ? !answerPhoto : !answer.trim())) return;
-      setAnswering(true);
-      setAnswerError(null);
-      const left = isPhoto
-         ? await answerIncomeDocQuestionWithPhoto(docId, current.id, answerPhoto!)
-         : await answerIncomeDocQuestion(docId, current.id, answer.trim());
-      setAnswering(false);
-      if (left === null) {
-         setAnswerError('Couldn’t send. Check your connection and try again.');
-         return;
+   const sendAnswer = async (questionId: string, said: string | File): Promise<boolean> => {
+      if (!preview) {
+         if (!docId) return false;
+         const left =
+            typeof said === 'string'
+               ? await answerIncomeDocQuestion(docId, questionId, said)
+               : await answerIncomeDocQuestionWithPhoto(docId, questionId, said);
+         if (left === null) return false;
+         if (left === 0) setAnsweredAll(true);
       }
-      setAnswer('');
-      setAnswerPhoto(null);
-      setQuestions((prev) => prev.slice(1));
-      if (left === 0) setAnsweredAll(true);
+      setQuestions((prev) => prev.filter((q) => q.id !== questionId));
+      return true;
    };
 
    const startOver = () => {
@@ -593,7 +581,6 @@ export default function DocumentsPage({
       </a>
    );
    const currentQuestion = questions[0] ?? null;
-   const questionNumber = questionTotal - questions.length + 1;
 
    return (
       <div className="min-h-screen bg-dv2-page">
@@ -871,124 +858,32 @@ export default function DocumentsPage({
             {/* Approved by itself (a small step) still asks the payslip questions: approval doesn't wait on them. */}
             {(phase === 'in_review' || phase === 'approved') && currentQuestion && !weakSend && !usefulPending ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-                  <ConnectHero
-                     image={phase === 'approved' ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.waiting}
-                     title={
-                        phase === 'approved'
-                           ? 'You’re approved! ✅'
-                           : questionTotal > 1
-                             ? `${questionTotal} quick questions`
-                             : '1 quick question'
-                     }
-                     subtitle={
-                        phase === 'approved'
-                           ? `${questionTotal > 1 ? `${questionTotal} quick questions` : '1 quick question'} about your document, for the team.`
-                           : 'About your document. Your answer helps the team decide faster.'
-                     }
-                  />
-                  <div className="flex flex-col gap-2 rounded-[16px] bg-[#f8f1ff] px-4 py-3 dark:bg-[#221a31]">
-                     {questionTotal > 1 ? (
-                        <span className="text-[13px] font-bold uppercase tracking-[0.4px] text-[#8a7c9c] dark:text-[#a99cbb]">
-                           {`Question ${questionNumber} of ${questionTotal}`}
-                        </span>
-                     ) : null}
-                     <p className="text-[17px] font-bold leading-[23px] text-[#3b2f4a] dark:text-[#f5f0ff]">{currentQuestion.q}</p>
-                  </div>
-                  {currentQuestion.kind === 'photo' ? (
-                     <>
-                        <input
-                           accept={PHOTO_ACCEPT}
-                           className="hidden"
-                           onChange={(e) => {
-                              setAnswerPhoto(e.target.files?.[0] ?? null);
-                              e.target.value = '';
-                           }}
-                           ref={answerPhotoRef}
-                           type="file"
-                        />
-                        <input
-                           accept="image/*"
-                           capture="environment"
-                           className="hidden"
-                           onChange={(e) => {
-                              answerPicker.setBlocked(false);
-                              setAnswerPhoto(e.target.files?.[0] ?? null);
-                              e.target.value = '';
-                           }}
-                           ref={answerCameraRef}
-                           type="file"
-                        />
-                        <button
-                           className="flex min-h-[56px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#c9bce0] bg-white px-3 text-[16px] font-bold text-[#6b55f7] dark:border-[#4a3a63] dark:bg-[#1b1526] dark:text-[#b4a6ff]"
-                           onClick={() => answerPicker.open(answerPhotoRef.current)}
-                           type="button"
-                        >
-                           {answerPhoto ? (
-                              <Check className="h-5 w-5" aria-hidden="true" />
-                           ) : (
-                              <Plus className="h-5 w-5" aria-hidden="true" />
-                           )}
-                           <span className="truncate">{answerPhoto ? answerPhoto.name : 'Add screenshot'}</span>
-                        </button>
-                        {answerPicker.blocked && !answerPhoto ? (
-                           <PickerHelp onCamera={() => answerCameraRef.current?.click()} place="documents_answer" />
-                        ) : null}
-                     </>
-                  ) : (
-                     <textarea
-                        aria-label="Your answer"
-                        className="min-h-[96px] rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] leading-[22px] text-[#3b2f4a] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]"
-                        maxLength={500}
-                        onChange={(e) => setAnswer(e.target.value)}
-                        placeholder="Type your answer"
-                        value={answer}
+                  {phase === 'approved' ? (
+                     <ConnectHero
+                        image={CONNECT_HIPPOS.approved}
+                        title="You’re approved! ✅"
+                        subtitle={`${questionTotal > 1 ? `${questionTotal} quick questions` : '1 quick question'} about your document, for the team.`}
                      />
-                  )}
-                  {answerError ? <p className="text-[14px] font-semibold text-[#c0392b]">{answerError}</p> : null}
-                  <GoldButton
-                     busy={answering}
-                     disabled={currentQuestion.kind === 'photo' ? !answerPhoto : !answer.trim()}
-                     onClick={() => void sendAnswer()}
-                  >
-                     {currentQuestion.kind === 'photo' ? 'Send screenshot' : 'Send answer'}
-                  </GoldButton>
-                  {currentQuestion.kind === 'photo' ? null : (
-                     <a
-                        className="text-center text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                        href={facebookHref()}
-                        onClick={() => void navigator.clipboard?.writeText(DOCS_WORD).catch(() => undefined)}
-                        rel="noreferrer"
-                        target="_blank"
-                     >
-                        {`Or answer on Messenger: send “${DOCS_WORD}”`}
-                     </a>
-                  )}
-                  {currentQuestion.kind === 'file' ? (
-                     <button
-                        className="text-center text-[14px] font-bold text-[#6b55f7] underline dark:text-[#b4a6ff]"
-                        onClick={startOver}
-                        type="button"
-                     >
-                        Add files instead
-                     </button>
                   ) : null}
-                  {/* Questions never hold them up: skipping leaves them open (here later, or on Messenger) and
-                      the team just sees no answer yet. The two on every payslip are closed by it. */}
-                  <button
-                     className="text-center text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                     onClick={() => {
-                        // The two payslip questions: a skip is remembered, or every new payslip would ask them again.
-                        const skipped = docId && !preview ? questions.filter((q) => SKIP_IS_AN_ANSWER.has(q.id)) : [];
+                  <PaperQuestionBox
+                     addFiles={{ onClick: startOver, label: PAPERS_COPY[ownLang].addFiles }}
+                     ask={{ doc: docId ?? 'preview', total: questionTotal, open: questions }}
+                     copy={PAPERS_COPY[ownLang]}
+                     language={ownLang}
+                     onAnswer={sendAnswer}
+                     // Questions never hold them up: left open, they are here later or on Messenger, and the team sees no answer yet.
+                     // The two on every payslip are closed by it, or every new payslip would ask them again.
+                     onLater={() => {
+                        const left = docId && !preview ? questions.filter(maySkip) : [];
                         void (async () => {
-                           for (const q of skipped) await answerIncomeDocQuestion(docId!, q.id, SKIPPED_ANSWER).catch(() => null);
+                           for (const q of left) await answerIncomeDocQuestion(docId!, q.id, SKIPPED_ANSWER).catch(() => null);
                         })();
                         setQuestions([]);
-                        setAnswerError(null);
                      }}
-                     type="button"
-                  >
-                     Skip for now
-                  </button>
+                     picture={phase !== 'approved'}
+                     place="documents"
+                     silent={Boolean(preview)}
+                  />
                </div>
             ) : null}
 
@@ -1250,7 +1145,8 @@ export default function DocumentsPage({
 }
 
 /** Dev only (/documents-preview?earn=rider&kind=gig_earnings&months=2): the pick cards without signing in. */
-export function DocumentsPreview() {
+/** `ask` = questions to show (DocumentsAskPreview.tsx). */
+export function DocumentsPreview({ ask }: { ask?: IncomeDocQuestion[] } = {}) {
    const [params] = useSearchParams();
    const months = Number(params.get('months')) || 0;
    const step: IncomeDocStep | undefined = params.has('months')
@@ -1294,6 +1190,7 @@ export function DocumentsPreview() {
             step,
             ...(phase !== 'pick' ? { sentAt: Date.now() - 60_000, fileCount: 1 } : {}),
             // &q=1: the AI's questions card (in_review). &q=payslip: the fixed payslip questions; &q=photo: just the screenshot one.
+            ...(ask?.length ? { questions: ask } : {}),
             ...(params.get('q') === 'payslip' || params.get('q') === 'photo'
                ? {
                     questions: [
