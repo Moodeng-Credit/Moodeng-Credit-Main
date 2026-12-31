@@ -140,7 +140,7 @@ function historyPlan(paper: Pick<FaultPaper, 'id'>, { code, variant }: Pick<Pape
          return variant === 'summary' ? { fix: 'file' } : { fix: 'list', other: true };
       case 'wrong_paper':
          if (variant === 'home_screen') return { fix: 'list', shots: true };
-         return paper.id === 'papers_pay_lands' && variant === 'plain' ? { fix: 'list', other: true } : { fix: 'list' };
+         return paper.id === 'papers_pay_lands' && variant !== 'other_name' ? { fix: 'list', other: true } : { fix: 'list' };
       case 'garbled_print':
          return null;
       default:

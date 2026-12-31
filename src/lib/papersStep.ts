@@ -927,6 +927,80 @@ const SAW_LINE: Record<SawFind, Record<PapersLanguage, string>> = {
    }
 };
 
+/**
+ * Four papers that are never the one we asked for, whatever the row (server 20261231170000): the card says what it is, why it cannot
+ * stand in, and what the row asks. null = any other wrong paper, or a row whose own words already fit (a bill, a GScore). Pure.
+ */
+export type WrongKind = 'id_card' | 'credit_card' | 'loan_schedule' | 'chat';
+const WRONG_KINDS: ReadonlySet<string | undefined> = new Set<WrongKind>(['id_card', 'credit_card', 'loan_schedule', 'chat']);
+const MONEY_ROWS: ReadonlySet<PaperId> = new Set<PaperId>(['papers_history', 'papers_payslips', 'papers_pay_lands']);
+export const wrongKind = ({ id, code, saw }: Pick<Paper, 'id' | 'code' | 'saw'>): WrongKind | null =>
+   code === 'wrong_paper' && MONEY_ROWS.has(id) && WRONG_KINDS.has(saw?.kind) ? (saw?.kind as WrongKind) : null;
+/** What it is. `id_card` is any ID (the server gives a company, school or national ID the same word). FIL: native check */
+const WRONG_KIND_IS: Record<WrongKind, Record<PapersLanguage, string>> = {
+   id_card: { en: 'This is an ID', fil: 'ID ito' },
+   credit_card: { en: 'This is a credit card bill', fil: 'Credit card bill ito' },
+   loan_schedule: { en: 'This is a loan schedule', fil: 'Schedule ito ng loan' },
+   chat: { en: 'This is a chat', fil: 'Chat ito' }
+};
+/** The title, why it cannot stand in, and the one thing to send for this row. Pure. */
+export function wrongKindWords(
+   kind: WrongKind,
+   { id, label }: { id: PaperId; label?: string },
+   lang: PapersLanguage
+): { title: string; why: string; send: string } {
+   const fil = lang === 'fil';
+   const earnings = label === 'Proof of what you earn';
+   const send =
+      id === 'papers_history'
+         ? fil
+            ? 'I-send ang GCash o bank history mo.' // FIL: native check
+            : 'Send your GCash or bank history.'
+         : id === 'papers_pay_lands'
+           ? fil
+              ? 'I-send ang account kung saan pumapasok ang sahod mo.' // FIL: native check
+              : 'Send the account your pay goes into.'
+           : earnings
+             ? fil
+                ? 'I-send ang earnings o sales mo.'
+                : 'Send your earnings or sales.'
+             : fil
+               ? 'I-send ang payslips mo.'
+               : 'Send your payslips.';
+   const money = id === 'papers_history';
+   const why = {
+      id_card: money
+         ? fil
+            ? 'Hindi nito pinapakita ang pera mo.' // FIL: native check
+            : 'It doesn’t show your money.'
+         : earnings
+           ? fil
+              ? 'Hindi nito pinapakita ang kita mo.' // FIL: native check
+              : 'It doesn’t show what you earn.'
+           : fil
+             ? 'Hindi nito pinapakita ang sahod mo.' // FIL: native check
+             : 'It doesn’t show your pay.',
+      credit_card: fil
+         ? 'Gastos mo ang nandito, hindi ang kita mo.' // FIL: native check
+         : 'It shows what you spent, not what you earn.',
+      loan_schedule: fil
+         ? 'Babayaran mo ang nandito, hindi ang kita mo.' // FIL: native check
+         : 'It shows what you owe, not what you earn.',
+      chat: money
+         ? fil
+            ? 'Hindi makikita sa chat ang pera mo.' // FIL: native check
+            : 'A chat can’t show your money.'
+         : earnings
+           ? fil
+              ? 'Hindi makikita sa chat ang kita mo.' // FIL: native check
+              : 'A chat can’t show what you earn.'
+           : fil
+             ? 'Hindi makikita sa chat ang sahod mo.' // FIL: native check
+             : 'A chat can’t show your pay.'
+   }[kind];
+   return { title: WRONG_KIND_IS[kind][lang], why, send };
+}
+
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(
    paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'saw'> & { label?: string; hint?: string },
@@ -936,6 +1010,11 @@ export function paperFixLine(
    const fil = lang === 'fil';
    const find = sawFind(paper);
    if (find) return SAW_LINE[find][lang];
+   const wrong = wrongKind(paper);
+   if (wrong) {
+      const { title, send } = wrongKindWords(wrong, paper, lang);
+      return `${title}. ${send}`;
+   }
    // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
    switch (paper.code) {
