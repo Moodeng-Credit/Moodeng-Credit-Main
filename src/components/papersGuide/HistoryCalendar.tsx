@@ -1,13 +1,19 @@
 import { calendarOf, runsOf } from '@/lib/historyDays';
+import type { OtherLanguage } from '@/lib/otherLanguages';
 import type { PapersLanguage } from '@/lib/papersStep';
 import type { DayRange } from '@/lib/twoMonths';
 
-const MONTHS: Record<PapersLanguage, string[]> = {
-   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-   // FIL: native check
-   fil: ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre']
-};
-const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+type Language = PapersLanguage | OtherLanguage;
+// The phone's own names of the months and days; Thai with our year, as on every other date here.
+const LOCALE: Record<Language, string> = { en: 'en-GB', fil: 'fil-PH', id: 'id-ID', th: 'th-TH-u-ca-gregory', vi: 'vi-VN' };
+const at = (day: string) => new Date(`${day}T00:00:00Z`);
+const monthName = (month: string, language: Language) =>
+   new Intl.DateTimeFormat(LOCALE[language], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(`${month}-01`));
+/** Sunday first. 2026-11-01 is a Sunday. */
+const weekDays = (language: Language) =>
+   [1, 2, 3, 4, 5, 6, 7].map((d) =>
+      new Intl.DateTimeFormat(LOCALE[language], { weekday: 'narrow', timeZone: 'UTC' }).format(at(`2026-11-0${d}`))
+   );
 
 /** The days we need as a calendar: a day that is in is one green band with its neighbours, a missing one stays open. */
 export function HistoryCalendar({
@@ -19,19 +25,19 @@ export function HistoryCalendar({
    window: DayRange;
    inHand: readonly DayRange[];
    missing: readonly DayRange[];
-   language: PapersLanguage;
+   language: Language;
 }) {
    return (
-      <div aria-hidden="true" className="select-none" data-testid="history-calendar">
+      <div aria-hidden="true" className="select-none" data-i18n-skip="true" data-testid="history-calendar">
          <div className="grid grid-cols-7 text-center text-[12px] font-semibold leading-[18px] text-[#70617f] dark:text-[#b9abcc]">
-            {WEEK.map((d, i) => (
+            {weekDays(language).map((d, i) => (
                <span key={i}>{d}</span>
             ))}
          </div>
          {calendarOf(w, inHand, missing).map(({ month, weeks }) => (
             <div key={month}>
                <p className="mb-1 mt-2 text-[14px] font-bold leading-[18px] text-[#3b2f4a] dark:text-[#f5f0ff]">
-                  {MONTHS[language][Number(month.slice(5)) - 1]} {month.slice(0, 4)}
+                  {monthName(month, language)}
                </p>
                {weeks.map((week, n) => (
                   <div className="mb-[3px] grid grid-cols-7" key={n}>

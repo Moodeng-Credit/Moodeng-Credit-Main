@@ -7,9 +7,9 @@ import { type DayRange, type HistoryWindow, missingDays } from '@/lib/twoMonths'
 /** Fewer days than this between two screenshots is a quiet week, not a hole: the server's rule (_shared/photoGaps.ts). */
 const GAP_DAYS = 7;
 const DAY = 86_400_000;
-const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
-export const dayPlus = (day: string, n: number): string => new Date(at(day) + n * DAY).toISOString().slice(0, 10);
-const between = (a: string, b: string) => Math.round((at(b) - at(a)) / DAY) - 1;
+const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
+export const dayPlus = (day: string, n: number): string => new Date(time(day) + n * DAY).toISOString().slice(0, 10);
+const between = (a: string, b: string) => Math.round((time(b) - time(a)) / DAY) - 1;
 
 /** The days in hand: what the server has seen and the dates on the new screenshots, as stretches, oldest first. Pure. */
 export function daysInHand(seen: readonly DayRange[], photos: readonly DayRange[]): DayRange[] {
@@ -41,7 +41,7 @@ export function calendarOf(w: DayRange, inHand: readonly DayRange[], missing: re
       const month = day.slice(0, 7);
       if (months.at(-1)?.month !== month) months.push({ month, weeks: [] });
       const { weeks } = months[months.length - 1];
-      const column = new Date(at(day)).getUTCDay();
+      const column = new Date(time(day)).getUTCDay();
       if (!weeks.length || column === 0) weeks.push(Array<CalendarDay | null>(7).fill(null));
       weeks[weeks.length - 1][column] = { day, state: has(inHand, day) ? 'in' : has(missing, day) ? 'open' : 'small' };
    }

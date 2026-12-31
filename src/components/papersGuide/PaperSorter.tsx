@@ -1,151 +1,338 @@
-import { Check, ImagePlus, Loader2 } from 'lucide-react';
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+
+import { Check, FileText, ImagePlus, Loader2 } from 'lucide-react';
 
 import { HistoryCalendar } from '@/components/papersGuide/HistoryCalendar';
-import { daysInHand, stillMissing } from '@/lib/historyDays';
+import { SendInBrowser } from '@/components/SendInBrowser';
+
+import type { PictureSorter } from '@/hooks/usePictureSorter';
+
+import { ACCEPT } from '@/app/documents/incomeDocUpload';
+import { usePickerWatch } from '@/app/screen/PickerHelp';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { otherLanguage } from '@/lib/otherLanguages';
+import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import { SORTER_COPY } from '@/lib/paperSorterCopy';
-import type { PapersLanguage } from '@/lib/papersStep';
-import { type DayRange, rangeWords } from '@/lib/twoMonths';
+import { keepDates, type Paper, type PapersLanguage, paperText } from '@/lib/papersStep';
+import { appName, historyNow, type Picture } from '@/lib/pictureSort';
+import { type DayRange, isTwoMonths, rangeWords } from '@/lib/twoMonths';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
-/** One paper we need, and the pictures that were sorted onto it. */
-export type Pile = {
-   id: string;
-   label: string;
-   count: number;
-   /** The account a history is from. */
-   app?: string | null;
-   /** Two of its pictures, for the eye. */
-   thumbs: string[];
-   /** A history: the days we need, the ones the server has, and the dates on the new pictures. */
-   days?: { window: DayRange; seen: DayRange[]; photos: DayRange[] };
-};
+/** One picture, small; its memory is given back when it leaves the screen. A PDF, or one from before a reload, is a sheet. */
+function Thumb({ picture, className }: { picture: Picture; className: string }) {
+   const { file } = picture;
+   const [src, setSrc] = useState<string | null>(null);
+   useEffect(() => {
+      if (!file?.type.startsWith('image/')) return undefined;
+      const url = URL.createObjectURL(file);
+      setSrc(url);
+      return () => URL.revokeObjectURL(url);
+   }, [file]);
+   return src ? (
+      <img alt="" className={`object-cover object-top ${className}`} decoding="async" loading="lazy" src={src} />
+   ) : (
+      <span className={`grid place-items-center text-[#7b6b8c] dark:text-[#b9abcc] ${className}`}>
+         <FileText aria-hidden="true" size={16} />
+      </span>
+   );
+}
 
 const length = (r: DayRange) => Math.round((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000) + 1;
+const LINK = 'min-h-[44px] shrink-0 text-[15px] font-bold text-[#5a45e0] dark:text-[#b4a6ff]';
 
 /** One drop for all papers: any number of pictures in any order, sorted onto the papers we asked for. */
 export function PaperSorter({
-   piles,
-   added,
-   sorted,
-   doubles,
-   other,
+   papers,
+   sorter,
    language,
-   opening = false,
+   sending,
+   error,
+   quiet = false,
    onAdd,
    onSend,
-   onSeeLeftOut
+   onAway
 }: {
-   piles: Pile[];
-   added: number;
-   /** How many of them have been looked at. */
-   sorted: number;
-   doubles: number;
-   other: number;
+   papers: readonly Paper[];
+   sorter: PictureSorter;
    language: PapersLanguage;
-   opening?: boolean;
-   onAdd: () => void;
+   sending: boolean;
+   /** Another card on the page says what to do first: no picture here, and no second full button. */
+   quiet?: boolean;
+   /** The send stopped: said here, what is left stays. */
+   error: string | null;
+   onAdd: (files: File[]) => void;
    onSend: () => void;
-   onSeeLeftOut: () => void;
+   /** They went to Chrome / Safari to add the pictures there. */
+   onAway: () => void;
 }) {
    const words = SORTER_COPY[language];
-   const start = !added;
-   const sorting = sorted < added;
-   const open = piles.map((p) => ({
-      ...p,
-      inHand: p.days ? daysInHand(p.days.seen, p.days.photos) : [],
-      missing: p.days ? stillMissing(p.days.window, p.days.seen, p.days.photos) : []
-   }));
-   const history = open.find((p) => p.days);
-   const missing = history?.count ? history.missing : [];
-   const full = !start && !sorting && open.every((p) => p.count > 0 && !p.missing.length);
-   const what = missing.map((r) => rangeWords(r, history?.days?.window.to ?? '', language));
+   // Indonesian, Thai, Vietnamese: the page translates whole phrases, and a date in the button is not one. The calendar shows the days.
+   const locale = useOptionalLocalization()?.locale;
+   const other = language === 'fil' ? null : otherLanguage(locale);
+   const picker = usePickerWatch();
+   const input = useRef<HTMLInputElement>(null);
+   const camera = useRef<HTMLInputElement>(null);
+   const [see, setSee] = useState(false);
+   const { pictures, sorted, looked, failed, busy } = sorter;
+   const start = !pictures.length;
+   const left = [...sorted.doubles, ...sorted.other];
+
+   const rows = papers.map((paper) => {
+      const pile = sorted.piles[paper.id] ?? [];
+      const history = paper.id === 'papers_history' && pile.length ? historyNow(paper, pile) : null;
+      // No date on any of them (a locked PDF, or the look gave no answer): no calendar, and nothing said about missing days.
+      return { paper, pile, history: history?.inHand.length ? history : null };
+   });
+   const history = rows.find((r) => r.history)?.history ?? null;
+   const missing = history?.missing ?? [];
+   const toDo = rows.filter(({ paper, pile }) => !pile.length && (paper.state === 'missing' || paper.state === 'not_enough'));
+   const full = !busy && !missing.length && !toDo.length;
+   const what = missing.map((r) => rangeWords(r, history?.window.to ?? '', language));
+   const inNow = looked - left.length;
    const [title, line] = start
       ? [words.start, words.startLine]
-      : sorting
-        ? [words.sorting(sorted, added), words.sortingLine]
-        : full
-          ? [words.full, words.fullLine]
-          : [missing.length ? words.missing(missing.reduce((n, r) => n + length(r), 0)) : words.more, words.sorted(added - doubles - other)];
-   const picture = start || sorting ? 'payslips_before-have_one' : full ? 'short_history-one_go' : 'short_history-gap';
+      : busy
+        ? [words.sorting(looked, pictures.length), words.sortingLine]
+        : missing.length
+          ? [words.missing(missing.reduce((n, r) => n + length(r), 0)), words.sorted(inNow)]
+          : full
+            ? [words.full, words.fullLine]
+            : [
+                 // In pieces: the page translates each one by itself.
+                 <>
+                    <span>{words.still}</span>{' '}
+                    {toDo.map(({ paper }, i) => (
+                       <span key={paper.id}>
+                          {i ? ', ' : ''}
+                          <span>{paperText(paper.label, language)}</span>
+                       </span>
+                    ))}
+                 </>,
+                 words.sorted(inNow)
+              ];
+   const picture = start || busy ? 'payslips_before-have_one' : full ? 'short_history-one_go' : 'short_history-gap';
+
+   const pick = (event: ChangeEvent<HTMLInputElement>) => {
+      picker.setBlocked(false);
+      const files = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (files.length) onAdd(files);
+   };
+   const icon = picker.checking ? (
+      <Loader2 aria-hidden="true" className="shrink-0 animate-spin motion-reduce:animate-none" size={18} />
+   ) : (
+      <ImagePlus aria-hidden="true" className="shrink-0" size={18} strokeWidth={2.5} />
+   );
+   const say = (text: ReactNode, button?: ReactNode) => (
+      <div className="flex min-h-[48px] items-center justify-between gap-3 text-[14px] leading-[19px] text-[#594d65] dark:text-[#cdbfe0]">
+         <p>{text}</p>
+         {button}
+      </div>
+   );
+
    return (
-      <div className="flex flex-col" data-i18n-skip={language === 'fil' ? true : undefined} data-testid="paper-sorter">
+      <section className="flex flex-col" data-i18n-skip={language === 'fil' ? true : undefined} data-testid="paper-sorter">
          <div className="flex items-center gap-3">
             <div aria-live="polite" className="min-w-0 flex-1">
-               <p className="text-balance text-[22px] font-bold leading-[27px] tracking-[-0.02em] text-[#040033] dark:text-[#f5f0ff]">{title}</p>
+               <h2 className="text-balance text-[22px] font-bold leading-[27px] tracking-[-0.02em] text-[#040033] dark:text-[#f5f0ff]">
+                  {title}
+               </h2>
                <p className="mt-1 text-[15px] leading-[20px] text-[#594d65] dark:text-[#cdbfe0]">{line}</p>
             </div>
-            <img alt="" className="size-[96px] shrink-0 object-contain" src={`/papers-faults/${picture}.webp`} />
+            {start && quiet ? null : <img alt="" className="size-[96px] shrink-0 object-contain" src={`/papers-faults/${picture}.webp`} />}
          </div>
-         <ul className="mt-3 divide-y divide-[#ebe4f5] border-y border-[#ebe4f5] dark:divide-[#33284a] dark:border-[#33284a]">
-            {open.map((p) => {
-               const done = p.count > 0 && !p.missing.length && !(sorting && p.days);
-               return (
-                  <li className="py-3" key={p.id}>
-                     <div className="flex items-center gap-3">
-                        <span
-                           className={`grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-300 ease-out motion-reduce:transition-none ${
-                              done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#b9aef9] dark:border-[#7a68c9]'
-                           }`}
-                        >
-                           {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                           <p className="text-[16px] font-semibold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]">{p.label}</p>
-                           <p className="text-[14px] leading-[19px] text-[#594d65] dark:text-[#cdbfe0]">
-                              {!p.count ? words.need : p.app ? words.from(p.app, p.count) : words.pictures(p.count)}
-                           </p>
-                        </div>
-                        {p.thumbs.length ? (
-                           <span aria-hidden="true" className="ph-no-capture flex shrink-0" data-clarity-mask="true">
-                              {p.thumbs.slice(0, 3).map((src, i) => (
-                                 <img
-                                    alt=""
-                                    className={`h-[42px] w-[31px] rounded-[6px] border-2 border-white bg-[#f6f5f9] object-cover object-top shadow-[0_1px_3px_rgba(44,19,82,0.22)] dark:border-[#171024] ${i ? '-ml-4' : ''}`}
-                                    key={src}
-                                    src={src}
-                                 />
-                              ))}
+
+         {start ? null : (
+            <ul className="mt-3 divide-y divide-[#ebe4f5] border-y border-[#ebe4f5] dark:divide-[#33284a] dark:border-[#33284a]">
+               {rows.map(({ paper, pile, history: h }) => {
+                  const held = paper.state === 'done' || paper.state === 'waiting_team';
+                  const reading = paper.state === 'reading' || paper.checking === true;
+                  const done = held || (pile.length > 0 && !(paper.id === 'papers_history' && (busy || h?.missing.length)));
+                  const app = h ? appName(h.app) : null;
+                  return (
+                     <li className="py-3" data-pile={paper.id} data-pictures={pile.length} key={paper.id}>
+                        <div className="flex items-center gap-3">
+                           <span
+                              className={`grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-300 ease-out motion-reduce:transition-none ${
+                                 done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#b9aef9] dark:border-[#7a68c9]'
+                              }`}
+                           >
+                              {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
                            </span>
-                        ) : null}
-                     </div>
-                     {p.days && p.count && !full ? (
-                        <div className="mt-2">
-                           <HistoryCalendar inHand={p.inHand} language={language} missing={sorting ? [] : p.missing} window={p.days.window} />
+                           <div className="min-w-0 flex-1">
+                              <p className="text-[16px] font-semibold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                                 {paperText(paper.label, language)}
+                              </p>
+                              <p className="text-[14px] leading-[19px] text-[#594d65] dark:text-[#cdbfe0]">
+                                 {pile.length ? (
+                                    <>
+                                       {app ? `${app}, ` : null}
+                                       <span>{words.pictures(pile.length)}</span>
+                                    </>
+                                 ) : reading ? (
+                                    words.reading
+                                 ) : held ? (
+                                    words.have
+                                 ) : (
+                                    words.need
+                                 )}
+                              </p>
+                           </div>
+                           {pile.length ? (
+                              <span aria-hidden="true" className="ph-no-capture flex shrink-0" data-clarity-mask="true">
+                                 {pile.slice(0, 3).map((p, i) => (
+                                    <Thumb
+                                       className={`h-[42px] w-[31px] rounded-[6px] border-2 border-white bg-[#f6f5f9] shadow-[0_1px_3px_rgba(44,19,82,0.22)] dark:border-[#171024] dark:bg-[#1b1526] ${i ? '-ml-4' : ''}`}
+                                       key={p.id}
+                                       picture={p}
+                                    />
+                                 ))}
+                              </span>
+                           ) : null}
                         </div>
+                        {h && !(full && !busy) ? (
+                           <div className="mt-2">
+                              <HistoryCalendar
+                                 inHand={h.inHand}
+                                 language={other ?? language}
+                                 missing={busy ? [] : h.missing}
+                                 window={h.window}
+                              />
+                           </div>
+                        ) : null}
+                     </li>
+                  );
+               })}
+            </ul>
+         )}
+
+         {left.length && !busy ? (
+            <>
+               {say(
+                  <>
+                     {sorted.doubles.length && sorted.other.length ? (
+                        <>
+                           <span className="font-semibold">{words.leftOut(left.length)}</span>{' '}
+                        </>
                      ) : null}
-                  </li>
-               );
-            })}
-         </ul>
-         {doubles + other > 0 && !sorting ? (
-            <div className="flex min-h-[48px] items-center justify-between gap-3 text-[14px] leading-[19px] text-[#594d65] dark:text-[#cdbfe0]">
-               <p>
-                  <span className="font-semibold">{words.leftOut(doubles + other)}:</span> {words.why(doubles, other)}
-               </p>
-               <button className="min-h-[44px] shrink-0 font-bold text-[#5a45e0] dark:text-[#b4a6ff]" onClick={onSeeLeftOut} type="button">
-                  {words.see}
+                     {sorted.doubles.length ? <span>{words.twice(sorted.doubles.length)}</span> : null}
+                     {sorted.doubles.length && sorted.other.length ? ', ' : null}
+                     {sorted.other.length ? <span>{words.noNeed(sorted.other.length)}</span> : null}
+                  </>,
+                  <button aria-expanded={see} className={LINK} onClick={() => setSee((v) => !v)} type="button">
+                     {see ? words.hide : words.see}
+                  </button>
+               )}
+               {see ? (
+                  <div className="mb-2 flex flex-col gap-1">
+                     <ul className="ph-no-capture grid grid-cols-5 gap-2" data-clarity-mask="true" data-testid="sorter-left-out">
+                        {left.map((p) => (
+                           <li key={p.id}>
+                              <Thumb
+                                 className="aspect-[3/4] w-full rounded-[8px] border border-[#e2dcee] bg-[#f6f5f9] dark:border-[#3a2d4f] dark:bg-[#1b1526]"
+                                 picture={p}
+                              />
+                           </li>
+                        ))}
+                     </ul>
+                     {sorted.other.length ? (
+                        <button
+                           className={`self-start ${LINK}`}
+                           onClick={() => sorter.keepOther(sorted.other.map((p) => p.id))}
+                           type="button"
+                        >
+                           {words.useThem}
+                        </button>
+                     ) : null}
+                  </div>
+               ) : null}
+            </>
+         ) : null}
+         {failed && !busy
+            ? say(
+                 <span className="font-semibold text-[#b4540a] dark:text-[#ffb067]">{words.failed(failed)}</span>,
+                 <button className={LINK} onClick={sorter.again} type="button">
+                    {words.again}
+                 </button>
+              )
+            : null}
+         {sorter.refused || error ? (
+            <p className="py-2 text-[14px] font-semibold leading-[19px] text-[#b4540a] dark:text-[#ffb067]" role="alert">
+               {error ?? (sorter.refused === 'full' ? words.refused.full(HISTORY_MAX_FILES) : words.refused.big)}
+            </p>
+         ) : null}
+
+         {picker.blocked ? (
+            <div className="mt-3">
+               <SendInBrowser
+                  onCamera={() => camera.current?.click()}
+                  onOpened={onAway}
+                  paper={papers.some((p) => p.id === 'papers_history') ? 'papers_history' : null}
+                  place="loan_papers"
+                  twoMonths={papers.some(isTwoMonths)}
+                  waiting
+               />
+            </div>
+         ) : null}
+
+         {/* Always in view under a long calendar. */}
+         <div className={start ? 'flex flex-col' : 'sticky -bottom-4 z-[2] flex flex-col bg-[#fdfcfd] pb-2'}>
+            {sending ? (
+               <PrimaryButton busy className="mb-1 mt-3">
+                  {words.sending}
+               </PrimaryButton>
+            ) : full && !start ? (
+               <PrimaryButton className="mb-1 mt-3" data-testid="sorter-send" disabled={!inNow} onClick={onSend}>
+                  {words.send}
+               </PrimaryButton>
+            ) : start && quiet ? (
+               <button
+                  className="mt-3 flex min-h-[50px] items-center justify-center gap-2 rounded-[16px] border-2 border-[#6b55f7] px-3 text-[16px] font-bold text-[#5a45e0] transition active:scale-[0.98] dark:border-[#8d7cff] dark:text-[#b4a6ff]"
+                  data-testid="sorter-add"
+                  onClick={() => picker.open(input.current)}
+                  type="button"
+               >
+                  {icon}
+                  {words.choose}
+               </button>
+            ) : (
+               <PrimaryButton
+                  className="mb-1 mt-3 flex items-center justify-center gap-2"
+                  data-testid="sorter-add"
+                  onClick={() => picker.open(input.current)}
+               >
+                  {icon}
+                  {start
+                     ? words.choose
+                     : busy || other || !what.length || what.length > 2
+                       ? words.more
+                       : keepDates(words.add(what.join(words.and)))}
+               </PrimaryButton>
+            )}
+         </div>
+         {!start && !busy && !sending ? (
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-6">
+               {!full && inNow > 0 ? (
+                  <button className={LINK} data-testid="sorter-send-now" onClick={onSend} type="button">
+                     {words.sendNow}
+                  </button>
+               ) : full ? (
+                  <button className={LINK} onClick={() => picker.open(input.current)} type="button">
+                     {words.more}
+                  </button>
+               ) : null}
+               <button
+                  className="min-h-[44px] text-[15px] font-semibold text-[#70617f] dark:text-[#b9abcc]"
+                  data-testid="sorter-start-over"
+                  onClick={() => sorter.drop('all')}
+                  type="button"
+               >
+                  {words.startOver}
                </button>
             </div>
          ) : null}
-         {full ? (
-            <PrimaryButton className="mb-1 mt-3" onClick={onSend}>
-               {words.send}
-            </PrimaryButton>
-         ) : (
-            <PrimaryButton className="mb-1 mt-3 flex items-center justify-center gap-2" onClick={onAdd}>
-               {opening ? (
-                  <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={18} />
-               ) : (
-                  <ImagePlus aria-hidden="true" size={18} strokeWidth={2.5} />
-               )}
-               {start ? words.choose : sorting || !what.length || what.length > 2 ? words.more : words.add(what.join(words.and))}
-            </PrimaryButton>
-         )}
-         {!start && !full && !sorting ? (
-            <button className="mt-1 min-h-[44px] w-full text-[15px] font-bold text-[#5a45e0] dark:text-[#b4a6ff]" onClick={onSend} type="button">
-               {words.sendNow}
-            </button>
-         ) : null}
-      </div>
+         <input accept={ACCEPT} data-testid="sorter-input" hidden multiple onChange={pick} ref={input} type="file" />
+         <input accept="image/*" capture="environment" hidden onChange={pick} ref={camera} type="file" />
+      </section>
    );
 }

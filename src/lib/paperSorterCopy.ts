@@ -11,11 +11,21 @@ type Words = {
    full: string;
    fullLine: string;
    pictures: (n: number) => string;
-   from: (app: string, n: number) => string;
    need: string;
+   have: string;
+   reading: string;
+   still: string;
    leftOut: (n: number) => string;
-   why: (doubles: number, other: number) => string;
+   twice: (n: number) => string;
+   noNeed: (n: number) => string;
    see: string;
+   hide: string;
+   useThem: string;
+   failed: (n: number) => string;
+   again: string;
+   refused: { full: (max: number) => string; big: string };
+   startOver: string;
+   sending: string;
    add: (what: string) => string;
    more: string;
    send: string;
@@ -32,15 +42,28 @@ export const SORTER_COPY: Record<PapersLanguage, Words> = {
       sorting: (done, all) => `Sorting ${done} of ${all}`,
       sortingLine: 'You can add more while we sort.',
       missing: (days) => (days === 1 ? 'Only 1 day is missing' : `Only ${days} days are missing`),
-      sorted: (n) => `${n} pictures are in. Don’t add them again.`,
+      sorted: (n) => (n === 1 ? '1 picture is in. Don’t add it again.' : `${n} pictures are in. Don’t add them again.`),
       full: 'Everything is here',
       fullLine: 'You don’t need more pictures.',
       pictures: (n) => (n === 1 ? '1 picture' : `${n} pictures`),
-      from: (app, n) => `${app}, ${n === 1 ? '1 picture' : `${n} pictures`}`,
       need: 'Not yet',
-      leftOut: (n) => `${n} left out`,
-      why: (doubles, other) => [doubles ? `${doubles} sent twice` : '', other ? `${other} not a paper` : ''].filter(Boolean).join(', '),
+      have: 'We have this',
+      reading: 'Reading…',
+      still: 'Still to add:',
+      leftOut: (n) => `${n} left out:`,
+      twice: (n) => `${n} sent twice`,
+      noNeed: (n) => `${n} we don’t need`,
       see: 'See them',
+      hide: 'Close',
+      useThem: 'Use these too',
+      failed: (n) => (n === 1 ? '1 picture didn’t go up.' : `${n} pictures didn’t go up.`),
+      again: 'Try again',
+      refused: {
+         full: (max) => `That’s ${max}, the most at one time. Send these, then add the rest.`,
+         big: 'One file is over 10 MB. Take a screenshot of it instead.'
+      },
+      startOver: 'Start over',
+      sending: 'Sending…',
       add: (what) => `Add ${what}`,
       more: 'Add more pictures',
       send: 'Send everything',
@@ -59,11 +82,24 @@ export const SORTER_COPY: Record<PapersLanguage, Words> = {
       full: 'Kumpleto na lahat',
       fullLine: 'Hindi na kailangan ng dagdag na picture.',
       pictures: (n) => `${n} picture`,
-      from: (app, n) => `${app}, ${n} picture`,
       need: 'Wala pa',
-      leftOut: (n) => `${n} ang hindi isinama`,
-      why: (doubles, other) => [doubles ? `${doubles} na-send nang dalawang beses` : '', other ? `${other} hindi papel` : ''].filter(Boolean).join(', '),
+      have: 'Meron na kami',
+      reading: 'Binabasa…',
+      still: 'I-add pa:',
+      leftOut: (n) => `${n} ang hindi isinama:`,
+      twice: (n) => `${n} na-send nang dalawang beses`,
+      noNeed: (n) => `${n} hindi kailangan`,
       see: 'Tingnan',
+      hide: 'Isara',
+      useThem: 'Isama rin ito',
+      failed: (n) => `${n} picture ang hindi na-upload.`,
+      again: 'Subukan ulit',
+      refused: {
+         full: (max) => `${max} na, ito ang pinakamarami sa isang beses. I-send muna ito, tapos i-add ang iba.`,
+         big: 'May file na lampas 10 MB. Mag-screenshot na lang.'
+      },
+      startOver: 'Magsimula ulit',
+      sending: 'Sine-send…',
       add: (what) => `I-add ang ${what}`,
       more: 'Mag-add pa ng picture',
       send: 'I-send lahat',

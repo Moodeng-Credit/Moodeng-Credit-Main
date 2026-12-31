@@ -482,6 +482,16 @@ export function papersCanSend(p: MyPapers | null | undefined): boolean {
 /** They told us they have nothing to send for it: a person decides, nothing is being read. Pure. */
 export const paperOnlySaid = (p: Pick<Paper, 'cash' | 'none'>): boolean => p.cash === 'said' || p.none === 'said';
 
+/** With the proof guard off a send we could not read holds the request back, so they can send it again. */
+export const paperHeldBack = (paper: Pick<Paper, 'state' | 'checking' | 'cash' | 'none'>, park: boolean | undefined): boolean =>
+   paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
+/** The row has an upload button now (while nothing of it is being sent). */
+export const paperTakesUpload = (paper: Pick<Paper, 'state' | 'checking' | 'cash' | 'none'>, park: boolean | undefined): boolean =>
+   paper.state !== 'done' &&
+   paper.state !== 'reading' &&
+   paper.checking !== true &&
+   (paper.state !== 'waiting_team' || paperHeldBack(paper, park));
+
 /**
  * The papers we hold from them: done, or sent and with us. Not "I'm paid in cash" or "I don't have one": nothing was
  * sent there. Pure.
@@ -574,7 +584,7 @@ export const PAPERS_COPY = {
       back: 'Change my request',
       tooMany: 'Too many sends today. Try again tomorrow.',
       sendFailed: 'That didn’t send. Try again.',
-      tooManyFiles: 'Too many files at once. Send up to 20, then the rest.',
+      tooManyFiles: 'Too many files at once. Send up to 100, then the rest.',
       uploadingOf: (n: number, total: number) => `Sending ${n} of ${total}…`,
       tooBig: 'That file is too big. Send one under 10 MB.',
       password: 'GCash number or password',
@@ -657,7 +667,7 @@ export const PAPERS_COPY = {
       back: 'Baguhin ang request',
       tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
       sendFailed: 'Hindi na-send. Subukan ulit.',
-      tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 20, tapos ang natitira.',
+      tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 100, tapos ang natitira.',
       uploadingOf: (n: number, total: number) => `Sine-send ang ${n} sa ${total}…`,
       tooBig: 'Masyadong malaki ang file. Mag-send ng mas maliit sa 10 MB.',
       password: 'GCash number o password',
