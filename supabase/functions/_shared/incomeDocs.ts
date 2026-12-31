@@ -4779,7 +4779,7 @@ export const analyseIncomeDocument = async (
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    // The rest of their pay not when the list has a row for it: "I can't get this" there takes it to a person (paper_states, 20261231070000).
    const missingAsks =
-      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore) && !(m.key === 'rest_of_pay' && listAsksForPay(onFile?.needed))).map((m) => missingPaperQuestion(m, country)) : [];
+      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore) && !(m.key === 'rest_of_pay' && listAsksForPay(onFile?.needed))).map((m) => missingPaperQuestion(m, country, manilaToday())) : [];
    // A paper the AI would like is for the team, not a question (paperAskWords.ts).
    const wanted = splitAsks(aiQuestions);
    // The other half of the month (p0): the row asks for it. Its sentence is kept for the links.
