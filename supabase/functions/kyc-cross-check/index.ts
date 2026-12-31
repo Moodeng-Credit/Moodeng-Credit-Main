@@ -43,7 +43,7 @@ import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
 import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
-import { checkPapersOnFile, trySamplePapers } from '../_shared/paperChecksRun.ts';
+import { checkPapersOnFile, linkNumbersDry, trySamplePapers } from '../_shared/paperChecksRun.ts';
 import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { retryPapers, wakeClaudePapers } from '../_shared/paperRetry.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '../_shared/payLanding.ts';
@@ -417,6 +417,8 @@ const handle = async (req: Request): Promise<Response> => {
       income_whose_paper?: string;
       income_names?: unknown;
       sample_papers?: { ids?: unknown };
+      /** Copies off proof links of the last so many days whose numbers do not follow, or look changed (_shared/paperChecksRun.ts). Read only. */
+      link_numbers_dry?: unknown;
       paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
@@ -1068,6 +1070,11 @@ const handle = async (req: Request): Promise<Response> => {
             dry: body.dry !== false
          })
       );
+   }
+   if (body.link_numbers_dry !== undefined) {
+      const days = Number(body.link_numbers_dry);
+      if (!(days >= 1 && days <= 90)) return jsonResponse({ error: 'link_numbers_dry: 1 to 90 days' }, 400);
+      return jsonResponse(await linkNumbersDry(createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''), days));
    }
    // Saved papers looked at for "this is a sample" (_shared/samplePaper.ts): {"sample_papers": {"ids": [document_scans ids]}}.
    // Only shows what it finds: nothing is saved, nobody is messaged or turned down.

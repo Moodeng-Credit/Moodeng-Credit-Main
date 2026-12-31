@@ -47,6 +47,11 @@ export type PaperChecks = {
    not_looked?: NotLooked;
    /** Found by that later look, which decides nothing: a person does. */
    late_find?: true;
+   /**
+    * Numbers that do not follow from each other, in the words of the form's own check (incomeDocChecks.balanceFlags). A link with one is for a
+    * person (app_private.link_signs). Not in `hold`: a history with one misread digit still counts.
+    */
+   numbers?: string[];
    /** Payslips that list loans: pesos taken from this pay, and due but not taken. */
    loans?: { taken: number; not_taken: number; lines: LoanLine[] };
 };
@@ -215,6 +220,8 @@ export const keepFound = (now: PaperChecks | null, before: unknown): PaperChecks
       // Only told, not held (a history page): that stays too.
       out = held('sample') ? base : { ...base, hold: base.hold.filter((h) => h !== 'sample') };
    }
+   const numbers = words(was.numbers);
+   if (numbers.length && !out?.numbers) out = { ...(out ?? UNREAD), numbers };
    if (was.not_looked && !out?.not_looked) out = withNotLooked(out, was.not_looked as NotLooked);
    return was.late_find === true ? { ...(out ?? UNREAD), late_find: true } : out;
 };

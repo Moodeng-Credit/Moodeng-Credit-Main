@@ -3,6 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 
 import { claudeInstead, LINE_BUCKET, setLineStore } from './claudeLine.ts';
 import { alertGeminiFailure } from './geminiAlert.ts';
+import { lateLook } from './lateLooks.ts';
 import { setMainAi } from './mainAi.ts';
 import { NOT_RUN, paperTry, TRY_MAX_FILES, TRY_USER, tryInput } from './paperTry.ts';
 import { memoryDb, valueAt } from './paperTryDb.ts';
@@ -389,6 +390,27 @@ t('a look that got no answer is never a clean one: no automatic yes, a line for 
    assertEquals(silent.to_person, []);
    assertEquals(silent.questions.map((q: Any) => q.id), good.questions.map((q: Any) => q.id));
    assertEquals(silent.saved.income_documents[0].score, good.saved.income_documents[0].score);
+
+   // Later the look has its answer: the same yes as on the good one, told once.
+   const [kept] = silent.saved.income_documents;
+   assertEquals([kept.checks.filter((c: Any) => c.held_yes).length, good.saved.income_documents[0].checks.some((c: Any) => c.held_yes)], [1, false]);
+   const later = memoryDb({ income_documents: [structuredClone(kept)], users: [{ id: TRY_USER, display_name: 'Maria Santos', loan_access_status: 'approved', account_status: 'active', chat_id: '5', notif_account_activity: true, market: 'PH' }],
+      telegram_bot_settings: [...settings, { key: 'kyc_alert_chat_id', value: '-1' }], loans: [], document_scans: [] }, { file: () => ({ bytes: new Uint8Array([1]), mime: 'image/png' }) });
+   const noon = new Date(Date.now() + 86_400_000).setUTCHours(4, 0, 0, 0);
+   const posts: Any[] = [];
+   const real = globalThis.fetch;
+   globalThis.fetch = ((u: Any, init: Any) => (String(u).includes('api.telegram.org') && posts.push(JSON.parse(String(init.body))), Promise.resolve(Response.json({ ok: true, result: { message_id: 1 } })))) as typeof fetch;
+   const clean = { now: () => noon, aiUp: () => Promise.resolve(true), look: () => Promise.resolve({ found: [], settled: ['sample_not_checked'], looks: [{ look: 'sample' as const, photos: 1, answered: 1 }] }) };
+   try {
+      const said: Any = await lateLook(later.svc, kept.id, {}, clean);
+      const twice: Any = await lateLook(later.svc, kept.id, {}, clean);
+      assertEquals([said.yes, twice.ok], [true, false], JSON.stringify([said, twice]));
+   } finally {
+      globalThis.fetch = real;
+   }
+   const [yes] = later.tables.income_documents;
+   assertEquals([yes.decision, yes.decided_by, yes.verdict, yes.flags.map((f: Any) => f.code)], ['approved', good.decided_by, good.verdict, good.flags.map((f: Any) => f.code)]);
+   assertEquals([posts.filter((p) => String(p.chat_id) === '5').length, posts.filter((p) => String(p.chat_id) === '-1').length], [1, 1]);
 
    // The look sees nothing, and the main reader has copied the line: a person decides.
    const note = [{ key: 'document_note', label: 'Printed at the top', value: SAYS, page: 1, source_text: SAYS }];

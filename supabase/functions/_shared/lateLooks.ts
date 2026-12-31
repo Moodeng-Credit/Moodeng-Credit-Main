@@ -2,8 +2,9 @@
 // was read, so the paper waits for a person with an orange flag. The 30-minute prescreen-sweep finds those and starts one kyc-cross-check call
 // each: {"late_looks": "<income document id>"}  ("dry": true = look and say it, nothing saved or posted; "run" = what the sweep does).
 //
-// All photos answered: the orange flag goes, and what was found takes its place. IT DECIDES NOTHING: no yes, no no, no message to the
-// borrower. A find is one post to the team; nothing found is said on the paper only. Never on a paper somebody decided about.
+// All photos answered: the orange flag goes, and what was found takes its place. A find decides nothing: no no, no message to the borrower, one
+// post to the team. Nothing found, and nothing else held the paper: it gets the automatic yes it would have had at once (yesAgain.ts). Never on
+// a paper somebody decided about.
 // The tries are kept on the flag itself. Four of them, over a day; then the flag stays and a person looks.
 //
 // The same id may be a saved copy of a paper (a proof link, a bill, a history page) or a sign-up: lateCopies.ts has those. Or a proof link with
@@ -36,6 +37,7 @@ import { notTheirOwn } from './ownAccounts.ts';
 import { openPhotos, sampleFlag, sampleIn } from './samplePaper.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { callSelf, mainAiUp } from './videoRetry.ts';
+import { heldYesOf, yesAgain, yesWaiting } from './yesAgain.ts';
 
 const HOUR = 3_600_000;
 const PER_SWEEP = 3;
@@ -169,6 +171,8 @@ export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: bo
       const { data: sign } = await svc.from('pre_screenings').select(SIGN_FIELDS).eq('id', id).maybeSingle();
       return sign ? await lateSignLook(svc, sign as unknown as Parameters<typeof lateSignLook>[1], opts, { now: deps.now }) : await lateLinkFiles(svc, id, opts);
    }
+   // Every look has its answer and only the yes is still to be given (it was night, or a question to our database failed).
+   if (heldYesOf(r) && !notLooked(r.flags)) return await yesAgain(svc, id, { dry: opts.dry, now: deps.now() });
    if (!opts.dry && !lateLookDue(r, deps.now())) return { ok: false, error: 'not due' };
    const codes = [...new Set((r.flags ?? []).filter((f) => NOT_LOOKED.has(f.code)).map((f) => f.code))];
    if (!codes.length) return { ok: false, error: 'nothing open' };
@@ -216,7 +220,9 @@ export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: bo
             console.error('late look: post failed', id, err instanceof Error ? err.message : err)
          );
    }
-   return { ok: true, looks: looked.looks, found, left: codes.filter((c) => !looked.settled.includes(c)) };
+   const left = codes.filter((c) => !looked.settled.includes(c));
+   const yes = !left.length && !looked.found.length ? await yesAgain(svc, id, { now: deps.now() }) : null;
+   return { ok: true, looks: looked.looks, found, left, ...(yes ? { yes: yes.yes, why: yes.why } : {}) };
 }
 
 /** What the sweep starts. Never throws. */
@@ -246,7 +252,7 @@ export async function startLateLooks(
             .flatMap((l) => (l.data ?? []) as Array<Pick<Row, 'id' | 'status' | 'decision' | 'flags' | 'created_at' | 'analyzed_at'>>)
             .map((r) => [r.id, r])
       );
-      const due = [...[...rows.values()].filter((r) => lateLookDue(r, now)).map((r) => ({ id: r.id, tries: triesOf(r) })), ...(await copiesDue(svc, now)), ...(await linksDue(svc))].sort((a, b) => a.tries - b.tries);
+      const due = [...[...rows.values()].filter((r) => lateLookDue(r, now)).map((r) => ({ id: r.id, tries: triesOf(r) })), ...(await copiesDue(svc, now)), ...(await linksDue(svc)), ...(await yesWaiting(svc, now))].sort((a, b) => a.tries - b.tries);
       if (!due.length) return [];
       if (!(await up())) return [`waiting for our AI: ${due.length}`];
       const go = due.slice(0, PER_SWEEP);
