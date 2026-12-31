@@ -140,7 +140,7 @@ const MoneyQuizPage = /* @__PURE__ */ lazyPage(() => import('@/app/money-quiz/pa
 const NextLoanPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/NextLoanPreview'));
 const OnboardingWelcome = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/welcome/page'));
 const PapersStepPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/PapersStepPreview'));
-const HistoryTrayPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/HistoryTrayPreview'));
+const PaperSorterPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/PaperSorterPreview'));
 const PartnerInvitePage = /* @__PURE__ */ lazyPage(() => import('@/app/partner/page'));
 const PayRoutePreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/PayRoutePreview'));
 const PreScreeningPage = /* @__PURE__ */ lazyPage(() => import('@/app/screen/page'));
@@ -668,7 +668,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
-            {import.meta.env.DEV ? <Route path="/history-tray-preview" element={<HistoryTrayPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/paper-sorter-preview" element={<PaperSorterPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/request-status-preview" element={<RequestStatusPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-step-preview" element={<NextStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
