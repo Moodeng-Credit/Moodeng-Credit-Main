@@ -100,6 +100,11 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'short_history-plain': one('history', 'short_history', 'plain', undefined, { days: 12 }),
 
    'old_history-ends': one('history', 'old_history', 'ends', { from: '2026-09-14', to: '2026-10-12' }),
+   'old_history-quiet': one('history', 'old_history', 'quiet', {
+      from: '2026-09-14',
+      to: '2026-10-12',
+      quiet_since: '2026-10-12'
+   }),
    'old_history-payslip': one('payslips', 'old_history', 'ends', { to: '2026-09-15' }),
    'old_history-earnings': one('earnings', 'old_history', 'ends', { to: '2026-09-30' }),
    'old_history-lands': one('lands', 'old_history', 'ends', { to: '2026-11-28' }),

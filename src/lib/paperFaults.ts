@@ -42,6 +42,7 @@ export type FaultVariant =
    | 'no_dates'
    // old_history
    | 'ends'
+   | 'quiet'
    // half_month
    | 'first_half'
    | 'second_half'
@@ -210,6 +211,7 @@ export const webPayDays = (from: string | undefined, now = new Date()): { ranges
 export const FAULT_COPY = {
    en: {
       again: 'Send it again',
+      now: 'Send that history',
       shots: 'Send screenshots instead',
       password: 'Try a password again',
       message: 'Message us on Facebook',
@@ -218,6 +220,7 @@ export const FAULT_COPY = {
    // FIL: native check
    fil: {
       again: 'I-send ulit',
+      now: 'I-send ang history na iyon', // FIL: native check
       shots: 'Screenshots na lang ang i-send',
       password: 'Subukan ulit ang password',
       message: 'I-message kami sa Facebook',
@@ -533,6 +536,18 @@ function oldHistory(paper: FaultPaper, fil: boolean): Words {
       );
    }
    const it = noun(paper, fil);
+   // Two lists stop on the same old day: a newer one of this account does not exist, so another account is asked for.
+   const quiet = paper.id === 'papers_history' && isDay(paper.saw?.quiet_since) ? paper.saw.quiet_since : null;
+   if (quiet)
+      return say(
+         'quiet',
+         fil
+            ? `Walang bago sa ${it} mo mula ${dayMonthOf(quiet)}` // FIL: native check
+            : `Your ${it} shows nothing after ${dayMonthOf(quiet)}`,
+         fil
+            ? 'I-send ang history ng account na gamit mo.' // FIL: native check
+            : 'Send the history of the account you use now.'
+      );
    // "Where your pay arrives": it must reach from their payday to today, not the last 30 days.
    if (paper.id === 'papers_pay_lands') {
       const title = to
