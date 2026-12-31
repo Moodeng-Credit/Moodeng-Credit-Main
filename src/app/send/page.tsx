@@ -5,6 +5,7 @@ import posthog from 'posthog-js';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
+import DoorFault from '@/components/papersGuide/DoorFault';
 import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
@@ -18,7 +19,9 @@ import { READING_FILMS } from '@/components/waiting/waitFilms';
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { linkCard } from '@/lib/doorFault';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import { otherLanguage } from '@/lib/otherLanguages';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
@@ -211,6 +214,16 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
              : wrong
                ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: wrong }
                : SAYS[stage];
+   // The same card as everywhere: with no sign-in only the check's reason is known, and the paper the link is for (@/lib/doorFault).
+   const refused =
+      !more && (stage === 'unclear' || stage === 'locked') && !otherLanguage(appLocale)
+         ? linkCard(
+              stage === 'locked' ? 'password_protected' : (link?.last?.reason ?? null),
+              link?.paper ?? null,
+              language,
+              params.get('m') === '2'
+           )
+         : null;
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
    const adding = !says || stage === 'unclear' || stage === 'locked';
    usePreloadFilms(READING_FILMS, phase === 'ready' && adding && !busy);
@@ -261,18 +274,28 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                   </>
                ) : (
                   <>
-                     <ConnectHero
-                        // With us, and nothing to do for them. With questions it is their turn, and `says` is another one.
-                        film={says === SAYS.got ? <KeepFilm /> : undefined}
-                        image={says?.image ?? CONNECT_HIPPOS.hello}
-                        subtitle={
-                           says?.subtitle ??
-                           (heroSub === undefined
-                              ? 'A photo, screenshot or PDF. Like your payslip or GCash history.'
-                              : (heroSub ?? undefined))
-                        }
-                        title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
-                     />
+                     {refused ? (
+                        <DoorFault
+                           card={refused}
+                           language={language}
+                           onSend={() => picker.open(input.current)}
+                           place="send_link"
+                           preview={Boolean(preview)}
+                        />
+                     ) : (
+                        <ConnectHero
+                           // With us, and nothing to do for them. With questions it is their turn, and `says` is another one.
+                           film={says === SAYS.got ? <KeepFilm /> : undefined}
+                           image={says?.image ?? CONNECT_HIPPOS.hello}
+                           subtitle={
+                              says?.subtitle ??
+                              (heroSub === undefined
+                                 ? 'A photo, screenshot or PDF. Like your payslip or GCash history.'
+                                 : (heroSub ?? undefined))
+                           }
+                           title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
+                        />
+                     )}
                      {stage === 'checking' && !more && !slow ? (
                         <ReadingWait lang={language} note={WAIT_COPY.again[language]} since={Date.parse(sentAt) || null} />
                      ) : null}

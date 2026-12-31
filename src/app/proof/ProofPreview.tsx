@@ -1,4 +1,4 @@
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import ProofRequestPage, { type ProofPagePreview } from '@/app/proof/page';
 import {
@@ -18,6 +18,8 @@ import {
    PROOF_PAGE_TWO_MONTHS_SAMPLE,
    PROOF_PAGE_WEB_PAY_SAMPLE
 } from '@/app/proof/sample';
+import { useBadPhone } from '@/views/dashboard-v2/badPhone';
+import { doorPapers, doorRow } from '@/views/dashboard-v2/doorStates';
 
 const SAMPLES: Record<string, ProofPagePreview> = {
    agent: PROOF_PAGE_AGENT_SAMPLE,
@@ -39,6 +41,23 @@ const SAMPLES: Record<string, ProofPagePreview> = {
 /** /proof-preview and /proof-preview/<name> (design check only): its own file, so the samples reach no borrower. */
 export default function ProofPreview() {
    const { name } = useParams();
+   const [params] = useSearchParams();
+   useBadPhone();
+   // ?row=<name> (doorStates.ts): signed in, and that paper was not enough.
+   const row = doorRow(params.get('row'));
+   if (row)
+      return (
+         <ProofRequestPage
+            preview={{
+               ...PROOF_PAGE_TWO_MONTHS_SAMPLE,
+               papers: doorPapers(params.get('row')),
+               request: {
+                  ...PROOF_PAGE_TWO_MONTHS_SAMPLE.request!,
+                  items: [{ id: row.id, kind: 'proof', label: row.label, hint: row.hint }]
+               }
+            }}
+         />
+      );
    const sample = name ? SAMPLES[name] : PROOF_PAGE_SAMPLE;
    return sample ? <ProofRequestPage preview={sample} /> : <Navigate to="/" replace />;
 }

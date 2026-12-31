@@ -7,7 +7,6 @@ import { createPortal } from 'react-dom';
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
-import AppGuide, { GuidePick } from '@/components/papersGuide/AppGuide';
 import BothPapers from '@/components/papersGuide/BothPapers';
 import FaultCard from '@/components/papersGuide/FaultCard';
 import { FileTray } from '@/components/papersGuide/FileTray';
@@ -15,6 +14,7 @@ import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import PapersPill from '@/components/papersGuide/PapersPill';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
+import { cardLink, useFaultGuide } from '@/components/papersGuide/useFaultGuide';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import SlideAcross from '@/components/slide/SlideAcross';
 import { SLIDE_WORDS } from '@/components/slide/slideWords';
@@ -30,11 +30,10 @@ import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import { type GuideAt, trackGuide } from '@/lib/guideEvents';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { FAULT_COPY, heldMonth, heldMonthLine, paperApp, paperFault, quietDays } from '@/lib/paperFaults';
+import { FAULT_COPY, heldMonth, heldMonthLine, paperFault } from '@/lib/paperFaults';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
    answerPaperQuestion,
@@ -59,7 +58,6 @@ import {
    sheetOnUpload,
    stripFor
 } from '@/lib/papersGuide';
-import { APP_GUIDE_COPY, guidePicks, type GuideWay, openGuide, saveGuidePick } from '@/lib/papersHowTo';
 import { papersPill } from '@/lib/papersPill';
 import {
    afterCantGet,
@@ -87,11 +85,10 @@ import {
    paperTakesPlatformPay,
    paperText,
    payAccountAsked,
-   type PayslipPaid,
-   SAW_APPS
+   type PayslipPaid
 } from '@/lib/papersStep';
-import { beforeGuide, dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
-import { easierPdf, paperSentAs, PDF_COPY, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
+import { dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
+import { paperSentAs, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
@@ -662,9 +659,6 @@ export default function PapersStep({
 }
 
 const noteLink = 'text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]';
-/** A second way on inside a fix card: a link, never a second button. */
-const cardLink =
-   '-my-1.5 min-h-[44px] self-start text-left text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]';
 
 /** With the proof guard off a send we could not read holds the request back, so they can send it again. */
 const paperHeldBack = (paper: Paper, park: boolean) => paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
@@ -828,8 +822,6 @@ function PaperRow({
    const passwordBox =
       paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy && (!fault || fault.action === 'password' || boxAgain);
    const action = fault && passwordBox ? 'password' : fault?.action;
-   // The guide for this paper and this mistake; asking = which app or kind is still theirs to say.
-   const [how, setHow] = useState<'closed' | 'open' | 'asking'>('closed');
    // Nothing sent yet for the payslips: which ones we need, or first the one question that decides it.
    const [paidPhone, setPaidPhone] = useState(() => paidPick(person));
    const [paidTapped, setPaidTapped] = useState<PayslipPaid | null>(null);
@@ -852,44 +844,43 @@ function PaperRow({
          void savePaidOften(paid.send);
       }
    }, [paid.drop, paid.send, paidPhone, person, preview]);
-   const [picks, setPicks] = useState(() => guidePicks(person));
-   // The way in the guide, when they tapped one: the other way, or "Easier: get the PDF".
-   const [way, setWay] = useState<GuideWay | 'easier' | undefined>(undefined);
-   useEffect(() => {
-      if (how === 'closed') setWay(undefined);
-   }, [how]);
-   const opens =
-      fault && !filling
-         ? openGuide({ ...shown, code: cardCode }, fault, language, picks, undefined, way)
-         : before
-           ? beforeGuide(before, language, picks)
-           : null;
-   const howTo = how === 'closed' ? null : opens;
-   const howPick = howTo ? (howTo.pick ?? (how === 'asking' ? howTo.asked : null)) : null;
    const passwordInput = useRef<HTMLInputElement>(null);
    const toPassword = useRef(false);
+   const card = fault ?? before;
+   const cardRow = { ...shown, code: cardCode };
+   const cardGuide = useFaultGuide({
+      row: cardRow,
+      fault,
+      before,
+      language,
+      place: 'loan_request',
+      person,
+      preview,
+      sentAs: previewSentAs ?? paperSentAs(shown, readSentAs(person, paper.doc)),
+      off: filling,
+      saved: true,
+      asksPassword: action === 'password',
+      onSend: () => picker.open(input.current),
+      onPassword: () => {
+         toPassword.current = true;
+      }
+   });
+   const howOpen = cardGuide.open;
+   const closeGuide = useRef(cardGuide.close);
+   closeGuide.current = cardGuide.close;
    useEffect(() => {
       // Back from "Where is the password?": straight into the box.
-      if (how === 'closed' && toPassword.current) passwordInput.current?.focus();
+      if (!howOpen && toPassword.current) passwordInput.current?.focus();
       toPassword.current = false;
-   }, [how]);
-   const knownApp = paperApp({ ...shown, code: cardCode });
-   const card = fault ?? before;
-   const easier =
-      fault && !filling
-         ? easierPdf({ ...shown, code: cardCode }, fault, previewSentAs ?? paperSentAs(shown, readSentAs(person, paper.doc)))
-         : null;
-   const quiet = fault && !filling && !howTo ? quietDays({ ...shown, code: cardCode }, language) : null;
-   const guideAt: GuideAt | null = card && { place: 'loan_request', paper: paper.id, code: card.code, variant: card.variant };
+   }, [howOpen]);
    const faultCopy = FAULT_COPY[language] ?? FAULT_COPY.en;
-   const guideCopy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
    // "I don't have one" on the electric bill: last month's bill is asked for first, how they pay only after a second no.
    const [noBillStep, setNoBillStep] = useState<NoBillStep>('closed');
    // The row started reading (or is done) while the sheet was open: it closes for good, never comes back by itself.
    useEffect(() => {
       if (canUpload) return;
       setSheet(false);
-      setHow('closed');
+      closeGuide.current();
       setNoBillStep('closed');
    }, [canUpload]);
    // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
@@ -934,33 +925,8 @@ function PaperRow({
                type="button"
             />
          ) : null}
-         {howPick && guideAt ? (
-            <GuidePick
-               at={guideAt}
-               group={howPick}
-               language={language}
-               onBack={() => setHow(howTo?.guide ? 'open' : 'closed')}
-               onPick={(id) => {
-                  if (!preview) saveGuidePick(person, howPick, id);
-                  setPicks((p) => ({ ...p, [howPick]: id }));
-                  setHow('open');
-               }}
-            />
-         ) : howTo?.guide && guideAt ? (
-            <AppGuide
-               at={guideAt}
-               language={language}
-               onBack={() => setHow('closed')}
-               onButton={() => {
-                  if (howTo.guide.button === 'send') return picker.open(input.current);
-                  toPassword.current = true;
-                  setHow('closed');
-               }}
-               onChange={howTo.asked ? () => setHow('asking') : undefined}
-               onWay={setWay}
-               saved
-               spec={howTo.guide}
-            />
+         {cardGuide.panel ? (
+            cardGuide.panel
          ) : fault ? (
             <FaultCard
                // A blurry photo in one batch: what to fix, and the days we still need. Paid on Deel or Upwork: what counts there.
@@ -1102,7 +1068,7 @@ function PaperRow({
          </div>
          {/* Hidden, not taken out: what they typed or picked in a row is still there when they come back to it. */}
          <div className={closed ? 'hidden' : 'contents'} data-testid={`paper-body-${paper.id}`}>
-            {rest && paper.window && !howTo ? (
+            {rest && paper.window && !howOpen ? (
                <>
                   <TwoMonthsBar language={language} today={daysToSend(paper).today} window={paper.window} />
                   {guided && !fault ? (
@@ -1117,7 +1083,7 @@ function PaperRow({
                   ) : null}
                </>
             ) : null}
-            {passwordBox && !howTo ? (
+            {passwordBox && !howOpen ? (
                // Never recorded: it is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
                <div className={`ph-no-capture flex ${fault ? 'mb-1 mt-1.5 flex-col gap-3' : 'gap-2'}`} data-clarity-mask="true">
                   <input
@@ -1169,44 +1135,13 @@ function PaperRow({
                   opening={picker.checking}
                />
             ) : null}
-            {fault && !filling && !howTo ? (
+            {fault && !filling && !howOpen ? (
                <>
-                  {quiet ? (
-                     <p
-                        className="text-pretty text-[14px] leading-[19px] text-[#594d65] dark:text-[#d9cfe8]"
-                        data-i18n-skip={language === 'fil' ? true : undefined}
-                        data-testid="paper-quiet-days"
-                     >
-                        {keepDates(quiet)}
-                     </p>
-                  ) : null}
-                  {easier && guideAt ? (
-                     // The same guide, said as the reason to open it: one link, not two.
-                     <button
-                        className={`${cardLink} text-pretty py-1.5 text-left leading-[20px]`}
-                        data-testid="paper-easier-pdf"
-                        onClick={() => {
-                           trackGuide('paper_easier_pdf', guideAt, { guide: easier });
-                           setWay('easier');
-                           setHow('open');
-                        }}
-                        type="button"
-                     >
-                        {(PDF_COPY[language] ?? PDF_COPY.en).easier(easier)}
-                     </button>
-                  ) : opens ? (
-                     <button className={cardLink} data-testid="paper-how" onClick={() => setHow('open')} type="button">
-                        {opens.guide?.button === 'password' || (opens.pick && action === 'password')
-                           ? guideCopy.password
-                           : opens.guide?.kind === 'history' && opens.asked === null && knownApp
-                             ? guideCopy.from(SAW_APPS[knownApp])
-                             : twoWords.how}
-                     </button>
-                  ) : null}
+                  {cardGuide.lines}
                   {/* The card has said it and shown it: straight to the photos, no example sheet in between. */}
                   {action === 'add' || action === 'again' ? (
                      <PrimaryButton
-                        className={`flex items-center justify-center gap-2 ${strip ? 'mb-2.5' : 'mb-1'} ${opens ? '' : 'mt-1.5'}`}
+                        className={`flex items-center justify-center gap-2 ${strip ? 'mb-2.5' : 'mb-1'} ${cardGuide.hasGuide ? '' : 'mt-1.5'}`}
                         data-testid="paper-fault-send"
                         onClick={() => picker.open(input.current)}
                      >
@@ -1241,7 +1176,7 @@ function PaperRow({
                   ) : null}
                </>
             ) : null}
-            {before && !howTo ? (
+            {before && !howOpen ? (
                before.variant === 'ask' ? (
                   <>
                      <PaidOftenAnswers
@@ -1265,11 +1200,7 @@ function PaperRow({
                   </>
                ) : (
                   <>
-                     {opens ? (
-                        <button className={cardLink} data-testid="paper-how" onClick={() => setHow('open')} type="button">
-                           {twoWords.how}
-                        </button>
-                     ) : null}
+                     {cardGuide.lines}
                      <PrimaryButton
                         className={`flex items-center justify-center gap-2 ${strip ? 'mb-2.5' : 'mb-1'}`}
                         data-testid="paper-before-send"
@@ -1306,7 +1237,7 @@ function PaperRow({
                </button>
             ) : null}
             {/* Under the button (2026-12-25): in Filipino the button was cut off on a 360x640 phone. Its first tap shows the same pictures. */}
-            {strip && guide && !howTo ? (
+            {strip && guide && !howOpen ? (
                <GuideStrip
                   label={two ? twoWords.sheetTitle : sheetFor(guide, language).title}
                   onOpen={() => openSheet('strip')}
@@ -1315,7 +1246,7 @@ function PaperRow({
                />
             ) : null}
             {/* Only their own tap can be wrong: the rest comes from their payday answer or their papers (paidOften). */}
-            {before && before.variant !== 'ask' && !howTo && paid.change && !before.more ? (
+            {before && before.variant !== 'ask' && !howOpen && paid.change && !before.more ? (
                <button
                   className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                   data-testid="paper-paid-change"
@@ -1325,7 +1256,7 @@ function PaperRow({
                   {(PAID_COPY[language] ?? PAID_COPY.en).change}
                </button>
             ) : null}
-            {two && over && canUpload && !filling && onAskLess && !howTo ? (
+            {two && over && canUpload && !filling && onAskLess && !howOpen ? (
                <button
                   className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                   data-testid="two-months-less"
@@ -1406,7 +1337,7 @@ function PaperRow({
                />
             ) : null}
             {/* Under an open question it would be one more place to write the answer. */}
-            {(canNote && paperTakesNote(paper) && howTo === null && !paper.ask && !noteBeside) || words.saved || words.draft !== null ? (
+            {(canNote && paperTakesNote(paper) && !howOpen && !paper.ask && !noteBeside) || words.saved || words.draft !== null ? (
                <PaperNote
                   language={language}
                   onLeave={onKeepWords}
