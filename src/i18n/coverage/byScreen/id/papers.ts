@@ -760,6 +760,8 @@ export const idPapers: Record<string, string> = {
    'This isn’t a GCash or bank history. Send that.': 'Ini bukan riwayat GCash atau bank. Kirim riwayatnya, ya.',
    'This doesn’t show what you earn. Send your earnings or sales.':
       'Ini tidak menunjukkan penghasilanmu. Kirim bukti penghasilan atau penjualanmu.',
+   'This isn’t a payslip. Send your payslips, or a COE with your pay on it.':
+      'Ini bukan slip gaji. Kirim slip gajimu, atau surat keterangan kerja yang mencantumkan gajimu.',
    'This isn’t a payslip. Send your payslips.': 'Ini bukan slip gaji. Kirim slip gajimu.',
    'This isn’t a prescription or hospital bill. Send that.': 'Ini bukan resep atau tagihan rumah sakit. Kirim resep atau tagihannya.',
    'This isn’t an electric bill. Send your electric bill.': 'Ini bukan tagihan listrik. Kirim tagihan listrikmu.',

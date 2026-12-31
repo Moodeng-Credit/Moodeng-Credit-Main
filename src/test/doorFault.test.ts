@@ -173,7 +173,7 @@ describe('each door', () => {
    });
    it('a send link', async () => {
       await show('/send-preview/:name', '/send-preview/wrong-payslips', SendPreview);
-      expect(said()).toBe('This isn’t a payslipSend your payslips.');
+      expect(said()).toBe('This isn’t a payslipSend your payslips, or a COE with your pay on it.');
       expect(host.textContent).toContain('Choose photos or files');
    });
 });
