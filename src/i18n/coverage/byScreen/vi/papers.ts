@@ -759,6 +759,25 @@ export const viPapers: Record<string, string> = {
    'Part of this is covered. Take the photo again with nothing over the numbers.': 'Một phần bị che. Chụp lại, đừng để gì che các con số.',
    'This picture is too small to read. Send the screenshot itself, not a copy.':
       'Ảnh này quá nhỏ, không đọc được. Hãy gửi chính ảnh chụp màn hình, không phải bản sao.',
+   'This is an ID. Send your GCash or bank history.':
+      'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is an ID. Send the account your pay goes into.': 'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is an ID. Send your earnings or sales.': 'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is an ID. Send your payslips.': 'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi phiếu lương của bạn.',
+   'This is a credit card bill. Send your GCash or bank history.':
+      'Đây là sao kê thẻ tín dụng. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a credit card bill. Send the account your pay goes into.': 'Đây là sao kê thẻ tín dụng. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a credit card bill. Send your earnings or sales.': 'Đây là sao kê thẻ tín dụng. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a credit card bill. Send your payslips.': 'Đây là sao kê thẻ tín dụng. Hãy gửi phiếu lương của bạn.',
+   'This is a loan schedule. Send your GCash or bank history.':
+      'Đây là lịch trả nợ khoản vay. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a loan schedule. Send the account your pay goes into.': 'Đây là lịch trả nợ khoản vay. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a loan schedule. Send your earnings or sales.': 'Đây là lịch trả nợ khoản vay. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a loan schedule. Send your payslips.': 'Đây là lịch trả nợ khoản vay. Hãy gửi phiếu lương của bạn.',
+   'This is a chat. Send your GCash or bank history.': 'Đây là đoạn chat. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a chat. Send the account your pay goes into.': 'Đây là đoạn chat. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a chat. Send your earnings or sales.': 'Đây là đoạn chat. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a chat. Send your payslips.': 'Đây là đoạn chat. Hãy gửi phiếu lương của bạn.',
    'Some pages are missing. Send every page.': 'Thiếu một số trang. Hãy gửi đủ mọi trang.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Ảnh chụp màn hình bắt đầu từ giữa danh sách. Cuộn lên trên cùng và bắt đầu từ đó.',

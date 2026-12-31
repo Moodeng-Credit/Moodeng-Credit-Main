@@ -221,6 +221,59 @@ describe('the second set: two employers, a covered value, a tiny copy', () => {
    });
 });
 
+describe('four more wrong papers: an ID, a credit card bill, a loan schedule, a chat', () => {
+   const KINDS = ['id_card', 'credit_card', 'loan_schedule', 'chat'] as const;
+   const PAYSLIPS = { id: 'papers_payslips', label: 'Payslips for the whole month' };
+   const LANDS = { id: 'papers_pay_lands', label: 'Where your pay arrives' };
+   const EARNINGS = { id: 'papers_payslips', label: 'Proof of what you earn' };
+   const wrong = (kind: string, more: Record<string, unknown> = {}) => ({ code: 'wrong_paper', saw: { kind }, ...more });
+
+   it('says what it is, why not, and what this row asks', () => {
+      expect(KINDS.map((k) => words(wrong(k, PAYSLIPS)))).toEqual([
+         ['id_card', 'This is an ID', 'It doesn’t show your pay. Send your payslips.'],
+         ['credit_card', 'This is a credit card bill', 'It shows what you spent, not what you earn. Send your payslips.'],
+         ['loan_schedule', 'This is a loan schedule', 'It shows what you owe, not what you earn. Send your payslips.'],
+         ['chat', 'This is a chat', 'A chat can’t show your pay. Send your payslips.']
+      ]);
+      expect(KINDS.map((k) => card(wrong(k)).send)).toEqual([
+         'It doesn’t show your money. Send your GCash or bank history.',
+         'It shows what you spent, not what you earn. Send your GCash or bank history.',
+         'It shows what you owe, not what you earn. Send your GCash or bank history.',
+         'A chat can’t show your money. Send your GCash or bank history.'
+      ]);
+      expect(card(wrong('id_card', LANDS)).send).toBe('It doesn’t show your pay. Send the account your pay goes into.');
+      expect(card(wrong('chat', EARNINGS)).send).toBe('A chat can’t show what you earn. Send your earnings or sales.');
+   });
+   it('wins over another name on it; an unknown kind and a row of another paper keep the plain card', () => {
+      expect(card(wrong('chat', { ...PAYSLIPS, saw: { kind: 'chat', other_name: true } })).variant).toBe('chat');
+      for (const kind of ['passport', 'other', 'toString']) expect(card(wrong(kind)).variant, kind).toBe('plain');
+      expect(card(wrong('chat', { id: 'papers_electric', label: 'Electric bill' })).variant).toBe('plain');
+      expect(card(wrong('receipt')).variant).toBe('receipt');
+   });
+   it('own pictures, Filipino, and one line on a closed row in every language', async () => {
+      const rows = KINDS.flatMap((k) => [wrong(k), wrong(k, PAYSLIPS), wrong(k, LANDS), wrong(k, EARNINGS)]);
+      expect(KINDS.map((k) => faultPicture(card(wrong(k))))).toEqual(KINDS.map((k) => `/papers-faults/wrong_paper-${k}.webp`));
+      for (const r of rows) {
+         expect(card(r, 'fil').title).not.toBe(card(r).title);
+         expect(card(r, 'fil').send).not.toBe(card(r).send);
+         expect(paperFixLine(rowOf(r), 'fil')).not.toBe(paperFixLine(rowOf(r), 'en'));
+      }
+      expect(paperFixLine(rowOf(rows[1]), 'en')).toBe('This is an ID. Send your payslips.');
+      for (const locale of ['id', 'th', 'vi'] as const) {
+         const map = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         for (const r of rows) {
+            const line = paperFixLine(rowOf(r), 'en');
+            expect(getTranslation(map, line), `${locale} ${line}`).toBeTruthy();
+         }
+      }
+   });
+   it('the link opens what the plain card of that row opens', () => {
+      const open = (r: Record<string, unknown>) => openGuide(rowOf(r), card(r), 'en', {}, NOW);
+      for (const k of KINDS)
+         for (const row of [{}, PAYSLIPS, LANDS, EARNINGS]) expect(open(wrong(k, row)), k).toEqual(open(wrong('other', row)));
+   });
+});
+
 describe('where the link goes', () => {
    const guide = (more: Record<string, unknown>, picks = {}, way?: 'pdf' | 'shots') => {
       const row = rowOf(more);

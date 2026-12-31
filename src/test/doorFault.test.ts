@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as localization from '@/i18n/LocalizationProvider';
 import ProofPreview from '@/app/proof/ProofPreview';
 import SendPreview from '@/app/send/SendPreview';
 import { doorWords, linkCard, rowCard, rowOfDoc, rowOfItem, rowOfLabel } from '@/lib/doorFault';
@@ -136,7 +137,14 @@ describe('each door', () => {
       ['a proof link', '/proof-preview/:name?', '/proof-preview?row=', ProofPreview],
       ['Home', '/info-needed-preview', '/info-needed-preview?row=', InfoNeededPreview]
    ] as const)('%s: the whole card, one guide in its place, and back', async (_name, path, url, page) => {
-      for (const name of ['short_history-gap', 'wrong_paper-receipt', 'cut_off-plain', 'half_month-first_half']) {
+      for (const name of [
+         'short_history-gap',
+         'wrong_paper-receipt',
+         'wrong_paper-chat',
+         'no_money-summary',
+         'cut_off-plain',
+         'half_month-first_half'
+      ]) {
          await show(path, url + name, page);
          // Home loads its cards when something is asked.
          await loaded();
@@ -165,6 +173,17 @@ describe('each door', () => {
       // On the way to the loan form or their sign-up: that stays the next step.
       await show('/documents-preview', '/documents-preview?phase=in_review&row=short_history-gap&back=loan', DocumentsAskPreview);
       expect(at('paper-fault')).toBeNull();
+   });
+   it('/documents in another language: a statement page without its list says so; with the reason alone it keeps the reason', async () => {
+      const spy = vi.spyOn(localization, 'useOptionalLocalization').mockReturnValue({ locale: 'id' } as never);
+      const said = async (more: string) => {
+         await show('/documents-preview', `/documents-preview?phase=resend&reason=no_income${more}`, DocumentsAskPreview);
+         return host.textContent;
+      };
+      expect(await said('&row=no_money-summary')).toContain('This page has no list of transactions. Send every page.');
+      for (const more of ['&row=no_money-empty', '']) expect(await said(more)).toContain('We couldn’t see money coming in.');
+      act(() => root.render(null));
+      spy.mockRestore();
    });
    it('a proof link without a sign-in, or a row that is fine: the plain row', async () => {
       await show('/proof-preview/:name?', '/proof-preview/two-months', ProofPreview);

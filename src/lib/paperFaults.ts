@@ -18,7 +18,10 @@ import {
    type PapersLanguage,
    SAW_APPS,
    type SawApp,
-   sawFind
+   sawFind,
+   type WrongKind,
+   wrongKind,
+   wrongKindWords
 } from '@/lib/papersStep';
 import {
    addNowIn,
@@ -57,6 +60,7 @@ export type FaultVariant =
    | 'payslip'
    | 'receipt'
    | 'home_screen'
+   | WrongKind
    | 'history'
    | 'other_name'
    // cut_off (pages: short_history too)
@@ -140,6 +144,10 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'wrong_paper-payslip',
    'wrong_paper-receipt',
    'wrong_paper-home_screen',
+   'wrong_paper-id_card',
+   'wrong_paper-credit_card',
+   'wrong_paper-loan_schedule',
+   'wrong_paper-chat',
    'wrong_paper-history',
    'wrong_paper-other_name',
    'wrong_paper-earnings',
@@ -755,6 +763,12 @@ function halfMonth(paper: FaultPaper, fil: boolean): Words {
 // ── 4 ── not this paper ─────────────────────────────────────────────────────────────────────────────────────────────
 function wrongPaper(paper: FaultPaper, fil: boolean): Words {
    const { id, saw } = paper;
+   // What it is comes first: "another name is on this payslip" would be wrong of a chat.
+   const wrong = wrongKind(paper);
+   if (wrong) {
+      const { title, why, send } = wrongKindWords(wrong, paper, fil ? 'fil' : 'en');
+      return say(wrong, title, `${why} ${send}`);
+   }
    const own = id === 'papers_history' || id === 'papers_payslips' || id === 'papers_pay_lands';
    if (own && saw?.other_name)
       return say(
