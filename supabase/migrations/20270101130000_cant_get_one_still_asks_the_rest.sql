@@ -10,6 +10,8 @@
 --    not called missing, so nobody asks for it by another door.
 -- 3) get_proof_request gives "rows" on a sent link: for each paper one word, ok | more | reading | told, and nothing else. No days, no
 --    amounts: the page needs no sign-in. A problem looks like "ok" there: a person looks, and we never say what we found.
+-- 3b) proof_takes_more: a sent link of the papers rule takes more files while one of its papers is "not complete yet".
+-- 3c) admin_link_marks passes "also" on, so Admin never says "Nothing to do" about a link where a person still decides one paper.
 -- 4) A rule for the team's posts: an AI read that waits for a person ("your decision") is one to act on.
 --
 -- Nothing is sent by this file. Safe to run again. Can go before or after the page and the functions.
@@ -19,6 +21,7 @@
 -- 20261231210000; paper_link_state = 20261215250000 with the pieces of 20261223200000, 20261227230000, 20261230150000 and
 -- 20261231110000; get_proof_request = 20261223150000 with the "terms" piece of 20261223180000. Then drop function
 -- app_private.link_rows_seen(public.proof_requests), and delete from public.team_post_rules where label = 'link reads that wait for a person'.
+-- proof_takes_more = 20261226190000 as it is; admin_link_marks is in no earlier file here: its text before is the one below without the line 'also'.
 
 -- ── 1 ── ───────────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION app_private.link_mark(p_id uuid)
@@ -326,16 +329,20 @@ begin
     v_word := null;
     v_file := exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.files) = 'array' then r.files else '[]'::jsonb end) f
                        where jsonb_typeof(f) = 'object' and f ->> 'item' = v_id and coalesce(f ->> 'path', '') <> '');
-    if not v_file then
-      if v_answers -> v_id ->> 'missing' = 'true' then
-        v_out := v_out || jsonb_build_object(v_id, 'told');
-        continue;
-      end if;
-      continue when btrim(coalesce(v_answers -> v_id ->> 'text', '')) = '';
+    -- "I can't get this" is their word about this paper, also next to an older file of it: a person decides, so never "not complete yet".
+    if v_answers -> v_id ->> 'missing' = 'true' then
+      v_out := v_out || jsonb_build_object(v_id, 'told');
+      continue;
     end if;
+    continue when not v_file and btrim(coalesce(v_answers -> v_id ->> 'text', '')) = '';
     if v_unread then
       -- A read that has not come after a quarter of an hour is not coming by itself: no word then, and the page looks as it always did.
       if v_sent > now() - interval '15 minutes' then v_out := v_out || jsonb_build_object(v_id, 'reading'); end if;
+      continue;
+    end if;
+    -- Betting and agent items: a person decides those, whatever the read says. They never read "not complete yet" here.
+    if v_id like 'bet\_%' or v_id like 'agent\_%' then
+      v_out := v_out || jsonb_build_object(v_id, 'ok');
       continue;
     end if;
     -- The history and the payslips: our own count, as in link_mark. It also knows what came in another way.
@@ -412,6 +419,74 @@ begin
   else '{}'::jsonb end
   -- 20270101130000: how each paper they sent looks to us, in one word
   || case when r.status = 'submitted' then jsonb_build_object('rows', app_private.link_rows_seen(r)) else '{}'::jsonb end;
+end;
+$function$;
+
+-- ── 3b ── ──────────────────────────────────────────────────────────────────────
+-- A sent link of the papers rule takes more files while one of its papers is "not complete yet": the page says so and they add the rest
+-- right there. Before, only links a person made took more (20261226190000), so the page could only say what was missing. The betting rule's
+-- links and a link with nothing to add stay closed. Live definition of 2027-01-01 with only the marked piece changed.
+CREATE OR REPLACE FUNCTION app_private.proof_takes_more(p_request uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select exists (
+    select 1 from public.proof_requests r
+    join public.users u on u.id = r.user_id and coalesce(u.loan_access_status::text, '') <> 'rejected'
+    where r.id = p_request and r.status = 'submitted' and r.expires_at > now()
+      -- 20270101130000: the papers rule's link too, while a paper of it needs more
+      and (coalesce(r.created_by, '') not in ('Papers rule', 'Betting rule')
+           or (r.created_by = 'Papers rule'
+               and exists (select 1 from jsonb_each_text(app_private.link_rows_seen(r)) w where w.value = 'more')))
+      and not app_private.link_asks(r.items, 'bet_promise')
+      and jsonb_array_length(r.files) < 30
+      and exists (select 1 from jsonb_array_elements(r.items) i where i->>'kind' = 'proof'));
+$function$;
+
+-- ── 3c ── ──────────────────────────────────────────────────────────────────────
+-- Admin's list of sent links also gets "also": the app asks for one paper AND a person decides about what they can't get. Without it the
+-- page would say "Nothing to do" about such a link. Live definition of 2027-01-01 with only the marked line added.
+CREATE OR REPLACE FUNCTION public.admin_link_marks()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  -- The same defaults as the two jobs: closing is on unless it says off, asking is off unless it says on.
+  v_close boolean := coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'links_mark_themselves'), 'on') <> 'off';
+  v_ask boolean := coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'links_ask_missing'), 'off') = 'on';
+begin
+  if not app_private.is_moodeng_admin() then
+    raise exception 'admins only' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(
+             jsonb_build_object(
+               'id', x.id,
+               'mark', x.m ->> 'mark',
+               'why', x.m ->> 'why',
+               'code', x.m ->> 'code',
+               -- 20270101130000: what they say they can't get, next to a paper the app asks for
+               'also', x.m ->> 'also',
+               'app_asks', x.app_asks,
+               'asks', v_ask and x.may_ask and x.m ->> 'mark' is not distinct from 'missing',
+               'closes', v_close and x.m ->> 'mark' is not distinct from 'clean')
+             order by x.submitted_at desc)
+      from (
+        select q.id, q.submitted_at, q.app_asks, app_private.link_mark(q.id) as m,
+               q.submitted_at > now() - interval '14 days'
+               and q.app_asks < 2 and q.app_ask_skip is distinct from q.submit_count
+               and u.id is not null and u.loan_access_status is distinct from 'rejected' and u.blocked_for_good_at is null as may_ask
+          from (select * from public.proof_requests p
+                 where p.status = 'submitted' and p.submitted_at > now() - interval '60 days'
+                 order by p.submitted_at desc
+                 limit 300) q
+          left join public.users u on u.id = q.user_id
+      ) x
+  ), '[]'::jsonb);
 end;
 $function$;
 

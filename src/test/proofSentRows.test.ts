@@ -256,5 +256,6 @@ describe('a sent link: ticks only for what is enough', () => {
          ])
             expect(getTranslation(map, text), `${locale}: ${text}`).toBeTruthy();
       }
-   });
+      // Loading four languages takes about five seconds alone, longer next to other tests.
+   }, 60_000);
 });
