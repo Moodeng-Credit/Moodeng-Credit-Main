@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 import { type MyPapers, SAW_APPS, type SawApp } from '@/lib/papersStep';
+import { useBadPhone } from '@/views/dashboard-v2/badPhone';
 import { HELD_STATES } from '@/views/dashboard-v2/heldMonthStates';
 import { MONTH_STATES } from '@/views/dashboard-v2/monthStates';
 import { sampleQuestions } from '@/views/dashboard-v2/paperQuestionStates';
@@ -101,6 +102,17 @@ const faultState = (key: string | null, app: string | null): Extract<MyPapers, {
 };
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   // The most the pill has to hold.
+   four: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...ELECTRIC, state: 'missing' },
+         { ...BILL, state: 'missing' }
+      ]
+   },
    // Over $20: nothing sent yet · one month sent · the same app as last time (they signed a betting limit).
    two: { on: true, park: true, twoMonths: OVER_20, papers: [{ ...TWO_MONTHS, state: 'missing' }] },
    twohalf: {
@@ -391,6 +403,7 @@ function asked(key: string | null, lang: 'en' | 'fil', again: boolean): Extract<
 }
 
 export default function PapersStepPreview() {
+   useBadPhone();
    const [params] = useSearchParams();
    const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
    const state =
@@ -434,7 +447,10 @@ export default function PapersStepPreview() {
                onSend={noop}
                onBack={noop}
                pillSlot={pillSlot}
-               preview
+               // &net=real: it really calls the server (block the network to see what a phone without signal shows).
+               preview={params.get('net') !== 'real'}
+               // &slide=1: the send control is the slide.
+               sendsNow={params.get('slide') === '1'}
                previewSentAs={params.get('as') === 'photos' ? 'photos' : params.get('as') === 'pdf' ? 'pdf' : undefined}
             />
          </div>

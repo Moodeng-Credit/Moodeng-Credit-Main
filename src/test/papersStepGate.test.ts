@@ -479,6 +479,27 @@ describe('papers step: back after a reload (draft resume)', () => {
       expect(container.querySelector('[data-testid=papers-step]') !== null).toBe(!check.amount);
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
+   it('a slow line: the terms show first, and nothing can be sent from them until we know what is on the step', async () => {
+      supa.state.slow = true;
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: false, state: 'missing' }] };
+      const props = modalProps({ resume });
+      await act(async () =>
+         root.render(
+            h(
+               QueryClientProvider,
+               { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+               h(LoanRequestModal, props as never)
+            )
+         )
+      );
+      await settle(20);
+      const form = container.querySelector('form')!;
+      expect(form.textContent).toContain('Checking');
+      await act(async () => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+      for (let i = 0; i < 15 && !container.querySelector('[data-testid=papers-step]'); i++) await settle(60);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
    it('everything done meanwhile: the filled-in form, not sent until they tap', async () => {
       supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
       const props = modalProps({ resume });

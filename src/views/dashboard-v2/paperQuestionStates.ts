@@ -82,10 +82,29 @@ const SAID: Record<string, Said> = {
          { label: 'Coop', amount: 600, want: 'what' }
       ]
    },
+   // The most, with the longest names a payslip has.
+   six: {
+      id: 'd_payslip_unexplained',
+      en: 'Your payslip shows money taken for 6 things. What is each one for?',
+      fil: 'May kaltas sa payslip mo para sa 6 na bagay. Para saan ang bawat isa?',
+      items: [
+         { label: 'Multi-Purpose Cooperative Emergency', amount: 1200, want: 'left' },
+         { label: 'Pag-IBIG Multi-Purpose Loan Repayment', amount: 905, want: 'left' },
+         { label: 'Salary Advance Balance From November', amount: 850, want: 'what' },
+         { label: 'SSS Calamity Loan Monthly Amortization', amount: 640, want: 'left' },
+         { label: 'Uniform and Safety Equipment Payment', amount: 462, want: 'what' },
+         { label: 'Company Laptop Installment Deduction', amount: 300, want: 'what' }
+      ]
+   },
    other: {
       id: 'd_help_any',
       en: 'Does any other money come in besides your pay, like a side job or help from a partner or family? Tell us where it comes from and about how much a month.',
       fil: 'May iba ka pa bang pinagkukunan ng pera bukod sa sahod mo, tulad ng sideline o tulong ng partner o pamilya? Sabihin kung saan galing at mga magkano kada buwan.'
+   },
+   long: {
+      id: 'd_payslip_unexplained',
+      en: 'Your payslip shows money taken for 4 things: ₱1,200 for “Multi-Purpose Cooperative Loan”, ₱850 for “Salary Advance Balance”, ₱640 for “Uniform and Equipment” and 1 more. What are they for? If they are loans, how much is left on each?',
+      fil: 'May kaltas sa payslip mo: ₱1,200 para sa “Multi-Purpose Cooperative Loan”, ₱850 para sa “Salary Advance Balance”, ₱640 para sa “Uniform and Equipment” at 1 pa. Para saan ang mga ito? Kung utang, magkano pa ang natitira sa bawat isa?'
    },
    file: {
       id: 'q2',

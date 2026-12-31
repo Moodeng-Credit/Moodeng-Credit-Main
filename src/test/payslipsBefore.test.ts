@@ -157,7 +157,7 @@ describe('on the loan form', () => {
       return act(async () => root.render(h(MemoryRouter, { initialEntries: [path], key: path }, h(PapersStepPreview))));
    };
    const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid=${id}]`);
-   const said = (id: string) => at(id)?.textContent?.replaceAll('\u00a0', ' ');
+   const said = (id: string) => at(id)?.textContent?.replaceAll('\u00a0', ' ').replaceAll('\u2060', '');
    const tap = (id: string) => act(async () => at(id)?.click());
    beforeEach(() => {
       vi.useFakeTimers({ now: NOW, toFake: ['Date'] });

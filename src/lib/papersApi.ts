@@ -1,6 +1,7 @@
 import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { inTime, LIST_LIMIT_MS, SAVE_LIMIT_MS } from '@/lib/inTime';
 import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import {
    type MyPapers,
@@ -21,7 +22,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 /** "I'm paid in cash" on the "Where your pay arrives" row (say_paid_in_cash): true when the server saved it. Never throws. */
 export async function sayPaidInCash(): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('say_paid_in_cash' as never);
+      const { data, error } = await inTime(getSupabaseBrowserClient().rpc('say_paid_in_cash' as never), SAVE_LIMIT_MS);
       return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
    } catch {
       return false;
@@ -31,7 +32,10 @@ export async function sayPaidInCash(): Promise<boolean> {
 /** How often they are paid, tapped on the payslips card: true when the server saved it. Never throws. */
 export async function savePaidOften(paid: PayslipPaid): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('save_paid_often' as never, { p_paid: paid } as never);
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('save_paid_often' as never, { p_paid: paid } as never),
+         SAVE_LIMIT_MS
+      );
       return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
    } catch {
       return false;
@@ -44,9 +48,9 @@ export async function savePaidOften(paid: PayslipPaid): Promise<boolean> {
  */
 export async function fetchMyPapers(reason: string, amount?: number | null): Promise<MyPapers | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc(
-         'my_papers_for' as never,
-         { p_reason: reason ?? '', p_amount: amount || null } as never
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('my_papers_for' as never, { p_reason: reason ?? '', p_amount: amount || null } as never),
+         LIST_LIMIT_MS
       );
       return error ? null : parseMyPapers(data);
    } catch {
@@ -56,9 +60,9 @@ export async function fetchMyPapers(reason: string, amount?: number | null): Pro
 
 /** Their words for one question about a paper. Returns how many the form still asks about it, or null when it did not save. */
 const savePaperAnswer = async (doc: string, questionId: string, answer: string): Promise<number | null> => {
-   const { data, error } = await getSupabaseBrowserClient().rpc(
-      'answer_my_paper_question' as never,
-      { p_doc: doc, p_qid: questionId, p_answer: answer } as never
+   const { data, error } = await inTime(
+      getSupabaseBrowserClient().rpc('answer_my_paper_question' as never, { p_doc: doc, p_qid: questionId, p_answer: answer } as never),
+      SAVE_LIMIT_MS
    );
    return error || typeof data !== 'number' || data < 0 ? null : data;
 };
@@ -144,7 +148,10 @@ export type PaperSendResult =
 /** "I don't have one" on the electric bill row, with how they pay for it (say_no_electric_bill): true when saved. Never throws. */
 export async function sayNoElectricBill(how: string): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('say_no_electric_bill' as never, { p_how: how } as never);
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('say_no_electric_bill' as never, { p_how: how } as never),
+         SAVE_LIMIT_MS
+      );
       return !error && (data as { ok?: boolean } | null)?.ok === true;
    } catch {
       return false;
@@ -157,7 +164,10 @@ export async function sayNoElectricBill(how: string): Promise<boolean> {
  */
 export async function sayCantGetPaper(id: PaperId, why: string): Promise<string | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('say_cant_get_paper' as never, { p_paper: id, p_why: why } as never);
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('say_cant_get_paper' as never, { p_paper: id, p_why: why } as never),
+         SAVE_LIMIT_MS
+      );
       const said = data as { ok?: boolean; note?: string } | null;
       return !error && said?.ok === true ? (said.note ?? `Can't get this: ${why}`) : null;
    } catch {
@@ -168,9 +178,12 @@ export async function sayCantGetPaper(id: PaperId, why: string): Promise<string 
 /** Who the name on a bill is to them (say_bill_name): true when saved. Never throws. */
 export async function sayBillName(key: string, answer: BillNameAnswer): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc(
-         'say_bill_name' as never,
-         { p_key: key, p_who: answer.who, p_name: answer.name ?? null, p_words: answer.words ?? null } as never
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc(
+            'say_bill_name' as never,
+            { p_key: key, p_who: answer.who, p_name: answer.name ?? null, p_words: answer.words ?? null } as never
+         ),
+         SAVE_LIMIT_MS
       );
       return !error && (data as { ok?: boolean } | null)?.ok === true;
    } catch {

@@ -341,7 +341,10 @@ export function GuidePick({
             title={copy.ask[group]}
             titleRef={title}
          />
-         <div className={`mb-1 grid gap-2 ${group === 'app' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+         <div
+            // As many beside each other as their names have room for: measured in the text's own size, so big text gets one column.
+            className={`mb-1 grid gap-2 text-[15px] ${group === 'app' ? 'grid-cols-[repeat(auto-fill,minmax(8.9em,1fr))]' : 'grid-cols-1'}`}
+         >
             {options.map(({ id, name, logo }) => (
                <button
                   className="flex min-h-[48px] min-w-0 items-center gap-2 rounded-[12px] border-2 border-[#d9d0fb] px-2.5 text-left text-[15px] font-semibold leading-[18px] text-[#3b2f4a] active:bg-[#f3e8ff] dark:border-[#4a3d80] dark:text-[#f5f0ff] dark:active:bg-[#2a1f45]"
