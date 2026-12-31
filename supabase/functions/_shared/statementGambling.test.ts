@@ -204,8 +204,9 @@ Deno.test('a scanned PDF: its page photos are read for gambling, not counted as 
    assert(gamblingRedFlag(g)?.includes('×3'));
 });
 
-Deno.test('a scanned PDF whose pages cannot be taken out: the team is told, and auto ✅ is blocked', async () => {
-   const g = await scanForGambling({ files: [{ name: 'scan.pdf', mime: 'application/pdf', bytes: scannedPdf(2, false) }], geminiKey: 'k', merchants: GAMBLING_SEED });
+// Up to 40 pages without text are looked at one by one since 2026-12-31 (picturePdf.test.ts).
+Deno.test('a scanned PDF with more pages than we look at: the team is told, and auto ✅ is blocked', async () => {
+   const g = await scanForGambling({ files: [{ name: 'scan.pdf', mime: 'application/pdf', bytes: scannedPdf(41, false) }], geminiKey: 'k', merchants: GAMBLING_SEED });
    assertEquals(g?.count, 0);
    assertEquals(g?.checked.unread_scans, 1);
    assert(gamblingNotCheckedLine(g)?.includes('scanned PDF'));

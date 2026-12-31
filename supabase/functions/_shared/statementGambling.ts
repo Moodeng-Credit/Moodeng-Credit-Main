@@ -16,7 +16,7 @@ import { amountOnLine, type BetSize, betWords, cameIn, dayIn, isSmallBetting, si
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
+import { notePicturePdfs, BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
 import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
@@ -494,6 +494,7 @@ export async function scanForGambling(opts: {
    /** The page names of each PDF with a broken text layer. */
    const drawn: string[][] = [];
    let unreadScans = 0;
+   await notePicturePdfs(opts.files.filter(isPdf));
    for (const f of opts.files.filter(isPdf)) {
       const password = opts.passwords?.[f.name] ?? null;
       const lines = await pdfLines(f.bytes, password);

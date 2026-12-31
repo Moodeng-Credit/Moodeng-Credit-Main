@@ -25,7 +25,7 @@ import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type Gem
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, NO_NAME_OUT, notProof } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
-import { type Extracted, type IncomeProofRead, parseRepayChance, pdfWords, photosForSample, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { type Extracted, type IncomeProofRead, notePicturePdfs, parseRepayChance, pdfWords, photosForSample, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { within } from './incomeDocPhotos.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { madeUpSigns, manilaDay } from './paperFake.ts';
@@ -1084,6 +1084,7 @@ export async function gradePreScreening(
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
+         await notePicturePdfs(files);
          // Printed words that came out wrong (garbledWords.ts): looked for next to the grade.
          garbledRead = settings.then((s) => (s.garbled ? garbledLook(photosForWords(files), () => Promise.resolve(geminiKey)) : null)).catch(() => null);
          const pathsOfWords = files.flatMap((f, i) => photosForWords([f]).map(() => incomeFiles[i].path));

@@ -12,7 +12,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type { DryPictures } from './changedNumbers.ts';
 import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
-import { type Extracted, cutOffRefused, normalizeExtracted, photosForWords, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { type Extracted, cutOffRefused, normalizeExtracted, notePicturePdfs, photosForWords, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { dateDoubt } from './historyDates.ts';
 import { chatPasswords, openPathOf } from './lockedPdfs.ts';
@@ -109,6 +109,7 @@ const savedFiles = async (svc: SupabaseClient, id: string): Promise<{ files: Dry
       }
       files.push({ name, mime, bytes });
    }
+   await notePicturePdfs(files);
    return files.length ? { files, passwords } : no(404, 'no files');
 };
 

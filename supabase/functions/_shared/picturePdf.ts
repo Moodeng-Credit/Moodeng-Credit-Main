@@ -1,15 +1,22 @@
 // A PDF that is only pictures: screenshots or photos somebody turned into one PDF on their phone (2026-12-31: a borrower did it
 // because our own message asked for a PDF, and we refused it as "a scan"). Its pages are read like screenshots.
-// iPhone and Android write such a file with no fonts at all and with its objects readable, so the bytes say what it is. A file that
-// packs its objects (/ObjStm) is not known: it goes the old way. Pure, no imports.
+// Some phones write such a file with no fonts at all and with its objects readable: then the bytes say what it is. Others pack its
+// objects (/ObjStm): the file has to be opened, and its pages hold no text (incomeDocs.notePicturePdfs, tried on the borrower's own file).
+// What was found is kept with the bytes, so the reader and every look agree. Not known = 0: it goes the old way. No imports.
 
 /** The most pages read as pictures: the same number as the betting look reads (statementGambling.SCAN_PAGES_MAX). */
 export const PICTURE_PDF_MAX = 40;
 
 const words = (bytes: Uint8Array): string => new TextDecoder('latin1').decode(bytes);
 
-/** How many pages, when every page is a picture and nothing on them is written text. 0 = not such a PDF, or not known. Pure. */
+const known = new WeakMap<Uint8Array, number>();
+/** These bytes were opened: so many pages, all without text. 0 = not such a file. */
+export const keepPicturePages = (bytes: Uint8Array, pages: number): void => void known.set(bytes, pages);
+
+/** How many pages, when every page is a picture and nothing on them is written text. 0 = not such a PDF, or not known. */
 export const picturePdfPages = (bytes: Uint8Array): number => {
+   const kept = known.get(bytes);
+   if (kept !== undefined) return kept;
    const head = words(bytes.subarray(0, 1024));
    if (!head.includes('%PDF')) return 0;
    const all = words(bytes);

@@ -23,6 +23,7 @@ import {
    type Extracted,
    type Flag,
    type Metrics,
+   notePicturePdfs,
    pdfWords,
    photosForSample,
    photosForWords,
@@ -203,6 +204,7 @@ export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: bo
       if (!blob) return { ok: false, error: 'a file is gone' };
       files.push({ name: f.name ?? f.path, mime: (f.mime ?? blob.type).toLowerCase(), bytes: new Uint8Array(await blob.arrayBuffer()) });
    }
+   await notePicturePdfs(files);
    const looked = await deps.look(files, codes, r);
    const found = looked.found.map((f) => f.code);
    if (opts.dry || !looked.settled.length)

@@ -111,7 +111,7 @@ import type { MoneyReason } from './moneyReason.ts';
 import { ACCOUNTS_NOTE, accountLabel, allRows, otherAccounts, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { listTopCheck, type PageTop, pageTop, withListTop } from './listTop.ts';
 import { datesOf, photoGaps, tailCut, unseenDays, pageDays, type PageDays } from './photoGaps.ts';
-import { PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
+import { keepPicturePages, PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
 import { anyUnsure, dateDoubt, dateLinesNote, dateLookPrompt, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
@@ -831,6 +831,21 @@ const VERDICT_LINE: Record<Verdict, string> = {
 };
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+/**
+ * Opens the PDFs of a send and keeps which ones are only pictures (picturePdf.ts). Before the looks and the read: without it such a file is
+ * refused as before, never read by one and not seen by another. A locked one stays as it is. Never throws.
+ */
+export const notePicturePdfs = async (files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): Promise<void> => {
+   await Promise.all(
+      files
+         .filter((f) => f.mime === 'application/pdf' && !picturePdfPages(f.bytes))
+         .map(async (f) => {
+            const pages = await pdfText(new Uint8Array(f.bytes)).catch(() => [] as string[]);
+            keepPicturePages(f.bytes, pages.length && pages.join('').trim().length <= 40 ? pages.length : 0);
+         })
+   );
+};
+
 /** The printed text of the PDFs in a send (samplePaper.ts); a scanned or locked one has none. Never throws. */
 export const pdfWords = async (files: ReadonlyArray<{ name: string; mime: string; bytes: Uint8Array }>, passwords: Record<string, string> = {}): Promise<string[]> =>
    await Promise.all(
@@ -4046,6 +4061,7 @@ export const analyseIncomeDocument = async (
    }
 
    if (announced) await sendFiles();
+   await notePicturePdfs(loaded);
 
    // AI labels and generator tags are in the file itself: a fake sign, so it always goes to the team.
    let fileWarnings = facts

@@ -2,7 +2,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { PDFDocument, StandardFonts } from 'npm:@cantoo/pdf-lib@2.11.1';
 
-import { photosForWords, readIncomeDoc } from './incomeDocs.ts';
+import { notePicturePdfs, photosForWords, readIncomeDoc } from './incomeDocs.ts';
 import { PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
 import { makePhotoReader } from './photoReader.ts';
 import { setMainAi } from './mainAi.ts';
@@ -14,12 +14,12 @@ setMainAi({ gemini: false, key: null });
 const opts = { sanitizeOps: false, sanitizeResources: false };
 // One white dot as a PNG: a PDF keeps it as raw picture data (FlateDecode), as an iPhone does with a screenshot.
 const DOT = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
-const shots = async (pages: number, text = false): Promise<Uint8Array<ArrayBuffer>> => {
+const shots = async (pages: number, text = false, packed = false): Promise<Uint8Array<ArrayBuffer>> => {
    const pdf = await PDFDocument.create();
    const dot = await pdf.embedPng(DOT);
    for (let i = 0; i < pages; i++) pdf.addPage([200, 400]).drawImage(dot, { x: 0, y: 0, width: 200, height: 400 });
    if (text) pdf.getPage(0).drawText('Hello', { font: await pdf.embedFont(StandardFonts.Helvetica) });
-   return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+   return new Uint8Array(await pdf.save({ useObjectStreams: packed }));
 };
 const file = (bytes: Uint8Array<ArrayBuffer>) => ({ name: 'shots.pdf', mime: 'application/pdf', bytes });
 
@@ -28,6 +28,16 @@ Deno.test('only pictures on every page: how many pages', async () => {
    assertEquals(picturePdfPages(await shots(3, true)), 0);
    assertEquals(picturePdfPages(makeStatementPdf(['Dec 1 Sample 10.00'])), 0);
    assertEquals(picturePdfPages(DOT), 0);
+});
+
+Deno.test('a file with its objects packed says nothing by its bytes: it is opened, and that is kept with it', async () => {
+   const bytes = await shots(3, false, true);
+   assertEquals([picturePdfPages(bytes), photosForWords([file(bytes)])], [0, []]);
+   const text = makeStatementPdf(['Dec 1 Sample Store 1,000.00 5,000.00', 'Dec 2 Sample Store 1,000.00 4,000.00']);
+   const broken = new Uint8Array([...new TextEncoder().encode('%PDF-1.7 nothing in it')]);
+   await notePicturePdfs([file(bytes), file(text), file(broken)]);
+   assertEquals([bytes, text, broken].map(picturePdfPages), [3, 0, 0]);
+   assertEquals(photosForWords([file(bytes), file(text)]), [{ mime: 'application/pdf', bytes }]);
 });
 
 Deno.test('what the looks see is what the reader sees', async () => {
