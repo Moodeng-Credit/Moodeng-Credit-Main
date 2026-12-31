@@ -4,8 +4,8 @@
 // objects (/ObjStm): the file has to be opened, and its pages hold no text (incomeDocs.notePicturePdfs, tried on the borrower's own file).
 // What was found is kept with the bytes, so the reader and every look agree. Not known = 0: it goes the old way. No imports.
 
-/** The most pages read as pictures: the same number as the betting look reads (statementGambling.SCAN_PAGES_MAX). */
-export const PICTURE_PDF_MAX = 40;
+/** The most pages read as pictures. The file this was built for has 47; two months of the longest lists we know take about 60. */
+export const PICTURE_PDF_MAX = 60;
 
 const words = (bytes: Uint8Array): string => new TextDecoder('latin1').decode(bytes);
 
