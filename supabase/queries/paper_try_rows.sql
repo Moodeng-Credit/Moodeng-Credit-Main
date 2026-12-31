@@ -104,7 +104,7 @@ begin
   if not exists (select 1 from public.users u where u.id = v_uid) then
     insert into public.users (id, email, username) values (v_uid, 'paper-try-' || left(v_uid::text, 8) || '@example.invalid', 'paper_try_' || left(v_uid::text, 8));
   end if;
-  update public.users set display_name = coalesce(v_in ->> 'name', 'Maria Santos'), market = 'PH', loan_access_status = 'approved' where id = v_uid;
+  update public.users set display_name = coalesce(v_in ->> 'name', 'Maria Santos'), loan_access_status = 'approved' where id = v_uid;
   perform pg_temp.put('loan_request_drafts', jsonb_build_object('user_id', v_uid, 'amount', v_amount, 'reason', v_reason, 'started_at', v_now, 'updated_at', v_now));
 
   for k in 0 .. v_n loop
