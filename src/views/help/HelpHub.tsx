@@ -8,7 +8,7 @@ import { type LocalizedText, pickText } from '@/components/mecha/stepContext';
 
 import { useLocalization } from '@/i18n';
 import { fetchMyRequestStatus } from '@/lib/requestStatusApi';
-import { isSupportChatEnabled, openSupportChat } from '@/lib/support/liveChat';
+import { openSupportChat } from '@/lib/support/liveChat';
 import type { RootState } from '@/store/store';
 import HelpTopicCard from '@/views/help/HelpTopicCard';
 import { HELP_CATEGORIES, type HelpTopic, helpTopicsFor } from '@/views/help/helpTopics';
@@ -24,8 +24,8 @@ import { SUPPORT_EMAIL, SUPPORT_FACEBOOK_URL, TELEGRAM_SUPPORT_URL } from '@/vie
 // from the team's vetted troubleshooting / FAQ / guide content so nothing here
 // is invented and nothing drifts.
 //
-// Live chat is not required for the page to work: when it is unconfigured the
-// "Message the team" card is dropped and Telegram / Facebook / email lead.
+// "Message the team" opens our Messenger chat (openSupportChat). Telegram,
+// Facebook and email are at the bottom for people who prefer them.
 
 const COPY = {
    title: { en: 'How can we help?', fil: 'Paano ka namin matutulungan?' },
@@ -36,8 +36,8 @@ const COPY = {
    searchPlaceholder: { en: 'Search help — wallet, cash out, verify…', fil: 'Maghanap — wallet, cash out, verify…' },
    chatTitle: { en: 'Message the Moodeng team', fil: 'Mag-message sa Moodeng team' },
    chatBody: {
-      en: 'Payouts, verification, wallets, repayments — anything. We answer here and by email, so you will not miss the reply.',
-      fil: 'Payout, verification, wallet, bayad — kahit ano. Sasagot kami rito at sa email, kaya hindi mo mami-miss ang sagot.'
+      en: 'Payouts, verification, wallets, repayments — anything. A real person answers you on Messenger.',
+      fil: 'Payout, verification, wallet, bayad — kahit ano. Totoong tao ang sasagot sa iyo sa Messenger.'
    },
    chatCta: { en: 'Start a conversation', fil: 'Magsimula ng usapan' },
    replyTime: { en: 'We usually reply within a few hours.', fil: 'Karaniwan kaming sumasagot sa loob ng ilang oras.' },
@@ -151,8 +151,8 @@ export default function HelpHub(): JSX.Element {
                ) : null}
             </div>
 
-            {/* Message the team — primary human path. Hidden when live chat is off. */}
-            {isSupportChatEnabled && !results ? (
+            {/* Message the team — primary human path. */}
+            {!results ? (
                <div className="mt-5 rounded-3xl border border-[#efe9fb] bg-white p-5 shadow-[0_12px_44px_rgba(27,10,54,0.10)] dark:border-[#2a2235] dark:bg-[#17121F]">
                   <h2 className="text-[17px] font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">{t('chatTitle')}</h2>
                   <p className="mt-1.5 text-[14px] leading-snug text-[#5b5470] dark:text-[#B5ACBE]">{t('chatBody')}</p>

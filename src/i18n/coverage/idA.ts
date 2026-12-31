@@ -582,8 +582,8 @@ export const indonesianCoverageA: Record<string, string> = {
       'Berikut kontak dukungan untuk verifikasi World ID jika statusmu tidak berubah setelah menyelesaikan World ID.',
    'Close support contacts': 'Tutup kontak dukungan',
    'Contact us via': 'Hubungi kami lewat',
-   'Live chat': 'Live chat',
-   'Fastest — we reply here and by email': 'Paling cepat — kami membalas di sini dan lewat email',
+   'Open our Page and tap Message': 'Buka Halaman kami, lalu ketuk Kirim pesan',
+   'Or email': 'Atau kirim email ke',
 
    // src/components/ui/Modal.tsx
    'Close modal': 'Tutup',

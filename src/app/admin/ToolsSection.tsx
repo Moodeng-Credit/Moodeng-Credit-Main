@@ -74,9 +74,10 @@ export default function ToolsSection({ groups }: { groups: NavGroup[] }) {
             </Panel>
          ))}
 
-         <Panel title="Live chat from the website">
+         <Panel title="Messages from the website">
             <p className="max-w-3xl text-sm text-[#a89bb8]">
-               Messages people type into the chat bubble on the website are answered in Discord, in the web-support channel.
+               The chat box on the website was removed on 1 January 2027. Help buttons now open Messenger, and the team answers in the Page
+               inbox. Emails to support@moodeng.app are posted to the team&apos;s Telegram.
             </p>
             <a
                href={DISCORD_SUPPORT_URL}
@@ -84,7 +85,7 @@ export default function ToolsSection({ groups }: { groups: NavGroup[] }) {
                rel="noreferrer"
                className="mt-3 inline-flex min-h-11 items-center font-semibold text-[#b99cff] underline underline-offset-2"
             >
-               Open Discord support
+               See the old messages in Discord
             </a>
          </Panel>
 

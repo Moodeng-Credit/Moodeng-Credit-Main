@@ -531,8 +531,8 @@ export const vietnameseCoverageA: Record<string, string> = {
       'Đây là các kênh hỗ trợ xác minh World ID, nếu trạng thái của bạn chưa cập nhật sau khi hoàn tất World ID.',
    'Close support contacts': 'Đóng kênh hỗ trợ',
    'Contact us via': 'Liên hệ với chúng tôi qua',
-   'Live chat': 'Chat trực tuyến',
-   'Fastest — we reply here and by email': 'Nhanh nhất — chúng tôi trả lời tại đây và qua email',
+   'Open our Page and tap Message': 'Mở Trang của chúng tôi rồi nhấn Nhắn tin',
+   'Or email': 'Hoặc gửi email tới',
    // src/components/ui/Modal.tsx
    'Close modal': 'Đóng cửa sổ',
    // src/components/ui/YouTubeVideoLightbox.tsx

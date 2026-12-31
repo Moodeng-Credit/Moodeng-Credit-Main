@@ -201,11 +201,6 @@ export const thaiCoverageF: Record<string, string> = {
    'Not helpful': 'ไม่มีประโยชน์',
    'Thanks for the feedback!': 'ขอบคุณสำหรับความคิดเห็น!',
 
-   // src/components/support/LiveChatHost.tsx
-   'Message from Moodeng Support': 'ข้อความจากฝ่ายช่วยเหลือ Moodeng',
-   'The team replied to your chat. Tap to read it.': 'ทีมงานตอบกลับแชทของคุณแล้ว แตะเพื่ออ่าน',
-   'Open chat': 'เปิดแชท',
-
    // src/components/tables/DataTable.tsx
    'No data available': 'ไม่มีข้อมูล',
 

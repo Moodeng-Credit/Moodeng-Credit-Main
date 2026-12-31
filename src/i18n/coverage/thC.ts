@@ -827,8 +827,7 @@ export const thaiCoverageC: Record<string, string> = {
    'Using USDC on Moodeng Credit': 'การใช้ USDC บน Moodeng Credit',
 
    // src/views/support/components/NeedMoreHelp.tsx
-   'Message the team and a real person will reply — here and by email.':
-      'ส่งข้อความถึงทีมงาน แล้วคนจริง ๆ จะตอบกลับคุณ ทั้งที่นี่และทางอีเมล',
+   'Message the team and a real person will reply on Messenger.': 'ส่งข้อความถึงทีมงาน แล้วคนจริง ๆ จะตอบกลับคุณทาง Messenger',
    'Get In Touch': 'ติดต่อเรา',
 
    // src/views/transactions/TransactionDetail.tsx
