@@ -54,7 +54,13 @@ describe('draftRpcArgs / hasDraftContent', () => {
    const row = { loanAmount: '100', totalRepaymentAmount: '115', reason: '  School fees  ', days: '2026-12-01', step: 'income' as const };
 
    it('sends numbers, trimmed text and the step', () => {
-      expect(draftRpcArgs(row)).toEqual({ p_amount: 100, p_repay: 115, p_reason: 'School fees', p_due_date: '2026-12-01', p_stopped_at: 'income' });
+      expect(draftRpcArgs(row)).toEqual({
+         p_amount: 100,
+         p_repay: 115,
+         p_reason: 'School fees',
+         p_due_date: '2026-12-01',
+         p_stopped_at: 'income'
+      });
    });
 
    it('sends null for blanks and junk instead of throwing', () => {
@@ -65,6 +71,19 @@ describe('draftRpcArgs / hasDraftContent', () => {
          p_due_date: null,
          p_stopped_at: 'income'
       });
+   });
+
+   it('the three for another phone go along only when there is something to say', () => {
+      const none = { contactsStepDone: false, videoCallStepDone: false, borrowerContextPromptSeen: false };
+      expect(
+         draftRpcArgs({ ...row, payInParts: false, referralCode: 'SAMPLE', stepsDone: { ...none, contactsStepDone: true } })
+      ).toMatchObject({
+         p_pay_in_parts: false,
+         p_referral_code: 'SAMPLE',
+         p_steps_done: { contacts: true }
+      });
+      // A step not done here may be done on another phone: never sent as "not done".
+      expect(Object.keys(draftRpcArgs({ ...row, referralCode: null, stepsDone: none }))).toEqual(Object.keys(draftRpcArgs(row)));
    });
 
    it('only writes once an amount or a reason is typed', () => {
