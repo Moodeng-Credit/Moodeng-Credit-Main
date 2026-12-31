@@ -186,7 +186,7 @@ function LookLines({ look }: { look: readonly FileToLook[] }) {
                <span className="min-w-0">
                   {page ? `Page ${page}: ` : ''}
                   {line.says}
-                  {line.why ? <span className="font-normal"> {line.why}</span> : null}
+                  {line.why ? <span className="font-normal">. {line.why}</span> : null}
                </span>
             </p>
          ))}
@@ -354,6 +354,8 @@ export default function FilesSection({
       return rows;
    }, [view, found]);
    const toLook = looks.size;
+   /** The header counts files, as the line above it does; the filter counts rows, as its other two do. */
+   const filesToLook = [...looks.values()].reduce((n, files) => n + files.length, 0);
    useEffect(() => onLook?.(toLook), [onLook, toLook]);
 
    const onMark: Mark = useCallback(
@@ -415,7 +417,7 @@ export default function FilesSection({
                   <p className={`mt-1 ${alertLine(anyBad)}`} role="status">
                      <AlertIcon bad={anyBad} />
                      <span>
-                        {toLook} file{toLook === 1 ? '' : 's'} to look at closely:{' '}
+                        {filesToLook} file{filesToLook === 1 ? '' : 's'} to look at closely:{' '}
                         <button className={LINK} onClick={() => show('look')} type="button">
                            Show
                         </button>

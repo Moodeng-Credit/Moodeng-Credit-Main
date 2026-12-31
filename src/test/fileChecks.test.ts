@@ -262,8 +262,8 @@ describe('on the page', () => {
          expect(rows()).toHaveLength(2);
          const [row, ...others] = rows().filter((r) => r.getAttribute('data-look') === 'true');
          expect(others).toEqual([]);
-         expect(row.textContent).toContain('A name, address or number can’t be real The address on it is an example.');
-         expect(row.textContent).toContain('AI or editing: look at it The file has an AI stamp.');
+         expect(row.textContent).toContain('A name, address or number can’t be real. The address on it is an example.');
+         expect(row.textContent).toContain('AI or editing: look at it. The file has an AI stamp.');
          expect(row.textContent).not.toContain('No fake date found');
          expect(box.querySelector('[role="status"]')?.textContent).toBe('1 file to look at closely: Show');
          expect(onLook).toHaveBeenLastCalledWith(1);
@@ -282,7 +282,7 @@ describe('on the page', () => {
             error: null
          });
          await list(doc('one', 'u/a.jpg', 'u/b.jpg', 'u/c.jpg'));
-         expect(rows()[0].textContent).toContain('Page 3: A date can’t be real There is no 31 June.');
+         expect(rows()[0].textContent).toContain('Page 3: A date can’t be real. There is no 31 June.');
          expect(rows()[0].textContent).toContain('and 2 more: open the file');
       });
 
