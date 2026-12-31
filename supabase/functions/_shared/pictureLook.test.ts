@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { appOf, isLockedPdf, NOT_LOOKED, lookAtPicture, readLook } from './pictureLook.ts';
+import { appOf, daysOnThem, daysWords, isLockedPdf, NOT_LOOKED, lookAtPicture, type PictureLook, readLook } from './pictureLook.ts';
 
 const TODAY = '2026-12-31';
 
@@ -45,4 +45,23 @@ Deno.test('a locked PDF, or no key: not sorted, and nobody is asked', async () =
    assertEquals(isLockedPdf(new TextEncoder().encode('%PDF-1.7\n...\ntrailer << /Root 5 0 R >>')), false);
    assertEquals(await lookAtPicture('key', { mime: 'application/pdf', bytes: locked }), NOT_LOOKED);
    assertEquals(await lookAtPicture(null, { mime: 'image/png', bytes: new Uint8Array(3) }), NOT_LOOKED);
+});
+
+const page = (from: string | null, to = from, app: string | null = 'maribank'): PictureLook => ({ kind: 'money_history', app, from, to });
+Deno.test('the days on many pictures, in any order', () => {
+   const looks = [page('2026-12-09', '2026-12-16'), page('2026-12-01', '2026-12-05'), page('2026-12-05', '2026-12-07', null)];
+   assertEquals(daysOnThem(looks), { app: 'maribank', days: [{ from: '2026-12-01', to: '2026-12-16' }] });
+   assertEquals(daysOnThem([page('2026-12-01'), page('2026-12-20')])?.days.length, 2);
+});
+Deno.test('nothing is said about days when they are not one history', () => {
+   assertEquals(daysOnThem([page('2026-12-01'), page('2026-12-02', '2026-12-02', 'gcash')]), null);
+   assertEquals(daysOnThem([page('2026-12-01'), { ...NOT_LOOKED, kind: 'payslip' }]), null);
+   assertEquals(daysOnThem([page(null)]), null);
+   assertEquals(daysOnThem([]), null);
+});
+Deno.test('dates are said in full, with the year', () => {
+   assertEquals(daysWords([{ from: '2026-12-01', to: '2026-12-16' }], 'en'), 'December 1 to December 16, 2026');
+   assertEquals(daysWords([{ from: '2026-12-20', to: '2027-01-02' }, { from: '2027-01-15', to: '2027-01-15' }], 'en'), 'December 20, 2026 to January 2, 2027 and January 15, 2027');
+   assertEquals(daysWords([{ from: '2026-12-01', to: '2026-12-16' }], 'fil'), 'December 1 hanggang December 16, 2026');
+   assertEquals(daysWords([{ from: '2026-12-01', to: '2026-12-16' }], 'id'), '1 Desember sampai 16 Desember 2026');
 });

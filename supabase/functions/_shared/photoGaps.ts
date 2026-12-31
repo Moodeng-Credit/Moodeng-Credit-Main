@@ -24,17 +24,47 @@ export const datesOf = (reads: ReadonlyArray<{ period_start?: string | null; per
    return days.length ? { from: days[0], to: days[days.length - 1] } : null;
 };
 
+/** What one picture shows by itself: its days, and the rows at its two ends (day and amount). */
+export type PageDays = Range & { ends: [string, string] };
+const rowKey = (r: { date: string; amount?: number | null }) => `${r.date}|${Math.round((r.amount ?? 0) * 100)}`;
+/**
+ * The days of every picture, from its own rows BEFORE rows that two pictures share are counted once. Screenshots overlap, and the shared
+ * row stays on one of them only: the other one then looked shorter than it is, and the days in between were called missing, in a bank
+ * list that prints no balance to join them by (2026-12-31). Pure.
+ */
+export const pageDays = (rows: readonly (GapRow & { date_unsure?: unknown })[]): Map<number, PageDays> => {
+   const out = new Map<number, PageDays>();
+   for (const r of rows) {
+      if (!isIsoDay(r.date) || r.page == null || r.date_unsure === true) continue;
+      const row = { date: r.date, amount: r.amount };
+      const had = out.get(r.page);
+      if (!had) out.set(r.page, { from: r.date, to: r.date, ends: [rowKey(row), rowKey(row)] });
+      else {
+         if (r.date < had.from) Object.assign(had, { from: r.date, ends: [rowKey(row), had.ends[1]] });
+         if (r.date > had.to) Object.assign(had, { to: r.date, ends: [had.ends[0], rowKey(row)] });
+      }
+   }
+   return out;
+};
+
 /**
  * The stretches between photos that no photo shows, oldest first. `whole` = pages whose dates are known better than
- * their rows say (every page of a PDF has the PDF's dates). Pure.
+ * their rows say (every page of a PDF has the PDF's dates). `shown` = pageDays of the same read. Pure.
  */
-export const photoGaps = (rows: readonly GapRow[], whole: ReadonlyMap<number, Range> = new Map()): Range[] => {
+export const photoGaps = (rows: readonly GapRow[], whole: ReadonlyMap<number, Range> = new Map(), shown: ReadonlyMap<number, PageDays> = new Map()): Range[] => {
    const dated = rows.flatMap((r) => (isIsoDay(r.date) ? [{ ...r, date: r.date, page: r.page ?? 0 }] : []));
    const pages = new Map<number, Range>();
    for (const r of dated) {
       const day = { from: r.date, to: r.date };
       const known = pages.get(r.page) ?? whole.get(r.page);
       pages.set(r.page, known ? wider(known, day) : day);
+   }
+   const keys = new Set(dated.map(rowKey));
+   for (const [page, days] of shown) {
+      const had = pages.get(page);
+      if (had) pages.set(page, wider(had, days));
+      // All its rows stayed on other pictures: it joins them, when both its ends are rows of this account.
+      else if (keys.has(days.ends[0]) && keys.has(days.ends[1])) pages.set(page, { from: days.from, to: days.to });
    }
    const ranges = [...pages.values()].sort((a, b) => a.from.localeCompare(b.from));
    const joins = (last: string, next: string) =>
