@@ -4,8 +4,9 @@ George, 2026-12-29: "for every photo now in the system, every pdf, when I tap on
 address or numbers 3) not fake due dates."
 
 They stand above the paper in the big view (`FileViewer.tsx`) and above each file of a paper that drops down under a row
-(`PaperInline.tsx`). Admins only. **They decide nothing**: no score, limit, hold, approval or message reads them, and no
-borrower sees them.
+(`PaperInline.tsx`). The list "Files they sent" (`FilesSection.tsx`) names every file with a line to look at, has a "To look at"
+filter, and on the call sheet the "Files" chip of the section bar gets its dot. Admins only. **They decide nothing**: no score,
+limit, hold, approval or message reads them, and no borrower sees them.
 
 | | Tick: nothing found | Look | Can't be real |
 | --- | --- | --- | --- |

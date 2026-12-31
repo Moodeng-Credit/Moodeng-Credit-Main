@@ -65,6 +65,25 @@ export function checkLines(file: Pick<SentFile, 'kind'>, found: FileChecks | und
    });
 }
 
+/** A file with something to look at: its lines that say look or bad, worst first. */
+export type FileToLook = {
+   file: SentFile;
+   /** Its place in its paper, from 1; null when the paper is one file. */
+   page: number | null;
+   lines: CheckLine[];
+};
+/** The files of one paper that have a line to look at (look or bad). Nothing saved, a tick, "can't tell" and "not checked
+ *  yet" are not. Pure. */
+export function toLookAt(files: readonly SentFile[], of: ReadonlyMap<string, FileChecks>): FileToLook[] {
+   return files.flatMap((file, i) => {
+      const asked = checkFileOf(file);
+      if (!asked) return [];
+      const all = checkLines(file, of.get(checkKey(asked)));
+      const lines = [...all.filter((l) => l.state === 'bad'), ...all.filter((l) => l.state === 'look')];
+      return lines.length ? [{ file, page: files.length > 1 ? i + 1 : null, lines }] : [];
+   });
+}
+
 /** "Checked by our app, 29 Dec, and by Claude, 30 Dec"; null = nobody checked anything. */
 export function checkedBy(found: FileChecks | undefined): string | null {
    const last = new Map<string, string>();
