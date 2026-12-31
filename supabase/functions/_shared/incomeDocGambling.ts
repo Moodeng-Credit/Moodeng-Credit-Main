@@ -14,6 +14,9 @@
 //                                      linked_account_alerts.team_cleared_at, as for call strikes and linked
 //                                      accounts): otherwise the same file would reject them again at once.
 //
+//   Paid us back before           → never stopped by itself (George 2027-01-01: "Yes, a person decides"): the request waits
+//                                    off the board, they are asked who it was for, and a person decides, whatever the amount.
+//
 //   Under ₱1,000 in all, or the    → nobody is turned down (George 2026-12-22: "it should warn us... a loan hold instead
 //   amount could not be read         of an outright rejection"). The team is told, no automatic yes, and a loan request
 //                                    of theirs waits off the board until a person decides (betSize.ts;
@@ -112,7 +115,20 @@ export const gamblingRejectPlan = (
 
 /** Where the lines were found, for the team's line. */
 export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money history' | 'proof link history';
-export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held' | 'asked'; line: string };
+export type GamblingRejectResult = {
+   done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held' | 'asked';
+   line: string;
+   /** An open request of theirs waits for it: the team's link opens that request. */
+   request?: boolean;
+};
+/** A loan they paid back to us. */
+export const isRepaid = (l: { repayment_status?: string | null; refunded_at?: string | null }): boolean => l.repayment_status === 'Paid' && !l.refunded_at;
+/**
+ * Where the team sees all of it (George 2027-01-01: "send us a link to the notifications on the dashboard, so we can see all the
+ * info when this happens"): their request on Admin → Requests, else the evidence on their own page. Pure.
+ */
+export const bettingUrl = (userId: string, request: boolean): string =>
+   request ? `https://moodeng.app/admin/requests?user=${userId}` : `https://moodeng.app/admin/user/${userId}#evidence-card`;
 /** What public.betting_proof_ask answers. null = the rule for people whose betting we accepted before is not about them. */
 export type BetGate = {
    stage: 'proof' | 'promise' | 'small' | 'none' | 'explain' | 'contract' | 'over' | 'within' | 'hidden';
@@ -199,6 +215,22 @@ const STARTED: Record<AskStarted, string> = {
    asked: 'They were asked about it before: the answers are in that post.',
    no: 'We have no Messenger chat with them to ask in: use “Ask them”.'
 };
+/**
+ * The team's line for a lot of betting of somebody who paid us back before: never stopped by itself, a person decides (George
+ * 2027-01-01: the same month counted ₱691 sent as screenshots and over ₱1,000 sent as one PDF, so a good borrower's next loan hung
+ * on how they sent it). Pure.
+ */
+export const repaidHeldLine = (
+   bet: BetSize | null,
+   where: GamblingWhere,
+   repaid: number,
+   started: AskStarted,
+   request?: { amount?: number | string | null } | null
+): string =>
+   `🎰 Betting in their ${where}: ${betWords(bet)}. They paid us back ${repaid === 1 ? 'once' : `${repaid} times`} before, so nothing is stopped by itself. ${
+      request ? `Their $${Number(request.amount ?? 0)} request waits off the board.` : 'Their next request waits for you.'
+   } ${STARTED[started]} You decide.`;
+
 /** The team's line for a lot of betting that is asked about before anybody says no. Pure. */
 export const askFirstLine = (bet: BetSize | null, where: GamblingWhere, started: AskStarted, request?: { amount?: number | string | null } | null): string =>
    `🎰 Betting in their ${where}: ${betWords(bet)}. Nobody is turned down before we asked. ${
@@ -264,11 +296,21 @@ export const rejectForGambling = async (
    where: GamblingWhere = 'proof of income',
    bet: BetSize | null = null
 ): Promise<GamblingRejectResult | null> => {
+   const r = await runRule(svc, userId, user, where, bet);
+   return r && r.done !== 'observed' ? { ...r, line: `${r.line}\n👀 See all of it: ${bettingUrl(userId, !!r.request)}` } : r;
+};
+const runRule = async (
+   svc: SupabaseClient,
+   userId: string,
+   user: GamblingRejectUser | null | undefined,
+   where: GamblingWhere,
+   bet: BetSize | null
+): Promise<GamblingRejectResult | null> => {
    try {
-      const [{ data: settings, error: settingsError }, { data: mark, error: markError }, { count, error: loansError }, saved] = await Promise.all([
+      const [{ data: settings, error: settingsError }, { data: mark, error: markError }, { data: loans, error: loansError }, saved] = await Promise.all([
          svc.from('telegram_bot_settings').select('key, value').in('key', [GAMBLING_REJECT_KEY, BETS_SETTING_KEY, BETTING_AGENTS_KEY]),
          svc.from('linked_account_alerts').select('team_cleared_at').eq('user_id', userId).maybeSingle(),
-         svc.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', userId).not('funded_at', 'is', null),
+         svc.from('loans').select('repayment_status, refunded_at').eq('borrower_user_id', userId).not('funded_at', 'is', null),
          // What their other papers show: ₱80 here and ₱3,000 on another paper is not a little.
          svc.rpc('betting_size', { p_user: userId })
       ]);
@@ -276,7 +318,8 @@ export const rejectForGambling = async (
       // Loans or the reopen mark unread: don't guess that there are none.
       if (loansError) throw new Error(loansError.message);
       if (markError) throw new Error(markError.message);
-      const funded = count ?? 0;
+      const funded = loans?.length ?? 0;
+      const repaid = (loans ?? []).filter(isRepaid).length;
       const reopened = !!(mark as { team_cleared_at?: string | null } | null)?.team_cleared_at;
       const valueOf = (key: string) => ((settings ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === key)?.value;
       const under = smallBetsUnder(valueOf(BETS_SETTING_KEY));
@@ -289,9 +332,9 @@ export const rejectForGambling = async (
       const { data: gateData, error: gateError } = plan === 'observe' ? { data: null, error: null } : await svc.rpc('betting_proof_ask', { p_user: userId, p_bet: bet });
       if (gateError) console.error('gambling: accepted before or not, not read', userId, gateError.message);
       const gate = (gateData ?? null) as BetGate | null;
-      if (gate?.stage === 'proof') return { done: 'asked', line: betGateLine(gate, where) };
+      if (gate?.stage === 'proof') return { done: 'asked', line: betGateLine(gate, where), request: !!gate.request };
       // No automatic ✅ for a new person, as with any little betting: the question and the agreement come with their request.
-      if (gate?.stage === 'explain' || gate?.stage === 'contract') return { done: 'held', line: betGateLine(gate, where) };
+      if (gate?.stage === 'explain' || gate?.stage === 'contract') return { done: 'held', line: betGateLine(gate, where), request: !!gate.request };
       if (gate?.stage === 'over') return { done: 'asked', line: betGateLine(gate, where) };
       if (gate?.stage === 'hidden') {
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: gate.php, bet_hidden: gate.hidden } });
@@ -300,7 +343,8 @@ export const rejectForGambling = async (
             done: 'held',
             line: `🚨 May be hiding betting: ${hiddenWords(gate.hidden ?? [])} is in an older history of theirs and not in the new one. ${
                held ? 'Their request is off the board. ' : ''
-            }Please compare the two. Hidden for real: close the account for good on their page.`
+            }Please compare the two. Hidden for real: close the account for good on their page.`,
+            request: !!held
          };
       }
       if (gate && gate.stage !== 'small') return { done: 'kept', line: betGateLine(gate, where) };
@@ -309,23 +353,25 @@ export const rejectForGambling = async (
          const fresh = { php: Number(gate.php) || 0, open: Number(gate.open) || 0 };
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: fresh.php, bet_open: fresh.open } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
-         return { done: 'held', line: smallBettingLine(fresh, where, under, { borrower: true, request: held as { amount?: number } | null }) };
+         return { done: 'held', line: smallBettingLine(fresh, where, under, { borrower: true, request: held as { amount?: number } | null }), request: !!held };
       }
       if (plan === 'keep') return { done: 'kept', line: gamblingRejectLine('kept', user, userId, funded, where) };
       if (plan === 'hold') {
          const borrower = user?.loan_access_status === 'approved' || funded > 0;
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
-         return { done: 'held', line: smallBettingLine(size, where, under, { borrower, request: held as { amount?: number } | null }) };
+         return { done: 'held', line: smallBettingLine(size, where, under, { borrower, request: held as { amount?: number } | null }), request: !!held };
       }
       if ((plan === 'reject' || plan === 'stop') && valueOf(BETTING_AGENTS_KEY) === 'on' && (await toldUsAgent(svc, userId))) {
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
-         return { done: 'held', line: agentHeldLine(size, where, held as { amount?: number } | null) };
+         return { done: 'held', line: agentHeldLine(size, where, held as { amount?: number } | null), request: !!held };
       }
       const look = (plan === 'reject' || plan === 'stop') && unlessAgent(valueOf(BETS_SETTING_KEY)) ? await agentLookFor(svc, userId) : null;
       const plays = look?.look === 'plays';
-      if ((plan === 'reject' || plan === 'stop') && !plays && (look || askFirst(valueOf(BETS_SETTING_KEY)))) {
+      // Paid us back before: a person decides, also when the money says they play.
+      const goodPayer = plan === 'stop' && repaid > 0;
+      if ((plan === 'reject' || plan === 'stop') && (goodPayer || (!plays && (look || askFirst(valueOf(BETS_SETTING_KEY)))))) {
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
          // Not asked is never a no: the team is told to ask.
@@ -333,7 +379,12 @@ export const rejectForGambling = async (
          if (askError) console.error('gambling: questions not started', userId, askError.message);
          const how = typeof started === 'string' && started in STARTED ? (started as AskStarted) : 'no';
          const request = held as { amount?: number } | null;
-         return { done: 'held', line: look ? agentLookLine(size, where, look, how, request) : askFirstLine(size, where, how, request) };
+         const line = goodPayer
+            ? `${repaidHeldLine(size, where, repaid, how, request)}${look ? `\n${plays ? notAgentLine(look) : look.look === 'agent' ? `May be an agent of a betting site: ${look.why}.` : `Player or agent? We can't tell: ${look.why}.`}` : ''}`
+            : look
+              ? agentLookLine(size, where, look, how, request)
+              : askFirstLine(size, where, how, request);
+         return { done: 'held', line, request: !!request };
       }
       const noWith = (line: string) => (look ? `${line}\n${betWords(size)}. ${notAgentLine(look)}` : line);
       if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };

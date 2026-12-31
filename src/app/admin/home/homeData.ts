@@ -123,7 +123,11 @@ export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup
       rows.map((row) => ({
          id: row.userId,
          title: row.name,
-         detail: [row.amount ? `$${Number.isInteger(row.amount) ? row.amount : row.amount.toFixed(2)} request` : 'Request', rowWords(row)]
+         // The bar on top of every page shows the first part only: it must say why this one waits.
+         detail: [
+            `${row.amount ? `$${Number.isInteger(row.amount) ? row.amount : row.amount.toFixed(2)} request` : 'Request'}${row.bet ? ', betting' : ''}`,
+            rowWords(row)
+         ]
             .filter(Boolean)
             .join(' · '),
          userId: row.userId,

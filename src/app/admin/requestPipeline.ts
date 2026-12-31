@@ -7,6 +7,8 @@ import { type CheckLine, checkLines, failedOn, type NotChecked, type PaperCheck 
 import { callFirst, paperLine, type PaperLine, type ReadWait, readWaitWords, type StuckFact, type WhyPaper } from '@/app/admin/unsentWhy';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
 
+import { SMALL_BETS_UNDER } from '../../../supabase/functions/_shared/betSize';
+
 export type PipelineFacts = {
    user_id: string;
    username: string | null;
@@ -149,6 +151,8 @@ export type PipelineRow = {
    canClose: boolean;
    /** Moodeng started paying it (Indonesia): the payout card must stay one tap away. */
    paying?: boolean;
+   /** Waits because of betting: the opened request shows every day and paper of it (RequestBetting.tsx). */
+   bet?: true;
    /** A rule turned it down and it closes on its own: on our side, but nothing for us to do. */
    closesItself?: boolean;
    /** Papers still missing on a request that waits: "Ask for them" (public.admin_ask_papers). null = nothing to ask. */
@@ -586,7 +590,8 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             closesItself: true
          };
       }
-      // A little betting, under ₱1,000 in all or an amount nobody could read: a person decides (request_decline).
+      // Betting: a little, a lot of somebody we ask first or who paid us back before, or an amount nobody could read. A person
+      // decides (request_decline).
       if (req.hold === 'team_check') {
          const php = Number(req.check?.bet_php ?? 0);
          const names = (req.check?.bet_names ?? []).slice(0, 3).join(', ');
@@ -596,6 +601,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             ...base,
             stage: 'our_check',
             whose: 'us',
+            bet: true,
             since: req.hold_since,
             headline: hidden.length
                ? `Sent ${money(req.amount)}, off the board. May be hiding betting: ${hidden
@@ -609,7 +615,9 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
                sent,
                check: [
                   'now',
-                  hidden.length ? 'Betting may be hidden: a person must compare' : 'A little betting: a person must decide',
+                  hidden.length
+                     ? 'Betting may be hidden: a person must compare'
+                     : `${php >= SMALL_BETS_UNDER ? 'A lot of' : php > 0 ? 'A little' : 'Some'} betting${php > 0 ? `, ₱${Math.round(php).toLocaleString('en-US')}` : ''}: a person must decide`,
                   req.hold_since
                ],
                board: ['todo', '', null],
