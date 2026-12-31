@@ -1,8 +1,9 @@
 // Is the newest end of a history in its photos (listTop.ts)? Made-up papers and faked answers, no network.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 
-import { claudeInstead, hashBefore, type LineQuestion, type LineRow, type LineStore, questionOf, waitsForClaude } from './claudeLine.ts';
+import { claudeInstead, hashesBefore, type LineQuestion, type LineRow, type LineStore, questionOf, waitsForClaude } from './claudeLine.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
+import { GCASH_ROW_NOTE } from './gcashRow.ts';
 import { LIST_TOP_NOTE, listTopCheck, listTopOf, pageTop } from './listTop.ts';
 import { setMainAi } from './mainAi.ts';
 import { makePhotoReader, PHOTO_NOTE } from './photoReader.ts';
@@ -121,5 +122,17 @@ Deno.test('a new paper is asked with the new words, once; a question without the
    await claudeInstead('income_read', body(NEW), l.store);
    await claudeInstead('income_read', body(NEW), l.store);
    assertEquals(l.added, [((await questionOf('income_read', body(NEW))) as LineQuestion).hash]);
-   assertEquals([await hashBefore((await questionOf('x', body(NEW))) as LineQuestion), await hashBefore(l.old)], [l.old.hash, null]);
+   assertEquals([await hashesBefore((await questionOf('x', body(NEW))) as LineQuestion), await hashesBefore(l.old)], [[l.old.hash], []]);
+});
+Deno.test('two waves of new words: a question from before either of them is found', async () => {
+   const now = `Read.${GCASH_ROW_NOTE}${PHOTO_NOTE}`;
+   const [noRow, neither] = [now.replace(GCASH_ROW_NOTE, ''), now.replace(GCASH_ROW_NOTE, '').replace(LIST_TOP_NOTE, '')];
+   const hash = async (s: string) => ((await questionOf('x', body(s))) as LineQuestion).hash;
+   assertEquals(await hashesBefore((await questionOf('x', body(now))) as LineQuestion), [await hash(noRow), await hash(neither)]);
+   for (const old of [noRow, neither]) {
+      const at = await hash(old);
+      const added: string[] = [];
+      const store: LineStore = { on: () => Promise.resolve(true), find: (h) => Promise.resolve(h === at ? { status: 'answered', answer: { readable: true } } : null), add: (q) => (added.push(q.hash), Promise.resolve()) };
+      assertEquals([(await claudeInstead('income_read', body(now), store))?.status, added], [200, []]);
+   }
 });

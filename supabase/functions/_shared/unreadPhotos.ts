@@ -63,6 +63,22 @@ export const pictureOfNoPaper = (why: string): boolean => {
    const said = why.replace(NAMED, '').replace(/\b(no|not an?|not|without( an?)?)\b[^,;.()]*/gi, '');
    return A_PICTURE_OF.test(said.split(/[,;:.(\n]/)[0]) && !A_PAPER_OR_SCREEN.test(said);
 };
+const NOT_PROOF = /^\s*not (a )?(valid )?proof of income\s*[:,.–—-]+\s*/i;
+const NO_PAPER = /^\s*not (a )?(valid )?proof of income\b|\bnot an? (financial |money |pay )?(document|paper)\b/i;
+const NOT_SURE = /\b(maybe|perhaps|possibly|probably|may be|might|could be|seems?|looks like)\b/i;
+/** What may be their paper after all, too blurry to say. */
+const MAYBE_THEIRS = /\b(pay ?slips?|statements?|histor(y|ies)|documents?|papers?|text|numbers?|figures|amounts?|tables?|lists?|forms?|pages?|(?<!home )screens?|(hand)?writing)\b/i;
+/** Words that only say how bad the picture is, not what is on it. */
+const HOW_BAD = /\b(too|very|so|blurr\w*|dark|small|faint|bright|low|quality|resolution|unreadable|illegible|unclear|clear\w*|pixelat\w*|out|of|focus|glare|image|photo|picture|file|screenshot|the|an?|is|are|was|to|be|read|see|seen|and|or|with|in|on|it|this|can|not|cannot|completely|mostly|extremely|heavily|contents?|anything|nothing|details?)\b/gi;
+/**
+ * The reader says itself that it is no paper of theirs ("Not proof of income: blurry avatar or abstract graphic, not a financial document") and what it is.
+ * A clearer one would not help (2027-01-01). Not when it says no more than that it is blurry, is not sure, or it may be a paper of theirs. Pure.
+ */
+export const saidNoPaper = (why: string): boolean => {
+   if (!NO_PAPER.test(why) || NOT_SURE.test(why)) return false;
+   const is = why.replace(NOT_PROOF, '').replace(/\b(no|not an?|not|without( an?)?)\b[^,;.()]*/gi, '');
+   return !MAYBE_THEIRS.test(is) && /[a-z]{2}/i.test(is.replace(HOW_BAD, ''));
+};
 /** Blank, and the only picture: a wrong paper too. */
 const blankPicture = (why: string): boolean => NOTHING_ON_IT.test(why) && !A_PAPER_OR_SCREEN.test(why.replace(/\b(no|not an?|not|without( an?)?)\b[^,;.()]*/gi, ''));
 
@@ -77,7 +93,7 @@ type Read = { readable: boolean; unreadable_reason: string | null; doc_type: str
 export const photoUnread = (doc: Read, pdfPage = false, alone = false): boolean => {
    if (doc.readable) return false;
    const why = (doc.unreadable_reason ?? '').trim();
-   if (doc.doc_type === 'other' && (pictureOfNoPaper(why) || (alone && blankPicture(why)))) return false;
+   if (doc.doc_type === 'other' && (pictureOfNoPaper(why) || saidNoPaper(why) || (alone && blankPicture(why)))) return false;
    if (NOTHING_ON_IT.test(why)) return !pdfPage;
    if (NO_DATES.test(why)) return false;
    return !why || CANT_READ.test(doc.doc_type === 'other' ? ofThePhoto(why) : why);

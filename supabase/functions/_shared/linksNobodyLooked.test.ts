@@ -232,6 +232,8 @@ Deno.test('the form, dry: which saved papers lose their balance flag today, whic
    const paper = (id: string, tx: Any[], flags: Any[], mime = 'application/pdf'): Any => ({ id, status: 'done', doc_type: 'gcash_history', created_at: NOW, decision: null, verdict: 'needs_review', files: [{ mime }], flags, extracted: { doc_type: 'gcash_history', readable: true, transactions: tx } });
    const m = memoryDb({ income_documents: [paper('order', GCASH, red), paper('changed', CHANGED, red), paper('photo', CHANGED, [], 'image/png'), paper('fine', rows([90, 80, 70]), [])] }, {});
    const out: Any = await formBalanceDry(m.svc, 30);
+   // All of one moment: then they come by their id.
+   out.papers.sort((a: Any, b: Any) => ['order', 'changed', 'photo'].indexOf(a.paper) - ['order', 'changed', 'photo'].indexOf(b.paper));
    assertEquals([out.histories, out.running_balance_was, out.loses_it, out.keeps_it, out.gets_it, out.papers.map((p: Any) => p.paper), m.writes.length], [4, 2, 1, 1, 0, ['order', 'changed', 'photo'], 0]);
    assertEquals([out.papers[0].now, out.papers[1].now, out.papers[2].now, out.papers[1].rows[0].at], [[], ['running_balance (red)'], ['read_unreliable (orange)'], 'T3']);
 });
