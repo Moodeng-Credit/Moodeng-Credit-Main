@@ -35,9 +35,11 @@ export const pageTop = (raw: Record<string, unknown> | null | undefined): PageTo
 };
 
 type Rows = { doc_type: string; transactions: readonly { date: string; page: number }[] };
+/** The day of a row: the reader may write its time after it ("2026-12-23 10:14"). */
+const rowDay = (t: { date: string }): string | null => day(String(t.date ?? '').slice(0, 10));
 const newestOf = (rows: Rows['transactions']): string | null =>
    rows
-      .map((t) => day(t.date))
+      .map(rowDay)
       .filter((d): d is string => d !== null)
       .sort()
       .pop() ?? null;
@@ -51,7 +53,7 @@ export const listTopOf = (doc: Rows, pages: ReadonlyMap<number, PageTop>, today:
    const newest = HISTORY.has(doc.doc_type) ? newestOf(doc.transactions) : null;
    if (!newest) return {};
    const on = (rows: Rows['transactions']) => [...new Set(rows.map((t) => t.page))].flatMap((p) => pages.get(p) ?? []);
-   const tops = on(doc.transactions.filter((t) => t.date === newest)).map((p) => p.top);
+   const tops = on(doc.transactions.filter((t) => rowDay(t) === newest)).map((p) => p.top);
    const list_top = tops.includes('shown') ? 'shown' : tops.includes('not_shown') ? 'not_shown' : null;
    const as_of = on(doc.transactions)
       .flatMap((p) => p.as_of ?? [])
