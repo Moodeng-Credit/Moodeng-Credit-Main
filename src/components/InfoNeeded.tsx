@@ -1,7 +1,10 @@
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
+import DoorFault, { useMyPapers } from '@/components/papersGuide/DoorFault';
+
 import { sendIncomeDocPassword, sendProofPdfPassword } from '@/app/documents/incomeDocUpload';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { rowCard, rowOfLabel } from '@/lib/doorFault';
 import {
    afterRead,
    fetchInfoNeeded,
@@ -15,7 +18,8 @@ import {
    type PaperTitle,
    sendLinkScreenshots
 } from '@/lib/infoNeeded';
-import { paperText } from '@/lib/papersStep';
+import { otherLanguage } from '@/lib/otherLanguages';
+import { type MyPapers, paperText } from '@/lib/papersStep';
 
 // "We need 2 things from you": each thing we still wait for, by name, with the button or box that sends it. The same
 // block on their parked request (ParkedForInfo), the home screen and the /proof link (George, 2026-12-15).
@@ -235,7 +239,8 @@ export function InfoNeededRows({
    onDone,
    onOpened,
    gold = false,
-   onSend
+   onSend,
+   papers
 }: {
    info: InfoNeeded;
    language?: InfoNeededLanguage;
@@ -245,30 +250,46 @@ export function InfoNeededRows({
    gold?: boolean;
    /** They tapped Send / Answer. */
    onSend?: () => void;
+   /** Preview: their list. */
+   papers?: MyPapers;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    const locale = useOptionalLocalization()?.locale;
+   // What was wrong with the paper they sent, where the list has it (@/lib/doorFault); else its name.
+   const mine = useMyPapers(info.items.some((item) => item.kind !== 'question') && Boolean(info.token), info.amount, papers);
+   const cardOf = (item: InfoNeeded['items'][number]) =>
+      item.kind === 'question' || otherLanguage(locale) ? null : rowCard(rowOfLabel(mine, item.label), language === 'fil' ? 'fil' : 'en');
+   const send = () => {
+      onSend?.();
+      window.location.assign(`/proof/${info.token}`);
+   };
    return (
       <div className="flex flex-col gap-3">
          {info.items.length ? (
             <div className={rowClass}>
                {info.items.map((item) => (
                   <div className="min-w-0" key={item.label}>
-                     <p className={labelClass}>
-                        {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
-                     </p>
-                     {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
+                     {cardOf(item) ? (
+                        <DoorFault
+                           card={cardOf(item)!}
+                           language={language === 'fil' ? 'fil' : 'en'}
+                           onSend={send}
+                           paperName={paperText(item.label, language, locale)}
+                           place="home"
+                           preview={Boolean(papers)}
+                        />
+                     ) : (
+                        <>
+                           <p className={labelClass}>
+                              {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
+                           </p>
+                           {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
+                        </>
+                     )}
                   </div>
                ))}
                {/* A button, not a link: Clarity records where every link on the page goes, and this one is the key to their page. */}
-               <button
-                  className={gold ? 'ns-btn' : buttonClass}
-                  onClick={() => {
-                     onSend?.();
-                     window.location.assign(`/proof/${info.token}`);
-                  }}
-                  type="button"
-               >
+               <button className={gold ? 'ns-btn' : buttonClass} onClick={send} type="button">
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
                </button>
             </div>
@@ -290,7 +311,15 @@ export function InfoNeededRows({
 }
 
 /** The home screen's card. Renders nothing when we need nothing. */
-export default function InfoNeededCard({ language = 'en', preview }: { language?: InfoNeededLanguage; preview?: InfoNeeded }) {
+export default function InfoNeededCard({
+   language = 'en',
+   preview,
+   papers
+}: {
+   language?: InfoNeededLanguage;
+   preview?: InfoNeeded;
+   papers?: MyPapers;
+}) {
    const { info, refresh, pdfOpened, onOpened } = useInfoNeeded(true, preview);
    const count = infoNeededCount(info);
    if (!info || !count) {
@@ -312,7 +341,7 @@ export default function InfoNeededCard({ language = 'en', preview }: { language?
             {info.amount ? <p className="mt-0.5 text-[14px] text-[#70617F] dark:text-[#A89BB8]">{copy.waiting(info.amount)}</p> : null}
          </div>
          {pdfOpened ? <PdfOpenedLine language={language} /> : null}
-         <InfoNeededRows info={info} language={language} onDone={() => void refresh()} onOpened={onOpened} />
+         <InfoNeededRows info={info} language={language} onDone={() => void refresh()} onOpened={onOpened} papers={papers} />
       </section>
    );
 }

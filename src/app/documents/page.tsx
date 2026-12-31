@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
-import FaultCard from '@/components/papersGuide/FaultCard';
+import DoorFault, { useMyPapers } from '@/components/papersGuide/DoorFault';
 import '@/components/papersGuide/papersGuide.css';
 import DropToSend from '@/components/slide/DropToSend';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
@@ -50,6 +50,7 @@ import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
+import { rowCard, rowOfDoc } from '@/lib/doorFault';
 import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
@@ -57,7 +58,8 @@ import { otherLanguage } from '@/lib/otherLanguages';
 import { documentFault, FAULT_COPY } from '@/lib/paperFaults';
 import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
-import { PAPERS_COPY, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { type MyPapers, type PaperId, PAPERS_COPY, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -203,6 +205,8 @@ export default function DocumentsPage({
       unfinished?: boolean;
       /** With phase closed. */
       closed?: ClosedAccount;
+      /** Their list, with the row their send was read for (doc: 'preview'). */
+      papers?: MyPapers;
    };
 } = {}) {
    const [phase, setPhase] = useState<DocumentsPhase>(preview?.phase ?? 'loading');
@@ -227,6 +231,7 @@ export default function DocumentsPage({
    const [pdfFailed, setPdfFailed] = useState(false);
    // The AI's open questions about their latest send, answered one at a time before "in review".
    const [docId, setDocId] = useState<string | null>(null);
+   const [guideOpen, setGuideOpen] = useState(false);
    const [questions, setQuestions] = useState<IncomeDocQuestion[]>(preview?.questions ?? []);
    const [questionTotal, setQuestionTotal] = useState(preview?.questions?.length ?? 0);
    const [answeredAll, setAnsweredAll] = useState(false);
@@ -517,10 +522,12 @@ export default function DocumentsPage({
       return true;
    };
 
-   const startOver = () => {
+   const startOver = (paper?: PaperId) => {
+      // We know which paper it is: straight to its files, not "How do you earn?" again.
+      const direct = paper === 'papers_payslips' ? SEND_DIRECT.payslip : paper === 'papers_history' ? SEND_DIRECT.bank_statement : null;
       setPicked([]);
-      setEarnId(null);
-      setKindId(null);
+      setEarnId(direct?.earn ?? null);
+      setKindId(direct?.kind ?? null);
       setError(null);
       setPhase('pick');
    };
@@ -551,7 +558,15 @@ export default function DocumentsPage({
    // The password box shows while tries are left; after the last wrong one the card asks for screenshots.
    const askPdfPassword = phase === 'resend' && reason === 'password_protected' && pdfWrongLeft !== 0;
    // The card has words in English and Filipino; the other languages keep the page they had.
-   const fault = phase === 'resend' && !otherLanguage(locale) ? documentFault(reason, ownLang) : null;
+   const currentQuestion = questions[0] ?? null;
+   // Their own list knows more than the check's reason: which days are here, which app, which half (@/lib/doorFault). No row = the reason.
+   const myPapers = useMyPapers(phase === 'resend' || phase === 'in_review', requestedAmount, preview?.papers);
+   const doorRow = rowOfDoc(myPapers, preview?.papers ? 'preview' : docId);
+   const rowFault = otherLanguage(locale) ? null : rowCard(doorRow, ownLang);
+   const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang)) : null;
+   // Read well, and it is still not what we need: that, not "the team is reviewing it".
+   const stillNeeded =
+      phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending && !waitingRead && rowFault?.fault ? rowFault : null;
 
    const facebookButton = (
       <a
@@ -580,7 +595,6 @@ export default function DocumentsPage({
          {`Send “${DOCS_WORD}” on Messenger`}
       </a>
    );
-   const currentQuestion = questions[0] ?? null;
 
    return (
       <div className="min-h-screen bg-dv2-page">
@@ -866,7 +880,7 @@ export default function DocumentsPage({
                      />
                   ) : null}
                   <PaperQuestionBox
-                     addFiles={{ onClick: startOver, label: PAPERS_COPY[ownLang].addFiles }}
+                     addFiles={{ onClick: () => startOver(), label: PAPERS_COPY[ownLang].addFiles }}
                      ask={{
                         doc: docId ?? 'preview',
                         total: questionTotal,
@@ -909,12 +923,28 @@ export default function DocumentsPage({
                         ? `${stepAsk(step).charAt(0).toUpperCase()}${stepAsk(step).slice(1)}, showing your name and the money you receive.`
                         : 'Your latest payslip, or your GCash, Maya or bank history showing your name and the money you receive.'}
                   </div>
-                  <PrimaryButton onClick={startOver}>Send another document</PrimaryButton>
+                  <PrimaryButton onClick={() => startOver()}>Send another document</PrimaryButton>
                   {facebookButton}
                </div>
             ) : null}
 
-            {phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending ? (
+            {stillNeeded ? (
+               <div className="flex flex-col gap-3 rounded-[20px] bg-white px-4 py-4 dark:bg-dv2-card" data-testid="documents-still-needed">
+                  <DoorFault
+                     card={stillNeeded}
+                     language={ownLang}
+                     onSend={() => startOver(stillNeeded.row.id)}
+                     place="documents"
+                     preview={Boolean(preview)}
+                  >
+                     <PrimaryButton className="mb-1" onClick={() => startOver(stillNeeded.row.id)}>
+                        {stillNeeded.fault?.action === 'add' ? TWO_MONTHS_COPY[ownLang].addRest : FAULT_COPY[ownLang].again}
+                     </PrimaryButton>
+                  </DoorFault>
+               </div>
+            ) : null}
+
+            {phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending && !stillNeeded ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      // Something is theirs to do next (finish the sign-up, send the loan request): she does not sit and wait.
@@ -1059,7 +1089,7 @@ export default function DocumentsPage({
                   <GoldButton busy={pdfBusy} disabled={!pdfPassword.trim()} type="submit">
                      Open my PDF
                   </GoldButton>
-                  <GhostButton onClick={startOver}>Send screenshots instead</GhostButton>
+                  <GhostButton onClick={() => startOver()}>Send screenshots instead</GhostButton>
                </form>
             ) : null}
 
@@ -1071,8 +1101,15 @@ export default function DocumentsPage({
                   data-i18n-skip={ownLang === 'fil' ? true : undefined}
                   data-testid="documents-fault"
                >
-                  <FaultCard fault={fault} skipTranslate={ownLang === 'fil'} />
-                  {fault.action === 'message' ? (
+                  <DoorFault
+                     card={rowFault?.fault ? rowFault : { row: null, fault }}
+                     language={ownLang}
+                     onOpen={setGuideOpen}
+                     onSend={() => startOver(rowFault?.row.id)}
+                     place="documents"
+                     preview={Boolean(preview)}
+                  />
+                  {guideOpen ? null : fault.action === 'message' ? (
                      <a
                         className="mb-1 flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-center text-[17px] font-bold tracking-[0.01em] text-white shadow-[0_4px_0_#4a35c9] transition duration-100 ease-out active:translate-y-[4px] active:shadow-none"
                         href={facebookHref()}
@@ -1083,12 +1120,12 @@ export default function DocumentsPage({
                         {FAULT_COPY[ownLang].message}
                      </a>
                   ) : (
-                     <PrimaryButton className="mb-1" onClick={startOver}>
-                        {FAULT_COPY[ownLang].again}
+                     <PrimaryButton className="mb-1" onClick={() => startOver(rowFault?.row.id)}>
+                        {fault.action === 'add' ? TWO_MONTHS_COPY[ownLang].addRest : FAULT_COPY[ownLang].again}
                      </PrimaryButton>
                   )}
                   {fault.action === 'message' ? (
-                     <button className={faultLink} onClick={startOver} type="button">
+                     <button className={faultLink} onClick={() => startOver()} type="button">
                         {FAULT_COPY[ownLang].other}
                      </button>
                   ) : (
@@ -1116,9 +1153,9 @@ export default function DocumentsPage({
                      <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b> {RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
                   </div>
                   {/* Garbled print: a person helps them on; a new paper can still be sent, and a person looks at it. */}
-                  {reason === 'garbled_print' ? null : <PrimaryButton onClick={startOver}>Send again</PrimaryButton>}
+                  {reason === 'garbled_print' ? null : <PrimaryButton onClick={() => startOver()}>Send again</PrimaryButton>}
                   {facebookButton}
-                  {reason === 'garbled_print' ? <GhostButton onClick={startOver}>Send another document</GhostButton> : null}
+                  {reason === 'garbled_print' ? <GhostButton onClick={() => startOver()}>Send another document</GhostButton> : null}
                </div>
             ) : null}
 
@@ -1130,7 +1167,7 @@ export default function DocumentsPage({
                         <b>Why:</b> {reason}
                      </div>
                   ) : null}
-                  <PrimaryButton onClick={startOver}>Send a different document</PrimaryButton>
+                  <PrimaryButton onClick={() => startOver()}>Send a different document</PrimaryButton>
                   {facebookButton}
                </div>
             ) : null}
@@ -1138,7 +1175,7 @@ export default function DocumentsPage({
             {(phase === 'in_review' || phase === 'approved') && !currentQuestion && !weakSend ? (
                <button
                   className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7b6b8c] underline"
-                  onClick={startOver}
+                  onClick={() => startOver()}
                   type="button"
                >
                   Send another document
@@ -1151,7 +1188,7 @@ export default function DocumentsPage({
 
 /** Dev only (/documents-preview?earn=rider&kind=gig_earnings&months=2): the pick cards without signing in. */
 /** `ask` = questions to show (DocumentsAskPreview.tsx). */
-export function DocumentsPreview({ ask }: { ask?: IncomeDocQuestion[] } = {}) {
+export function DocumentsPreview({ ask, papers }: { ask?: IncomeDocQuestion[]; papers?: MyPapers } = {}) {
    const [params] = useSearchParams();
    const months = Number(params.get('months')) || 0;
    const step: IncomeDocStep | undefined = params.has('months')
@@ -1196,6 +1233,7 @@ export function DocumentsPreview({ ask }: { ask?: IncomeDocQuestion[] } = {}) {
             ...(phase !== 'pick' ? { sentAt: Date.now() - 60_000, fileCount: 1 } : {}),
             // &q=1: the AI's questions card (in_review). &q=payslip: the fixed payslip questions; &q=photo: just the screenshot one.
             ...(ask?.length ? { questions: ask } : {}),
+            ...(papers ? { papers } : {}),
             ...(params.get('q') === 'payslip' || params.get('q') === 'photo'
                ? {
                     questions: [

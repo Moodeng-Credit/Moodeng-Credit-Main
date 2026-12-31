@@ -4,6 +4,8 @@ import InfoNeededCard from '@/components/InfoNeeded';
 import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 
 import type { InfoNeeded } from '@/lib/infoNeeded';
+import { useBadPhone } from '@/views/dashboard-v2/badPhone';
+import { doorPapers, doorRow } from '@/views/dashboard-v2/doorStates';
 
 import { whosePaperQuestion } from '../../../supabase/functions/_shared/whosePaper';
 
@@ -17,6 +19,21 @@ const SAMPLE: InfoNeeded = {
 };
 export default function InfoNeededPreview() {
    const [params] = useSearchParams();
+   useBadPhone();
+   const row = doorRow(params.get('row'));
+   // &row=<name> (doorStates.ts): the card with what was wrong with that paper.
+   if (row)
+      return (
+         <div className="min-h-screen bg-dv2-page">
+            <div className="mx-auto max-w-[440px] pt-6">
+               <InfoNeededCard
+                  language={params.get('lang') === 'fil' ? 'fil' : 'en'}
+                  papers={doorPapers(params.get('row'))}
+                  preview={{ amount: 40, token: 'sample', items: [{ label: row.label, hint: row.hint }], locked: null }}
+               />
+            </div>
+         </div>
+      );
    const whose = whosePaperQuestion('LORNA S CRUZ', 'Philippines');
    return (
       <div className="min-h-screen bg-dv2-page">

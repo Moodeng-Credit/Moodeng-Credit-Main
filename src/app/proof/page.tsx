@@ -7,6 +7,7 @@ import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNee
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import AppGuide from '@/components/papersGuide/AppGuide';
+import DoorFault, { useMyPapers } from '@/components/papersGuide/DoorFault';
 import FaultCard from '@/components/papersGuide/FaultCard';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
@@ -27,12 +28,14 @@ import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { askedCode, trackProofLink } from '@/lib/analytics/proofLink';
+import { rowCard, rowOfItem } from '@/lib/doorFault';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
+import { otherLanguage } from '@/lib/otherLanguages';
 import { WEB_PAY_ROW, webPayCard, webPayDays } from '@/lib/paperFaults';
 import { addMoreProof, answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
 import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
 import { APP_GUIDE_COPY, gcashPdfGuide } from '@/lib/papersHowTo';
-import { type PaperAsk, PAPERS_COPY, paperText } from '@/lib/papersStep';
+import { type MyPapers, type PaperAsk, PAPERS_COPY, paperText } from '@/lib/papersStep';
 import {
    asksWhoseName,
    BILL_MINE,
@@ -103,6 +106,8 @@ export type ProofPagePreview = {
    lockedLink?: LockedLink;
    /** Our AI's questions about what they sent. */
    ask?: PaperAsk;
+   /** Their own list: signed in on the phone that opened the link. */
+   papers?: MyPapers;
    reading?: boolean;
    canAdd?: boolean;
 };
@@ -276,6 +281,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       preview ? (preview.info ?? { amount: null, token: null, items: [], locked: null }) : undefined
    );
    const isOwnLink = Boolean(preview) || info?.token === token;
+   // Signed in as the one the link is for: their list says what was wrong with what they sent (@/lib/doorFault). Else the plain rows.
+   const myPapers = useMyPapers(isOwnLink && (!preview || Boolean(preview.papers)), info?.amount ?? null, preview?.papers);
+   const [guideItem, setGuideItem] = useState<string | null>(null);
    // Remembered per person: the token is no longer listed once it's sent, and someone else may sign in meanwhile.
    const [ownedBy, setOwnedBy] = useState<string | null>(null);
    useEffect(() => {
@@ -1029,6 +1037,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      const earlier = request.file_counts?.[item.id] ?? 0;
                      const pdfCard = item.id === WEB_PAY_ROW ? webPayCard(ownLang) : null;
                      const AddIcon = pdfCard ? FileText : ImagePlus;
+                     const card =
+                        !pdfCard && !a.missing && !mine.length && !otherLanguage(locale)
+                           ? rowCard(rowOfItem(myPapers, item.id), ownLang)
+                           : null;
                      const howTo = pdfCard && howOpen && !a.missing ? gcashPdfGuide(webPayDays(item.run?.from), ownLang) : null;
                      return (
                         <section
@@ -1055,6 +1067,22 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     <FaultCard fault={pdfCard} skipTranslate={ownLang === 'fil'} />
                                  </div>
                               )
+                           ) : card ? (
+                              <div id={`item-${item.id}-label`}>
+                                 <DoorFault
+                                    card={card}
+                                    language={ownLang}
+                                    onOpen={(open) => setGuideItem((now) => (open ? item.id : now === item.id ? null : now))}
+                                    onSend={() => {
+                                       setPickFor(item.id);
+                                       picker.setBlocked(false);
+                                       picker.open(inputs.current[item.id]);
+                                    }}
+                                    paperName={paperText(item.label, ownLang, locale)}
+                                    place="proof"
+                                    preview={Boolean(preview)}
+                                 />
+                              </div>
                            ) : (
                               <div className="flex items-start gap-3">
                                  <span
@@ -1112,7 +1140,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                               </div>
                            ) : (
                               // Behind the guide it is only hidden: the guide's button opens this row's own file picker.
-                              <div className={howTo ? 'hidden' : 'flex flex-col gap-3'}>
+                              <div className={howTo || (card && guideItem === item.id) ? 'hidden' : 'flex flex-col gap-3'}>
                                  {pdfCard && !mine.length ? (
                                     <button
                                        className="-my-1.5 min-h-11 self-start pr-4 text-left text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
@@ -1307,7 +1335,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                       very end, and 5 of 21 people who opened a link in two weeks sent nothing. What it says when
                       something is missing shows with it. */}
                   {/* The open guide has its own button. */}
-                  {items.length && !howOpen ? (
+                  {items.length && !howOpen && !guideItem ? (
                      <div
                         className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-[20px] bg-white p-3 shadow-[0_2px_18px_rgba(59,47,74,0.18)] dark:bg-dv2-card dark:shadow-[0_2px_18px_rgba(0,0,0,0.5)]"
                         data-testid="proof-send-bar"

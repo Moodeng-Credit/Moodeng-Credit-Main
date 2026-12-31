@@ -166,7 +166,10 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'payslips_before-have_one',
    'payslips_before-month',
    'payslips_before-week',
-   'payslips_before-day'
+   'payslips_before-day',
+   'short_history-one_go',
+   'old_history-lands_plain',
+   'wrong_paper-not_payslip'
 ]);
 export const faultPicture = (fault: Pick<FaultCardWords, 'code' | 'picture' | 'month'>): string => {
    if (fault.month) return monthPicture(fault.month);
@@ -373,18 +376,22 @@ export function paperFault(paper: FaultPaper, lang: PapersLanguage, now = new Da
    if (!paper.code) return null;
    const fil = lang === 'fil';
    const words = WORDS[paper.code](paper, fil, now);
-   const month = askedMonth(paper, words.variant, now);
-   return { code: paper.code, picture: pictureOf(paper, words.variant), ...(month ? { month, alt: monthAlt(month, lang) } : {}), ...words };
+   const month = askedMonth(paper, words, now);
+   return { code: paper.code, picture: pictureOf(paper, words), ...(month ? { month, alt: monthAlt(month, lang) } : {}), ...words };
 }
 
 /** Too few days: the month most of the asked days are in, when it has a picture. A gap in the middle keeps its own picture. */
-function askedMonth(paper: FaultPaper, variant: FaultVariant, now: Date): number | null {
+function askedMonth(paper: FaultPaper, { variant, action }: Words, now: Date): number | null {
+   // All of it again, in one go: that is the picture, not one month of it.
+   if (variant === 'dates' && action === 'again') return null;
    if (paper.id !== 'papers_history' || paper.code !== 'short_history' || (variant !== 'dates' && variant !== 'so_far')) return null;
    return pictureMonth(shortHistoryDays(paper, now).ranges);
 }
 
 /** The variant's own picture; where one variant speaks of several papers, the paper's. */
-function pictureOf(paper: FaultPaper, variant: FaultVariant): string {
+function pictureOf(paper: FaultPaper, { variant, action }: Words): string {
+   if (paper.code === 'short_history' && variant === 'dates' && action === 'again') return 'one_go';
+   if (paper.code === 'old_history' && variant === 'plain' && paper.id === 'papers_pay_lands') return 'lands_plain';
    const pay = paper.id === 'papers_payslips' ? (isEarnings(paper) ? 'earnings' : 'payslip') : null;
    if (variant === 'ends') return pay ?? (paper.id === 'papers_pay_lands' ? 'lands' : variant);
    if (paper.code !== 'wrong_paper' || variant !== 'plain') return variant;
@@ -398,7 +405,7 @@ function pictureOf(paper: FaultPaper, variant: FaultVariant): string {
       case 'papers_gscore':
          return 'gscore';
       default:
-         return pay === 'earnings' ? pay : variant;
+         return pay === 'earnings' ? pay : pay ? 'not_payslip' : variant;
    }
 }
 
