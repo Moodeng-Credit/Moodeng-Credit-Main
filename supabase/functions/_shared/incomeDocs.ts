@@ -104,6 +104,7 @@ import { walletNotable, type WalletRead } from './businessWallet.ts';
 import type { MoneyReason } from './moneyReason.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { ACCOUNTS_NOTE, accountLabel, allRows, otherAccounts, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
+import { listTopCheck, type PageTop, pageTop, withListTop } from './listTop.ts';
 import { datesOf, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
 import { anyUnsure, dateDoubt, dateLinesNote, dateLookPrompt, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
@@ -1508,7 +1509,7 @@ export const betterRows = (first: Extracted, again: Extracted): Extracted =>
  * photos, so when one comes back half (or doesn't add up: the recheck) up to three are read together. Any picture not
  * read = the whole read throws; half a history is never handed on.
  */
-const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean): Promise<Extracted[]> => {
+const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean, tops: Map<number, PageTop>): Promise<Extracted[]> => {
    // A second look that got no answer is given up, and the first read stands. Not when it waits for Claude's batch
    // (claudeLine.ts): then the whole read waits, so Claude's papers get the same second looks Gemini's do.
    const noAnswer = <T,>(instead: T) => (err: unknown): T => {
@@ -1536,7 +1537,10 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    const few = photos.length > 1 && photos.length <= 3;
    const together = async () => [pagesInSend(norm((await reader.read(photos, { ...opts, together: true }))[0]), from, photos.length)];
    if (few && extraSystem.includes(PAYSLIP_RECHECK_NOTE)) return together();
-   const first = (await reader.read(photos, opts)).map((raw, i) => onPage(norm(raw), from + i + 1));
+   const answers = await reader.read(photos, opts);
+   // Which pictures show the newest end of the list (listTop.ts). A scanned PDF's page is no screen.
+   for (const [i, raw] of answers.entries()) if (!pdfPage(from + i)) tops.set(from + i + 1, pageTop(raw));
+   const first = answers.map((raw, i) => onPage(norm(raw), from + i + 1));
    const unread = (doc: Extracted, i: number) => open.refuseUnread === true && !cutOffRefused(doc) && photoUnread(doc, pdfPage(from + i));
    // A clear photo that is not proof of income: nothing to count, but it goes on the read (left_out).
    const seen = (doc: Extracted, i: number): Extracted =>
@@ -1572,6 +1576,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
 export const WHOLE_PDF_PAGES = 4;
 
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
+   const tops = new Map<number, PageTop>();
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
    const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; note?: string }> = [];
@@ -1684,7 +1689,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const readRun = async (from: number, run: ChatPart[][], system: string): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const photos = photosOf(from, run).filter((p): p is PagePhoto => p !== null);
       if (open.photoReader && photos.length === run.length) {
-         const docs = await readPhotos(open.photoReader, photos, from, system, open, (page) => pages[page]?.pdf === true);
+         const docs = await readPhotos(open.photoReader, photos, from, system, open, (page) => pages[page]?.pdf === true, tops);
          return { docs, whole: docs.length === 1 };
       }
       if (run.length <= 3) {
@@ -1745,7 +1750,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       const refused = unreadSend(docs);
       if (refused) return refused;
       const doc = whole ? docs[0] : mergeExtracted(docs);
-      return signed(withLeftOut(withUnseen(doc, undefined, !pages.some((p) => p.pdf)), docs));
+      return signed(withLeftOut(withListTop(withUnseen(doc, undefined, !pages.some((p) => p.pdf)), tops, manilaToday()), docs));
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
@@ -1784,7 +1789,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          ),
          dates
    );
-   return signed(withLeftOut(joined, parts.map((p) => p.doc)));
+   return signed(withLeftOut(withListTop(joined, tops, manilaToday()), parts.map((p) => p.doc)));
 };
 
 /** What the pre-screening (no account yet, _shared/preScreening.ts) keeps from a proof-of-income read. */
@@ -4452,6 +4457,9 @@ export const analyseIncomeDocument = async (
    }), evidence), histories), gap);
    // Only a send with rows was checked for gambling (a payslip alone has none to check).
    if (allRows(doc).length || gamblingSeen.photos) checks.push(withWebPayNote(withPhotoNotes(gamblingCheck(gambling), gamblingSeen), flags));
+   // A list that ends before the day it was sent: does it show its newest end (listTop.ts)? Said to the team, counted nowhere.
+   const topOfList = listTopCheck(doc, manilaDay(Date.parse(String(row.created_at)) || Date.now()));
+   if (topOfList) checks.push(topOfList);
    const { verdict, reason } = verdictOf(flags, doc.doc_type);
 
    // A pay paper sent with the history (a salary notice next to GCash screenshots, incomeDocPapers.ts): the pages of an

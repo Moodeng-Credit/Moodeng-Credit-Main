@@ -20,6 +20,8 @@ export type AccountRead = Pick<
    | 'closing_balance'
    | 'transactions'
    | 'unseen'
+   | 'list_top'
+   | 'as_of'
 > & {
    /** Read from photos: a balance that doesn't follow is our misread, never an edit sign. */
    from_photos: boolean;

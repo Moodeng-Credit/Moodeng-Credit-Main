@@ -81,6 +81,9 @@ export type Extracted = {
    history_in?: Pick<Extracted, 'doc_type' | 'institution' | 'institution_guess' | 'currency' | 'period_start' | 'period_end'>;
    /** The stretches between two photos that no photo shows (photoGaps.ts): not days of history. Absent = none. */
    unseen?: Range[];
+   /** Screenshots of a history: is the newest end of the list in them, and the date the screen prints for it (listTop.ts). Recorded only. Absent = not told, or a PDF. */
+   list_top?: 'shown' | 'not_shown';
+   as_of?: string;
    /** Only next to `accounts`: the rows above were read from photos. */
    from_photos?: boolean;
    /** Only while reading: which account each photo page shows. Never saved. */
