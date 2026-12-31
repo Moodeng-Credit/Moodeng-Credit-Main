@@ -763,7 +763,11 @@ function wrongPaper(paper: FaultPaper, fil: boolean): Words {
                : 'Here we need your payslip: the paper that says your pay.'
          );
       }
-      return say('plain', fil ? 'Hindi ito payslip' : 'This isn’t a payslip', fil ? 'I-send ang payslips mo.' : 'Send your payslips.');
+      return say(
+         'plain',
+         fil ? 'Hindi ito payslip' : 'This isn’t a payslip',
+         fil ? 'I-send ang payslips mo, o COE na may sahod mo.' : 'Send your payslips, or a COE with your pay on it.' // FIL: native check
+      );
    }
    // The same four sentences as paperFixLine.
    if (id === 'papers_bill' && paper.kind === 'medical')

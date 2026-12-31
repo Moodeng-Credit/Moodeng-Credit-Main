@@ -957,7 +957,9 @@ export function paperFixLine(
                ? 'Hindi nito pinapakita ang kita mo. I-send ang earnings o sales mo.'
                : 'This doesn’t show what you earn. Send your earnings or sales.';
          if (paper.id === 'papers_payslips')
-            return fil ? 'Hindi ito payslip. I-send ang payslips mo.' : 'This isn’t a payslip. Send your payslips.';
+            return fil
+               ? 'Hindi ito payslip. I-send ang payslips mo, o COE na may sahod mo.' // FIL: native check
+               : 'This isn’t a payslip. Send your payslips, or a COE with your pay on it.';
          if (paper.id === 'papers_bill' && paper.kind === 'medical')
             return fil ? 'Hindi ito reseta o hospital bill. I-send iyon.' : 'This isn’t a prescription or hospital bill. Send that.';
          if (paper.id === 'papers_electric')

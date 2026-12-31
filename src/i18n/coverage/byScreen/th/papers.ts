@@ -707,6 +707,8 @@ export const thPapers: Record<string, string> = {
    'Your pay isn’t on this. Send the account it goes into.': 'ไม่มีเงินเดือนของคุณในนี้ ส่งประวัติของบัญชีที่เงินเดือนเข้า',
    'This isn’t a GCash or bank history. Send that.': 'นี่ไม่ใช่ประวัติ GCash หรือธนาคาร ส่งประวัตินั้นมา',
    'This doesn’t show what you earn. Send your earnings or sales.': 'เอกสารนี้ไม่แสดงรายได้ของคุณ ส่งหลักฐานรายได้หรือยอดขายของคุณ',
+   'This isn’t a payslip. Send your payslips, or a COE with your pay on it.':
+      'นี่ไม่ใช่สลิปเงินเดือน ส่งสลิปเงินเดือนของคุณ หรือหนังสือรับรองการทำงานที่ระบุเงินเดือน',
    'This isn’t a payslip. Send your payslips.': 'นี่ไม่ใช่สลิปเงินเดือน ส่งสลิปเงินเดือนของคุณ',
    'This isn’t a prescription or hospital bill. Send that.': 'นี่ไม่ใช่ใบสั่งยาหรือบิลโรงพยาบาล ส่งเอกสารนั้นมา',
    'This isn’t an electric bill. Send your electric bill.': 'นี่ไม่ใช่บิลค่าไฟ ส่งบิลค่าไฟของคุณ',

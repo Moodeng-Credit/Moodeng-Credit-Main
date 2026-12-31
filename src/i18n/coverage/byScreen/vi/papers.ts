@@ -763,6 +763,8 @@ export const viPapers: Record<string, string> = {
    'This isn’t a GCash or bank history. Send that.': 'Đây không phải lịch sử GCash hay ngân hàng. Hãy gửi lịch sử đó.',
    'This doesn’t show what you earn. Send your earnings or sales.':
       'Giấy này không cho thấy thu nhập của bạn. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This isn’t a payslip. Send your payslips, or a COE with your pay on it.':
+      'Đây không phải phiếu lương. Hãy gửi phiếu lương, hoặc giấy xác nhận công việc có ghi mức lương của bạn.',
    'This isn’t a payslip. Send your payslips.': 'Đây không phải phiếu lương. Hãy gửi phiếu lương của bạn.',
    'This isn’t a prescription or hospital bill. Send that.': 'Đây không phải đơn thuốc hay hóa đơn bệnh viện. Hãy gửi giấy đó.',
    'This isn’t an electric bill. Send your electric bill.': 'Đây không phải hóa đơn tiền điện. Hãy gửi hóa đơn tiền điện của bạn.',
