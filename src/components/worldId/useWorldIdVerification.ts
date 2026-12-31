@@ -13,7 +13,6 @@ import type { LocaleCode } from '@/i18n';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { handleApiError, isApiError } from '@/lib/apiHandler';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { openSupportChat } from '@/lib/support/liveChat';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import type { ApiResponse } from '@/types/apiTypes';
@@ -446,8 +445,8 @@ export function useWorldIdVerification({
                   throw new Error('APPROVAL_REQUIRED');
                }
                showToastByConfig(handleApiError(result));
-               // A genuine verification failure — proactively open support with context.
-               openSupportChat('I had a problem with verification');
+               // The error screen below offers "Contact support". Never open support by itself here: it is Messenger
+               // now, so it would take the person out of the app without a tap.
                throw new Error(isApiError(result) ? result.error : 'Verification failed.');
             }
 

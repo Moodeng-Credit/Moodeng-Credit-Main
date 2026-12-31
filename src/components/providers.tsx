@@ -6,11 +6,11 @@ import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import { WagmiProvider } from 'wagmi';
 
+import AccountLocaleSync from '@/components/AccountLocaleSync';
 import { AuthInitializer } from '@/components/AuthInitializer';
 import BasePaymentReconciler from '@/components/BasePaymentReconciler';
 import { LenderFundedPopupHost } from '@/components/funding/LenderFundedPopupHost';
 import Loading from '@/components/Loading';
-import AccountLocaleSync from '@/components/AccountLocaleSync';
 import LiveChatHost from '@/components/support/LiveChatHost';
 import { SupportContactsModalHost } from '@/components/support/SupportContactsModal';
 import { ThemeModeProvider } from '@/components/ThemeModeProvider';
@@ -69,8 +69,7 @@ export function Providers({ children }: { children: ReactNode }) {
                               {children}
                               <SupportContactsModalHost />
                               <LenderFundedPopupHost />
-                              {/* Live chat owns the persistent help launcher and every "I have a
-                                  problem" path, including loan-reason wording — it reaches a human. */}
+                              {/* The floating "Chat on Messenger" button, on the help pages only. */}
                               <LiveChatHost />
                               <ToastContainer />
                            </OpenfortProvider>

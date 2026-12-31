@@ -173,11 +173,6 @@ export const indonesianCoverageF: Record<string, string> = {
       'Kamu tidak bisa mendanai permintaan pinjamanmu sendiri. Silakan danai pengguna lain.',
    'View Other Loans': 'Lihat pinjaman lain',
 
-   // src/components/support/LiveChatHost.tsx
-   'Message from Moodeng Support': 'Pesan dari Moodeng Support',
-   'The team replied to your chat. Tap to read it.': 'Tim sudah membalas chat kamu. Ketuk untuk membacanya.',
-   'Open chat': 'Buka chat',
-
    // src/components/tables/DataTable.tsx
    'No data available': 'Belum ada data',
 

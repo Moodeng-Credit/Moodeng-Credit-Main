@@ -1,38 +1,13 @@
 import { type JSX, type MouseEvent, useEffect, useState } from 'react';
 
-import posthog from 'posthog-js';
-
-import { MESSENGER_APP_CHAT_LINK, MESSENGER_DESKTOP_CHAT_LINK, MESSENGER_PAGE_ID, isAndroidBrowser, isDesktopBrowser } from '@/config/contactVerification';
-import { metaIosHost } from '@/lib/inAppBrowser';
-import { openSupportChat } from '@/lib/support/liveChat';
+import { onMessengerTap } from '@/lib/support/liveChat';
+import { messengerHref, pickMessengerRoute } from '@/lib/support/messengerRoute';
 
 // The floating help button on /support and /help: "Chat on Messenger", straight to the Moodeng Credit
 // Page's chat. Filipino borrowers message businesses on Messenger ("PM us"); a bare green bubble read
 // as SMS, not "talk to a person". The team answers in the Page inbox.
 //
-// Getting into Messenger differs by where the page is open (same findings as the Facebook step,
-// ContactsStep / docs/IOS_INAPP_MESSENGER_PLAN.md):
-//   iPhone, Facebook app's browser  → nothing can open Messenger from there (links to other apps are
-//                                      dropped), so this opens our own web chat instead.
-//   iPhone, anywhere else           → m.me as a real link (Messenger's own browser opens the chat in place).
-//   Android                         → fb-messenger:// (m.me never opens Messenger from Chrome); if
-//                                      we're still on screen 1.5s later, it didn't open → web chat.
-//   Computer                        → facebook.com/messages in a new tab (messenger.com asks to sign in again).
-
-const IOS_LINK = `https://m.me/${MESSENGER_PAGE_ID}`;
-const ANDROID_FALLBACK_MS = 1500;
-
-type Route = 'web_chat' | 'android_app' | 'desktop' | 'm_me';
-
-const pickRoute = (): Route => {
-   if (metaIosHost() === 'facebook') return 'web_chat';
-   if (isAndroidBrowser()) return 'android_app';
-   if (isDesktopBrowser()) return 'desktop';
-   return 'm_me';
-};
-
-const hrefFor = (route: Route) =>
-   route === 'android_app' ? MESSENGER_APP_CHAT_LINK : route === 'desktop' ? MESSENGER_DESKTOP_CHAT_LINK : IOS_LINK;
+// How it gets into Messenger on each phone, and what happens where it can't: src/lib/support/messengerRoute.ts.
 
 export const MessengerGlyph = (): JSX.Element => (
    <svg viewBox="0 0 24 24" aria-hidden="true" className="block h-full w-full">
@@ -73,27 +48,14 @@ export function messengerSupportLinkProps(source = 'support_button'): {
    target?: string;
    rel?: string;
 } {
-   const route = pickRoute();
+   const route = pickMessengerRoute();
    const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
-      posthog.capture('support_messenger_tapped', { route, source });
-      if (route === 'web_chat') {
-         event.preventDefault();
-         openSupportChat();
-         return;
-      }
-      if (route === 'android_app') {
-         // The link navigates by itself; if Messenger isn't installed (or didn't take it), we're
-         // still here — give them the web chat rather than a dead tap.
-         window.setTimeout(() => {
-            if (document.visibilityState === 'visible') {
-               posthog.capture('support_messenger_fallback', { route, source });
-               openSupportChat();
-            }
-         }, ANDROID_FALLBACK_MS);
-      }
+      // The link opens by itself, except where nothing can open Messenger: there the "Support contacts" card shows.
+      if (route === 'no_messenger') event.preventDefault();
+      onMessengerTap(route, source);
    };
    return {
-      href: hrefFor(route),
+      href: messengerHref(route),
       onClick,
       target: route === 'desktop' ? '_blank' : undefined,
       rel: route === 'desktop' ? 'noopener noreferrer' : undefined

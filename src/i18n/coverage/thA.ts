@@ -512,8 +512,8 @@ export const thaiCoverageA: Record<string, string> = {
    'How do I get verified?': 'ฉันจะยืนยันตัวตนได้อย่างไร?',
    // src/components/support/SupportContactsModal.tsx
    'Contact us via': 'ติดต่อเราผ่าน',
-   'Live chat': 'แชทสด',
-   'Fastest — we reply here and by email': 'เร็วที่สุด เราจะตอบกลับที่นี่และทางอีเมล',
+   'Open our Page and tap Message': 'เปิดเพจของเรา แล้วแตะส่งข้อความ',
+   'Or email': 'หรืออีเมลถึง',
    'Support contacts': 'ช่องทางติดต่อฝ่ายช่วยเหลือ',
    'Here are support contacts. Choose a channel and we will help you with your Moodeng account.':
       'นี่คือช่องทางติดต่อฝ่ายช่วยเหลือ เลือกช่องทางแล้วเราจะช่วยดูแลบัญชี Moodeng ของคุณ',

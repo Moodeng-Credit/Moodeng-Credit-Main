@@ -1,15 +1,15 @@
 // "Chat on Messenger" — the help button on the landing pages, in place of the green chat bubble.
 // Filipino borrowers message businesses on Messenger ("PM us"); a bare green bubble read as SMS.
-// Messages to the Moodeng Credit Page become Discord #web-support tickets and the team's replies go
-// back on Messenger (supabase/functions/_shared/messengerSupport.ts), so this reaches the same people.
+// The team answers in the Moodeng Credit Page's inbox.
 //
-// The old chat widget still loads on these pages with data-launcher="hidden" (no bubble), as the
-// fallback where Messenger can't be opened. Same routing as the app's MessengerChatButton:
-//   iPhone, Facebook app's browser → links to other apps are dropped there → the web chat
+// Same routing as the app (src/lib/support/messengerRoute.ts):
+//   iPhone, Facebook app's browser → links to other apps are dropped there → an email to us
 //   Android                        → fb-messenger:// (m.me never opens Messenger from Chrome);
-//                                     still on this page 1.5s later → the web chat
+//                                     still on this page 1.5s later → an email to us
 //   computer                       → facebook.com/messages in a new tab (messenger.com asks to sign in again)
 //   everything else                → m.me (iPhone Safari/Chrome, Messenger's own browser)
+// The email took the place of our own chat box on 2027-01-01: the team works in Messenger, not in that box. PostHog's `route` was
+// 'web_chat' for 'no_messenger' until then.
 (function () {
    try {
       var PAGE_ID = '1148756028310286';
@@ -19,7 +19,7 @@
       var fbAppIos = ios && /\bFBAN\/FBIOS\b/.test(ua) && (/\bIABMV\//.test(ua) || /\bFBOP\/5\b/.test(ua));
       var desktop =
          !ios && !android && !/Mobile/i.test(ua) && !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
-      var route = fbAppIos ? 'web_chat' : android ? 'android_app' : desktop ? 'desktop' : 'm_me';
+      var route = fbAppIos ? 'no_messenger' : android ? 'android_app' : desktop ? 'desktop' : 'm_me';
       var href =
          route === 'android_app'
             ? 'fb-messenger://user-thread/' + PAGE_ID
@@ -27,14 +27,9 @@
               ? 'https://www.facebook.com/messages/t/' + PAGE_ID
               : 'https://m.me/' + PAGE_ID;
 
-      var openWebChat = function () {
-         var tries = 0;
-         var attempt = function () {
-            if (window.MoodengSupport && typeof window.MoodengSupport.open === 'function') return window.MoodengSupport.open();
-            if (++tries < 40) setTimeout(attempt, 250);
-            else window.location.href = 'mailto:support@moodeng.app';
-         };
-         attempt();
+      // Where Messenger can't be opened: write us an email instead.
+      var openEmail = function () {
+         window.location.href = 'mailto:support@moodeng.app';
       };
 
       var track = function (event) {
@@ -72,17 +67,17 @@
          '<span>Chat on Messenger</span>';
       a.addEventListener('click', function (event) {
          track('support_messenger_tapped');
-         if (route === 'web_chat') {
+         if (route === 'no_messenger') {
             event.preventDefault();
-            openWebChat();
+            openEmail();
             return;
          }
          if (route === 'android_app') {
-            // The link navigates by itself; if Messenger didn't take it we're still here → web chat.
+            // The link navigates by itself; if Messenger didn't take it we're still here → email.
             setTimeout(function () {
                if (document.visibilityState === 'visible') {
                   track('support_messenger_fallback');
-                  openWebChat();
+                  openEmail();
                }
             }, 1500);
          }
