@@ -26,6 +26,8 @@ interface DashboardV2HeroProps {
    /** Moodeng's wardrobe: the outfit she wears (whole dressed art, same box and spot); unset = unchanged. Shown on
     *  their own Moodeng only: browsing the other stages with the arrows shows the stage art as before. */
    outfit?: { src: string; alt: string } | null;
+   /** Moodeng's place: with it, their own Moodeng (stages folded) is a link there; unset = she is only petted, as before. */
+   door?: { to: string; label: string; onVisit: () => void } | null;
    /** The four Moodeng stages, folded behind the chip under the name. The page holds it (the guided tour opens it). */
    tiersOpen: boolean;
    onTiersOpenChange: (open: boolean) => void;
@@ -142,6 +144,7 @@ export default function DashboardV2Hero({
    onVerify,
    pandesalEarnedLabel = null,
    outfit = null,
+   door = null,
    tiersOpen,
    onTiersOpenChange
 }: DashboardV2HeroProps) {
@@ -281,14 +284,43 @@ export default function DashboardV2Hero({
             </Link>
          </div>
 
-         <PettableMoodeng
-            src={dressed ? dressed.src : getMoodengAsset(browsedTier.id, model.mood)}
-            alt={dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
-            mood={model.mood}
-            isLocked={browsedTierIndex > currentTierIndex}
-            top={moodengBox.top}
-            size={moodengBox.size}
-         />
+         {door && !tiersOpen ? (
+            <Link
+               to={door.to}
+               onClick={door.onVisit}
+               data-testid="place-door"
+               className="absolute left-1/2 flex -translate-x-1/2 touch-manipulation select-none flex-col items-center rounded-2xl"
+               // Her outfits stand on the bottom edge of their picture: smaller, so the label never covers her feet.
+               style={{ top: moodengBox.top - (dressed ? 6 : 12) }}
+            >
+               <DesignImage
+                  src={dressed ? dressed.src : getMoodengAsset(model.tier, model.mood)}
+                  alt=""
+                  className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
+                  style={{ width: moodengBox.size - (dressed ? 20 : 8), height: moodengBox.size - (dressed ? 20 : 8) }}
+               />
+               <span
+                  className={clsx(
+                     dressed ? '-mt-2' : '-mt-3.5',
+                     'inline-flex h-[26px] items-center gap-0.5 whitespace-nowrap rounded-full bg-white pl-3 pr-1.5 text-[14px] font-semibold text-[#4f36ef] shadow-[0_2px_5px_rgba(40,30,80,0.16)]'
+                  )}
+               >
+                  {door.label}
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} aria-hidden="true" />
+               </span>
+            </Link>
+         ) : (
+            <PettableMoodeng
+               src={dressed ? dressed.src : getMoodengAsset(browsedTier.id, model.mood)}
+               alt={
+                  dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`
+               }
+               mood={model.mood}
+               isLocked={browsedTierIndex > currentTierIndex}
+               top={moodengBox.top}
+               size={moodengBox.size}
+            />
+         )}
 
          {/* The four stages, folded behind the chip */}
          <div id={panelId}>
