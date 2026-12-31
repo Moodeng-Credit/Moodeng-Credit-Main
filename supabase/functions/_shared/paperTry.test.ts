@@ -55,7 +55,7 @@ const house = (more: Any[] = []) => {
    return { svc, touched };
 };
 /** The AIs. `paper` = what the readers see; a function gets the body. */
-const ais = (paper: Any, marks: Any[] = []) => {
+const ais = (paper: Any, marks: Any[] = [], print: (() => Any) | null = null) => {
    const calls: string[] = [];
    const net = ((u: Any, init: Any) => {
       const url = String(u);
@@ -63,6 +63,11 @@ const ais = (paper: Any, marks: Any[] = []) => {
       calls.push(url.split('?')[0]);
       if (url.startsWith(`${HOUSE}/rest/v1/telegram_bot_settings`)) return Promise.resolve(Response.json([{ key: 'main_ai', value: 'off' }]));
       if (url.startsWith(`${HOUSE}/rest/v1/rpc/gemini_api_key`)) return Promise.resolve(Response.json('gem-key'));
+      // The look for "SAMPLE" (samplePaper.ts): null = no answer.
+      if (print && body.includes('You copy printed text from photos of papers')) {
+         const said = print();
+         return Promise.resolve(said ? Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(said) }] } }] }) : new Response('busy', { status: 503 }));
+      }
       const seen = typeof paper === 'function' ? paper(body) : paper;
       const isReader = body.includes('You read proof-of-income documents');
       // The AI that looks at a link as a whole.
@@ -73,9 +78,9 @@ const ais = (paper: Any, marks: Any[] = []) => {
    }) as typeof fetch;
    return { net, calls };
 };
-const go = async (body: Any, paper: Any, marks: Any[] = [], settings: Any[] = []) => {
+const go = async (body: Any, paper: Any, marks: Any[] = [], settings: Any[] = [], print: (() => Any) | null = null) => {
    const h = house(settings);
-   const a = ais(paper, marks);
+   const a = ais(paper, marks, print);
    const out: Any = await paperTry(body, { svc: h.svc, apiKey: 'ds-key', net: a.net });
    // Whatever the door: only the AIs and the settings were reached, and nothing in the answer opens anything.
    for (const url of a.calls) assert(/^https:\/\/(generativelanguage\.googleapis\.com|api\.deepseek\.com)\//.test(url) || url === `${HOUSE}/rest/v1/telegram_bot_settings` || url === `${HOUSE}/rest/v1/rpc/gemini_api_key`, url);
@@ -362,4 +367,49 @@ t('the real line is never touched by a try, nor the list of a try by anybody els
    } finally {
       setLineStore(null);
    }
+});
+
+const SAYS = 'SAMPLE PAYSLIP - NOT AN OFFICIAL PAYROLL DOCUMENT';
+t('a look that got no answer is never a clean one: no automatic yes, a line for the team, nothing for the person', async () => {
+   const pay = { employer: 'Test Employer', gross_pay: 20000, total_deductions: 1500, net_pay: 18500, deduction_sections: [] };
+   const slip = (fields: Any[] = []) => ({ ...history(30, 1, { doc_type: 'payslip', institution: null, transactions: [], fields }), payslip: pay, payslips: [{ ...pay, period_start: day(30), period_end: day(1), frequency: 'monthly' }] });
+   const settings = [{ key: 'sample_papers', value: 'reject' }, { key: 'income_doc_tiers', value: JSON.stringify([{ min: 1, months: 0, autoApprove: true }]) }];
+   const send = (print: () => Any, fields: Any[] = []) => go({ files: [photo()], door: 'form', paper: 'papers_payslips', amount: 20 }, slip(fields), [], settings, print);
+   const nothing = { lines: [], addresses: [], company: null, paid: null };
+   const codes = (out: Any) => out.flags.map((f: Any) => f.code).filter((c: string) => /sample/.test(c));
+   const notAi = (out: Any) => out.checks.find((c: Any) => c.key === 'not_ai').status;
+
+   const good = await send(() => nothing);
+   assertEquals([good.decision, codes(good), notAi(good), good.looks.find((l: Any) => l.look === 'sample')], ['approved', [], 'pass', { look: 'sample', photos: 1, answered: 1 }]);
+
+   const silent = await send(() => null);
+   assertEquals([silent.decision, silent.verdict, codes(silent), notAi(silent), silent.looks.find((l: Any) => l.look === 'sample')], [null, 'needs_review', ['sample_not_checked'], 'skip', { look: 'sample', photos: 1, answered: 0 }]);
+   assert(silent.to_team.some((s: Any) => s.text.includes('Not looked at for words that say the paper is a sample: screen-1.png')));
+   // Told and asked exactly as on the good one, but for the yes.
+   assertEquals(silent.to_person, []);
+   assertEquals(silent.questions.map((q: Any) => q.id), good.questions.map((q: Any) => q.id));
+   assertEquals(silent.saved.income_documents[0].score, good.saved.income_documents[0].score);
+
+   // The look sees nothing, and the main reader has copied the line: a person decides.
+   const note = [{ key: 'document_note', label: 'Printed at the top', value: SAYS, page: 1, source_text: SAYS }];
+   const copied = await send(() => nothing, note);
+   assertEquals([copied.decision, codes(copied), notAi(copied), copied.to_person], [null, ['sample_paper_look'], 'warn', []]);
+   assert(copied.to_team.some((s: Any) => s.text.includes(SAYS)));
+   assert(!JSON.stringify(copied.questions).toLowerCase().includes('sample'));
+
+   // Both reads of the look: the automatic no, as before. One of the two without an answer: never.
+   const both = await send(() => ({ ...nothing, lines: [SAYS] }), note);
+   assertEquals([both.decision, both.decided_by, codes(both)], ['declined', 'auto (sample paper)', ['sample_paper']]);
+   let n = 0;
+   const half = await send(() => (n++ ? null : { ...nothing, lines: [SAYS] }));
+   assertEquals([half.decision, codes(half)], [null, ['sample_not_checked']]);
+});
+
+t('only the summary page of a statement: the person reads what is missing, not "no money coming in"', async () => {
+   const page = history(30, 1, { doc_type: 'bank_statement', institution: 'Sample Bank', opening_balance: 100, closing_balance: 250, transactions: [] });
+   const out = await go({ files: [photo()], door: 'form', paper: 'papers_history' }, page);
+   assertEquals([out.verdict, out.resend_reason, out.to_person.length], ['resend', 'no_income', 1]);
+   assertStringIncludes(out.to_person[0].text, 'This page has no list of what came in and what went out. Please send the whole statement, with every page.');
+   const still = await go({ files: [photo()], door: 'form', paper: 'papers_history' }, { ...page, closing_balance: 100 });
+   assertStringIncludes(still.to_person[0].text, 'We couldn’t see money coming in');
 });

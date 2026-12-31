@@ -169,7 +169,8 @@ const RESEND_ID: Record<string, string> = {
    not_financial: 'Ini bukan mutasi rekening, riwayat e-wallet, atau slip gaji. Kirim salah satunya.',
    old_document: 'Dokumen ini lebih dari 2 bulan. Kirim yang terbaru.',
    short_history: 'Riwayatnya terlalu pendek. Kirim 2–3 bulan terakhir.',
-   no_income: 'Kami tidak melihat uang masuk. Kirim riwayat yang menunjukkan penghasilanmu.'
+   no_income: 'Kami tidak melihat uang masuk. Kirim riwayat yang menunjukkan penghasilanmu.',
+   no_rows: 'Halaman ini tidak berisi daftar uang masuk dan keluar. Kirim rekening koran lengkap, semua halamannya.' // ID: native check
 };
 
 export type IdEvent =

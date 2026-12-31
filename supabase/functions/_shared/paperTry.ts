@@ -379,6 +379,8 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
       flags: doc?.flags ?? null,
       checks: doc?.checks ?? null,
       paper_checks: (link ? scans[scans.length - 1]?.doc_checks : doc?.doc_checks) ?? null,
+      // Did each look at the photos get an answer? answered under photos = nobody looked at the rest, and the flags say so.
+      looks: ((doc?.checks ?? []) as Array<{ key: string; looks?: unknown[]; photos?: string }>).flatMap((c) => c.looks ?? (c.key === 'gambling' && c.photos ? [{ look: 'betting', photos: c.photos }] : [])),
       memo: doc?.memo ?? null,
       link_read: proof?.ai_read ?? null,
       questions: asked(link ? (proof?.ai_ask as Row | null)?.list : doc?.questions),

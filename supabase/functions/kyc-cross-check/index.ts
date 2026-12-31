@@ -34,6 +34,7 @@ import {
 } from '../_shared/incomeDocs.ts';
 import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { runLastCheck, startLastChecks } from '../_shared/lastCheck.ts';
+import { lateLook, startLateLooks } from '../_shared/lateLooks.ts';
 import { latePaperDeps, readLatePaper, startLatePaperPhotos, startOneLatePaper } from '../_shared/latePaperPhotos.ts';
 import { readLatePapers } from '../_shared/latePapersRead.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
@@ -484,6 +485,8 @@ const handle = async (req: Request): Promise<Response> => {
       statement_photo_recheck?: string;
       /** 'run', or one income_documents or proof_requests id: the same for its photos (latePaperPhotos.ts). */
       late_paper_photos?: unknown;
+      /** 'run', or one income_documents id: its photos whose look for "SAMPLE" or garbled print got no answer (lateLooks.ts). */
+      late_looks?: unknown;
       /** With one of these two: the next photos of a paper a run just read some of. */
       again?: boolean;
       /** With one of these two and an id: start it and answer at once. */
@@ -767,6 +770,15 @@ const handle = async (req: Request): Promise<Response> => {
       if (id === 'run') return jsonResponse({ started: await startLatePaperPhotos(svc, { dry }) });
       if (body.start === true && !dry) return jsonResponse(await startOneLatePaper(latePaperDeps(svc), id));
       return jsonResponse(await readLatePaper(latePaperDeps(svc), id, { dry, again: body.again === true }));
+   }
+   // Looks at a paper's photos that got no answer when it was read, made again (_shared/lateLooks.ts; the sweep starts it). Nothing is decided
+   // and nobody but the team is told. Anything else under this name is refused here, as above.
+   if (body.late_looks !== undefined) {
+      const id = body.late_looks;
+      if (typeof id !== 'string' || (id !== 'run' && !UUID_RE.test(id))) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      return jsonResponse(id === 'run' ? { started: await startLateLooks(svc, { dry }) } : await lateLook(svc, id, { dry }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false

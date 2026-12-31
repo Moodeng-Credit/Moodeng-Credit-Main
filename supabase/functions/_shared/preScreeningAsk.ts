@@ -2157,6 +2157,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       gambling_retry: [] as string[],
       statement_photos: [] as string[],
       paper_photos: [] as string[],
+      late_looks: [] as string[],
       held_again: [] as string[],
       loan_offers: [] as string[],
       skipped_night: false
@@ -2183,6 +2184,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    out.statement_photos = await (await import('./statementPhotoRecheck.ts')).startStatementRecheck(svc, { dry, now });
    // 0d3) The same for photos on proof of income and proof links (latePaperPhotos.ts).
    out.paper_photos = await (await import('./latePaperPhotos.ts')).startLatePaperPhotos(svc, { dry, now });
+   // 0d4) Papers whose look for "SAMPLE" or garbled print got no answer: looked at again (lateLooks.ts).
+   out.late_looks = await (await import('./lateLooks.ts')).startLateLooks(svc, { dry, now });
    // 0e) Held only because our own AI failed, or their question never went out: the check runs again (heldAgain.ts).
    out.held_again = await (await import('./heldAgain.ts')).startHeldAgain(svc, { dry, now });
    // 0f) Everything is in now and nothing is odd: the team is told once, with "Approve for loan" (loanOffer.ts).

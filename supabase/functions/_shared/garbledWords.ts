@@ -19,6 +19,7 @@
 import { toBase64 } from './base64.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { askAgain, type LookTime } from './notLooked.ts';
 
 export const GARBLED_WORDS_KEY = 'garbled_words';
 export const garbledWordsOn = (rows: unknown): boolean =>
@@ -189,18 +190,18 @@ Reply with JSON only: {"wrong_words":[{"printed":"","should_be":""}],"names":[{"
 /** A full payslip takes 20 to 40 s. */
 const READ_MS = 60_000;
 export type WordsPhoto = { mime: string; bytes: Uint8Array };
-type ReadOne = (photo: WordsPhoto) => Promise<WordsRead | null>;
+type ReadOne = (photo: WordsPhoto, ms?: number) => Promise<WordsRead | null>;
 
 /** One read by Gemini; null = no answer (AI down, refused, too slow). Never throws. */
 export const readWith =
    (key: string): ReadOne =>
-   async (photo) => {
+   async (photo, ms = READ_MS) => {
       try {
          // Not through statementGemini.ts: that imports incomeDocs.ts, which imports this file.
          const res = await geminiFetch(key, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(READ_MS),
+            signal: AbortSignal.timeout(ms),
             body: JSON.stringify({
                systemInstruction: { parts: [{ text: SYSTEM }] },
                contents: [
@@ -233,29 +234,40 @@ export const readWith =
       }
    };
 
-/** Every photo of a send looked at. A photo that can't be read finds nothing. Never throws. */
-export const findGarbled = async (photos: readonly WordsPhoto[], read: ReadOne): Promise<Garbled[]> => {
+/** What was found, and the photos nobody knows about: no answer, or none to the second read of a find (notLooked.ts). */
+export type GarbledLook = { found: Garbled[]; /** Their places in the list of photos. */ open: number[] };
+/** All looks of a send are done by then: incomeDocs.ts waits for them right after the read of the paper. */
+const LOOK_MS = 85_000;
+/** Every photo of a send looked at. Never throws. */
+export const lookForGarbled = async (photos: readonly WordsPhoto[], readOnce: ReadOne, time: LookTime = { until: Date.now() + LOOK_MS }): Promise<GarbledLook> => {
+   const open: number[] = photos.flatMap((_p, i) => (i >= GARBLED_MAX_PHOTOS ? [i] : []));
    const found = await Promise.all(
       photos.slice(0, GARBLED_MAX_PHOTOS).map(async (photo, i) => {
-         try {
-            const first = await read(photo);
-            if (!first || !readAgain(first)) return null;
-            const second = await read(photo);
-            return second ? agreed(first, second, i + 1) : null;
-         } catch {
-            return null;
-         }
+         const read = () => askAgain((ms) => readOnce(photo, ms), READ_MS, time);
+         const first = await read();
+         if (first && !readAgain(first)) return null;
+         const second = first && (await read());
+         if (first && second) return agreed(first, second, i + 1);
+         open.push(i);
+         return null;
       })
    );
-   return found.filter((g): g is Garbled => g !== null);
+   return { found: found.filter((g): g is Garbled => g !== null), open: open.sort((a, b) => a - b) };
 };
+export const findGarbled = async (photos: readonly WordsPhoto[], read: ReadOne, time?: LookTime): Promise<Garbled[]> => (await lookForGarbled(photos, read, time)).found;
 
-/** The flag for a send's photos, or null: nothing wrong, no key, no answer. Never throws. */
-export const garbledIn = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>) => {
+type GarbledFlag = ReturnType<typeof garbledFlag>;
+/** The flag for a send's photos, and which photos got no answer. No key = none did. Never throws. */
+export const garbledLook = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>): Promise<{ flag: GarbledFlag; open: number[] }> => {
+   const none = { flag: null, open: photos.map((_p, i) => i) };
    try {
       const key = photos.length ? await keyOf() : null;
-      return key ? garbledFlag(await findGarbled(photos, readWith(key)), photos.length) : null;
+      if (!key) return none;
+      const { found, open } = await lookForGarbled(photos, readWith(key));
+      return { flag: garbledFlag(found, photos.length), open };
    } catch {
-      return null;
+      return none;
    }
 };
+/** The flag alone, or null: nothing wrong, no key, no answer. Never throws. */
+export const garbledIn = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>): Promise<GarbledFlag> => (await garbledLook(photos, keyOf)).flag;

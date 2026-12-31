@@ -146,7 +146,7 @@ export type PaperSaw = {
    top?: 'shown' | 'not_shown';
    as_of?: string;
    /** wrong_paper: what it is. `orders`: short_earnings. */
-   kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'other';
+   kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'id_card' | 'credit_card' | 'loan_schedule' | 'chat' | 'other';
    /** First and last day on it, YYYY-MM-DD. */
    from?: string;
    to?: string;
@@ -268,7 +268,18 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    };
 };
 
-const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'other'] as const;
+const SAW_KINDS = [
+   'payslip',
+   'history',
+   'receipt',
+   'home_screen',
+   'orders',
+   'id_card',
+   'credit_card',
+   'loan_schedule',
+   'chat',
+   'other'
+] as const;
 const SAW_SHAPES = ['one_screen', 'one_day'] as const;
 const SAW_CUTS = ['amounts', 'top', 'corners', 'pages'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
