@@ -131,11 +131,11 @@ describe('payday advice on the edit sheet', () => {
    /** The day of the month `n` days from now: a payday whose day after is n + 1 days out. */
    const dayOfMonth = (n: number) => Number(inDays(n).slice(8));
 
-   it('a day off their payday: says so, and one tap uses the day after payday', async () => {
+   it('a day off their payday: says so, and one tap uses 2 days after payday', async () => {
       const payday = dayOfMonth(24);
       await openWith({ on: true, due: null, days: null, paydays: [payday], exact: true });
       const wanted = paydayDueSuggestion([payday], inDays(0), inDays(20)) as string;
-      expect(advice()?.textContent).toContain('We recommend paying the day after, when your salary is in.');
+      expect(advice()?.textContent).toContain('We recommend paying 2 days after, when your salary is in.');
       // Not inside the date's label: a tap on the advice must not open the date field.
       expect(advice()?.closest('label')).toBeNull();
       act(() => use().click());
@@ -152,7 +152,7 @@ describe('payday advice on the edit sheet', () => {
       expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: inDays(20) }));
    });
 
-   it('nothing when the day is the day after payday, the payday changes, is only an old range, or the switch is off', async () => {
+   it('nothing when the day is 1 day after payday, the payday changes, is only an old range, or the switch is off', async () => {
       for (const info of [
          { on: true, due: null, days: null, paydays: [dayOfMonth(19)], exact: true },
          { on: true, due: null, days: null, paydays: [], exact: true },
@@ -164,6 +164,47 @@ describe('payday advice on the edit sheet', () => {
          act(() => root.unmount());
          root = createRoot(container);
       }
+   });
+});
+
+// Holidays and their birthday (George, 2026-12-31). The phone's own date field can't grey out a day, so the sheet says it.
+describe('a holiday or their birthday on the edit sheet', () => {
+   const note = () => container.querySelector('[data-testid="no-due-day-note"]');
+   const use = () => container.querySelector('[data-testid="no-due-day-use"]') as HTMLButtonElement;
+   const date = () => container.querySelector('input[type="date"]') as HTMLInputElement;
+   const openWith = async (noDays: { day: string; why: string }[]) => {
+      const info = { on: true, due: null, days: null, paydays: [], exact: true, no_days: noDays };
+      rpc.mockImplementation(async (name: string) => (name === 'my_payday_due' ? { data: info, error: null } : { error: null }));
+      render();
+      await act(async () => undefined);
+   };
+
+   it('picking one: says which, does not save, and one tap takes the next free day', async () => {
+      await openWith([
+         { day: inDays(12), why: 'birthday' },
+         { day: inDays(15), why: 'holiday' },
+         { day: inDays(16), why: 'holiday' }
+      ]);
+      expect(note()).toBeNull();
+      act(() => setValue(date(), inDays(12)));
+      expect(note()?.textContent).toContain('That day is your birthday.');
+      act(() => setValue(date(), inDays(15)));
+      expect(note()?.textContent).toContain('That day is a holiday.');
+      expect(note()?.closest('label')).toBeNull();
+      await act(async () => saveButton().click());
+      expect(rpc).not.toHaveBeenCalledWith('edit_loan_request', expect.anything());
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('That day is a holiday. Pick another day.');
+      act(() => use().click());
+      expect(date().value).toBe(inDays(17));
+      expect(note()).toBeNull();
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      await act(async () => saveButton().click());
+      expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: inDays(17) }));
+   });
+
+   it('a request that is already on such a day opens on the next free one', async () => {
+      await openWith([{ day: inDays(20), why: 'holiday' }]);
+      expect(date().value).toBe(inDays(21));
    });
 });
 

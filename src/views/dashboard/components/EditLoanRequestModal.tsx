@@ -10,10 +10,19 @@ import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { fetchOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { checkReasonQuality } from '@/lib/reasonQuality';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
-import { buildPaydaySplit, lastPickDay, paydayDueDay, paydayDueSuggestion, splitFitsPaydays } from '@/lib/paydayDates';
+import {
+   buildPaydaySplit,
+   freeDueDay,
+   lastPickDay,
+   noDueReason,
+   paydayDueDay,
+   paydayDueSuggestion,
+   splitFitsPaydays
+} from '@/lib/paydayDates';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Loan } from '@/types/loanTypes';
+import NoDueDayNote from '@/views/dashboard/components/NoDueDayNote';
 import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 
 // Edit sheet for a borrower's own pending request (George, 2026-12-03: "so people don't have to delete and create
@@ -49,11 +58,13 @@ export default function EditLoanRequestModal({
    const today = useMemo(() => new Date(), []);
    const todayDay = localDay(today);
    const minDay = localDay(addDays(today, PICK_MIN_DAYS));
-   // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
+   // Payday + 2 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 2 near halfway.
    const paydayInfo = usePaydayDue(Boolean(loan));
    const paydays = paydayInfo?.paydays ?? [];
+   // Big holidays and their birthday: never a repayment day (George, 2026-12-31).
+   const noDays = paydayInfo?.noDays ?? [];
    // 31 days from today; a little later only when no payday fits before that (lastPickDay).
-   const maxDay = lastPickDay(paydays, todayDay);
+   const maxDay = lastPickDay(paydays, todayDay, noDays);
    // An old loan plan adds $1 to what they pay back, or an extra they agreed to (src/lib/loanDeal.ts); 0 for everyone else.
    const [oldLoanExtra, setOldLoanExtra] = useState(0);
    const [extraAgreed, setExtraAgreed] = useState(false);
@@ -101,22 +112,28 @@ export default function EditLoanRequestModal({
    if (!loan) return null;
 
    // A date that's now out of the 7..31 window (an older request) starts on the day after their payday, or on the
-   // nearest allowed day when we don't know it.
+   // nearest allowed day when we don't know it. One on a holiday or their birthday starts on the nearest free day.
    const currentDay = loan.dueDate ? loan.dueDate.slice(0, 10) : '';
    const currentFits = currentDay >= minDay && currentDay <= maxDay;
-   const dueDay = pickedDay ?? (currentFits ? currentDay : (paydayDueDay(paydays, todayDay) ?? (currentDay > maxDay ? maxDay : minDay)));
+   const dueDay =
+      pickedDay ??
+      (currentFits
+         ? freeDueDay(currentDay, maxDay, noDays)
+         : (paydayDueDay(paydays, todayDay, noDays) ?? freeDueDay(currentDay > maxDay ? maxDay : minDay, maxDay, noDays)));
    const originalAmount = Number(loan.loanAmount);
    const amountNum = Number(amount);
    const amountOk =
       Number.isFinite(amountNum) && amountNum > 0 && amountNum <= originalAmount && Math.round(amountNum * 100) === amountNum * 100;
-   const dayOk = Boolean(dueDay) && dueDay >= minDay && dueDay <= maxDay;
-   const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay) && splitFitsPaydays(paydays, todayDay, dueDay);
+   const inWindow = Boolean(dueDay) && dueDay >= minDay && dueDay <= maxDay;
+   const noDue = inWindow ? noDueReason(dueDay, noDays) : null;
+   const dayOk = inWindow && !noDue;
+   const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay) && splitFitsPaydays(paydays, todayDay, dueDay, noDays);
    const splitOn = split && splitAvailable;
    const total = amountOk ? withOldLoanExtra(fixedRepayment(amountNum, { split: splitOn }), oldLoanExtra, splitOn) : null;
-   const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays) : null;
+   const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays, noDays) : null;
    const days = dayOk ? Math.round((Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${todayDay}T00:00:00Z`)) / DAY_MS) : null;
-   // A day that is not a payday + 1 gets the request form's advice; they can still save any day (George, 2026-12-27).
-   const paydaySuggestion = dayOk && paydayInfo?.exact ? paydayDueSuggestion(paydays, todayDay, dueDay) : null;
+   // A day that is not a payday + 2 gets the request form's advice; they can still save any day (George, 2026-12-27).
+   const paydaySuggestion = dayOk && paydayInfo?.exact ? paydayDueSuggestion(paydays, todayDay, dueDay, noDays) : null;
    const trimmedReason = reason.trim();
    const reasonChanged = trimmedReason !== (loan.reason ?? '').trim();
 
@@ -130,6 +147,10 @@ export default function EditLoanRequestModal({
                ? `You can only lower the amount here (up to $${originalAmount}). To borrow more, delete this request and ask again.`
                : 'Enter how much you want to borrow.'
          );
+         return;
+      }
+      if (noDue) {
+         setError(noDue === 'birthday' ? 'That day is your birthday. Pick another day.' : 'That day is a holiday. Pick another day.');
          return;
       }
       if (!dayOk) {
@@ -238,6 +259,17 @@ export default function EditLoanRequestModal({
                      </span>
                   </label>
                   {/* Outside the label: a tap on the advice must not open the date field. */}
+                  {noDue ? (
+                     <NoDueDayNote
+                        onUse={(day) => {
+                           setPickedDay(day);
+                           setError('');
+                        }}
+                        suggestion={freeDueDay(dueDay, maxDay, noDays)}
+                        todayDay={todayDay}
+                        why={noDue}
+                     />
+                  ) : null}
                   {paydaySuggestion ? (
                      <PaydayDateAdvice paydays={paydays} suggestion={paydaySuggestion} todayDay={todayDay} onUse={setPickedDay} />
                   ) : null}

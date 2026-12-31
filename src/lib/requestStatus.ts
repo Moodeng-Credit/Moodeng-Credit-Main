@@ -4,6 +4,7 @@
 // The words: @/lib/requestStatusCopy. The card: @/views/dashboard/components/RequestStatusCard.
 import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
 import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { NO_DUE_MAX_MOVE_DAYS } from '@/lib/paydayDates';
 import type { LoanRequestDraft, LoanRequestTerms } from '@/lib/loanRequestDraft';
 import { type MyPapers, type Paper, paperMustAnswer, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
 import type { AppliedReferralCode } from '@/views/dashboard/components/LoanRequestModal';
@@ -191,8 +192,9 @@ const dueStillFits = (day: string, now: number): boolean => {
    if (!due) return false;
    const today = new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
    const ahead = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
-   // Up to a week later than usual when their payday asks for it (lastPickDay): the form knows their paydays, and looks again.
-   return ahead >= PICK_MIN_DAYS && ahead <= PICK_MAX_DAYS + PICK_MIN_DAYS;
+   // Up to a week later than usual when their payday asks for it, and a few days more past a holiday (lastPickDay): the form
+   // knows their paydays and those days, and looks again.
+   return ahead >= PICK_MIN_DAYS && ahead <= PICK_MAX_DAYS + PICK_MIN_DAYS + NO_DUE_MAX_MOVE_DAYS;
 };
 
 /**

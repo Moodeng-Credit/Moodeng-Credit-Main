@@ -376,17 +376,17 @@ export const viBoardRequest: Record<string, string> = {
    'Everything else is done. Send it and your loan request goes out by itself.':
       'Mọi thứ khác đã xong. Gửi giấy tờ này và yêu cầu vay của bạn sẽ tự được gửi đi.',
    'Change the amount': 'Đổi số tiền',
-   'Your loan is due the day after, so your salary is in.': 'Khoản vay đến hạn vào ngày hôm sau, khi lương của bạn đã về.',
+   'Your loan is due 2 days after, so your salary is in.': 'Khoản vay đến hạn 2 ngày sau đó, khi lương của bạn đã về.',
    'This amount needs proof of income — the last step.': 'Số tiền này cần bằng chứng thu nhập — đó là bước cuối.',
-   'We recommend paying the day after, when your salary is in.': 'Chúng tôi khuyên bạn trả vào ngày hôm sau, khi lương đã về.',
-   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
-      '30 ngày để trả: ngày sau khi bạn nhận lương. Đúng hạn = lần sau hạn mức có thể cao hơn.',
+   'We recommend paying 2 days after, when your salary is in.': 'Chúng tôi khuyên bạn trả 2 ngày sau đó, khi lương đã về.',
+   '30 days to pay: 2 days after your payday. On time = probably a bigger limit next time.':
+      '30 ngày để trả: 2 ngày sau khi bạn nhận lương. Đúng hạn = lần sau hạn mức có thể cao hơn.',
    '30 days to pay. On time = probably a bigger limit next time.': '30 ngày để trả. Đúng hạn = lần sau hạn mức có thể cao hơn.',
    'Half each time': 'Mỗi lần một nửa',
    'Taking a closer look…': 'Đang xem kỹ hơn…',
    'Finish setting up first to request a loan': 'Hoàn tất thiết lập trước khi yêu cầu vay',
    'Checking...': 'Đang kiểm tra...',
-   'Day after your payday': 'Ngày sau khi nhận lương',
+   '2 days after your payday': '2 ngày sau khi nhận lương',
    'For $20.00 over a month or less, moo-lenders usually look for at least':
       'Với $20.00 trong một tháng trở xuống, moo-lender thường mong nhận lại ít nhất',
    'For $20.00 over about 1.5 months, moo-lenders usually look for at least':
@@ -556,6 +556,20 @@ export const viBoardRequest: Record<string, string> = {
    'By 25/01/2027': 'Chậm nhất ngày 25/01/2027',
    'ID check': 'Kiểm tra giấy tờ',
    Live: 'Đăng',
+   // Days nobody repays on: big holidays and their birthday (2026-12-31)
+   "Holidays and your birthday can't be picked": 'Không chọn được ngày lễ và sinh nhật của bạn',
+   "Your birthday can't be picked": 'Không chọn được ngày sinh nhật của bạn',
+   "Holidays can't be picked": 'Không chọn được ngày lễ',
+   'After your payday': 'Sau ngày nhận lương',
+   'That day is your birthday.': 'Hôm đó là sinh nhật của bạn.',
+   'That day is a holiday.': 'Hôm đó là ngày lễ.',
+   'Enjoy it, and repay on another day.': 'Hãy tận hưởng ngày đó và trả vào ngày khác.',
+   'That day is your birthday. Pick another day.': 'Hôm đó là sinh nhật của bạn. Hãy chọn ngày khác.',
+   'That day is a holiday. Pick another day.': 'Hôm đó là ngày lễ. Hãy chọn ngày khác.',
+   '30 days to pay: after your payday and your birthday. On time = probably a bigger limit next time.':
+      '30 ngày để trả: sau ngày nhận lương và sinh nhật của bạn. Đúng hạn = lần sau hạn mức có thể cao hơn.',
+   '30 days to pay: after your payday and the holiday. On time = probably a bigger limit next time.':
+      '30 ngày để trả: sau ngày nhận lương và ngày lễ. Đúng hạn = lần sau hạn mức có thể cao hơn.',
    'Use Jan 15 · 20 days': 'Chọn 15 tháng Một · 20 ngày',
    'Use Feb 15 · 20 days': 'Chọn 15 tháng Hai · 20 ngày',
    'Use Mar 15 · 20 days': 'Chọn 15 tháng Ba · 20 ngày',

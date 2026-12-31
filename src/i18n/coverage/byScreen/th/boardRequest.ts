@@ -369,17 +369,17 @@ export const thBoardRequest: Record<string, string> = {
    'Everything else is done. Send it and your loan request goes out by itself.':
       'ส่วนอื่นเสร็จหมดแล้ว ส่งเอกสารนี้ แล้วคำขอเงินกู้ของคุณจะถูกส่งออกไปเอง',
    'Change the amount': 'เปลี่ยนจำนวนเงิน',
-   'Your loan is due the day after, so your salary is in.': 'เงินกู้ของคุณครบกำหนดในวันถัดไป เงินเดือนจะเข้าแล้วพอดี',
+   'Your loan is due 2 days after, so your salary is in.': 'เงินกู้ของคุณครบกำหนดหลังจากนั้น 2 วัน เงินเดือนจะเข้าแล้วพอดี',
    'This amount needs proof of income — the last step.': 'จำนวนนี้ต้องมีหลักฐานรายได้ เป็นขั้นตอนสุดท้าย',
-   'We recommend paying the day after, when your salary is in.': 'เราแนะนำให้ชำระในวันถัดไป เมื่อเงินเดือนเข้าแล้ว',
-   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
-      'มีเวลาชำระ 30 วัน: วันถัดจากวันเงินเดือนออก ตรงเวลา = ครั้งหน้าวงเงินน่าจะมากขึ้น',
+   'We recommend paying 2 days after, when your salary is in.': 'เราแนะนำให้ชำระหลังจากนั้น 2 วัน เมื่อเงินเดือนเข้าแล้ว',
+   '30 days to pay: 2 days after your payday. On time = probably a bigger limit next time.':
+      'มีเวลาชำระ 30 วัน: 2 วันหลังเงินเดือนออก ตรงเวลา = ครั้งหน้าวงเงินน่าจะมากขึ้น',
    '30 days to pay. On time = probably a bigger limit next time.': 'มีเวลาชำระ 30 วัน ตรงเวลา = ครั้งหน้าวงเงินน่าจะมากขึ้น',
    'Half each time': 'ครั้งละครึ่ง',
    'Taking a closer look…': 'กำลังดูให้ละเอียดขึ้น…',
    'Finish setting up first to request a loan': 'ตั้งค่าให้เสร็จก่อนจึงจะขอเงินกู้ได้',
    'Checking...': 'กำลังตรวจสอบ...',
-   'Day after your payday': 'วันถัดจากวันเงินเดือนออก',
+   '2 days after your payday': '2 วันหลังเงินเดือนออก',
    'For $20.00 over a month or less, moo-lenders usually look for at least':
       'สำหรับ $20.00 ในเวลาไม่เกินหนึ่งเดือน Moo-lender มักมองหายอดคืนอย่างน้อย',
    'For $20.00 over about 1.5 months, moo-lenders usually look for at least':
@@ -555,6 +555,20 @@ export const thBoardRequest: Record<string, string> = {
    'By 25/01/2027': 'ภายใน 25/01/2027',
    'ID check': 'ตรวจบัตร',
    Live: 'ขึ้นกระดาน',
+   // Days nobody repays on: big holidays and their birthday (2026-12-31)
+   "Holidays and your birthday can't be picked": 'เลือกวันหยุดและวันเกิดของคุณไม่ได้',
+   "Your birthday can't be picked": 'เลือกวันเกิดของคุณไม่ได้',
+   "Holidays can't be picked": 'เลือกวันหยุดไม่ได้',
+   'After your payday': 'หลังวันเงินเดือนออก',
+   'That day is your birthday.': 'วันนั้นเป็นวันเกิดของคุณ',
+   'That day is a holiday.': 'วันนั้นเป็นวันหยุด',
+   'Enjoy it, and repay on another day.': 'ขอให้มีความสุขกับวันนั้น แล้วค่อยชำระวันอื่น',
+   'That day is your birthday. Pick another day.': 'วันนั้นเป็นวันเกิดของคุณ เลือกวันอื่นนะ',
+   'That day is a holiday. Pick another day.': 'วันนั้นเป็นวันหยุด เลือกวันอื่นนะ',
+   '30 days to pay: after your payday and your birthday. On time = probably a bigger limit next time.':
+      'มีเวลาชำระ 30 วัน: หลังวันเงินเดือนออกและวันเกิดของคุณ ตรงเวลา = ครั้งหน้าวงเงินน่าจะมากขึ้น',
+   '30 days to pay: after your payday and the holiday. On time = probably a bigger limit next time.':
+      'มีเวลาชำระ 30 วัน: หลังวันเงินเดือนออกและวันหยุด ตรงเวลา = ครั้งหน้าวงเงินน่าจะมากขึ้น',
    'Use Jan 15 · 20 days': 'ใช้ 15 ม.ค. · 20 วัน',
    'Use Feb 15 · 20 days': 'ใช้ 15 ก.พ. · 20 วัน',
    'Use Mar 15 · 20 days': 'ใช้ 15 มี.ค. · 20 วัน',
