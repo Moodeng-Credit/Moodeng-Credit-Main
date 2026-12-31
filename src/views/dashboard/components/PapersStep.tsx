@@ -25,7 +25,7 @@ import { READING_FILMS } from '@/components/waiting/waitFilms';
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 import { usePictureSorter } from '@/hooks/usePictureSorter';
 
-import { ACCEPT, MAX_BYTES, sendIncomeDocPassword, submitPaperBatches, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { ACCEPT, sendIncomeDocPassword, submitPaperBatches, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -78,7 +78,6 @@ import {
    paperMaySkip,
    paperOffersCash,
    paperOffersNone,
-   paperOnlySaid,
    paperRoute,
    PAPERS_COPY,
    papersCanSend,

@@ -287,8 +287,6 @@ describe('a history: add 10, add 10 more, then check them', () => {
    };
    const on = (over: object = {}) => ({ on: true, park: true, two_months: { over: 20, have: false }, papers: [{ ...HISTORY, ...over }] });
    const $ = (id: string) => container.querySelector(`[data-testid=${id}]`) as HTMLElement | null;
-   const shots = (n: number, from: string) =>
-      Array.from({ length: n }, (_, i) => new File(['x'], `${from}${i}.png`, { type: 'image/png', lastModified: 1 }));
    const choose = async (files: File[]) => {
       const input = $('paper-input-papers_history') as HTMLInputElement;
       Object.defineProperty(input, 'files', { value: files, configurable: true });
