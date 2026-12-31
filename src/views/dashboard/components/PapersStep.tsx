@@ -1150,7 +1150,11 @@ function PaperRow({
                         ) : (
                            <Upload aria-hidden="true" size={18} strokeWidth={2.5} />
                         )}
-                        {noBillStep === 'last' ? copy.lastBillAdd : action === 'add' || rest ? twoWords.addRest : faultCopy.again}
+                        {noBillStep === 'last'
+                           ? copy.lastBillAdd
+                           : action === 'add' || rest
+                             ? twoWords.addRest
+                             : faultCopy[fault?.variant === 'quiet' ? 'now' : 'again']}
                      </PrimaryButton>
                   ) : action === 'message' ? (
                      <a
