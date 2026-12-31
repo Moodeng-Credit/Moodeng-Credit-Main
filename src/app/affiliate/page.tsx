@@ -644,16 +644,10 @@ function Milestones({ repaid }: { repaid: number }) {
                         </p>
                      </div>
                      {m.done ? (
-                        <span className="rounded-full bg-emerald-100 px-3 py-1 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                           Done
-                        </span>
+                        <span className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">Done</span>
                      ) : isNext ? (
-                        <span
-                           className="rounded-full px-3 py-1 text-[13px] font-semibold text-white"
-                           style={{ backgroundImage: 'linear-gradient(77deg, #9584ff, #6b55f7)' }}
-                        >
-                           Next
-                        </span>
+                        // A status, not a button: as a purple pill it was tapped and did nothing.
+                        <span className="text-[13px] font-semibold text-[#a35f00] dark:text-[#ffd27a]">Next</span>
                      ) : (
                         <Lock className="h-4 w-4 text-[#c0b9c8]" aria-label="Locked" />
                      )}

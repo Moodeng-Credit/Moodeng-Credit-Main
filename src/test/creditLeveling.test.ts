@@ -38,6 +38,7 @@ vi.mock('@/hooks/usePreKycGate', () => ({
    needsPrescreen: () => false,
    PRESCREEN_PATH: '/screen',
    fetchPrescreenPath: async () => ({ on_path: false }),
+   readPrescreenPath: async () => ({ on_path: false }),
    usePreKycGate: () => ({ isGated: false, isLoading: false, v2: null, prescreen: null })
 }));
 
