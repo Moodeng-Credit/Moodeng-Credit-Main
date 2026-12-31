@@ -19,6 +19,7 @@ import { askedThrice } from './othersLook.ts';
 import { notTheirOwn } from './ownAccounts.ts';
 import { type HoldCode, holdWords, keepFound, paperChecks, type PaperChecks, withFileTag, withMadeUp, withNotLooked, withSample } from './paperChecks.ts';
 import { madeUpSigns, manilaDay } from './paperFake.ts';
+import { pageFacts } from './picturePdf.ts';
 import { openPhotos, type PaperPrint, type SampleFound, sampleIn } from './samplePaper.ts';
 import { closedForSample, loadSampleMode, rejectForSample } from './samplePaperReject.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
@@ -30,8 +31,7 @@ type Db = Pick<SupabaseClient, 'rpc'> & Partial<Pick<SupabaseClient, 'from' | 's
 
 /** The file's own tags, worded as the team sees them. Pure. */
 export const madeWith = (bytes: readonly Uint8Array[]): string | null => {
-   for (const b of bytes) {
-      const m = fileMarkers(b);
+   for (const m of bytes.flatMap((b) => [fileMarkers(b), ...pageFacts(b).map((p) => p.markers)])) {
       const what = m.aiLabel ?? (m.generator ? `carries a ${m.generator} tag` : m.editor ? `saved by ${m.editor}` : null);
       if (what) return what;
    }

@@ -50,6 +50,7 @@ import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { retryPapers, wakeClaudePapers } from '../_shared/paperRetry.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '../_shared/payLanding.ts';
 import { tryPictureLook } from '../_shared/pictureKindTry.ts';
+import { tryPicturePdfs } from '../_shared/picturePdfTry.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
@@ -462,6 +463,7 @@ const handle = async (req: Request): Promise<Response> => {
       receipt_bets_try?: string;
       /** Saved files as "bucket/path": what the drawn-picture look says and how long it takes (pictureKindTry.ts). Reads only. */
       picture_look_try?: unknown;
+      picture_pdf_try?: unknown;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
       refresh_checks?: boolean;
@@ -1112,6 +1114,12 @@ const handle = async (req: Request): Promise<Response> => {
       const list = body.picture_look_try.filter((x): x is string => typeof x === 'string');
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse({ ok: true, files: await tryPictureLook(svc, list) });
+   }
+   // {"picture_pdf_try": ["income-docs/<path>"]}: what the checks say about the wrapper of saved PDFs, before and after (_shared/picturePdfTry.ts).
+   if (Array.isArray(body.picture_pdf_try)) {
+      const list = body.picture_pdf_try.filter((x): x is string => typeof x === 'string');
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse({ ok: true, files: await tryPicturePdfs(svc, list) });
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.

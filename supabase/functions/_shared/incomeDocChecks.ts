@@ -100,6 +100,8 @@ export type Extracted = {
    money_cut_off?: true;
    /** Same-looking rows first taken for copies and put back, because the balance proves they are real (rowsPutBack.ts). Absent = none. */
    rows_put_back?: number;
+   /** Pages past the most we read of a PDF of screenshots (picturePdf.ts). Absent = all were read. */
+   pages_not_read?: number;
    /** Rows our reader lost or copied wrong, put right from the text inside the PDF (rowsFromText.ts). Absent = none. */
    rows_from_text?: number;
    /** The daily interest that was left out of the list (dropInterestTable): the closing balance may have it in it. Absent = none. */
@@ -487,9 +489,13 @@ export const sameFileFlag = (others: number): Flag => ({
    detail: `The exact same file was sent by ${others} other account(s).`
 });
 
-export type PdfInfo = { encrypted: boolean; producer: string | null; creator: string | null; created: string | null; modified: string | null };
+/** pictures = screenshots or photos put into one PDF (picturePdf.ts): no page of it has any written text. */
+export type PdfInfo = { encrypted: boolean; producer: string | null; creator: string | null; created: string | null; modified: string | null; pictures?: true };
+// Apps that change what a picture SHOWS. A PDF of pictures made by one of these keeps its mark, as a loose picture saved by one does (fileForensics EDITORS).
+// The others in EDITOR_RE (iLovePDF, Word, Google Docs…) only put the pictures into one file.
 
 const EDITOR_RE = /photoshop|canva|illustrator|gimp|ilovepdf|smallpdf|sejda|pdfescape|pdf-?xchange|foxit phantom|word|wps|libreoffice|google docs|inkscape|affinity|pixelmator|picsart/i;
+const PICTURE_EDITOR_RE = /photoshop|canva|illustrator|gimp|inkscape|affinity|pixelmator|picsart|snapseed|lightroom|meitu/i;
 
 export type FileFacts = { name: string; image: ImageInfo | null; markers: ReturnType<typeof fileMarkers> };
 
@@ -772,8 +778,12 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    if (older.length) flags.push({ code: OTHER_PAYSLIP_FLAG, severity: 'orange', detail: older.map((o) => sumOffLine(o, doc.currency)).join(' ') });
    for (const pdf of ctx.pdfs) {
       const tool = [pdf.producer, pdf.creator].filter(Boolean).join(' / ');
+      // People turn screenshots into one PDF, and we asked for a PDF ourselves (George, 2026-12-31): the wrapping says nothing. Every page
+      // is checked as the picture it is (`files`), so an edited or AI-made picture inside is still found.
+      const wrapped = pdf.pictures === true && !PICTURE_EDITOR_RE.test(tool);
       if (tool && EDITOR_RE.test(tool)) {
-         flags.push({ code: 'made_in_editor', severity: 'orange', detail: `PDF was made with ${tool}, not exported by a bank or e-wallet.` });
+         if (wrapped) flags.push({ code: 'made_in_editor', severity: 'info', detail: `Screenshots or photos put into one PDF with ${tool}: normal. Each page is checked as a picture.` });
+         else flags.push({ code: 'made_in_editor', severity: 'orange', detail: `PDF was made with ${tool}, not exported by a bank or e-wallet.` });
       }
       // Phone scans (iPhone "Scan Document", Android/scanner apps) are re-saved whenever they're renamed
       // or shared, so a later change date means nothing there; it matters for a bank's own export.
@@ -781,13 +791,17 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       if (pdf.created && pdf.modified && pdf.created.slice(2, 16) !== pdf.modified.slice(2, 16)) {
          flags.push({
             code: 'edited_after_creation',
-            severity: phoneScan ? 'info' : 'orange',
+            severity: phoneScan || wrapped ? 'info' : 'orange',
             detail: phoneScan
                ? `Phone scan re-saved after it was made (${tool}) — normal for scans.`
-               : `PDF was changed after it was made (${pdf.created} → ${pdf.modified}).`
+               : wrapped
+                 ? 'Pictures put into one PDF, and saved again later: normal.'
+                 : `PDF was changed after it was made (${pdf.created} → ${pdf.modified}).`
          });
       }
    }
+   if (doc.pages_not_read)
+      flags.push({ code: 'pages_not_read', severity: 'orange', detail: `${doc.pages_not_read} page${doc.pages_not_read === 1 ? '' : 's'} at the end of a long PDF of screenshots ${doc.pages_not_read === 1 ? 'was' : 'were'} not read. Only the days on the pages before count; the borrower is asked for the rest by date.` });
    for (const note of doc.visual_anomalies) flags.push({ code: 'visual_anomaly', severity: 'orange', detail: note });
 
    // --- Fakes, read from the file itself (no AI) ----------------------------------------------------

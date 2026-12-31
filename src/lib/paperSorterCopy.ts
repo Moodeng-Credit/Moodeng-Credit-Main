@@ -60,7 +60,7 @@ export const SORTER_COPY: Record<PapersLanguage, Words> = {
       again: 'Try again',
       refused: {
          full: (max) => `That’s ${max}, the most at one time. Send these, then add the rest.`,
-         big: 'One file is over 10 MB. Take a screenshot of it instead.'
+         big: 'One file is over 10 MB. Add the screenshots themselves instead.'
       },
       startOver: 'Start over',
       sending: 'Sending…',
@@ -96,7 +96,7 @@ export const SORTER_COPY: Record<PapersLanguage, Words> = {
       again: 'Subukan ulit',
       refused: {
          full: (max) => `${max} na, ito ang pinakamarami sa isang beses. I-send muna ito, tapos i-add ang iba.`,
-         big: 'May file na lampas 10 MB. Mag-screenshot na lang.'
+         big: 'May file na lampas 10 MB. Ang mismong mga screenshot na lang ang i-add.'
       },
       startOver: 'Magsimula ulit',
       sending: 'Sine-send…',
