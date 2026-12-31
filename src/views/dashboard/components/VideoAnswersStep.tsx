@@ -3,17 +3,25 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CheckCircle2, Languages, Sun, Timer } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import { useSendInBrowser } from '@/components/SendInBrowser';
+import SlideAcross from '@/components/slide/SlideAcross';
+import { SLIDE_WORDS } from '@/components/slide/slideWords';
+import VideoExcuseHelp from '@/components/VideoExcuseHelp';
+import VideoFaultCard from '@/components/VideoFaultCard';
+import LoadFilm from '@/components/waiting/LoadFilm';
+
 import { browserHint, canRecordHere, useClip } from '@/app/screen/intake/interviewCards/useClip';
+import { usePickerWatch } from '@/app/screen/PickerHelp';
+import { EXCUSE_COPY, type ExcuseId } from '@/lib/videoExcuses';
+import { deniedFault, readAllowed, type VideoFaultId } from '@/lib/videoFaults';
 import {
    afterHeard,
    heardNothing,
    hearVideoAnswer,
    MAX_ANSWER_SECONDS,
    MIN_ANSWER_SECONDS,
-   MIN_TYPED,
    RETAKES,
    type SendOutcome,
-   sendTypedAnswer,
    sendVideoAnswer,
    showVideoQuestion,
    startVideoQuestions,
@@ -23,19 +31,15 @@ import {
    type VideoLanguage,
    type VideoSet
 } from '@/lib/videoQuestions';
-import SlideAcross from '@/components/slide/SlideAcross';
-import { SLIDE_WORDS } from '@/components/slide/slideWords';
-import VideoExcuseHelp from '@/components/VideoExcuseHelp';
-import LoadFilm from '@/components/waiting/LoadFilm';
-import { EXCUSE_COPY, type ExcuseId, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // Surprise video questions (switch video_questions): three questions from their own papers, one at a time. The
 // question shows only once the camera runs, so it cannot be looked up first. New borrowers see this before they
 // book their call, existing ones on the loan form before the request goes out. Logic: @/lib/videoQuestions.
 //
-// Nobody gets stuck here: the server not answering at the start = carry on as if the questions were off; a camera
-// that does not open = the phone's camera app, or typing.
+// Whatever stops the video gets a card with the one thing to do (@/lib/videoFaults), and every way out is a video:
+// allow it, record again, the phone's camera app, the real browser. Never typing, never a skip (docs/VIDEO_RULE.md).
+// The server not answering at the start = carry on as if the questions were off.
 
 const HIPPO = {
    ready: '/hippos/prescreen/ready-to-record.webp',
@@ -89,7 +93,7 @@ function Chip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** Dev preview (?state=): one screen with made-up words, no calls, no camera. */
-export type VideoPreview = 'ready' | 'next' | 'rec' | 'watch' | 'fail' | 'film' | 'typing' | 'notsent' | 'silent' | 'thanks' | 'excuses' | 'excuse';
+export type VideoPreview = 'ready' | 'next' | 'rec' | 'watch' | 'film' | 'thanks' | 'excuses' | 'excuse' | `fault:${VideoFaultId}`;
 const PREVIEW_QUESTION = {
    en: 'On 3 December, ₱8,000 came into your account. Who sent it, and what was it for?',
    fil: 'Noong Disyembre 3, may pumasok na ₱8,000 sa account mo. Sino ang nagpadala, at para saan ito?'
@@ -116,12 +120,14 @@ export default function VideoAnswersStep({
    );
    const [thanks, setThanks] = useState(preview === 'thanks');
    const [sending, setSending] = useState(false);
-   const [problem, setProblem] = useState<string | null>(preview === 'notsent' ? t.notSent : null);
-   const [typing, setTyping] = useState(preview === 'typing');
-   const [typed, setTyped] = useState('');
+   /** Did not send, or its question did not come. What the recorder says is in `rec`. */
+   const [problem, setProblem] = useState<VideoFaultId | null>(null);
+   /** They said no, or the phone did: which one, once the browser told us. */
+   const [denied, setDenied] = useState<VideoFaultId | null>(null);
+   /** The question is on its way, for the camera app. */
+   const [asking, setAsking] = useState(false);
    /** "I can't record this": the reasons, then the answer to the one they tapped (src/lib/videoExcuses.ts). */
    const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(preview === 'excuses' ? 'list' : preview === 'excuse' ? 'people' : null);
-   const pushes = useRef(0);
    /** The camera-app way: the page cannot record, so the question is shown on screen first. */
    const [filming, setFilming] = useState(preview === 'film');
    const [takes, setTakes] = useState(0);
@@ -129,7 +135,7 @@ export default function VideoAnswersStep({
    /** The sound check asked for another recording of this question: why, and how often so far. */
    const [heardAsk, setHeardAsk] = useState<'none' | 'hard' | null>(null);
    const heardAsks = useRef({ none: 0, hard: 0 });
-   const [failures, setFailures] = useState(preview === 'fail' ? 1 : 0);
+   const [failures, setFailures] = useState(0);
    const [early, setEarly] = useState(false);
    const [viaCamera, setViaCamera] = useState(false);
    const camApp = useRef<HTMLInputElement>(null);
@@ -138,6 +144,8 @@ export default function VideoAnswersStep({
    const onDoneRef = useRef(onDone);
    onDoneRef.current = onDone;
    const rec = useClip(MAX_ANSWER_SECONDS, 'user');
+   const picker = usePickerWatch();
+   const browser = useSendInBrowser('video_questions', { address: typeof window === 'undefined' ? undefined : window.location.href });
 
    useEffect(() => {
       alive.current = true;
@@ -193,12 +201,12 @@ export default function VideoAnswersStep({
          if (ok || question || !alive.current) return;
          rec.reset();
          setTakes((n) => Math.max(0, n - 1));
-         setProblem(t.noQuestion);
+         setProblem('no_question');
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per recording
    }, [rec.phase]);
 
-   const silent = preview === 'silent' || (rec.phase === 'preview' && !viaCamera && heardNothing(rec.clip?.voiced));
+   const silent = rec.phase === 'preview' && !viaCamera && heardNothing(rec.clip?.voiced);
    useEffect(() => {
       if (rec.phase === 'preview' && silent) {
          setSilentTakes((n) => n + 1);
@@ -210,12 +218,56 @@ export default function VideoAnswersStep({
          setFailures((n) => n + 1);
          setTakes((n) => Math.max(0, n - 1));
          track('video_question_failed', { context, n: set?.next, reason: rec.reason, browser: browserHint(navigator.userAgent) });
+         if (rec.reason === 'denied') {
+            const late = new Promise<'unknown'>((resolve) => window.setTimeout(() => resolve('unknown'), 500));
+            void Promise.all([Promise.race([readAllowed('camera'), late]), Promise.race([readAllowed('microphone'), late])]).then(
+               ([camera, mic]) => alive.current && setDenied(deniedFault(camera, mic))
+            );
+         }
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per recording
    }, [rec.phase, rec.clip]);
 
+   const recording = preview === 'rec' || rec.phase === 'rec' || rec.phase === 'starting';
+   const failed: VideoFaultId | null =
+      rec.phase !== 'fail'
+         ? null
+         : rec.reason === 'denied'
+           ? denied
+           : rec.reason === 'timeout'
+             ? 'slow'
+             : rec.reason === 'busy' || rec.reason === 'no_camera' || rec.reason === 'no_recorder'
+               ? rec.reason
+               : 'broken';
+   /** The card on screen: what stopped them. */
+   const fault: VideoFaultId | null = preview
+      ? preview.startsWith('fault:')
+         ? (preview.slice(6) as VideoFaultId)
+         : null
+      : recording || sending
+        ? null
+        : (problem ??
+          (rec.phase === 'preview' && heardAsk ? (heardAsk === 'hard' ? 'unclear' : 'silent') : null) ??
+          (silent ? 'silent' : null) ??
+          (rec.phase === 'preview' || asking
+             ? null
+             : filming
+               ? picker.blocked && browser.browser
+                  ? 'camera_app'
+                  : question
+                    ? null
+                    : 'no_recorder'
+               : failed));
+   useEffect(() => {
+      if (!fault || preview) return;
+      const { os, appName } = browser.info;
+      track('video_fault_shown', { context, n: set?.next, fault, os, app: appName, failures });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per card
+   }, [fault, rec.clip]);
+
    const record = () => {
       setProblem(null);
+      setDenied(null);
       setHeardAsk(null);
       setEarly(false);
       setViaCamera(false);
@@ -244,12 +296,11 @@ export default function VideoAnswersStep({
             void open();
             return;
          }
-         setProblem(r.error === 'too_big' ? t.tooBig : r.error === 'signin' ? t.signin : t.notSent);
-         setFailures((n) => n + 1);
+         setProblem(r.error === 'too_big' || r.error === 'signin' ? r.error : navigator.onLine === false ? 'offline' : 'not_sent');
          track('video_question_not_sent', { context, n: set?.next, error: r.error });
          return;
       }
-      track('video_question_sent', { context, n: set?.next, via: typing ? 'typed' : viaCamera ? 'camera' : 'page' });
+      track('video_question_sent', { context, n: set?.next, via: viaCamera ? 'camera' : 'page' });
       if (r.done || !r.next || !set) {
          track('video_questions_done', { context });
          setThanks(true);
@@ -263,10 +314,8 @@ export default function VideoAnswersStep({
       uploaded.current = null;
       setQuestion(null);
       setProblem(null);
-      setTyping(false);
-      setTyped('');
+      setDenied(null);
       setExcuse(null);
-      pushes.current = 0;
       setFilming(false);
       setViaCamera(false);
       setTakes(0);
@@ -298,25 +347,23 @@ export default function VideoAnswersStep({
          return undefined;
       })();
    };
-   const sendTyped = () => {
-      if (!set || sending || preview || typed.trim().length < MIN_TYPED) return;
-      const why = pushes.current < TYPED_PUSHES ? excuseOf(typed) : null;
-      if (why) {
-         pushes.current += 1;
-         track('video_question_excuse', { context, n: set.next, excuse: why, how: 'typed' });
-         setProblem(EXCUSE_COPY.typed[language]);
-         return;
-      }
-      setSending(true);
+   /** The camera app: the question is shown on the page first (it is asked for only now). */
+   const toCameraApp = () => {
       setProblem(null);
-      void sendTypedAnswer({ set: set.set, n: set.next }, typed.trim()).then(after);
+      setHeardAsk(null);
+      rec.reset();
+      setFilming(true);
+      if (question) return;
+      setAsking(true);
+      void ask().then((ok) => {
+         if (!alive.current) return;
+         setAsking(false);
+         if (!ok) setProblem('no_question');
+      });
    };
-   /** Typing and the camera app both show the question on the page: it is asked for then. */
-   const reveal = (then: () => void) => {
-      setProblem(null);
-      if (question || preview) return then();
-      void ask().then((ok) => (alive.current ? (ok ? then() : setProblem(t.noQuestion)) : undefined));
-      return undefined;
+   const openCameraApp = () => {
+      picker.setBlocked(false);
+      picker.open(camApp.current);
    };
 
    // ── screens ─────────────────────────────────────────────────────────────────────────────────────────
@@ -352,14 +399,6 @@ export default function VideoAnswersStep({
          <span className="text-[13px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{t.count(set.next, set.total)}</span>
       </div>
    );
-   const note = problem ? (
-      <p
-         className="rounded-[14px] bg-[#fff4e5] px-4 py-3 text-[15px] leading-[20px] text-[#7a4b00] dark:bg-[#3a2a10] dark:text-[#ffd79a]"
-         role="alert"
-      >
-         {problem}
-      </p>
-   ) : null;
    const questionCard = words ? (
       <p className="rounded-[18px] border-2 border-[#e5ddf0] bg-[#f8f1ff] px-4 py-4 text-[19px] font-bold leading-[26px] text-[#3b2f4a] dark:border-[#3a2d4f] dark:bg-[#221a31] dark:text-[#f5f0ff]">
          {words}
@@ -384,44 +423,6 @@ export default function VideoAnswersStep({
          type="file"
       />
    );
-   const typeLink = (
-      <GhostButton
-         onClick={() =>
-            reveal(() => {
-               track('video_question_typing', { context, n: set.next });
-               setTyping(true);
-            })
-         }
-      >
-         {t.type}
-      </GhostButton>
-   );
-
-   if (typing) {
-      return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
-            {trail}
-            {questionCard}
-            <textarea
-               aria-label={t.typePlaceholder}
-               className="min-h-[120px] w-full rounded-[16px] border-2 border-[#e5ddf0] bg-white px-4 py-3 text-[16px] leading-[22px] text-[#3b2f4a] outline-none focus:border-[#6b55f7] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff]"
-               maxLength={1000}
-               onChange={(e) => setTyped(e.target.value)}
-               placeholder={t.typePlaceholder}
-               value={typed}
-            />
-            {note}
-            <PrimaryButton busy={sending} disabled={sending || typed.trim().length < MIN_TYPED} onClick={sendTyped}>
-               {sending ? t.sending : t.send}
-            </PrimaryButton>
-            <GhostButton disabled={sending} onClick={() => setTyping(false)}>
-               {t.back}
-            </GhostButton>
-         </div>
-      );
-   }
-
-   const recording = preview === 'rec' || rec.phase === 'rec' || rec.phase === 'starting';
    if (recording) {
       const ready = preview === 'rec' || (rec.phase === 'rec' && Boolean(words));
       return (
@@ -449,89 +450,138 @@ export default function VideoAnswersStep({
       );
    }
 
-   if (heardAsk && rec.phase === 'preview') {
+   const slide = (
+      <SlideAcross
+         busy={sending}
+         button={fault ? t.sendAgain : t.send}
+         doing={SLIDE_WORDS[language].sendingVideo}
+         label={fault ? t.slideAgain : SLIDE_WORDS[language].slideVideo}
+         onGo={send}
+         onTry={(end) => track('video_question_slide', { context, end })}
+      />
+   );
+   const clipBox = clipUrl ? (
+      <video
+         aria-label={t.watch}
+         className="max-h-[42vh] w-full rounded-[22px] bg-[#1b1426] object-contain"
+         controls
+         playsInline
+         preload="metadata"
+         src={clipUrl}
+      />
+   ) : (
+      <div className="h-[260px] w-full rounded-[22px] bg-[#1b1426]" />
+   );
+   const left = viaCamera ? 1 : RETAKES + 1 - takes;
+   const recordAgain =
+      sending || left <= 0 ? null : (
+         <GhostButton onClick={viaCamera ? openCameraApp : record}>{viaCamera ? t.again : t.againOnce}</GhostButton>
+      );
+
+   if (fault) {
+      const cameraLink = <GhostButton onClick={toCameraApp}>{t.useCamera}</GhostButton>;
+      // Facebook's browser may never let the page record: the real one does, but they sign in there again.
+      const browserLink = browser.browser ? <GhostButton onClick={browser.open}>{t.openIn[browser.browser]}</GhostButton> : null;
+      const actions = () => {
+         switch (fault) {
+            case 'not_sent':
+            case 'offline':
+               return (
+                  <>
+                     {slide}
+                     {clipBox}
+                     {recordAgain}
+                  </>
+               );
+            case 'signin':
+               return (
+                  <>
+                     <PrimaryButton onClick={() => void window.open('/sign-in', '_blank', 'noopener')}>{t.signIn}</PrimaryButton>
+                     <GhostButton onClick={send}>{t.sendAgain}</GhostButton>
+                  </>
+               );
+            case 'too_big':
+               return <PrimaryButton onClick={viaCamera ? openCameraApp : record}>{t.again}</PrimaryButton>;
+            case 'silent':
+            case 'unclear':
+               return (
+                  <>
+                     <PrimaryButton onClick={record}>{t.again}</PrimaryButton>
+                     {silentTakes > 1 || heardAsks.current.none > 1 ? cameraLink : null}
+                  </>
+               );
+            case 'no_question':
+               return <PrimaryButton onClick={filming ? toCameraApp : record}>{t.tryAgain}</PrimaryButton>;
+            case 'no_recorder':
+               return (
+                  <>
+                     <PrimaryButton onClick={toCameraApp}>{t.showQuestion}</PrimaryButton>
+                     {browserLink}
+                  </>
+               );
+            case 'camera_app':
+               return (
+                  <>
+                     <PrimaryButton onClick={browser.open}>{t.openIn[browser.browser ?? 'Chrome']}</PrimaryButton>
+                     <GhostButton onClick={openCameraApp}>{t.tryAgain}</GhostButton>
+                  </>
+               );
+            default: {
+               // Trying again did not help once already: their camera app comes first.
+               const cameraFirst = fault === 'no_camera' || failures > 1;
+               return (
+                  <>
+                     <PrimaryButton onClick={cameraFirst ? toCameraApp : record}>{cameraFirst ? t.useCamera : t.tryAgain}</PrimaryButton>
+                     {cameraFirst ? <GhostButton onClick={record}>{t.tryAgain}</GhostButton> : cameraLink}
+                     {browserLink}
+                  </>
+               );
+            }
+         }
+      };
       return (
          <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
-            <ConnectHero image={HIPPO.ready} title={heardAsk === 'hard' ? t.unclear : t.silent} trail={trail} />
-            <PrimaryButton onClick={record}>{t.again}</PrimaryButton>
-            {heardAsks.current.none > 1 ? typeLink : null}
+            {trail}
+            <VideoFaultCard fault={fault} lang={language} where={browser.info} />
+            {actions()}
+            {cameraInput}
+            {browser.guide}
          </div>
       );
    }
 
-   if (silent && (preview || rec.phase === 'preview')) {
-      return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
-            <ConnectHero image={HIPPO.ready} title={t.silent} trail={trail} />
-            <PrimaryButton onClick={record}>{t.again}</PrimaryButton>
-            {silentTakes > 1 ? typeLink : null}
-         </div>
-      );
-   }
-
-   if (preview === 'watch' || preview === 'notsent' || rec.phase === 'preview') {
-      const left = viaCamera ? 1 : RETAKES + 1 - takes;
+   if (preview === 'watch' || rec.phase === 'preview') {
       return (
          <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.watch} title={sending ? t.sending : t.watch} trail={trail} />
-            {clipUrl ? (
-               <video
-                  aria-label={t.watch}
-                  className="max-h-[42vh] w-full rounded-[22px] bg-[#1b1426] object-contain"
-                  controls
-                  playsInline
-                  preload="metadata"
-                  src={clipUrl}
-               />
-            ) : (
-               <div className="h-[260px] w-full rounded-[22px] bg-[#1b1426]" />
-            )}
-            {note}
-            <SlideAcross
-               busy={sending}
-               button={problem ? t.sendAgain : t.send}
-               doing={SLIDE_WORDS[language].sendingVideo}
-               label={SLIDE_WORDS[language].slideVideo}
-               onGo={send}
-               onTry={(end) => track('video_question_slide', { context, end })}
-            />
-            {sending || left <= 0 ? null : viaCamera ? (
-               <GhostButton onClick={() => camApp.current?.click()}>{t.again}</GhostButton>
-            ) : (
-               <GhostButton onClick={record}>{t.againOnce}</GhostButton>
-            )}
-            {!sending && failures > 1 ? typeLink : null}
+            {clipBox}
+            {slide}
+            {recordAgain}
             {cameraInput}
          </div>
       );
    }
 
-   // The page cannot record: their own camera app, with the question on screen.
+   // Their own camera app, with the question on screen.
    if (filming) {
       return (
          <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
-            <ConnectHero image={HIPPO.ready} title={words ? t.count(set.next, set.total) : t.failed} trail={trail} />
+            <ConnectHero image={HIPPO.ready} title={words ? t.count(set.next, set.total) : t.asking} trail={trail} />
             {questionCard}
-            {note}
-            {words ? (
-               <PrimaryButton onClick={() => camApp.current?.click()}>{t.film}</PrimaryButton>
-            ) : (
-               <PrimaryButton onClick={() => reveal(() => undefined)}>{t.showQuestion}</PrimaryButton>
-            )}
-            {typeLink}
+            <PrimaryButton busy={asking || picker.checking} disabled={!words} onClick={openCameraApp}>
+               {t.film}
+            </PrimaryButton>
+            <GhostButton onClick={() => setFilming(false)}>{t.back}</GhostButton>
             {cameraInput}
          </div>
       );
    }
 
-   if (preview === 'fail' || rec.phase === 'fail') {
+   // Refused, and the browser is still telling us which one (at most half a second).
+   if (rec.phase === 'fail') {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
-            <ConnectHero image={HIPPO.ready} subtitle={rec.reason === 'denied' ? t.denied : undefined} title={t.failed} trail={trail} />
-            {note}
-            <PrimaryButton onClick={record}>{t.tryAgain}</PrimaryButton>
-            <GhostButton onClick={() => reveal(() => setFilming(true))}>{t.useCamera}</GhostButton>
-            {typeLink}
+         <div aria-busy="true" className={`${box} min-h-[320px]`} data-clarity-mask="true" data-testid="video-answers">
+            {trail}
          </div>
       );
    }
@@ -570,7 +620,6 @@ export default function VideoAnswersStep({
                <Chip icon={<CheckCircle2 aria-hidden="true" className="size-4" />}>{t.appears}</Chip>
             </ul>
          ) : null}
-         {note}
          <PrimaryButton onClick={record}>{t.record}</PrimaryButton>
          <GhostButton onClick={() => setExcuse('list')}>{EXCUSE_COPY.link[language]}</GhostButton>
          {onBack ? <GhostButton onClick={onBack}>{t.back}</GhostButton> : null}

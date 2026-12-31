@@ -174,6 +174,20 @@ export const looksNotEnglish = (rawText: string): boolean => {
    return normalized.filter((word) => WEAK_MARKERS.has(word)).length >= 2;
 };
 
+/** The loan reason: at least this many letters (spaces count, the ones around it do not), and the most the box takes. */
+export const REASON_MIN_LENGTH = 40;
+export const REASON_MAX_LENGTH = 200;
+/** How long a reason is. The only way it is counted: the line under the box, the check on the button and the events. Pure. */
+export const reasonLength = (raw: string): number => raw.trim().length;
+/** Letters still missing; 0 = long enough. Pure. */
+export const reasonMissing = (raw: string): number => Math.max(0, REASON_MIN_LENGTH - reasonLength(raw));
+/** Letters the box still takes, said only near the end; null = plenty. The box counts every space she types. Pure. */
+export const REASON_LEFT_FROM = 20;
+export const reasonLeft = (raw: string): number | null => {
+   const left = Math.max(0, REASON_MAX_LENGTH - raw.length);
+   return left <= REASON_LEFT_FROM ? left : null;
+};
+
 export type ReasonQuality = {
    /** True when the text looks like a real English sentence — only then do we confirm it. */
    ok: boolean;

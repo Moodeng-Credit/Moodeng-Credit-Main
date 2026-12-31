@@ -6,7 +6,10 @@ import { type LocaleCode, resolveLocaleCode } from '@/i18n/translations';
 
 interface Sentences {
    uniqueLenders: (count: number) => string;
-   moreCharactersToGo: (count: number) => string;
+   // Under the loan reason: what is missing (alone, and as the answer to a tap on the button), and what still fits.
+   lettersMissing: (count: number) => string;
+   lettersMissingEnglish: (count: number) => string;
+   lettersLeft: (count: number) => string;
    moreCharacters: (count: number) => string;
    fundLoanTitle: (name: string) => string;
    fundedLoanBody: (name: string) => string;
@@ -22,7 +25,9 @@ interface Sentences {
 export const SENTENCES: Record<LocaleCode, Sentences> = {
    en: {
       uniqueLenders: (count) => `${count} Unique ${count === 1 ? 'Lender' : 'Lenders'}`,
-      moreCharactersToGo: (count) => `${count} more character${count === 1 ? '' : 's'} to go`,
+      lettersMissing: (count) => `${count} more letter${count === 1 ? '' : 's'}`,
+      lettersMissingEnglish: (count) => `${count} more letter${count === 1 ? '' : 's'}, in English.`,
+      lettersLeft: (count) => `${count} letter${count === 1 ? '' : 's'} left`,
       moreCharacters: (count) => `${count} more character${count === 1 ? '' : 's'}`,
       fundLoanTitle: (name) => `Fund ${name}’s loan`,
       fundedLoanBody: (name) => `You funded ${name}’s loan. If they repay, the repayment is automatically sent to your wallet.`,
@@ -34,7 +39,9 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
    },
    fil: {
       uniqueLenders: (count) => `${count} magkakaibang lender`,
-      moreCharactersToGo: (count) => `${count} character pa ang kailangan`,
+      lettersMissing: (count) => `${count} letra pa`, // FIL: native check
+      lettersMissingEnglish: (count) => `${count} letra pa, sa English.`, // FIL: native check
+      lettersLeft: (count) => `${count} letra na lang`, // FIL: native check
       moreCharacters: (count) => `${count} character pa`,
       fundLoanTitle: (name) => `Pondohan ang loan ni ${name}`,
       fundedLoanBody: (name) => `Pinondohan mo ang loan ni ${name}. Kung magbabayad siya, awtomatikong ipapadala ang bayad sa wallet mo.`,
@@ -46,7 +53,9 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
    },
    id: {
       uniqueLenders: (count) => `${count} pemberi pinjaman berbeda`,
-      moreCharactersToGo: (count) => `${count} karakter lagi`,
+      lettersMissing: (count) => `${count} huruf lagi`,
+      lettersMissingEnglish: (count) => `${count} huruf lagi, dalam bahasa Inggris.`,
+      lettersLeft: (count) => `Sisa ${count} huruf`,
       moreCharacters: (count) => `${count} karakter lagi`,
       fundLoanTitle: (name) => `Danai pinjaman ${name}`,
       fundedLoanBody: (name) => `Kamu telah mendanai pinjaman ${name}. Jika dia membayar, pembayarannya otomatis dikirim ke dompetmu.`,
@@ -58,7 +67,9 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
    },
    th: {
       uniqueLenders: (count) => `ผู้ให้กู้ที่ไม่ซ้ำกัน ${count} ราย`,
-      moreCharactersToGo: (count) => `อีก ${count} ตัวอักษร`,
+      lettersMissing: (count) => `อีก ${count} ตัวอักษร`,
+      lettersMissingEnglish: (count) => `อีก ${count} ตัวอักษร เป็นภาษาอังกฤษ`,
+      lettersLeft: (count) => `เหลืออีก ${count} ตัวอักษร`,
       moreCharacters: (count) => `อีก ${count} ตัวอักษร`,
       fundLoanTitle: (name) => `ปล่อยกู้ให้ ${name}`,
       fundedLoanBody: (name) => `คุณได้ปล่อยกู้ให้ ${name} แล้ว หากผู้ยืมชำระคืน เงินจะถูกส่งเข้ากระเป๋าเงินของคุณโดยอัตโนมัติ`,
@@ -70,7 +81,9 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
    },
    vi: {
       uniqueLenders: (count) => `${count} người cho vay khác nhau`,
-      moreCharactersToGo: (count) => `Còn ${count} ký tự nữa`,
+      lettersMissing: (count) => `Còn thiếu ${count} ký tự`,
+      lettersMissingEnglish: (count) => `Còn thiếu ${count} ký tự, bằng tiếng Anh.`,
+      lettersLeft: (count) => `Còn chỗ cho ${count} ký tự`,
       moreCharacters: (count) => `Còn ${count} ký tự nữa`,
       fundLoanTitle: (name) => `Cấp vốn cho khoản vay của ${name}`,
       fundedLoanBody: (name) => `Bạn đã cấp vốn cho khoản vay của ${name}. Nếu người vay trả nợ, tiền sẽ tự động được gửi vào ví của bạn.`,
