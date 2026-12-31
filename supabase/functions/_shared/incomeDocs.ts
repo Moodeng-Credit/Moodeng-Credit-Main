@@ -1087,11 +1087,14 @@ export const MONEY_CUT_OFF_REASON = 'cut off: the amount and balance columns are
 const MONEY_LISTS = new Set(['gcash_history', 'maya_history', 'bank_statement']);
 const MIN_CUT_ROWS = 3;
 const MIN_CUT_SHARE = 0.25;
+// A bank app's notice that phone load was asked for or went through ("Load Payment Submitted", "Successful Load Payment DATA 50")
+// prints the pack and never the price: nothing on it is cut off (2026-12-31, a good page with four of them refused a whole send).
+const LOAD_NOTICE = /\bload payment\b/i;
 /** Is this read a money list with its amounts cut off? Pure. */
 export const moneyCutOff = (raw: Record<string, unknown>): boolean => {
    if (!MONEY_LISTS.has(String(raw.doc_type))) return false;
    const rows = arr<Record<string, unknown>>(raw.transactions);
-   const bare = rows.filter((t) => t && String(t.date ?? '').trim() && String(t.description ?? '').trim() && numOrNull(t.amount) == null).length;
+   const bare = rows.filter((t) => t && String(t.date ?? '').trim() && String(t.description ?? '').trim() && numOrNull(t.amount) == null && !LOAD_NOTICE.test(`${t.description} ${t.source_text ?? ''}`)).length;
    if (bare >= MIN_CUT_ROWS && bare >= rows.length * MIN_CUT_SHARE) return true;
    // The reader's own mark is not enough while rows still show their amounts (tried on 24 real photo histories,
    // 2026-12-22: a bank app list with a floating button over the cents of a few rows was marked, 4 rows of 23 bare).
