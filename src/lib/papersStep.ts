@@ -130,6 +130,9 @@ export const SAW_APPS = {
    securitybank: 'Security Bank'
 } as const;
 export type SawApp = keyof typeof SAW_APPS;
+/** The days one account of a send shows; last4 = the end of its number, when it is printed. */
+export type AccountDays = DayRange & { days: number; last4?: string };
+
 /**
  * What we saw on the newest send, for the fix card (@/lib/paperFaults). Fixed values only: never the model's own words, a name
  * or an amount. Every field is optional; without it the card says what the row already tells.
@@ -156,10 +159,15 @@ export type PaperSaw = {
    /** half_month: the same payslip twice. */
    same?: true;
    shape?: 'one_screen' | 'one_day';
-   cut?: 'amounts' | 'top' | 'corners';
+   /** short_history: `pages` = its last pages are not in the file, and `to` is the last day we have. No card says it yet. */
+   cut?: 'amounts' | 'top' | 'corners' | 'pages';
+   /** short_history: one send with this many accounts of one bank or app, and the days of each. One month of ONE of them is needed. No card says it yet. */
+   accounts?: number;
+   account_days?: AccountDays[];
    /** cut_off: the page numbers that are not in the file, out of how many. */
    pages?: { missing: number[]; of: number };
-   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file';
+   /** no_money: `no_rows` = the page has its dates but no list of transactions. No card says it yet. */
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows';
    flow?: 'out_only' | 'small' | 'empty';
    /** Only when the own-name check already says so. */
    other_name?: true;
@@ -258,10 +266,10 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
 
 const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'other'] as const;
 const SAW_SHAPES = ['one_screen', 'one_day'] as const;
-const SAW_CUTS = ['amounts', 'top', 'corners'] as const;
+const SAW_CUTS = ['amounts', 'top', 'corners', 'pages'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
 const LIST_TOPS = ['shown', 'not_shown'] as const;
-const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file'] as const;
+const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows'] as const;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
 const countOf = (v: unknown, max = 50): number | undefined =>
@@ -277,6 +285,13 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       const [a, b] = [dayOf(x.from), dayOf(x.to)];
       return a && b && a <= b ? { from: a, to: b } : null;
    });
+   const accounts = countOf(r.accounts, 10);
+   const accountDays = (Array.isArray(r.account_days) ? r.account_days : []).flatMap((a: unknown): AccountDays[] => {
+      const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
+      const [first, last, days] = [dayOf(x.from), dayOf(x.to), countOf(x.days, 1100)];
+      if (!first || !last || first > last || !days) return [];
+      return [{ from: first, to: last, days, ...(typeof x.last4 === 'string' && /^\d{4}$/.test(x.last4) ? { last4: x.last4 } : {}) }];
+   });
    const p = r.pages && typeof r.pages === 'object' ? (r.pages as Record<string, unknown>) : {};
    const of = countOf(p.of, 200);
    const missing = (Array.isArray(p.missing) ? p.missing : []).map((n: unknown) => countOf(n, of ?? 0));
@@ -291,6 +306,9 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       same: r.same === true || undefined,
       shape: oneOf(SAW_SHAPES, r.shape),
       cut: oneOf(SAW_CUTS, r.cut),
+      accounts: accounts && accounts > 1 ? accounts : undefined,
+      // One account we can't read the days of = the list is not whole: only how many there are.
+      account_days: accounts && accounts > 1 && accountDays.length === accounts ? accountDays : undefined,
       pages: of && missing.length && missing.every((n) => n !== undefined) ? { missing: missing as number[], of } : undefined,
       why: oneOf(SAW_WHYS, r.why),
       flow: oneOf(SAW_FLOWS, r.flow),

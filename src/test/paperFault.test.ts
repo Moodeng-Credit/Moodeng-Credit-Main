@@ -279,6 +279,20 @@ describe('without `saw`: only what the row tells today', () => {
       };
       expect(sawOf(all)).toEqual(all);
       expect(sawOf(all, 'done')).toBeUndefined();
+      // What the made-up test papers found (20261231150000): pages missing, a page without its list, two accounts in one send.
+      const [mine, other] = [
+         { last4: '1111', from: '2026-12-01', to: '2026-12-15', days: 15 },
+         { from: '2026-12-16', to: '2026-12-30', days: 15 }
+      ];
+      expect(sawOf({ cut: 'pages' })).toEqual({ cut: 'pages' });
+      expect(sawOf({ why: 'no_rows' }, 'not_enough', 'no_money')).toEqual({ why: 'no_rows' });
+      expect(sawOf({ accounts: 2, account_days: [mine, other] })).toEqual({ accounts: 2, account_days: [mine, other] });
+      expect(sawOf({ accounts: 2, account_days: [{ ...mine, last4: 'x 12' }, other] })).toEqual({
+         accounts: 2,
+         account_days: [{ from: mine.from, to: mine.to, days: 15 }, other]
+      });
+      expect(sawOf({ accounts: 2, account_days: [mine, { ...other, days: 0 }] })).toEqual({ accounts: 2 });
+      expect(sawOf({ accounts: 1, account_days: [mine] })).toBeUndefined();
       for (const bad of [
          undefined,
          null,
