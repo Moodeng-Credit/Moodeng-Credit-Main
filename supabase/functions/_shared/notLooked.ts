@@ -8,7 +8,9 @@
 
 export const SAMPLE_UNCHECKED_FLAG = 'sample_not_checked';
 export const GARBLED_UNCHECKED_FLAG = 'garbled_not_checked';
-export const NOT_LOOKED: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG]);
+/** Not an AI look: our question whether another account sent the same paper (othersLook.ts). */
+export const OTHERS_UNCHECKED_FLAG = 'other_accounts_not_checked';
+export const NOT_LOOKED: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG]);
 export const notLooked = (flags: ReadonlyArray<{ code: string }> | null | undefined): boolean =>
    (flags ?? []).some((f) => NOT_LOOKED.has(f.code));
 
@@ -25,6 +27,42 @@ export const notLookedFlag = (code: string, files: readonly string[]): { code: s
       severity: 'orange',
       detail: `Not looked at for ${WHAT[code]}: ${which}. Our check gave no answer, nothing the borrower did. Please open ${names.length === 1 ? 'it' : 'them'} yourself.`
    };
+};
+
+export const othersNotCheckedFlag = (): { code: string; severity: 'orange'; detail: string } => ({
+   code: OTHERS_UNCHECKED_FLAG,
+   severity: 'orange',
+   detail: 'Not checked whether another account sent the same paper: our database gave no answer, nothing the borrower did. It is checked again by itself.'
+});
+
+/**
+ * The same on the papers that have no flags: a saved copy (document_scans.doc_checks.not_looked: a link, a bill, a history page) and the
+ * sign-up grade (grade.not_looked). `files` = their paths, for the later look. app_private.papers_not_looked reads both.
+ */
+export type NotLooked = {
+   /** NOT_LOOKED codes that are open. */
+   codes: string[];
+   files: string[];
+   /** The team's line. */
+   line: string;
+   /** Since when it is open, the later looks so far, and when the last one began. */
+   since?: string;
+   tries?: number;
+   at?: string;
+};
+export const NOT_LOOKED_MARK = '🔎 Not looked at';
+const nameOf = (path: string) => path.split('/').pop() || path;
+/** `files` = the paths nobody looked at, for each code. Null = all was looked at. Pure. */
+export const notLookedOf = (open: ReadonlyArray<{ code: string; files: readonly string[] }>, nameFor: (path: string) => string = nameOf): NotLooked | null => {
+   const left = open.filter((o) => o.code === OTHERS_UNCHECKED_FLAG || o.files.length);
+   if (!left.length) return null;
+   const files = [...new Set(left.flatMap((o) => o.files))];
+   const parts = left.map((o) => {
+      if (o.code === OTHERS_UNCHECKED_FLAG) return 'whether another account sent the same paper';
+      const names = [...new Set(o.files.map(nameFor))];
+      return `${WHAT[o.code]} (${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''})`;
+   });
+   return { codes: left.map((o) => o.code), files, line: `${NOT_LOOKED_MARK}: ${parts.join('; ')}. Our check gave no answer, nothing the borrower did. We look again by ourselves.` };
 };
 
 /** One look of a send, kept on the "Not AI-made" check: how many photos, and how many got an answer. */

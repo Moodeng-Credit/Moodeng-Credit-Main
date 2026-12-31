@@ -5,9 +5,13 @@
 // All photos answered: the orange flag goes, and what was found takes its place. IT DECIDES NOTHING: no yes, no no, no message to the
 // borrower. A find is one post to the team; nothing found is said on the paper only. Never on a paper somebody decided about.
 // The tries are kept on the flag itself. Four of them, over a day; then the flag stays and a person looks.
+//
+// The same id may be a saved copy of a paper (a proof link, a bill, a history page) or a sign-up: lateCopies.ts has those.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { rowOverlap } from './fileForensics.ts';
 import { garbledLook } from './garbledWords.ts';
+import { reusedFlags } from './incomeDocChecks.ts';
 import { incomeDocLinkRows } from './incomeDocCards.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import {
@@ -23,15 +27,15 @@ import {
    scoreOf,
    verdictOf
 } from './incomeDocs.ts';
-import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
-import { sampleFlag, sampleIn } from './samplePaper.ts';
+import { copiesDue, LATE_DAYS, LATE_WAITS_H, lateScanLook, lateSignLook, SCAN_FIELDS, SIGN_FIELDS } from './lateCopies.ts';
+import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { seenOnOthers } from './othersLook.ts';
+import { notTheirOwn } from './ownAccounts.ts';
+import { openPhotos, sampleFlag, sampleIn } from './samplePaper.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { callSelf, mainAiUp } from './videoRetry.ts';
 
 const HOUR = 3_600_000;
-const DAYS = 3;
-/** Hours to wait before each try, from the read or the try before. The sweep comes every 30 minutes. */
-const WAITS_H = [0.4, 1.9, 5.9, 11.9];
 const PER_SWEEP = 3;
 
 type OpenFlag = Flag & { tries?: number };
@@ -51,20 +55,23 @@ type Row = {
    score: number | null;
    extracted: Extracted | null;
    metrics: Metrics | null;
+   file_hashes: string[] | null;
+   row_keys: string[] | null;
+   id_hashes: string[] | null;
 };
 const FIELDS =
-   'id, user_id, status, decision, verdict, doc_type, created_at, analyzed_at, files, flags, checks, memo, score, extracted, metrics';
+   'id, user_id, status, decision, verdict, doc_type, created_at, analyzed_at, files, flags, checks, memo, score, extracted, metrics, file_hashes, row_keys, id_hashes';
 const triesOf = (r: Pick<Row, 'flags'>) => Math.max(0, ...(r.flags ?? []).filter((f) => NOT_LOOKED.has(f.code)).map((f) => f.tries ?? 0));
 
 /** Is it this paper's turn? Pure. */
 export const lateLookDue = (r: Pick<Row, 'status' | 'decision' | 'flags' | 'created_at' | 'analyzed_at'>, now: number): boolean => {
-   const wait = WAITS_H[triesOf(r)];
+   const wait = LATE_WAITS_H[triesOf(r)];
    return (
       r.status === 'done' &&
       !r.decision &&
       notLooked(r.flags) &&
       wait !== undefined &&
-      now - Date.parse(r.created_at) < DAYS * 24 * HOUR &&
+      now - Date.parse(r.created_at) < LATE_DAYS * 24 * HOUR &&
       now - Date.parse(r.analyzed_at ?? r.created_at) >= wait * HOUR
    );
 };
@@ -78,7 +85,12 @@ export const afterLateLook = (
    const gone = (r.flags ?? []).filter((f) => l.settled.includes(f.code));
    const kept = (r.flags ?? []).filter((f) => !l.settled.includes(f.code));
    const flags: Flag[] = [...kept, ...l.found.filter((f) => !kept.some((k) => k.code === f.code))];
-   const notAi = buildSections(flags, { ok: true }).find((c) => c.key === 'not_ai') as CheckSection;
+   // Only the checks this was about, as they are with the flags of now.
+   const again = new Map(
+      buildSections(flags, { ok: true })
+         .filter((c) => (c.key === 'unique' ? l.settled.includes(OTHERS_UNCHECKED_FLAG) : c.key === 'not_ai' && l.looks.length > 0))
+         .map((c): [string, CheckSection] => [c.key, c.key === 'not_ai' ? { ...c, looks: l.looks } : c])
+   );
    // Only what the open look had changed can change back: a paper that is with a person for something else stays there.
    const verdict = r.verdict === 'needs_review' ? verdictOf(flags, r.doc_type as Extracted['doc_type']).verdict : r.verdict;
    return {
@@ -86,7 +98,7 @@ export const afterLateLook = (
       risk: riskOf(flags),
       verdict: verdict === 'resend' ? r.verdict : verdict,
       ...(l.found.length && r.score != null && r.extracted && r.metrics ? { score: scoreOf(r.extracted, r.metrics, flags) } : {}),
-      checks: (r.checks ?? []).map((c) => (c.key === 'not_ai' ? { ...notAi, looks: l.looks } : c)),
+      checks: (r.checks ?? []).map((c) => again.get(c.key) ?? c),
       memo: [
          ...(r.memo ?? '').split('\n').filter((line) => !gone.some((f) => line.includes(f.detail))),
          ...l.found.map((f) => `${f.severity === 'red' ? '🔴' : '🟠'} ${f.detail}`)
@@ -97,13 +109,29 @@ export const afterLateLook = (
 export type LateLookDeps = {
    now: () => number;
    aiUp: () => Promise<boolean>;
-   look: (files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>, codes: readonly string[]) => Promise<Looked>;
+   look: (files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>, codes: readonly string[], row: Row) => Promise<Looked>;
 };
 export const lateLookDeps = (svc: SupabaseClient): LateLookDeps => ({
    now: () => Date.now(),
    aiUp: () => mainAiUp(svc),
-   look: async (files, codes) => {
+   look: async (files, codes, row) => {
       const out: Looked = { found: [], settled: [], looks: [] };
+      if (codes.includes(OTHERS_UNCHECKED_FLAG)) {
+         const keys = row.row_keys ?? [];
+         const seen = await seenOnOthers(svc, row.user_id, { hashes: row.file_hashes ?? [], keys, idHashes: row.id_hashes ?? [] });
+         if (seen.answered) {
+            const strangers = await notTheirOwn(svc, row.user_id, [...seen.files, ...seen.rows, ...seen.ids].map((r) => r.user_id));
+            out.settled.push(OTHERS_UNCHECKED_FLAG);
+            if (row.extracted)
+               out.found.push(
+                  ...reusedFlags(row.extracted, {
+                     duplicateOf: seen.files.filter((r) => strangers.has(r.user_id)),
+                     rowMatches: seen.rows.filter((r) => strangers.has(r.user_id)).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
+                     idMatches: new Set(seen.ids.map((r) => r.user_id).filter((u) => strangers.has(u))).size
+                  })
+               );
+         }
+      }
       // Side by side: each may take a minute and a half, and a call is stopped after two and a half.
       await Promise.all([
          (async () => {
@@ -111,7 +139,7 @@ export const lateLookDeps = (svc: SupabaseClient): LateLookDeps => ({
             const texts = await pdfWords(files);
             const photos = photosForSample(files, texts);
             const print = await sampleIn(photos, texts, () => geminiKeyOf(svc));
-            const open = print?.sample ? 0 : print?.photos ? print.photos.filter((p) => !p.read).length : photos.length;
+            const open = openPhotos(print, photos).length;
             if (print?.sample) out.found.push(sampleFlag(print.sample));
             if (!open) out.settled.push(SAMPLE_UNCHECKED_FLAG);
             out.looks.push({ look: 'sample', photos: photos.length, answered: photos.length - open });
@@ -129,11 +157,16 @@ export const lateLookDeps = (svc: SupabaseClient): LateLookDeps => ({
    }
 });
 
-/** {"late_looks": "<id>"}: one paper. */
+/** {"late_looks": "<id>"}: one paper, whichever of the three it is. */
 export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: boolean } = {}, deps: LateLookDeps = lateLookDeps(svc)) {
    const { data } = await svc.from('income_documents').select(FIELDS).eq('id', id).maybeSingle();
    const r = data as Row | null;
-   if (!r) return { ok: false, error: 'not found' };
+   if (!r) {
+      const { data: scan } = await svc.from('document_scans').select(SCAN_FIELDS).eq('id', id).maybeSingle();
+      if (scan) return await lateScanLook(svc, scan as unknown as Parameters<typeof lateScanLook>[1], opts, { now: deps.now });
+      const { data: sign } = await svc.from('pre_screenings').select(SIGN_FIELDS).eq('id', id).maybeSingle();
+      return sign ? await lateSignLook(svc, sign as unknown as Parameters<typeof lateSignLook>[1], opts, { now: deps.now }) : { ok: false, error: 'not found' };
+   }
    if (!opts.dry && !lateLookDue(r, deps.now())) return { ok: false, error: 'not due' };
    const codes = [...new Set((r.flags ?? []).filter((f) => NOT_LOOKED.has(f.code)).map((f) => f.code))];
    if (!codes.length) return { ok: false, error: 'nothing open' };
@@ -153,7 +186,7 @@ export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: bo
       if (!blob) return { ok: false, error: 'a file is gone' };
       files.push({ name: f.name ?? f.path, mime: (f.mime ?? blob.type).toLowerCase(), bytes: new Uint8Array(await blob.arrayBuffer()) });
    }
-   const looked = await deps.look(files, codes);
+   const looked = await deps.look(files, codes, r);
    const found = looked.found.map((f) => f.code);
    if (opts.dry || !looked.settled.length)
       return { ok: !!looked.settled.length, looks: looked.looks, found, left: codes.filter((c) => !looked.settled.includes(c)) };
@@ -200,7 +233,7 @@ export async function startLateLooks(
                .select('id, status, decision, flags, created_at, analyzed_at')
                .eq('status', 'done')
                .is('decision', null)
-               .gte('created_at', new Date(now - DAYS * 24 * HOUR).toISOString())
+               .gte('created_at', new Date(now - LATE_DAYS * 24 * HOUR).toISOString())
                .contains('flags', JSON.stringify([{ code }]))
                .order('created_at', { ascending: false })
                .limit(50)
@@ -211,7 +244,7 @@ export async function startLateLooks(
             .flatMap((l) => (l.data ?? []) as Array<Pick<Row, 'id' | 'status' | 'decision' | 'flags' | 'created_at' | 'analyzed_at'>>)
             .map((r) => [r.id, r])
       );
-      const due = [...rows.values()].filter((r) => lateLookDue(r, now)).sort((a, b) => triesOf(a) - triesOf(b));
+      const due = [...[...rows.values()].filter((r) => lateLookDue(r, now)).map((r) => ({ id: r.id, tries: triesOf(r) })), ...(await copiesDue(svc, now))].sort((a, b) => a.tries - b.tries);
       if (!due.length) return [];
       if (!(await up())) return [`waiting for our AI: ${due.length}`];
       const go = due.slice(0, PER_SWEEP);

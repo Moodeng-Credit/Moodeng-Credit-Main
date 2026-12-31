@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { agreed, findGarbled, garbledFlag, garbledIn, garbledWordsOn, wordsOf, type WordsRead, wrongName } from './garbledWords.ts';
+import { agreed, findGarbled, garbledFlag, garbledLook, garbledWordsOn, wordsOf, type WordsRead, wrongName } from './garbledWords.ts';
 
 const read = (words: string[], names: Array<[string, string]> = []): WordsRead =>
    wordsOf({ wrong_words: words.map((w) => ({ printed: w.split('>')[0], should_be: w.split('>')[1] })), names: names.map(([printed, is]) => ({ printed, is })) });
@@ -86,8 +86,8 @@ Deno.test('a clean photo is read once, a suspect one twice, and a failed read fi
    assertEquals(calls, 2);
    assertEquals(await findGarbled([photo], with_(null)), []);
    assertEquals(await findGarbled([photo], () => Promise.reject(new Error('down'))), []);
-   assertEquals(await garbledIn([photo], () => Promise.resolve(null)), null);
-   assertEquals(await garbledIn([], () => Promise.reject(new Error('never asked'))), null);
+   assertEquals((await garbledLook([photo], () => Promise.resolve(null))).flag, null);
+   assertEquals((await garbledLook([], () => Promise.reject(new Error('never asked')))).flag, null);
 });
 
 Deno.test('odd answers from the reader never break it', () => {

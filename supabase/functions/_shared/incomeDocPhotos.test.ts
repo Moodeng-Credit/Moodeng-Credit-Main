@@ -938,3 +938,25 @@ e2e('a payslip: the screenshot is asked once for all payslips, and the history n
    await run(null, () => analyseIncomeDocument(cash.svc, D(1), 'key'), DATED_SLIP);
    assertEquals(ids(cash.doc()), ['p1', 'p2']);
 });
+
+e2e('our database does not say whether another account sent it: no automatic yes, the team is told, they are not', async () => {
+   proofread = {};
+   const good = world();
+   await readIt(good);
+   assertEquals([good.doc().decision, flagCodes(good.doc()).includes('other_accounts_not_checked')], ['approved', false]);
+   const w = world();
+   const from = w.svc.from.bind(w.svc);
+   const none: Any = new Proxy({}, { get: (_t, k) => (k === 'then' ? (ok: Any) => ok({ data: null, error: { message: 'timeout' } }) : () => none) });
+   const svc = { ...w.svc, rpc: w.svc.rpc, storage: w.svc.storage, from: (table: string) => {
+      const q = from(table);
+      return new Proxy(q, { get: (t, k: string) => (k === 'select' ? (...a: Any[]) => {
+         const next = t.select(...a);
+         return new Proxy(next, { get: (n, j: string) => (j === 'overlaps' ? () => none : typeof n[j] === 'function' ? n[j].bind(n) : n[j]) });
+      } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+   } } as Any;
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(svc, D(1), 'key'));
+   const d = w.doc();
+   assertEquals([d.decision ?? null, flagCodes(d).includes('other_accounts_not_checked')], [null, true]);
+   assertEquals(d.checks.find((c: Any) => c.key === 'unique').status, 'skip');
+   assert(!/another account|other account/i.test(toBorrower(sent)));
+});
