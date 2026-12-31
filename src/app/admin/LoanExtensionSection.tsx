@@ -16,6 +16,7 @@ import {
    type LoanNotifyResult,
    quotePaidExtension
 } from './adminSupabase';
+import ExtensionInApp from './ExtensionInApp';
 import { paidCapWarning, type PaidExtensionKind, type PaidExtensionQuote, paidUsd, parsePaidFee } from './paidExtension';
 
 function contactLine(party: ComingDueParty | null): string {
@@ -383,6 +384,9 @@ export default function LoanExtensionSection({
                           ? `Extend 1 ${paidMode} for ${paidUsd(paidFee)} fee & notify both parties`
                           : 'Extend loan & notify both parties'}
                   </button>
+                  {paidMode && !outcome ? (
+                     <ExtensionInApp borrowerId={selected.borrower?.id ?? null} key={selected.id} kind={paidMode} loanId={selected.id} />
+                  ) : null}
 
                   {outcome ? (
                      <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-4 text-base font-bold text-emerald-200">
