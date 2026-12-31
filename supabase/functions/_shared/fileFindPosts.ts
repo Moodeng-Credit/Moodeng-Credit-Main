@@ -1,6 +1,6 @@
 // One short post to the team for a new file with an AI find or a "can't be real" find (George, 2026-12-31: "One short post
 // per new file, AI or can't-be-real findings only, never twice"). Which files, and never the same one twice: the database
-// (take_file_finds, migration 20261231170000_file_find_posts.sql). The words are the admin's own (CHECK_SAYS). It decides
+// (take_file_finds, migration 20261231180000_file_find_posts.sql). The words are the admin's own (CHECK_SAYS). It decides
 // nothing and no borrower sees it. Runs every 15 minutes in loan-weekly-digest.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 

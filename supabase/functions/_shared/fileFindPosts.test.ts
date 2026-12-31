@@ -33,7 +33,7 @@ Deno.test('the card: whose file, what was found, when it came, one button', () =
 });
 
 Deno.test('the first line starts with the words the database rule looks for', async () => {
-   const sql = await Deno.readTextFile(new URL('../../migrations/20261231170000_file_find_posts.sql', import.meta.url));
+   const sql = await Deno.readTextFile(new URL('../../migrations/20261231180000_file_find_posts.sql', import.meta.url));
    assertStringIncludes(sql, `select 26, '^${FILE_FIND_TITLE}'`);
    assert(toTelegram(fileFindCard(find(), null)).startsWith(FILE_FIND_TITLE));
 });
