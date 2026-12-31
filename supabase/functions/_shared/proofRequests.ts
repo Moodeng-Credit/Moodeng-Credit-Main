@@ -556,7 +556,8 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    if (!opts.dry) {
       // A read that checked less never replaces one that checked more.
       const before = row.ai_read as (Partial<FollowupRead> & { at?: string }) | null;
-      const current = !!before?.at && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? ''));
+      const answered = (row.ai_ask as ProofAsk | null)?.done_at ?? '';
+      const current = !!before?.at && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? '')) && !(Date.parse(before.at) < Date.parse(answered));
       if (before && current && checkedLess(read, before))
          return { ok: false, error: 'the numbers could not be copied, the old read stays' };
       const { error } = await supabase
@@ -882,9 +883,9 @@ const postFollowupRead = async (
             ? [
                  `💬 ${who} answered the AI's questions`,
                  ...answered,
-                 '⚠️ The AI couldn’t read it again with the answers: please read them by hand.'
+                 '⚠️ The AI couldn’t read it again with the answers: please read them by hand. We also try again by ourselves.'
               ].join('\n\n')
-            : `⚠️ The AI couldn't read ${who}'s proof — please read it by hand.`;
+            : `⚠️ The AI couldn't read ${who}'s proof — please read it by hand. We also try again by ourselves.`;
          if (chatId) {
             await sendTelegramMessage(chatId, sorry.slice(0, 3900), {
                inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]]
