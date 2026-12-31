@@ -80,6 +80,7 @@ import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, type AskItem, askRounds, f
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
+import { inTheirPlace, rowsOnce, twiceWords } from './rowsOnce.ts';
 import { rowsToPutBack } from './rowsPutBack.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
@@ -1299,31 +1300,14 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    if (!read.length) return parts[0];
    const first = <K extends keyof Extracted>(k: K) => read.map((p) => p[k]).find((v) => v !== null && v !== undefined) ?? null;
    const typed = read.map((p) => p.doc_type).filter((t) => t !== 'other');
-   // Overlapping screenshots repeat rows, and two reads word a row differently, so a row with a running
-   // balance is the same row when date, amount and balance match; without a balance, the wording decides.
-   // Only a row ANOTHER page (or another read) already gave is a copy: an overlap repeats a row on the next
-   // screenshot. Twice on one page is two real rows (two identical same-day rows on one
+   // Overlapping screenshots repeat rows, and so does a PDF sent with screenshots of the same days: each payment once
+   // (rowsOnce.ts says what the same row is). Twice on one page is two real rows (two identical same-day rows on one
    // statement page were once kept once, and the missing row became a red "closing balance doesn't add up").
-   const kept = new Map<string, number>();
    const readOf = new Map<ExtractedTransaction, number>();
-   const copies: ExtractedTransaction[] = [];
-   const joined = readsInOrder(read.map((p) => p.transactions))
-      .flatMap((rows, from) => {
-         const here = new Map<string, number>();
-         return rows.filter((t) => {
-            readOf.set(t, from);
-            const key = t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
-            const onPage = `${t.page}|${key}`;
-            const n = (here.get(onPage) ?? 0) + 1;
-            here.set(onPage, n);
-            if (n <= (kept.get(key) ?? 0)) {
-               copies.push(t);
-               return false;
-            }
-            kept.set(key, n);
-            return true;
-         });
-      })
+   const ordered = readsInOrder(read.map((p) => p.transactions));
+   ordered.forEach((rows, from) => rows.forEach((t) => readOf.set(t, from)));
+   const { rows: once, copies } = rowsOnce(ordered);
+   const inOrder = once
       .sort((a, b) => a.date.localeCompare(b.date))
       // A row read twice from an overlap, with a wrong amount, breaks the running balance where the rows
       // either side of it join up exactly: that row is the misread copy, so it's dropped. Only a row that another read
@@ -1344,6 +1328,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
                (words(o) === words(t) || o.amount === t.amount || o.balance === t.balance)
          );
       });
+   const joined = inTheirPlace(inOrder);
    // The balance printed with the newest rows. Two reads of the last day that print different ones: neither is used.
    const lastDay = joined[joined.length - 1]?.date;
    const ends = [...new Set(read.filter((p) => p.closing_balance != null && lastDay && p.transactions.some((t) => t.date === lastDay)).map((p) => p.closing_balance as number))];
@@ -1380,6 +1365,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       id_numbers: read.flatMap((p) => p.id_numbers ?? []),
       slips: slipsOnce(slips, (s) => JSON.stringify([s.period_start, s.period_end, s.gross_pay, s.net_pay])),
       ...(back.length ? { rows_put_back: back.length } : {}),
+      ...(copies.length > back.length ? { rows_twice: copies.length - back.length } : {}),
       ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {})
    };
 };
@@ -4412,7 +4398,9 @@ export const analyseIncomeDocument = async (
    // Only the AI calls it betting, or the photos could not be checked: for the team, no automatic approval.
    flags.push(...gamblingSeen.hold);
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
-   const memo = buildMemo(doc, metrics, flags) + monthLine;
+   const mixed = loaded.some((f) => f.mime === 'application/pdf') && loaded.some((f) => f.mime !== 'application/pdf');
+   const cameTwice = twiceWords(doc.rows_twice, mixed);
+   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '');
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);
@@ -4453,7 +4441,7 @@ export const analyseIncomeDocument = async (
    const papersLine = onFileLines(earlierHistories.slice(0, 3), await statementsOnCard(supabase, row.user_id)).join('\n');
    const checks = withPayAccountGap(withMoneyOut(honestChecks(buildSections(flags, {
       ok: true,
-      note: `${allRows(doc).length} rows read${others.length ? ` from ${others.length + 1} accounts` : ''}${signFix.flipped ? `, ${signFix.flipped} sign${signFix.flipped === 1 ? '' : 's'} set from the printed balance` : ''}${locked ? ' (a locked PDF was skipped)' : ''}${unsupported ? ' (a HEIC photo was skipped)' : ''}`
+      note: `${allRows(doc).length} rows read${others.length ? ` from ${others.length + 1} accounts` : ''}${cameTwice ? `, ${cameTwice}` : ''}${signFix.flipped ? `, ${signFix.flipped} sign${signFix.flipped === 1 ? '' : 's'} set from the printed balance` : ''}${locked ? ' (a locked PDF was skipped)' : ''}${unsupported ? ' (a HEIC photo was skipped)' : ''}`
    }), evidence), histories), gap);
    // Only a send with rows was checked for gambling (a payslip alone has none to check).
    if (allRows(doc).length || gamblingSeen.photos) checks.push(withWebPayNote(withPhotoNotes(gamblingCheck(gambling), gamblingSeen), flags));
