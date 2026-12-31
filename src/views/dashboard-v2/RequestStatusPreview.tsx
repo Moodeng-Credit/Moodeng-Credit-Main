@@ -10,7 +10,7 @@ import SentRequestStatus from '@/views/dashboard/components/SentRequestStatus';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 
 // /request-status-preview (dev only): every state of the "Your request" card. Made-up requests.
-//   ?only=needs_you  one state · ?lang=fil · ?sheet the "What's missing" sheet · ?sent=held|board the popup after Send
+//   ?only=needs_you  one state · ?lang=fil · ?sheet the "What's missing" sheet (?sheet=income: read, and not enough) · ?sent=held|board the popup after Send
 const draft: DraftRequest = {
    stage: 'draft',
    amount: 20,
@@ -43,6 +43,8 @@ const STATES: Record<string, { request: DraftRequest | SentRequest; card: Reques
    },
    video: { request: draft, card: { key: 'needs_you', now: 0, items: [{ kind: 'video' }] } },
    checking: { request: draft, card: { key: 'checking', now: 1, items: [] } },
+   // Sent before we had read their papers: held by the server, and up by itself when they are okay.
+   reading: { request: { ...sent, hold: 'info', reading: true }, card: { key: 'reading', now: 1, items: [] } },
    ready: { request: draft, card: { key: 'ready', now: 2, items: [] } },
    team_paper: { request: sent, card: { key: 'team', now: 1, items: [paper('Payslips for the whole month')], noResend: true } },
    team: { request: sent, card: { key: 'team', now: 1, items: [] } },
@@ -107,7 +109,13 @@ export default function RequestStatusPreview() {
                     )
                  )}
          </div>
-         {params.has('sheet') ? <RequestFixSheet language={language} onClose={nothing} preview={info} /> : null}
+         {params.has('sheet') ? (
+            <RequestFixSheet
+               language={language}
+               onClose={nothing}
+               preview={params.get('sheet') === 'income' ? { ...info, token: null, items: [], income: { why: 'weak', days: 30 } } : info}
+            />
+         ) : null}
          {popup ? (
             <SuccessModal
                clickOutsideRef={undefined}

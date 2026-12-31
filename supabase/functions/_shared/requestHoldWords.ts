@@ -107,6 +107,17 @@ export const holdWords = (reason: string | null): HoldWords => {
    };
 };
 
+/**
+ * The line above the team's new-request card for a request that was sent before we had read its papers
+ * (public.request_read_message, migration 20261231235500). null = not one of those: the card's own words. Pure.
+ */
+export const readWaitCardNote = (state: unknown): string | null =>
+   state === 'unread'
+      ? '⏸ Claude still has to read their papers (next batch). Not on the board yet: it goes up by itself when they are good. Nothing to do.\n\n'
+      : state === 'needs' || state === 'question'
+        ? '⏸ Not on the board yet: their proof of income is not enough so far, and the app asks them. It goes up by itself when it is. Nothing to do.\n\n'
+        : null;
+
 /** The line above the team's new-request card for a held request without a note of its own. */
 export const holdCardNote = (reason: string | null): string =>
    reason === 'no_show'

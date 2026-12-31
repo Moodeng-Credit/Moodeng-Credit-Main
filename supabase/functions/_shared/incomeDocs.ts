@@ -5382,6 +5382,15 @@ export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason
 // The Messenger card under the text: its own line, so it doesn't repeat the text's title as a second bubble.
 const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send a different one 👇', approved: 'Open Moodeng 👇', toSend: 'Your request is waiting 👇', toAdd: 'Almost there 👇' };
 
+/** Their loan request waits for their papers to be read: it tells them itself (requestRead.ts). Cannot tell = no. */
+const requestTells = async (supabase: SupabaseClient, userId: string): Promise<boolean> => {
+   try {
+      return (await supabase.rpc('request_read_waits_for', { p_user: userId })).data === true;
+   } catch {
+      return false;
+   }
+};
+
 /**
  * Tell the borrower on push, Messenger, Telegram and email (whichever they have): a decision or a
  * resend ask. With `card` (a decision tapped on the Telegram card), say under that card where it
@@ -5410,6 +5419,11 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
          );
       }
       return { ok: true, sent: [] as string[], skipped: 'cannot_request' };
+   }
+   // Their request is in and waits for exactly this paper: the next message is "your request is on the board" (requestRead.ts), or the one
+   // thing it still needs. "Approved" before it would be a second message that says less.
+   if (kind === 'approved') {
+      if (await requestTells(supabase, row.user_id)) return { ok: true, sent: [] as string[], skipped: 'request_tells' };
    }
    // Indonesia track: in Bahasa on Telegram, always (instead of the English Telegram copy below).
    const idTrack = await isIdTrackUser(supabase, row.user_id);

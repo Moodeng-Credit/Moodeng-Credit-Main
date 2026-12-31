@@ -4,7 +4,10 @@ export const filPapers: Record<string, string> = {
    'We got your paper 💜': 'Natanggap na namin ang papel mo 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Magme-message kami sa iyo kapag may sagot na. Hindi na kailangang i-send ulit.',
-   'You can go back and send your request now.': 'Puwede ka nang bumalik at i-send ang request mo ngayon.',
+   'You can send your request now. We will read your paper after that.':
+      'Puwede mo nang i-send ang request mo ngayon. Babasahin namin ang papel mo pagkatapos.',
+   'We read new papers a few times a day. No need to send it again.':
+      'Ilang beses sa isang araw kami nagbabasa ng bagong papers. Hindi na kailangang i-send ulit.',
    'You can finish your loan request after we read it.': 'Matatapos mo ang loan request mo pagkatapos naming basahin ito.',
    'You can close this page.': 'Puwede mo nang isara ang page na ito.',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':

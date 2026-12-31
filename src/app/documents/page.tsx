@@ -961,7 +961,9 @@ export default function DocumentsPage({
                      title={waitingRead ? 'We got your paper 💜' : answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
                      subtitle={
                         waitingRead
-                           ? 'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.'
+                           ? canSendNow
+                              ? 'We read new papers a few times a day. No need to send it again.'
+                              : 'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.'
                            : signupOpen
                              ? 'But your sign-up is not finished yet.'
                              : 'The team is reviewing your document.'
@@ -980,7 +982,7 @@ export default function DocumentsPage({
                      ) : waitingRead ? (
                         <b>
                            {canSendNow
-                              ? 'You can go back and send your request now.'
+                              ? 'You can send your request now. We will read your paper after that.'
                               : fromLoan
                                 ? 'You can finish your loan request after we read it.'
                                 : 'You can close this page.'}

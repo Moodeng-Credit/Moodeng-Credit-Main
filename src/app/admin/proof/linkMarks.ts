@@ -32,7 +32,8 @@ export interface MarkedLink {
    id: string;
    status: string;
    submitted_at: string | null;
-   items?: ReadonlyArray<{ id: string; label?: string }> | null;
+   /** claude: the paper is in Claude's waiting line, no person has to look (app_private.papers_items). */
+   items?: ReadonlyArray<{ id: string; label?: string; claude?: boolean }> | null;
    ai_read?: { at?: string; marks?: PaperMark[] } | null;
    ai_ask?: { done_at?: string } | null;
 }
@@ -79,6 +80,9 @@ const ASK_WITHIN_MS = 48 * HOUR_MS;
 /** Agents and betting: a person decides, whatever the papers look like. */
 const aboutBetting = (link: MarkedLink) => (link.items ?? []).some((item) => /^(bet|agent)_/.test(item.id));
 
+/** The papers rule filed it for papers they sent with their loan request, and Claude has not read one of them yet. Pure. */
+const allWithClaude = (link: MarkedLink) => Boolean(link.items?.length) && link.items!.every((item) => item.claude === true);
+
 export interface LinkMove {
    whose: 'app' | 'team';
    /** What the app does with it, when it is the app's. */
@@ -89,6 +93,7 @@ export interface LinkMove {
 
 /** Whose move a sent-in link is. Pure. */
 export function linkMove(link: MarkedLink, answer: LinkAnswer | null | undefined, now: number = Date.now()): LinkMove {
+   if (allWithClaude(link)) return { whose: 'app', does: 'reads' };
    if (!answer || aboutBetting(link)) return { whose: 'team' };
    const sent = Date.parse(link.submitted_at ?? '');
    const age = Number.isNaN(sent) ? Infinity : now - sent;
@@ -108,6 +113,7 @@ const plain = (why: string | null) =>
 /** The one line on top of a sent-in link: what happens next. null = nothing sure to say (no answer from the database). Pure. */
 export function linkLine(link: MarkedLink, answer: LinkAnswer | null | undefined, now: number = Date.now()): string | null {
    if (link.status !== 'submitted') return null;
+   if (allWithClaude(link)) return 'Claude reads it at the next batch. Nothing to do.';
    if (aboutBetting(link)) return 'One of you decides: about betting.';
    if (!answer?.mark) return null;
    const { whose, late } = linkMove(link, answer, now);

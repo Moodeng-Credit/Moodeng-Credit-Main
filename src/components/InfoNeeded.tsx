@@ -5,6 +5,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
    afterRead,
    fetchInfoNeeded,
+   incomeDays,
    INFO_NEEDED_COPY,
    type InfoNeeded,
    infoNeededCount,
@@ -296,6 +297,25 @@ export function InfoNeededRows({
                <button className={gold ? 'ns-btn' : buttonClass} onClick={send} type="button">
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
                </button>
+            </div>
+         ) : null}
+         {info.income ? (
+            <div className={rowClass} data-testid="income-again">
+               <div className="min-w-0">
+                  <p className={labelClass}>{copy.income}</p>
+                  <p className={hintClass}>{copy.incomeWhy[info.income.why]}</p>
+                  <p className={`${hintClass} !mt-2`}>{copy.incomeSend}</p>
+                  <p className="mt-1 text-[15px] font-semibold leading-[20px] tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]">
+                     {incomeDays(info.income.days)}
+                  </p>
+               </div>
+               <a
+                  className={gold ? 'ns-btn' : buttonClass}
+                  href={`/documents?again=1${info.amount ? `&amount=${info.amount}` : ''}`}
+                  onClick={onSend}
+               >
+                  {copy.send}
+               </a>
             </div>
          ) : null}
          {info.locked ? (

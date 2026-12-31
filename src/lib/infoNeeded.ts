@@ -14,7 +14,13 @@ export type InfoNeeded = {
    locked: { doc: string; files: string[]; triesLeft: number } | null;
    /** A locked PDF they sent through a proof link; files = what it was asked as ("Your latest payslip"). */
    lockedLink?: LockedLink | null;
+   /** Their request waits for a proof of income that is enough for its amount: we read the one they sent and it is not. */
+   income?: IncomeAgain | null;
 };
+/** Why the one they sent does not count (incomeDocGate `missing`), and how many days of history to send. */
+export type IncomeAgain = { why: 'none' | 'weak' | 'months' | 'fresh' | 'unread'; days: number };
+/** What it is called on their screens. */
+export const CLEARER_PROOF = 'A clearer proof of income';
 export type LockedLink = { token: string; files: string[]; triesLeft: number };
 
 const strings = (raw: unknown) => (Array.isArray(raw) ? raw : []).filter((f): f is string => typeof f === 'string' && f !== '');
@@ -78,6 +84,7 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
          ? [{ label: i.label.trim(), hint: typeof i.hint === 'string' && i.hint.trim() ? i.hint.trim() : null, ...(i.kind === 'question' ? { kind: 'question' as const } : {}) }]
          : [];
    });
+   const income = parseIncomeAgain(r.income);
    return {
       amount: Number.isFinite(amount) && amount > 0 ? amount : null,
       token,
@@ -90,13 +97,25 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
                  triesLeft: typeof locked.tries_left === 'number' ? locked.tries_left : 5
               }
             : null,
-      lockedLink: lockedLink ? parseLockedLink(lockedLink, typeof lockedLink.token === 'string' ? lockedLink.token : '') : null
+      lockedLink: lockedLink ? parseLockedLink(lockedLink, typeof lockedLink.token === 'string' ? lockedLink.token : '') : null,
+      ...(income ? { income } : {})
    };
 }
 
+function parseIncomeAgain(raw: unknown): IncomeAgain | null {
+   if (!raw || typeof raw !== 'object') return null;
+   const r = raw as { missing?: unknown; months?: unknown };
+   const why = (['weak', 'months', 'fresh', 'unread'] as const).find((w) => w === r.missing) ?? 'none';
+   return { why, days: 30 * Math.max(1, typeof r.months === 'number' ? Math.round(r.months) : 1) };
+}
+
+const dayWords = (ms: number) => new Date(ms).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
+/** "Dec 2, 2026 – Dec 31, 2026": the first and the last day to send, Manila. Pure. */
+export const incomeDays = (days: number, now = Date.now()): string => `${dayWords(now - (days - 1) * 86_400_000)} – ${dayWords(now)}`;
+
 /** How many separate things we still need from them. Pure. */
 export const infoNeededCount = (info: InfoNeeded | null | undefined): number =>
-   info ? info.items.length + (info.locked ? 1 : 0) + (info.lockedLink ? 1 : 0) : 0;
+   info ? info.items.length + (info.locked ? 1 : 0) + (info.lockedLink ? 1 : 0) + (info.income ? 1 : 0) : 0;
 
 /** One read: who is signed in (null = nobody), and what we need from them (null = it couldn't be read). */
 export type InfoNeededRead = { user: string | null; info: InfoNeeded | null };
@@ -180,7 +199,16 @@ export const INFO_NEEDED_COPY = {
          file ? paperTitle('Screenshots of', 'Screenshots:', file) : { words: 'Screenshots of your PDF', paper: null },
       linkShotsHint: 'Your PDF didn’t open. Open it on your phone and take a screenshot of every page.',
       sendingShots: 'Sending…',
-      shotsFailed: 'That didn’t send. Use up to 10 photos, then try again.'
+      shotsFailed: 'That didn’t send. Use up to 10 photos, then try again.',
+      income: CLEARER_PROOF,
+      incomeWhy: {
+         none: 'We need one for this amount.',
+         weak: 'The one you sent doesn’t show your income clearly enough.',
+         months: 'The one you sent shows too few days for this amount.',
+         fresh: 'The one you sent is too old for this loan.',
+         unread: 'We couldn’t read the one you sent. Sorry, that was on our side.'
+      },
+      incomeSend: 'Send your GCash, Maya or bank history for these days, every page. Payslips for the same days are fine too.'
    },
    // FIL: native check
    fil: {
@@ -209,7 +237,16 @@ export const INFO_NEEDED_COPY = {
          file ? { words: 'Screenshots:', paper: file } : { words: 'Screenshots ng PDF mo', paper: null },
       linkShotsHint: 'Hindi nabuksan ang PDF mo. Buksan ito sa phone mo at i-screenshot ang bawat page.',
       sendingShots: 'Sine-send…',
-      shotsFailed: 'Hindi na-send. Hanggang 10 photos lang, tapos subukan ulit.'
+      shotsFailed: 'Hindi na-send. Hanggang 10 photos lang, tapos subukan ulit.',
+      income: 'Mas malinaw na proof of income',
+      incomeWhy: {
+         none: 'Kailangan namin ito para sa amount na ito.',
+         weak: 'Hindi masyadong malinaw ang kita mo sa sinend mo.',
+         months: 'Kulang ang mga araw sa sinend mo para sa amount na ito.',
+         fresh: 'Masyado nang luma ang sinend mo para sa loan na ito.',
+         unread: 'Hindi namin nabasa ang sinend mo. Pasensya na, sa amin ang problema.'
+      },
+      incomeSend: 'I-send ang GCash, Maya o bank history mo para sa mga araw na ito, lahat ng page. Okay din ang payslips sa parehong mga araw.'
    }
 } as const;
 export type InfoNeededLanguage = keyof typeof INFO_NEEDED_COPY;

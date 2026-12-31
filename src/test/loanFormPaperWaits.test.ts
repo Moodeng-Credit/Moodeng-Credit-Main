@@ -307,6 +307,67 @@ describe('the loan form while a paper waits to be read', () => {
    });
 });
 
+// George, 2026-12-31: send now, held until the papers are read (get_income_doc_requirement hold_unread).
+describe('the server holds a request until we have read its papers', () => {
+   const HELD = () => ({ ...WAITING(), hold_unread: true });
+   const sendFromPapers = async (props: ReturnType<typeof modalProps>) => {
+      await open(props);
+      await submit();
+      const send = container.querySelector('[data-testid=papers-send]') as HTMLButtonElement;
+      expect(send.disabled).toBe(false);
+      await act(async () => send.click());
+      for (let i = 0; i < 10; i++) await settle(40);
+   };
+
+   it('their paper is only not read yet: the papers step, and "Send request" sends it', async () => {
+      supa.state.papers = ALL_SENT;
+      supa.state.facts = HELD();
+      const props = modalProps();
+      await sendFromPapers(props);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      expect(okButton()).toBeNull();
+      expect(container.textContent).not.toContain('We have your paper');
+   });
+
+   it('sent a minute ago and still being read: it goes too', async () => {
+      supa.state.papers = ALL_SENT;
+      supa.state.facts = { ...HELD(), latest: { ...HELD().latest, created_at: sentAgo(1), waiting: false } };
+      const props = modalProps();
+      await sendFromPapers(props);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+
+   it('read and not enough: stopped here as before, nothing is sent', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      supa.state.facts = { ...HELD(), latest: { ...HELD().latest, read: true, waiting: false } };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      expect(container.textContent).toContain('Last step: your income');
+   });
+
+   it('nothing sent at all: stopped here as before', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      supa.state.facts = { ...HELD(), latest: null };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      expect(container.textContent).toContain('Last step: your income');
+   });
+
+   it('another paper is still missing: "Send request" stays off', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: false, state: 'missing' }, ALL_SENT.papers[1]] };
+      supa.state.facts = HELD();
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect((container.querySelector('[data-testid=papers-send]') as HTMLButtonElement).disabled).toBe(true);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
 describe('while the loan form works, it says so and takes no second send', () => {
    const cover = () => container.querySelector('[data-testid=sending-cover]');
    const formButton = () => container.querySelector('form button[type=submit]') as HTMLButtonElement;
