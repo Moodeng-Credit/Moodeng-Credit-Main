@@ -2790,6 +2790,13 @@ export default function LoanRequestModal({
          const isProfileSaved = await saveBorrowerProfile();
          if (!isProfileSaved) return;
 
+         // On the account now, not only with the request: another phone has them and does not ask again. Never waited for: if it does
+         // not get through, they still go with the request, as before.
+         if (!isPreviewUser) {
+            const mapped = mapBorrowerContextForSave(borrowerContext);
+            // Saving an empty job would wipe the one on the account.
+            void dispatch(updateBorrowerContext({ ...mapped, profession: mapped.profession ?? user.profession ?? undefined }));
+         }
          setBorrowerContextPromptSeen(true);
          // Call handleLoanFormSubmit directly — requestSubmit() silently fails on older iOS Safari
          handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);

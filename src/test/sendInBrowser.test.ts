@@ -212,20 +212,19 @@ describe('moodeng.app/send/<token>', () => {
    it('a paper I can’t read / one with a password: what to do, and the adding button right there', async () => {
       api.fetchSendLink.mockResolvedValue(open({ stage: 'unclear', files: 1, sent_at: '' }));
       await mount(page());
-      expect(text()).toContain('I can’t read this one');
+      expect(text()).toContain('We can’t read this');
       expect(button('Choose photos or files')).toBeTruthy();
       await act(async () => root.unmount());
       root = createRoot(container);
       api.fetchSendLink.mockResolvedValue(open({ stage: 'locked', files: 1, sent_at: '' }));
       await mount(page());
-      expect(text()).toContain('add screenshots of the pages');
+      expect(text()).toContain('Your PDF has a passwordSend screenshots of every page instead.');
    });
    it('a clear photo of the wrong thing: the real reason, never "a clearer photo"', async () => {
       api.fetchSendLink.mockResolvedValue(open({ stage: 'unclear', files: 1, sent_at: '', reason: 'not_financial' }));
       await mount(page());
-      expect(text()).toContain('I need a different paper');
-      expect(text()).toContain('This isn’t a money paper. Send your payslip, or your GCash or bank history.');
-      expect(text()).not.toContain('clearer photo');
+      expect(text()).toContain('This isn’t a money paperSend your payslip, or your GCash or bank history.');
+      expect(text()).not.toContain('good light');
       expect(button('Choose photos or files')).toBeTruthy();
       // A reason the page has no words for, or a blurry photo: as before.
       for (const reason of ['unreadable', 'something_new', 'DROP TABLE']) {
@@ -233,8 +232,7 @@ describe('moodeng.app/send/<token>', () => {
          root = createRoot(container);
          api.fetchSendLink.mockResolvedValue(open({ stage: 'unclear', files: 1, sent_at: '', reason }));
          await mount(page());
-         expect(text()).toContain('I can’t read this one');
-         expect(text()).toContain('Add a clearer photo, or a different paper.');
+         expect(text()).toContain('We can’t read thisTake it again in good light');
       }
    });
    it('while it is read: "stay about 1 minute" (our questions come after); no answer after 2.5 minutes: the waiting words', async () => {

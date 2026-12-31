@@ -31,6 +31,12 @@ export const SEND_PAGE_SAMPLES: Record<string, SendPagePreview> = {
    unclear: { link: open('unclear') },
    // A clear photo of the wrong thing: the real reason.
    wrong: { link: open('unclear', null, 'not_financial') },
+   // The link was made for one paper: that paper's own card.
+   'wrong-history': { link: open('unclear', 'papers_history', 'not_financial') },
+   'wrong-payslips': { link: open('unclear', 'papers_payslips', 'not_financial') },
+   'short-history': { link: open('unclear', 'papers_history', 'short_history') },
+   'cut-history': { link: open('unclear', 'papers_history', 'cut_off') },
+   'unread-payslips': { link: open('unclear', 'papers_payslips', 'unreadable') },
    locked: { link: open('locked') },
    expired: { link: { stage: 'expired', folder: null, paper: null, last: null } },
    missing: { link: null }
