@@ -1,4 +1,5 @@
 import { paperBatches } from '@/lib/paperBatches';
+import { parseQuestionItems, type QuestionItem } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 
@@ -17,7 +18,8 @@ export const ACCEPTED = new Set([...ACCEPT.split(','), 'image/heic', 'image/heif
  * One question about their send, in their language: 'text' = typed answer, 'file' = "can you add more?"
  * (a new send), 'photo' = one screenshot attached as the answer (payslips: the chat they got it in).
  */
-export type IncomeDocQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo' };
+/** again = on each question here, not on the list: they sent the same paper before and left its question open. */
+export type IncomeDocQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo'; items?: QuestionItem[]; again?: boolean };
 
 export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
 
@@ -35,7 +37,9 @@ export const fetchIncomeDocStatus = async (): Promise<IncomeDocStatus> => {
    const { data, error } = await getSupabaseBrowserClient().rpc('get_my_income_document');
    if (error) return null;
    const row = (Array.isArray(data) ? data[0] : data) as IncomeDocStatus | undefined;
-   return row ? { ...row, questions: Array.isArray(row.questions) ? row.questions : [] } : null;
+   return row
+      ? { ...row, questions: Array.isArray(row.questions) ? row.questions.map((q) => ({ ...q, items: parseQuestionItems(q.items) })) : [] }
+      : null;
 };
 
 /**

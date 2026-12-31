@@ -103,6 +103,7 @@ import {
    draftShowsAStep,
    loadKeptLoanTerms,
    loadLoanRequestDraft,
+   loanRequestDraftSavedAt,
    type LoanRequestStepsDone,
    saveKeptLoanTerms,
    saveLoanRequestDraft
@@ -1052,12 +1053,13 @@ function RequestBoard$() {
       // and the gate still runs, so nothing goes out until a document is actually on file.
       if (draft.sendAfterVerify || draft.sendAfterDocs) {
          setAutoSendLoanRequest(true);
+         const keptAt = loanRequestDraftSavedAt(effectiveUser.id);
          void Promise.race([
             Promise.all([fetchMyRequestStatus(), paceState.refresh()]).then(([status]) => status),
             // No answer: it goes on with what they filled in on this phone, as it always did.
             new Promise<null>((resolve) => window.setTimeout(() => resolve(null), AUTO_SEND_LOOK_MS))
          ]).then((status) => {
-            const changed = changedElsewhere(status, draft.terms);
+            const changed = changedElsewhere(status, draft.terms, keptAt);
             if (changed) {
                setLoanAmount(changed.loanAmount);
                setTotalRepaymentAmount(changed.totalRepaymentAmount);
@@ -1116,6 +1118,13 @@ function RequestBoard$() {
       if (!formOpen) void refreshMyRequestRef.current();
    }, [formOpen]);
    const currentStopStep: LoanRequestStopStep = loanRequestFlowState?.stopStep ?? 'terms';
+   const referralCode = (loanRequestFlowState?.referral ?? appliedReferral)?.code ?? null;
+   // Only these three, so typing on a later screen does not put the write off.
+   const { contactsStepDone = false, videoCallStepDone = false, borrowerContextPromptSeen = false } = loanRequestFlowState?.flow ?? {};
+   const stepsDone = useMemo(
+      () => ({ contactsStepDone, videoCallStepDone, borrowerContextPromptSeen }),
+      [contactsStepDone, videoCallStepDone, borrowerContextPromptSeen]
+   );
    // Set once the form hands them off the page (left_for_documents / left_for_id_check), so a last
    // re-render on the way out can't overwrite that with the screen underneath. Reset on the next open.
    const teamDraftHandedOffRef = useRef(false);
@@ -1125,10 +1134,10 @@ function RequestBoard$() {
    useEffect(() => {
       // Not before their loans are in: until then we don't know they have anything left to borrow.
       if (!formOpen || !hasLoadedRequestBoardLoans || !canMirrorTeamDraft || teamDraftHandedOffRef.current) return;
-      pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step: currentStopStep };
+      pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step: currentStopStep, payInParts, referralCode, stepsDone };
       if (teamDraftTimerRef.current !== null) window.clearTimeout(teamDraftTimerRef.current);
       teamDraftTimerRef.current = window.setTimeout(flushTeamDraft, 4000);
-   }, [formOpen, hasLoadedRequestBoardLoans, canMirrorTeamDraft, loanAmount, totalRepaymentAmount, reason, days, currentStopStep, flushTeamDraft]);
+   }, [formOpen, hasLoadedRequestBoardLoans, canMirrorTeamDraft, loanAmount, totalRepaymentAmount, reason, days, currentStopStep, payInParts, referralCode, stepsDone, flushTeamDraft]);
    // Leaving the page (or the form closing) mustn't drop the last few seconds of typing.
    useEffect(() => flushTeamDraft, [flushTeamDraft]);
    useEffect(() => {
@@ -1137,13 +1146,13 @@ function RequestBoard$() {
       else if (!formOpen) flushTeamDraft();
    }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst, requestIn]);
    const writeTeamDraftNow = useCallback(
-      (step: LoanRequestStopStep) => {
+      (step: LoanRequestStopStep, done?: LoanRequestStepsDone) => {
          if (!canMirrorTeamDraft) return;
          teamDraftHandedOffRef.current = true;
-         pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step };
+         pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step, payInParts, referralCode, stepsDone: done ?? stepsDone };
          flushTeamDraft();
       },
-      [canMirrorTeamDraft, days, flushTeamDraft, loanAmount, reason, totalRepaymentAmount]
+      [canMirrorTeamDraft, days, flushTeamDraft, loanAmount, payInParts, reason, referralCode, stepsDone, totalRepaymentAmount]
    );
 
    // The ID check leaves for /verify and Didit, which unmounts this page and the form. Save the terms now (the
@@ -1153,7 +1162,7 @@ function RequestBoard$() {
    const handleVerifyToSend = useCallback((done?: LoanRequestStepsDone) => {
       // Nothing typed yet (e.g. "View status" on an empty form): nothing to keep or send.
       if (!effectiveUser?.id || (!loanAmount && !reason)) return;
-      writeTeamDraftNow('left_for_id_check');
+      writeTeamDraftNow('left_for_id_check', done);
       const flow = done ?? loanRequestFlowState?.flow;
       // Their "About you" answers go on the account now, not with the request: the ID check often ends in another
       // browser (from inside Messenger to Chrome), where this draft isn't, and they'd answer it all again.

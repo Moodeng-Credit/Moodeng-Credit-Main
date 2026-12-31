@@ -7,6 +7,7 @@
 // "Started, not sent" lists them. A new loan marks the row sent in the database (trigger on loans).
 //
 // Fire-and-forget: a failed write never shows in, or blocks, the loan form.
+import type { LoanRequestStepsDone } from '@/lib/loanRequestDraft';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 /** The screen of the request form a borrower is on (or left from). */
@@ -97,6 +98,12 @@ export interface LoanRequestDraftRow {
    reason: string;
    days: string;
    step: LoanRequestStopStep;
+   /** "In 2 parts" on the form. Not given = not known, and what the server has stays. */
+   payInParts?: boolean;
+   /** The code they applied in this request. The server only gives back one that is on their account. */
+   referralCode?: string | null;
+   /** What they finished in this request (LoanRequestFlowState). Only what is done is sent: another phone may have done the rest. */
+   stepsDone?: LoanRequestStepsDone | null;
 }
 
 const toAmount = (value: string): number | null => {
@@ -109,14 +116,22 @@ export function hasDraftContent(row: Pick<LoanRequestDraftRow, 'loanAmount' | 'r
    return toAmount(row.loanAmount) !== null || row.reason.trim() !== '';
 }
 
-/** RPC arguments for save_loan_request_draft (exported for tests). */
+/** RPC arguments for save_loan_request_draft (exported for tests). The last three are left out when there is nothing to say: then what is there stays. */
 export function draftRpcArgs(row: LoanRequestDraftRow) {
+   const done = {
+      ...(row.stepsDone?.contactsStepDone ? { contacts: true } : {}),
+      ...(row.stepsDone?.videoCallStepDone ? { video_call: true } : {}),
+      ...(row.stepsDone?.borrowerContextPromptSeen ? { about_you: true } : {})
+   };
    return {
       p_amount: toAmount(row.loanAmount),
       p_repay: toAmount(row.totalRepaymentAmount),
       p_reason: row.reason.trim().slice(0, 2000) || null,
       p_due_date: row.days.trim().slice(0, 40) || null,
-      p_stopped_at: row.step
+      p_stopped_at: row.step,
+      ...(row.payInParts === undefined ? {} : { p_pay_in_parts: row.payInParts }),
+      ...(row.referralCode ? { p_referral_code: row.referralCode } : {}),
+      ...(Object.keys(done).length ? { p_steps_done: done } : {})
    };
 }
 
