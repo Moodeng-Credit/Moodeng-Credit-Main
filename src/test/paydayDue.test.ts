@@ -35,9 +35,9 @@ describe('payday due (public.my_payday_due, 20261213190000_payday_plus_one)', ()
             days: 41,
             paydays: [24],
             exact: true,
-            no_days: [{ day: '2027-03-25', why: 'holiday' }, { day: '2027-03-29', why: 'birthday' }, { day: 'soon' }, null]
+            no_days: [{ day: '2027-03-25', why: 'holiday', name: 'Maundy Thursday' }, { day: '2027-03-29', why: 'birthday' }, { day: 'soon' }, null]
          })
-      ).toMatchObject({ due: '2027-03-29', noDays: [{ day: '2027-03-25', why: 'holiday' }, { day: '2027-03-29', why: 'birthday' }] });
+      ).toMatchObject({ due: '2027-03-29', noDays: [{ day: '2027-03-25', why: 'holiday', name: 'Maundy Thursday' }, { day: '2027-03-29', why: 'birthday' }] });
    });
 
    it('switch off or nothing = null (the form asks nothing, 30 days)', () => {
@@ -69,10 +69,11 @@ describe('loan request: payday first, no wrong price popup', () => {
       expect(src.indexOf(') : showPaydayFirst ? (')).toBeLessThan(src.indexOf(') : showWhyNowStep ? ('));
       expect(src.indexOf(') : showPaydayFirst ? (')).toBeLessThan(src.indexOf(') : showFrontStep ? ('));
       expect(src).toContain('if (fixedTermTotal != null) return null;');
-      // A day off their payday: "We recommend paying the day after" + one tap to the payday + 1; the calendar marks them.
-      expect(src).toContain('<PaydayDateAdvice');
+      // A day off their payday: "Right after payday is safer" + one tap to the payday + 2; the calendar marks them.
+      expect(src).toContain('<RepayDateField');
+      expect(readFileSync('src/views/dashboard/components/RepayDateField.tsx', 'utf8')).toContain('<PaydayDateAdvice');
       expect(src).toContain('paydayDueSuggestion(paydays, today, selectedDate, noDays)');
-      expect(src).toMatch(/modifiersClassNames=\{\{\s*payday:/);
+      expect(src).toContain('<RepayDaySheet');
       const picker = readFileSync('src/views/dashboard/components/PaydayPicker.tsx', 'utf8');
       expect(picker).toContain('data-testid="payday-halves"');
    });

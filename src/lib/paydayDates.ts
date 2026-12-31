@@ -33,7 +33,7 @@ export const SPLIT_PART_GAP_MIN_DAYS = 7;
 const DAY_MS = 86400000;
 const toUtc = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
 const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const addDaysIso = (day: string, n: number) => toDay(toUtc(day) + n * DAY_MS);
+export const addDaysIso = (day: string, n: number) => toDay(toUtc(day) + n * DAY_MS);
 const daysFrom = (from: string, to: string) => Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
 const isIsoDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) && !Number.isNaN(toUtc(day));
 
@@ -141,7 +141,10 @@ export function paydayDueDay(paydays: number[], todayDay: string, noDays: NoDueD
 export function paydayDueSuggestion(paydays: number[], todayDay: string, pickedDay: string, noDays: NoDueDay[] = []): string | null {
    const options = paydayDueOptions(paydays, todayDay, noDays);
    const picked = pickedDay.slice(0, 10);
-   if (!options.length || !isIsoDay(picked) || options.includes(picked) || options.includes(addDaysIso(picked, 1))) return null;
+   if (!options.length || !isIsoDay(picked) || options.includes(picked)) return null;
+   // The day after a payday is fine too, also when 2 days after it is a holiday or too far away.
+   const dayBefore = addDaysIso(picked, -1);
+   if (paydaysBetween(paydays, dayBefore, dayBefore).length) return null;
    return options.find((d) => d >= picked) ?? options[options.length - 1];
 }
 
@@ -171,10 +174,20 @@ export const paydayBefore = (dueDay: string, paydays: number[] = []) => {
    return paydaysBetween(paydays, addDaysIso(payday, -NO_DUE_MAX_MOVE_DAYS), payday).pop() ?? payday;
 };
 
-/** What moved this payday + 2 to a later day; null = it is the usual 2 days after their payday. */
-export function movedPast(dueDay: string, paydays: number[], noDays: NoDueDay[]): NoDueDay['why'] | null {
-   const usual = addDaysIso(paydayBefore(dueDay, paydays), PAYDAY_DUE_BUFFER_DAYS);
-   return usual === dueDay ? null : noDueReason(usual, noDays);
+/** The blocked day a due day would have been on, for the sentence that says why it moved. */
+export type MovedFrom = NoDueDay & { /** Both a holiday and their birthday were in the way. */ both: boolean };
+
+/**
+ * What moved this due day off its usual day; null = nothing did. The usual day is 2 days after their payday, or
+ * `usualDay` when there is no payday to count from (30 days from today, halfway for the first of 2 parts).
+ */
+export function movedFrom(dueDay: string, paydays: number[], noDays: NoDueDay[], usualDay?: string): MovedFrom | null {
+   const usual = usualDay ?? addDaysIso(paydayBefore(dueDay, paydays), PAYDAY_DUE_BUFFER_DAYS);
+   const blocked = usual === dueDay ? undefined : noDays.find((d) => d.day === usual);
+   if (!blocked) return null;
+   const [first, last] = usual < dueDay ? [usual, dueDay] : [dueDay, usual];
+   const passed = new Set(noDays.filter((d) => d.day >= first && d.day <= last).map((d) => d.why));
+   return { ...blocked, both: passed.size > 1 };
 }
 
 /**

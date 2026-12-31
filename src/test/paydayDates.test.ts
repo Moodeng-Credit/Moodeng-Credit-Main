@@ -7,7 +7,7 @@ import {
    buildPaydaySplit,
    cleanPaydays,
    freeDueDay,
-   movedPast,
+   movedFrom,
    nextDueDay,
    type NoDueDay,
    noDueReason,
@@ -211,8 +211,8 @@ describe('never due on a big holiday or their birthday', () => {
    it('paid on the 30th, asked Dec 13: Jan 2, not Jan 1; the salary day stays Dec 30', () => {
       expect(paydayDueDay([15, 30], '2026-12-13', NEW_YEAR)).toBe('2027-01-02');
       expect(paydayBefore('2027-01-02', [15, 30])).toBe('2026-12-30');
-      expect(movedPast('2027-01-02', [15, 30], NEW_YEAR)).toBe('holiday');
-      expect(movedPast('2026-12-17', [15, 30], NEW_YEAR)).toBeNull();
+      expect(movedFrom('2027-01-02', [15, 30], NEW_YEAR)).toMatchObject({ day: '2027-01-01', why: 'holiday', both: false });
+      expect(movedFrom('2026-12-17', [15, 30], NEW_YEAR)).toBeNull();
       // Paid on the 29th: Dec 31 and Jan 1 are both taken.
       expect(paydayDueDay([29], '2026-12-13', NEW_YEAR)).toBe('2027-01-02');
    });
@@ -242,6 +242,13 @@ describe('never due on a big holiday or their birthday', () => {
       expect(paydayDueOptions([15, 30], '2026-12-13', NEW_YEAR)).toEqual(['2027-01-02']);
       expect(paydayDueSuggestion([15, 30], '2026-12-13', '2026-12-28', NEW_YEAR)).toBe('2027-01-02');
       expect(paydayDueSuggestion([15, 30], '2026-12-13', '2027-01-02', NEW_YEAR)).toBeNull();
+   });
+
+   it('the day after payday needs no advice, also when 2 days after it moved past a birthday', () => {
+      const off: NoDueDay[] = [{ day: '2027-01-17', why: 'birthday' }];
+      expect(paydayDueOptions([15], '2026-12-31', off)).toEqual(['2027-01-18']);
+      expect(paydayDueSuggestion([15], '2026-12-31', '2027-01-16', off)).toBeNull();
+      expect(paydayDueSuggestion([15], '2026-12-31', '2027-01-15', off)).toBe('2027-01-18');
    });
 
    it('2 parts: the first one moves too, with or without a payday', () => {

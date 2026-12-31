@@ -354,25 +354,34 @@ describe('while the loan form works, it says so and takes no second send', () =>
 });
 
 describe('the repayment date', () => {
-   it('a second quick tap neither closes the calendar nor picks a day; a later tap does', async () => {
+   it('a second quick tap neither closes the calendar nor picks a day; later, a day and "Use" do', async () => {
       const handleDays = vi.fn();
-      await open(modalProps({ handleDays }));
-      const calendar = () => document.querySelector('[role=dialog][aria-label="Choose repayment date"]') as HTMLElement | null;
-      const day = () => calendar()?.querySelector('[role=gridcell] button:not([disabled])') as HTMLButtonElement;
       const now = vi.spyOn(Date, 'now');
-      const start = new Date('2026-11-30T03:00:00Z').getTime();
+      const start = Date.now();
+      await open(modalProps({ handleDays }));
+      const sheet = () => container.querySelector('[data-testid=repay-sheet]') as HTMLElement | null;
+      const chosen = () => sheet()?.querySelector('[data-selected]')?.getAttribute('data-day');
+      const other = () => sheet()?.querySelector('[role=gridcell]:not([data-selected]) button:not([aria-disabled])') as HTMLButtonElement;
+      const use = () => sheet()?.querySelector('[data-testid=repay-day-use]') as HTMLButtonElement;
       now.mockReturnValue(start);
       await act(async () => (container.querySelector('#repaymentDate') as HTMLElement).click());
-      expect(calendar()).not.toBeNull();
+      expect(sheet()).not.toBeNull();
+      const before = chosen();
       handleDays.mockClear();
       now.mockReturnValue(start + 180);
-      await act(async () => day().click());
-      await act(async () => calendar()?.click());
-      expect(calendar()).not.toBeNull();
+      await act(async () => other().click());
+      await act(async () => use().click());
+      await act(async () => (container.querySelector('[data-testid=repay-scrim]') as HTMLElement).click());
+      expect(sheet()).not.toBeNull();
+      expect(chosen()).toBe(before);
       expect(handleDays).not.toHaveBeenCalled();
       now.mockReturnValue(start + 900);
-      await act(async () => day().click());
-      expect(handleDays).toHaveBeenCalled();
+      const day = other().getAttribute('data-date');
+      await act(async () => other().click());
+      // Not in the form yet: the sheet has one button for that.
+      expect(handleDays).not.toHaveBeenCalled();
+      await act(async () => use().click());
+      expect(handleDays).toHaveBeenCalledWith({ target: { value: day } });
       now.mockRestore();
    });
 });
