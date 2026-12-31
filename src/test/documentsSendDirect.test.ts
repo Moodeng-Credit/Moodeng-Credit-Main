@@ -173,18 +173,19 @@ describe('Documents page ?send=', () => {
       const OLDER = { created_at: new Date(Date.now() - 9 * 864e5).toISOString(), months: 1, read: true, approved: true };
       const latest = { id: APPROVED.id, created_at: APPROVED.sent_at, read: false, failed: false, useful: false, waiting: true };
       const waits = (park: boolean) => ({ on: true, park, papers: [{ id: 'papers_history', label: '', hint: '', state: 'waiting_team' }] });
-      const NOW = 'You can go back and send your request now.';
+      const NOW = 'You can send your request now. We will read your paper after that.';
       supa.setStatus([{ ...APPROVED, stage: 'in_review' }]);
-      const cases: Array<[string, { amount: number; doc: unknown; papers: unknown }, boolean]> = [
+      const cases: Array<[string, { amount: number; doc: unknown; papers: unknown; held?: boolean }, boolean]> = [
          ['the papers step lets it go, the income step does not', { amount: 50, doc: null, papers: waits(true) }, false],
          ['an older proof covers the amount', { amount: 50, doc: OLDER, papers: waits(true) }, true],
          ['an amount that needs no proof', { amount: 20, doc: null, papers: waits(true) }, true],
          ['the proof guard is off', { amount: 20, doc: null, papers: waits(false) }, false],
          ['the papers rule is off', { amount: 20, doc: null, papers: { on: false } }, true],
-         ['the papers could not be asked', { amount: 20, doc: null, papers: null }, false]
+         ['the papers could not be asked', { amount: 20, doc: null, papers: null }, false],
+         ['the server holds the request until we have read it', { amount: 50, doc: null, papers: waits(true), held: true }, true]
       ];
       for (const [name, c, can] of cases) {
-         supa.setFacts({ tiers: [STEP], doc: c.doc, latest });
+         supa.setFacts({ tiers: [STEP], doc: c.doc, latest, hold_unread: c.held === true });
          supa.setPapers(c.papers);
          const text = await open(`/documents?back=loan&amount=${c.amount}&repay=55`);
          expect(text.includes(NOW), name).toBe(can);
@@ -202,7 +203,8 @@ describe('Documents page ?send=', () => {
       const lines = [
          'We got your paper 💜',
          'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.',
-         'You can go back and send your request now.',
+         'You can send your request now. We will read your paper after that.',
+         'We read new papers a few times a day. No need to send it again.',
          'You can finish your loan request after we read it.',
          'You can close this page.',
          'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.'

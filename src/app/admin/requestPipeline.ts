@@ -4,7 +4,7 @@
 import { isFreshWork } from '@/app/admin/freshRequest';
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { type CheckLine, checkLines, failedOn, type NotChecked, type PaperCheck } from '@/app/admin/paperCheckLines';
-import { callFirst, paperLine, type PaperLine, type StuckFact, type WhyPaper } from '@/app/admin/unsentWhy';
+import { callFirst, paperLine, type PaperLine, type ReadWait, readWaitWords, type StuckFact, type WhyPaper } from '@/app/admin/unsentWhy';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
 
 export type PipelineFacts = {
@@ -44,6 +44,8 @@ export type PipelineFacts = {
       created_at: string;
       hold: string | null;
       hold_since: string | null;
+      /** Sent before we had read their proof of income (migration 20261231235500). */
+      read?: ReadWait;
       /** Why a person has to look ('team_check'): what was bet, from public.request_declines. */
       check?: {
          bet_php?: number | null;
@@ -55,6 +57,8 @@ export type PipelineFacts = {
    link: {
       id: string;
       status: string;
+      /** The papers rule filed it by itself and no person has to look: nobody sent anything back on it. */
+      own?: boolean;
       review: string | null;
       created_at: string;
       sent_at: string | null;
@@ -87,8 +91,15 @@ export const STAGES: ReadonlyArray<{ key: Stage; label: string; hint: string }> 
 ];
 
 /** Whose move it is. */
-export type Whose = 'borrower' | 'us' | 'lenders' | 'nobody';
-export const WHOSE_WORDS: Record<Whose, string> = { borrower: 'Their move', us: 'Our move', lenders: 'Lenders', nobody: 'Done' };
+/** system = our software reads something: nobody has to do anything. */
+export type Whose = 'borrower' | 'us' | 'system' | 'lenders' | 'nobody';
+export const WHOSE_WORDS: Record<Whose, string> = {
+   borrower: 'Their move',
+   us: 'Our move',
+   system: 'Claude reads it',
+   lenders: 'Lenders',
+   nobody: 'Done'
+};
 
 /** The columns every row has, in order. */
 export type StepKey = 'form' | 'papers' | 'sent' | 'check' | 'board' | 'funded';
@@ -203,7 +214,7 @@ export const isStale = (since: string | null | undefined, now: number) =>
 /** Looked at since they last sent it. After "ask again" the second answer leaves the first look's time in place. */
 const isLookedAt = (l: PipelineFacts['link']) =>
    Boolean(l?.reviewed_at && !(l.submitted_at && Date.parse(l.submitted_at) > Date.parse(l.reviewed_at)));
-const isAnswered = (l: PipelineFacts['link']) => Boolean(l && l.status === 'submitted' && !isLookedAt(l));
+const isAnswered = (l: PipelineFacts['link']) => Boolean(l && l.status === 'submitted' && !l.own && !isLookedAt(l));
 const isAsked = (l: PipelineFacts['link']) => Boolean(l && l.status === 'open');
 
 /** The names the app closes a link with. None of them is a person who looked. */
@@ -294,7 +305,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
              .filter(Boolean)
              .join(' · ')
         : ourP.length
-          ? `${held ? 'We must look at' : 'Our read failed'}: ${ourP.map(shortPaper).join(', ')}`
+          ? `${held ? 'We must look at' : ourP.every((p) => p.state === 'reading' || p.wait === 'claude') ? 'With Claude' : 'Our read failed'}: ${ourP.map(shortPaper).join(', ')}`
           : 'All in';
    const papersState = (stuck: boolean): StepState =>
       !papersRaw.length ? (f.pass ? 'done' : 'skip') : papersDone ? 'done' : stuck ? 'now' : 'todo';
@@ -475,7 +486,34 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       if (req.hold === 'awaiting_proof') {
          const l = f.link;
          // Whose move: they still owe something, or it's on us to look.
-         const theirs = missingP.length > 0 || isAsked(l);
+         const read = req.read ?? null;
+         const theirs = missingP.length > 0 || isAsked(l) || read?.state === 'needs' || read?.state === 'question';
+         // Everything that is left waits for Claude's next batch: nobody's move.
+         const unread = ourP.filter((p) => p.state === 'reading' || p.wait === 'claude');
+         const onlyReads = !theirs && !isAnswered(l) && unread.length === ourP.length && (unread.length > 0 || read?.state === 'unread');
+         if (onlyReads) {
+            const words = unread.length
+               ? `Claude reads it at the next batch: ${unread.map(shortPaper).join(', ')}`
+               : 'Claude reads their proof of income at the next batch';
+            return {
+               ...base,
+               stage: 'our_check',
+               whose: 'system',
+               since: req.hold_since,
+               headline: `Sent ${money(req.amount)}, off the board until its papers are read. ${words}.`,
+               steps: steps({
+                  form,
+                  papers: [papersState(false), papersWords, null],
+                  sent,
+                  check: ['now', words, req.hold_since],
+                  board: ['todo', '', null],
+                  funded: ['todo', '', null]
+               }),
+               approve: parkedApprove,
+               canClose: false
+            };
+         }
+         const income = readWaitWords(read);
          const since = isAnswered(l) ? l?.submitted_at : isAsked(l) ? (l?.sent_at ?? l?.created_at) : req.hold_since;
          const checkWords = isAnswered(l)
             ? `They sent it back ${bkk(l?.submitted_at)}: nobody has looked`
@@ -487,7 +525,9 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
                    : 'Our reader failed: a person must look'
                 : missingP.length
                   ? 'Waiting for their papers'
-                  : 'Nobody has looked yet';
+                  : income
+                    ? `${income.charAt(0).toUpperCase()}${income.slice(1)}`
+                    : 'Nobody has looked yet';
          return {
             ...base,
             stage: theirs && !isAnswered(l) && !ourP.length ? 'papers' : 'our_check',
@@ -666,7 +706,7 @@ function steps(parts: Partial<Record<StepKey, [StepState, string, string | null]
    });
 }
 
-const WHOSE_ORDER: Record<Whose, number> = { us: 0, borrower: 1, lenders: 2, nobody: 3 };
+const WHOSE_ORDER: Record<Whose, number> = { us: 0, borrower: 1, system: 2, lenders: 3, nobody: 4 };
 const STAGE_ORDER: Record<Stage, number> = { our_check: 0, papers: 1, not_sent: 2, call: 3, board: 4, blocked: 5, funded: 6, removed: 7 };
 
 /** Our move first, then theirs, then lenders, then the finished ones; inside each, the longest waiting first. Pure. */
@@ -689,7 +729,7 @@ export function stageCounts(rows: PipelineRow[]): Record<Stage, number> {
 /** Still in motion (not funded / removed). */
 export const isActive = (r: PipelineRow) => r.stage !== 'funded' && r.stage !== 'removed';
 
-export type GroupKey = 'us' | 'borrower' | 'board' | 'blocked' | 'funded' | 'removed';
+export type GroupKey = 'us' | 'borrower' | 'reading' | 'board' | 'blocked' | 'funded' | 'removed';
 /** 'us-older' = our move for more than a week (freshRequest.ts): its own list, so "Needs you" is about now. */
 export type RowGroup = { key: GroupKey | 'us-older'; title: string; hint: string; folded: boolean; rows: PipelineRow[] };
 const GROUPS: ReadonlyArray<Omit<RowGroup, 'rows'>> = [
@@ -701,6 +741,12 @@ const GROUPS: ReadonlyArray<Omit<RowGroup, 'rows'>> = [
       folded: false
    },
    { key: 'borrower', title: 'Waiting on them', hint: '', folded: false },
+   {
+      key: 'reading',
+      title: 'Claude reads their papers',
+      hint: 'Every 2 hours, 6 AM to 10 PM. A good one goes on the board by itself. Nothing to do.',
+      folded: false
+   },
    { key: 'board', title: 'On the board', hint: '', folded: false },
    { key: 'blocked', title: 'Can’t borrow now', hint: 'Rejected, or still owes a loan.', folded: true },
    { key: 'funded', title: 'Funded', hint: 'Last 7 days.', folded: true },
@@ -711,6 +757,7 @@ const GROUPS: ReadonlyArray<Omit<RowGroup, 'rows'>> = [
 export function groupOf(r: PipelineRow): GroupKey {
    if (r.stage === 'funded' || r.stage === 'removed') return r.stage;
    if (r.whose === 'us') return 'us';
+   if (r.whose === 'system') return 'reading';
    if (r.stage === 'blocked' || r.stage === 'board') return r.stage;
    return 'borrower';
 }

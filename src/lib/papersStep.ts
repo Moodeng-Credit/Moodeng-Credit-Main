@@ -702,6 +702,7 @@ const FIL_TEXT: Record<string, string> = {
    'A photo of what this loan will pay for': 'Photo ng babayaran ng loan na ito',
    'A photo of the bill this loan will pay': 'Photo ng bill na babayaran ng loan na ito',
    'Your electric bill': 'Ang electric bill mo',
+   'A clearer proof of income': 'Mas malinaw na proof of income',
    'The newest one, whole page. Another name on it is fine': 'Ang pinakabago, buong page. Okay lang kung ibang pangalan ang nakalagay',
    'The newest one, whole page': 'Ang pinakabago, buong page',
    'Your latest payslip': 'Ang pinakabagong payslip mo',

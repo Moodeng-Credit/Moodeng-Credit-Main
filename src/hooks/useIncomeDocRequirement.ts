@@ -21,6 +21,7 @@ export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
       doc?: Record<string, unknown> | null;
       latest?: Record<string, unknown> | null;
       last_funded_at?: string | null;
+      hold_unread?: boolean;
    };
    const doc = value.doc;
    const latest = value.latest;
@@ -45,7 +46,8 @@ export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
                  waiting: latest.waiting === true,
                  useful: latest.useful === true
               }
-            : null
+            : null,
+      holdUnread: value.hold_unread === true
    };
 };
 

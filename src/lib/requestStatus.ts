@@ -2,7 +2,7 @@
 // (George, 2026-12-21). Facts: public.my_request_status (migration 20261221170000, switch request_status_card),
 // public.my_papers and public.my_info_needed. This file is the pure part: reading the answer and choosing the ONE state.
 // The words: @/lib/requestStatusCopy. The card: @/views/dashboard/components/RequestStatusCard.
-import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
+import { CLEARER_PROOF, type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
 import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { NO_DUE_MAX_MOVE_DAYS } from '@/lib/paydayDates';
 import type { LoanRequestDraft, LoanRequestTerms } from '@/lib/loanRequestDraft';
@@ -27,7 +27,13 @@ type DraftKept = {
 /** An unsent request that stopped on any other screen: no card, only to compare with before a kept one goes out by itself. */
 export type UnshownDraft = Omit<DraftRequest, 'step'>;
 /** Sent, waiting for a moo-lender or for one of our checks. */
-export type SentRequest = RequestBase & { stage: 'sent'; loanId: string; hold: RequestHold | null };
+export type SentRequest = RequestBase & {
+   stage: 'sent';
+   loanId: string;
+   hold: RequestHold | null;
+   /** Held only because we have not read their papers yet: our turn, and it goes up by itself (migration 20261231235500). */
+   reading?: true;
+};
 export type RequestInMotion = DraftRequest | SentRequest;
 /** off: the card does not exist for them and every screen is as before. */
 /** `unshown` is next to `request`, never in it, so everything that shows a card sees nothing new. */
@@ -75,12 +81,16 @@ export function parseMyRequestStatus(raw: unknown): MyRequestStatus | null {
    }
    if (r.stage === 'sent' && textOf(r.loan_id)) {
       const hold = r.hold == null ? null : (HOLDS as readonly unknown[]).includes(r.hold) ? (r.hold as RequestHold) : 'checking';
-      return { on: true, request: { ...base, stage: 'sent', loanId: textOf(r.loan_id), hold } };
+      return {
+         on: true,
+         request: { ...base, stage: 'sent', loanId: textOf(r.loan_id), hold, ...(hold === 'info' && r.reading === true ? { reading: true } : {}) }
+      };
    }
    return { on: true, request: null };
 }
 
-export type RequestCardKey = 'needs_you' | 'checking' | 'ready' | 'team' | 'amount' | 'call' | 'missed_call' | 'on_board';
+/** reading: sent, and it waits for the next time we read papers (hours). checking: a read that ends in a moment. */
+export type RequestCardKey = 'needs_you' | 'checking' | 'reading' | 'ready' | 'team' | 'amount' | 'call' | 'missed_call' | 'on_board';
 /** Papers · Check · On the board · Funded. `now` is the step they are on; everything before it is done. */
 export type RequestStepIndex = 0 | 1 | 2 | 3;
 /** What we still need, or what a person is looking at: a paper by its server name, or one of these. */
@@ -152,12 +162,15 @@ export function requestCard(
       case null:
          return asks ? asked : { key: 'on_board', now: 3, items: [] };
       case 'info': {
+         // Before anything else is asked: the server looked at everything, and nobody has to do anything.
+         if (request.reading) return { key: 'reading', now: 1, items: [] };
          // Unread: the board falls back to the plain "paused" line rather than guess whose move it is.
          if (!info) return null;
          if (infoNeededCount(info)) {
             const items: RequestItem[] = info.items.map((i) => ({ kind: 'info', label: i.label }));
             if (info.locked) items.push({ kind: 'pdf_password' });
             if (info.lockedLink) items.push({ kind: 'pdf_password' });
+            if (info.income) items.push({ kind: 'info', label: CLEARER_PROOF });
             if (asks) items.push({ kind: 'question' });
             return { key: 'needs_you', now: 0, items };
          }

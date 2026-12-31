@@ -34,10 +34,17 @@ export type IncomeDocFacts = {
     * instead of "send proof". Missing on older servers.
     */
    latest?: { id: string; createdAt: number; read: boolean; failed?: boolean; waiting?: boolean; useful: boolean } | null;
+   /**
+    * The server keeps a request off the board until its paper is read and passes this same check (app_private.income_gate,
+    * migration 20261231235500, switch request_read_wait), so a paper of theirs that WE have not read stops nothing here.
+    * Missing on older servers, and off for anybody whose requests are never held: the form stops as before.
+    */
+   holdUnread?: boolean;
 };
 
 export type IncomeDocGate =
-   | { ok: true; step: IncomeDocStep | null }
+   /** held: it may go out, and the server keeps it off the board until we have read their paper. */
+   | { ok: true; step: IncomeDocStep | null; held?: true }
    | {
         ok: false;
         step: IncomeDocStep;
@@ -85,8 +92,19 @@ export const parseSteps = (raw: unknown): IncomeDocStep[] =>
 export const stepFor = (amount: number, steps: IncomeDocStep[]) =>
    Number.isFinite(amount) ? ([...steps].reverse().find((s) => amount >= s.min) ?? null) : null;
 
-/** Is their proof of income enough for this amount, and if not, what's missing? Pure. */
+/**
+ * May the request go out with the proof of income they have, and if not, what's missing? The only thing missing is that
+ * we have not read it yet, and the server holds the request meanwhile: it may (held). Pure.
+ */
 export const incomeDocGate = (amount: number, facts: IncomeDocFacts, now = Date.now()): IncomeDocGate => {
+   const gate = proofGate(amount, facts, now);
+   return !gate.ok && facts.holdUnread && (gate.missing === 'waiting' || gate.missing === 'reading')
+      ? { ok: true, step: gate.step, held: true }
+      : gate;
+};
+
+/** Is their proof of income enough for this amount? app_private.income_gate says the same (supabase/tests/income_gate_cases.json). Pure. */
+const proofGate = (amount: number, facts: IncomeDocFacts, now: number): IncomeDocGate => {
    const step = stepFor(amount, facts.steps);
    if (!step) return { ok: true, step: null };
    const doc = facts.doc;
@@ -131,10 +149,15 @@ const NIGHT_FROM_HOUR = 21;
 const NIGHT_UNTIL_HOUR = 5;
 const manilaHour = (now: number): number => new Date(now + 8 * 60 * 60_000).getUTCHours();
 
+/** A paper sent now is not read before the morning. Pure. */
+export const readsInTheMorning = (now = Date.now()): boolean => {
+   const hour = manilaHour(now);
+   return hour >= NIGHT_FROM_HOUR || hour < NIGHT_UNTIL_HOUR;
+};
+
 /** What the form says while their paper waits to be read: how long, that we will write, and not to send it again. Pure. */
 export const paperWaitWords = (now = Date.now()): string => {
-   const hour = manilaHour(now);
-   return hour >= NIGHT_FROM_HOUR || hour < NIGHT_UNTIL_HOUR
+   return readsInTheMorning(now)
       ? 'We read papers sent at night in the morning. We will message you when you can finish your request. Please don’t send it again.'
       : 'We are reading it. This can take an hour or two. We will message you when you can finish your request. Please don’t send it again.';
 };
