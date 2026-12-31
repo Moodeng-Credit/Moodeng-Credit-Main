@@ -312,6 +312,8 @@ const DOC_RULE: Record<string, string> = {
    garbled_print_before: 'f_garbled',
    sample_paper: 'f_sample',
    sample_paper_look: 'f_sample',
+   sample_not_checked: 'f_sample',
+   garbled_not_checked: 'f_garbled',
    made_up_paper: 'f_edit',
    balance_math: 'f_edit',
    running_balance: 'f_edit',

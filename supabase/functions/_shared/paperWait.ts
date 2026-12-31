@@ -34,7 +34,10 @@ export const isOutage = (message: string): boolean => /\b(?:DeepSeek|Gemini|phot
 
 /** The error on the row while it waits, and the same without the waiting part. Pure. */
 export const waitingError = (error: string): string => error.replace(/^(read|download) failed:/i, (m) => `${m.slice(0, -1)}, ${AGAIN}:`);
-export const settledError = (error: string | null): string => (error ?? '').replace(`, ${AGAIN}:`, ':') || 'read failed: it took too long';
+// One that waited for Claude's batch carries the whole refusal ("gemini 529: {…WAITS_FOR_CLAUDE…}"): the team reads it on the paper, so it is said
+// in words. "waits for Claude" stays in it: the admin pages and the database know such a paper by that.
+export const settledError = (error: string | null): string =>
+   waitsForClaude(error) ? 'read failed: it waits for Claude, and no batch read it in time' : (error ?? '').replace(`, ${AGAIN}:`, ':') || 'read failed: it took too long';
 
 /** What to save after a failed read. `tries` = reads already used up, this one included. Null = stop, the team opens it. Pure. */
 export const waitAfter = (o: { error: string; tries: number; createdAt: string; now: number }): { read_retry_at: string; read_tries: number } | null => {

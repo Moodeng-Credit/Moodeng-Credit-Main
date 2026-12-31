@@ -302,6 +302,8 @@ describe('without `saw`: only what the row tells today', () => {
          sawOf({ employers: 2, employer_slips: jobs.map((j) => ({ ...j, name: 'Sample Foods' })) }, 'not_enough', 'half_month')
       ).toEqual({ employers: 2, employer_slips: jobs });
       expect(sawOf({ employers: 2, employer_slips: jobs.slice(1) }, 'not_enough', 'half_month')).toEqual({ employers: 2 });
+      for (const kind of ['id_card', 'credit_card', 'loan_schedule', 'chat'])
+         expect(sawOf({ kind }, 'not_enough', 'wrong_paper')).toEqual({ kind });
       expect([sawOf({ why: 'covered' }), sawOf({ why: 'low_res' })]).toEqual([{ why: 'covered' }, { why: 'low_res' }]);
       for (const bad of [
          undefined,
