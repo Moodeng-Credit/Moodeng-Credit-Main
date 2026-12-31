@@ -1,5 +1,5 @@
 import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
-import { type BalanceBreak, BALANCE_SLACK, balanceBreakRefs, balancePlaces, breaksLine, placesWithText } from './balanceOrder.ts';
+import { type BalanceBreak, BALANCE_SLACK, balanceBreakRefs, balancePlaces, type BalancePlaces, breaksLine, dayIn, moneyIn, placesWithText } from './balanceOrder.ts';
 import type { BetSize } from './betSize.ts';
 import { isJapanesePay, PER_USD } from './foreignPay.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, isAiSize } from './fileForensics.ts';
@@ -100,6 +100,10 @@ export type Extracted = {
    money_cut_off?: true;
    /** Same-looking rows first taken for copies and put back, because the balance proves they are real (rowsPutBack.ts). Absent = none. */
    rows_put_back?: number;
+   /** Rows our reader lost or copied wrong, put right from the text inside the PDF (rowsFromText.ts). Absent = none. */
+   rows_from_text?: number;
+   /** The daily interest that was left out of the list (dropInterestTable): the closing balance may have it in it. Absent = none. */
+   interest_apart?: number;
    /** Rows that came twice in this send (screenshots that overlap, or a PDF and screenshots of the same days) and were counted once (rowsOnce.ts). Absent = none. */
    rows_twice?: number;
    /** A photo of a payslip whose net pay is covered, cut off, folded or in glare (hiddenPay.ts). Its net_pay is then null. Absent = it shows. */
@@ -633,25 +637,38 @@ export const READ_UNRELIABLE = 'read_unreliable';
 /** More unexplained breaks than this and a photo read is not trusted (a PDF turns red). */
 export const MAX_SLIPS = 2;
 
+type Balanced = Pick<Extracted, 'transactions' | 'opening_balance' | 'closing_balance' | 'interest_apart'>;
+/** By how much the closing balance is more than the opening one with all rows. Null = the paper does not say, or it can't be asked. Pure. */
+export const closeGap = (doc: Balanced, places: Pick<BalancePlaces, 'causes' | 'still'>): number | null => {
+   const tx = doc.transactions;
+   // Two accounts in one list have no opening and closing balance together.
+   if (doc.opening_balance == null || doc.closing_balance == null || !tx.length || places.causes.two_lists) return null;
+   // When the opening and closing balances are just the first and last rows' (a long history read in
+   // batches), this sum is the running-balance check counted twice, so it's skipped.
+   const [first, last] = [tx[0], tx[tx.length - 1]];
+   if (first.balance != null && last.balance != null && doc.opening_balance === round2(first.balance - first.amount) && doc.closing_balance === last.balance) return null;
+   const gap = round2(doc.closing_balance - doc.opening_balance - tx.reduce((s, t, i) => (places.still.includes(i) ? s : s + t.amount), 0));
+   // The bank's daily interest is paid too, and is not in the list.
+   return doc.interest_apart && Math.abs(gap - doc.interest_apart) <= BALANCE_SLACK ? 0 : gap;
+};
+/** Does the file print a row (a line with a day) of this amount more often than our list has it? Then our reader lost it. Pure. */
+export const rowOnlyInText = (tx: ExtractedTransaction[], amount: number, text: string): boolean => {
+   const cents = (n: number) => Math.round(Math.abs(n) * 100);
+   const lines = text.split('\n').filter((l) => dayIn(l) && moneyIn(l).some((m) => cents(Number(m)) === cents(amount)));
+   return lines.length > tx.filter((t) => cents(t.amount) === cents(amount)).length;
+};
+
 /**
  * Do this account's rows follow from its own balances? On a photo a break is our misread, never an edit sign. `text` = what is printed inside the PDF:
  * a row it has and our list has not, or a number we copied wrong, is our failure too, and said as that. Pure.
  */
-export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_balance' | 'closing_balance'>, photoRead: boolean, text = ''): Flag[] => {
+export const balanceFlags = (doc: Balanced, photoRead: boolean, text = ''): Flag[] => {
    const flags: Flag[] = [];
    const tx = doc.transactions;
    const { places, checked } = placesWithText(tx, photoRead ? '' : text);
-   // When the opening and closing balances are just the first and last rows' (a long history read in
-   // batches), this sum is the running-balance check below counted twice, so it's skipped.
-   const endsFromRows =
-      tx.length > 0 &&
-      tx[0].balance != null &&
-      tx[tx.length - 1].balance != null &&
-      doc.opening_balance === round2((tx[0].balance as number) - tx[0].amount) &&
-      doc.closing_balance === tx[tx.length - 1].balance;
-   const expectedClose = doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows ? doc.opening_balance + tx.reduce((s, t, i) => (places.still.includes(i) ? s : s + t.amount), 0) : null;
-   // Two accounts in one list have no opening and closing balance together.
-   const mathOff = !places.causes.two_lists && expectedClose != null && Math.abs(expectedClose - (doc.closing_balance as number)) > 1;
+   const gap = closeGap(doc, places);
+   const expectedClose = gap === null ? null : (doc.closing_balance as number) - gap;
+   const mathOff = gap !== null && Math.abs(gap) > BALANCE_SLACK;
    const breaks = places.breaks.map((b) => b.at);
    const breakList = `${breaks.slice(0, 6).join(', ')}${breaks.length > 6 ? '…' : ''}`;
    if (photoRead) {
@@ -685,7 +702,9 @@ export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_bala
          });
       }
       // With rows of ours missing the sum can't fit either.
-      if (mathOff && !ours.length) {
+      if (mathOff && !ours.length && text && rowOnlyInText(tx, gap as number, text)) {
+         flags.push({ code: 'rows_incomplete', severity: 'orange', detail: `Our reader’s mistake, not the paper’s: a row of ${Math.abs(gap as number)} is in this PDF and not in our list. Money in and out are not the whole picture: open the PDF.` });
+      } else if (mathOff && !ours.length) {
          flags.push({
             code: 'balance_math',
             severity: 'red',
@@ -1076,7 +1095,7 @@ export const dropInterestTable = (doc: Extracted): Extracted => {
    if (withBalance.length < 3 || withBalance.length === doc.transactions.length) return doc;
    const isTableLine = (t: ExtractedTransaction) => /^\s*(net |gross |daily )?interest\b/i.test(t.description) && Math.abs(t.amount) < 1;
    if (!withBalance.every(isTableLine)) return doc;
-   return { ...doc, transactions: doc.transactions.filter((t) => t.balance == null) };
+   return { ...doc, transactions: doc.transactions.filter((t) => t.balance == null), interest_apart: round2(withBalance.reduce((s, t) => s + t.amount, 0)) };
 };
 
 /** The most likely reason for money that is out of the ordinary, from the rows of one history in pesos. Pure. */

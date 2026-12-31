@@ -235,3 +235,19 @@ Deno.test('the form, dry: which saved papers lose their balance flag today, whic
    assertEquals([out.histories, out.running_balance_was, out.loses_it, out.keeps_it, out.gets_it, out.papers.map((p: Any) => p.paper), m.writes.length], [4, 2, 1, 1, 0, ['order', 'changed', 'photo'], 0]);
    assertEquals([out.papers[0].now, out.papers[1].now, out.papers[2].now, out.papers[1].rows[0].at], [[], ['running_balance (red)'], ['read_unreliable (orange)'], 'T3']);
 });
+
+Deno.test('the form, dry: an old saved read is said as that, not as a new mark; lost rows are put in first and counted', async () => {
+   const bare = (date: string, amount: number): Any => ({ date, amount, balance: null, description: 'Transfer', page: 1, source_text: '' });
+   const old = (id: string, created_at: string): Any => ({
+      id, status: 'done', doc_type: 'bank_statement', created_at, decision: 'approved', verdict: 'looks_good', files: [{ mime: 'application/pdf' }], flags: [],
+      extracted: { doc_type: 'bank_statement', readable: true, opening_balance: 100, closing_balance: 800, transactions: [bare('2026-11-03', 5000), bare('2026-11-10', -3900), bare('2026-11-12', -200)] }
+   });
+   const good = rows([90, 80, 70, 60, 50, 40, 30, 20, 10, 0]);
+   const short = { ...old('short', NOW), doc_type: 'gcash_history', files: [{ mime: 'application/pdf', path: 'u/a.pdf' }], extracted: { doc_type: 'gcash_history', readable: true, transactions: good.filter((_: Any, i: number) => i !== 4) } };
+   const m = memoryDb({ income_documents: [old('old', '2026-12-12T01:00:00Z'), old('new', '2026-12-20T01:00:00Z'), short] }, { file: () => ({ mime: 'application/pdf', bytes: makeStatementPdf(asText(good).split('\n')) }) });
+   const out: Any = await formBalanceDry(m.svc, 20_000);
+   const of = (id: string) => out.papers.find((p: Any) => p.paper === id);
+   assertEquals([of('old').now, typeof of('old').old_read, of('old').sum], [[], 'string', { closing_minus_rows: -200, rows: 3, rows_without_balance: 3, one_row_is_that_much: true }]);
+   assertEquals([of('new').now, of('new').old_read], [['balance_math (red)'], undefined]);
+   assertEquals([of('short').put_in, of('short').now, out.places_in_pdfs.put_in, out.places_in_pdfs.rows_we_lost], [1, [], 1, 0]);
+});

@@ -16,7 +16,7 @@ import { payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 
 const MATH = new Set(['balance_math', 'running_balance', 'payslip_math', 'read_unreliable', 'read_slips', 'rows_incomplete']);
 /** mergeExtracted kept a row that is printed twice on one page only once until this went live (PR #2188). */
-const REPEAT_ROWS_FIXED_AT = Date.parse('2026-12-13T13:00:00Z');
+export const REPEAT_ROWS_FIXED_AT = Date.parse('2026-12-13T13:00:00Z');
 
 export type SavedDoc = {
    created_at: string;
@@ -35,7 +35,7 @@ export type FreshMath = { flags: Flag[]; risk: string; score: number | null };
 const isPhoto = (files: SavedDoc['files']) => !!files?.length && files.every((f) => (f.mime ?? '').startsWith('image/'));
 
 /** The gap between the rows and the closing balance is exactly one listed row: the repeat the old reader dropped. Pure. */
-const oneRepeatDropped = (doc: Extracted): boolean => {
+export const oneRepeatDropped = (doc: Extracted): boolean => {
    if (doc.opening_balance == null || doc.closing_balance == null) return false;
    const gap = doc.closing_balance - doc.opening_balance - doc.transactions.reduce((s, t) => s + t.amount, 0);
    return Math.abs(gap) > 1 && doc.transactions.some((t) => Math.abs(t.amount - gap) < 0.02);

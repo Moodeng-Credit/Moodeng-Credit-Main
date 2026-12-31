@@ -11,7 +11,8 @@
 //   4. nothing of that on both: the words. Two rows without a balance must have the same words. A row with a balance (a statement)
 //      and one without (an app screen): all the words of the shorter one are in the longer one, two words or more.
 // Twice on ONE page is always two payments: a page is matched one row to one row, so ten equal payments stay ten when a
-// screenshot shows five of them again. Not known: a statement and a screen that share no number, time or words stay two rows.
+// screenshot shows five of them again. Two pages of ONE PDF do not overlap: the same amount and balance twice a day is two payments there too (a wallet
+// that goes to 0.06 again and again), unless both print the same transaction number. Not known: a statement and a screen that share no number, time or words stay two rows.
 // Pure, no imports.
 export type OnceRow = { date: string; amount: number; description: string; balance: number | null; page: number; source_text?: string };
 
@@ -74,11 +75,12 @@ const dayAndAmount = (t: OnceRow) => `${t.date.slice(0, 10)}|${cents(t.amount)}`
 
 /**
  * The rows of several reads, each once, and the ones left out as copies. The row with its balance is the one that stays.
- * Two pages of one read are two pages here too: screenshots read together overlap. Pure.
+ * Two pages of one read are two pages here too: screenshots read together overlap. `pdfOf` = the PDF whose text a page is from, null = a picture. Pure.
  */
-export const rowsOnce = <T extends OnceRow>(reads: readonly (readonly T[])[]): { rows: T[]; copies: T[] } => {
+export const rowsOnce = <T extends OnceRow>(reads: readonly (readonly T[])[], pdfOf: (page: number) => number | null = () => null): { rows: T[]; copies: T[] } => {
    type Kept = { row: T; facts: Facts; page: string; matched: Set<string> };
    const byKey = new Map<string, Kept[]>();
+   const twoOfOnePdf = (k: Kept, t: T, f: Facts) => pdfOf(t.page) !== null && pdfOf(t.page) === pdfOf(k.row.page) && !(f.ref && f.ref === k.facts.ref);
    const place = new Map<T, Kept>();
    const copies: T[] = [];
    reads.forEach((read, n) => {
@@ -93,7 +95,7 @@ export const rowsOnce = <T extends OnceRow>(reads: readonly (readonly T[])[]): {
                const f = facts.get(t) as Facts;
                const same = byKey
                   .get(dayAndAmount(t))
-                  ?.find((k) => k.page !== page && !k.matched.has(page) && sameness(k.row, k.facts, t, f) === sure);
+                  ?.find((k) => k.page !== page && !k.matched.has(page) && !twoOfOnePdf(k, t, f) && sameness(k.row, k.facts, t, f) === sure);
                if (!same) return true;
                same.matched.add(page);
                if (same.row.balance == null && t.balance != null) {

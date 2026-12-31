@@ -116,7 +116,8 @@ import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoRe
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { balancePlaces, onlyMoneyIn, BALANCE_SLACK, BUSINESS_NAME_FLAG, type Extracted, type ExtractedTransaction, type FileFacts, type Flag, HISTORY_TYPES, type IncomeDocStep, type LoanContext, MISSING_PART, type Metrics, NO_INCOME_LEFT, type NotIncome, type Nullable, type PdfInfo, READ_UNRELIABLE, type SalaryDoc, balanceBreakRefs, computeMetrics, countsForGambling, dropInterestTable, gating, isPayroll, money, monthlyIncomeUsd, nameFlags, nameMismatchFlag, notIncomeRows, oddMoneyReason, otherAccountFlags, riskOf, round2, runChecks, salaryCheck, sameFileFlag, scoreOf, scoreParts } from './incomeDocChecks.ts';
+import { type TextPage, withLostRows } from './rowsFromText.ts';
+import { balancePlaces, closeGap, onlyMoneyIn, BALANCE_SLACK, BUSINESS_NAME_FLAG, type Extracted, type ExtractedTransaction, type FileFacts, type Flag, HISTORY_TYPES, type IncomeDocStep, type LoanContext, MISSING_PART, type Metrics, NO_INCOME_LEFT, type NotIncome, type Nullable, type PdfInfo, READ_UNRELIABLE, type SalaryDoc, balanceBreakRefs, computeMetrics, countsForGambling, dropInterestTable, gating, isPayroll, money, monthlyIncomeUsd, nameFlags, nameMismatchFlag, notIncomeRows, oddMoneyReason, otherAccountFlags, riskOf, round2, runChecks, salaryCheck, sameFileFlag, scoreOf, scoreParts } from './incomeDocChecks.ts';
 
 // These moved to ./incomeDocChecks.ts and are passed on here, so every old import keeps working.
 export { BUSINESS_NAME_FLAG, FLAG_ONLY, MAX_SLIPS, MIN_MONTH_SHARE, NO_INCOME_LEFT, READ_UNRELIABLE, balanceBreakRefs, balanceFlags, computeMetrics, dropInterestTable, hasRegularPay, monthlyIncome, monthlyIncomeUsd, nameFlags, nameMismatchFlag, neverPayRefs, notIncomeRows, otherAccountFlags, phoneKey, riskOf, runChecks, salaryCheck, salaryFlags, saysPay, scoreOf, scoreParts, statementNumber } from './incomeDocChecks.ts';
@@ -841,12 +842,27 @@ export const pdfWords = async (files: ReadonlyArray<{ name: string; mime: string
          )
    );
 
+/** A read with the rows only its PDF's text has, on each of its accounts, and how many. Pure. */
+export const withRowsOfFile = (doc: Extracted, pages: readonly TextPage[]): { doc: Extracted; added: number; fixed: number } => {
+   const main = withLostRows(doc.transactions, pages);
+   const others = (doc.accounts ?? []).map((a) => withLostRows(a.transactions, pages));
+   const [added, fixed] = [main, ...others].reduce(([a, f], x) => [a + x.added, f + x.fixed], [0, 0]);
+   if (!added && !fixed) return { doc, added, fixed };
+   return { doc: { ...doc, transactions: main.rows, ...(doc.accounts ? { accounts: doc.accounts.map((a, i) => ({ ...a, transactions: others[i].rows })) } : {}), rows_from_text: added + fixed }, added, fixed };
+};
 /** The longest PDF whose text is held against the rows. */
 const BALANCE_TEXT_PAGES = 80;
-/** What is printed inside the PDFs of a send, for a balance that does not follow (balanceOrder.ts). '' when every balance follows: no file is opened then. */
+/** Does a balance of this read not follow, or the closing one not fit? Only then the text of the file is asked. Pure. */
+export const balanceOff = (doc: Extracted): boolean =>
+   [doc, ...otherAccounts(doc)].some((a) => {
+      if (!Array.isArray(a.transactions)) return false;
+      const tx = signsFromBalance(a.transactions).transactions;
+      const places = balancePlaces(tx);
+      return places.breaks.length > 0 || Math.abs(closeGap({ ...a, transactions: tx }, places) ?? 0) > BALANCE_SLACK;
+   });
+/** What is printed inside the PDFs of a send, for a balance that is off (balanceOrder.ts). '' when every balance follows: no file is opened then. */
 export const pdfTextForBalance = async (doc: Extracted, files: ReadonlyArray<{ name?: string; mime: string; bytes: Uint8Array }>, passwords: Record<string, string> = {}): Promise<string> => {
-   const off = [doc, ...otherAccounts(doc)].some((a) => Array.isArray(a.transactions) && balancePlaces(signsFromBalance(a.transactions).transactions).breaks.length > 0);
-   const pdfs = off ? files.filter((f) => f.mime === 'application/pdf') : [];
+   const pdfs = balanceOff(doc) ? files.filter((f) => f.mime === 'application/pdf') : [];
    const texts = await Promise.all(pdfs.map((f) => pdfText(new Uint8Array(f.bytes), f.name ? passwords[f.name] : undefined, BALANCE_TEXT_PAGES).then((p) => p.join('\n')).catch(() => '')));
    return texts.join('\n');
 };
@@ -1366,7 +1382,7 @@ export const readsInOrder = (reads: Rows[]): Rows[] => {
  * Several reads of one send (a long history split into batches of screenshots) → one document. Rows
  * that show up twice because screenshots overlap are kept once. Pure.
  */
-export const mergeExtracted = (parts: Extracted[]): Extracted => {
+export const mergeExtracted = (parts: Extracted[], pdfOf?: (page: number) => number | null): Extracted => {
    // One page with the amounts cut off refuses the whole send: the other pages must not carry it through (moneyCutOff).
    const cut = parts.find(cutOffRefused);
    if (cut) return cut;
@@ -1380,7 +1396,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const readOf = new Map<ExtractedTransaction, number>();
    const ordered = readsInOrder(read.map((p) => p.transactions));
    ordered.forEach((rows, from) => rows.forEach((t) => readOf.set(t, from)));
-   const { rows: once, copies } = rowsOnce(ordered);
+   const { rows: once, copies } = rowsOnce(ordered, pdfOf);
    const inOrder = once
       .sort((a, b) => a.date.localeCompare(b.date))
       // A row read twice from an overlap, with a wrong amount, breaks the running balance where the rows
@@ -1643,7 +1659,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const tops = new Map<number, PageTop>();
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
-   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; note?: string }> = [];
+   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; note?: string; text?: string }> = [];
    const unreadable: string[] = [];
    for (const [file, f] of files.entries()) {
       if (f.mime === 'application/pdf') {
@@ -1666,7 +1682,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
             continue;
          }
          if (texts.some((t) => t.length > 40)) {
-            for (const t of texts) pages.push({ file, pdf: true, parts: [{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }] });
+            for (const t of texts) pages.push({ file, pdf: true, text: t, parts: [{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }] });
             continue;
          }
          // No text: a scan. Read the page photos inside it instead.
@@ -1710,6 +1726,11 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    // Only throw when nothing at all could be read; one bad PDF shouldn't sink the others. With unread_photo_blocks on it
    // does: a file we can't read is asked for again, never left out.
    if (!pages.length || (open.refuseUnread && unreadable.length)) throw new Error(`${unreadable.join(', ')} is a scanned PDF with no text — ask for screenshots`);
+
+   const textPages = pages.flatMap((p, i) => (p.text === undefined ? [] : [{ page: i + 1, text: p.text }]));
+   const pdfOf = (page: number) => (pages[page - 1]?.text === undefined ? null : pages[page - 1].file);
+   /** With the rows the reader lost and the PDF has (rowsFromText.ts), in every account of it. */
+   const whole = (doc: Extracted): Extracted => (doc.readable && textPages.length ? withRowsOfFile(doc, textPages).doc : doc);
 
    // Did Claude's batch read any page of this send (claudeLine.ts)?
    let claudeRead = false;
@@ -1814,12 +1835,12 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    };
 
    if (!open.splitAccounts || files.length < 2) {
-      const { docs, whole } = await readAll();
+      const { docs, whole: one } = await readAll();
       if (!docs.length) throw new Error('no page could be read in time');
       const refused = unreadSend(docs);
       if (refused) return refused;
-      const doc = whole ? docs[0] : mergeExtracted(docs);
-      return signed(withLeftOut(withListTop(withUnseen(doc, undefined, !pages.some((p) => p.pdf)), tops, manilaToday()), docs));
+      const doc = one ? docs[0] : mergeExtracted(docs, pdfOf);
+      return signed(withLeftOut(withListTop(withUnseen(whole(doc), undefined, !pages.some((p) => p.pdf)), tops, manilaToday()), docs));
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
@@ -1853,12 +1874,12 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const joined = withUnseen(
          splitAccounts(
             parts,
-            (docs) => dropInterestTable(mergeExtracted(docs)),
+            (docs) => dropInterestTable(mergeExtracted(docs, pdfOf)),
             (d) => monthlyIncomeUsd(d, computeMetrics(d))
          ),
          dates
    );
-   return signed(withLeftOut(withListTop(joined, tops, manilaToday()), parts.map((p) => p.doc)));
+   return signed(withLeftOut(withListTop(whole(joined), tops, manilaToday()), parts.map((p) => p.doc)));
 };
 
 /** What the pre-screening (no account yet, _shared/preScreening.ts) keeps from a proof-of-income read. */
