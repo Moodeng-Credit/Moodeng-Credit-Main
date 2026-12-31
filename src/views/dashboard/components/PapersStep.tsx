@@ -555,7 +555,8 @@ export default function PapersStep({
       lang: language,
       locale,
       park: papers.park,
-      sending: new Set((Object.keys(busy) as PaperId[]).filter((id) => busy[id]))
+      sending: new Set((Object.keys(busy) as PaperId[]).filter((id) => busy[id])),
+      told: new Set([...notNeeded, ...papers.papers.filter((p) => toldUs(p, (written.words[p.id] ?? NO_NOTE).saved)).map((p) => p.id)])
    });
    const jump = () => {
       if (!pill) return;
