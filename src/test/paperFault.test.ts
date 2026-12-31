@@ -293,6 +293,16 @@ describe('without `saw`: only what the row tells today', () => {
       });
       expect(sawOf({ accounts: 2, account_days: [mine, { ...other, days: 0 }] })).toEqual({ accounts: 2 });
       expect(sawOf({ accounts: 1, account_days: [mine] })).toBeUndefined();
+      // The second set (20261231160000): two employers, a covered net pay, a tiny copy of a screenshot.
+      const jobs = [
+         { from: '2026-11-16', to: '2026-11-30', n: 1 },
+         { from: '2026-11-01', to: '2026-11-15', n: 1 }
+      ];
+      expect(
+         sawOf({ employers: 2, employer_slips: jobs.map((j) => ({ ...j, name: 'Sample Foods' })) }, 'not_enough', 'half_month')
+      ).toEqual({ employers: 2, employer_slips: jobs });
+      expect(sawOf({ employers: 2, employer_slips: jobs.slice(1) }, 'not_enough', 'half_month')).toEqual({ employers: 2 });
+      expect([sawOf({ why: 'covered' }), sawOf({ why: 'low_res' })]).toEqual([{ why: 'covered' }, { why: 'low_res' }]);
       for (const bad of [
          undefined,
          null,

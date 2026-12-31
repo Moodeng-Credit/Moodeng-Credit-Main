@@ -98,6 +98,12 @@ export type Extracted = {
    rows_put_back?: number;
    /** Rows that came twice in this send (screenshots that overlap, or a PDF and screenshots of the same days) and were counted once (rowsOnce.ts). Absent = none. */
    rows_twice?: number;
+   /** A photo of a payslip whose net pay is covered, cut off, folded or in glare (hiddenPay.ts). Its net_pay is then null. Absent = it shows. */
+   net_pay_hidden?: true;
+   /** The same, but only because the reader copied no printed words for it. Taken off, never a reason to refuse by itself. */
+   net_pay_unsure?: true;
+   /** Refused as unreadable, and the picture itself is tiny (hiddenPay.ts tinyPhoto): a copy, not the screenshot. Absent = no. */
+   low_res?: true;
    /** The page of a photo nobody could read (unreadPhotos.ts): the whole send is refused for it. Absent = none. */
    photo_unread?: number;
    /** Clear photos in the send that were not counted (not proof, or only part of a paper): said to the team. Absent = none. */

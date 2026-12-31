@@ -164,10 +164,14 @@ export type PaperSaw = {
    /** short_history: one send with this many accounts of one bank or app, and the days of each. One month of ONE of them is needed. */
    accounts?: number;
    account_days?: AccountDays[];
+   /** half_month: the payslips are of this many employers, and the days and number of payslips of each. A month of ONE of them is needed. No card says it yet. */
+   employers?: number;
+   employer_slips?: Array<DayRange & { n: number }>;
    /** cut_off: the page numbers that are not in the file, out of how many. */
    pages?: { missing: number[]; of: number };
    /** no_money: `no_rows` = the page has its dates but no list of transactions. */
-   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows';
+   /** unreadable: `covered` = the net pay on a payslip is covered or cut off; `low_res` = the picture is tiny, a copy. No card says these two yet. */
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows' | 'covered' | 'low_res';
    flow?: 'out_only' | 'small' | 'empty';
    /** Only when the own-name check already says so. */
    other_name?: true;
@@ -269,7 +273,7 @@ const SAW_SHAPES = ['one_screen', 'one_day'] as const;
 const SAW_CUTS = ['amounts', 'top', 'corners', 'pages'] as const;
 const SENT_AS = ['photos', 'pdf'] as const;
 const LIST_TOPS = ['shown', 'not_shown'] as const;
-const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows'] as const;
+const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows', 'covered', 'low_res'] as const;
 const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
 const countOf = (v: unknown, max = 50): number | undefined =>
@@ -286,6 +290,12 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       return a && b && a <= b ? { from: a, to: b } : null;
    });
    const accounts = countOf(r.accounts, 10);
+   const employers = countOf(r.employers, 5);
+   const employerSlips = (Array.isArray(r.employer_slips) ? r.employer_slips : []).flatMap((a: unknown) => {
+      const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
+      const [first, last, n] = [dayOf(x.from), dayOf(x.to), countOf(x.n)];
+      return first && last && first <= last && n ? [{ from: first, to: last, n }] : [];
+   });
    const accountDays = (Array.isArray(r.account_days) ? r.account_days : []).flatMap((a: unknown): AccountDays[] => {
       const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
       const [first, last, days] = [dayOf(x.from), dayOf(x.to), countOf(x.days, 1100)];
@@ -308,6 +318,8 @@ export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
       cut: oneOf(SAW_CUTS, r.cut),
       accounts: accounts && accounts > 1 ? accounts : undefined,
       // One account we can't read the days of = the list is not whole: only how many there are.
+      employers: employers && employers > 1 ? employers : undefined,
+      employer_slips: employers && employers > 1 && employerSlips.length === employers ? employerSlips : undefined,
       account_days: accounts && accounts > 1 && accountDays.length === accounts ? accountDays : undefined,
       pages: of && missing.length && missing.every((n) => n !== undefined) ? { missing: missing as number[], of } : undefined,
       why: oneOf(SAW_WHYS, r.why),
