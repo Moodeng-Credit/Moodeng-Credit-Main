@@ -1,6 +1,8 @@
 name: Deploy website
 
 # Builds the website from `staging` and puts it on Cloudflare (worker "moodeng-app", see wrangler.jsonc).
+# This is how moodeng.app goes live since 2027-01-01. Vercel no longer builds (vercel.json, "deploymentEnabled"); it only
+# keeps its last version as a way back, and vercel.json stays the one list of address rules.
 # GitHub builds for free; Cloudflare only stores and serves the finished files.
 #
 # - Runs on every push to `staging`, and by hand: Actions → "Deploy website" → Run workflow.
