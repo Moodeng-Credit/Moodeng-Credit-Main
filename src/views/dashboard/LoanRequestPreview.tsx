@@ -11,6 +11,7 @@ import { openLoanFirst } from '@/lib/openLoanFirst';
 import type { RequestCard } from '@/lib/requestStatus';
 import type { LoanAccessStatus, User } from '@/types/authTypes';
 import { LoanStatus, RepaymentStatus } from '@/types/loanTypes';
+import { useBadPhone } from '@/views/dashboard-v2/badPhone';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import LoanRequestModal, { type LoanRequestResume } from '@/views/dashboard/components/LoanRequestModal';
@@ -86,6 +87,7 @@ const previewResume = (isOver: boolean): LoanRequestResume => ({
 });
 
 export default function LoanRequestPreview() {
+   useBadPhone();
    const clickOutsideRef = useRef<HTMLDivElement>(null);
    const successRef = useRef<HTMLDivElement>(null);
    const [loanAmount, setLoanAmount] = useState(() => (new URLSearchParams(window.location.search).has('oldday') ? '15' : ''));

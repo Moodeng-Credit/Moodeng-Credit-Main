@@ -1,3 +1,4 @@
+import { inTime, SAVE_LIMIT_MS, SUBMIT_LIMIT_MS } from '@/lib/inTime';
 import { paperBatches } from '@/lib/paperBatches';
 import { parseQuestionItems, type QuestionItem } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -47,11 +48,10 @@ export const fetchIncomeDocStatus = async (): Promise<IncomeDocStatus> => {
  * open, or null when it couldn't be saved. The last answer sends them all to the team with a fresh AI read.
  */
 export const answerIncomeDocQuestion = async (docId: string, questionId: string, answer: string): Promise<number | null> => {
-   const { data, error } = await getSupabaseBrowserClient().rpc('answer_my_income_doc_question', {
-      p_doc: docId,
-      p_qid: questionId,
-      p_answer: answer
-   });
+   const { data, error } = await inTime(
+      getSupabaseBrowserClient().rpc('answer_my_income_doc_question', { p_doc: docId, p_qid: questionId, p_answer: answer }),
+      SAVE_LIMIT_MS
+   );
    return error || typeof data !== 'number' || data < 0 ? null : data;
 };
 
@@ -75,6 +75,9 @@ export const answerIncomeDocQuestionWithPhoto = async (
    if (error) return null;
    return save(docId, questionId, `photo:${path}`);
 };
+
+/** Too late, or the line broke: we can't tell if it was recorded (stillUsable says no). */
+const noAnswer = () => ({ data: null, error: { message: 'no answer' } });
 
 type UploadedFile = { path: string; name: string; mime: string; size: number };
 
@@ -106,8 +109,9 @@ export const uploadIncomeDocuments = async (
    | { ok: false; error: 'signin' | 'too_many' | 'failed'; /** Files that did go in before it failed. */ sent?: number }
 > => {
    const supabase = getSupabaseBrowserClient();
-   const { data: auth } = await supabase.auth.getUser();
-   const userId = auth.user?.id;
+   const auth = await inTime(supabase.auth.getUser(), SAVE_LIMIT_MS).catch(() => null);
+   if (!auth) return { ok: false, error: 'failed' };
+   const userId = auth.data.user?.id;
    if (!userId) return { ok: false, error: 'signin' };
    const uploaded: UploadedFile[] = [];
    for (const file of files) {
@@ -121,10 +125,13 @@ export const uploadIncomeDocuments = async (
       let sent = 0;
       let id: string | null = null;
       for (const batch of paperBatches(uploaded)) {
-         const { data, error } = await supabase.rpc(
-            'submit_my_paper' as never,
-            { p_paper: options.paper, p_files: batch, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
-         );
+         const { data, error } = await inTime(
+            supabase.rpc(
+               'submit_my_paper' as never,
+               { p_paper: options.paper, p_files: batch, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
+            ),
+            SUBMIT_LIMIT_MS
+         ).catch(noAnswer);
          if (!error || !stillUsable(error)) forgetKept(files.slice(sent, sent + batch.length));
          if (error) return { ok: false, error: /too many/i.test(error.message) ? 'too_many' : 'failed', ...(sent ? { sent } : {}) };
          sent += batch.length;
@@ -134,12 +141,15 @@ export const uploadIncomeDocuments = async (
    }
    const { data: sentId, error: submitError } = !uploaded.length
       ? { data: null, error: new Error('nothing uploaded') }
-      : await supabase.rpc('submit_income_document', {
-           p_files: uploaded,
-           p_note: options.note?.trim() || null,
-           p_amount: options.amount ?? null,
-           p_repay: options.repay ?? null
-        });
+      : await inTime(
+           supabase.rpc('submit_income_document', {
+              p_files: uploaded,
+              p_note: options.note?.trim() || null,
+              p_amount: options.amount ?? null,
+              p_repay: options.repay ?? null
+           }),
+           SUBMIT_LIMIT_MS
+        ).catch(noAnswer);
    if (!submitError || !stillUsable(submitError)) forgetKept(files);
    if (submitError) return { ok: false, error: /too many/i.test(submitError.message) ? 'too_many' : 'failed' };
    return { ok: true, count: uploaded.length, id: typeof sentId === 'string' ? sentId : null };

@@ -206,6 +206,8 @@ export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} 
 export const keepDates = (text: string): string =>
    text
       .replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0')
+      // "i-send", "mag-add": one word in Filipino, so a line never ends on "I-".
+      .replace(/(?<![\p{L}\p{N}])((?:i|mag|nag|na|pag|paki|maka|naka)-)(?=\p{L})/giu, '$1\u2060')
       // "1 to 15 Dec": the first day never stands alone at the end of a line.
       .replace(/(\d{1,2}) (?=(?:to|hanggang) \d)/g, '$1\u00a0');
 

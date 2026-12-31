@@ -541,7 +541,7 @@ export default function PapersStep({
                  pillSlot
               )
             : null}
-         <ConnectHero image={CONNECT_HIPPOS.cashout} small title={copy.title} subtitle={copy.subtitle} />
+         <ConnectHero image={CONNECT_HIPPOS.cashout} small title={keepDates(copy.title)} subtitle={keepDates(copy.subtitle)} />
          <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />
          {pair ? <BothPapers language={language} pair={pair} /> : null}
          <ul className="flex flex-col gap-2">
@@ -661,9 +661,10 @@ export default function PapersStep({
    );
 }
 
+const noteLink = 'text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]';
 /** A second way on inside a fix card: a link, never a second button. */
 const cardLink =
-   '-my-1.5 min-h-[44px] self-start text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]';
+   '-my-1.5 min-h-[44px] self-start text-left text-[15px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]';
 
 /** With the proof guard off a send we could not read holds the request back, so they can send it again. */
 const paperHeldBack = (paper: Paper, park: boolean) => paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
@@ -784,6 +785,10 @@ function PaperRow({
 
    // The guide: only while nothing was sent or what was sent needs a fix, never under an open question.
    const guide = guideFor(paper);
+   // "Add a note" on a ticked paper is at the end of the tick's line, not under it.
+   const noteBeside =
+      canNote && done && !paper.checking && !paper.ask && !paper.whose && !words.saved && words.draft === null && paperTakesNote(paper);
+   const noteTapped = useRef(false);
    const guideRow: GuideRow = { id: paper.id, label: paper.label, state: shown.state, code: cardCode };
    const filling = canUpload && Boolean(tray?.files.length);
    // One line until it is its turn or they tap it. Never while it has something of theirs, or a question, in it.
@@ -980,7 +985,7 @@ function PaperRow({
             />
          ) : null}
          {card && note?.kind === 'error' && !note.tries ? (
-            <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+            <p className="text-[14px] font-semibold text-[#c0392b] dark:text-[#ff9b8f]" role="alert">
                {note.text}
             </p>
          ) : null}
@@ -1011,10 +1016,28 @@ function PaperRow({
                   {paperText(paper.label, language)}
                </p>
                {done && !paper.checking ? (
-                  <p className="text-[14px] font-semibold text-[#2f8a4a]">{two ? TRAY_COPY[language].both : copy.have}</p>
+                  // They share a line; with big text or on a narrow phone the link goes under it, never over it.
+                  <div className="flex flex-wrap items-center justify-between gap-x-3">
+                     <p className="text-[14px] font-semibold text-[#22693a] dark:text-[#7ee2a0]">
+                        {two ? TRAY_COPY[language].both : copy.have}
+                     </p>
+                     {noteBeside ? (
+                        <button
+                           className={`-my-3 ml-auto min-h-[44px] ${noteLink}`}
+                           data-testid={`paper-add-note-${paper.id}`}
+                           onClick={() => {
+                              noteTapped.current = true;
+                              onWords(words.saved);
+                           }}
+                           type="button"
+                        >
+                           {copy.addNote}
+                        </button>
+                     ) : null}
+                  </div>
                ) : reading ? (
                   <>
-                     <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
+                     <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b4a6ff]">
                         <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} />
                         {busy && paper.state !== 'reading'
                            ? sent && sent.total > 1 && sent.n < sent.total
@@ -1065,10 +1088,10 @@ function PaperRow({
                   </p>
                )}
                {!reading && !closed && paperTakesPlatformPay(paper) ? (
-                  <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
+                  <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{keepDates(copy.platformPay)}</p>
                ) : null}
                {note?.kind === 'error' && !card ? (
-                  <p className="mt-1 text-[14px] font-semibold text-[#c0392b]" role="alert">
+                  <p className="mt-1 text-[14px] font-semibold text-[#c0392b] dark:text-[#ff9b8f]" role="alert">
                      {note.text}
                   </p>
                ) : null}
@@ -1123,7 +1146,7 @@ function PaperRow({
                         type="button"
                         onClick={onOpenPdf}
                         disabled={!password.trim()}
-                        className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40"
+                        className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40 dark:text-[#b4a6ff]"
                      >
                         {copy.openPdf}
                      </button>
@@ -1237,7 +1260,7 @@ function PaperRow({
                         }}
                      />
                      {paperTakesPlatformPay(paper) ? (
-                        <p className="text-[14px] leading-[19px] text-[#70617f] dark:text-[#b9abcc]">{copy.platformPay}</p>
+                        <p className="text-[14px] leading-[19px] text-[#70617f] dark:text-[#b9abcc]">{keepDates(copy.platformPay)}</p>
                      ) : null}
                   </>
                ) : (
@@ -1264,7 +1287,7 @@ function PaperRow({
             ) : null}
             {canUpload && !filling && !card ? (
                <button
-                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
+                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#7a68c9] dark:text-[#b4a6ff]"
                   onClick={upload}
                   type="button"
                >
@@ -1383,14 +1406,14 @@ function PaperRow({
                />
             ) : null}
             {/* Under an open question it would be one more place to write the answer. */}
-            {(canNote && paperTakesNote(paper) && howTo === null && !paper.ask) || words.saved || words.draft !== null ? (
+            {(canNote && paperTakesNote(paper) && howTo === null && !paper.ask && !noteBeside) || words.saved || words.draft !== null ? (
                <PaperNote
-                  beside={done && !paper.checking && !paper.ask && !paper.whose}
                   language={language}
                   onLeave={onKeepWords}
                   onSave={onSaveWords}
                   onType={onWords}
                   paper={paper.id}
+                  tapped={noteTapped}
                   words={words}
                />
             ) : null}
@@ -1506,7 +1529,7 @@ function NoElectricBill({
             rows={2}
             value={how}
          />
-         {failed ? <p className="text-[14px] font-semibold text-[#c0392b]">{copy.sendFailed}</p> : null}
+         {failed ? <p className="text-[14px] font-semibold text-[#c0392b] dark:text-[#ff9b8f]">{copy.sendFailed}</p> : null}
          <button
             className="min-h-[44px] self-end rounded-[12px] border-2 border-[#6b55f7] px-5 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40 dark:text-[#b4a6ff]"
             disabled={busy || how.trim().length < NO_BILL_MIN}
@@ -1524,7 +1547,7 @@ function PaperNote({
    paper,
    language,
    words,
-   beside,
+   tapped,
    onType,
    onLeave,
    onSave
@@ -1532,8 +1555,8 @@ function PaperNote({
    paper: PaperId;
    language: PapersLanguage;
    words: NoteState;
-   /** The link sits at the end of the tick's line. */
-   beside: boolean;
+   /** They asked for the box: it opens with the keyboard. */
+   tapped: { current: boolean };
    onType: (draft: string) => void;
    onLeave: () => void;
    onSave: () => void;
@@ -1543,16 +1566,14 @@ function PaperNote({
    const open = words.draft !== null;
    // The first words of "I can't get this" are ours, so they are in the reader's language (a piece of its own: the page translates it).
    const cant = afterCantGet(words.saved);
-   const tapped = useRef(false);
    useEffect(() => {
       if (open && tapped.current) box.current?.focus();
       tapped.current = false;
-   }, [open]);
+   }, [open, tapped]);
    const start = () => {
       tapped.current = true;
       onType(words.saved);
    };
-   const link = 'text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]';
 
    if (!open)
       return words.saved ? (
@@ -1561,16 +1582,13 @@ function PaperNote({
                “{cant === null ? null : <span>{copy.cantGet}</span>}
                {cant ?? words.saved}”
             </p>
-            <button className={`min-h-[44px] shrink-0 ${link}`} onClick={start} type="button">
+            <button className={`min-h-[44px] shrink-0 ${noteLink}`} onClick={start} type="button">
                {copy.editNote}
             </button>
          </div>
       ) : (
          <button
-            className={`min-h-[44px] ${link} ${
-               // Next to "We have this" on a ticked paper; under the button on one that is still asked for.
-               beside ? '-mb-3 -mt-10 self-end' : '-my-1.5 self-center'
-            }`}
+            className={`-my-1.5 min-h-[44px] self-center ${noteLink}`}
             data-testid={`paper-add-note-${paper}`}
             onClick={start}
             type="button"
@@ -1592,7 +1610,7 @@ function PaperNote({
             rows={2}
             value={words.draft ?? ''}
          />
-         {words.failed ? <p className="text-[14px] font-semibold text-[#c0392b]">{copy.sendFailed}</p> : null}
+         {words.failed ? <p className="text-[14px] font-semibold text-[#c0392b] dark:text-[#ff9b8f]">{copy.sendFailed}</p> : null}
          <button
             className="min-h-[44px] self-end rounded-[12px] border-2 border-[#6b55f7] px-5 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40 dark:text-[#b4a6ff]"
             disabled={words.busy}

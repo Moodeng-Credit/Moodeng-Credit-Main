@@ -359,6 +359,9 @@ html.dark .connect-ui [class*='bg-[#fff6d6]'],
 html.dark .connect-ui [class*='bg-[#fff4e0]'] {
    background-color: #3d2d12;
 }
+/* The loan form's own top bar and frame: a light line there glares. */
+html.dark section[class*='border-[#e7e0ec]'],
+html.dark header[class*='border-[#e7e0ec]'],
 html.dark .connect-ui [class*='border-[#e2dcee]'],
 html.dark .connect-ui [class*='border-[#d8d0e2]'],
 html.dark .connect-ui [class*='border-[#e5ddf0]'],

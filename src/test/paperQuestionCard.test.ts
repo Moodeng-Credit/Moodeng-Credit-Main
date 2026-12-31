@@ -47,15 +47,17 @@ describe('the way to answer fits the question', () => {
       ['helper', 'amount'],
       ['numbers', 'words'],
       ['deduction', 'words'],
+      ['long', 'words'],
       ['loan', 'items'],
       ['loans', 'items'],
       ['deductions', 'items'],
+      ['six', 'items'],
       ['other', 'words'],
       ['file', 'words']
    ])('%s: %s', (name, way) => {
       for (const lang of ['en', 'fil'] as const) expect(card(name, lang).way).toBe(way);
    });
-   it('every sample is covered above', () => expect(QUESTION_NAMES).toHaveLength(15));
+   it('every sample is covered above', () => expect(QUESTION_NAMES).toHaveLength(17));
    it('the same thing asked in a later round is answered the same way; the AI’s own question is words, whatever it says', () => {
       const [q] = sampleQuestions('pay', 'en');
       expect(questionCard({ doc: 'd', total: 1, open: [{ ...q, id: 'r2_d_pay_amount' }] }, 'en')).toMatchObject({
