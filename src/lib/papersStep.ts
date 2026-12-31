@@ -928,11 +928,11 @@ const SAW_LINE: Record<SawFind, Record<PapersLanguage, string>> = {
 };
 
 /**
- * Four papers that are never the one we asked for, whatever the row (server 20261231170000): the card says what it is, why it cannot
+ * Five things that are never the one we asked for, whatever the row (server 20261231170000; `photo`, no paper at all, 20261231200000): the card says what it is, why it cannot
  * stand in, and what the row asks. null = any other wrong paper, or a row whose own words already fit (a bill, a GScore). Pure.
  */
-export type WrongKind = 'id_card' | 'credit_card' | 'loan_schedule' | 'chat';
-const WRONG_KINDS: ReadonlySet<string | undefined> = new Set<WrongKind>(['id_card', 'credit_card', 'loan_schedule', 'chat']);
+export type WrongKind = 'id_card' | 'credit_card' | 'loan_schedule' | 'chat' | 'photo';
+const WRONG_KINDS: ReadonlySet<string | undefined> = new Set<WrongKind>(['id_card', 'credit_card', 'loan_schedule', 'chat', 'photo']);
 const MONEY_ROWS: ReadonlySet<PaperId> = new Set<PaperId>(['papers_history', 'papers_payslips', 'papers_pay_lands']);
 export const wrongKind = ({ id, code, saw }: Pick<Paper, 'id' | 'code' | 'saw'>): WrongKind | null =>
    code === 'wrong_paper' && MONEY_ROWS.has(id) && WRONG_KINDS.has(saw?.kind) ? (saw?.kind as WrongKind) : null;
@@ -941,14 +941,16 @@ const WRONG_KIND_IS: Record<WrongKind, Record<PapersLanguage, string>> = {
    id_card: { en: 'This is an ID', fil: 'ID ito' },
    credit_card: { en: 'This is a credit card bill', fil: 'Credit card bill ito' },
    loan_schedule: { en: 'This is a loan schedule', fil: 'Schedule ito ng loan' },
-   chat: { en: 'This is a chat', fil: 'Chat ito' }
+   chat: { en: 'This is a chat', fil: 'Chat ito' },
+   // Never who or what is on it, and never as if photos were not allowed: most papers come as a photo.
+   photo: { en: 'There’s no paper in this picture', fil: 'Walang papel sa picture na ito' }
 };
-/** The title, why it cannot stand in, and the one thing to send for this row. Pure. */
+/** The title, the card's line (why it cannot stand in, then what to send), and only what to send, for a row without its card. Pure. */
 export function wrongKindWords(
    kind: WrongKind,
    { id, label }: { id: PaperId; label?: string },
    lang: PapersLanguage
-): { title: string; why: string; send: string } {
+): { title: string; line: string; send: string } {
    const fil = lang === 'fil';
    const earnings = label === 'Proof of what you earn';
    const send =
@@ -968,6 +970,11 @@ export function wrongKindWords(
                ? 'I-send ang payslips mo.'
                : 'Send your payslips.';
    const money = id === 'papers_history';
+   if (kind === 'photo') {
+      const payslip = id === 'papers_payslips' && !earnings;
+      const take = fil ? 'Kunan ng photo ang payslip mo, o i-send ang file.' : 'Take a photo of your payslip, or send the file.'; // FIL: native check
+      return { title: WRONG_KIND_IS.photo[lang], line: payslip ? take : send, send };
+   }
    const why = {
       id_card: money
          ? fil
@@ -998,7 +1005,7 @@ export function wrongKindWords(
              ? 'Hindi makikita sa chat ang sahod mo.' // FIL: native check
              : 'A chat can’t show your pay.'
    }[kind];
-   return { title: WRONG_KIND_IS[kind][lang], why, send };
+   return { title: WRONG_KIND_IS[kind][lang], line: `${why} ${send}`, send };
 }
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */

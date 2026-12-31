@@ -772,6 +772,12 @@ export const idPapers: Record<string, string> = {
    'This is a chat. Send the account your pay goes into.': 'Ini percakapan chat. Kirim rekening tempat gajimu masuk.',
    'This is a chat. Send your earnings or sales.': 'Ini percakapan chat. Kirim penghasilan atau penjualanmu.',
    'This is a chat. Send your payslips.': 'Ini percakapan chat. Kirim slip gajimu.',
+   'There’s no paper in this picture. Send your GCash or bank history.':
+      'Tidak ada dokumen di gambar ini. Kirim riwayat GCash atau bankmu.',
+   'There’s no paper in this picture. Send the account your pay goes into.':
+      'Tidak ada dokumen di gambar ini. Kirim rekening tempat gajimu masuk.',
+   'There’s no paper in this picture. Send your earnings or sales.': 'Tidak ada dokumen di gambar ini. Kirim penghasilan atau penjualanmu.',
+   'There’s no paper in this picture. Send your payslips.': 'Tidak ada dokumen di gambar ini. Kirim slip gajimu.',
    'Some pages are missing. Send every page.': 'Ada halaman yang kurang. Kirim semua halaman.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Screenshot-mu mulai dari tengah. Gulir ke paling atas dan mulai dari sana.',
