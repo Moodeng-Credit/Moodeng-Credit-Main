@@ -48,8 +48,8 @@ export type PaperChecks = {
    /** Found by that later look, which decides nothing: a person does. */
    late_find?: true;
    /**
-    * Numbers that do not follow from each other, in the words of the form's own check (incomeDocChecks.balanceFlags). A link with one is for a
-    * person (app_private.link_signs). Not in `hold`: a history with one misread digit still counts.
+    * Balances that do not follow in the text of the PDF itself (printedBreaks.ts), never what our reader may have copied wrong. A link with one is
+    * for a person (app_private.link_signs). Not in `hold`: the loan form has its own rule for a history.
     */
    numbers?: string[];
    /** Payslips that list loans: pesos taken from this pay, and due but not taken. */
