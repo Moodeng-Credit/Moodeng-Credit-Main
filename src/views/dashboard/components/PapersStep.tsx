@@ -541,7 +541,7 @@ export default function PapersStep({
                  pillSlot
               )
             : null}
-         <ConnectHero image={CONNECT_HIPPOS.cashout} small title={copy.title} subtitle={copy.subtitle} />
+         <ConnectHero image={CONNECT_HIPPOS.cashout} small title={keepDates(copy.title)} subtitle={keepDates(copy.subtitle)} />
          <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />
          {pair ? <BothPapers language={language} pair={pair} /> : null}
          <ul className="flex flex-col gap-2">
@@ -1088,7 +1088,7 @@ function PaperRow({
                   </p>
                )}
                {!reading && !closed && paperTakesPlatformPay(paper) ? (
-                  <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
+                  <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{keepDates(copy.platformPay)}</p>
                ) : null}
                {note?.kind === 'error' && !card ? (
                   <p className="mt-1 text-[14px] font-semibold text-[#c0392b] dark:text-[#ff9b8f]" role="alert">
@@ -1260,7 +1260,7 @@ function PaperRow({
                         }}
                      />
                      {paperTakesPlatformPay(paper) ? (
-                        <p className="text-[14px] leading-[19px] text-[#70617f] dark:text-[#b9abcc]">{copy.platformPay}</p>
+                        <p className="text-[14px] leading-[19px] text-[#70617f] dark:text-[#b9abcc]">{keepDates(copy.platformPay)}</p>
                      ) : null}
                   </>
                ) : (
