@@ -1,6 +1,7 @@
 // Something stopped the video questions (VideoAnswersStep.tsx): what happened, and the one thing to do. One card per
-// failure. RULE (George, 2026-12-22, docs/VIDEO_RULE.md): we need the video, so every way out here ends in a video
-// (allow it, record again, their camera app, the real browser), and no line hints at another way. Pure.
+// failure. RULE (George, 2026-12-22, docs/VIDEO_RULE.md): we need the video, so every card asks for one
+// (allow it, record again, their camera app, the real browser) and none of these words hints at another way. Typing, for a
+// camera that really fails, is a last link under the card, where the step offers it. Pure.
 // FIL: native check, all of it.
 import type { InAppBrowserInfo } from '@/lib/inAppBrowser';
 import type { VideoLanguage } from '@/lib/videoQuestions';

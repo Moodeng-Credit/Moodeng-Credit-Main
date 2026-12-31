@@ -12,6 +12,7 @@ const server = vi.hoisted(() => ({
    start: vi.fn(),
    show: vi.fn(),
    send: vi.fn(),
+   typed: vi.fn(),
    hear: vi.fn()
 }));
 const cam = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ vi.mock('@/lib/videoQuestions', async (original) => ({
    startVideoQuestions: server.start,
    showVideoQuestion: server.show,
    sendVideoAnswer: server.send,
+   sendTypedAnswer: server.typed,
    hearVideoAnswer: server.hear
 }));
 vi.mock('@/app/screen/intake/interviewCards/useClip', async () => {
@@ -70,12 +72,20 @@ const open = async (language: 'en' | 'fil' = 'en') => {
 };
 const fail = async (reason: string) => act(async () => cam.hook?.set({ phase: 'fail', reason, clip: null }));
 const fault = () => box.querySelector('[data-testid="video-fault"]')?.getAttribute('data-fault') ?? null;
-/** Whatever happens: no way on without a video, and no word of one. */
-const noOtherWay = () => {
-   expect(text()).not.toMatch(/type|skip|later|i-type|laktaw|mamaya/i);
-   expect(box.querySelector('textarea')).toBeNull();
+/** Typing as on staging: offered or not, and then always the last thing on the screen; the card itself never speaks of it. */
+const typingOffered = (yes: boolean) => {
+   const all = [...box.querySelectorAll('button')];
+   expect(all.findIndex((b) => /Type my answer/.test(b.textContent ?? ''))).toBe(yes ? all.length - 1 : -1);
+   if (yes) expect(all.length).toBeGreaterThan(1);
+   expect(box.querySelector('[data-testid="video-fault"]')?.textContent ?? '').not.toMatch(/type|skip|later/i);
    expect(done).not.toHaveBeenCalled();
 };
+const write = async (words: string) =>
+   act(async () => {
+      const area = box.querySelector('textarea') as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(area, words);
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+   });
 const speak = async (seconds = 12) => act(async () => cam.hook?.set({ seconds }));
 
 beforeEach(() => {
@@ -241,12 +251,12 @@ describe('the surprise video questions on the phone', () => {
       await open();
       await tap(/Start recording/);
       expect(fault()).toBe('no_question');
-      noOtherWay();
+      typingOffered(false);
       await tap(/Try again/);
       expect(text()).toContain('Question text 1');
    });
 
-   it('a clip that does not send is kept and sent again, however often', async () => {
+   it('a clip that does not send is kept and sent again, however often; after two tries they may type', async () => {
       server.send.mockResolvedValue({ ok: false, error: 'failed' });
       await open();
       await tap(/Start recording/);
@@ -256,7 +266,7 @@ describe('the surprise video questions on the phone', () => {
       for (let i = 1; i <= 3; i++) {
          expect(fault()).toBe('not_sent');
          expect(text()).toContain('It is still here');
-         noOtherWay();
+         typingOffered(i > 1);
          await tap(/^Send again$/);
          expect(server.send.mock.calls[i][1].blob).toBe(server.send.mock.calls[0][1].blob);
       }
@@ -277,7 +287,7 @@ describe('the surprise video questions on the phone', () => {
       expect(fault()).toBe('signin');
       await tap(/^Sign in$/);
       expect(openTab).toHaveBeenCalledWith('/sign-in', '_blank', 'noopener');
-      noOtherWay();
+      typingOffered(true);
       await tap(/^Send again$/);
       expect(text()).toContain('Question 2 of 3');
       online.mockRestore();
@@ -297,7 +307,7 @@ describe('the surprise video questions on the phone', () => {
       await tap(/Start recording/);
       await fail('denied');
       expect(fault()).toBe(id);
-      noOtherWay();
+      typingOffered(true);
       await tap(/Try again/);
       expect(cam.start).toHaveBeenCalledTimes(2);
       expect(fault()).toBeNull();
@@ -318,7 +328,7 @@ describe('the surprise video questions on the phone', () => {
       await tap(/Try again/);
       await fail(reason);
       expect([fault(), first()]).toEqual([id, 'Use my camera app']);
-      noOtherWay();
+      typingOffered(true);
       await tap(/Use my camera app/);
       expect(text()).toContain('Question text 1');
       expect(button(/Record with my camera/)).toBeDefined();
@@ -335,18 +345,19 @@ describe('the surprise video questions on the phone', () => {
       expect(fault()).toBe('no_question');
       await tap(/Try again/);
       expect(text()).toContain('Question text 1');
-      noOtherWay();
+      typingOffered(true);
    });
 
-   it('silent twice: their camera app is offered, which is a video too', async () => {
+   it('silent twice: their camera app is offered, and typing last', async () => {
       const quiet = () => act(async () => cam.hook?.set({ phase: 'preview', clip: { blob: new Blob(['x']), seconds: 12, voiced: 0.2 } }));
       await open();
       await tap(/Start recording/);
       await quiet();
       expect([fault(), Boolean(button(/camera app/))]).toEqual(['silent', false]);
+      typingOffered(false);
       await tap(/Record again/);
       await quiet();
-      noOtherWay();
+      typingOffered(true);
       await tap(/Use my camera app/);
       expect(button(/Record with my camera/)).toBeDefined();
    });
@@ -358,6 +369,7 @@ describe('the surprise video questions on the phone', () => {
       await tap(/Start recording/);
       expect(cam.start).not.toHaveBeenCalled();
       expect(fault()).toBe('no_recorder');
+      typingOffered(true);
       expect(text()).not.toContain('Question text');
       await tap(/Show my question/);
       expect(text()).toContain('Question text 1');
@@ -376,7 +388,52 @@ describe('the surprise video questions on the phone', () => {
       const picked = vi.spyOn(box.querySelector('input[type=file]') as HTMLInputElement, 'click');
       await tap(/Record again/);
       expect(picked).toHaveBeenCalled();
-      noOtherWay();
+      typingOffered(false);
+   });
+
+   it('typing: shows the question, sends the words, and goes on to the next one', async () => {
+      server.typed.mockResolvedValueOnce({ ok: false, error: 'failed' }).mockResolvedValueOnce({ ok: true, done: false, next: 2 });
+      await open();
+      await tap(/Start recording/);
+      await fail('denied');
+      await tap(/Type my answer/);
+      expect(text()).toContain('Question text 1');
+      expect(fault()).toBeNull();
+      // An excuse is not an answer: asked again, nothing sent.
+      await write('my camera is broken');
+      await tap(/^Send$/);
+      expect(text()).toContain('We can’t go on without your answer');
+      expect(server.typed).not.toHaveBeenCalled();
+      await write('My brother sent it for food');
+      await tap(/^Send$/);
+      expect(text()).toContain('It did not send. Check your signal.');
+      expect(fault()).toBeNull();
+      await tap(/^Send$/);
+      expect(server.typed).toHaveBeenLastCalledWith({ set: 's', n: 1 }, 'My brother sent it for food');
+      expect(text()).toContain('Question 2 of 3');
+      expect(box.querySelector('textarea')).toBeNull();
+   });
+
+   it('back from typing: the card is there again', async () => {
+      await open();
+      await tap(/Start recording/);
+      await fail('busy');
+      await tap(/Type my answer/);
+      await tap(/^Back$/);
+      expect(fault()).toBe('busy');
+   });
+
+   it('a good recording after two that failed: typing is still offered under it, as before', async () => {
+      await open();
+      for (let i = 0; i < 2; i++) {
+         await tap(i ? /Try again/ : /Start recording/);
+         await fail('error');
+      }
+      await tap(/Try again/);
+      await speak();
+      await tap(/^Done$/);
+      expect(button(/^Send$/)).toBeDefined();
+      typingOffered(true);
    });
 
    it('answered in another tab: picks up where the server is', async () => {

@@ -2007,6 +2007,22 @@ export default function LoanRequestModal({
    useEffect(() => {
       resizeReasonTextarea(reasonTextareaRef.current);
    }, [reason, isOpen]);
+   // The hint in the empty box can grow without a letter typed: it is translated after the form is drawn, and a phone's
+   // big text or a turned phone makes it longer. Then the box is measured again, or the hint is cut off.
+   useEffect(() => {
+      const box = reasonTextareaRef.current;
+      const shell = box?.parentElement;
+      if (!isOpen || !box || !shell || typeof ResizeObserver === 'undefined') return undefined;
+      const again = () => resizeReasonTextarea(box);
+      const size = new ResizeObserver(again);
+      size.observe(shell);
+      const words = new MutationObserver(again);
+      words.observe(box, { attributes: true, attributeFilter: ['placeholder'] });
+      return () => {
+         size.disconnect();
+         words.disconnect();
+      };
+   }, [isOpen]);
 
    // Clear the date error as soon as a valid repayment date is entered (typed or picked).
    useEffect(() => {

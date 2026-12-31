@@ -12,7 +12,7 @@ import LoadFilm from '@/components/waiting/LoadFilm';
 
 import { browserHint, canRecordHere, useClip } from '@/app/screen/intake/interviewCards/useClip';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
-import { EXCUSE_COPY, type ExcuseId } from '@/lib/videoExcuses';
+import { EXCUSE_COPY, type ExcuseId, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { deniedFault, readAllowed, type VideoFaultId } from '@/lib/videoFaults';
 import {
    afterHeard,
@@ -20,8 +20,10 @@ import {
    hearVideoAnswer,
    MAX_ANSWER_SECONDS,
    MIN_ANSWER_SECONDS,
+   MIN_TYPED,
    RETAKES,
    type SendOutcome,
+   sendTypedAnswer,
    sendVideoAnswer,
    showVideoQuestion,
    startVideoQuestions,
@@ -38,7 +40,8 @@ import { ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/compo
 // book their call, existing ones on the loan form before the request goes out. Logic: @/lib/videoQuestions.
 //
 // Whatever stops the video gets a card with the one thing to do (@/lib/videoFaults), and every way out is a video:
-// allow it, record again, the phone's camera app, the real browser. Never typing, never a skip (docs/VIDEO_RULE.md).
+// allow it, record again, the phone's camera app, the real browser. Typing is the last one, for a camera that really
+// fails, never the button (docs/VIDEO_RULE.md). No skip.
 // The server not answering at the start = carry on as if the questions were off.
 
 const HIPPO = {
@@ -93,7 +96,22 @@ function Chip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** Dev preview (?state=): one screen with made-up words, no calls, no camera. */
-export type VideoPreview = 'ready' | 'next' | 'rec' | 'watch' | 'film' | 'thanks' | 'excuses' | 'excuse' | `fault:${VideoFaultId}`;
+export type VideoPreview =
+   | 'ready'
+   | 'next'
+   | 'rec'
+   | 'watch'
+   | 'film'
+   | 'typing'
+   | 'thanks'
+   | 'excuses'
+   | 'excuse'
+   | `fault:${VideoFaultId}`;
+/** Preview only: the cards of a recording that failed, where typing is offered at once. */
+const PREVIEW_FAILED: VideoFaultId[] = [
+   ...(['mic', 'camera', 'both', 'ask', 'phone', 'busy', 'slow', 'broken'] as const),
+   ...(['no_camera', 'no_recorder', 'camera_app'] as const)
+];
 const PREVIEW_QUESTION = {
    en: 'On 3 December, ₱8,000 came into your account. Who sent it, and what was it for?',
    fil: 'Noong Disyembre 3, may pumasok na ₱8,000 sa account mo. Sino ang nagpadala, at para saan ito?'
@@ -124,6 +142,11 @@ export default function VideoAnswersStep({
    const [problem, setProblem] = useState<VideoFaultId | null>(null);
    /** They said no, or the phone did: which one, once the browser told us. */
    const [denied, setDenied] = useState<VideoFaultId | null>(null);
+   const [typing, setTyping] = useState(preview === 'typing');
+   const [typed, setTyped] = useState('');
+   /** Under what they type: an excuse instead of an answer, or it did not send. */
+   const [typedNote, setTypedNote] = useState<string | null>(null);
+   const pushes = useRef(0);
    /** The question is on its way, for the camera app. */
    const [asking, setAsking] = useState(false);
    /** "I can't record this": the reasons, then the answer to the one they tapped (src/lib/videoExcuses.ts). */
@@ -135,7 +158,10 @@ export default function VideoAnswersStep({
    /** The sound check asked for another recording of this question: why, and how often so far. */
    const [heardAsk, setHeardAsk] = useState<'none' | 'hard' | null>(null);
    const heardAsks = useRef({ none: 0, hard: 0 });
+   /** Recordings that failed plus sends that failed, for this question. */
    const [failures, setFailures] = useState(0);
+   /** Only the recordings: from the second one their camera app comes first. */
+   const [recordFails, setRecordFails] = useState(0);
    const [early, setEarly] = useState(false);
    const [viaCamera, setViaCamera] = useState(false);
    const camApp = useRef<HTMLInputElement>(null);
@@ -216,6 +242,7 @@ export default function VideoAnswersStep({
       }
       if (rec.phase === 'fail') {
          setFailures((n) => n + 1);
+         setRecordFails((n) => n + 1);
          setTakes((n) => Math.max(0, n - 1));
          track('video_question_failed', { context, n: set?.next, reason: rec.reason, browser: browserHint(navigator.userAgent) });
          if (rec.reason === 'denied') {
@@ -244,7 +271,7 @@ export default function VideoAnswersStep({
       ? preview.startsWith('fault:')
          ? (preview.slice(6) as VideoFaultId)
          : null
-      : recording || sending
+      : recording || sending || typing
         ? null
         : (problem ??
           (rec.phase === 'preview' && heardAsk ? (heardAsk === 'hard' ? 'unclear' : 'silent') : null) ??
@@ -296,11 +323,13 @@ export default function VideoAnswersStep({
             void open();
             return;
          }
-         setProblem(r.error === 'too_big' || r.error === 'signin' ? r.error : navigator.onLine === false ? 'offline' : 'not_sent');
+         if (typing) setTypedNote(r.error === 'signin' ? t.signin : t.notSent);
+         else setProblem(r.error === 'too_big' || r.error === 'signin' ? r.error : navigator.onLine === false ? 'offline' : 'not_sent');
+         setFailures((n) => n + 1);
          track('video_question_not_sent', { context, n: set?.next, error: r.error });
          return;
       }
-      track('video_question_sent', { context, n: set?.next, via: viaCamera ? 'camera' : 'page' });
+      track('video_question_sent', { context, n: set?.next, via: typing ? 'typed' : viaCamera ? 'camera' : 'page' });
       if (r.done || !r.next || !set) {
          track('video_questions_done', { context });
          setThanks(true);
@@ -323,6 +352,11 @@ export default function VideoAnswersStep({
       setHeardAsk(null);
       heardAsks.current = { none: 0, hard: 0 };
       setFailures(0);
+      setRecordFails(0);
+      setTyping(false);
+      setTyped('');
+      setTypedNote(null);
+      pushes.current = 0;
       setEarly(false);
    };
    const send = () => {
@@ -346,6 +380,30 @@ export default function VideoAnswersStep({
          setHeardAsk(then);
          return undefined;
       })();
+   };
+   const sendTyped = () => {
+      if (!set || sending || preview || typed.trim().length < MIN_TYPED) return;
+      const why = pushes.current < TYPED_PUSHES ? excuseOf(typed) : null;
+      if (why) {
+         pushes.current += 1;
+         track('video_question_excuse', { context, n: set.next, excuse: why, how: 'typed' });
+         setTypedNote(EXCUSE_COPY.typed[language]);
+         return;
+      }
+      setSending(true);
+      setTypedNote(null);
+      void sendTypedAnswer({ set: set.set, n: set.next }, typed.trim()).then(after);
+   };
+   /** Typing shows the question on the page: it is asked for then. */
+   const startTyping = () => {
+      const go = () => {
+         track('video_question_typing', { context, n: set?.next });
+         setTypedNote(null);
+         setTyping(true);
+      };
+      if (question || preview) return go();
+      void ask().then((ok) => (alive.current ? (ok ? go() : setProblem('no_question')) : undefined));
+      return undefined;
    };
    /** The camera app: the question is shown on the page first (it is asked for only now). */
    const toCameraApp = () => {
@@ -450,6 +508,52 @@ export default function VideoAnswersStep({
       );
    }
 
+   const typeLink = <GhostButton onClick={startTyping}>{t.type}</GhostButton>;
+
+   if (typing) {
+      return (
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
+            {trail}
+            {questionCard}
+            <textarea
+               aria-label={t.typePlaceholder}
+               className="min-h-[120px] w-full rounded-[16px] border-2 border-[#e5ddf0] bg-white px-4 py-3 text-[16px] leading-[22px] text-[#3b2f4a] outline-none focus:border-[#6b55f7] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff]"
+               maxLength={1000}
+               onChange={(e) => setTyped(e.target.value)}
+               placeholder={t.typePlaceholder}
+               value={typed}
+            />
+            {typedNote ? (
+               <p
+                  className="rounded-[14px] bg-[#fff4e5] px-4 py-3 text-[15px] leading-[20px] text-[#7a4b00] dark:bg-[#3a2a10] dark:text-[#ffd79a]"
+                  role="alert"
+               >
+                  {typedNote}
+               </p>
+            ) : null}
+            <PrimaryButton busy={sending} disabled={sending || typed.trim().length < MIN_TYPED} onClick={sendTyped}>
+               {sending ? t.sending : t.send}
+            </PrimaryButton>
+            <GhostButton disabled={sending} onClick={() => setTyping(false)}>
+               {t.back}
+            </GhostButton>
+         </div>
+      );
+   }
+
+   // Typing, offered exactly where it was before the cards: a recording that failed and the camera app at once, a clip
+   // without words from the second one, a clip that is ready but failed twice (recording or sending, together).
+   const mayType =
+      filming || rec.phase === 'fail' || (fault && preview && PREVIEW_FAILED.includes(fault))
+         ? true
+         : rec.phase !== 'preview'
+           ? false
+           : heardAsk
+             ? heardAsks.current.none > 1
+             : silent
+               ? silentTakes > 1
+               : failures > 1;
+
    const slide = (
       <SlideAcross
          busy={sending}
@@ -528,7 +632,7 @@ export default function VideoAnswersStep({
                );
             default: {
                // Trying again did not help once already: their camera app comes first.
-               const cameraFirst = fault === 'no_camera' || failures > 1;
+               const cameraFirst = fault === 'no_camera' || recordFails > 1;
                return (
                   <>
                      <PrimaryButton onClick={cameraFirst ? toCameraApp : record}>{cameraFirst ? t.useCamera : t.tryAgain}</PrimaryButton>
@@ -544,6 +648,7 @@ export default function VideoAnswersStep({
             {trail}
             <VideoFaultCard fault={fault} lang={language} where={browser.info} />
             {actions()}
+            {mayType ? typeLink : null}
             {cameraInput}
             {browser.guide}
          </div>
@@ -557,6 +662,7 @@ export default function VideoAnswersStep({
             {clipBox}
             {slide}
             {recordAgain}
+            {!sending && mayType ? typeLink : null}
             {cameraInput}
          </div>
       );
@@ -572,6 +678,7 @@ export default function VideoAnswersStep({
                {t.film}
             </PrimaryButton>
             <GhostButton onClick={() => setFilming(false)}>{t.back}</GhostButton>
+            {typeLink}
             {cameraInput}
          </div>
       );

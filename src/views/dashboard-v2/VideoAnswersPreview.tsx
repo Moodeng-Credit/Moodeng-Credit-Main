@@ -6,11 +6,11 @@ import VideoAnswersStep, { type VideoPreview } from '@/views/dashboard/component
 
 /**
  * Dev only: the surprise video questions in each state, no account, no camera and no calls.
- * ?state=ready|next|rec|watch|film|thanks|excuses|excuse, or fault:<id> (src/lib/videoFaults.ts) for a card. &lang=fil for Filipino,
+ * ?state=ready|next|rec|watch|film|typing|thanks|excuses|excuse, or fault:<id> (src/lib/videoFaults.ts) for a card. &lang=fil for Filipino,
  * &text=150 and &theme=dark as a cheap phone. Made-up question.
  */
 const STATES: VideoPreview[] = [
-   ...(['ready', 'next', 'rec', 'watch', 'film', 'thanks', 'excuses', 'excuse'] as const),
+   ...(['ready', 'next', 'rec', 'watch', 'film', 'typing', 'thanks', 'excuses', 'excuse'] as const),
    ...VIDEO_FAULT_IDS.map((id) => `fault:${id}` as const)
 ];
 

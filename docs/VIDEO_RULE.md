@@ -21,8 +21,8 @@ It applies in the three places that ask for a required video:
 | Already sent a video | This is a different question |
 | No signal, low battery, no time | What you sent is saved, come back. We can't go on without it |
 
-- The words, the list and the check for an excuse typed as if it were the answer: `src/lib/videoExcuses.ts`. A typed excuse (sign-up intro, interview) is sent back twice. The third send goes through, because our guess can be wrong.
-- A camera that really fails still has the ways that were there before (camera app, Chrome, typing) in the sign-up intro and the interview. The video questions on a loan request have no typing since 2026-12-31: every failure gets a card with the one thing to do, and every way out is a video (`src/lib/videoFaults.ts`).
+- The words, the list and the check for an excuse typed as if it were the answer: `src/lib/videoExcuses.ts`. A typed excuse is sent back twice. The third send goes through, because our guess can be wrong.
+- A camera that really fails still has the ways that were there before (camera app, Chrome, typing).
 - In the interview's lowest income group, no video that shows where they earn = never an automatic yes: a person asks for it (`NO_SHOW_VIDEO` in `interviewDecide.ts`). It is not a rejection.
 - Never tell a borrower that they are lying.
 - PostHog: `prescreen_step` with step `interview:video_excuse` or `video_excuse`, and `video_question_excuse`, each with the reason and `how` (tapped or typed).

@@ -38,6 +38,7 @@ export const MIN_ANSWER_SECONDS = 4;
 export const RETAKES = 1;
 /** The bucket's limit. A one-minute clip recorded here is about 4 MB; only the phone's camera app makes bigger ones. */
 export const MAX_CLIP_BYTES = 47_185_920;
+export const MIN_TYPED = 10;
 
 /**
  * Hardly any voice in the recording. Softer than the pre-screening's three seconds: "My brother, for food." is a full
@@ -100,8 +101,7 @@ export const showVideoQuestion = async (set: string, n: number): Promise<{ en: s
 };
 
 export type SendOutcome =
-   | { ok: true; done: boolean; next: number | null }
-   | { ok: false; error: 'too_big' | 'signin' | 'moved' | 'failed' };
+   { ok: true; done: boolean; next: number | null } | { ok: false; error: 'too_big' | 'signin' | 'moved' | 'failed' };
 const outcome = (r: Reply | null): SendOutcome => {
    if (!r || r.ok !== true) return { ok: false, error: r?.error === 'not_open' || r?.error === 'not_this_one' ? 'moved' : 'failed' };
    return { ok: true, done: r.done === true, next: typeof r.next === 'number' ? r.next : null };
@@ -186,6 +186,9 @@ export const sendVideoAnswer = async (
    }
 };
 
+export const sendTypedAnswer = async (q: { set: string; n: number }, typed: string): Promise<SendOutcome> =>
+   outcome(await call({ kind: 'video_q_save', set: q.set, n: q.n, typed }));
+
 // ── words (EN / FIL) ───────────────────────────────────────────────────────────────────────────────────
 // Few words, one thing to do per screen. FIL: native check.
 export const VIDEO_COPY = {
@@ -208,6 +211,7 @@ export const VIDEO_COPY = {
       again: 'Record again',
       againOnce: 'Record again (1 time)',
       sending: 'Sending… keep this page open',
+      notSent: 'It did not send. Check your signal.',
       sendAgain: 'Send again',
       slideAgain: 'Slide to send it again',
       signIn: 'Sign in',
@@ -216,6 +220,9 @@ export const VIDEO_COPY = {
       useCamera: 'Use my camera app',
       showQuestion: 'Show my question',
       film: 'Record with my camera',
+      type: 'Type my answer instead',
+      typePlaceholder: 'Type your answer here…',
+      signin: 'Please sign in again, then come back here.',
       thanks: 'Thank you!',
       thanksLine: 'We got your answers.',
       carryOn: 'Continue',
@@ -241,6 +248,7 @@ export const VIDEO_COPY = {
       again: 'Mag-record ulit',
       againOnce: 'Mag-record ulit (1 beses)',
       sending: 'Ipinapadala… huwag isara ang page',
+      notSent: 'Hindi naipadala. I-check ang signal mo.',
       sendAgain: 'Ipadala ulit',
       // FIL: native check, these three.
       slideAgain: 'I-slide para ipadala ulit',
@@ -250,6 +258,9 @@ export const VIDEO_COPY = {
       useCamera: 'Gamitin ang camera app ko',
       showQuestion: 'Ipakita ang tanong ko',
       film: 'Mag-record gamit ang camera ko',
+      type: 'I-type na lang ang sagot ko',
+      typePlaceholder: 'I-type ang sagot mo dito…',
+      signin: 'Mag-sign in ulit, tapos bumalik dito.',
       thanks: 'Salamat!',
       thanksLine: 'Nakuha na namin ang mga sagot mo.',
       carryOn: 'Magpatuloy',
