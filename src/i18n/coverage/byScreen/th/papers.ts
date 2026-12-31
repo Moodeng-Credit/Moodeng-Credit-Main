@@ -699,6 +699,11 @@ export const thPapers: Record<string, string> = {
    'We need 2–3 months of payments. Send the older ones too.': 'เราต้องการรายการรับเงิน 2–3 เดือน ส่งรายการที่เก่ากว่ามาด้วย',
    'This is more than one account. Send the rest of the one you use most.':
       'นี่มีมากกว่าหนึ่งบัญชี ส่งส่วนที่เหลือของบัญชีที่คุณใช้บ่อยที่สุด',
+   'These payslips are from more than one employer. Send the other one of the job you have now.':
+      'สลิปเงินเดือนเหล่านี้มาจากนายจ้างมากกว่าหนึ่งราย ส่งอีกใบของงานปัจจุบันของคุณ',
+   'Part of this is covered. Take the photo again with nothing over the numbers.': 'มีบางส่วนถูกบัง ถ่ายใหม่โดยไม่มีอะไรบังตัวเลข',
+   'This picture is too small to read. Send the screenshot itself, not a copy.':
+      'ภาพนี้เล็กเกินไปจนอ่านไม่ได้ ส่งภาพหน้าจอต้นฉบับ ไม่ใช่สำเนา',
    'Some pages are missing. Send every page.': 'มีบางหน้าขาดไป ส่งให้ครบทุกหน้า',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'ภาพหน้าจอของคุณเริ่มจากตรงกลาง เลื่อนขึ้นไปบนสุดแล้วเริ่มจากตรงนั้น',

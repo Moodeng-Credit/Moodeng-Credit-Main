@@ -754,6 +754,11 @@ export const viPapers: Record<string, string> = {
       'Chúng tôi cần các khoản nhận trong 2–3 tháng. Hãy gửi cả những khoản cũ hơn.',
    'This is more than one account. Send the rest of the one you use most.':
       'Đây là nhiều hơn một tài khoản. Gửi phần còn thiếu của tài khoản bạn dùng nhiều nhất.',
+   'These payslips are from more than one employer. Send the other one of the job you have now.':
+      'Các phiếu lương này từ nhiều hơn một công ty. Hãy gửi phiếu còn lại của công việc hiện tại.',
+   'Part of this is covered. Take the photo again with nothing over the numbers.': 'Một phần bị che. Chụp lại, đừng để gì che các con số.',
+   'This picture is too small to read. Send the screenshot itself, not a copy.':
+      'Ảnh này quá nhỏ, không đọc được. Hãy gửi chính ảnh chụp màn hình, không phải bản sao.',
    'Some pages are missing. Send every page.': 'Thiếu một số trang. Hãy gửi đủ mọi trang.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Ảnh chụp màn hình bắt đầu từ giữa danh sách. Cuộn lên trên cùng và bắt đầu từ đó.',
@@ -880,7 +885,8 @@ export const viPapers: Record<string, string> = {
    'Our team looks at it first.': 'Đội ngũ của chúng tôi sẽ xem trước.',
    'The other papers are still needed.': 'Các giấy tờ khác vẫn cần.',
    'You told us you can’t get it.': 'Bạn đã nói là không lấy được.',
-   'Tell us there which paper you can’t get. It is still needed here.': 'Hãy cho chúng tôi biết ở đó giấy tờ nào bạn không lấy được. Ở đây vẫn cần giấy tờ đó.',
+   'Tell us there which paper you can’t get. It is still needed here.':
+      'Hãy cho chúng tôi biết ở đó giấy tờ nào bạn không lấy được. Ở đây vẫn cần giấy tờ đó.',
    'You told us you’re paid in cash.': 'Bạn đã nói là nhận lương bằng tiền mặt.',
    'You told us you’re paid in cash. We still need one thing:': 'Bạn đã nói là nhận lương bằng tiền mặt. Chúng tôi còn cần một thứ:',
    'You told us how you pay for electricity.': 'Bạn đã cho biết cách bạn trả tiền điện.',

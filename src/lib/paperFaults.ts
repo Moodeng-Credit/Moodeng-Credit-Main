@@ -52,6 +52,7 @@ export type FaultVariant =
    | 'second_half'
    | 'weekly'
    | 'same'
+   | 'employers'
    // wrong_paper
    | 'payslip'
    | 'receipt'
@@ -68,6 +69,8 @@ export type FaultVariant =
    | 'glare'
    | 'small'
    | 'file'
+   | 'covered'
+   | 'low_res'
    // locked_pdf
    | 'gcash'
    | 'bank'
@@ -112,7 +115,7 @@ export type FaultCardWords = Pick<PaperFault, 'picture' | 'month' | 'alt' | 'tit
    code: PaperCode | 'web_pay' | 'payslips_before';
    variant: string;
 };
-export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw'> & {
+export type FaultPaper = Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'cash' | 'saw' | 'want'> & {
    label?: string;
    hint?: string;
    /** heldMonth: nothing was sent just now, the days we hold are from before. */
@@ -180,6 +183,9 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'short_history-middle',
    'short_history-pages',
    'no_money-summary',
+   'half_month-employers',
+   'unreadable-covered',
+   'unreadable-low_res',
    'old_history-lands_plain',
    'wrong_paper-not_payslip'
 ]);
@@ -551,7 +557,7 @@ function shortHistory(paper: FaultPaper, fil: boolean, now: Date): Words {
 /** More than this many lines and the card is a list, not an ask: the accounts with the most days stay. */
 const ACCOUNTS_SHOWN = 3;
 /** "1 to 15 Nov", "28 Nov to 3 Dec". */
-const daysWords = ({ from, to }: DayRange, fil: boolean): string =>
+export const daysWords = ({ from, to }: DayRange, fil: boolean): string =>
    monthIndex(from) === monthIndex(to)
       ? halfWords(dayNo(from), dayNo(to), from, fil)
       : `${dayMonthOf(from)} ${fil ? 'hanggang' : 'to'} ${dayMonthOf(to)}`;
@@ -656,7 +662,48 @@ function oldHistory(paper: FaultPaper, fil: boolean): Words {
 // ── 3 ── half a month ───────────────────────────────────────────────────────────────────────────────────────────────
 /** "16 to 31 Dec". */
 const halfWords = (a: number, b: number, day: string, fil: boolean) => `${a} ${fil ? 'hanggang' : 'to'} ${b} ${shortMonth(day)}`;
+/** The one payslip that would finish the month of the newest employer, or null: none named, or more than one. Pure. */
+export const nextSlip = ({ want }: Pick<FaultPaper, 'want'>): DayRange | null => {
+   const open = (want ?? []).filter((w) => !w.have);
+   return open.length === 1 && want && want.length > 1 ? { from: open[0].from, to: open[0].to } : null;
+};
+/** Payslips of several employers: their halves never make a month. The row has no names, so the days tell the jobs apart, the newest first. */
+function severalEmployers(paper: FaultPaper, fil: boolean): Words {
+   const { employers, employer_slips: jobs = [] } = paper.saw ?? {};
+   const next = nextSlip(paper);
+   // A week or less a payslip: "both" would be the wrong number.
+   const weekly = jobs.length > 0 && spanDays(jobs[0]) / jobs[0].n <= 8;
+   const need = weekly
+      ? fil
+         ? 'Lahat ng payslip ng ISANG trabaho ang kailangan.' // FIL: native check
+         : 'We need all payslips of ONE job.'
+      : fil
+        ? 'Dalawang payslip ng ISANG trabaho ang kailangan.' // FIL: native check
+        : 'We need both payslips of ONE job.';
+   const send = next
+      ? fil
+         ? `I-send ang ${daysWords(next, fil)} ng trabaho mo ngayon.` // FIL: native check
+         : `Send ${daysWords(next, fil)} of the job you have now.`
+      : weekly
+        ? fil
+           ? 'I-send ang iba pang payslip ng trabaho mo ngayon.' // FIL: native check
+           : 'Send the other payslips of the job you have now.'
+        : fil
+          ? 'I-send ang isa pang payslip ng trabaho mo ngayon.' // FIL: native check
+          : 'Send the other payslip of the job you have now.';
+   const name = (i: number) => (i === 0 ? (fil ? 'Pinakabago' : 'Newest job') : fil ? 'Iba pa' : 'Other job'); // FIL: native check
+   return {
+      ...say(
+         'employers',
+         fil ? `Galing sa ${employers} employer ang mga payslip` : `These payslips are from ${employers} employers`, // FIL: native check
+         `${need} ${send}`,
+         'add'
+      ),
+      ...(jobs.length ? { list: jobs.slice(0, ACCOUNTS_SHOWN).map((j, i) => `${name(i)}: ${daysWords(j, fil)}`) } : {})
+   };
+}
 function halfMonth(paper: FaultPaper, fil: boolean): Words {
+   if (sawFind(paper) === 'employers') return severalEmployers(paper, fil);
    const slips = (paper.saw?.slips ?? []).filter((r) => isDay(r?.from) && isDay(r?.to) && r.from <= r.to);
    const [first] = slips;
    const oneMonth =
@@ -831,6 +878,22 @@ function cutOff(paper: FaultPaper, fil: boolean): Words {
 function unreadable(paper: FaultPaper, fil: boolean): Words {
    const it = noun(paper, fil);
    switch (paper.saw?.why) {
+      case 'covered':
+         return say(
+            'covered',
+            fil ? `May natatakpan sa ${it} mo` : `Part of your ${it} is covered`, // FIL: native check
+            fil
+               ? 'Kunan ulit nang walang nakatakip sa mga numero: walang daliri, walang silaw.' // FIL: native check
+               : 'Take the photo again with nothing over the numbers: no finger, no glare.'
+         );
+      case 'low_res':
+         return say(
+            'low_res',
+            fil ? 'Masyadong maliit ang picture na ito' : 'This picture is too small to read', // FIL: native check
+            fil
+               ? 'I-send ang mismong screenshot, hindi kopya mula sa chat o photo ng screen.' // FIL: native check
+               : 'Send the screenshot itself, not a copy from a chat or a photo of a screen.'
+         );
       case 'blur':
          return say(
             'blur',
