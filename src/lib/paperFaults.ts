@@ -148,6 +148,7 @@ export const FAULT_PICTURES: ReadonlySet<string> = new Set([
    'wrong_paper-credit_card',
    'wrong_paper-loan_schedule',
    'wrong_paper-chat',
+   'wrong_paper-photo',
    'wrong_paper-history',
    'wrong_paper-other_name',
    'wrong_paper-earnings',

@@ -720,6 +720,10 @@ export const thPapers: Record<string, string> = {
    'This is a chat. Send the account your pay goes into.': 'นี่คือแชต ส่งบัญชีที่เงินเดือนของคุณเข้า',
    'This is a chat. Send your earnings or sales.': 'นี่คือแชต ส่งรายได้หรือยอดขายของคุณ',
    'This is a chat. Send your payslips.': 'นี่คือแชต ส่งสลิปเงินเดือนของคุณ',
+   'This is a photo, not a paper. Send your GCash or bank history.': 'นี่คือรูปถ่าย ไม่ใช่เอกสาร ส่งประวัติ GCash หรือธนาคารของคุณ',
+   'This is a photo, not a paper. Send the account your pay goes into.': 'นี่คือรูปถ่าย ไม่ใช่เอกสาร ส่งบัญชีที่เงินเดือนของคุณเข้า',
+   'This is a photo, not a paper. Send your earnings or sales.': 'นี่คือรูปถ่าย ไม่ใช่เอกสาร ส่งรายได้หรือยอดขายของคุณ',
+   'This is a photo, not a paper. Send your payslips.': 'นี่คือรูปถ่าย ไม่ใช่เอกสาร ส่งสลิปเงินเดือนของคุณ',
    'Some pages are missing. Send every page.': 'มีบางหน้าขาดไป ส่งให้ครบทุกหน้า',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'ภาพหน้าจอของคุณเริ่มจากตรงกลาง เลื่อนขึ้นไปบนสุดแล้วเริ่มจากตรงนั้น',

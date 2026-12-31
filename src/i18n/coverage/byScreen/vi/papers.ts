@@ -778,6 +778,13 @@ export const viPapers: Record<string, string> = {
    'This is a chat. Send the account your pay goes into.': 'Đây là đoạn chat. Hãy gửi tài khoản nhận lương của bạn.',
    'This is a chat. Send your earnings or sales.': 'Đây là đoạn chat. Hãy gửi thu nhập hoặc doanh số của bạn.',
    'This is a chat. Send your payslips.': 'Đây là đoạn chat. Hãy gửi phiếu lương của bạn.',
+   'This is a photo, not a paper. Send your GCash or bank history.':
+      'Đây là ảnh chụp, không phải giấy tờ. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a photo, not a paper. Send the account your pay goes into.':
+      'Đây là ảnh chụp, không phải giấy tờ. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a photo, not a paper. Send your earnings or sales.':
+      'Đây là ảnh chụp, không phải giấy tờ. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a photo, not a paper. Send your payslips.': 'Đây là ảnh chụp, không phải giấy tờ. Hãy gửi phiếu lương của bạn.',
    'Some pages are missing. Send every page.': 'Thiếu một số trang. Hãy gửi đủ mọi trang.',
    'Your screenshots start in the middle. Scroll to the top and start there.':
       'Ảnh chụp màn hình bắt đầu từ giữa danh sách. Cuộn lên trên cùng và bắt đầu từ đó.',

@@ -221,8 +221,8 @@ describe('the second set: two employers, a covered value, a tiny copy', () => {
    });
 });
 
-describe('four more wrong papers: an ID, a credit card bill, a loan schedule, a chat', () => {
-   const KINDS = ['id_card', 'credit_card', 'loan_schedule', 'chat'] as const;
+describe('five more wrong papers: an ID, a credit card bill, a loan schedule, a chat, a photo of no paper', () => {
+   const KINDS = ['id_card', 'credit_card', 'loan_schedule', 'chat', 'photo'] as const;
    const PAYSLIPS = { id: 'papers_payslips', label: 'Payslips for the whole month' };
    const LANDS = { id: 'papers_pay_lands', label: 'Where your pay arrives' };
    const EARNINGS = { id: 'papers_payslips', label: 'Proof of what you earn' };
@@ -233,13 +233,15 @@ describe('four more wrong papers: an ID, a credit card bill, a loan schedule, a 
          ['id_card', 'This is an ID', 'It doesn’t show your pay. Send your payslips.'],
          ['credit_card', 'This is a credit card bill', 'It shows what you spent, not what you earn. Send your payslips.'],
          ['loan_schedule', 'This is a loan schedule', 'It shows what you owe, not what you earn. Send your payslips.'],
-         ['chat', 'This is a chat', 'A chat can’t show your pay. Send your payslips.']
+         ['chat', 'This is a chat', 'A chat can’t show your pay. Send your payslips.'],
+         ['photo', 'This is a photo, not a paper', 'We need the paper itself. Send your payslips.']
       ]);
       expect(KINDS.map((k) => card(wrong(k)).send)).toEqual([
          'It doesn’t show your money. Send your GCash or bank history.',
          'It shows what you spent, not what you earn. Send your GCash or bank history.',
          'It shows what you owe, not what you earn. Send your GCash or bank history.',
-         'A chat can’t show your money. Send your GCash or bank history.'
+         'A chat can’t show your money. Send your GCash or bank history.',
+         'We need the paper itself. Send your GCash or bank history.'
       ]);
       expect(card(wrong('id_card', LANDS)).send).toBe('It doesn’t show your pay. Send the account your pay goes into.');
       expect(card(wrong('chat', EARNINGS)).send).toBe('A chat can’t show what you earn. Send your earnings or sales.');
@@ -266,6 +268,13 @@ describe('four more wrong papers: an ID, a credit card bill, a loan schedule, a 
             expect(getTranslation(map, line), `${locale} ${line}`).toBeTruthy();
          }
       }
+   });
+   it('a photo of no paper: never who or what is on it', () => {
+      for (const row of [{}, PAYSLIPS, LANDS, EARNINGS])
+         for (const lang of ['en', 'fil'] as const) {
+            const { title, send } = card(wrong('photo', row), lang);
+            expect(`${title} ${send}`).not.toMatch(/selfie|face|mukha|person|tao|room|\byou\b|\bikaw\b/i);
+         }
    });
    it('the link opens what the plain card of that row opens', () => {
       const open = (r: Record<string, unknown>) => openGuide(rowOf(r), card(r), 'en', {}, NOW);

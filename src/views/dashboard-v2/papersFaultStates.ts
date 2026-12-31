@@ -179,6 +179,8 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'wrong_paper-id_card': one('payslips', 'wrong_paper', 'id_card', { kind: 'id_card' }),
    'wrong_paper-credit_card': one('payslips', 'wrong_paper', 'credit_card', { kind: 'credit_card' }),
    'wrong_paper-loan_schedule': one('history', 'wrong_paper', 'loan_schedule', { kind: 'loan_schedule' }),
+   'wrong_paper-photo': one('payslips', 'wrong_paper', 'photo', { kind: 'photo' }),
+   'wrong_paper-photo-history': one('history', 'wrong_paper', 'photo', { kind: 'photo' }),
    'wrong_paper-chat': one('history', 'wrong_paper', 'chat', { kind: 'chat' }),
    'wrong_paper-history': one('payslips', 'wrong_paper', 'history', { kind: 'history', ...gcash }),
    'wrong_paper-other_name': one('payslips', 'wrong_paper', 'other_name', { other_name: true }),
