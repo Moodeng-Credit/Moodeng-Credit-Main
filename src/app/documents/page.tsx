@@ -55,11 +55,10 @@ import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { otherLanguage } from '@/lib/otherLanguages';
-import { documentFault, FAULT_COPY } from '@/lib/paperFaults';
+import { documentFault, FAULT_COPY, faultSend } from '@/lib/paperFaults';
 import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { type MyPapers, type PaperId, PAPERS_COPY, SKIPPED_ANSWER } from '@/lib/papersStep';
-import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -942,7 +941,7 @@ export default function DocumentsPage({
                      preview={Boolean(preview)}
                   >
                      <PrimaryButton className="mb-1" onClick={() => startOver(stillNeeded.row.id)}>
-                        {stillNeeded.fault?.action === 'add' ? TWO_MONTHS_COPY[ownLang].addRest : FAULT_COPY[ownLang].again}
+                        {stillNeeded.fault ? faultSend(stillNeeded.fault, ownLang) : FAULT_COPY[ownLang].again}
                      </PrimaryButton>
                   </DoorFault>
                </div>
@@ -1125,7 +1124,7 @@ export default function DocumentsPage({
                      </a>
                   ) : (
                      <PrimaryButton className="mb-1" onClick={() => startOver(rowFault?.row.id)}>
-                        {fault.action === 'add' ? TWO_MONTHS_COPY[ownLang].addRest : FAULT_COPY[ownLang].again}
+                        {faultSend(fault, ownLang)}
                      </PrimaryButton>
                   )}
                   {fault.action === 'message' ? (

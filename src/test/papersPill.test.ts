@@ -138,6 +138,28 @@ describe('the one line, and where a tap goes', () => {
       expect(pill(papers).ready).toBe(jump.to === 'send');
    });
 
+   it('nothing was sent for one of them, they told us or it is not needed: never "All sent" or "All in"', () => {
+      const [en, fil] = ['All set. Send your request', 'Ayos na lahat. I-send ang request'];
+      const told = new Set<PaperId>(['papers_payslips']);
+      const cases: Array<[Paper[], Opts?]> = [
+         [[HISTORY('done'), LANDS('waiting_team', { cash: 'said' })]],
+         [[HISTORY('done'), paper('papers_electric', 'waiting_team', { none: 'said' })]],
+         // "I can't get this", and a list that was called off (they keep their limit)
+         [[HISTORY('done'), PAYSLIPS('waiting_team')], { told }],
+         [[HISTORY('done'), PAYSLIPS('done')], { told }],
+         // One was sent, one was only said
+         [[BILL('waiting_team'), LANDS('waiting_team', { cash: 'said' })]]
+      ];
+      for (const [papers, opts] of cases) {
+         expect(pill(papers, opts)).toMatchObject({ words: en, ready: true, jump: { to: 'send' } });
+         expect(pill(papers, { ...opts, lang: 'fil' }).words).toBe(fil);
+         for (const locale of ['id', 'th', 'vi'])
+            expect(pill(papers, { ...opts, locale }).words).not.toBe(pill([BILL('waiting_team')], { locale }).words);
+      }
+      // Something still missing goes first, as before.
+      expect(pill([HISTORY('missing'), LANDS('waiting_team', { cash: 'said' })]).words).toBe('0 of 2 in. Next: your history');
+   });
+
    it('with the team and the request held back: not ready', () => {
       const p = pill([HISTORY('done'), BILL('waiting_team')], { park: false });
       expect(p).toMatchObject({ words: 'Our team is checking 1 paper', ready: false, jump: { to: 'paper', id: 'papers_bill' } });

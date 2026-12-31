@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import AppGuide, { GuidePick } from '@/components/papersGuide/AppGuide';
 
+import { cantFault } from '@/lib/cantGet';
 import type { GuideAt } from '@/lib/guideEvents';
 import { trackGuide } from '@/lib/guideEvents';
 import { type FaultPaper, paperApp, type PaperFault, quietDays } from '@/lib/paperFaults';
@@ -31,6 +32,7 @@ export function useFaultGuide({
    sentAs,
    off = false,
    saved = false,
+   cant = false,
    asksPassword = fault?.action === 'password',
    onSend,
    onPassword
@@ -48,13 +50,15 @@ export function useFaultGuide({
    off?: boolean;
    /** The page keeps what they filled in. */
    saved?: boolean;
+   /** They said they can't get it: the guide to that paper, from its start, also where no card stands. `show` opens it. */
+   cant?: boolean;
    /** The password box is on the page now. */
    asksPassword?: boolean;
    /** The guide's one button. Synchronous: the phone's file picker only opens from the tap itself. */
    onSend: () => void;
    /** The guide was about the password: back to its box. */
    onPassword?: () => void;
-}): { open: boolean; close: () => void; hasGuide: boolean; panel: ReactNode; lines: ReactNode } {
+}): { open: boolean; close: () => void; hasGuide: boolean; show: () => void; panel: ReactNode; lines: ReactNode } {
    // asking = which app or kind is still theirs to say.
    const [how, setHow] = useState<'closed' | 'open' | 'asking'>('closed');
    const [picks, setPicks] = useState(() => guidePicks(person));
@@ -64,14 +68,19 @@ export function useFaultGuide({
       if (how === 'closed') setWay(undefined);
    }, [how]);
    const card = fault ?? before;
-   const at: GuideAt | null = card && { place, paper: row.id, code: card.code, variant: card.variant };
+   const helps = cant && (!card || before?.variant === 'ask');
+   const at: GuideAt | null = helps
+      ? { place, paper: row.id, code: 'cant_get', variant: 'plain' }
+      : card && { place, paper: row.id, code: card.code, variant: card.variant };
    const opens = off
       ? null
-      : fault
-        ? openGuide(row, fault, language, picks, undefined, way)
-        : before
-          ? beforeGuide(before, language, picks)
-          : null;
+      : helps
+        ? openGuide(row, cantFault(row.id), language, picks, undefined, way)
+        : fault
+          ? openGuide(row, fault, language, picks, undefined, way)
+          : before
+            ? beforeGuide(before, language, picks)
+            : null;
    const howTo = how === 'closed' ? null : opens;
    const pick = howTo ? (howTo.pick ?? (how === 'asking' ? howTo.asked : null)) : null;
    const copy = APP_GUIDE_COPY[language] ?? APP_GUIDE_COPY.en;
@@ -147,5 +156,5 @@ export function useFaultGuide({
             ) : null}
          </>
       );
-   return { open: howTo !== null, close: () => setHow('closed'), hasGuide: opens !== null, panel, lines };
+   return { open: howTo !== null, close: () => setHow('closed'), hasGuide: opens !== null, show: () => setHow('open'), panel, lines };
 }
