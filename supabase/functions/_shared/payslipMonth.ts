@@ -185,7 +185,8 @@ export const halfAskOf = (own: Slip[], onFile: Slip[], today: string): HalfAsk =
    if (!near || day(today) - day(newest.period_end) > TOO_OLD) return { got, need: null, again };
    const works = (c: Cutoff) =>
       day(c.to) + PAID_WITHIN <= day(today) &&
-      !all.some((s) => day(s.period_start) <= day(c.to) && day(s.period_end) >= day(c.from)) &&
+      // Another employer's payslip for those days is not in the way.
+      !all.some((s) => sameEmployer(newest, s) && day(s.period_start) <= day(c.to) && day(s.period_end) >= day(c.from)) &&
       payMonth([...own, ...onFile, { ...newest, period_start: c.from, period_end: c.to }]).status === 'full';
    // One payslip: the newer half when it is out, else the one before. More than one: the hole right before the newest.
    return { got, need: (got.length === 1 ? [near.after, near.before] : [near.before]).find(works) ?? null, again };
