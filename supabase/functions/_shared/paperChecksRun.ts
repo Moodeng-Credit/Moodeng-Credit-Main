@@ -11,7 +11,7 @@ import { nameLevel } from './nameLevel.ts';
 import { type NotLooked, notLookedOf, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { askedThrice } from './othersLook.ts';
 import { notTheirOwn } from './ownAccounts.ts';
-import { keepFound, paperChecks, type PaperChecks, withFileTag, withMadeUp, withNotLooked, withSample } from './paperChecks.ts';
+import { type HoldCode, holdWords, keepFound, paperChecks, type PaperChecks, withFileTag, withMadeUp, withNotLooked, withSample } from './paperChecks.ts';
 import { madeUpSigns, manilaDay } from './paperFake.ts';
 import { openPhotos, type PaperPrint, type SampleFound, sampleIn } from './samplePaper.ts';
 import { closedForSample, loadSampleMode, rejectForSample } from './samplePaperReject.ts';
@@ -61,7 +61,7 @@ export const sentByOthers = async (svc: Pick<SupabaseClient, 'from'>, userId: st
    return (await notTheirOwn(svc, userId, others)).size > 0;
 };
 
-type SavedScan = { userId: string | null; origin: string; slot?: string | null; paths: string[]; doc: Extracted; bytes?: Uint8Array[] };
+type SavedScan = { userId: string | null; origin: string; slot?: string | null; paths: string[]; doc: Extracted; bytes?: Uint8Array[]; /** A later run: a sample waits for a person too. */ late?: true };
 /** A copy of a proof of income: that row has its own checks. The dashboard's bill is a copy with nothing else behind it. */
 const hasOwnChecks = (origin: string, slot: string | null | undefined) => origin === 'income_doc' && slot !== 'dashboard_bill';
 
@@ -151,6 +151,19 @@ export const unreadChecks = (origin: string, bytes: readonly Uint8Array[], print
    return print?.sample ? withSample(checks, print.sample.words) : checks;
 };
 
+/** What keeps a link open by itself (app_private.link_signs has the same four). */
+const LINK_SIGNS: ReadonlySet<HoldCode> = new Set(['edited', 'reused', 'made_up', 'sample']);
+/**
+ * What the team is told about a file of a proof link, or null: a look without an answer, and each sign that keeps the link open, with what was
+ * seen. Only what is new since `was`. `sampleTold` = a sample has a post of its own (actOnSample). Pure.
+ */
+export const linkNews = (checks: PaperChecks | null, was: PaperChecks | null, sampleTold: boolean): string | null => {
+   if (!checks) return null;
+   const signs = checks.hold.filter((h) => LINK_SIGNS.has(h) && !was?.hold.includes(h) && !(h === 'sample' && sampleTold));
+   const lines = [...holdWords({ ...checks, hold: signs }).map((w) => `🔴 ${w}`), ...(checks.not_looked && !was?.not_looked ? [checks.not_looked.line] : [])];
+   return lines.length ? lines.join('\n') : null;
+};
+
 /** Right after a copy is saved, in the background. Never throws. */
 export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: string[] | null): Promise<void> {
    try {
@@ -167,13 +180,15 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
          const open = openNow(was, printing?.open ?? [], othersOpen, new Date().toISOString());
          // No answer this time never wipes away what the time before found.
          const { not_looked: _open, ...found } = was ?? {};
-         return withNotLooked(printing?.open.length || was?.late_find ? keepFound(checks, found) : checks, open);
+         const kept = withNotLooked(printing?.open.length || was?.late_find ? keepFound(checks, found) : checks, open);
+         return s.late && sample && kept ? { ...kept, late_find: true } : kept;
       };
-      // A link closes by itself when all on it is clean: the team hears that this one does not, once.
+      // A link closes by itself when all on it is clean: the team hears that this one does not, and why, once.
       const tellOpen = async (checks: PaperChecks | null) => {
-         if (s.origin !== 'proof_request' || !s.userId || !checks?.not_looked || was?.not_looked) return;
-         const line = checks.not_looked.line;
-         await teamPost(db, s.userId, (who) => `📎 Proof link of ${who}\n${line}\nUntil then the link does not close by itself. You can open the files and decide.`, LINK_BUTTONS);
+         const news = s.origin === 'proof_request' && s.userId ? linkNews(checks, was, !s.late) : null;
+         if (!news) return;
+         const files = s.paths.map((p) => p.split('/').pop()).slice(0, 4).join(', ');
+         await teamPost(db, s.userId!, (who) => `📎 Proof link of ${who} (${files})\n${news}\nThe link does not close by itself. Nothing was decided and they were told nothing.`, LINK_BUTTONS);
       };
       const db = svc as Pick<SupabaseClient, 'from'>;
       if (s.doc.readable === false) {
@@ -182,7 +197,7 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
          if (!checks) return;
          const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: checks, p_holder: null, p_read: null });
          if (error) console.warn('paper checks: not saved', error.message);
-         if (sample) await actOnSample(svc as SupabaseClient, s, sample);
+         if (sample && !s.late) await actOnSample(svc as SupabaseClient, s, sample);
          await tellOpen(checks);
          return;
       }
@@ -209,7 +224,7 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
          p_read: read
       });
       if (error) console.warn('paper checks: not saved', error.message);
-      if (sample) await actOnSample(svc as SupabaseClient, s, sample);
+      if (sample && !s.late) await actOnSample(svc as SupabaseClient, s, sample);
       await tellOpen(checks);
    } catch (err) {
       console.warn('paper checks: not done', err instanceof Error ? err.message : String(err));
