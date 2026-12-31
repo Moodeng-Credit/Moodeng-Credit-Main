@@ -7,7 +7,7 @@ import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
-import { loadDecline, observeLine, runRequestDecline, teamCheckNote } from '../_shared/requestDecline.ts';
+import { loadDecline, observeLine, requestButton, runRequestDecline, teamCheckNote } from '../_shared/requestDecline.ts';
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { postDueMovedLine } from '../_shared/dueMove.ts';
 import { postPaidExtendedLine } from '../_shared/paidExtension.ts';
@@ -410,7 +410,11 @@ serve(async (req) => {
          const sent = await sendTelegramMessage(adminChatId, adminMessage, {
             // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
             inlineKeyboard: withProfileButton(
-               [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]],
+               [
+                  // Waits for one of us: their request on the dashboard first, with every day and paper.
+                  ...(loan.on_hold_since && loan.on_hold_reason === 'team_check' && loan.borrower_user_id ? [[requestButton(loan.borrower_user_id)]] : []),
+                  [{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]
+               ],
                loan.borrower_user_id
             )
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));

@@ -812,3 +812,71 @@ textarea.bento-field {
       grid-template-columns: repeat(2, minmax(0, 1fr));
    }
 }
+
+/* Why a request waits: the betting, by day and by paper (RequestBetting.tsx). */
+.bento-bet {
+   margin-top: 10px;
+   padding: 20px 18px;
+   container: bet / inline-size;
+}
+.bento-bet h2 {
+   font-size: 24px;
+}
+.bento-bet h3 {
+   margin-bottom: 6px;
+   font-size: 18px;
+}
+.bento-bet-parts {
+   display: grid;
+   gap: 22px;
+   margin-top: 12px;
+}
+.bento-bet-parts > * {
+   min-width: 0;
+   overflow-wrap: anywhere;
+}
+.bento-bet-sum {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: baseline;
+   gap: 2px 12px;
+   font-weight: 600;
+}
+.bento-bet-sum .bento-num {
+   font-size: 48px;
+   letter-spacing: -0.03em;
+   line-height: 1;
+}
+.bento-bet-says {
+   display: grid;
+   gap: 6px;
+   margin-top: 12px;
+}
+.bento-bet-days {
+   display: grid;
+   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+   column-gap: 22px;
+}
+.bento-bet-days li,
+.bento-bet-papers li {
+   display: flex;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 12px;
+   padding: 6px 0;
+   border-bottom: 1px solid var(--bento-rice-edge);
+}
+.bento-bet-days b,
+.bento-bet-papers b {
+   flex: none;
+   font-variant-numeric: tabular-nums;
+}
+.bento-bet .bento-dim {
+   margin-top: 8px;
+}
+@container bet (min-width: 680px) {
+   .bento-bet-parts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 40px;
+   }
+}

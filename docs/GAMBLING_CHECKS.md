@@ -74,9 +74,13 @@ the next two parts.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | New person (not approved, no loan)  | Rejected. Told the application is closed, not why.                                                              |
 | Approved, or already has a loan     | No new loans. Told we can't offer a new loan, not why. An open loan is not touched: they are asked to repay it. |
+| Paid us back before (since 2027-01-01) | Nothing by itself. Their request waits off the board, they are asked who it was for, and a person decides.   |
 | Let back in by the team (`/reopen`) | Nothing automatic. The team's card gets a ⚠️ line.                                                              |
 | Already rejected or blocked         | Nothing.                                                                                                        |
 
+- "Paid us back before" = one repaid loan of theirs or more (George 2027-01-01: a month sent as one PDF counts whole, the same month in
+  screenshots counts paper by paper, so a good borrower's next loan hung on how they sent it). A signed limit they went over stays a no.
+- Every line to the team ends with a link: their request on Admin → Requests when one waits, else the evidence on their page.
 - Undo: `/reopen @user`.
 - Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
 - Only a find made now counts. Nobody already in is looked at again by this rule.
