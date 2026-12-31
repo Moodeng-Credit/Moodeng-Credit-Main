@@ -5,9 +5,10 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { saveFileChecks } from './fileChecks.ts';
 import { fileMarkers } from './fileForensics.ts';
-import { pdfText, signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
+import { pdfTextForBalance, signsFromBalance, buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { balanceBreakRefs, balanceFlags, balancePlaces, MAX_SLIPS } from './incomeDocChecks.ts';
+import { placesWithText } from './balanceOrder.ts';
+import { balanceFlags, dropInterestTable } from './incomeDocChecks.ts';
 import { asOpened } from './lockedPdfs.ts';
 import { printedBreaks, printedBreaksLine } from './printedBreaks.ts';
 import { otherAccounts } from './docAccounts.ts';
@@ -159,15 +160,11 @@ export const unreadChecks = (origin: string, bytes: readonly Uint8Array[], print
 const LINK_SIGNS: ReadonlySet<HoldCode> = new Set(['edited', 'reused', 'made_up', 'sample']);
 /** What the reader saw on it that looks changed, in its own words: the form's "visual_anomaly". Pure. */
 const seenOn = (doc: Extracted | null): string[] => (Array.isArray(doc?.visual_anomalies) ? doc!.visual_anomalies.filter((v) => typeof v === 'string' && v.trim() !== '') : []);
-/** The longest PDF whose text is held against the rows. */
-const TEXT_PAGES = 80;
+const signed = (a: Extracted) => signsFromBalance(Array.isArray(a.transactions) ? a.transactions : []).transactions;
 /** Balances that do not follow in the text of the PDF itself, on each account of it (printedBreaks.ts). Never from a photo or a scan. */
 export const numbersOff = async (doc: Extracted, files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): Promise<string[]> => {
-   const accounts = [doc, ...otherAccounts(doc)].map((a) => signsFromBalance(Array.isArray(a.transactions) ? a.transactions : []).transactions);
-   // Most papers have nothing to hold against it: then no file is opened for this.
-   if (!accounts.some((tx) => balanceBreakRefs(tx).length > MAX_SLIPS)) return [];
-   const texts = await Promise.all(files.filter((f) => f.mime === 'application/pdf').map((f) => pdfText(new Uint8Array(f.bytes), undefined, TEXT_PAGES).then((p) => p.join('\n')).catch(() => '')));
-   return accounts.flatMap((tx) => texts.flatMap((text) => printedBreaksLine(printedBreaks(tx, text)) ?? []));
+   const text = await pdfTextForBalance(doc, files);
+   return text ? [doc, ...otherAccounts(doc)].flatMap((a) => printedBreaksLine(printedBreaks(signed(a), text)) ?? []) : [];
 };
 /**
  * What the team is told about a file of a proof link, or null: a look without an answer, and each sign that keeps the link open, with what was
@@ -182,25 +179,43 @@ export const linkNews = (checks: PaperChecks | null, was: PaperChecks | null, sa
    return lines.length ? lines.join('\n') : null;
 };
 
-const signed = (a: Extracted) => signsFromBalance(Array.isArray(a.transactions) ? a.transactions : []).transactions;
 /**
- * The places of a read where the balance does not follow: how many are only rows in another order, how many nothing explains, and the rows around the
- * first of those (day, amount, balance; `gap` = by how much the step from the row before differs from the amount: the same small gap again and again is
- * a fee that is not printed). For the dry calls. Pure.
+ * The places of a read where the balance does not follow: how many are honest and why (balanceOrder.ts Cause), and those nothing explains with the rows
+ * around the first six (day, amount, balance). `text` = what is printed inside the PDF: then each says whether the file prints it so ("printed"), has a
+ * row we lost ("lost") or has other numbers than we copied ("misread"). `gap` = the amount that has no row: the same small one again and again is a fee
+ * that is not printed. For the dry calls. Pure.
  */
-export const placesOf = (doc: Extracted) => {
+export const placesOf = (doc: Extracted, text = '') => {
    const each = [doc, ...otherAccounts(doc)].map((a) => {
-      const tx = signed(a);
-      return { tx, ...balancePlaces(tx) };
+      const { rows: tx, places, checked } = placesWithText(signed(a), text);
+      return { tx, places, checked };
    });
-   const rows = each.flatMap(({ tx, breaks }) =>
-      breaks.map((at) => {
-         const i = Number(at.slice(1)) - 1;
-         const gap = Math.abs(Math.abs((tx[i].balance as number) - (tx[i - 1].balance as number)) - Math.abs(tx[i].amount));
-         return { at, gap: Math.round(gap * 100) / 100, around: tx.slice(Math.max(0, i - 2), i + 3).map((t) => [t.date, t.amount, t.balance]) };
-      })
+   const causes: Record<string, number> = {};
+   for (const e of each) for (const [c, n] of Object.entries(e.places.causes)) causes[c] = (causes[c] ?? 0) + n;
+   const rows = each.flatMap(({ tx, places, checked }) =>
+      places.breaks.map((b, n) => ({ at: b.at, gap: Math.min(Math.abs(b.missing), Math.round(Math.abs(b.after - b.before + b.amount) * 100) / 100), ...(checked ? { text: checked[n].text, ...(checked[n].rows ? { lost_rows: checked[n].rows } : {}) } : {}), around: tx.slice(Math.max(0, b.i - 2), b.i + 3).map((t) => [t.date, t.amount, t.balance]) }))
    );
-   return { explained_by_order: each.reduce((n, e) => n + e.explained, 0), not_explained: rows.length, rows: rows.slice(0, 6) };
+   const of = (t: string) => each.reduce((n, e) => n + (e.checked ?? []).filter((b) => b.text === t).length, 0);
+   return {
+      explained: causes,
+      not_explained: rows.length,
+      ...(each.some((e) => e.checked) ? { in_the_pdf: { printed: of('printed'), lost: of('lost'), misread: of('misread'), rows_we_lost: rows.reduce((n, r) => n + (('lost_rows' in r && r.lost_rows) || 0), 0) } } : {}),
+      rows: rows.slice(0, 6)
+   };
+};
+/** What is printed inside the PDFs of a saved paper, for the dry calls: a locked one in the copy that was opened. Null = a file is gone. */
+const savedPdfText = async (svc: SupabaseClient, doc: Extracted, paths: readonly string[]): Promise<string | null> => {
+   if (!paths.some((p) => mimeOfPath(p) === 'application/pdf') || !placesOf(doc).not_explained) return '';
+   const got = await loadPaths(svc, paths, paths.length);
+   if (got.paths.length < paths.length) return null;
+   const bytes = await Promise.all(got.bytes.map(async (b, i) => (await asOpened(svc, got.buckets[i], got.paths[i], { bytes: b })).bytes));
+   return await pdfTextForBalance(doc, asFiles(got.paths, bytes));
+};
+/** Over all papers: what the PDFs say about the places nothing explains. `lost` and `misread` are our reader's. */
+const sumText = (papers: ReadonlyArray<Pick<ReturnType<typeof placesOf>, 'in_the_pdf'>>) => {
+   const sum = { papers: 0, printed: 0, lost: 0, misread: 0, rows_we_lost: 0 };
+   for (const { in_the_pdf: t } of papers) if (t && t.printed + t.lost + t.misread) for (const k of Object.keys(sum) as Array<keyof typeof sum>) sum[k] += k === 'papers' ? 1 : t[k];
+   return sum;
 };
 const BALANCE_CODES = new Set(['running_balance', 'balance_math', 'read_unreliable', 'read_slips', 'rows_incomplete']);
 /**
@@ -217,22 +232,25 @@ export async function formBalanceDry(svc: SupabaseClient, days: number) {
       .order('created_at', { ascending: false })
       .limit(500);
    if (error) return { ok: false, error: error.message };
-   const rows = (data ?? []) as Array<{ id: string; doc_type: string; created_at: string; decision: string | null; verdict: string | null; files: Array<{ mime?: string }> | null; flags: Flag[] | null; extracted: Extracted | null }>;
-   const papers = rows.flatMap((r) => {
-      if (!r.extracted || !Array.isArray(r.extracted.transactions)) return [];
-      const doc = r.extracted;
+   const rows = (data ?? []) as Array<{ id: string; doc_type: string; created_at: string; decision: string | null; verdict: string | null; files: Array<{ mime?: string; path?: string }> | null; flags: Flag[] | null; extracted: Extracted | null }>;
+   const papers = [];
+   for (const r of rows) {
+      if (!r.extracted || !Array.isArray(r.extracted.transactions)) continue;
+      // As the reader hands it on today: a bank's interest table under the list is not part of it.
+      const doc = dropInterestTable(r.extracted);
       // As the first read decides it (incomeDocs.ts): photos when the read says so, else when every file is one.
       const photos = doc.from_photos ?? (!!r.files?.length && r.files.every((f) => f.mime !== 'application/pdf'));
-      const now = [...balanceFlags({ ...doc, transactions: signed(doc) }, photos), ...otherAccounts(doc).flatMap((a) => balanceFlags({ ...a, transactions: signed(a) }, a.from_photos))];
+      const text = await savedPdfText(svc, doc, (r.files ?? []).flatMap((f) => (f.path ? [f.path] : [])));
+      const now = [...balanceFlags({ ...doc, transactions: signed(doc) }, photos, text ?? ''), ...otherAccounts(doc).flatMap((a) => balanceFlags({ ...a, transactions: signed(a) }, a.from_photos, text ?? ''))];
       const was = (r.flags ?? []).filter((f) => BALANCE_CODES.has(f.code));
-      const places = placesOf(doc);
-      if (!was.length && !now.length && !places.explained_by_order) return [];
+      const places = placesOf(doc, text ?? '');
+      if (!was.length && !now.length && !Object.keys(places.explained).length) continue;
       const codes = (f: Flag[]) => [...new Set(f.map((x) => `${x.code} (${x.severity})`))].sort();
-      return [{ paper: r.id.slice(0, 8), day: r.created_at.slice(0, 10), type: r.doc_type, photos, decision: r.decision, verdict: r.verdict, was: codes(was), now: codes(now), ...places }];
-   });
+      papers.push({ paper: r.id.slice(0, 8), day: r.created_at.slice(0, 10), type: r.doc_type, photos, decision: r.decision, verdict: r.verdict, was: codes(was), now: codes(now), ...(text === null ? { note: 'a file is gone: not held against its text' } : {}), ...places });
+   }
    const had = papers.filter((p) => p.was.some((c) => c.startsWith('running_balance')));
    const has = (p: { now: string[] }) => p.now.some((c) => c.startsWith('running_balance'));
-   return { ok: true, histories: rows.length, running_balance_was: had.length, loses_it: had.filter((p) => !has(p)).length, keeps_it: had.filter(has).length, gets_it: papers.filter((p) => has(p) && !had.includes(p)).length, papers };
+   return { ok: true, histories: rows.length, running_balance_was: had.length, loses_it: had.filter((p) => !has(p)).length, keeps_it: had.filter(has).length, gets_it: papers.filter((p) => has(p) && !had.includes(p)).length, places_in_pdfs: sumText(papers), papers };
 }
 
 /**
@@ -253,24 +271,17 @@ export async function linkNumbersDry(svc: SupabaseClient, days: number) {
    const all = [];
    for (const r of rows) {
       const seen = seenOn(r.extracted);
-      // How many places in our reader's own rows do not follow: what falls away is told too, with the reason.
-      const places = placesOf(r.extracted);
       const pdf = r.paths.some((p) => mimeOfPath(p) === 'application/pdf');
-      const breaks = places.not_explained;
-      let numbers: string[] = [];
-      let why = breaks ? (breaks <= MAX_SLIPS ? 'one or two rows: not enough' : !pdf ? 'photos: our read, never a sign' : 'the text of the PDF does not say so: our read') : places.explained_by_order ? 'only rows printed in another order' : null;
-      if (breaks > MAX_SLIPS && pdf) {
-         const got = await loadPaths(svc, r.paths, r.paths.length);
-         // A locked PDF in the copy that was opened, as when it was sent.
-         const bytes = await Promise.all(got.bytes.map(async (b, i) => (await asOpened(svc, got.buckets[i], got.paths[i], { bytes: b })).bytes));
-         numbers = await numbersOff(r.extracted, asFiles(got.paths, bytes));
-         if (got.paths.length < r.paths.length) why = 'a file is gone: could not be checked';
-      }
+      const text = await savedPdfText(svc, r.extracted, r.paths);
+      const places = placesOf(r.extracted, text ?? '');
+      const numbers = text ? [r.extracted, ...otherAccounts(r.extracted)].flatMap((a) => printedBreaksLine(printedBreaks(signed(a), text)) ?? []) : [];
+      const n = places.not_explained;
+      const why = !n ? (Object.keys(places.explained).length ? 'every place is explained' : null) : !pdf ? 'photos: our read, never a sign' : text === null ? 'a file is gone: could not be checked' : !text ? 'a scan: no text in it' : places.in_the_pdf?.printed ? 'at most two places the PDF prints so' : 'our read: the PDF does not print it so';
       if (why || seen.length)
          all.push({ copy: r.id.slice(0, 8), link: r.slot?.slice(0, 8) ?? null, day: r.created_at.slice(0, 10), type: r.doc_type, holds: numbers.length + seen.length > 0, ...places, numbers, seen, ...(numbers.length || !why ? {} : { why_not: why }) });
    }
    const found = all.filter((f) => f.holds);
-   return { ok: true, copies: rows.length, would_hold: found.length, links: new Set(found.map((f) => f.link)).size, found, falls_away: all.filter((f) => !f.holds) };
+   return { ok: true, copies: rows.length, would_hold: found.length, links: new Set(found.map((f) => f.link)).size, places_in_pdfs: sumText(all), found, falls_away: all.filter((f) => !f.holds) };
 }
 
 /** Right after a copy is saved, in the background. Never throws. */

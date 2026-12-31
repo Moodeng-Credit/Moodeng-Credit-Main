@@ -78,6 +78,11 @@ export const freshMath = (row: SavedDoc, all: SavedDoc[] = []): FreshMath | null
    }).filter((f) => MATH.has(f.code));
    // The other accounts' own balances (docAccounts.ts), or an edited second account would lose its flag here.
    math = [...math, ...otherAccountFlags(now, null).filter((f) => MATH.has(f.code))];
+   // Our reader lost rows of this PDF: only the text of the file says so (balanceOrder.ts), and there is none here. What was saved about its balances stays.
+   if (!(doc.from_photos ?? isPhoto(row.files)) && saved.some((f) => f.code === 'rows_incomplete')) {
+      const balance = (f: Flag) => f.code !== 'payslip_math' && MATH.has(f.code);
+      math = [...math.filter((f) => !balance(f)), ...saved.filter(balance)];
+   }
    const readAt = Date.parse(row.analyzed_at ?? row.created_at);
    if (readAt < REPEAT_ROWS_FIXED_AT && oneRepeatDropped(now)) math = math.filter((f) => f.code !== 'balance_math');
    // A payslip flag goes only when the numbers are all there and add up, never because one is missing.

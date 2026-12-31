@@ -1,4 +1,5 @@
 import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
+import { type BalanceBreak, BALANCE_SLACK, balanceBreakRefs, balancePlaces, breaksLine, placesWithText } from './balanceOrder.ts';
 import type { BetSize } from './betSize.ts';
 import { isJapanesePay, PER_USD } from './foreignPay.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, isAiSize } from './fileForensics.ts';
@@ -520,6 +521,8 @@ export type CheckContext = {
    now?: number;
    /** Every file is a photo or screenshot (no PDF text): the rows are the reader's reading, digit by digit. */
    photoRead?: boolean;
+   /** What is printed inside the PDFs of this send (no AI in it), only when a balance does not follow. */
+   pdfText?: string;
    /** The phone numbers on their account (WhatsApp, Viber), to tie a GCash history with no name on it to them. */
    phones?: Array<string | null | undefined>;
 };
@@ -617,69 +620,8 @@ export const salaryFlags = (doc: SalaryDoc, others: SalaryDoc[]): Flag[] => {
 };
 
 /** Rule checks: edits, identity, and ability to repay. Pure. */
-// ---- Running balance (2026-12-12) ------------------------------------------------------------------
-// A statement can list rows out of order and still be honest. GCash prints a payment one row BEFORE the
-// bank cash-in that funded it a minute later (−300 → 50, then +300 → 350): row to row that is two
-// "breaks", and a second pair made three, which turned a clean statement red ("edited") and capped
-// its score at 30 — though opening + rows = closing to the centavo. So a break is first tried as a
-// reordering: can this row and the next few (same day or the next) be put in an order where every balance
-// follows from the one before, and does the row after them still follow? Only what stays unexplained counts.
-// An edit can't hide behind this: changing an amount still leaves a balance that follows from nothing.
-//
-// 2026-12-31: nearly half of the GCash PDFs were still red. Two things kept honest pairs from being found, and are gone:
-//   - six rows were too few for somebody who pays often: now up to ORDER_WINDOW rows, and the run may start further up.
-//   - the plus or minus. A PDF's text has no columns, so our reader guesses it from the words, and signsFromBalance puts it right from the row
-//     before. In a swapped pair the row before is the wrong one. The order is looked for with the size of the amount only: the balances say the rest.
-// A fee printed as a row of its own is a row like any other. A fee that is only in the balance stays a break: nothing printed explains it.
-const ORDER_WINDOW = 14;
-/** Tries of one search: many equal rows could give millions of orders. Not found by then = not explained. */
-const ORDER_TRIES = 20_000;
-export const BALANCE_SLACK = 1;
-type BalRow = { amount: number; balance: number };
-const steps = (from: number, r: BalRow) => Math.abs(Math.abs(r.balance - from) - Math.abs(r.amount)) <= BALANCE_SLACK;
-/** Can these rows be put in an order where each balance follows, from `start` (null = anywhere) to a balance `done` accepts? */
-const inSomeOrder = (rows: BalRow[], start: number | null, done: (end: number) => boolean): boolean => {
-   const used = rows.map(() => false);
-   let tries = 0;
-   const go = (state: number | null, left: number): boolean => {
-      if (!left) return state !== null && done(state);
-      const seen = new Set<string>();
-      for (let k = 0; k < rows.length; k++) {
-         const r = rows[k];
-         if (used[k] || (state !== null && !steps(state, r))) continue;
-         // The same row twice is one choice.
-         const same = `${r.balance}|${Math.abs(r.amount)}`;
-         if (seen.has(same)) continue;
-         seen.add(same);
-         if (++tries > ORDER_TRIES) return false;
-         used[k] = true;
-         if (go(r.balance, left - 1)) return true;
-         used[k] = false;
-      }
-      return false;
-   };
-   return go(start, rows.length);
-};
-const dayNumber = (date: string) => Math.floor(Date.parse(String(date ?? '').slice(0, 10)) / 86_400_000);
-/** The shortest run of rows around `at` that is only out of order: its first and last row, or null. Same day or the next. */
-const reordered = (tx: ExtractedTransaction[], at: number): [number, number] | null => {
-   for (let size = 1; size <= ORDER_WINDOW; size++) {
-      for (let from = at; from >= Math.max(0, at - size + 1); from--) {
-         const end = from + size - 1;
-         if (end >= tx.length) continue;
-         const rows = tx.slice(from, end + 1);
-         const day = dayNumber(rows[0].date);
-         if (rows.some((r) => r.balance == null || !(Math.abs(dayNumber(r.date) - day) <= 1))) continue;
-         const before = from > 0 && tx[from - 1].balance != null ? (tx[from - 1] as BalRow) : null;
-         const next = tx[end + 1]?.balance != null ? (tx[end + 1] as BalRow) : null;
-         // Oldest on top: from the row above to the row below. Newest on top: the other way round.
-         if (inSomeOrder(rows as BalRow[], before?.balance ?? null, (e) => !next || steps(e, next))) return [from, end];
-         if (inSomeOrder(rows as BalRow[], next?.balance ?? null, (e) => !before || steps(e, before))) return [from, end];
-      }
-   }
-   return null;
-};
-
+// ---- Running balance: balanceOrder.ts, passed on here so every old import keeps working ----------------
+export { BALANCE_SLACK, balanceBreakRefs, balancePlaces };
 // ---- Can the read be trusted? (2026-12-12) ----------------------------------------------------------
 // Until now every running-balance break meant "edited": red, score capped at 30, "Fraud signs". Measured on the
 // 41 statements sent so far: 33 were photos, and 10 of those 33 were red for balances; the worst eight were all
@@ -692,37 +634,13 @@ export const READ_UNRELIABLE = 'read_unreliable';
 export const MAX_SLIPS = 2;
 
 /**
- * The places where a running balance does not follow from the row next to it. `breaks` = the rows ("T5") that follow from nothing, whatever the order;
- * `explained` = how many places were only rows listed out of order. The one test of this, for the form (balanceFlags) and for links
- * (printedBreaks.ts). Pure.
+ * Do this account's rows follow from its own balances? On a photo a break is our misread, never an edit sign. `text` = what is printed inside the PDF:
+ * a row it has and our list has not, or a number we copied wrong, is our failure too, and said as that. Pure.
  */
-export const balancePlaces = (tx: ExtractedTransaction[]): { breaks: string[]; explained: number } => {
-   const follows = (i: number): boolean => {
-      const prev = tx[i - 1].balance;
-      const cur = tx[i].balance;
-      if (prev == null || cur == null) return true;
-      // Newest-first exports (GCash) run the other way; accept either direction.
-      return Math.abs(prev + tx[i].amount - cur) <= BALANCE_SLACK || Math.abs(cur + tx[i - 1].amount - prev) <= BALANCE_SLACK;
-   };
-   const off = tx.flatMap((_t, i) => (i > 0 && !follows(i) ? [i] : []));
-   const explained = new Set<number>();
-   for (const i of off) {
-      if (explained.has(i)) continue;
-      // The run may start above: a swapped pair's first row can follow from the row before it by chance (same balance before
-      // and after), so the pair that fails is the next one.
-      const run = reordered(tx, i);
-      // The row after the run was checked against it.
-      if (run) for (const k of off) if (k >= run[0] && k <= run[1] + 1) explained.add(k);
-   }
-   return { breaks: off.filter((i) => !explained.has(i)).map((i) => `T${i + 1}`), explained: explained.size };
-};
-/** Only the rows that follow from nothing. Pure. */
-export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => balancePlaces(tx).breaks;
-
-/** Do this account's rows follow from its own balances? On a photo a break is our misread, never an edit sign. Pure. */
-export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_balance' | 'closing_balance'>, photoRead: boolean): Flag[] => {
+export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_balance' | 'closing_balance'>, photoRead: boolean, text = ''): Flag[] => {
    const flags: Flag[] = [];
    const tx = doc.transactions;
+   const { places, checked } = placesWithText(tx, photoRead ? '' : text);
    // When the opening and closing balances are just the first and last rows' (a long history read in
    // batches), this sum is the running-balance check below counted twice, so it's skipped.
    const endsFromRows =
@@ -731,18 +649,19 @@ export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_bala
       tx[tx.length - 1].balance != null &&
       doc.opening_balance === round2((tx[0].balance as number) - tx[0].amount) &&
       doc.closing_balance === tx[tx.length - 1].balance;
-   const expectedClose = doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows ? doc.opening_balance + tx.reduce((s, t) => s + t.amount, 0) : null;
-   const mathOff = expectedClose != null && Math.abs(expectedClose - (doc.closing_balance as number)) > 1;
-   const breaks = balanceBreakRefs(tx);
+   const expectedClose = doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows ? doc.opening_balance + tx.reduce((s, t, i) => (places.still.includes(i) ? s : s + t.amount), 0) : null;
+   // Two accounts in one list have no opening and closing balance together.
+   const mathOff = !places.causes.two_lists && expectedClose != null && Math.abs(expectedClose - (doc.closing_balance as number)) > 1;
+   const breaks = places.breaks.map((b) => b.at);
    const breakList = `${breaks.slice(0, 6).join(', ')}${breaks.length > 6 ? '…' : ''}`;
    if (photoRead) {
       // A photo: what doesn't add up is our read (see "Can the read be trusted?"), never an edit sign.
-      const checked = tx.filter((t) => t.balance != null).length;
+      const withBalance = tx.filter((t) => t.balance != null).length;
       if (breaks.length > MAX_SLIPS) {
          flags.push({
             code: READ_UNRELIABLE,
             severity: 'orange',
-            detail: `Our read of these photos can't be trusted: ${breaks.length} of ${checked} rows don't follow from the row before (${breakList}). That is how a misread looks (dropped digits, skipped rows), not an edit. No score or AI opinion was made from it: open the files, or ask for the PDF.`
+            detail: `Our read of these photos can't be trusted: ${breaks.length} of ${withBalance} rows don't follow from the row before (${breakList}). That is how a misread looks (dropped digits, skipped rows), not an edit. No score or AI opinion was made from it: open the files, or ask for the PDF.`
          });
       } else if (breaks.length) {
          flags.push({ code: 'read_slips', severity: 'orange', detail: `${breaks.length === 1 ? 'One row doesn’t' : `${breaks.length} rows don’t`} follow from the row before (${breakList}): most likely a misread digit in a photo.` });
@@ -755,18 +674,29 @@ export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_bala
          });
       }
    } else {
-      if (mathOff) {
+      const real: BalanceBreak[] = checked ? checked.filter((b) => b.text === 'printed') : places.breaks;
+      const ours = checked ? checked.filter((b) => b.text !== 'printed') : [];
+      if (ours.length) {
+         const lost = ours.reduce((n, b) => n + (b.rows ?? 0), 0);
+         flags.push({
+            code: 'rows_incomplete',
+            severity: 'orange',
+            detail: `Our reader’s mistake, not the paper’s: ${[lost ? `${lost} row${lost === 1 ? '' : 's'} of this PDF ${lost === 1 ? 'is' : 'are'} not in our list` : '', ours.some((b) => b.text === 'misread') ? 'a number was copied wrong' : ''].filter(Boolean).join(', and ')} (${ours.slice(0, 6).map((b) => b.at).join(', ')}${ours.length > 6 ? '…' : ''}). Money in and out are not the whole picture: open the PDF.`
+         });
+      }
+      // With rows of ours missing the sum can't fit either.
+      if (mathOff && !ours.length) {
          flags.push({
             code: 'balance_math',
             severity: 'red',
             detail: `Opening ${doc.opening_balance} + rows = ${round2(expectedClose as number)}, but closing balance says ${doc.closing_balance}.`
          });
       }
-      if (breaks.length) {
+      if (real.length) {
          flags.push({
             code: 'running_balance',
-            severity: breaks.length > MAX_SLIPS ? 'red' : 'orange',
-            detail: `Running balance doesn't add up at ${breakList}.`
+            severity: real.length > MAX_SLIPS ? 'red' : 'orange',
+            detail: `${breaksLine(real)} (${real.slice(0, 6).map((b) => b.at).join(', ')}${real.length > 6 ? '…' : ''})`
          });
       }
    }
@@ -803,7 +733,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
 
    // --- Edits -------------------------------------------------------------------------------------
    flags.push(...reusedFlags(doc, ctx).filter((f) => f.code === 'same_file_other_account'));
-   flags.push(...balanceFlags(doc, ctx.photoRead === true));
+   flags.push(...balanceFlags(doc, ctx.photoRead === true, ctx.pdfText));
    if (doc.rows_put_back)
       flags.push({
          code: 'rows_put_back',
@@ -1111,14 +1041,14 @@ export const riskOf = (all: Flag[]): 'green' | 'orange' | 'red' => {
  * The other accounts in one send (docAccounts.ts): each one's own balances and the name on it, and one line that says
  * how many there are. A misread photo of a second account is an orange note: the main account's figures still stand. Pure.
  */
-export const otherAccountFlags = (doc: Extracted, kycName: string | null): Flag[] => {
+export const otherAccountFlags = (doc: Extracted, kycName: string | null, pdfText = ''): Flag[] => {
    const line = accountsLine(doc);
    if (!line) return [];
    return [
       { code: 'several_accounts', severity: 'info', detail: line },
       ...otherAccounts(doc).flatMap((a) => {
          const from = accountLabel(a);
-         const balances = balanceFlags(a, a.from_photos).map((f) => ({ ...f, ...(f.code === READ_UNRELIABLE ? { code: 'read_slips' } : {}), detail: `${from}: ${f.detail}` }));
+         const balances = balanceFlags(a, a.from_photos, pdfText).map((f) => ({ ...f, ...(f.code === READ_UNRELIABLE ? { code: 'read_slips' } : {}), detail: `${from}: ${f.detail}` }));
          if (namesMatch(a.holder_name, kycName)) return balances;
          const name = nameMismatchFlag(a.doc_type, a.holder_name, kycName);
          return [...balances, { ...name, detail: `${from}: ${name.detail}` }];
