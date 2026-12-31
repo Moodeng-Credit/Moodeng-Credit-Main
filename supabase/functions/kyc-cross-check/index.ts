@@ -1091,9 +1091,14 @@ const handle = async (req: Request): Promise<Response> => {
       );
    }
    if (body.form_balance_dry !== undefined) {
-      const days = Number(body.form_balance_dry);
+      // A number = that many days at once; {"days": 30, "from": 0, "count": 30} = a slice of them, and "next" says where the next one starts.
+      const o = typeof body.form_balance_dry === 'object' && body.form_balance_dry ? (body.form_balance_dry as Record<string, unknown>) : { days: body.form_balance_dry };
+      const days = Number(o.days);
       if (!(days >= 1 && days <= 90)) return jsonResponse({ error: 'form_balance_dry: 1 to 90 days' }, 400);
-      return jsonResponse(await formBalanceDry(createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''), days));
+      const part = o.from === undefined && o.count === undefined ? null : { from: Number(o.from ?? 0), count: Number(o.count ?? 30) };
+      if (part && !(Number.isInteger(part.from) && part.from >= 0 && Number.isInteger(part.count) && part.count >= 1 && part.count <= 500))
+         return jsonResponse({ error: 'form_balance_dry: from 0, count 1 to 500' }, 400);
+      return jsonResponse(await formBalanceDry(createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''), days, part));
    }
    if (body.link_numbers_dry !== undefined) {
       const days = Number(body.link_numbers_dry);

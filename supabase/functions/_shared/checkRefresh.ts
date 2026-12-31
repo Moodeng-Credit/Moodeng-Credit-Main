@@ -114,13 +114,14 @@ type SentLink = {
    files: unknown;
    submitted_at: string;
    ai_read: { at?: string; worry?: string; unchecked?: boolean; marks?: unknown } | null;
+   ai_ask?: { done_at?: string | null } | null;
 };
 /** From then on a read gives each thing we asked for its own mark (callFollowups.ts ItemMark). */
 const MARKS_SINCE = Date.parse('2026-12-28T00:00:00Z');
 /** Until then a bill in somebody else's name alone made a read red. */
 const OLD_BILL_RULE = Date.parse('2026-12-15T15:00:00Z');
 /**
- * Not read at all, or not since they sent it again, or read without our sums, or red under the old bill rule, or read
+ * Not read at all, or not since they sent it again or answered our questions, or read without our sums, or red under the old bill rule, or read
  * before each paper got its own mark (once: a link without marks can never close by itself). Without files there is
  * nothing to read (the papers came another way). Pure.
  */
@@ -133,6 +134,7 @@ export const unreadLinks = (rows: SentLink[]): SentLink[] =>
             r.ai_read.unchecked === true ||
             (!!r.ai_read.at &&
                (Date.parse(r.ai_read.at) < Date.parse(r.submitted_at) ||
+                  Date.parse(r.ai_read.at) < Date.parse(r.ai_ask?.done_at ?? '') ||
                   (r.ai_read.worry === 'serious' && Date.parse(r.ai_read.at) < OLD_BILL_RULE) ||
                   (!Array.isArray(r.ai_read.marks) && Date.parse(r.ai_read.at) < MARKS_SINCE))))
    );
@@ -153,7 +155,7 @@ const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{
       .limit(40);
    const { data: sent } = await svc
       .from('proof_requests')
-      .select('id, user_id, files, submitted_at, ai_read')
+      .select('id, user_id, files, submitted_at, ai_read, ai_ask')
       .eq('status', 'submitted')
       .gte('submitted_at', new Date(Date.now() - 21 * DAY).toISOString())
       .lte('submitted_at', new Date(Date.now() - 3_600_000).toISOString())

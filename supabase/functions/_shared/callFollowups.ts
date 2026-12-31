@@ -1172,8 +1172,15 @@ export const readCallFollowupAnswers = async (
       // A "problem" from the looks of a paper alone holds nobody (markNeedsSign.ts).
       return marksNeedASign(kept, row.items);
    };
+   /** An answer that can't be used (no lines in it) is asked for once more: it is not a read, and nobody would come for it. */
+   const readTwice = async (parts: AiPart[], by: number) => {
+      const read = readOf(await askAi(svc, ai, readSystem, parts, 90_000, 3000, by));
+      if (read || by - Date.now() < 30_000) return read;
+      console.warn('call followups: the answer could not be used, asked once more');
+      return readOf(await askAi(svc, ai, readSystem, parts, 90_000, 3000, by));
+   };
    try {
-      const read = readOf(await askAi(svc, ai, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
+      const read = await readTwice(partsFor(files, notSent), until - forMs * 0.13);
       return read ? withLocked(billNameIsNotSerious(theirPaper(gameTopUpsAloneAreNoWorry(read)))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
