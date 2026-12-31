@@ -29,12 +29,12 @@ const PNG = (n: number) => b64(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0
 const photo = (n = 1) => ({ name: `screen-${n}.png`, mime: 'image/png', base64: PNG(n) });
 
 /** The real database: it can be read where the door may read, and anything else is a failed test. */
-const house = () => {
+const house = (more: Any[] = []) => {
    const touched: string[] = [];
    const rows: Record<string, Any[]> = {
       telegram_bot_settings: [
          { key: 'kyc_alert_chat_id', value: '-100777' }, { key: 'fraud_alert_chat_id', value: '-100888' }, { key: 'paper_reader', value: 'claude' }, { key: 'paper_retry', value: 'on' },
-         { key: 'statement_photo_reader', value: 'gemini' }, { key: 'document_scans', value: 'on' }, { key: 'payslip_month', value: 'on' }
+         { key: 'statement_photo_reader', value: 'gemini' }, { key: 'document_scans', value: 'on' }, { key: 'payslip_month', value: 'on' }, ...more
       ],
       ai_brain_lessons: []
    };
@@ -71,8 +71,8 @@ const ais = (paper: Any, marks: Any[] = []) => {
    }) as typeof fetch;
    return { net, calls };
 };
-const go = async (body: Any, paper: Any, marks: Any[] = []) => {
-   const h = house();
+const go = async (body: Any, paper: Any, marks: Any[] = [], settings: Any[] = []) => {
+   const h = house(settings);
    const a = ais(paper, marks);
    const out: Any = await paperTry(body, { svc: h.svc, apiKey: 'ds-key', net: a.net });
    // Whatever the door: only the AIs and the settings were reached, and nothing in the answer opens anything.
@@ -111,6 +111,23 @@ t('a list too old: the words the person would get, and a second try that knows t
    const same = await go({ files: [photo()], door: 'form', paper: 'papers_history', before: [first.saved] }, history(29, 0));
    assertEquals(same.verdict, 'needs_review');
    assert(same.to_team.some((s: Any) => s.text.includes('Same file they sent')));
+});
+
+t('a payslip: asked again only when the reader names the net pay as covered; no copied words = one line for the team', async () => {
+   const slip = (more: Any) => {
+      const pay = { employer: 'Test Employer', gross_pay: 20000, total_deductions: 1500, net_pay: 18500, deduction_sections: [], ...more };
+      return { ...history(30, 1, { doc_type: 'payslip', institution: null, transactions: [] }), payslip: pay, payslips: [{ ...pay, period_start: day(30), period_end: day(1), frequency: 'monthly' }] };
+   };
+   const send = (more: Any) => go({ files: [photo()], door: 'form', paper: 'papers_payslips' }, slip(more), [], [{ key: 'unread_photo_blocks', value: 'on' }]);
+   const line = (out: Any) => String(out.memo).split('the reader copied no printed words').length - 1;
+   const covered = await send({ hidden: ['net_pay'], net_pay_text: '' });
+   assertEquals([covered.verdict, covered.resend_reason, covered.extracted.net_pay_hidden, covered.to_person.length], ['resend', 'unreadable', true, 1]);
+   const bare = await send({ net_pay_text: '' });
+   assert(bare.verdict !== 'resend' && bare.resend_reason == null, `${bare.verdict} ${bare.resend_reason}`);
+   assertEquals([bare.readable, bare.extracted.payslip.net_pay, line(bare)], [true, 18500, 1]);
+   // Claude's batch may not know the new keys: the same as before them.
+   const old = await send({});
+   assertEquals([old.verdict, old.extracted.payslip.net_pay, line(old)], [bare.verdict, 18500, 0]);
 });
 
 t('Documents keeps what they picked; Messenger takes away a photo that is no proof', async () => {

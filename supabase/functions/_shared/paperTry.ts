@@ -13,7 +13,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { fromBase64 } from './base64.ts';
-import { analyseIncomeDocument, MESSENGER_PHOTO_NOTE } from './incomeDocs.ts';
+import { ackUnaskedProof, analyseIncomeDocument, MESSENGER_PHOTO_NOTE, MESSENGER_PHOTO_NOTE_UNASKED } from './incomeDocs.ts';
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { memoryDb, type Row } from './paperTryDb.ts';
 import { apart, nothingLeaves, PERSON_CHAT, type Said, TEAM_CHAT, type Try } from './paperTryNet.ts';
@@ -38,7 +38,8 @@ const OPTIONAL_QUESTIONS = new Set(['p1', 'p2']);
 
 /** What the real path has and this door has not. */
 export const NOT_RUN = [
-   'the list of what is still needed (still_needed_for), unless you give it as "needed": without it a fixed question can be asked that the list would ask instead',
+   'the list of what is still needed (still_needed_for): worked out by the database. Without "needed" it is the list the loan form starts with, every paper missing, also when "before" has one of them; give "needed" for another',
+   'words written on Messenger: the reader never gets them; whether we had asked for it is "asked" (true unless you say false)',
    'other people: the same file, rows or ID number on another account is never found',
    'where the pay arrives (pay_landings), limits and tiers after a yes, the hold of a loan request: database work after the read',
    'the backup for proof links (Claude) when Gemini does not answer: the link then comes back unread',
@@ -61,6 +62,8 @@ export type TryInput = {
    password: string | null;
    label: string;
    needed: unknown;
+   /** Messenger: did we ask for it? It is all that differs there: the reader never gets the words of a chat. */
+   asked: boolean;
    before: Saved;
    /** The files already on the link of `before`, in its order: a link is read again with all its files. */
    earlier: TryFile[];
@@ -70,11 +73,25 @@ const SAVED_TABLES = ['income_documents', 'document_scans', 'proof_requests', 'p
 const words = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const money = (v: unknown, instead: number): number => (typeof v === 'number' && v > 0 && v < 100_000 ? v : instead);
 
+/**
+ * The list of somebody who starts a loan request (app_private.papers_check): each paper has its row, so the row asks for it and no fixed
+ * question or AI question does. Only that they have a row matters there (fileAsks.ts listAsks). No second copy of the rule: nothing is worked out. Pure.
+ */
+const WORKS_FOR_THEMSELVES = /freelanc|self|business|gig|sari/i;
+export const startList = (earn: string | null) => ({
+   papers: [
+      ['papers_history', 'One month of GCash or bank history'],
+      ['papers_payslips', earn && WORKS_FOR_THEMSELVES.test(earn) ? 'Proof of what you earn' : 'Payslips for the whole month'],
+      ['papers_electric', 'Your electric bill']
+   ].map(([id, label]) => ({ id, label, done: false, state: 'missing', kind: null, account: null, have: [], missing: [], asked: 0 })),
+   asks: []
+});
+
 /** The body, or what is wrong with it. Anything it does not know is refused: this door does one thing. Pure. */
 export const tryInput = (raw: unknown): TryInput | string => {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'paper_try takes an object';
    const b = raw as Row;
-   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'needed', 'before', 'earlier_files'];
+   const known = ['files', 'door', 'paper', 'kind', 'earn', 'words', 'label', 'amount', 'repay', 'name', 'earns', 'password', 'asked', 'needed', 'before', 'earlier_files'];
    const odd = Object.keys(b).filter((k) => !known.includes(k));
    if (odd.length) return `not known: ${odd.slice(0, 5).join(', ')}`;
    const door = DOORS.find((d) => d === b.door);
@@ -116,14 +133,16 @@ export const tryInput = (raw: unknown): TryInput | string => {
       door,
       paper,
       // As the apps write it: Documents keeps what they picked (incomeDocKinds.ts sendNote), Messenger its own words, the form nothing.
-      note: door === 'documents' ? [picked, typed].filter(Boolean).join(' — ') : door === 'messenger' ? MESSENGER_PHOTO_NOTE : typed,
+      note: door === 'documents' ? [picked, typed].filter(Boolean).join(' — ') : door === 'messenger' ? (b.asked === false ? MESSENGER_PHOTO_NOTE_UNASKED : MESSENGER_PHOTO_NOTE) : typed,
       amount,
       repay: money(b.repay, Math.round(amount * 110) / 100),
       name: words(b.name, 80) ?? 'Maria Santos',
       earns: words(b.earns, 40),
       password: words(b.password, 64),
       label: words(b.label, 120) ?? 'One month of GCash or bank history',
-      needed: b.needed ?? null,
+      // Not given = the list as the loan form starts with it; null = nobody has a list for them (paper rule off, another country).
+      needed: b.needed === undefined ? startList(words(b.earn, 60)) : b.needed,
+      asked: b.asked !== false,
       before
    };
 };
@@ -266,7 +285,11 @@ export async function paperTry(raw: unknown, deps: TryDeps): Promise<Out> {
       await nothingLeaves(t, async () => {
          const work = (async () => {
             if (link) await rereadProof(db.svc, linkId);
-            else await analyseIncomeDocument(db.svc, id, deps.apiKey, input.password ? { typedPassword: input.password } : {});
+            else {
+               await analyseIncomeDocument(db.svc, id, deps.apiKey, input.password ? { typedPassword: input.password } : {});
+               // The same next step as kyc-cross-check {"income_doc"}: a word about a photo nobody asked for.
+               if (!input.asked) await ackUnaskedProof(db.svc, id);
+            }
             // What the flow started and did not wait for.
             while (t.busy || Date.now() - Math.max(t.touched, db.touched()) < QUIET_MS) await new Promise((r) => setTimeout(r, 100));
          })();

@@ -80,6 +80,7 @@ import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, type AskItem, askRounds, f
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
+import { NET_PAY_HIDDEN, netPayHidden, NO_WORDS_LINE, tinyPhoto, withoutHidden } from './hiddenPay.ts';
 import { inTheirPlace, rowsOnce, twiceWords } from './rowsOnce.ts';
 import { rowsToPutBack } from './rowsPutBack.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
@@ -229,7 +230,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
-- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections", "pay_date", "paid_to", "one_time_pay"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. If it still does not fit, copy the numbers as printed: never change one, or work one out, to make the sum fit. When there are several payslips, "payslip" is ONE of them, the newest: gross_pay, total_deductions, net_pay and every deduction all come from that one paper, never added up or mixed with another payslip's. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed. one_time_pay: the pay lines on that payslip that do not come every payday: 13th or 14th month pay, a year-end, mid-year, Christmas or anniversary bonus, a cash gift, unused leave paid out in cash, signing or loyalty pay: [{"label": "13th Month Pay", "amount": 12000}], each copied as printed, with the amount of this pay period only (never a year-to-date, accrued or balance column). They stay inside gross_pay and net_pay: never take them out yourself. [] when there is none. Basic pay, overtime, night differential, holiday pay, allowances, commission, incentives and attendance or performance bonuses are normal pay: leave those out.
+- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "net_pay_text", "hidden", "deduction_sections", "pay_date", "paid_to", "one_time_pay"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. If it still does not fit, copy the numbers as printed: never change one, or work one out, to make the sum fit. When there are several payslips, "payslip" is ONE of them, the newest: gross_pay, total_deductions, net_pay and every deduction all come from that one paper, never added up or mixed with another payslip's. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). net_pay_text: the printed words you read the net pay from, label and number ("NET PAY 10,500.00"); "" when you can't see it. hidden: the names of the amounts that are covered (a thumb, a sticker, another paper), cut off, folded away or lost in glare: ["net_pay"]; [] when everything shows. A hidden amount is null: never work it out from the other numbers, also when gross pay and deductions show. paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed. one_time_pay: the pay lines on that payslip that do not come every payday: 13th or 14th month pay, a year-end, mid-year, Christmas or anniversary bonus, a cash gift, unused leave paid out in cash, signing or loyalty pay: [{"label": "13th Month Pay", "amount": 12000}], each copied as printed, with the amount of this pay period only (never a year-to-date, accrued or balance column). They stay inside gross_pay and net_pay: never take them out yourself. [] when there is none. Basic pay, overtime, night differential, holiday pay, allowances, commission, incentives and attendance or performance bonuses are normal pay: leave those out.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -1053,7 +1054,10 @@ const bankOnPage = (raw: Record<string, unknown>): Pick<Extracted, 'institution'
  * column is there, so it is never marked as cut off. Pure.
  */
 export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean; refuseCutOff?: boolean; text?: boolean } = {}): Extracted => {
-   const p = raw.payslip as Record<string, unknown> | null | undefined;
+   // An amount a photo does not show is not taken from the reader's sum (hiddenPay.ts). The text of a PDF hides nothing.
+   const seen = <T>(slip: T): T => (opts.text === true ? slip : withoutHidden(slip));
+   const hidden = opts.text !== true && raw.doc_type === 'payslip' ? [raw.payslip, ...arr<unknown>(raw.payslips)].map(netPayHidden) : [];
+   const p = seen(raw.payslip) as Record<string, unknown> | null | undefined;
    const cut = opts.text !== true && cutOffMark(raw);
    if (cut && opts.refuseCutOff) return { ...normalizeExtracted({ ...raw, money_cut_off: false, transactions: [] }, opts), readable: false, unreadable_reason: MONEY_CUT_OFF_REASON, money_cut_off: true };
    return {
@@ -1089,7 +1093,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
          .map((t) => (requestIdIn(t) ? { ...t, amount: -t.amount } : t)),
       visual_anomalies: seenAnomalies(arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean)),
       id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
-      slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({
+      slips: arr<Record<string, unknown>>(raw.payslips).map(seen).map((x) => ({
          period_start: strOrNull(x.period_start),
          period_end: strOrNull(x.period_end),
          gross_pay: numOrNull(x.gross_pay),
@@ -1107,7 +1111,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
                  .filter((x) => x.page > 0)
            }
          : {}),
-      ...(cut ? { money_cut_off: true as const } : {})
+      ...(cut ? { money_cut_off: true as const } : {}),
+      ...(hidden.includes('named') ? { net_pay_hidden: true as const } : hidden.includes('no_words') ? { net_pay_no_words: true as const } : {})
    };
 };
 
@@ -1366,7 +1371,9 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       slips: slipsOnce(slips, (s) => JSON.stringify([s.period_start, s.period_end, s.gross_pay, s.net_pay])),
       ...(back.length ? { rows_put_back: back.length } : {}),
       ...(copies.length > back.length ? { rows_twice: copies.length - back.length } : {}),
-      ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {})
+      ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {}),
+      ...(payslip?.net_pay != null && read.some((p) => p.net_pay_no_words && p.payslip?.net_pay === payslip.net_pay) ? { net_pay_no_words: true as const } : {}),
+      ...(payslip?.net_pay == null && read.some((p) => p.net_pay_hidden) ? { net_pay_hidden: true as const } : {})
    };
 };
 
@@ -1712,7 +1719,12 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
 
    /** The send refused for a photo nobody could read, or null. Cut-off amounts have their own refusal (mergeExtracted). */
    const unreadSend = (docs: Extracted[]): Extracted | null => {
-      const bad = docs.find((d) => d.photo_unread);
+      // A payslip whose net pay nobody can see is asked for again like a photo nobody could read, by whatever reader. Not when another photo
+      // is the rest of that payslip: a long one is sent in two.
+      const covered = open.refuseUnread === true ? docs.find((d) => d.net_pay_hidden && !docs.some((o) => o !== d && o.payslip?.net_pay != null && o.payslip.gross_pay == null)) : undefined;
+      const bad = covered
+         ? { ...covered, photo_unread: covered.photo_unread ?? covered.fields[0]?.page ?? 1, unreadable_reason: NET_PAY_HIDDEN }
+         : docs.find((d) => d.photo_unread);
       if (!bad || docs.some(cutOffRefused)) return null;
       return signed({
          ...bad,
@@ -2257,7 +2269,7 @@ export const PAYSLIP_MONTH_SWITCH = 'payslip_month';
 export const PAYSLIP_LIST_NOTE = `
 
 ONE MORE KEY in the json object, "payslips":
-- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly", "total_deductions": 1500, "deduction_sections": [{"label": "Government", "amount": 1500}], "one_time_pay": []}]. total_deductions and deduction_sections follow the same rules as in "payslip", for this payslip only, copied as printed: never change a number to make it add up, null when not printed. one_time_pay: this payslip's own lines, by the same rule as in "payslip"; [] when there is none. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
+- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "net_pay_text": "NET PAY 10,500.00", "hidden": [], "employer": "ABC Corp", "frequency": "semi_monthly", "total_deductions": 1500, "deduction_sections": [{"label": "Government", "amount": 1500}], "one_time_pay": []}]. net_pay_text and hidden: by the same rule as in "payslip". total_deductions and deduction_sections follow the same rules as in "payslip", for this payslip only, copied as printed: never change a number to make it add up, null when not printed. one_time_pay: this payslip's own lines, by the same rule as in "payslip"; [] when there is none. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
 
 /**
  * The money in one read, worked out with today's sums, so two reads of the same files can be compared (2026-12-22:
@@ -4256,6 +4268,10 @@ export const analyseIncomeDocument = async (
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', await receiptRead());
       }
       keepCopy();
+      // A tiny copy from a chat: the row says so, and the card asks for the screenshot itself. Of the photo that was refused, when we know it.
+      const photos = loaded.filter((f) => IMAGE_TYPES.has(f.mime));
+      const refused = doc.photo_unread && photos.length === loaded.length ? photos.slice(doc.photo_unread - 1, doc.photo_unread) : photos;
+      if (!doc.net_pay_hidden && !cutOffRefused(doc) && refused.some((f) => tinyPhoto(f.bytes))) doc = { ...doc, low_res: true };
       const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
       const patch = cutFlags.length ? { ...base, flags: [...fileFakeFlags, ...cutFlags], risk: cutBets?.red || fileFakeFlags.length ? 'red' : 'orange' } : base;
       if (garbledRed) {
@@ -4400,7 +4416,7 @@ export const analyseIncomeDocument = async (
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
    const mixed = loaded.some((f) => f.mime === 'application/pdf') && loaded.some((f) => f.mime !== 'application/pdf');
    const cameTwice = twiceWords(doc.rows_twice, mixed);
-   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '');
+   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '') + (doc.net_pay_no_words ? `\nℹ️ ${NO_WORDS_LINE}` : '');
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);
