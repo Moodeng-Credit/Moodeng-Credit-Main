@@ -106,7 +106,8 @@ const open = async (browser, site, page, shot) => {
 };
 
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
-const browser = await chromium.launch();
+// Playwright's own browser, or the Chrome of this computer.
+const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
 const sites = await Promise.all(dists.map(async (dist) => ({ dist, ...(await serve(path.resolve(dist))) })));
 if (shots) mkdirSync(shots, { recursive: true });
 console.log(`${'page'.padEnd(22)}${sites.map((s) => `${s.dist}: first screen / biggest thing / KB by then / jump`.padEnd(66)).join('')}`);

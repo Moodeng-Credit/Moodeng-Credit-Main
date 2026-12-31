@@ -76,7 +76,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=8192
       - name: TEMPORARY like a phone
         run: |
-          pnpm exec playwright install --with-deps chromium >/dev/null 2>&1
+          node scripts/check-first-load.mjs both/before || true
           node scripts/phone-load.mjs both/before both/after
           node scripts/phone-load.mjs both/before both/after --shots both/shots
           node scripts/phone-load.mjs both/before both/after --shots both/shots --dark
