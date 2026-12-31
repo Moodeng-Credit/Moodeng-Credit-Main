@@ -96,6 +96,8 @@ export type Extracted = {
    money_cut_off?: true;
    /** Same-looking rows first taken for copies and put back, because the balance proves they are real (rowsPutBack.ts). Absent = none. */
    rows_put_back?: number;
+   /** Rows that came twice in this send (screenshots that overlap, or a PDF and screenshots of the same days) and were counted once (rowsOnce.ts). Absent = none. */
+   rows_twice?: number;
    /** The page of a photo nobody could read (unreadPhotos.ts): the whole send is refused for it. Absent = none. */
    photo_unread?: number;
    /** Clear photos in the send that were not counted (not proof, or only part of a paper): said to the team. Absent = none. */
