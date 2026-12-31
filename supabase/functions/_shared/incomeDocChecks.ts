@@ -15,6 +15,7 @@ import { cameBack } from './cameBack.ts';
 import { type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 import type { PayPaper } from './incomeDocPapers.ts';
 import { GAMBLING_HOLD_FLAGS, GAMBLING_MAYBE_FLAG } from './incomeDocPhotos.ts';
+import { NOT_LOOKED } from './notLooked.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './moneyReason.ts';
 import { type AccountRead, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount } from './docAccountRows.ts';
@@ -75,6 +76,8 @@ export type Extracted = {
    slips?: Slip[];
    /** Payslips of this send whose own numbers don't add up, the same in two reads (payslipSum.ts). Absent = none. */
    sums_off?: SumOff[];
+   /** A payslip that did not add up, and the second read of it gave no answer (incomeDocs.ts extract): no automatic yes. Absent = no. */
+   sums_unsure?: true;
    /** Other bank or wallet accounts in the same send (docAccounts.ts). Absent with one account. */
    accounts?: AccountRead[];
    /** A payslip with a history in the same send: the history's own name and dates (the rows above are its rows). */
@@ -1049,7 +1052,7 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    // spots in one picture) takes 5 more, not 10 each.
    const kinds = new Map<string, { severity: Flag['severity']; times: number }>();
    for (const f of flags) {
-      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || GAMBLING_HOLD_FLAGS.has(f.code) || (f.severity !== 'red' && f.severity !== 'orange')) continue;
+      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || GAMBLING_HOLD_FLAGS.has(f.code) || NOT_LOOKED.has(f.code) || (f.severity !== 'red' && f.severity !== 'orange')) continue;
       const k = kinds.get(f.code);
       if (k) {
          k.times++;

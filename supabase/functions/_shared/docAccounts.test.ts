@@ -626,7 +626,7 @@ const table = (store: Record<string, Any[]>, name: string) => {
    );
    return b;
 };
-const check = async (names: string[], auto = false, answered = false) => {
+const check = async (names: string[], auto = false, answered = false, chat: string | null = null) => {
    const store: Record<string, Any[]> = {
       users: [
          {
@@ -712,7 +712,7 @@ const check = async (names: string[], auto = false, answered = false) => {
       auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
       storage: {
          from: () => ({
-            download: (p: string) => Promise.resolve({ data: new Blob([new Uint8Array(FILES[p])]), error: null }),
+            download: (p: string) => Promise.resolve(p.endsWith('/lost.png') ? { data: null, error: { message: 'gone' } } : { data: new Blob([new Uint8Array(FILES[p])]), error: null }),
             createSignedUrl: () => Promise.resolve({ data: null, error: null })
          })
       }
@@ -726,7 +726,7 @@ const check = async (names: string[], auto = false, answered = false) => {
             decision: null,
             decided_by: null,
             questions: [{ id: 'q1', en: 'Is this pay every month?', fil: 'Is this pay every month?', type: 'text' }],
-            answers: [{ id: 'q1', a: 'Yes, every month' }]
+            answers: [{ id: 'q1', a: 'Yes, every month' }, ...(chat ? [{ id: 'p2', a: chat }] : [])]
          });
          await reviewWithAnswers(svc, D1, 'key');
       }
@@ -771,6 +771,9 @@ Deno.test({
       const one = await check(['riyal.pdf'], true, true);
       assertEquals([one.row.decision, one.row.decided_by], ['approved', 'auto (AI lend, with their answers)']);
       assert(one.opinions.every((b) => !b.includes('other_accounts_in_this_send')));
+      // They sent the chat screenshot we asked for, and our read of it gave no answer: its date is not known, so a person looks.
+      const unread = await check(['riyal.pdf'], true, true, `photo:${U}/lost.png`);
+      assertEquals([unread.row.decision, unread.opinions.length > 0], [null, true]);
    }
 });
 

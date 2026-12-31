@@ -184,3 +184,16 @@ Deno.test('the door: a list to start with, and a photo on Messenger nobody asked
    assertEquals([of({ needed: null }).needed, of({ needed: { papers: [] } }).needed], [null, { papers: [] }]);
    assertEquals([of({}).note, of({ asked: false }).note], ['Sent on Messenger', 'Sent on Messenger · unasked']);
 });
+
+Deno.test('an older payslip that does not add up and a second read with no answer: said, not asked, and never clean', async () => {
+   const one = (from: string, to: string, net: number) => ({ period_start: from, period_end: to, gross_pay: 10000, net_pay: net, employer: 'Sample Foods', frequency: null, total_deductions: 1000, deduction_sections: [] });
+   const send = { ...raw(), payslip: { employer: 'Sample Foods', gross_pay: 10000, total_deductions: 1000, net_pay: 9000 }, payslips: [one('2026-11-16', '2026-11-30', 9000), one('2026-11-01', '2026-11-15', 9900)] };
+   let calls = 0;
+   const reader = (second: () => Promise<unknown[]>) => ({ model: 'stand-in', read: () => (calls++ ? second() : Promise.resolve([send])) }) as never;
+   const files = [{ name: 'p.png', mime: 'image/png', bytes: png(1080, 1900) }];
+   const silent = await readIncomeDoc('key', files, { photoReader: reader(() => Promise.reject(new Error('busy'))) });
+   assertEquals([silent.doc?.sums_unsure, silent.doc?.sums_off], [true, undefined]);
+   calls = 0;
+   const agreed = await readIncomeDoc('key', files, { photoReader: reader(() => Promise.resolve([send])) });
+   assertEquals([agreed.doc?.sums_unsure, agreed.doc?.sums_off?.length], [undefined, 1]);
+});

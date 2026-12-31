@@ -53,12 +53,13 @@ import {
    GARBLED_FLAG,
    GARBLED_LOOK_FLAG,
    GARBLED_WORDS_KEY,
-   garbledIn,
+   garbledLook,
    garbledWordsOn,
    type WordsPhoto
 } from './garbledWords.ts';
 import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
-import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
+import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleInCopy, sampleModeFrom } from './samplePaper.ts';
+import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { fetchStillNeeded } from './stillNeeded.ts';
@@ -651,6 +652,19 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
    no_income: 'We couldn’t see money coming in. Please send a history or statement that shows the money you receive.'
 };
+/** A statement page with its days printed and no row on it, the page with the totals: the list is on the other pages. */
+export const NO_ROWS_TEXT = 'This page has no list of what came in and what went out. Please send the whole statement, with every page.';
+/**
+ * Is that what they sent? As the row on the loan form says it (app_private.paper_saw, why "no_rows"). Not when the money before and after is
+ * the same: then nothing happened on the account. Pure.
+ */
+export const pageWithoutList = (x: Partial<Extracted> | null | undefined): boolean =>
+   !!x?.doc_type && HISTORY_TYPES.has(x.doc_type) && Array.isArray(x.transactions) && !x.transactions.length && !x.accounts?.length &&
+   !!x.period_start && !!x.period_end && x.period_start <= x.period_end &&
+   (x.opening_balance == null || x.closing_balance == null || x.opening_balance !== x.closing_balance);
+/** What they are told to fix on this paper. Pure. */
+export const resendText = (reason: string | null | undefined, x?: Partial<Extracted> | null): string | null =>
+   reason === 'no_income' && pageWithoutList(x) ? NO_ROWS_TEXT : (RESEND_TEXT[reason as ResendReason] ?? null);
 
 /** A printed field the reader kept, by any of the names it uses for it ("account_last4"). */
 const fieldOf = (doc: Extracted, ...keys: string[]) => {
@@ -699,12 +713,14 @@ export type CheckSection = {
    notes: string[];
    /** The "No gambling" check only: were the history's photos read line by line for betting? Absent = none, or not asked. */
    photos?: 'checked' | 'not_checked';
+   /** The "Not AI-made" check only: how many photos each look was for, and how many got an answer (notLooked.ts). */
+   looks?: LookAnswer[];
 };
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
-   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
+   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
@@ -729,6 +745,9 @@ export const buildSections = (flags: Flag[], read: { ok: boolean; note?: string 
       const mine = flags.filter((f) => codes.includes(f.code));
       const status: CheckSection['status'] = mine.some((f) => f.severity === 'red')
          ? 'fail'
+         : // A look that got no answer is not a warning about the paper, and not a ✅: not checked.
+           mine.length && mine.every((f) => NOT_LOOKED.has(f.code) || f.severity === 'info') && notLooked(mine)
+         ? 'skip'
          : mine.some((f) => f.severity === 'orange')
            ? 'warn'
            : read.ok && !mine.some((f) => f.code === 'name_not_checked' || f.code === 'name_not_on_document')
@@ -745,7 +764,8 @@ export const verdictOf = (flags: Flag[], docType: Extracted['doc_type']): { verd
    if (docType === 'other') return { verdict: 'resend', reason: 'not_financial' };
    const fakeCodes = new Set(SECTIONS.filter((x) => FAKE_SECTIONS.has(x.key)).flatMap((x) => x.codes));
    const serious = gating(flags).filter((f) => f.severity !== 'info');
-   if (serious.some((f) => fakeCodes.has(f.code))) return { verdict: 'needs_review', reason: null };
+   // Not one that only says our own look got no answer: a problem they can fix is still told to them.
+   if (serious.some((f) => fakeCodes.has(f.code) && !NOT_LOOKED.has(f.code))) return { verdict: 'needs_review', reason: null };
    const has = (code: string) => serious.some((f) => f.code === code);
    if (has('no_income_rows')) return { verdict: 'resend', reason: 'no_income' };
    if (has('old_document')) return { verdict: 'resend', reason: 'old_document' };
@@ -1451,7 +1471,9 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
    return {
       ...doc,
       ...(payslipAddsUp(doc.payslip) === false ? { payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) } : {}),
-      ...(twice.length ? { sums_off: twice } : {})
+      ...(twice.length ? { sums_off: twice } : {}),
+      // No second answer: nobody knows if it is the paper or our read. Not asked of them, and no automatic yes.
+      ...(again ? {} : { sums_unsure: true as const })
    };
 };
 
@@ -3471,6 +3493,8 @@ export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | n
 };
 
 const GARBLED_HOLDS: ReadonlySet<string> = new Set([GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_LOOK_FLAG]);
+/** The same, with the looks that got no answer: no automatic yes on their words either. */
+const PRINT_HOLDS: ReadonlySet<string> = new Set([...GARBLED_HOLDS, ...NOT_LOOKED]);
 /**
  * Was an earlier paper of theirs refused for garbled print, with no paper approved by a person since? Then the next one is
  * for a person too. Unreadable = no. Never throws.
@@ -3683,7 +3707,10 @@ export const analyseIncomeDocument = async (
 
    // How a locked PDF was opened ("🔒 opened with the standard password"), added to the team's reply. No password.
    let unlockLine: string | null = null;
+   // Which looks at the photos got an answer (notLooked.ts), on the "Not AI-made" check of whatever is saved.
+   const looks: LookAnswer[] = [];
    const finish = async (patch: Record<string, unknown>, replyText?: string, more: { missing?: string[]; onFile?: string | null } = {}) => {
+      if (looks.length && Array.isArray(patch.checks)) patch = { ...patch, checks: (patch.checks as CheckSection[]).map((c) => (c.key === 'not_ai' ? { ...c, looks } : c)) };
       if (retry) {
          const { data: now } = await supabase.from('income_documents').select('decision').eq('id', id).maybeSingle();
          if (now?.decision) throw new DecidedMeanwhile();
@@ -3713,7 +3740,7 @@ export const analyseIncomeDocument = async (
                   gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
                   sampleClosed: patch.decided_by === SAMPLE_DECIDED_BY,
                   blocked: closedAccount || (!canAsk && !teamOnly),
-                  resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
+                  resendText: patch.verdict === 'resend' ? resendText(patch.resend_reason as ResendReason, patch.extracted as Extracted | null) : null,
                   ...more,
                   onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
                   buttons
@@ -3737,7 +3764,7 @@ export const analyseIncomeDocument = async (
       const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG && f.code !== 'ai_label');
       const result = await finish(
          { ...patch, ...(teamOnly ? { verdict: 'needs_review' } : { verdict: 'resend', resend_reason: reason }), checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
-         `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
+         `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${resendText(reason, patch.extracted as Extracted | null)}\n\n${teamNote}`.slice(0, 3900)
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
@@ -3966,10 +3993,18 @@ export const analyseIncomeDocument = async (
    });
 
    // Printed words that came out wrong, on any photo (garbledWords.ts). Runs next to the read as well.
-   const garbledRead = garbledWordsOn(chatRows) ? garbledIn(photosForWords(loaded), () => geminiKeyOf(supabase)) : Promise.resolve(null);
+   // The names of the files those photos are from, in the same order.
+   const wordsFiles = loaded.flatMap((f) => photosForWords([f]).map(() => f.name));
+   const garbledRead = garbledWordsOn(chatRows) ? garbledLook(photosForWords(loaded), () => geminiKeyOf(supabase)) : null;
    // Does it say itself that it is a sample (samplePaper.ts)? Next to the read as well.
+   let samplePhotos: PrintPhoto[] = [];
    const sampleRead =
-      sampleModeFrom(chatRows) === 'off' ? Promise.resolve(null) : pdfWords(loaded, passwords).then((texts) => sampleIn(photosForSample(loaded, texts), texts, () => geminiKeyOf(supabase)));
+      sampleModeFrom(chatRows) === 'off'
+         ? null
+         : pdfWords(loaded, passwords).then((texts) => {
+              samplePhotos = photosForSample(loaded, texts);
+              return sampleIn(samplePhotos, texts, () => geminiKeyOf(supabase));
+           });
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
    // and never bounce them a second time. The earlier read is copied, and if they had been asked to
    // resend, sending the same file back means they're stuck — it waits for the team.
@@ -3986,7 +4021,7 @@ export const analyseIncomeDocument = async (
       .maybeSingle();
    // First read before that check existed: a garbled one is not copied, it is refused below like any other. Unless a person said yes to it.
    const personSaidYes = sameFile?.decision === 'approved' && !String(sameFile.decided_by ?? 'auto').startsWith('auto');
-   if (sameFile && (personSaidYes || ((await garbledRead)?.severity !== 'red' && (await sampleRead)?.sample?.level !== 'fake'))) {
+   if (sameFile && (personSaidYes || ((await garbledRead)?.flag?.severity !== 'red' && (await sampleRead)?.sample?.level !== 'fake'))) {
       const prev = sameFile as Record<string, unknown> & { created_at: string; verdict: Verdict | null; resend_reason: string | null; memo: string | null };
       const verdict: Verdict = !prev.verdict || prev.verdict === 'resend' ? 'needs_review' : prev.verdict;
       const when = new Date(prev.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -4103,7 +4138,10 @@ export const analyseIncomeDocument = async (
       });
    };
    // It says itself that it is not real: nothing on it counts, nothing is asked, and the account is closed by the rule.
-   const print = await within(sampleRead, 100_000);
+   const print = sampleRead && (await within(sampleRead, 100_000));
+   // No answer for a photo (none at all when the look itself did not come back): said to a person, never taken for a clean one.
+   const sampleOpen = !sampleRead ? [] : print?.photos ? print.photos.filter((p) => !p.read) : print?.sample ? [] : samplePhotos;
+   if (sampleRead && samplePhotos.length) looks.push({ look: 'sample', photos: samplePhotos.length, answered: samplePhotos.length - sampleOpen.length });
    // The three lines the team sees on each photo and PDF (fileChecks.ts). In the background, and nothing here reads them.
    const asSent = full;
    void saveFileChecks(supabase, () => ({
@@ -4135,7 +4173,10 @@ export const analyseIncomeDocument = async (
    }
    // Garbled print: the paper is not counted at all, whatever it says. They are asked to message us; the second time nobody
    // asks again and a person decides. Red from here on, next to the marks in the file itself.
-   const garbled = await within(garbledRead, 60_000);
+   const words = garbledRead && (await within(garbledRead, 60_000));
+   const garbled = words?.flag ?? null;
+   const garbledOpen = !garbledRead ? [] : (words?.open ?? wordsFiles.map((_f, i) => i));
+   if (garbledRead && wordsFiles.length) looks.push({ look: 'garbled', photos: wordsFiles.length, answered: wordsFiles.length - garbledOpen.length });
    const garbledRed = garbled?.severity === 'red' && !(unasked && doc.doc_type === 'other');
    const garbledSeen = garbledWordsOn(chatRows) ? await garbledBefore(supabase, row.user_id, id) : false;
    if (garbled && garbledRed) {
@@ -4372,6 +4413,11 @@ export const analyseIncomeDocument = async (
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
    if (garbled) flags.push(garbled);
    if (sample) flags.push(sampleFlag(sample));
+   // The words our main reader copied off the paper, against the same strict list: for a person, never the automatic no.
+   const copiedSample = sampleRead ? sampleInCopy(full, sample) : null;
+   if (copiedSample) flags.push(sampleFlag(copiedSample));
+   if (sampleOpen.length && !sample) flags.push(notLookedFlag(SAMPLE_UNCHECKED_FLAG, sampleOpen.map((p) => loaded[p.file ?? 0]?.name ?? 'a photo')));
+   if (garbledOpen.length && !garbled) flags.push(notLookedFlag(GARBLED_UNCHECKED_FLAG, garbledOpen.map((i) => wordsFiles[i] ?? 'a photo')));
    flags.push(...madeUp.map(madeUpFlag));
    if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
@@ -4416,7 +4462,7 @@ export const analyseIncomeDocument = async (
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
    const mixed = loaded.some((f) => f.mime === 'application/pdf') && loaded.some((f) => f.mime !== 'application/pdf');
    const cameTwice = twiceWords(doc.rows_twice, mixed);
-   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '') + (doc.net_pay_no_words ? `\nℹ️ ${NO_WORDS_LINE}` : '');
+   const memo = buildMemo(doc, metrics, flags) + monthLine + (cameTwice && mixed ? `\n🔁 ${cameTwice}.` : '') + (doc.net_pay_no_words ? `\nℹ️ ${NO_WORDS_LINE}` : '') + (doc.sums_unsure ? '\nℹ️ A payslip’s numbers do not add up in our read, and our second read gave no answer. Please check them.' : '');
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);
@@ -4572,12 +4618,16 @@ export const analyseIncomeDocument = async (
          reason,
          [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n')
       );
+   // What it would be without the looks that got no answer (notLooked.ts): those only stop the automatic yes below. Everything asked of the
+   // borrower goes by this, so nothing is asked because of them.
+   const known = flags.filter((f) => !NOT_LOOKED.has(f.code));
+   const passes = { verdict: verdictOf(known, doc.doc_type).verdict, risk: riskOf(known) };
    // Small steps ($40 today): every check passed → approved without a team decision.
-   const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
+   const stepAuto = passes.verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
    const aiRule = parseAiAutoRule(aiAutoRow?.value);
-   const strictAuto = !stepAuto && score != null && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
-   const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk, verdict });
+   const strictAuto = !stepAuto && score != null && aiAutoApproves(aiRule, { verdict: passes.verdict, votes: aiNote?.votes ?? null, score, askedAmount });
+   const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk: passes.risk, verdict: passes.verdict });
    const aiAuto = strictAuto || leanAuto;
    // Never on a read with rows missing: the income (and the limit it sets) would come from part of the picture.
    // Never with gambling lines (red already stops all three; named here so no later change can let it through).
@@ -4588,7 +4638,9 @@ export const analyseIncomeDocument = async (
    // Never while something is missing, or while another paper of theirs is still being read (it can show a second wallet).
    // Never on a history that shows no regular pay while no paper says the pay (payNotShown), this send's papers included.
    const noPayShown = payNotShown(flags, needsPayPaper(doc, otherDocs, paperOnFile)) && !(await papersRead).some(usablePaper);
-   const autoApprove = !noPayShown && canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length && (stepAuto || aiAuto);
+   // Never when a look at its photos got no answer (notLooked.ts): last, so `couldPass` says that was all that stopped it.
+   const couldPass = !noPayShown && canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length && (stepAuto || aiAuto);
+   const autoApprove = couldPass && !notLooked(flags) && !doc.sums_unsure;
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4626,10 +4678,10 @@ export const analyseIncomeDocument = async (
    // questions no time; only when one of the fixed asks could go out.
    const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
    const payslipAsks = doc.doc_type === 'payslip' && !rejectedNow;
-   const payPaperWanted = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs, paperOnFile);
+   const payPaperWanted = payPaperOn && canAsk && !couldPass && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs, paperOnFile);
    const onFileLook = !rejectedNow && !teamOnly && (payslipAsks || payPaperWanted || missingPapers.some((m) => m.key === 'rest_of_pay')) ? loadOnFile(supabase, row.user_id, id) : Promise.resolve(null);
    const aiQuestions =
-      !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
+      !couldPass && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
               country,
               document: { type: doc.doc_type, institution: doc.institution, currency: doc.currency, period: [doc.period_start, doc.period_end] },
@@ -5004,9 +5056,12 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       // Somebody else's name on it: a person reads what they said and decides, whenever the name was found.
       !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
       // A name nobody could settle, or a failed paper check while those hold papers: a person looks (paperChecks.ts).
-      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === 'name_unsure' || GARBLED_HOLDS.has(f.code)) &&
-      // A payslip that doesn't add up: a person reads why.
+      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === 'name_unsure' || PRINT_HOLDS.has(f.code)) &&
+      // A payslip that doesn't add up: a person reads why. The same when our second read of it gave no answer.
       !doc?.sums_off?.length &&
+      !doc?.sums_unsure &&
+      // They sent the chat screenshot and our read of it gave no answer: its date can be the red mark (chatDateFlag), so a person looks.
+      !(source && !source.read) &&
       !((claimed.doc_checks as PaperChecks | null)?.hold.length && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on') &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
@@ -5224,7 +5279,8 @@ const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send
  * reached them — so a push-only send is visible and someone can message them by hand.
  */
 export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string, card?: { chat?: string; message?: number }) => {
-   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, decided_by, decided_at, verdict, resend_reason, loan_id').eq('id', id).maybeSingle();
+   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, decided_by, decided_at, verdict, resend_reason, loan_id, extracted').eq('id', id).maybeSingle();
+   const fix = resendText(row?.resend_reason, row?.extracted as Extracted | null);
    const kind: 'approved' | 'declined' | 'resend' | null = row?.decision ?? (row?.verdict === 'resend' ? 'resend' : null);
    if (!row || !kind) return { ok: false, error: 'nothing to tell' };
    // The Discord post that was waiting says how it ended (also when the borrower is not told).
@@ -5268,7 +5324,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    const left = look?.go && look.theirs.length + look.ours.length > 0 ? look : null;
    const toSend = !!look?.go && !left;
    const toAdd = !!left?.theirs.length;
-   const msg = left ? stillNeededMessage(left) : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend);
+   const msg = left ? stillNeededMessage(left) : decisionMessage(kind, kind === 'resend' ? fix : row.decision_reason, toSend);
    const linkUrl = toSend || toAdd ? APPLY_URL : DOCUMENTS_URL;
    let idSent = false;
    if (idTrack) {
@@ -5276,7 +5332,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
       const locale = idLocaleOf(idUser?.preferred_locale);
       const reason =
          kind === 'resend'
-            ? idResendReason(row.resend_reason, locale, RESEND_TEXT[row.resend_reason as ResendReason] ?? null)
+            ? idResendReason(fix === NO_ROWS_TEXT ? 'no_rows' : row.resend_reason, locale, fix)
             : locale === 'en'
               ? row.decision_reason
               : row.decision_reason
@@ -5300,7 +5356,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    } catch (err) {
       console.error('income decision push failed', err);
    }
-   const inChat = left ? msg : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
+   const inChat = left ? msg : decisionMessage(kind, kind === 'resend' ? fix : row.decision_reason, toSend, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
       card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } },

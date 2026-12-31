@@ -1,0 +1,75 @@
+// "No answer" is never "a clean paper" (2026-12-31). A made-up payslip with "SAMPLE PAYSLIP - NOT AN OFFICIAL PAYROLL DOCUMENT" printed on it was
+// approved by itself in one of five runs: the look for such words got no answer that time, and no answer ended the same way as nothing found.
+//
+// A look at a photo that gets no answer is asked again while there is time (askAgain). Still none: the send gets an orange flag of its own, as
+// gambling_not_checked is for the betting look (incomeDocPhotos.ts): a person looks, nothing approves itself, "Not AI-made" is not a ✅.
+// It is our failure, not theirs: no points off, not told to the AI opinion (what that asks goes to the borrower), and they are told and asked
+// nothing because of it. lateLooks.ts looks again later and takes the flag away. Pure, no imports.
+
+export const SAMPLE_UNCHECKED_FLAG = 'sample_not_checked';
+export const GARBLED_UNCHECKED_FLAG = 'garbled_not_checked';
+export const NOT_LOOKED: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG]);
+export const notLooked = (flags: ReadonlyArray<{ code: string }> | null | undefined): boolean =>
+   (flags ?? []).some((f) => NOT_LOOKED.has(f.code));
+
+const WHAT: Record<string, string> = {
+   [SAMPLE_UNCHECKED_FLAG]: 'words that say the paper is a sample',
+   [GARBLED_UNCHECKED_FLAG]: 'printed words that came out wrong'
+};
+/** `files` = the names of the files nobody looked at. */
+export const notLookedFlag = (code: string, files: readonly string[]): { code: string; severity: 'orange'; detail: string } => {
+   const names = [...new Set(files)];
+   const which = names.slice(0, 4).join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '');
+   return {
+      code,
+      severity: 'orange',
+      detail: `Not looked at for ${WHAT[code]}: ${which}. Our check gave no answer, nothing the borrower did. Please open ${names.length === 1 ? 'it' : 'them'} yourself.`
+   };
+};
+
+/** One look of a send, kept on the "Not AI-made" check: how many photos, and how many got an answer. */
+export type LookAnswer = { look: 'sample' | 'garbled'; photos: number; answered: number };
+
+/** How often one question is asked, and how long is waited before the next time. */
+export const LOOK_TRIES = 3;
+const WAITS_MS = [1_500, 4_000];
+/** No try is started with less time than this left. */
+const LEAST_MS = 8_000;
+export type LookTime = {
+   /** When everything must be done (ms). */ until: number;
+   now?: () => number;
+   sleep?: (ms: number) => Promise<void>;
+};
+
+/** Photos looked at per send by each look: as many as a proof link holds. The form takes 20, and a long history of good screenshots must
+ *  still be able to approve itself. More than this = the rest is open. */
+export const LOOK_MAX_PHOTOS = 30;
+/** Of those, how many at the same time: each is held in memory as text while it is asked, and the two looks run next to each other. */
+export const LOOK_SIDE_BY_SIDE = 12;
+/** `one` for every item, at most `n` at a time, the answers in the order of the items. The next starts as soon as one is done. */
+export const sideBySide = async <T, R>(items: readonly T[], n: number, one: (item: T, i: number) => Promise<R>): Promise<R[]> => {
+   const out = new Array<R>(items.length);
+   let next = 0;
+   const run = async () => {
+      while (next < items.length) {
+         const i = next++;
+         out[i] = await one(items[i], i);
+      }
+   };
+   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
+   return out;
+};
+
+/** `ask` again while it gives no answer (null, or it throws). It gets the time it may take. Never throws. */
+export const askAgain = async <T>(ask: (ms: number) => Promise<T | null>, most: number, t: LookTime): Promise<T | null> => {
+   const now = t.now ?? Date.now;
+   const sleep = t.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+   for (let i = 0; i < LOOK_TRIES; i++) {
+      if (i && t.until - now() < WAITS_MS[i - 1] + LEAST_MS) return null;
+      if (i) await sleep(WAITS_MS[i - 1]);
+      const left = t.until - now();
+      const got = await ask(Math.max(1_000, Math.min(most, left))).catch(() => null);
+      if (got !== null) return got;
+   }
+   return null;
+};
