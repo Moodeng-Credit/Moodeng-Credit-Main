@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { repeatAutoEligible, type EligInput } from '../../supabase/functions/_shared/repeatAutoEligible';
-import { addDays, ASK_GOOD_DAYS, coverageOf, fileRange, historyUntil, isFresh, isOld, lastMonthOf, manilaToday, monthShown, twoLongest } from '../../supabase/functions/_shared/statementCoverage';
+import { addDays, ASK_GOOD_DAYS, coverageOf, fileRange, isFresh, isOld, lastMonthOf, manilaToday, monthShown, quietUntil, twoLongest } from '../../supabase/functions/_shared/statementCoverage';
 import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, typedMatchesSurname } from '../../supabase/functions/_shared/statementPasswords';
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
@@ -33,11 +33,10 @@ describe('coverage: the days the documents span (Manila days)', () => {
       const three = coverageOf([{ from: '2026-11-12', to: '2026-11-30' }, { from: '2026-11-01', to: '2026-11-05' }, { from: '2026-11-04', to: '2026-11-13' }], TODAY);
       expect(three).toMatchObject({ days: 30, complete: true, all: true, need: [] });
    });
-   it('calendar months: last month + this month is fine; last month alone is a month too, the month before is not', () => {
+   it('calendar months: last month + this month is fine; last month alone is "old"', () => {
       const oct = { from: '2026-10-01', to: '2026-10-31' };
       expect(isOld(oct, TODAY)).toBe(true);
-      expect(coverageOf([oct], TODAY)).toMatchObject({ complete: true, quiet: { from: '2026-10-02', to: '2026-10-31' } });
-      expect(coverageOf([{ from: '2026-10-01', to: '2026-10-30' }], TODAY)).toMatchObject({ complete: false, seen: [], need: [{ from: '2026-11-01', to: TODAY }] });
+      expect(coverageOf([oct], TODAY)).toMatchObject({ complete: false, seen: [] });
       expect(coverageOf([oct, { from: '2026-11-01', to: '2026-11-30' }], TODAY)).toMatchObject({ days: 30, all: true });
    });
    it('28 days are enough (the setting), up to the newest day shown', () => {
@@ -74,7 +73,7 @@ describe('coverage: the days the documents span (Manila days)', () => {
          'I can see **17 Nov** to **3 Dec**.',
          'I still need **4 Nov** to **16 Nov**.'
       ]);
-      // Too long ago to end the month (19 days, and not the end of last month): the newer days are asked for, as before.
+      // Too long ago to end the month (19 days): the newer days are asked for, as before.
       const long = coverageOf([{ from: '2026-12-07', to: '2026-12-17' }], '2027-01-05');
       expect(coverageLines(long, 'en').map((l) => l.text)).toEqual([
          'I can see **7 Dec** to **17 Dec**.',
@@ -103,18 +102,18 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(seenLabel(c, 'en')).toBe('All of November');
       expect(barSegments(c, c.window.from)).toEqual([{ left: 0, width: 100 }]);
       expect(uploadButtons(1, c)).toEqual({ main: 'send', another: true, thatIsAll: false });
-      // The month before last, or half a month: not this. Screenshots of all of last month are a month too, since 2026-12-31 (historyUntil).
+      // The month before last, half a month, or screenshots of last month: still asked for the last 30 days.
       expect(monthShown(pdf(nov), '2027-01-02')).toBeNull();
       expect(monthShown(pdf({ from: '2026-11-02', to: '2026-11-30' }), '2026-12-23')).toBeNull();
       expect(monthShown(pdf({ from: '2026-11-01', to: '2026-11-29' }), '2026-12-23')).toBeNull();
       expect(monthShown([{ mime: 'image/png', range: nov }], '2026-12-23')).toBeNull();
-      expect(coverageOf([nov], '2026-12-23')).toMatchObject({ days: 30, complete: true });
+      expect(coverageOf([nov], '2026-12-23')).toMatchObject({ days: 12, complete: false });
       // January looks at December; February's 28 days are enough in March.
       expect(lastMonthOf('2027-01-05')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
       const feb = { from: '2027-02-01', to: '2027-02-28' };
       expect(coverageOf([feb], '2027-03-31', { month: monthShown(pdf(feb), '2027-03-31') })).toMatchObject({ days: 28, complete: true, month: feb });
    });
-   it('the month ends on the same day as on the loan form (app_private.history_until), and an ask stays good as long', () => {
+   it('the month ends on the day the database says (app_private.history_quiet_until), and an ask stays good as long', () => {
       // The numbers are the database's own: the newest migration that writes each function.
       const dir = 'supabase/migrations';
       const newest = (fn: string) =>
@@ -123,27 +122,32 @@ describe('coverage: the days the documents span (Manila days)', () => {
             .map((f) => new RegExp(`function app_private\\.${fn}\\([\\s\\S]*?\\$\\$([\\s\\S]*?)\\$\\$`).exec(readFileSync(`${dir}/${f}`, 'utf8'))?.[1])
             .filter(Boolean)
             .pop() as string;
-      const days = Number(/least\(date_trunc\('month', p_sent::timestamp\)::date - 1, p_sent - (\d+)\)/.exec(newest('history_until'))?.[1]);
+      const days = Number(/p_shown >= p_sent - (\d+) /.exec(newest('history_quiet_until'))?.[1]);
       expect(Number(/select (\d+)/.exec(newest('history_ask_good_days'))?.[1])).toBe(ASK_GOOD_DAYS);
-      expect(historyUntil(addDays('2027-01-05', -days), '2027-01-05')).toBe(addDays('2027-01-05', -days));
-      expect(historyUntil(addDays('2027-01-05', -days - 1), '2027-01-05')).toBe('2027-01-05');
-      expect([historyUntil('2026-12-31', '2027-01-31'), historyUntil('2026-12-30', '2027-01-31')]).toEqual(['2026-12-31', '2027-01-31']);
+      expect(quietUntil(addDays('2027-01-05', -days), '2027-01-05')).toBe(addDays('2027-01-05', -days));
+      expect(quietUntil(addDays('2027-01-05', -days - 1), '2027-01-05')).toBe('2027-01-05');
+      // The end of last month is not enough here: only a PDF of all of it (monthShown).
+      expect(quietUntil('2026-12-31', '2027-01-31')).toBe('2027-01-31');
    });
    // The same people as in history_ask_follows_rule.sh. "asks" = the days, then what sending exactly those brings.
+   const NOV = ['12-02..12-31 enough', '12-03..01-01 enough', '12-07..01-05 enough', '12-22..01-20 enough'];
    it.each([
-      ['A, nothing since 23 Dec', '2026-12-02..2026-12-23', ['11-24..12-01 enough', '11-24..12-01 enough', '11-24..12-01 enough', '12-24..01-20 enough']],
-      ['C, screenshots of all of November', '2026-11-01..2026-11-30', ['enough', '12-03..01-01 enough', '12-07..01-05 enough', '12-22..01-20 enough']],
-      ['D, two stretches', '2026-12-05..2026-12-12 2026-12-20..2026-12-31', ['12-02..12-04 12-13..12-19 enough', '12-02..12-04 12-13..12-19 enough', '12-02..12-04 12-13..12-19 enough', '12-02..12-04 12-13..12-19 enough']],
-      ['E, nothing since 10 Dec', '2026-11-20..2026-12-10', ['11-11..11-19 enough', '12-11..01-01 enough', '12-11..01-05 enough', '12-22..01-20 enough']]
-   ])('%s: on 31 December, 1, 5 and 20 January', (_who, shown, want) => {
+      ['A and B, nothing since 23 Dec', '2026-12-02..2026-12-23', ['11-24..12-01 enough', '11-24..12-01 enough', '11-24..12-01 enough', '12-24..01-20 enough'], null],
+      // C as screenshots, F as a PDF: only the PDF is enough, and only in December (George, 2026-12-23).
+      ['C and F, all of November', '2026-11-01..2026-11-30', NOV, ['enough', ...NOV.slice(1)]],
+      ['D, two stretches', '2026-12-05..2026-12-12 2026-12-20..2026-12-31', ['12-02..12-04 12-13..12-19 enough', '12-02..12-04 12-13..12-19 enough', '12-02..12-04 12-13..12-19 enough', '01-01..01-20 enough'], null],
+      ['E, nothing since 10 Dec', '2026-11-20..2026-12-10', ['12-11..12-31 enough', '12-11..01-01 enough', '12-11..01-05 enough', '12-22..01-20 enough'], null]
+   ])('%s: on 31 December, 1, 5 and 20 January, as screenshots and as a PDF', (_who, shown, photos, pdf) => {
       const files = shown.split(' ').map((r) => ({ from: r.slice(0, 10), to: r.slice(12) }));
-      const got = ['2026-12-31', '2027-01-01', '2027-01-05', '2027-01-20'].map((today) => {
-         const c = coverageOf(files, today);
+      const got = (mime: string) => ['2026-12-31', '2027-01-01', '2027-01-05', '2027-01-20'].map((today) => {
+         const month = monthShown(files.map((range) => ({ mime, range })), today);
+         const c = coverageOf(files, today, { month });
          if (c.complete) return 'enough';
          const after = coverageOf([...files, ...c.need], today).complete ? 'enough' : 'NOT ENOUGH';
          return `${c.need.map((n) => `${n.from.slice(5)}..${n.to.slice(5)}`).join(' ')} ${after}`;
       });
-      expect(got).toEqual(want);
+      expect(got('image/png')).toEqual(photos);
+      expect(got('application/pdf')).toEqual(pdf ?? photos);
    });
    it('days we asked for stay good for 3 days, only for files we had then', () => {
       // Rows to 22 December: on 5 January 23 to 30 November is asked for, on the 6th the newer days.

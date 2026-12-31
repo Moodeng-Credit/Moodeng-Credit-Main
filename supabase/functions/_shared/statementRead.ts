@@ -442,7 +442,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    // day, not only from the 35 days: else a "complete" month would show a third of the pay and miss earlier betting.
    const month = monthShown(shown, today);
    const coverage = coverageOf(counted, today, { minDays, month });
-   // The month that ends on the newest day shown (statementCoverage historyUntil), when that is before the last week: the same.
+   // The month that ends on the newest day shown (statementCoverage quietUntil), when that is before the last week: the same.
    const m = coverage.month ?? (coverage.quiet && coverage.quiet.to < addDays(today, -(RECENT_DAYS - 1)) ? coverage.quiet : undefined);
    for (const x of results) if (x.out.problem === 'old' && x.out.to && ((coverage.month && x.out.to >= coverage.month.to) || (coverage.quiet && x.out.to >= coverage.quiet.from))) x.out.problem = null;
    const since = [addDays(today, -(LOOKBACK_DAYS - 1)), ...(m ? [m.from] : [])].sort()[0];

@@ -4,7 +4,7 @@
 // on the team card: a range proves the document spans those days, not that every row is shown (a cropped
 // screenshot). Calendar-month statements are fine: this month + last month together cover the window, and last
 // month's full statement (a PDF) is enough on its own (monthShown): many banks have no file for this month yet.
-// An account with nothing new for a while: the 30 days end on the newest day shown (historyUntil).
+// An account with nothing new for a while: the 30 days end on the newest day shown (quietUntil).
 // Dates are Manila days (Asia/Manila, UTC+8, no DST). Pure: no Deno, no npm, so vitest imports it too.
 
 export type Range = { from: string; to: string };
@@ -22,7 +22,7 @@ export type Coverage = {
    window: Range;
    /** Enough only because last month's full statement was sent (monthShown): that month. Absent otherwise. */
    month?: Range;
-   /** The month looked at ends before today, on the newest day shown (historyUntil): that month, enough or not. */
+   /** The month looked at ends before today, on the newest day shown (quietUntil): that month, enough or not. */
    quiet?: Range;
 };
 export const WINDOW_DAYS = 30;
@@ -110,13 +110,13 @@ export const monthShown = (files: ReadonlyArray<{ mime: string; range: Range | n
 };
 
 /**
- * THE DAY A MONTH OF HISTORY ENDS ON: app_private.history_until, the one rule, said here for this step (a test and
- * month_end_leftovers.sh compare the two, day by day). An account with no rows for some days cannot send those days, so
- * the newest day shown ends the month when it is the end of last month or later, or at most QUIET_DAYS before today. Pure.
+ * THE DAY THE MONTH ENDS ON, for this step: app_private.history_quiet_until (a test and month_end_leftovers.sh compare the
+ * two, day by day). An account with no rows for some days cannot send those days, so the newest day shown ends the month
+ * when it is at most QUIET_DAYS before today. The loan form's rule (history_until) also takes the end of last month, for
+ * screenshots too. Not here: only a PDF of the whole last month is enough (monthShown, George 2026-12-23). Pure.
  */
 export const QUIET_DAYS = 14;
-export const historyUntil = (shown: string, today: string): string =>
-   shown >= [lastMonthOf(today).to, addDays(today, -QUIET_DAYS)].sort()[0] ? shown : today;
+export const quietUntil = (shown: string, today: string): string => (shown >= addDays(today, -QUIET_DAYS) ? shown : today);
 /** Days we asked for stay good this many days, also when the month has moved on (app_private.history_ask_good_days). */
 export const ASK_GOOD_DAYS = 3;
 /**
@@ -141,7 +141,7 @@ const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
 
 /**
  * Which days of the month the files cover: the `windowDays` days up to today (Manila), or up to the newest day shown when
- * the account has nothing after it (historyUntil). Pure.
+ * the account has nothing after it (quietUntil). Pure.
  */
 export const coverageOf = (
    files: ReadonlyArray<ReadRange | null>,
@@ -156,7 +156,7 @@ export const coverageOf = (
    /** Where the month ended on a day we may have asked: today, or up to ASK_GOOD_DAYS before it, with the files of then. */
    const endOn = (day: string): number | null => {
       const newest = usable.filter((f) => (f.on ?? today) <= day).map((f) => [f.prints ?? f.to, day].sort()[0]).sort().pop();
-      return newest ? dayNo(historyUntil(newest, day)) : null;
+      return newest ? dayNo(quietUntil(newest, day)) : null;
    };
    const ends = Array.from({ length: ASK_GOOD_DAYS + 1 }, (_, back) => endOn(isoOf(t - back))).filter((e): e is number => e !== null);
    const oldest = Math.min(t - lookback + 1, ...ends.map((e) => e - windowDays + 1));

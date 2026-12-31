@@ -150,7 +150,7 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
       { from: '2026-11-12', to: '2026-11-28' }
    ]);
    assertEquals(r.coverage.need, [
-      // Nothing after the 28th: the month ends there (historyUntil).
+      // Nothing after the 28th: the month ends there (quietUntil).
       { from: '2026-10-30', to: '2026-10-31' },
       { from: '2026-11-06', to: '2026-11-11' }
    ]);

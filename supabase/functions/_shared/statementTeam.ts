@@ -45,7 +45,7 @@ const peso = (n: number | null | undefined) => `₱${Math.max(0, Math.round(Numb
 
 /**
  * Complete by a month that ended before the last week (last month's statement, or a list with nothing after that day:
- * statementCoverage monthShown and historyUntil): the day it ends, else null. Any other complete statement shows the week
+ * statementCoverage monthShown and quietUntil): the day it ends, else null. Any other complete statement shows the week
  * before it was sent. Pure.
  */
 export const monthOnlyEnd = (s: { status: string; date_to?: string | null; submitted_at?: string | null }): string | null =>

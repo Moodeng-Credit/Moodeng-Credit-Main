@@ -12,7 +12,14 @@
 -- "other_changes"   must be 0: anything else in the lists.
 -- "would_write"     must be 0: links the ask-again job would ask about after, and would not have before.
 -- "now_clean"       links that would close by themselves after and not before. Closing sends nothing.
--- "statements"      sign-up statements not sent in yet, with 28 days: how many could be sent before (last week shown, or a PDF: not counted here), and now.
+--                   "as" = photos or pdf, null = a file from a link, or one we can't tell.
+-- "until_differs"   must be 0: days on which history_until answers another day than before (three years, every newest day up to 95 days back).
+--                   It is the loan form's one use of the rule this file rewrites. With "list_changed" and "other_changes" 0 as well, the
+--                   loan form is the same for everybody, but for "becomes_done" and "quiet".
+-- "statements"      sign-up statements not sent in yet, with 28 days: how many could be sent before, and now.
+--                   "photos_by_last_month" must be 0: screenshots only, taken now and not before, that stop more than 14 days before each of the
+--                   days we may have asked on. "step_uses" = the rule statement_submit has now: must be history_quiet_until only.
+--                   The days are counted by the reader (an upload), so who it will count differently does not show here.
 -- "ms"              how long papers_history_ok took for all these people, before and after.
 do $do$
 declare
@@ -27,6 +34,8 @@ declare
   v_t timestamptz;
   v_today date := (now() at time zone 'Asia/Manila')::date;
   v_st jsonb;
+  v_until jsonb;
+  v_differs int;
   v_out jsonb;
 begin
   set local lock_timeout = '3s';
@@ -37,6 +46,8 @@ begin
           or exists (select 1 from public.document_scans s where s.user_id = u.id and s.origin = 'proof_request' and s.doc_type in ('gcash_history', 'maya_history', 'bank_statement') and s.created_at > now() - interval '30 days')
           or exists (select 1 from public.loans l where l.borrower_user_id = u.id and l.loan_status::text = 'Requested' and l.funded_at is null and l.created_at > now() - interval '7 days')
           or exists (select 1 from public.loan_request_drafts d where d.user_id = u.id and d.sent_at is null and d.updated_at > now() - interval '14 days'));
+  select jsonb_agg(app_private.history_until(d.t - k, d.t) order by d.t, k) into v_until
+    from (select v_today - 550 + i as t from generate_series(0, 1100) i) d, generate_series(-5, 95) k;
   for n in 1 .. 2 loop
     if n = 2 then
       execute $mig$
@@ -56,9 +67,21 @@ PASTE_THE_MIGRATION_HERE
       v_clean[n] := v_one;
     end if;
   end loop;
-  select jsonb_build_object('with_28_days', count(*), 'before', count(*) filter (where s.date_to >= v_today - 6),
-                            'now', count(*) filter (where s.date_to >= v_today - 6 or app_private.history_until(s.date_to, v_today - app_private.history_ask_good_days()) = s.date_to)) into v_st
-    from public.borrower_statements s where s.status = 'open' and coalesce(s.days_covered, 0) >= 28;
+  select count(*) into v_differs
+    from (select o.d, row_number() over (order by o.t, o.k) - 1 as i
+            from (select d.t, k, app_private.history_until(d.t - k, d.t) as d from (select v_today - 550 + i as t from generate_series(0, 1100) i) d, generate_series(-5, 95) k) o) n
+    join (select a.v, a.o - 1 as i from jsonb_array_elements_text(v_until) with ordinality a(v, o)) b on b.i = n.i
+   where b.v is distinct from n.d::text;
+  select jsonb_build_object('with_28_days', count(*), 'before', count(*) filter (where x.was), 'now', count(*) filter (where x.was or x.tail),
+                            'photos_by_last_month', count(*) filter (where x.tail and not x.was and not x.pdf and s.date_to < v_today - 17),
+                            'step_uses', (select jsonb_agg(distinct m[1]) from regexp_matches(pg_get_functiondef('public.statement_submit(uuid)'::regprocedure), 'app_private\.(history_\w*until)\(', 'g') m)) into v_st
+    from public.borrower_statements s
+   cross join lateral (select exists (select 1 from jsonb_array_elements(case when jsonb_typeof(s.files) = 'array' then s.files else '[]'::jsonb end) f where f ->> 'mime' = 'application/pdf') as pdf,
+                              app_private.history_quiet_until(s.date_to, v_today - app_private.history_ask_good_days()) = s.date_to as tail,
+                              s.date_to >= v_today - 6 or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(s.files) = 'array' then s.files else '[]'::jsonb end) f
+                                where f ->> 'mime' = 'application/pdf' and f ->> 'from' <= to_char(date_trunc('month', v_today) - interval '1 month', 'YYYY-MM-DD')
+                                  and f ->> 'to' >= to_char(date_trunc('month', v_today) - interval '1 day', 'YYYY-MM-DD')) as was) x
+   where s.status = 'open' and coalesce(s.days_covered, 0) >= 28;
 
   with pairs as (
     -- by place in the list: the bill and the medical bill share an id
@@ -68,7 +91,7 @@ PASTE_THE_MIGRATION_HERE
   select jsonb_build_object(
     'people', coalesce(cardinality(v_ids), 0),
     'becomes_done', (select coalesce(jsonb_agg(jsonb_build_object('person', left(md5(b.key), 6), 'files', (
-         select jsonb_agg(jsonb_build_object('kind', f.kind, 'from', f.day_from, 'to', f.day_to, 'sent', f.sent) order by f.sent) from app_private.history_files(b.key::uuid) f where f.day_from is not null))), '[]')
+         select jsonb_agg(jsonb_build_object('kind', f.kind, 'from', f.day_from, 'to', f.day_to, 'sent', f.sent, 'as', (select app_private.sent_as(i.files) from public.income_documents i where i.id = f.src)) order by f.sent) from app_private.history_files(b.key::uuid) f where f.day_from is not null))), '[]')
        from jsonb_each(v_r[1]) b where b.value -> 'ok' = 'false' and v_r[2] -> b.key -> 'ok' = 'true'),
     'no_longer_done', (select count(*) from jsonb_each(v_r[1]) b where b.value -> 'ok' = 'true' and v_r[2] -> b.key -> 'ok' is distinct from 'true'::jsonb)
       + (select count(*) from pairs where was -> 'done' = 'true' and now_is -> 'done' is distinct from 'true'::jsonb),
@@ -77,6 +100,7 @@ PASTE_THE_MIGRATION_HERE
     'other_changes', (select count(*) from pairs p where p.was is distinct from p.now_is
         and not (p.was ->> 'id' = 'papers_history' and p.moved and p.was -> 'done' is distinct from 'true'::jsonb and p.now_is -> 'done' = 'true')
         and jsonb_set(p.was, '{saw}', coalesce(p.was -> 'saw', 'null')) is distinct from jsonb_set(p.now_is, '{saw}', coalesce((p.now_is -> 'saw') - 'quiet_since', 'null'))),
+    'until_differs', v_differs,
     'would_write', (select count(*) from jsonb_array_elements(v_ask[2]) a where not v_ask[1] @> jsonb_build_array(jsonb_build_object('id', a -> 'id'))),
     'now_clean', (select count(*) from jsonb_array_elements(v_clean[2]) c where not v_clean[1] @> jsonb_build_array(c)),
     'statements', v_st, 'ms', jsonb_build_array(round(v_ms[1]), round(v_ms[2])))
