@@ -554,6 +554,9 @@ export default function CallSheet({
    const [referralMsg, setReferralMsg] = useState<{ ok: boolean; text: string } | null>(null);
    /** Their sign-up answers, from the same dossier the scorecard reads: what they said they earn (saidPay.ts). */
    const [signUp, setSignUp] = useState<unknown>(null);
+   /** Files they sent with something to look at: a dot on "Files" in the bar. */
+   const [filesToLook, setFilesToLook] = useState(0);
+   useEffect(() => setFilesToLook(0), [row.userId]);
    // Done was pressed: offer the decision even when the call was only due to start later.
    const [donePressed, setDonePressed] = useState(false);
    /** The save under way, if any. It never fails: false means it did not save. */
@@ -979,9 +982,9 @@ export default function CallSheet({
                         <div className={`${PART} has-[>.hidden]:hidden`} data-part="sent" id="part-sent">
                            <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
                         </div>
-                        <div className={PART} data-part="files" id="part-files">
+                        <div className={PART} data-attention={filesToLook > 0 ? 'true' : undefined} data-part="files" id="part-files">
                            <div className={CARD}>
-                              <FilesSection narrow userId={row.userId} />
+                              <FilesSection narrow onLook={setFilesToLook} userId={row.userId} />
                            </div>
                            {hasFace ? (
                               <section className="rounded-2xl border border-[#e7e1f4] bg-white p-5">

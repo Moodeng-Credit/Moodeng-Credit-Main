@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Check, ChevronDown, FileText, FileVideo, ImageOff, TriangleAlert, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, FileText, FileVideo, ImageOff, TriangleAlert, Undo2, X } from 'lucide-react';
 
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
+import { useFileChecks } from '@/app/admin/user/files/FileCheckLines';
+import { type FileToLook, toLookAt } from '@/app/admin/user/files/fileChecksModel';
 import { FileDetails } from '@/app/admin/user/files/FileDetails';
 import { type FilesLoad, loadFiles, photoLinks, saveLabelCheck } from '@/app/admin/user/files/filesApi';
 import {
@@ -23,6 +25,7 @@ import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 // "Files they sent": one list of everything, by what it is. Each entry shows its label, what they sent it as and what
 // read it, and asks the team if the label is right. Opening a picture shows it large next to its label, with the next
 // one a key press away. A mark is a note for the team: it changes no score, limit or decision. See filesModel.ts.
+// A file with something to look at in its three lines (fileChecksModel.ts) says so in the list, before anyone opens it.
 
 const QUIET =
    'inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#3d1f6e] px-2.5 text-[13px] font-semibold text-white hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6b55f7] disabled:opacity-60';
@@ -164,8 +167,40 @@ export function LabelLines({ item }: { item: SentItem }) {
 }
 const lower = (s: string) => (/^(GCash|GScore|SSS|ID)/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
+const alertLine = (bad: boolean) =>
+   `flex items-start gap-1.5 text-[13px] font-semibold leading-snug ${bad ? 'text-red-300' : 'text-amber-300'}`;
+const AlertIcon = ({ bad }: { bad: boolean }) => {
+   const Icon = bad ? X : Eye;
+   return <Icon aria-hidden="true" className="mt-px size-4 shrink-0" />;
+};
+const MOST_LINES = 3;
+/** What to look at in the files of one row, a "can't be real" first, so it is never among the ones left out. */
+function LookLines({ look }: { look: readonly FileToLook[] }) {
+   const all = look.flatMap(({ file, page, lines }) => lines.map((line) => ({ line, page, key: `${file.path} ${line.kind}` })));
+   const lines = [...all.filter((l) => l.line.state === 'bad'), ...all.filter((l) => l.line.state !== 'bad')];
+   return (
+      <>
+         {lines.slice(0, MOST_LINES).map(({ line, page, key }) => (
+            <p className={alertLine(line.state === 'bad')} key={key}>
+               <AlertIcon bad={line.state === 'bad'} />
+               <span className="min-w-0">
+                  {page ? `Page ${page}: ` : ''}
+                  {line.says}
+                  {line.why ? <span className="font-normal"> {line.why}</span> : null}
+               </span>
+            </p>
+         ))}
+         {lines.length > MOST_LINES ? (
+            <p className="text-[13px] text-[#a89bb8]">and {lines.length - MOST_LINES} more: open the file</p>
+         ) : null}
+      </>
+   );
+}
+
+const NO_LOOK: readonly FileToLook[] = [];
 function Entry({
    item,
+   look,
    urls,
    narrow,
    onOpen,
@@ -175,6 +210,7 @@ function Entry({
    onChanged
 }: {
    item: SentItem;
+   look: readonly FileToLook[];
    urls: Record<string, string>;
    narrow: boolean;
    onOpen: (item: SentItem, file: number) => void;
@@ -188,7 +224,13 @@ function Entry({
    const extra = item.files.length - shown.length;
    const doc = item.docId ? load.input.docs.find((d) => d.id === item.docId) : undefined;
    return (
-      <li className="border-t border-[#2a1453] py-4" data-label={item.label ?? 'none'} data-testid="sent-file" data-why={item.why ?? ''}>
+      <li
+         className="border-t border-[#2a1453] py-4"
+         data-label={item.label ?? 'none'}
+         data-look={look.length ? 'true' : ''}
+         data-testid="sent-file"
+         data-why={item.why ?? ''}
+      >
          <div className="flex items-start gap-4">
             <div className={`flex shrink-0 gap-2 ${narrow ? '' : 'sm:w-[9.5rem]'}`}>
                {shown.map((f, i) => (
@@ -215,6 +257,7 @@ function Entry({
                      {item.files.length > 1 ? <span className="font-normal text-[#a89bb8]">, {item.files.length} files</span> : null}
                   </p>
                   <LabelLines item={item} />
+                  <LookLines look={look} />
                   {doc ? (
                      <button aria-expanded={more} className={LINK} onClick={() => setMore((v) => !v)} type="button">
                         {more ? 'Hide what the AI said' : 'What the AI said'}
@@ -244,7 +287,8 @@ export default function FilesSection({
    evidenceLoad,
    narrow = false,
    onChanged,
-   reloadKey
+   reloadKey,
+   onLook
 }: {
    userId: string;
    /** The page's own evidence read, when it already started one. */
@@ -255,10 +299,12 @@ export default function FilesSection({
    onChanged?: () => void;
    /** Read again when this changes. */
    reloadKey?: unknown;
+   /** How many rows have something to look at; 0 until the checks are loaded. */
+   onLook?: (count: number) => void;
 }) {
    const [load, setLoad] = useState<FilesLoad | null>(null);
    const [urls, setUrls] = useState<Record<string, string>>({});
-   const [only, setOnly] = useState<'all' | 'check'>('all');
+   const [only, setOnly] = useState<'all' | 'check' | 'look'>('all');
    // The marks the list is laid out by: those from when it was loaded or last filtered, so a row stays put once marked.
    const [placedBy, setPlacedBy] = useState<LabelCheck[]>([]);
    const [open, setOpen] = useState<{ key: string; file: number } | null>(null);
@@ -295,6 +341,21 @@ export default function FilesSection({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [paths]);
 
+   const checks = useFileChecks(view ? view.items.flatMap((i) => i.files) : []);
+   const found = checks.of instanceof Map ? checks.of : null;
+   /** The rows with something to look at, by their key. */
+   const looks = useMemo(() => {
+      const rows = new Map<string, FileToLook[]>();
+      if (found)
+         for (const i of view?.items ?? []) {
+            const look = toLookAt(i.files, found);
+            if (look.length) rows.set(i.key, look);
+         }
+      return rows;
+   }, [view, found]);
+   const toLook = looks.size;
+   useEffect(() => onLook?.(toLook), [onLook, toLook]);
+
    const onMark: Mark = useCallback(
       async (item, verdict, correct) => {
          const labels = await saveLabelCheck(userId, { path: item.key, shown: shownLabel(item), verdict, correct });
@@ -322,8 +383,16 @@ export default function FilesSection({
       );
 
    const now = new Map(view.items.map((i) => [i.key, i]));
+   const anyBad = [...looks.values()].flat().some((f) => f.lines.some((l) => l.state === 'bad'));
+   // While the checks are read again there is no "To look at": the whole list shows.
+   const filter = only === 'look' && !found ? 'all' : only;
+   const keeps = (i: SentItem) => filter === 'all' || (filter === 'check' ? i.why !== null : looks.has(i.key));
+   const show = (id: typeof only) => {
+      setOnly(id);
+      setPlacedBy(load.input.checks);
+   };
    const groups = placed.groups
-      .map((g) => ({ ...g, items: (only === 'check' ? g.items.filter((i) => i.why) : g.items).map((i) => now.get(i.key) ?? i) }))
+      .map((g) => ({ ...g, items: g.items.filter(keeps).map((i) => now.get(i.key) ?? i) }))
       .filter((g) => g.items.length);
    // The viewer walks the list as it is drawn.
    const order = groups.flatMap((g) => g.items);
@@ -342,23 +411,40 @@ export default function FilesSection({
                        ? 'Nothing to show.'
                        : 'Nothing sent yet. Papers, photos and chat pictures show here when they come in.'}
                </p>
+               {toLook ? (
+                  <p className={`mt-1 ${alertLine(anyBad)}`} role="status">
+                     <AlertIcon bad={anyBad} />
+                     <span>
+                        {toLook} file{toLook === 1 ? '' : 's'} to look at closely:{' '}
+                        <button className={LINK} onClick={() => show('look')} type="button">
+                           Show
+                        </button>
+                     </span>
+                  </p>
+               ) : null}
+               {checks.of === 'failed' ? (
+                  <p className="mt-1 text-[13px] text-[#a89bb8]" role="status">
+                     The three checks could not be loaded.{' '}
+                     <button className={LINK} onClick={checks.again} type="button">
+                        Try again
+                     </button>
+                  </p>
+               ) : null}
             </div>
             {view.files ? (
                <div aria-label="Show" className="flex rounded-lg border border-[#3d1f6e] p-0.5" role="group">
                   {(
                      [
                         ['all', `All ${view.items.length}`],
-                        ['check', `To check ${view.toCheck}`]
+                        ['check', `To check ${view.toCheck}`],
+                        ...(found ? [['look', `To look at ${toLook}`] as const] : [])
                      ] as const
                   ).map(([id, text]) => (
                      <button
-                        aria-pressed={only === id}
-                        className={`min-h-8 rounded-md px-3 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] ${only === id ? 'bg-[#34234f] text-white' : 'text-[#a89bb8] hover:text-white'}`}
+                        aria-pressed={filter === id}
+                        className={`min-h-8 rounded-md px-3 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] ${filter === id ? 'bg-[#34234f] text-white' : 'text-[#a89bb8] hover:text-white'}`}
                         key={id}
-                        onClick={() => {
-                           setOnly(id);
-                           setPlacedBy(load.input.checks);
-                        }}
+                        onClick={() => show(id)}
                         type="button"
                      >
                         {text}
@@ -372,7 +458,9 @@ export default function FilesSection({
                Could not load: {load.failed.join(', ')}. This list may be missing some. Reload the page to try again.
             </p>
          ) : null}
-         {only === 'check' && !order.length ? <p className="mt-4 text-sm text-[#a89bb8]">No labels left to check.</p> : null}
+         {filter !== 'all' && !order.length ? (
+            <p className="mt-4 text-sm text-[#a89bb8]">{filter === 'check' ? 'No labels left to check.' : 'No files to look at.'}</p>
+         ) : null}
          {groups.map((g) => (
             <div className="mt-5" key={g.group}>
                <h3 className="pb-2 text-sm font-bold text-white">
@@ -384,6 +472,7 @@ export default function FilesSection({
                         item={item}
                         key={item.key}
                         load={load}
+                        look={looks.get(item.key) ?? NO_LOOK}
                         narrow={narrow}
                         onChanged={onChanged}
                         onMark={onMark}
