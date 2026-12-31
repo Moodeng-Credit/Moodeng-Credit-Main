@@ -1,4 +1,4 @@
--- Checks for 20261231170000_wrong_paper_four_more_kinds. Made-up reasons, worded as our two readers word them.
+-- Checks for 20261231190000_wrong_paper_four_more_kinds. Made-up reasons, worded as our two readers word them.
 create function pg_temp.kinds(p_want text, variadic p text[]) returns setof text language plpgsql as $$ declare r text; begin
   foreach r in array p loop
     if app_private.read_kind(r) is distinct from p_want then raise exception 'FAILED: "%" is %, not %', r, coalesce(app_private.read_kind(r), 'null'), coalesce(p_want, 'null'); end if;

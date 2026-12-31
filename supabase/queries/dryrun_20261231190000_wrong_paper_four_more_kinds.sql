@@ -1,4 +1,4 @@
--- DRY RUN of 20261231170000_wrong_paper_four_more_kinds. Changes nothing.
+-- DRY RUN of 20261231190000_wrong_paper_four_more_kinds. Changes nothing.
 -- Paste the whole migration file between the two $mig$ marks, then run this ONE statement. The last line raises an error on purpose: everything
 -- is rolled back (the migration too) and the comparison comes back in the error text. It only reads; read_kind is asked by paper_saw alone, for
 -- the words on the card of a wrong paper.

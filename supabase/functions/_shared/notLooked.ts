@@ -41,6 +41,25 @@ export type LookTime = {
    sleep?: (ms: number) => Promise<void>;
 };
 
+/** Photos looked at per send by each look: as many as a proof link holds. The form takes 20, and a long history of good screenshots must
+ *  still be able to approve itself. More than this = the rest is open. */
+export const LOOK_MAX_PHOTOS = 30;
+/** Of those, how many at the same time: each is held in memory as text while it is asked, and the two looks run next to each other. */
+export const LOOK_SIDE_BY_SIDE = 12;
+/** `one` for every item, at most `n` at a time, the answers in the order of the items. The next starts as soon as one is done. */
+export const sideBySide = async <T, R>(items: readonly T[], n: number, one: (item: T, i: number) => Promise<R>): Promise<R[]> => {
+   const out = new Array<R>(items.length);
+   let next = 0;
+   const run = async () => {
+      while (next < items.length) {
+         const i = next++;
+         out[i] = await one(items[i], i);
+      }
+   };
+   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
+   return out;
+};
+
 /** `ask` again while it gives no answer (null, or it throws). It gets the time it may take. Never throws. */
 export const askAgain = async <T>(ask: (ms: number) => Promise<T | null>, most: number, t: LookTime): Promise<T | null> => {
    const now = t.now ?? Date.now;

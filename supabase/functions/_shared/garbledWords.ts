@@ -16,15 +16,16 @@
 // paper is refused and they are asked to message us; nobody's account is turned down by this.
 //
 //   switch   telegram_bot_settings.garbled_words = 'on'. Anything else, or no row = nothing is read.
-import { toBase64 } from './base64.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { toBase64 } from './base64.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
-import { askAgain, type LookTime } from './notLooked.ts';
+import { askAgain, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
 
 export const GARBLED_WORDS_KEY = 'garbled_words';
 export const garbledWordsOn = (rows: unknown): boolean =>
    String(
-      (Array.isArray(rows) ? (rows as Array<{ key?: unknown; value?: unknown }>) : []).find((r) => r?.key === GARBLED_WORDS_KEY)?.value ?? ''
+      (Array.isArray(rows) ? (rows as Array<{ key?: unknown; value?: unknown }>) : []).find((r) => r?.key === GARBLED_WORDS_KEY)?.value ??
+         ''
    )
       .trim()
       .toLowerCase() === 'on';
@@ -33,8 +34,6 @@ export const garbledWordsOn = (rows: unknown): boolean =>
 export const GARBLED_WORDS = 4;
 /** From here a person looks, and a photo gets its second read. */
 export const LOOK_WORDS = 3;
-/** Photos read per send; the rest are not looked at (a long history is many screenshots of the same app). */
-export const GARBLED_MAX_PHOTOS = 12;
 
 /** Red: the paper is refused. */
 export const GARBLED_FLAG = 'garbled_print';
@@ -89,7 +88,9 @@ const letters = (s: unknown): string =>
 
 /** Letters to change, add, drop, or swap with their neighbour to get from one to the other. Pure. */
 export const lettersApart = (a: string, b: string): number => {
-   const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+   const d = Array.from({ length: a.length + 1 }, (_, i) =>
+      Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0))
+   );
    for (let i = 1; i <= a.length; i++)
       for (let j = 1; j <= b.length; j++) {
          d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
@@ -117,7 +118,8 @@ export type Wrong = { printed: string; should_be: string };
 export type WordsRead = { words: Wrong[]; names: Wrong[]; /** Known names printed right. */ right: string[] };
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 60) : '');
-const listOf = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []).slice(0, 80);
+const listOf = (v: unknown): Array<Record<string, unknown>> =>
+   (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []).slice(0, 80);
 
 /** One read's answer, with everything that is not a clear misprint taken out. Pure. */
 export const wordsOf = (raw: Record<string, unknown>): WordsRead => {
@@ -164,7 +166,10 @@ export const agreed = (a: WordsRead, b: WordsRead, page: number): Garbled | null
 
 const RANK = { fake: 0, look: 1, note: 2 } as const;
 /** The flag for the team, or null. Only the worst photo speaks. Pure. */
-export const garbledFlag = (found: readonly Garbled[], photos: number): { code: string; severity: 'red' | 'orange'; detail: string } | null => {
+export const garbledFlag = (
+   found: readonly Garbled[],
+   photos: number
+): { code: string; severity: 'red' | 'orange'; detail: string } | null => {
    const worst = [...found].sort((a, b) => RANK[a.level] - RANK[b.level])[0];
    if (!worst || worst.level === 'note') return null;
    const quote = (w: Wrong) => `“${w.printed}” for ${w.should_be}`;
@@ -174,7 +179,11 @@ export const garbledFlag = (found: readonly Garbled[], photos: number): { code: 
    const where = photos > 1 ? ` on photo ${worst.page}` : '';
    return worst.level === 'fake'
       ? { code: GARBLED_FLAG, severity: 'red', detail: `Printed words came out wrong${where}: ${shown}${more}. AI picture tools do this.` }
-      : { code: GARBLED_LOOK_FLAG, severity: 'orange', detail: `Some printed words look misspelled${where}: ${shown}${more}. Please look at the photo.` };
+      : {
+           code: GARBLED_LOOK_FLAG,
+           severity: 'orange',
+           detail: `Some printed words look misspelled${where}: ${shown}${more}. Please look at the photo.`
+        };
 };
 
 const SYSTEM = `You proofread photos of papers (payslips, letters, receipts, app screens) sent to a lender in the Philippines or Indonesia. AI image tools often garble printed words: "Unfiorm" for "Uniform". Your job is to copy what is PRINTED, letter by letter, never what it should say.
@@ -207,7 +216,10 @@ export const readWith =
                contents: [
                   {
                      role: 'user',
-                     parts: [{ inlineData: { mimeType: photo.mime, data: toBase64(photo.bytes) } }, { text: 'Proofread this paper. Reply in json.' }]
+                     parts: [
+                        { inlineData: { mimeType: photo.mime, data: toBase64(photo.bytes) } },
+                        { text: 'Proofread this paper. Reply in json.' }
+                     ]
                   }
                ],
                generationConfig: {
@@ -239,26 +251,32 @@ export type GarbledLook = { found: Garbled[]; /** Their places in the list of ph
 /** All looks of a send are done by then: incomeDocs.ts waits for them right after the read of the paper. */
 const LOOK_MS = 85_000;
 /** Every photo of a send looked at. Never throws. */
-export const lookForGarbled = async (photos: readonly WordsPhoto[], readOnce: ReadOne, time: LookTime = { until: Date.now() + LOOK_MS }): Promise<GarbledLook> => {
-   const open: number[] = photos.flatMap((_p, i) => (i >= GARBLED_MAX_PHOTOS ? [i] : []));
-   const found = await Promise.all(
-      photos.slice(0, GARBLED_MAX_PHOTOS).map(async (photo, i) => {
-         const read = () => askAgain((ms) => readOnce(photo, ms), READ_MS, time);
-         const first = await read();
-         if (first && !readAgain(first)) return null;
-         const second = first && (await read());
-         if (first && second) return agreed(first, second, i + 1);
-         open.push(i);
-         return null;
-      })
-   );
+export const lookForGarbled = async (
+   photos: readonly WordsPhoto[],
+   readOnce: ReadOne,
+   time: LookTime = { until: Date.now() + LOOK_MS }
+): Promise<GarbledLook> => {
+   const open: number[] = photos.flatMap((_p, i) => (i >= LOOK_MAX_PHOTOS ? [i] : []));
+   const found = await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), LOOK_SIDE_BY_SIDE, async (photo, i) => {
+      const read = () => askAgain((ms) => readOnce(photo, ms), READ_MS, time);
+      const first = await read();
+      if (first && !readAgain(first)) return null;
+      const second = first && (await read());
+      if (first && second) return agreed(first, second, i + 1);
+      open.push(i);
+      return null;
+   });
    return { found: found.filter((g): g is Garbled => g !== null), open: open.sort((a, b) => a - b) };
 };
-export const findGarbled = async (photos: readonly WordsPhoto[], read: ReadOne, time?: LookTime): Promise<Garbled[]> => (await lookForGarbled(photos, read, time)).found;
+export const findGarbled = async (photos: readonly WordsPhoto[], read: ReadOne, time?: LookTime): Promise<Garbled[]> =>
+   (await lookForGarbled(photos, read, time)).found;
 
 type GarbledFlag = ReturnType<typeof garbledFlag>;
 /** The flag for a send's photos, and which photos got no answer. No key = none did. Never throws. */
-export const garbledLook = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>): Promise<{ flag: GarbledFlag; open: number[] }> => {
+export const garbledLook = async (
+   photos: readonly WordsPhoto[],
+   keyOf: () => Promise<string | null>
+): Promise<{ flag: GarbledFlag; open: number[] }> => {
    const none = { flag: null, open: photos.map((_p, i) => i) };
    try {
       const key = photos.length ? await keyOf() : null;
@@ -270,4 +288,5 @@ export const garbledLook = async (photos: readonly WordsPhoto[], keyOf: () => Pr
    }
 };
 /** The flag alone, or null: nothing wrong, no key, no answer. Never throws. */
-export const garbledIn = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>): Promise<GarbledFlag> => (await garbledLook(photos, keyOf)).flag;
+export const garbledIn = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>): Promise<GarbledFlag> =>
+   (await garbledLook(photos, keyOf)).flag;

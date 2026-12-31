@@ -413,3 +413,17 @@ t('only the summary page of a statement: the person reads what is missing, not "
    const still = await go({ files: [photo()], door: 'form', paper: 'papers_history' }, { ...page, closing_balance: 100 });
    assertStringIncludes(still.to_person[0].text, 'We couldn’t see money coming in');
 });
+
+t('twenty good screenshots: both looks get an answer for every photo, and the send can still approve itself', async () => {
+   const settings = [{ key: 'sample_papers', value: 'reject' }, { key: 'garbled_words', value: 'on' }, { key: 'income_doc_tiers', value: JSON.stringify([{ min: 1, months: 0, autoApprove: true }]) }];
+   const files = Array.from({ length: 20 }, (_, i) => photo(i + 1));
+   // Each photo two days of the list.
+   const each = (body: string) => {
+      const n = Number(/Photo (\d+) of 20/.exec(body)?.[1] ?? 1);
+      return history(39 - 2 * (n - 1), 38 - 2 * (n - 1), { list_top: n === 20 ? 'shown' : 'not_shown', transactions: [tx(day(39 - 2 * (n - 1)), n % 7 === 1 ? 9000 : -120 - n, n % 7 === 1 ? 'Received from Test Employer PAYROLL' : `Payment to Test Store ${n}`), tx(day(38 - 2 * (n - 1)), -50 - n, `Payment to Test Shop ${n}`)] });
+   };
+   const out = await go({ files, door: 'form', paper: 'papers_history', amount: 20 }, each, [], settings, () => ({ lines: [], addresses: [], company: null, paid: null }));
+   const of = (look: string) => out.looks.find((l: Any) => l.look === look);
+   assertEquals([of('sample'), of('garbled')], [{ look: 'sample', photos: 20, answered: 20 }, { look: 'garbled', photos: 20, answered: 20 }]);
+   assertEquals([out.flags.filter((f: Any) => /not_checked/.test(f.code)), out.verdict, out.decision], [[], 'looks_good', 'approved'], JSON.stringify(out.flags));
+});

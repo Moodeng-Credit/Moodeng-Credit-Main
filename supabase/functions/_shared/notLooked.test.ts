@@ -4,7 +4,7 @@ import { findGarbled, lookForGarbled, wordsOf } from './garbledWords.ts';
 import { flagsForOpinion } from './incomeDocPhotos.ts';
 import { buildSections, type Flag, NO_ROWS_TEXT, pageWithoutList, RESEND_TEXT, resendText, scoreParts, verdictOf } from './incomeDocs.ts';
 import { afterLateLook, lateLook, lateLookDue, startLateLooks } from './lateLooks.ts';
-import { askAgain, GARBLED_UNCHECKED_FLAG, LOOK_TRIES, notLookedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { askAgain, GARBLED_UNCHECKED_FLAG, LOOK_SIDE_BY_SIDE, LOOK_TRIES, notLookedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { copiedWords, readPrint, SAMPLE_LIST, sampleInCopy } from './samplePaper.ts';
 
 // Everyone and every company here is made up.
@@ -36,15 +36,45 @@ Deno.test('the look for "sample": no answer is asked again, and what stays open 
    const thrown = await askAgain(() => Promise.reject(new Error('down')), 1_000, time());
    assertEquals(thrown, null);
    const many = await readPrint(
-      Array.from({ length: 14 }, (_, file) => ({ ...photo, file })),
+      Array.from({ length: 32 }, (_, file) => ({ ...photo, file })),
       [],
       () => Promise.resolve(print([])),
       time()
    );
    assertEquals(
       many.photos?.filter((p) => !p.read).map((p) => p.file),
-      [12, 13],
+      [30, 31],
       'more photos than are read: not looked at either'
+   );
+});
+
+Deno.test('twenty photos: every one is looked at by both looks, never more than twelve at a time', async () => {
+   const twenty = Array.from({ length: 20 }, (_, file) => ({ ...photo, file }));
+   const crowd = () => {
+      const c = { now: 0, most: 0, all: 0 };
+      const slow = async <T>(v: T): Promise<T> => {
+         c.most = Math.max(c.most, ++c.now);
+         c.all++;
+         await new Promise((r) => setTimeout(r, 30));
+         c.now--;
+         return v;
+      };
+      return { c, slow };
+   };
+   const a = crowd();
+   const start = performance.now();
+   const out = await readPrint(twenty, [], () => a.slow(print([])));
+   const took = performance.now() - start;
+   assertEquals(
+      [out.photos?.map((p) => p.file), out.photos?.every((p) => p.read), a.c.all, a.c.most],
+      [twenty.map((p) => p.file), true, 20, LOOK_SIDE_BY_SIDE]
+   );
+   // Two rounds: about twice the time of one photo, not twenty times.
+   assert(took < 30 * 6, `${took} ms`);
+   const b = crowd();
+   assertEquals(
+      [await lookForGarbled(twenty, () => b.slow(wordsOf({ wrong_words: [], names: [] }))), b.c.all, b.c.most],
+      [{ found: [], open: [] }, 20, LOOK_SIDE_BY_SIDE]
    );
 });
 

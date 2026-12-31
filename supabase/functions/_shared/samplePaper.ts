@@ -24,7 +24,7 @@ import { toBase64 } from './base64.ts';
 import { fileMarkers } from './fileForensics.ts';
 import type { WordsPhoto } from './garbledWords.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
-import { askAgain, type LookTime } from './notLooked.ts';
+import { askAgain, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
 import { MADE_WITH_CHATGPT, madeWithTool } from './paperChecks.ts';
 import { afterSecondLook, type Printed, printedInText, toPrinted, worthSecondLook } from './paperFake.ts';
 
@@ -41,8 +41,6 @@ export const sampleModeFrom = (rows: unknown): SampleMode =>
 export const SAMPLE_FLAG = 'sample_paper';
 /** Orange: one soft sign, a person looks. */
 export const SAMPLE_LOOK_FLAG = 'sample_paper_look';
-/** Photos read per send. */
-export const SAMPLE_MAX_PHOTOS = 12;
 
 const PAY_PAPER = '(?:payslip|pay slip|pay stub|paystub|payroll|salary slip|certificate of employment|employment certificate|employment record|proof of income)';
 /** On their own enough. */
@@ -239,8 +237,8 @@ export const sampleInCopy = (extracted: unknown, look: SampleFound | null): Samp
 /** The worst find over all photos and PDF texts of a send, and what is printed on them. Never throws. */
 export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly string[], read: ReadPrint, time: LookTime = { until: Date.now() + LOOK_MS }): Promise<PaperPrint> => {
    // More photos than are read: those are not looked at either.
-   const over = photos.slice(SAMPLE_MAX_PHOTOS).map((p) => ({ ...(p.file === undefined ? {} : { file: p.file }), read: false, sample: null, printed: null }));
-   const seen = [...(await Promise.all(photos.slice(0, SAMPLE_MAX_PHOTOS).map((photo) => lookAt(photo, read, time)))), ...over];
+   const over = photos.slice(LOOK_MAX_PHOTOS).map((p) => ({ ...(p.file === undefined ? {} : { file: p.file }), read: false, sample: null, printed: null }));
+   const seen = [...(await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), LOOK_SIDE_BY_SIDE, (photo) => lookAt(photo, read, time))), ...over];
    const inTexts = texts.map((t) => ({ words: t.trim().length > 0, sample: sampleOf(signsIn(t.split('\n'))), printed: printedInText(t) }));
    const found = [...inTexts, ...seen].map((s) => s.sample).filter((f): f is SampleFound => f !== null);
    return {
