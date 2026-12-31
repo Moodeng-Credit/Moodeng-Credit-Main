@@ -61,6 +61,12 @@ select pg_temp.want('a date that can''t be', pg_temp.sign('{"hold": ["made_up"],
 select pg_temp.want('another account', pg_temp.sign('{"hold": ["reused"]}'), 'person: Look at slip 10.jpg: another account sent the same file');
 select pg_temp.want('a sign that is only told holds nothing', pg_temp.sign('{"hold": [], "made_with": "saved by an app"}'), 'clean');
 select pg_temp.want('a name that is spelled another way has its own rule', pg_temp.sign('{"hold": ["name_unsure"]}'), 'clean');
+update public.document_scans set extracted = '{"visual_anomalies": ["Row 4: the amount is in another font"]}' where id = pg_temp.u(9010);
+select pg_temp.want('what our reader saw on the copy', pg_temp.sign('{"hold": []}'), 'person: Look at slip 10.jpg: it looks changed: Row 4: the amount is in another font');
+select pg_temp.want('and the request waits', left(pg_temp.last(10), 40), 'us: Look at slip 10.jpg: it looks change');
+update public.document_scans set extracted = '{"visual_anomalies": []}' where id = pg_temp.u(9010);
+select pg_temp.want('a balance that does not follow', pg_temp.sign('{"hold": [], "numbers": ["2 of 30 balances do not follow (T4, T9)."]}'), 'person: Look at slip 10.jpg: 2 of 30 balances do not follow (T4, T9).');
+select pg_temp.want('nothing seen, nothing off', pg_temp.sign('{"hold": [], "numbers": []}'), 'clean');
 update public.telegram_bot_settings set value = 'off' where key = 'paper_checks';
 select pg_temp.want('the switch off holds nothing', pg_temp.sign('{"hold": ["reused"]}'), 'clean');
 update public.telegram_bot_settings set value = 'on' where key = 'paper_checks';

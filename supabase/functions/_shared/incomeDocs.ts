@@ -97,7 +97,7 @@ import { alonePaperPages, geminiKeyOf, hasUsablePaper, paperCandidatePages, pape
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName, type PhotoCheck } from './statementGambling.ts';
 // The photos of a history, read line by line for betting (2026-12-16): what the read means for the send.
-import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, isSaidBet, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, saidBetFlag, within, withPhotoNotes, withWebPayNote } from './incomeDocPhotos.ts';
+import { flagsForOpinion, GAMBLING_HOLD_FLAGS, GAMBLING_UNCHECKED_FLAG, gamblingHeld, isSaidBet, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, saidBetFlag, within, withPhotoNotes, withWebPayNote } from './incomeDocPhotos.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
@@ -338,6 +338,30 @@ export const leanLendAutoApproves = (
    (o.direction === 'LEND' || o.direction === 'LEAN LEND') &&
    o.risk !== 'red' &&
    o.verdict !== 'resend';
+
+/**
+ * The three ways a paper approves itself, for the first read and for the look again when one of our looks had no answer (yesAgain.ts). `flags` = the
+ * ones that count. Null = none of them. Pure.
+ */
+export const yesRule = (o: {
+   flags: Flag[];
+   docType: Extracted['doc_type'];
+   step: IncomeDocStep | null;
+   aiRule: AiAutoRule | null;
+   leanSwitch: string | null | undefined;
+   direction: AiDirection['direction'] | null | undefined;
+   votes: string[] | null;
+   score: number | null;
+   askedAmount: number | null;
+}): { how: 'step' | 'strict' | 'lean'; by: string } | null => {
+   const verdict = verdictOf(o.flags, o.docType).verdict;
+   // Small steps ($40 today): every check passed → approved without a team decision.
+   if (verdict === 'looks_good' && o.step?.autoApprove === true) return { how: 'step', by: `auto ($${o.step.min} step)` };
+   // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
+   if (o.score != null && aiAutoApproves(o.aiRule, { verdict, votes: o.votes, score: o.score, askedAmount: o.askedAmount }))
+      return { how: 'strict', by: `auto (AI lend x${o.votes?.length ?? 0}, score ${o.score})` };
+   return leanLendAutoApproves(o.leanSwitch, { direction: o.direction, risk: riskOf(o.flags), verdict }) ? { how: 'lean', by: `auto (AI ${o.direction!.toLowerCase()})` } : null;
+};
 
 export const stepFor = (amount: number | null, steps: IncomeDocStep[]) =>
    amount != null && Number.isFinite(amount) ? ([...steps].reverse().find((x) => amount >= x.min) ?? null) : null;
@@ -716,6 +740,11 @@ export type CheckSection = {
    photos?: 'checked' | 'not_checked';
    /** The "Not AI-made" check only: how many photos each look was for, and how many got an answer (notLooked.ts). */
    looks?: LookAnswer[];
+   /**
+    * The "Readable" check only: this paper would have approved itself, and only looks of ours that got no answer stopped it. When those have their
+    * answer, it is decided again (yesAgain.ts). `amount` = the loan it was judged for.
+    */
+   held_yes?: { at: string; amount: number | null };
 };
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
@@ -4037,7 +4066,9 @@ export const analyseIncomeDocument = async (
       // A read from before the gambling check: check its rows now (no AI), so the copy can't hide it from the team.
       const prevDoc = prev.extracted as Extracted | null;
       let prevFlags = (prev.flags ?? []) as Flag[];
-      const prevChecks = (prev.checks ?? []) as CheckSection[];
+      // The first one gets its own yes back; a copy waits for the team, as it always did.
+      const prevChecks = ((prev.checks ?? []) as CheckSection[]).map(({ held_yes: _held, ...c }) => c);
+      if (prev.checks) Object.assign(copied, { checks: prevChecks });
       const lateRows =
          prevDoc && Array.isArray(prevDoc.transactions) && !prevFlags.some((f) => f.code === GAMBLING_FLAG)
             ? gamblingInSend(prevDoc, merchants, [prevDoc.holder_name, kyc?.full_name, user?.display_name])
@@ -4623,14 +4654,13 @@ export const analyseIncomeDocument = async (
    // What it would be without the looks that got no answer (notLooked.ts): those only stop the automatic yes below. Everything asked of the
    // borrower goes by this, so nothing is asked because of them.
    const known = flags.filter((f) => !NOT_LOOKED.has(f.code));
-   const passes = { verdict: verdictOf(known, doc.doc_type).verdict, risk: riskOf(known) };
-   // Small steps ($40 today): every check passed → approved without a team decision.
-   const stepAuto = passes.verdict === 'looks_good' && step?.autoApprove === true;
-   // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
    const aiRule = parseAiAutoRule(aiAutoRow?.value);
-   const strictAuto = !stepAuto && score != null && aiAutoApproves(aiRule, { verdict: passes.verdict, votes: aiNote?.votes ?? null, score, askedAmount });
-   const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk: passes.risk, verdict: passes.verdict });
-   const aiAuto = strictAuto || leanAuto;
+   const ruleWith = (these: Flag[]) =>
+      yesRule({ flags: these, docType: doc.doc_type, step, aiRule, leanSwitch: leanSwitchRow?.value, direction: aiNote?.direction, votes: aiNote?.votes ?? null, score, askedAmount });
+   const rule = ruleWith(known);
+   const stepAuto = rule?.how === 'step';
+   const leanAuto = rule?.how === 'lean';
+   const aiAuto = rule !== null && !stepAuto;
    // Never on a read with rows missing: the income (and the limit it sets) would come from part of the picture.
    // Never with gambling lines (red already stops all three; named here so no later change can let it through).
    // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
@@ -4641,8 +4671,13 @@ export const analyseIncomeDocument = async (
    // Never on a history that shows no regular pay while no paper says the pay (payNotShown), this send's papers included.
    const noPayShown = payNotShown(flags, needsPayPaper(doc, otherDocs, paperOnFile)) && !(await papersRead).some(usablePaper);
    // Never when a look at its photos got no answer (notLooked.ts): last, so `couldPass` says that was all that stopped it.
-   const couldPass = !noPayShown && canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length && (stepAuto || aiAuto);
+   const nothingElse = !noPayShown && canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length;
+   const couldPass = nothingElse && !gamblingHeld(flags) && rule !== null;
    const autoApprove = couldPass && !notLooked(flags) && !doc.sums_unsure;
+   // Held only by looks of ours without an answer, the betting look too: kept on the row, so its yes comes back when they have one (yesAgain.ts).
+   const allKnown = known.filter((f) => f.code !== GAMBLING_UNCHECKED_FLAG);
+   const heldYes = !autoApprove && nothingElse && !doc.sums_unsure && !gamblingHeld(allKnown) && ruleWith(allKnown) !== null;
+   const checksSaved = heldYes ? checks.map((c) => (c.key === 'readable' ? { ...c, held_yes: { at: new Date().toISOString(), amount: askedAmount } } : c)) : checks;
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4735,11 +4770,6 @@ export const analyseIncomeDocument = async (
            ...payPaper,
            ...(payPaper.length || paperInSend || paperHeld ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
         ];
-   const decidedBy = stepAuto
-      ? `auto ($${step!.min} step)`
-      : leanAuto
-        ? `auto (AI ${aiNote!.direction.toLowerCase()})`
-        : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
    // "Approved automatically" only when it really was (a blocked borrower, a read with rows missing: not).
    const conclusion = rejectedNow
       ? gamblingReject?.done === 'stopped'
@@ -4761,11 +4791,11 @@ export const analyseIncomeDocument = async (
       {
          ...patch,
          metrics: halfOnList && metrics.pay_month ? { ...savedMetrics(payPapers), pay_month: { ...metrics.pay_month, ask: half[0].en } } : savedMetrics(payPapers),
-         ...(wanted.team.length ? { checks: withWanted(checks, wanted.team) } : {}),
+         ...(wanted.team.length || heldYes ? { checks: wanted.team.length ? withWanted(checksSaved, wanted.team) : checksSaved } : {}),
          // A resend ask that was not sent (they were rejected instead) is saved as a read for the team.
          verdict: rejectedNow && verdict === 'resend' ? 'needs_review' : verdict,
          questions: questions.length ? questions : null,
-         ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: decidedBy } : {}),
+         ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: rule!.by } : {}),
          ...(rejectedNow ? { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY } : {})
       },
       [

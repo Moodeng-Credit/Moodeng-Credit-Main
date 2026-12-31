@@ -253,7 +253,8 @@ const clean = { found: [], settled: [SAMPLE_UNCHECKED_FLAG], looks: [{ look: 'sa
 
 Deno.test('later: every photo answered and nothing found, so the flag goes; nothing is decided', async () => {
    const s = store(row());
-   assertEquals(await lateLook(s.svc, 'd1', {}, deps(clean)), { ok: true, looks: clean.looks, found: [], left: [] } as Any);
+   // Nothing was held for it (a paper from before that was kept): the mark goes, and a person decides.
+   assertEquals(await lateLook(s.svc, 'd1', {}, deps(clean)), { ok: true, looks: clean.looks, found: [], left: [], yes: false, why: 'nothing was held' } as Any);
    const r = s.rows[0];
    assertEquals([r.flags, r.verdict, r.decision, r.risk, r.memo, r.score], [[], 'looks_good', null, 'green', 'payslip\nend', 65]);
    assertEquals([r.checks[0].status, r.checks[0].looks, r.checks[1].status], ['pass', clean.looks, 'pass']);

@@ -4,8 +4,8 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 
 import { lateLinkFiles, linksDue } from './lateLinkFiles.ts';
 import { lateLook } from './lateLooks.ts';
-import type { PaperChecks } from './paperChecks.ts';
-import { checkSavedScan, linkNews } from './paperChecksRun.ts';
+import { keepFound, type PaperChecks } from './paperChecks.ts';
+import { checkSavedScan, linkNews, linkNumbersDry, numbersOff } from './paperChecksRun.ts';
 import { memoryDb } from './paperTryDb.ts';
 import { copyProofFiles } from './proofRequests.ts';
 
@@ -144,4 +144,22 @@ Deno.test('a sample on a copy that was made later is for a person: the account s
    );
    assertEquals([row.doc_checks.hold, row.doc_checks.late_find, m.tables.users[0].loan_access_status, posts.length], [['sample'], true, 'approved', 1]);
    assertStringIncludes(posts[0], 'Nothing was decided');
+});
+
+const rows = (balances: number[], amount = -10): Any[] => balances.map((balance, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, description: 'Sample', amount, balance }));
+Deno.test('numbers that do not follow, by the form’s own check, and what the reader saw: the team hears both', async () => {
+   const good: Any = { doc_type: 'bank_statement', transactions: rows([90, 80, 70, 60, 50]) };
+   const bad: Any = { ...good, transactions: rows([90, 80, 270, 260, 250]) };
+   assertEquals([numbersOff(good), numbersOff({ doc_type: 'payslip', transactions: [] } as Any)], [[], []]);
+   assertEquals([numbersOff(bad).length, numbersOff({ ...good, transactions: [], accounts: [bad] }).length], [1, 1]);
+   assertStringIncludes(numbersOff(bad)[0], 'T3');
+   assert(/misread/.test(numbersOff(bad, true)[0]), 'on a photo it is called what it most likely is');
+   const c = checks({ numbers: numbersOff(bad) });
+   assertStringIncludes(linkNews(c, null, true, ['Row 4 is in another font']) ?? '', 'it looks changed: Row 4 is in another font');
+   assertStringIncludes(linkNews(c, null, true) ?? '', 'T3');
+   assertEquals(linkNews(c, c, true, ['Row 4 is in another font']), null, 'once');
+   assertEquals(keepFound(checks({}), c)?.numbers, c.numbers, 'a later look at the name keeps them');
+   const m = memoryDb({ document_scans: [{ id: SCAN, origin: 'proof_request', readable: true, slot: LINK, paths: ['t/1.pdf'], doc_type: 'bank_statement', created_at: new Date().toISOString(), extracted: bad }, { id: 'b', origin: 'proof_request', readable: true, slot: LINK, paths: ['t/2.pdf'], doc_type: 'bank_statement', created_at: new Date().toISOString(), extracted: good }] }, {});
+   const dry: Any = await linkNumbersDry(m.svc, 30);
+   assertEquals([dry.copies, dry.would_hold, dry.links, m.writes.length], [2, 1, 1, 0]);
 });
