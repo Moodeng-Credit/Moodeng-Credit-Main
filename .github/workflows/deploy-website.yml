@@ -31,7 +31,9 @@ jobs:
   build:
     # Only ever publish reviewed code.
     if: github.ref == 'refs/heads/staging'
-    runs-on: ubuntu-latest
+    # A fixed version on purpose: the browser that pre-builds the pages must know the machine it runs on
+    # (Playwright 1.57 does not know Ubuntu 26.04, which "ubuntu-latest" became).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: cloudflare-website
 
@@ -65,7 +67,9 @@ jobs:
         run: node scripts/build-sitemap.mjs
 
       # The pages are pre-built in a real browser. The script brings its own; this one is the spare.
+      # The next step stops the build if no browser worked at all, so this one may fail.
       - name: Install the spare browser
+        continue-on-error: true
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Pre-build the pages
