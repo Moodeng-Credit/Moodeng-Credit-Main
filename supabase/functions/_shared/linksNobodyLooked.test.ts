@@ -5,7 +5,9 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { lateLinkFiles, linksDue } from './lateLinkFiles.ts';
 import { lateLook } from './lateLooks.ts';
 import { keepFound, type PaperChecks } from './paperChecks.ts';
-import { checkSavedScan, linkNews, linkNumbersDry, numbersOff } from './paperChecksRun.ts';
+import { balanceFlags } from './incomeDocChecks.ts';
+import { signsFromBalance } from './incomeDocs.ts';
+import { checkSavedScan, formBalanceDry, linkNews, linkNumbersDry, numbersOff, placesOf } from './paperChecksRun.ts';
 import { memoryDb } from './paperTryDb.ts';
 import { moneyIn, printedBreaks, printedBreaksLine, PRINTED_BREAKS } from './printedBreaks.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -190,4 +192,42 @@ Deno.test('a photo never gives a numbers sign; what the reader saw stays one; th
    const dry: Any = await linkNumbersDry(m.svc, 30);
    assertEquals([dry.copies, dry.would_hold, dry.found.map((f: Any) => f.copy), m.writes.length], [6, 2, ['a', 'e'], 0]);
    assertEquals(dry.falls_away.map((f: Any) => [f.copy, f.why_not.split(':')[0]]), [['b', 'photos'], ['c', 'one or two rows'], ['d', 'the text of the PDF does not say so']]);
+   assertEquals([dry.found[0].explained_by_order, dry.found[0].not_explained, dry.found[0].rows[0].at, dry.found[0].rows[0].around.length], [0, dry.found[0].not_explained, 'T3', 5]);
+});
+
+// A GCash PDF: three times GCash printed a payment above the cash-in of the same minute that paid for it. The text of a PDF has no columns, so our
+// reader guesses in or out from the words: some are the wrong way round.
+const GCASH: Any[] = [
+   ['2026-11-01', 500, 620.26], ['2026-11-02', -50, 450.26], ['2026-11-02', -120, 500.26], ['2026-11-03', -450, 0.26], ['2026-11-04', -104, 146.26], ['2026-11-04', 250, 250.26],
+   ['2026-11-05', -100, 46.26], ['2026-11-06', 518, 562.26], ['2026-11-06', -2, 44.26], ['2026-11-06', -40, 522.26], ['2026-11-07', -22.26, 500], ['2026-11-07', -200, 300], ['2026-11-08', -10, 290]
+].map(([date, amount, balance]) => ({ date, amount, balance, description: 'Sample', page: 1, source_text: '' }));
+Deno.test('GCash prints two rows of one minute the other way round: no sign, on a link or on the form, also with in and out read wrong', async () => {
+   const read = (tx: Any[]): Any => ({ doc_type: 'gcash_history', readable: true, transactions: tx, opening_balance: null, closing_balance: null });
+   const wrongWay = GCASH.map((t, i) => ([1, 4, 5, 8].includes(i) ? { ...t, amount: -t.amount } : t));
+   for (const tx of [GCASH, wrongWay, [...GCASH].reverse(), [...wrongWay].reverse()]) {
+      const places = placesOf(read(tx));
+      assertEquals([places.not_explained, places.explained_by_order >= 3], [0, true], JSON.stringify(places));
+      assertEquals(balanceFlags({ ...read(tx), transactions: signsFromBalance(tx).transactions }, false), []);
+   }
+   const pdf = [{ mime: 'application/pdf', bytes: makeStatementPdf(asText(GCASH).split('\n')) }];
+   assertEquals(await numbersOff(read(wrongWay), pdf), []);
+   // A number changed inside one of those pairs: the balance, or the amount. No order explains it.
+   for (const change of [{ balance: 3146.26 }, { amount: -1104 }]) {
+      const bad = GCASH.map((t, i) => (i === 4 ? { ...t, ...change } : t));
+      const [flag] = balanceFlags({ ...read(bad), transactions: signsFromBalance(bad).transactions }, false);
+      assertEquals(flag?.code, 'running_balance', JSON.stringify(change));
+      assert(placesOf(read(bad)).rows.some((r) => r.around.some((x: Any) => x[1] === bad[4].amount && x[2] === bad[4].balance)), 'the rows are shown');
+   }
+   // Three changed numbers, each inside a pair: a sign on a link too.
+   const three = GCASH.map((t, i) => ([1, 4, 8].includes(i) ? { ...t, balance: t.balance + 3000 } : t));
+   assertStringIncludes((await numbersOff(read(three), [{ mime: 'application/pdf', bytes: makeStatementPdf(asText(three).split('\n')) }]))[0], '3,450.26');
+});
+
+Deno.test('the form, dry: which saved papers lose their balance flag today, which keep it and with which rows; nothing is written', async () => {
+   const red = [{ code: 'running_balance', severity: 'red', detail: 'x' }];
+   const paper = (id: string, tx: Any[], flags: Any[], mime = 'application/pdf'): Any => ({ id, status: 'done', doc_type: 'gcash_history', created_at: new Date().toISOString(), decision: null, verdict: 'needs_review', files: [{ mime }], flags, extracted: { doc_type: 'gcash_history', readable: true, transactions: tx } });
+   const m = memoryDb({ income_documents: [paper('order', GCASH, red), paper('changed', CHANGED, red), paper('photo', CHANGED, [], 'image/png'), paper('fine', rows([90, 80, 70]), [])] }, {});
+   const out: Any = await formBalanceDry(m.svc, 30);
+   assertEquals([out.histories, out.running_balance_was, out.loses_it, out.keeps_it, out.gets_it, out.papers.map((p: Any) => p.paper), m.writes.length], [4, 2, 1, 1, 0, ['order', 'changed', 'photo'], 0]);
+   assertEquals([out.papers[0].now, out.papers[1].now, out.papers[2].now, out.papers[1].rows[0].at], [[], ['running_balance (red)'], ['read_unreliable (orange)'], 'T3']);
 });

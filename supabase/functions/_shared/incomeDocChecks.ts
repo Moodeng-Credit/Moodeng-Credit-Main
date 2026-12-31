@@ -625,38 +625,56 @@ export const salaryFlags = (doc: SalaryDoc, others: SalaryDoc[]): Flag[] => {
 // reordering: can this row and the next few (same day or the next) be put in an order where every balance
 // follows from the one before, and does the row after them still follow? Only what stays unexplained counts.
 // An edit can't hide behind this: changing an amount still leaves a balance that follows from nothing.
-const REORDER_WINDOW = 6;
+//
+// 2026-12-31: nearly half of the GCash PDFs were still red. Two things kept honest pairs from being found, and are gone:
+//   - six rows were too few for somebody who pays often: now up to ORDER_WINDOW rows, and the run may start further up.
+//   - the plus or minus. A PDF's text has no columns, so our reader guesses it from the words, and signsFromBalance puts it right from the row
+//     before. In a swapped pair the row before is the wrong one. The order is looked for with the size of the amount only: the balances say the rest.
+// A fee printed as a row of its own is a row like any other. A fee that is only in the balance stays a break: nothing printed explains it.
+const ORDER_WINDOW = 14;
+/** Tries of one search: many equal rows could give millions of orders. Not found by then = not explained. */
+const ORDER_TRIES = 20_000;
 export const BALANCE_SLACK = 1;
 type BalRow = { amount: number; balance: number };
-/** The balance the rows end on when some order of them chains from `state` (null = any start), else null. */
-const chainEnd = (rows: BalRow[], state: number | null, forward: boolean): number | null => {
-   if (!rows.length) return state;
-   for (let k = 0; k < rows.length; k++) {
-      const r = rows[k];
-      // Oldest first: this row's balance is the one before plus its amount. Newest first: this row's balance is
-      // what the row above started from (its balance minus its amount).
-      const fits = state == null || Math.abs(forward ? state + r.amount - r.balance : r.balance - state) <= BALANCE_SLACK;
-      if (!fits) continue;
-      const end = chainEnd([...rows.slice(0, k), ...rows.slice(k + 1)], forward ? r.balance : r.balance - r.amount, forward);
-      if (end != null) return end;
-   }
-   return null;
+const steps = (from: number, r: BalRow) => Math.abs(Math.abs(r.balance - from) - Math.abs(r.amount)) <= BALANCE_SLACK;
+/** Can these rows be put in an order where each balance follows, from `start` (null = anywhere) to a balance `done` accepts? */
+const inSomeOrder = (rows: BalRow[], start: number | null, done: (end: number) => boolean): boolean => {
+   const used = rows.map(() => false);
+   let tries = 0;
+   const go = (state: number | null, left: number): boolean => {
+      if (!left) return state !== null && done(state);
+      const seen = new Set<string>();
+      for (let k = 0; k < rows.length; k++) {
+         const r = rows[k];
+         if (used[k] || (state !== null && !steps(state, r))) continue;
+         // The same row twice is one choice.
+         const same = `${r.balance}|${Math.abs(r.amount)}`;
+         if (seen.has(same)) continue;
+         seen.add(same);
+         if (++tries > ORDER_TRIES) return false;
+         used[k] = true;
+         if (go(r.balance, left - 1)) return true;
+         used[k] = false;
+      }
+      return false;
+   };
+   return go(start, rows.length);
 };
-const dayNumber = (date: string) => Math.floor(Date.parse(date.slice(0, 10)) / 86_400_000);
-/** Last index of the shortest run of rows starting at `from` that is only out of order, or null. */
-const reorderedUntil = (tx: ExtractedTransaction[], from: number): number | null => {
-   const before = from > 0 ? tx[from - 1] : null;
-   const day = dayNumber(tx[from].date);
-   for (let end = from + 1; end < tx.length && end < from + REORDER_WINDOW; end++) {
-      const rows = tx.slice(from, end + 1);
-      if (rows.some((r) => r.balance == null || !(Math.abs(dayNumber(r.date) - day) <= 1))) return null;
-      const next = tx[end + 1];
-      for (const forward of [true, false]) {
-         const start = before?.balance == null ? null : forward ? before.balance : before.balance - before.amount;
-         const last = chainEnd(rows as BalRow[], start, forward);
-         if (last == null) continue;
-         if (!next || next.balance == null) return end;
-         if (Math.abs(forward ? last + next.amount - next.balance : next.balance - last) <= BALANCE_SLACK) return end;
+const dayNumber = (date: string) => Math.floor(Date.parse(String(date ?? '').slice(0, 10)) / 86_400_000);
+/** The shortest run of rows around `at` that is only out of order: its first and last row, or null. Same day or the next. */
+const reordered = (tx: ExtractedTransaction[], at: number): [number, number] | null => {
+   for (let size = 1; size <= ORDER_WINDOW; size++) {
+      for (let from = at; from >= Math.max(0, at - size + 1); from--) {
+         const end = from + size - 1;
+         if (end >= tx.length) continue;
+         const rows = tx.slice(from, end + 1);
+         const day = dayNumber(rows[0].date);
+         if (rows.some((r) => r.balance == null || !(Math.abs(dayNumber(r.date) - day) <= 1))) continue;
+         const before = from > 0 && tx[from - 1].balance != null ? (tx[from - 1] as BalRow) : null;
+         const next = tx[end + 1]?.balance != null ? (tx[end + 1] as BalRow) : null;
+         // Oldest on top: from the row above to the row below. Newest on top: the other way round.
+         if (inSomeOrder(rows as BalRow[], before?.balance ?? null, (e) => !next || steps(e, next))) return [from, end];
+         if (inSomeOrder(rows as BalRow[], next?.balance ?? null, (e) => !before || steps(e, before))) return [from, end];
       }
    }
    return null;
@@ -673,36 +691,33 @@ export const READ_UNRELIABLE = 'read_unreliable';
 /** More unexplained breaks than this and a photo read is not trusted (a PDF turns red). */
 export const MAX_SLIPS = 2;
 
-/** Rows ("T5") whose running balance follows from nothing, even after allowing rows listed out of order. Pure. */
-export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => {
-   const breaks: string[] = [];
-   let i = 1;
-   while (i < tx.length) {
+/**
+ * The places where a running balance does not follow from the row next to it. `breaks` = the rows ("T5") that follow from nothing, whatever the order;
+ * `explained` = how many places were only rows listed out of order. The one test of this, for the form (balanceFlags) and for links
+ * (printedBreaks.ts). Pure.
+ */
+export const balancePlaces = (tx: ExtractedTransaction[]): { breaks: string[]; explained: number } => {
+   const follows = (i: number): boolean => {
       const prev = tx[i - 1].balance;
       const cur = tx[i].balance;
-      if (prev == null || cur == null) {
-         i++;
-         continue;
-      }
+      if (prev == null || cur == null) return true;
       // Newest-first exports (GCash) run the other way; accept either direction.
-      const forward = Math.abs(prev + tx[i].amount - cur) <= BALANCE_SLACK;
-      const backward = Math.abs(cur + tx[i - 1].amount - prev) <= BALANCE_SLACK;
-      if (forward || backward) {
-         i++;
-         continue;
-      }
-      // The run may start a row or two above: a swapped pair's first row can follow from the row before it by
-      // chance (same balance before and after), so the pair that fails is the next one.
-      const end = reorderedUntil(tx, i) ?? reorderedUntil(tx, i - 1) ?? (i >= 2 ? reorderedUntil(tx, i - 2) : null);
-      if (end != null && end >= i) {
-         i = end + 2; // the row after the run was checked against it above
-         continue;
-      }
-      breaks.push(`T${i + 1}`);
-      i++;
+      return Math.abs(prev + tx[i].amount - cur) <= BALANCE_SLACK || Math.abs(cur + tx[i - 1].amount - prev) <= BALANCE_SLACK;
+   };
+   const off = tx.flatMap((_t, i) => (i > 0 && !follows(i) ? [i] : []));
+   const explained = new Set<number>();
+   for (const i of off) {
+      if (explained.has(i)) continue;
+      // The run may start above: a swapped pair's first row can follow from the row before it by chance (same balance before
+      // and after), so the pair that fails is the next one.
+      const run = reordered(tx, i);
+      // The row after the run was checked against it.
+      if (run) for (const k of off) if (k >= run[0] && k <= run[1] + 1) explained.add(k);
    }
-   return breaks;
+   return { breaks: off.filter((i) => !explained.has(i)).map((i) => `T${i + 1}`), explained: explained.size };
 };
+/** Only the rows that follow from nothing. Pure. */
+export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => balancePlaces(tx).breaks;
 
 /** Do this account's rows follow from its own balances? On a photo a break is our misread, never an edit sign. Pure. */
 export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_balance' | 'closing_balance'>, photoRead: boolean): Flag[] => {
