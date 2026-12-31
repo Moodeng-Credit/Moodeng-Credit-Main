@@ -380,8 +380,8 @@ export const idPapers: Record<string, string> = {
       'Kami tidak bisa membuka jenis foto itu. Tolong kirim screenshot atau foto JPG/PNG.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Kami tidak bisa membacanya dengan jelas. Tolong foto ulang di tempat terang, 4 sudutnya terlihat dan angkanya tajam.',
-   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
-      'Jumlah uangnya terpotong di sini. Tolong kirim lagi dengan jumlah terlihat di setiap baris. Screenshot boleh, PDF dari aplikasimu juga boleh.',
+   'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.':
+      'Jumlah uangnya terpotong di sini. Tolong kirim lagi halaman lengkapnya, dengan jumlah dan saldo terlihat di setiap baris. Screenshot boleh, file PDF dari aplikasimu juga boleh.',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'Beberapa tulisan cetak di foto ini tampil salah. Tolong kirim pesan ke kami di Facebook untuk lanjut.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':

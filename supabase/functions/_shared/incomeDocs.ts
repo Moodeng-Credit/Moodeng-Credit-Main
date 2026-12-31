@@ -673,7 +673,7 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    // A history with the amount / balance columns cut off (moneyCutOff): the photo is clear, the amounts are missing.
-   cut_off: 'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.',
+   cut_off: 'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.',
    // Printed words came out wrong (garbledWords.ts). Never which ones: that would teach how to fix a fake.
    garbled_print: 'We can’t use this photo: some printed words on it came out wrong.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',

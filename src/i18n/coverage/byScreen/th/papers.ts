@@ -367,8 +367,8 @@ export const thPapers: Record<string, string> = {
       'เราเปิดรูปประเภทนั้นไม่ได้ โปรดส่งภาพหน้าจอหรือรูป JPG/PNG แทน',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'เราอ่านได้ไม่ชัด โปรดถ่ายใหม่ในที่สว่าง ให้เห็นครบทั้ง 4 มุมและตัวเลขคมชัด',
-   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
-      'ยอดเงินในนี้ถูกตัดขาด กรุณาส่งอีกครั้งโดยให้เห็นยอดเงินทุกบรรทัด ส่งเป็นภาพหน้าจอก็ได้ หรือ PDF จากแอปของคุณก็ได้',
+   'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.':
+      'ยอดเงินในนี้ถูกตัดขาด กรุณาส่งทั้งหน้าอีกครั้ง โดยให้เห็นยอดเงินและยอดคงเหลือทุกบรรทัด ส่งเป็นภาพหน้าจอก็ได้ หรือไฟล์ PDF จากแอปของคุณก็ได้',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'ตัวหนังสือที่พิมพ์ในรูปนี้บางคำออกมาผิด โปรดส่งข้อความถึงเราทาง Facebook เพื่อดำเนินการต่อ',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':

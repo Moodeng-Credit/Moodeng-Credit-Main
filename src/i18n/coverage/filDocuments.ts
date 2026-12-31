@@ -189,8 +189,8 @@ export const filipinoCoverageDocuments: Record<string, string> = {
       'Hindi namin mabuksan ang ganyang klase ng photo. Screenshot o JPG/PNG photo ang i-send.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Hindi namin mabasa nang malinaw. Kunan ulit sa maliwanag, kita ang 4 na sulok at malinaw ang mga numero.',
-   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
-      'Putol ang mga halaga dito. Paki-send ulit, kita ang halaga sa bawat linya. Pwede ang screenshots, pwede rin ang PDF mula sa app mo.',
+   'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.':
+      'Putol ang mga halaga dito. Paki-send ulit ang buong page, kita ang halaga at balance sa bawat linya. Pwede ang screenshots, pwede rin ang PDF file mula sa app mo.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
       'Hindi ito papel tungkol sa pera. I-send ang payslip mo, o ang GCash o bank history mo.',
    'This is more than 2 months old. Please send your latest one.': 'Mahigit 2 buwan na ito. I-send ang pinakabago mo.',

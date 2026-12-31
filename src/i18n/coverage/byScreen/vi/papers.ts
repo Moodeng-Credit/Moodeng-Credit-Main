@@ -386,8 +386,8 @@ export const viPapers: Record<string, string> = {
       'Chúng tôi không mở được loại ảnh đó. Vui lòng gửi ảnh chụp màn hình hoặc ảnh JPG/PNG.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Chúng tôi không đọc rõ. Vui lòng chụp lại ở nơi đủ sáng, thấy đủ 4 góc và các con số rõ nét.',
-   'The amounts are cut off on this. Please send it again with the amount showing on every line. Screenshots are fine, and so is the PDF from your app.':
-      'Số tiền trên này bị cắt mất. Hãy gửi lại sao cho thấy số tiền ở mọi dòng. Ảnh chụp màn hình cũng được, PDF từ ứng dụng của bạn cũng được.',
+   'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.':
+      'Số tiền trên này bị cắt mất. Hãy gửi lại cả trang, thấy rõ số tiền và số dư ở mọi dòng. Ảnh chụp màn hình cũng được, tệp PDF từ ứng dụng của bạn cũng được.',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'Một số chữ in trên ảnh này bị sai. Vui lòng nhắn tin cho chúng tôi trên Facebook để tiếp tục.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
