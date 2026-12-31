@@ -5,7 +5,7 @@ import { balanceFlags } from './incomeDocChecks.ts';
 import { computeMetrics, type Extracted, mergeExtracted, normalizeExtracted } from './incomeDocs.ts';
 import { rowsOnce, twiceWords } from './rowsOnce.ts';
 
-type R = { date: string; amount: number; description: string; balance: number | null; page: number; source_text: string };
+type R = { date: string; amount: number; description: string; balance: number | null; page: number; source_text: string; date_unsure?: 'near' };
 const row = (day: number, amount: number, description: string, more: Partial<R> = {}): R => ({
    date: `2026-12-${String(day).padStart(2, '0')}`,
    amount,
@@ -96,4 +96,28 @@ Deno.test('a row two photos share: once, however each photo words it', () => {
 Deno.test('the team is told how many', () => {
    assertEquals(twiceWords(12, true), '12 rows came twice (PDF and screenshots) and were counted once');
    assertEquals([twiceWords(1, false), twiceWords(undefined, true)], ['1 row came twice (pages that overlap) and was counted once', null]);
+});
+
+Deno.test('the top row of a screenshot, its date line above the picture: once, on its own day', () => {
+   const sure = row(9, -120, 'Payment to Sample Store 2:31 PM');
+   // The next picture starts under the date line of the 9th, so the row got the day of the group below it.
+   const top = row(7, -120, 'Payment to Sample Store 2:31 PM', { page: 2, date_unsure: 'near' });
+   const { rows, copies } = rowsOnce([[sure], [top, row(7, -50, 'Buy load 9:00 AM', { page: 2 })]]);
+   assertEquals([rows.map((r) => [r.date, r.amount]), copies.length], [[['2026-12-09', -120], ['2026-12-07', -50]], 1]);
+   // Whichever picture comes first.
+   assertEquals(rowsOnce([[top], [sure]]).rows.map((r) => r.date), ['2026-12-09']);
+});
+
+Deno.test('a top row that is a payment of its own stays', () => {
+   const top = (more: Partial<R>) => row(7, -120, 'Payment to Sample Store 2:31 PM', { page: 2, date_unsure: 'near', ...more });
+   const sure = row(9, -120, 'Payment to Sample Store 2:31 PM');
+   assertEquals(kept([sure], [top({ description: 'Payment to Sample Store 2:35 PM', source_text: '' })]), 2);
+   assertEquals(kept([sure], [top({ description: 'Payment to Other Shop 2:31 PM', source_text: '' })]), 2);
+   assertEquals(kept([sure], [top({ amount: -121 })]), 2);
+   // No time and no number: the words alone are not enough.
+   assertEquals(kept([row(9, -120, 'Buy load')], [row(7, -120, 'Buy load', { page: 2, date_unsure: 'near' })]), 2);
+   // More than a week away.
+   assertEquals(kept([row(20, -120, 'Payment to Sample Store 2:31 PM')], [top({})]), 2);
+   // Both days are printed: two payments.
+   assertEquals(kept([sure], [top({ date_unsure: undefined })]), 2);
 });

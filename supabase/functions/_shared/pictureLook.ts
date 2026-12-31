@@ -122,3 +122,38 @@ export const lookAtPicture = async (key: string | null, file: { mime: string; by
 
 export const sha256 = async (bytes: Uint8Array): Promise<string> =>
    [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+type Days = { from: string; to: string };
+/** Fewer days than this between two pictures is a quiet week, not a hole (photoGaps.PHOTO_GAP_DAYS). */
+const HOLE = 7;
+/**
+ * The days a set of history pictures shows, as stretches, oldest first. Null = most of them are not a history with days on it, or they are
+ * from more than one app: then nothing is said about days. Pure.
+ */
+export const daysOnThem = (looks: readonly PictureLook[]): { app: string | null; days: Days[] } | null => {
+   const dated = looks.filter((l): l is PictureLook & Days => l.kind === 'money_history' && !!l.from && !!l.to);
+   const apps = [...new Set(looks.flatMap((l) => (l.kind === 'money_history' && l.app ? [l.app] : [])))];
+   if (!dated.length || dated.length < looks.length * 0.8 || apps.length > 1) return null;
+   const days: Days[] = [];
+   for (const { from, to } of [...dated].sort((a, b) => a.from.localeCompare(b.from))) {
+      const last = days[days.length - 1];
+      if (last && (Date.parse(from) - Date.parse(last.to)) / 86_400_000 - 1 < HOLE) last.to = to > last.to ? to : last.to;
+      else days.push({ from, to });
+   }
+   return { app: apps[0] ?? null, days };
+};
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+/** "December 1 to December 16, 2026" (George 2026-12-31: the exact dates, with the year, never "the last 30 days"). Pure. */
+export const daysWords = (days: readonly Days[], lang: 'en' | 'fil' | 'id'): string => {
+   const day = (d: string) => (lang === 'id' ? `${Number(d.slice(8))} ${BULAN[Number(d.slice(5, 7)) - 1]}` : `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8))}`);
+   const year = (d: string) => (lang === 'id' ? ` ${d.slice(0, 4)}` : `, ${d.slice(0, 4)}`);
+   const [to, and] = { en: [' to ', ' and '], fil: [' hanggang ', ' at '], id: [' sampai ', ' dan '] }[lang];
+   const words = days.map(({ from, to: end }) => (from === end ? day(from) + year(from) : day(from) + (from.slice(0, 4) === end.slice(0, 4) ? '' : year(from)) + to + day(end) + year(end)));
+   return words.length < 2 ? (words[0] ?? '') : words.slice(0, -1).join('; ') + and + words[words.length - 1];
+};
+/** The names people know, for a sentence. */
+export const APP_NAMES: Record<string, string> = {
+   gcash: 'GCash', maya: 'Maya', bpi: 'BPI', bdo: 'BDO', unionbank: 'UnionBank', landbank: 'Landbank', gotyme: 'GoTyme', cimb: 'CIMB', maribank: 'MariBank', metrobank: 'Metrobank', securitybank: 'Security Bank'
+};

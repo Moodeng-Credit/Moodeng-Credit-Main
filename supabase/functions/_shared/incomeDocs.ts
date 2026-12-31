@@ -110,7 +110,8 @@ import type { MoneyReason } from './moneyReason.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { ACCOUNTS_NOTE, accountLabel, allRows, otherAccounts, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { listTopCheck, type PageTop, pageTop, withListTop } from './listTop.ts';
-import { datesOf, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
+import { datesOf, photoGaps, tailCut, unseenDays, pageDays, type PageDays } from './photoGaps.ts';
+import { PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
 import { anyUnsure, dateDoubt, dateLinesNote, dateLookPrompt, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
@@ -874,11 +875,14 @@ export const photosForWords = (files: ReadonlyArray<{ mime: string; bytes: Uint8
       IMAGE_TYPES.has(f.mime)
          ? [{ mime: f.mime, bytes: f.bytes }]
          : f.mime === 'application/pdf'
-           ? pdfJpegs(f.bytes)
-                .filter((b) => b.length >= SCAN_PAGE_BYTES)
-                .map((bytes) => ({ mime: 'image/jpeg', bytes }))
+           ? pagePhotos(f.bytes)
            : []
    );
+/** The page photos of a scan. Screenshots made into a PDF whose pictures can't all be taken out: the file as it is (picturePdf.ts). */
+const pagePhotos = (bytes: Uint8Array): WordsPhoto[] => {
+   const found = pdfJpegs(bytes).filter((b) => b.length >= SCAN_PAGE_BYTES);
+   return found.length < picturePdfPages(bytes) ? [{ mime: 'application/pdf', bytes }] : found.map((b) => ({ mime: 'image/jpeg', bytes: b }));
+};
 
 /**
  * What the "is this a sample" check looks at: the photos, and the PDFs whose words can't be searched because their text
@@ -1296,7 +1300,7 @@ export const openLockedPdf = async (bytes: Uint8Array, passwords: string[]): Pro
  * one JPEG stored as-is (/Filter /DCTDecode), so its bytes can be taken out and read as an image.
  * Pure; returns [] when there are none (e.g. compressed object streams).
  */
-export const pdfJpegs = (bytes: Uint8Array, max = 6): Uint8Array[] => {
+export const pdfJpegs = (bytes: Uint8Array, max = PICTURE_PDF_MAX): Uint8Array[] => {
    const text = new TextDecoder('latin1').decode(bytes);
    const found: Uint8Array[] = [];
    const re = /<<([^]*?)>>\s*stream\r?\n/g;
@@ -1550,11 +1554,11 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
  * (`photos`: not when a PDF was read with them, its dates are not known apart), and a statement's missing end. None = the
  * same read. Pure.
  */
-export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>, photos = true): Extracted => {
+export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>, photos = true, shown?: ReadonlyMap<number, PageDays>): Extracted => {
    const mark = <T extends Pick<Extracted, 'doc_type' | 'transactions'>>(d: T): T => {
       if (!HISTORY_TYPES.has(d.doc_type)) return d;
       const tail = tailCut(d);
-      const unseen = [...(photos ? photoGaps(d.transactions, dates) : []), ...(tail ? [tail] : [])];
+      const unseen = [...(photos ? photoGaps(d.transactions, dates, shown) : []), ...(tail ? [tail] : [])];
       return unseen.length ? { ...d, unseen } : d;
    };
    const main = mark(doc);
@@ -1662,7 +1666,8 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const tops = new Map<number, PageTop>();
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
-   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; note?: string; text?: string }> = [];
+   // picture = a page of screenshots made into a PDF: days can be missing between its pages, as between screenshots.
+   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; picture?: true; note?: string; text?: string }> = [];
    const unreadable: string[] = [];
    for (const [file, f] of files.entries()) {
       if (f.mime === 'application/pdf') {
@@ -1701,7 +1706,25 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
             });
             continue;
          }
-         if (!scans.length) {
+         // Screenshots made into a PDF on the phone, and not all of them can be taken out as they are: each page is read like a screenshot.
+         const pictures = picturePdfPages(f.bytes);
+         const drawn = open.photoReader && pictures > scans.length && texts.length <= PICTURE_PDF_MAX ? await onePagePdfs(f.bytes, password, texts.length) : null;
+         if (drawn) {
+            for (const page of drawn) {
+               pages.push({
+                  file,
+                  pdf: true,
+                  picture: true,
+                  parts: [
+                     { type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, a screenshot) ---` },
+                     { type: 'image_url', image_url: { url: `data:application/pdf;base64,${toBase64(page)}`, detail: 'high' } }
+                  ]
+               });
+            }
+            continue;
+         }
+         // More pages than we read: half a history is never handed on.
+         if (!scans.length || texts.length > PICTURE_PDF_MAX) {
             unreadable.push(f.name);
             continue;
          }
@@ -1709,6 +1732,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
             pages.push({
                file,
                pdf: true,
+               ...(pictures ? { picture: true as const } : {}),
                parts: [
                   { type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, scanned page) ---` },
                   { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${toBase64(jpeg)}`, detail: 'high' } }
@@ -1843,7 +1867,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       const refused = unreadSend(docs);
       if (refused) return refused;
       const doc = one ? docs[0] : mergeExtracted(docs, pdfOf);
-      return signed(withLeftOut(withListTop(withUnseen(whole(doc), undefined, !pages.some((p) => p.pdf)), tops, manilaToday()), docs));
+      return signed(withLeftOut(withListTop(withUnseen(whole(doc), undefined, !pages.some((p) => p.pdf && !p.picture), pageDays(docs.flatMap((d) => d.transactions))), tops, manilaToday()), docs));
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
@@ -1862,7 +1886,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          }
          return runs.map(async (run): Promise<ReadPart[]> => {
             const { docs } = await readRun(run[0].at, run.map((p) => p.parts), extraSystem + (run[0].pdf ? '' : photoNote));
-            if (run[0].pdf || run.length === 1) {
+            if ((run[0].pdf && !run[0].picture) || run.length === 1) {
                const range = datesOf(docs);
                if (range) for (const p of run) dates.set(p.at + 1, range);
             }
@@ -1880,7 +1904,9 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
             (docs) => dropInterestTable(mergeExtracted(docs, pdfOf)),
             (d) => monthlyIncomeUsd(d, computeMetrics(d))
          ),
-         dates
+         dates,
+         true,
+         pageDays(parts.filter((p) => p.doc.transactions.every((t) => !pages[t.page - 1]?.pdf || pages[t.page - 1]?.picture)).flatMap((p) => p.doc.transactions))
    );
    return signed(withLeftOut(withListTop(whole(joined), tops, manilaToday()), parts.map((p) => p.doc)));
 };

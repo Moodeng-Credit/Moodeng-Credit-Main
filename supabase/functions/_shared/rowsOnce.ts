@@ -13,8 +13,11 @@
 // Twice on ONE page is always two payments: a page is matched one row to one row, so ten equal payments stay ten when a
 // screenshot shows five of them again. Two pages of ONE PDF do not overlap: the same amount and balance twice a day is two payments there too (a wallet
 // that goes to 0.06 again and again), unless both print the same transaction number. Not known: a statement and a screen that share no number, time or words stay two rows.
+// THE TOP OF A SCREENSHOT (2026-12-31): its first rows can have their date line above the picture. Such a row carries the day of the rows
+// under it (date_unsure "near", historyDates.ts), which is the wrong day, so it matched nothing and was counted again. It is the same row
+// as one of another picture, up to a week away, when the amount and the words are the same and the time or the number too.
 // Pure, no imports.
-export type OnceRow = { date: string; amount: number; description: string; balance: number | null; page: number; source_text?: string };
+export type OnceRow = { date: string; amount: number; description: string; balance: number | null; page: number; source_text?: string; date_unsure?: unknown };
 
 const TIME = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\s*([ap])?\.?(?:m\b)?/i;
 const LABELLED = /\bref(?:erence)?\.?\s*(?:no\.?|#|number)?\s*:?\s*(\d[\d ]*)/i;
@@ -70,6 +73,14 @@ const sameness = (a: OnceRow, x: Facts, b: OnceRow, y: Facts): 0 | 1 | 2 | 3 => 
    return short.length >= 2 && short.every((w) => long.includes(w)) ? 3 : 0;
 };
 
+const WEEK = 7 * 86_400_000;
+/** Without the day to go by: the number, or the words and the printed time. A balance that differs says no. */
+const sameEverywhere = (a: { row: OnceRow; facts: Facts }, b: { row: OnceRow; facts: Facts }): boolean => {
+   if (a.row.balance != null && b.row.balance != null && Math.abs(a.row.balance - b.row.balance) >= 0.005) return false;
+   if (a.facts.ref && b.facts.ref) return a.facts.ref === b.facts.ref;
+   return !!a.facts.time && !!b.facts.time && sameTime(a.facts.time, b.facts.time) && a.facts.words.length > 0 && a.facts.words.join(' ') === b.facts.words.join(' ');
+};
+
 const cents = (n: number) => Math.round(n * 100);
 const dayAndAmount = (t: OnceRow) => `${t.date.slice(0, 10)}|${cents(t.amount)}`;
 
@@ -119,6 +130,22 @@ export const rowsOnce = <T extends OnceRow>(reads: readonly (readonly T[])[], pd
          }
       }
    });
+   for (const t of [...place.keys()].filter((r) => r.date_unsure === 'near')) {
+      const mine = place.get(t) as Kept;
+      const same = [...place.values()].some(
+         (k) =>
+            k !== mine &&
+            k.page !== mine.page &&
+            k.row.date_unsure !== 'near' &&
+            k.row.date !== t.date &&
+            cents(k.row.amount) === cents(t.amount) &&
+            Math.abs(Date.parse(k.row.date) - Date.parse(t.date)) <= WEEK &&
+            sameEverywhere(k, mine)
+      );
+      if (!same) continue;
+      place.delete(t);
+      copies.push(t);
+   }
    return { rows: reads.flatMap((read) => read.filter((t) => place.has(t))), copies };
 };
 

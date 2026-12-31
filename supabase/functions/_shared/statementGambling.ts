@@ -23,6 +23,7 @@ import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBac
 import { latePapersFlag } from './latePapers.ts';
 import { leftOutFlag } from './leftOutPhotos.ts';
 import { onePagePdfs } from './lockedPdfs.ts';
+import { PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
 import type { PhotoMark } from './photoGambling.ts';
 
 export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
@@ -273,9 +274,9 @@ export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: Gambl
  * The pages of a PDF whose text layer is broken, each as a PDF of its own, as the amounts are read (incomeDocs). It has no
  * page photos to take out: its letters are drawings. None and `more` = too many pages, or it could not be taken apart.
  */
-const drawnPages = async (f: GamblingFile, password: string | null): Promise<{ pages: GamblingFile[]; more: boolean }> => {
+const drawnPages = async (f: GamblingFile, password: string | null, max = PICTURE_PDF_PAGES): Promise<{ pages: GamblingFile[]; more: boolean }> => {
    const count = (await pdfText(new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer>, password ?? undefined)).length;
-   const pages = count > PICTURE_PDF_PAGES ? null : await onePagePdfs(f.bytes, password ?? undefined, count);
+   const pages = count > max ? null : await onePagePdfs(f.bytes, password ?? undefined, count);
    return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages };
 };
 
@@ -503,7 +504,10 @@ export async function scanForGambling(opts: {
       if (!hasPdfText(lines)) {
          // A scan: no text to search. Its page photos are read by the AI with the screenshots; a scan whose
          // pages can't be taken out, or that is longer than the limit, is said to be not fully checked.
-         const scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
+         let scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
+         // Screenshots made into a PDF: their pictures can't be taken out as they are, so each page is looked at (picturePdf.ts).
+         const pictures = picturePdfPages(f.bytes);
+         if (pictures > scan.pages.length && pictures <= PICTURE_PDF_MAX) scan = await drawnPages(f, password, PICTURE_PDF_MAX);
          if (!scan.pages.length || scan.more) unreadScans += 1;
          if (scan.pages.length) checked.pdfs += 1;
          if (scan.pages.some(isPdf)) drawn.push(scan.pages.map((p) => p.name));
