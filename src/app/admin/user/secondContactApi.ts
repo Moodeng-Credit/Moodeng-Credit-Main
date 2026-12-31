@@ -31,7 +31,7 @@ export function secondContactLine(row: SecondContactRow | null): SecondContactLi
       value: showSecondContact(digits),
       href: secondContactLink(app, digits),
       title: row.second_contact_checked_at
-         ? 'A WhatsApp message from this number has reached us'
+         ? `A ${APP_NAME[app]} message from this number has reached us`
          : 'They typed this number in the loan request. Nobody has checked it.',
       note: row.second_contact_checked_at ? 'checked' : 'not checked yet'
    };
