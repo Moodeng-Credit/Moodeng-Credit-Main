@@ -989,7 +989,7 @@ export default function LoanRequestModal({
    // open, with the same steps as everyone (papers and video questions too), and the ID check comes last.
    // Indonesia track: they did ID + liveness, contacts, bio and the call in /id/onboarding, so only a
    // missing Moodeng wallet locks the form, and the ID check never runs at the end of a request.
-   const [inPhilippines] = useState(() => isLikelyPhilippines());
+   const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
    const formLocked = !isPending && journey.onboarding && (!isIdLoan || journey.stage === 'wallet');
    const verifyAtSubmit = !isIdLoan && !isPending && !journey.onboarding && journey.stage === 'apply';
    // Pre-KYC gate, call booked or done but no ✅ yet: say plainly they're not approved (not "finish setting up").

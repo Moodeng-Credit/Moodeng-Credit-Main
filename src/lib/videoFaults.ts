@@ -26,7 +26,8 @@ export type VideoFaultId =
    | 'signin';
 
 const HIPPO = {
-   lock: '/hippos/hippo-friendly-lock.webp',
+   off: '/hippos/film/camera-first.webp',
+   door: '/hippos/film/door-still.webp',
    tripod: '/hippos/film/camera-still.webp',
    phone: '/hippos/prescreen/jobvideo.webp',
    headset: '/hippos/hippo-headset.webp',
@@ -37,27 +38,27 @@ const HIPPO = {
 type Words = { title: string; send: string };
 const FAULTS: Record<VideoFaultId, { picture: string; en: Words; fil: Words }> = {
    mic: {
-      picture: HIPPO.lock,
+      picture: HIPPO.headset,
       en: { title: 'Your microphone is blocked', send: 'Allow it, then tap Try again.' },
       fil: { title: 'Naka-block ang microphone mo', send: 'Payagan ito, tapos i-tap ang Subukan ulit.' }
    },
    camera: {
-      picture: HIPPO.lock,
+      picture: HIPPO.off,
       en: { title: 'Your camera is blocked', send: 'Allow it, then tap Try again.' },
       fil: { title: 'Naka-block ang camera mo', send: 'Payagan ito, tapos i-tap ang Subukan ulit.' }
    },
    both: {
-      picture: HIPPO.lock,
+      picture: HIPPO.off,
       en: { title: 'Your camera and microphone are blocked', send: 'Allow them, then tap Try again.' },
       fil: { title: 'Naka-block ang camera at microphone mo', send: 'Payagan ang dalawa, tapos i-tap ang Subukan ulit.' }
    },
    ask: {
-      picture: HIPPO.lock,
+      picture: HIPPO.off,
       en: { title: 'We need your camera and microphone', send: 'Tap Try again. When your phone asks, tap Allow.' },
       fil: { title: 'Kailangan ang camera at microphone mo', send: 'I-tap ang Subukan ulit. Kapag nagtanong ang phone, i-tap ang Allow.' }
    },
    phone: {
-      picture: HIPPO.lock,
+      picture: HIPPO.off,
       en: { title: 'Your phone blocks the camera or microphone', send: 'Allow both, then tap Try again.' },
       fil: { title: 'Bina-block ng phone ang camera o microphone', send: 'Payagan ang dalawa, tapos i-tap ang Subukan ulit.' }
    },
@@ -134,7 +135,7 @@ const FAULTS: Record<VideoFaultId, { picture: string; en: Words; fil: Words }> =
       fil: { title: 'Hindi nag-load ang tanong mo', send: 'I-check ang signal mo, tapos i-tap ang Subukan ulit.' }
    },
    signin: {
-      picture: HIPPO.lock,
+      picture: HIPPO.door,
       en: { title: 'You are signed out', send: 'Sign in, then come back here and send your video.' },
       fil: { title: 'Naka-sign out ka', send: 'Mag-sign in, tapos bumalik dito at ipadala ang video mo.' }
    }
