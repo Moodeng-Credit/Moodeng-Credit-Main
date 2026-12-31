@@ -10,6 +10,7 @@ import {
    trustWallet,
    walletConnectWallet
 } from '@rainbow-me/rainbowkit/wallets';
+import { hydrate } from '@wagmi/core';
 import { fallback, webSocket } from 'viem';
 import { createConfig, http } from 'wagmi';
 import { arbitrum, base, baseSepolia, bsc, type Chain, optimism, polygon, sepolia } from 'wagmi/chains';
@@ -302,6 +303,9 @@ export const config = createConfig({
    transports: Object.fromEntries(chainsTuple.map((chain) => [chain.id, transportForChain(chain)])),
    ssr: false
 });
+// We never reconnect a wallet by ourselves: what the browser kept of an old connection is dropped, once, before anything reads it. This was the job of
+// <WagmiProvider reconnectOnMount={false}>, which did it again each time one mounted; WalletStack.tsx has no such provider now.
+void hydrate(config, { reconnectOnMount: false }).onMount();
 
 // Helper functions for accessing chain data
 export const getChainConfig = (chainId: number) => (chainConfig as Record<number, CustomChainConfig>)[chainId];

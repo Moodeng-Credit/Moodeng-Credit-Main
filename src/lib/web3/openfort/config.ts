@@ -9,7 +9,7 @@
 // Openfort's paymaster + bundler run on api.openfort.io, not keys.coinbase.com, so
 // this rail is immune to the same ISP block that breaks Base Account.
 
-import { ALLOWED_CHAIN_ID, getAllowedChainTokenConfig } from '@/config/wagmiConfig';
+import { ALLOWED_CHAIN_ID, getAllowedChainTokenConfig } from '@/config/walletChain';
 
 /** Publishable, client-safe. Identifies the Openfort project (pk_test_… / pk_live_…). */
 export const OPENFORT_PUBLISHABLE_KEY = import.meta.env.VITE_OPENFORT_PUBLISHABLE_KEY?.trim() || '';

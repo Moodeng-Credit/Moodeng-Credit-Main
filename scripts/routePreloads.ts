@@ -28,11 +28,15 @@ export const PRELOADED_ROUTES: Record<string, string> = {
 /** Page name → the file App.tsx loads it from, e.g. Login → src/app/sign-in/page. */
 export const pageSources = (appSource: string): Record<string, string> =>
    Object.fromEntries(
-      [...appSource.matchAll(/const (\w+) = \/\* @__PURE__ \*\/ lazyPage\(\(\) =>\s*import\('@\/([^']+)'\)/g)].map((m) => [
+      [...appSource.matchAll(/const (\w+) = \/\* @__PURE__ \*\/ (?:lazyPage|walletPage)\(\(\) =>\s*import\('@\/([^']+)'\)/g)].map((m) => [
          m[1],
          `src/${m[2]}`
       ])
    );
+
+/** The pages that bring the wallet stack (src/lib/walletPage.tsx): its files are asked for with theirs. */
+const WALLET_STACK = 'src/components/WalletStack';
+const usesWallet = (appSource: string, page: string) => new RegExp(`const ${page} = [^\\n]*walletPage\\(`).test(appSource);
 
 type Chunk = {
    type: string;
@@ -55,19 +59,22 @@ export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Re
    const sources = pageSources(appSource);
    const names = Object.keys(bundle);
    const everyPage = new Set(names.filter((name) => bundle[name].isEntry).flatMap((name) => [...withImports(name, bundle)]));
-   const out: Record<string, string[]> = {};
-   for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
-      const source = sources[page];
-      if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
-      const isPage = (id?: string | null) =>
+   const fileHolding = (source: string, route: string) => {
+      const isIt = (id?: string | null) =>
          (id ?? '')
             .replace(/\\/g, '/')
             .replace(/\.(tsx|ts)$/, '')
             .endsWith(`/${source}`);
-      const chunk =
-         names.find((name) => isPage(bundle[name].facadeModuleId)) ?? names.find((name) => (bundle[name].moduleIds ?? []).some(isPage));
+      const chunk = names.find((name) => isIt(bundle[name].facadeModuleId)) ?? names.find((name) => (bundle[name].moduleIds ?? []).some(isIt));
       if (!chunk) throw new Error(`routePreloads: no built file holds ${source} (for ${route})`);
-      out[route] = [...withImports(chunk, bundle)].filter((name) => !everyPage.has(name));
+      return chunk;
+   };
+   const out: Record<string, string[]> = {};
+   for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
+      const source = sources[page];
+      if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
+      const wanted = [source, ...(usesWallet(appSource, page) ? [WALLET_STACK] : [])];
+      out[route] = [...new Set(wanted.flatMap((file) => [...withImports(fileHolding(file, route), bundle)]))].filter((name) => !everyPage.has(name));
    }
    return out;
 };

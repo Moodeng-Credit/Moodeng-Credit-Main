@@ -3,12 +3,12 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 
-import { lazyPage } from '@/lib/lazyPage';
+import { walletPage } from '@/lib/walletPage';
 import type { RootState } from '@/store/store';
 import { clearPendingFundLoanId, getPendingFundLoanId } from '@/views/lender/loanNote/fundingPopup';
 
 // Only for a lender who came from a loan link: everyone else never downloads it.
-const LenderFundLoanModal = lazyPage(() => import('@/views/lender/loanNote/LenderFundLoanModal'));
+const LenderFundLoanModal = walletPage(() => import('@/views/lender/loanNote/LenderFundLoanModal'));
 
 // Routes where the popup must NOT appear: the auth/onboarding chain (the lender is still
 // signing up / picking a role / connecting a wallet) and the loan page itself (which
