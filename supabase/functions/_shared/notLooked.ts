@@ -10,13 +10,16 @@ export const SAMPLE_UNCHECKED_FLAG = 'sample_not_checked';
 export const GARBLED_UNCHECKED_FLAG = 'garbled_not_checked';
 /** Not an AI look: our question whether another account sent the same paper (othersLook.ts). */
 export const OTHERS_UNCHECKED_FLAG = 'other_accounts_not_checked';
-export const NOT_LOOKED: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG]);
+/** Changed numbers on a picture (changedNumbers.ts). */
+export const NUMBERS_UNCHECKED_FLAG = 'numbers_not_checked';
+export const NOT_LOOKED: ReadonlySet<string> = new Set([SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, NUMBERS_UNCHECKED_FLAG]);
 export const notLooked = (flags: ReadonlyArray<{ code: string }> | null | undefined): boolean =>
    (flags ?? []).some((f) => NOT_LOOKED.has(f.code));
 
 const WHAT: Record<string, string> = {
    [SAMPLE_UNCHECKED_FLAG]: 'words that say the paper is a sample',
-   [GARBLED_UNCHECKED_FLAG]: 'printed words that came out wrong'
+   [GARBLED_UNCHECKED_FLAG]: 'printed words that came out wrong',
+   [NUMBERS_UNCHECKED_FLAG]: 'numbers that look changed'
 };
 /** `files` = the names of the files nobody looked at. */
 export const notLookedFlag = (code: string, files: readonly string[]): { code: string; severity: 'orange'; detail: string } => {
@@ -66,7 +69,7 @@ export const notLookedOf = (open: ReadonlyArray<{ code: string; files: readonly 
 };
 
 /** One look of a send, kept on the "Not AI-made" check: how many photos, and how many got an answer. */
-export type LookAnswer = { look: 'sample' | 'garbled'; photos: number; answered: number };
+export type LookAnswer = { look: 'sample' | 'garbled' | 'numbers'; photos: number; answered: number };
 
 /** How often one question is asked, and how long is waited before the next time. */
 export const LOOK_TRIES = 3;

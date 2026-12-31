@@ -11,6 +11,7 @@
 // a file we have no copy of: lateLinkFiles.ts.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { changedFlag, numbersLook } from './changedNumbers.ts';
 import { rowOverlap } from './fileForensics.ts';
 import { garbledLook } from './garbledWords.ts';
 import { reusedFlags } from './incomeDocChecks.ts';
@@ -31,7 +32,7 @@ import {
 } from './incomeDocs.ts';
 import { copiesDue, LATE_DAYS, LATE_WAITS_H, lateScanLook, lateSignLook, SCAN_FIELDS, SIGN_FIELDS } from './lateCopies.ts';
 import { linksDue, lateLinkFiles } from './lateLinkFiles.ts';
-import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, NUMBERS_UNCHECKED_FLAG, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { seenOnOthers } from './othersLook.ts';
 import { notTheirOwn } from './ownAccounts.ts';
 import { openPhotos, sampleFlag, sampleIn } from './samplePaper.ts';
@@ -89,11 +90,12 @@ export const afterLateLook = (
    const gone = (r.flags ?? []).filter((f) => l.settled.includes(f.code));
    const kept = (r.flags ?? []).filter((f) => !l.settled.includes(f.code));
    const flags: Flag[] = [...kept, ...l.found.filter((f) => !kept.some((k) => k.code === f.code))];
+   const before = (r.checks ?? []).find((c) => c.key === 'not_ai')?.looks ?? [];
    // Only the checks this was about, as they are with the flags of now.
    const again = new Map(
       buildSections(flags, { ok: true })
-         .filter((c) => (c.key === 'unique' ? l.settled.includes(OTHERS_UNCHECKED_FLAG) : c.key === 'not_ai' && l.looks.length > 0))
-         .map((c): [string, CheckSection] => [c.key, c.key === 'not_ai' ? { ...c, looks: l.looks } : c])
+         .filter((c) => (c.key === 'unique' ? l.settled.includes(OTHERS_UNCHECKED_FLAG) : c.key === 'authentic' ? l.settled.includes(NUMBERS_UNCHECKED_FLAG) : c.key === 'not_ai' && l.looks.length > 0))
+         .map((c): [string, CheckSection] => [c.key, c.key === 'not_ai' ? { ...c, looks: [...before.filter((b) => !l.looks.some((x) => x.look === b.look)), ...l.looks] } : c])
    );
    // Only what the open look had changed can change back: a paper that is with a person for something else stays there.
    const verdict = r.verdict === 'needs_review' ? verdictOf(flags, r.doc_type as Extracted['doc_type']).verdict : r.verdict;
@@ -155,6 +157,15 @@ export const lateLookDeps = (svc: SupabaseClient): LateLookDeps => ({
             if (flag) out.found.push(flag);
             if (flag || !open.length) out.settled.push(GARBLED_UNCHECKED_FLAG);
             out.looks.push({ look: 'garbled', photos: photos.length, answered: photos.length - open.length });
+         })(),
+         (async () => {
+            if (!codes.includes(NUMBERS_UNCHECKED_FLAG)) return;
+            const photos = photosForWords(files);
+            const { signs, open } = await numbersLook(photos, () => geminiKeyOf(svc));
+            const flag = changedFlag(signs);
+            if (flag) out.found.push(flag);
+            if (flag || !open.length) out.settled.push(NUMBERS_UNCHECKED_FLAG);
+            out.looks.push({ look: 'numbers', photos: photos.length, answered: photos.length - open.length });
          })()
       ]);
       return out;
