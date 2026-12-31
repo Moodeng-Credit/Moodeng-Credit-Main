@@ -61,7 +61,8 @@ export default {
          return withHeaders(new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } }), answer.headers, url);
       }
       for (const file of answer.files) {
-         const res = await env.ASSETS.fetch(new Request(new URL(file, url.origin), request));
+         // Only what a file read needs: the method and the headers (for "not changed since"), never a body.
+         const res = await env.ASSETS.fetch(new Request(new URL(file, url.origin), { method: request.method, headers: request.headers }));
          if (res.status !== 404) return withHeaders(res, answer.headers, url);
       }
       return withHeaders(new Response(answer.status === 404 ? 'Not found' : null, { status: answer.status }), answer.headers, url);
