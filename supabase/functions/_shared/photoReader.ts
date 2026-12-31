@@ -15,6 +15,7 @@ import { CLAUDE_MODEL } from './claudeLine.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
+import { LIST_TOP_NOTE } from './listTop.ts';
 import { callAskingAgain, type CallOptions, callsError } from './statementCalls.ts';
 import { ARM_MAX_OUTPUT_TOKENS, type GeminiPart, geminiTry, STATEMENT_NOTE, statementRequest } from './statementGemini.ts';
 
@@ -40,7 +41,7 @@ export type PhotoReader = {
 /** The tested words, said to be for a history only: payslips, bills and letters come through the same reader. */
 export const PHOTO_NOTE = `
 
-The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.`;
+The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.${LIST_TOP_NOTE}`;
 
 const picture = (p: PagePhoto): GeminiPart => ({ inlineData: { mimeType: p.mime, data: p.data } });
 const label = (p: PagePhoto, i: number, n: number): GeminiPart => ({ text: `Photo ${i + 1} of ${n} (${p.name}):${p.note ? ` ${p.note}` : ''}` });
