@@ -185,6 +185,16 @@ export function loadLoanRequestDraft(userId: string): LoanRequestDraft | null {
    };
 }
 
+/** When this phone last kept their draft, or null. For telling which copy is newer (requestStatus.ts changedElsewhere). */
+export function loanRequestDraftSavedAt(userId: string): number | null {
+   try {
+      const record = JSON.parse(getStore()?.getItem(STORAGE_KEY) ?? 'null') as Partial<StoredDraft> | null;
+      return record?.userId === userId && typeof record.savedAt === 'number' ? record.savedAt : null;
+   } catch {
+      return null;
+   }
+}
+
 /** Drop any saved draft. Called on submit, on close, and on sign-out. Never throws. */
 export function clearLoanRequestDraft(): void {
    const store = getStore();

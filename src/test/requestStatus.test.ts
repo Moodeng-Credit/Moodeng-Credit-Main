@@ -323,6 +323,82 @@ describe('going on from the card', () => {
    });
 });
 
+// Migration 20261231080000: the team's copy also keeps "in 2 parts", the code and the finished steps, wherever they stopped.
+describe('what the team’s copy keeps for another phone', () => {
+   const now = Date.parse('2026-12-21T07:00:00Z');
+   const CODE = { id: 'r1', code: 'SAMPLE', boostAmount: 0 };
+   const answer = (over: Record<string, unknown> = {}) => ({
+      on: true,
+      stage: 'draft',
+      amount: 20,
+      repay: 23,
+      reason: 'Electric bill',
+      at: '2026-12-21T06:00:00Z',
+      due_date: '2027-01-10',
+      stopped_at: 'papers',
+      card: true,
+      pay_in_parts: true,
+      steps_done: { contacts: true, video_call: false, wallet: true },
+      referral: { id: 'r1', code: 'SAMPLE', boost_amount: 0 },
+      ...over
+   });
+   const read = (over: Record<string, unknown> = {}) =>
+      parseMyRequestStatus(answer(over)) as { on: true; request: DraftRequest | null; unshown?: unknown };
+   it('is read, and only what we know of it', () => {
+      expect(read().request).toMatchObject({ step: 'papers', payInParts: true, referral: CODE, stepsDone: { contacts: true } });
+      expect(read().request?.stepsDone).toEqual({ contacts: true });
+      const bare = read({ pay_in_parts: null, steps_done: null, referral: null }).request!;
+      expect(['payInParts', 'stepsDone', 'referral'].filter((k) => k in bare)).toEqual([]);
+   });
+   it('stopped on another screen: no card anywhere, only to compare with', () => {
+      const other = read({ stopped_at: 'left_for_id_check', card: false });
+      expect(other.request).toBeNull();
+      expect(other.unshown).toMatchObject({ stage: 'draft', amount: 20 });
+      expect(other.unshown).not.toHaveProperty('step');
+   });
+   it('a phone with no copy of its own is filled from it', () => {
+      const { terms, draft: opened } = continueRequest(read().request!, null, now);
+      expect(terms.payInParts).toBe(true);
+      expect(opened).toMatchObject({
+         referral: CODE,
+         flow: { contactsStepDone: true, videoCallStepDone: false, borrowerContextPromptSeen: false }
+      });
+   });
+   it('"About you" done on another phone: asked here, because the answers are not', () => {
+      const { draft: opened } = continueRequest(read({ steps_done: { contacts: true, about_you: true } }).request!, null, now);
+      expect(opened.flow).toMatchObject({ contactsStepDone: true, borrowerContextPromptSeen: false });
+   });
+   it('what this phone has wins; a step done on either phone is done', () => {
+      const mine = local({ referral: { id: 'r2', code: 'MINE', boostAmount: 0 }, terms: { ...local().terms, payInParts: false } });
+      const { terms, draft: opened } = continueRequest(read({ steps_done: { video_call: true } }).request!, mine, now);
+      expect(terms.payInParts).toBeUndefined();
+      expect(opened).toMatchObject({
+         referral: { code: 'MINE' },
+         flow: { contactsStepDone: true, videoCallStepDone: true, borrowerContextPromptSeen: true }
+      });
+   });
+   it('parts this phone picked for another amount say nothing: the team’s copy does', () => {
+      const old = local({ terms: { ...local().terms, loanAmount: '80', payInParts: false } });
+      expect(continueRequest(read().request!, old, now).terms.payInParts).toBe(true);
+   });
+   it('before it goes out by itself: a newer copy from another screen counts, an older one is a write that got lost', () => {
+      const mine = local().terms;
+      const elsewhere = parseMyRequestStatus(answer({ stopped_at: 'terms', card: false, amount: 35, repay: 40, pay_in_parts: null }));
+      const at = Date.parse('2026-12-21T06:00:00Z');
+      expect(changedElsewhere(elsewhere, mine, at - 60_000)).toMatchObject({ loanAmount: '35', totalRepaymentAmount: '40' });
+      expect(changedElsewhere(elsewhere, mine, at + 60_000)).toBeNull();
+      expect(changedElsewhere(elsewhere, mine)).toBeNull();
+      // This phone's own write, a second after it kept its copy: the same terms, so it goes.
+      expect(changedElsewhere(parseMyRequestStatus(answer({ stopped_at: 'left_for_id_check', card: false })), mine, at - 1000)).toBeNull();
+   });
+   it('"in 2 parts" changed elsewhere is a change they look at first', () => {
+      const status = parseMyRequestStatus(answer({ pay_in_parts: false }));
+      expect(changedElsewhere(status, local().terms)).toMatchObject({ loanAmount: '20' });
+      expect(changedElsewhere(status, local().terms)).not.toHaveProperty('payInParts');
+      expect(changedElsewhere(parseMyRequestStatus(answer({ pay_in_parts: null })), local().terms)).toBeNull();
+   });
+});
+
 describe('before a kept request goes out by itself', () => {
    const mine = local().terms;
    it('the same, no answer, the card off, or nothing there: it goes', () => {
