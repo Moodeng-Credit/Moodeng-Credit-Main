@@ -249,6 +249,10 @@ export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly s
    };
 };
 
+/** The photos nobody knows about. A look that did not come back at all = every one. A sample found = none: that decides. Pure. */
+export const openPhotos = (print: PaperPrint | null, photos: readonly PrintPhoto[]): Array<{ file?: number }> =>
+   print?.sample ? [] : print?.photos ? print.photos.filter((p) => !p.read) : [...photos];
+
 /** No key = the PDF texts only, and every photo not looked at. Null = could not look at all. Never throws. */
 export const sampleIn = async (photos: readonly PrintPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<PaperPrint | null> => {
    try {

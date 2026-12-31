@@ -287,6 +287,5 @@ export const garbledLook = async (
       return none;
    }
 };
-/** The flag alone, or null: nothing wrong, no key, no answer. Never throws. */
-export const garbledIn = async (photos: readonly WordsPhoto[], keyOf: () => Promise<string | null>): Promise<GarbledFlag> =>
-   (await garbledLook(photos, keyOf)).flag;
+/** The line on a sign-up card. */
+export const garbledLineOf = (detail: string): string => `🖨️ ${detail} Not auto-approved; your call.`;

@@ -8,14 +8,16 @@ import { fileMarkers } from './fileForensics.ts';
 import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
+import { type NotLooked, notLookedOf, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { askedThrice } from './othersLook.ts';
 import { notTheirOwn } from './ownAccounts.ts';
-import { keepFound, paperChecks, type PaperChecks, withFileTag, withMadeUp, withSample } from './paperChecks.ts';
+import { keepFound, paperChecks, type PaperChecks, withFileTag, withMadeUp, withNotLooked, withSample } from './paperChecks.ts';
 import { madeUpSigns, manilaDay } from './paperFake.ts';
-import { type PaperPrint, type SampleFound, sampleIn } from './samplePaper.ts';
+import { openPhotos, type PaperPrint, type SampleFound, sampleIn } from './samplePaper.ts';
 import { closedForSample, loadSampleMode, rejectForSample } from './samplePaperReject.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import type { GamblingFile } from './statementGambling.ts';
-import { sendTelegramMessage } from './telegram.ts';
+import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { WHOSE_PAPER_ID } from './whosePaper.ts';
 
 type Db = Pick<SupabaseClient, 'rpc'> & Partial<Pick<SupabaseClient, 'from' | 'storage'>>;
@@ -46,13 +48,16 @@ export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string
    return (data as { full_name?: string | null } | null)?.full_name ?? null;
 };
 
-/** Did somebody else's account send one of these files? Their own second account does not count (ownAccounts.ts). */
-const sentByOthers = async (svc: Pick<SupabaseClient, 'from'>, userId: string, hashes: readonly string[] | null): Promise<boolean> => {
+/** Did somebody else's account send one of these files? Their own second account does not count (ownAccounts.ts). Null = our database gave no answer. */
+export const sentByOthers = async (svc: Pick<SupabaseClient, 'from'>, userId: string, hashes: readonly string[] | null): Promise<boolean | null> => {
    if (!hashes?.length) return false;
    const found = await Promise.all(
-      ['document_scans', 'income_documents'].map((t) => svc.from(t).select('user_id').overlaps('file_hashes', [...hashes]).neq('user_id', userId).limit(50))
+      ['document_scans', 'income_documents'].map((t) =>
+         askedThrice<{ user_id: string }>(() => svc.from(t).select('user_id').overlaps('file_hashes', [...hashes]).neq('user_id', userId).limit(50))
+      )
    );
-   const others = found.flatMap((r) => ((r.data ?? []) as Array<{ user_id: string }>).map((x) => x.user_id));
+   const others = found.flatMap((r) => (r ?? []).map((x) => x.user_id));
+   if (!others.length && found.includes(null)) return null;
    return (await notTheirOwn(svc, userId, others)).size > 0;
 };
 
@@ -69,13 +74,17 @@ const WHERE: Record<string, string> = { statement: 'money history', intake_card:
 export const wholeScans = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): T[] =>
    files.filter((f) => f.mime === 'application/pdf').filter((f, i) => (texts[i] ?? '').trim().length <= 40 * WHOLE_PDF_PAGES && !photosForWords([f]).length);
 
+/** `open` = the paths of the files with a photo that got no answer. */
+export type Printing = { print: PaperPrint | null; open: string[] };
 /** What is printed on it: does it say itself that it is not real, which addresses (samplePaper.ts)? Null = the switch is off. */
-const printOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'slot'>): Promise<PaperPrint | null> => {
+export const printOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'slot'>): Promise<Printing | null> => {
    if (!s.bytes?.length || (await loadSampleMode(svc as Pick<SupabaseClient, 'from'>)) === 'off') return null;
    const files = asFiles(s.paths, s.bytes);
    const texts = await pdfWords(files);
    const whole = s.slot === 'dashboard_bill' ? wholeScans(files, texts).map((f) => ({ ...f, file: files.indexOf(f) })) : [];
-   return await sampleIn([...photosForSample(files, texts), ...whole], texts, () => geminiKeyOf(svc));
+   const photos = [...photosForSample(files, texts), ...whole];
+   const print = await sampleIn(photos, texts, () => geminiKeyOf(svc));
+   return { print, open: [...new Set(openPhotos(print, photos).map((p) => s.paths[p.file ?? 0]))] };
 };
 /** The three lines the team sees on each file of it (fileChecks.ts). */
 const tellFiles = (svc: Db, s: SavedScan, print: PaperPrint | null, account: string | null) =>
@@ -101,6 +110,35 @@ const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound
    if (closedForSample(done)) console.log('sample paper: closed', s.userId);
 };
 
+/** The team's chat, and how they know this person. */
+export const teamPost = async (svc: Pick<SupabaseClient, 'from'>, userId: string, say: (who: string) => string, buttons?: TelegramInlineKeyboard): Promise<void> => {
+   const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
+   const to = (chat as { value?: string | null } | null)?.value;
+   if (!to) return;
+   const { data: user } = await svc.from('users').select('username, display_name').eq('id', userId).maybeSingle();
+   const u = user as { username?: string | null; display_name?: string | null } | null;
+   await sendTelegramMessage(to, say(u?.display_name ?? u?.username ?? 'Someone').slice(0, 3900), buttons ? { inlineKeyboard: buttons } : undefined).catch((err) =>
+      console.error('paper checks: post failed', err instanceof Error ? err.message : err)
+   );
+};
+export const LINK_BUTTONS: TelegramInlineKeyboard = [[{ text: '👀 Review', url: 'https://moodeng.app/admin/proof-requests' }]];
+
+/**
+ * What is open on this copy now. The same files are read again when they answer our questions: a look that had its answer then keeps it.
+ * `was` = the checks saved before, null = none. Pure.
+ */
+export const openNow = (was: PaperChecks | null, printOpen: readonly string[], othersOpen: boolean, now: string): NotLooked | null => {
+   const before = was?.not_looked;
+   const still = (code: string) => !was || before?.codes.includes(code) === true;
+   const files = still(SAMPLE_UNCHECKED_FLAG) ? printOpen.filter((p) => !before || before.files.includes(p)) : [];
+   const open = notLookedOf([
+      { code: SAMPLE_UNCHECKED_FLAG, files },
+      ...(othersOpen && still(OTHERS_UNCHECKED_FLAG) ? [{ code: OTHERS_UNCHECKED_FLAG, files: [] }] : [])
+   ]);
+   return open && { ...open, since: now, at: now };
+};
+const checksOf = (v: unknown): PaperChecks | null => (v && typeof v === 'object' && !Array.isArray(v) && Array.isArray((v as PaperChecks).hold) ? (v as PaperChecks) : null);
+
 /**
  * The checks of a paper our reader could not use: what the file itself says, and what is printed on it. Between the pages
  * of a money history the tag, and a date or address that can't be real, are told, not held: a held page would take the whole
@@ -119,40 +157,60 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
       if (hasOwnChecks(s.origin, s.slot) || typeof svc.from !== 'function') return;
       // The grade looks for this itself, before it decides (preScreening.ts). An unreadable paper is looked at too: "a sample,
       // not a payslip" is exactly what the reader calls unreadable.
-      const print = s.origin === 'prescreen_grade' ? null : await printOnPaper(svc, s);
+      const printing = s.origin === 'prescreen_grade' ? null : await printOnPaper(svc, s);
+      const print = printing?.print ?? null;
       const sample = print?.sample ?? null;
+      // The same files read before keep their copy, and its checks.
+      const { data: saved } = await svc.from('document_scans').select('doc_checks').eq('id', id).maybeSingle();
+      const was = checksOf((saved as { doc_checks?: unknown } | null)?.doc_checks);
+      const withOpen = (checks: PaperChecks | null, othersOpen: boolean): PaperChecks | null => {
+         const open = openNow(was, printing?.open ?? [], othersOpen, new Date().toISOString());
+         // No answer this time never wipes away what the time before found.
+         const { not_looked: _open, ...found } = was ?? {};
+         return withNotLooked(printing?.open.length || was?.late_find ? keepFound(checks, found) : checks, open);
+      };
+      // A link closes by itself when all on it is clean: the team hears that this one does not, once.
+      const tellOpen = async (checks: PaperChecks | null) => {
+         if (s.origin !== 'proof_request' || !s.userId || !checks?.not_looked || was?.not_looked) return;
+         const line = checks.not_looked.line;
+         await teamPost(db, s.userId, (who) => `📎 Proof link of ${who}\n${line}\nUntil then the link does not close by itself. You can open the files and decide.`, LINK_BUTTONS);
+      };
+      const db = svc as Pick<SupabaseClient, 'from'>;
       if (s.doc.readable === false) {
          void tellFiles(svc, s, print, null);
-         const checks = unreadChecks(s.origin, s.bytes ?? [], print);
+         const checks = withOpen(unreadChecks(s.origin, s.bytes ?? [], print), false);
          if (!checks) return;
          const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: checks, p_holder: null, p_read: null });
          if (error) console.warn('paper checks: not saved', error.message);
          if (sample) await actOnSample(svc as SupabaseClient, s, sample);
+         await tellOpen(checks);
          return;
       }
-      const db = svc as Pick<SupabaseClient, 'from'>;
       const idName = s.userId ? await idNameOf(db, s.userId) : null;
       void tellFiles(svc, s, print, idName);
       const key = Deno.env.get('DEEPSEEK_API_KEY');
       const read = key ? await readNameAgain({ holder: s.doc.holder_name, docType: s.doc.doc_type, idName, files: asFiles(s.paths, s.bytes ?? []) }, { key }) : null;
       const doc = withSecondName(s.doc, read);
-      const checks = paperChecks({
+      const reused = s.userId ? await sentByOthers(db, s.userId, hashes) : false;
+      const looked = paperChecks({
          docType: doc.doc_type,
          extracted: doc,
          idName,
          sentAt: Date.now(),
          madeWith: madeWith(s.bytes ?? []),
-         reused: s.userId ? await sentByOthers(db, s.userId, hashes) : false,
+         reused: reused ?? was?.hold.includes('reused') ?? false,
          printed: print?.printed
       });
+      const checks = withOpen(sample ? withSample(looked, sample.words) : looked, reused === null);
       const { error } = await svc.rpc('document_scan_checked', {
          p_id: id,
-         p_checks: sample ? withSample(checks, sample.words) : checks,
+         p_checks: checks,
          p_holder: read?.says === 'theirs' ? doc.holder_name : null,
          p_read: read
       });
       if (error) console.warn('paper checks: not saved', error.message);
       if (sample) await actOnSample(svc as SupabaseClient, s, sample);
+      await tellOpen(checks);
    } catch (err) {
       console.warn('paper checks: not done', err instanceof Error ? err.message : String(err));
    }
@@ -168,7 +226,7 @@ export async function trySamplePapers(svc: SupabaseClient, ids: string[]): Promi
    if (error) throw new Error(error.message);
    const looked = await Promise.all(
       ((data ?? []) as Array<{ id: string; paths: string[] | null; created_at: string }>).map(async (r) => {
-         const { paths, bytes } = await load(svc, r.paths ?? []);
+         const { paths, bytes } = await loadPaths(svc, r.paths ?? []);
          const files = asFiles(paths, bytes);
          const texts = await pdfWords(files);
          return { id: r.id, files: files.length, found: await sampleIn(photosForSample(files, texts), texts, () => geminiKeyOf(svc)) };
@@ -181,14 +239,15 @@ export async function trySamplePapers(svc: SupabaseClient, ids: string[]): Promi
 // ── papers read before the checks, or before their ID was checked ─────────────────────────────────────────────
 
 const BUCKETS = ['income-docs', 'pre-screenings', 'proof-requests'] as const;
-const load = async (svc: Pick<SupabaseClient, 'storage'>, paths: readonly string[]): Promise<{ paths: string[]; bytes: Uint8Array[] }> => {
-   const out = { paths: [] as string[], bytes: [] as Uint8Array[] };
-   for (const path of paths.slice(0, 4)) {
+export const loadPaths = async (svc: Pick<SupabaseClient, 'storage'>, paths: readonly string[], most = 4): Promise<{ paths: string[]; bytes: Uint8Array[]; buckets: Array<(typeof BUCKETS)[number]> }> => {
+   const out = { paths: [] as string[], bytes: [] as Uint8Array[], buckets: [] as Array<(typeof BUCKETS)[number]> };
+   for (const path of paths.slice(0, most)) {
       for (const bucket of BUCKETS) {
          const { data } = await svc.storage.from(bucket).download(path);
          if (!data) continue;
          out.paths.push(path);
          out.bytes.push(new Uint8Array(await data.arrayBuffer()));
+         out.buckets.push(bucket);
          break;
       }
    }
@@ -293,7 +352,7 @@ export async function checkPapersOnFile(
          // Only a name that is not theirs is worth a download.
          const level = nameLevel(doc.holder_name, own);
          if (level === 'close' || level === 'different') {
-            const files = await load(svc, paths);
+            const files = await loadPaths(svc, paths);
             bytes = files.bytes;
             doc = withSecondName(doc, await readNameAgain({ holder: doc.holder_name, docType: it.doc_type, idName: own, files: asFiles(files.paths, files.bytes) }, { key }));
          }
@@ -304,7 +363,7 @@ export async function checkPapersOnFile(
          idName: own,
          sentAt: Date.parse(it.created_at),
          madeWith: row ? madeWithOf(row.flags ?? []) : madeWith(bytes),
-         reused: row ? reusedIn(row.flags ?? []) : await sentByOthers(svc, it.user_id, scan!.file_hashes)
+         reused: row ? reusedIn(row.flags ?? []) : ((await sentByOthers(svc, it.user_id, scan!.file_hashes)) ?? checksOf(it.doc_checks)?.hold.includes('reused') ?? false)
       });
       const checks = keepFound(looked, it.doc_checks);
       papers.push({ from: row ? 'income' : 'copy', id: it.id, user: it.user_id, type: it.doc_type, sent: it.created_at, was: it.extracted.holder_name, checks });

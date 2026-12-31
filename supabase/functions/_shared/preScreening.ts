@@ -29,8 +29,9 @@ import { type Extracted, type IncomeProofRead, parseRepayChance, pdfWords, photo
 import { within } from './incomeDocPhotos.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { madeUpSigns, manilaDay } from './paperFake.ts';
-import { type PaperPrint, SAMPLE_PAPERS_KEY, sampleIn, sampleModeFrom, sampleWords } from './samplePaper.ts';
-import { GARBLED_WORDS_KEY, garbledIn, garbledWordsOn } from './garbledWords.ts';
+import { GARBLED_UNCHECKED_FLAG, type NotLooked, notLookedOf, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { openPhotos, type PaperPrint, type PrintPhoto, SAMPLE_PAPERS_KEY, sampleIn, sampleModeFrom, sampleWords } from './samplePaper.ts';
+import { GARBLED_WORDS_KEY, garbledLineOf, garbledLook, garbledWordsOn } from './garbledWords.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
@@ -236,6 +237,8 @@ export type PreScreenGrade = {
    sample_paper?: { fake: boolean; line: string; words: string[] };
    /** A day still to come or an example address on a paper (paperFake.ts): the team's line. Never a no by itself. */
    made_up_paper?: string;
+   /** Papers a look gave no answer for (notLooked.ts): no automatic ✅ and never "all clean" while it is here. lateCopies.ts takes it away. */
+   not_looked?: NotLooked;
    /** Papers sent after Send: their gambling marks, and which of them the score has read (latePapers.ts). */
    late_papers?: LatePapers | null;
    /** What the backup reader saw on photos Gemini could not read: for the team only (gamblingBackup.ts). */
@@ -965,7 +968,9 @@ export async function gradePreScreening(
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
    let gambling: StatementGambling | null = null;
    let sampleRead: Promise<PaperPrint | null> = Promise.resolve(null);
-   let garbledRead: ReturnType<typeof garbledIn> = Promise.resolve(null);
+   let garbledRead: Promise<Awaited<ReturnType<typeof garbledLook>> | null> = Promise.resolve(null);
+   // The photos those two look at, as the paths of their files. Null = they never got to look (no AI key, a file that did not load).
+   let lookedAt: { words: string[]; sample: PrintPhoto[] } | null = null;
    // The team's merchant list, the document_scans and the income_definitions settings, in one query.
    const settings = loadGradeSettings(svc);
    const merchants = settings.then((s) => s.merchants);
@@ -1080,13 +1085,17 @@ export async function gradePreScreening(
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
          // Printed words that came out wrong (garbledWords.ts): looked for next to the grade.
-         garbledRead = settings.then((s) => (s.garbled ? garbledIn(photosForWords(files), () => Promise.resolve(geminiKey)) : null)).catch(() => null);
+         garbledRead = settings.then((s) => (s.garbled ? garbledLook(photosForWords(files), () => Promise.resolve(geminiKey)) : null)).catch(() => null);
+         const pathsOfWords = files.flatMap((f, i) => photosForWords([f]).map(() => incomeFiles[i].path));
+         lookedAt = { words: pathsOfWords, sample: photosForSample(files, []) };
          // A paper that says itself it is a sample (samplePaper.ts): the same.
          sampleRead = settings
             .then(async (s) => {
                if (!s.samples) return null;
                const texts = await pdfWords(files);
-               return await sampleIn(photosForSample(files, texts), texts, () => Promise.resolve(geminiKey));
+               const photos = photosForSample(files, texts);
+               lookedAt = { words: pathsOfWords, sample: photos };
+               return await sampleIn(photos, texts, () => Promise.resolve(geminiKey));
             })
             .catch(() => null);
          // Too big to send together: the papers are what is new, so the videos go as the words already heard in them.
@@ -1408,14 +1417,27 @@ export async function gradePreScreening(
    const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
    const leftOut = await leftOutRead;
    // Only what would refuse the paper on /documents. For the team: no automatic ✅, and no question to them gives it away.
-   const garbled = await within(garbledRead, 60_000);
-   const garbledLine = garbled?.severity === 'red' ? `🖨️ ${garbled.detail} Not auto-approved; your call.` : null;
+   const garbledGot = await within(garbledRead, 60_000);
+   const garbledLine = garbledGot?.flag?.severity === 'red' ? garbledLineOf(garbledGot.flag.detail) : null;
    const print = await within(sampleRead, 100_000);
    const sample = print?.sample ?? null;
    const sampleLine = sample ? `🧾 ${sampleWords(sample)}` : null;
    // A day still to come, an example address (paperFake.ts). Against today: graded again weeks later it finds less, never more.
    const madeUp = madeUpSigns({ docType: null, extracted: { readable: false }, printed: print?.printed, sentDay: manilaDay(Date.now()) });
    const madeUpLine = madeUp.length ? `🔴 On a paper: ${madeUp.join(' ')}` : (row.grade?.made_up_paper ?? null);
+   // No answer is never clean (notLooked.ts): which files nobody looked at. Never a question to them.
+   const looksOn = await settings;
+   const at = lookedAt as { words: string[]; sample: PrintPhoto[] } | null;
+   const allPaths = incomeFiles.map((f) => f.path);
+   const nothingSeen = notLookedOf(
+      [
+         ...(looksOn.samples ? [{ code: SAMPLE_UNCHECKED_FLAG, files: at ? openPhotos(print, at.sample).map((p) => allPaths[p.file ?? 0]) : allPaths }] : []),
+         ...(looksOn.garbled && !garbledLine ? [{ code: GARBLED_UNCHECKED_FLAG, files: !at ? allPaths : garbledGot ? garbledGot.open.map((i) => at.words[i]) : at.words }] : [])
+      ],
+      (path) => incomeFiles.find((f) => f.path === path)?.name || path.split('/').pop() || path
+   );
+   const lookedOn = new Date().toISOString();
+   const notLookedNow: NotLooked | null = nothingSeen && { ...nothingSeen, since: lookedOn, at: lookedOn };
    const lateMarks = await lateRead;
    const lateNow: LatePapers | null = latePapers.length ? { files: lateMarks, scored: latePapers.map((f) => f.path).filter((x) => !notRead.includes(x)) } : null;
    // What the AI noted about their answers the first time is kept, also when it does not say it again this time.
@@ -1446,7 +1468,7 @@ export async function gradePreScreening(
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, madeUpLine, garbledLine].filter((f): f is string => !!f),
+         ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, madeUpLine, garbledLine, notLookedNow?.line].filter((f): f is string => !!f),
          ...(lying ? [LYING_NOTE] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1475,6 +1497,7 @@ export async function gradePreScreening(
       ...(garbledLine ? { garbled_print: garbledLine } : {}),
       ...(sample && sampleLine ? { sample_paper: { fake: sample.level === 'fake', line: sampleLine, words: sample.words } } : {}),
       ...(madeUpLine ? { made_up_paper: madeUpLine } : {}),
+      ...(notLookedNow ? { not_looked: notLookedNow } : {}),
       ...(leftOut ? { left_out_photos: leftOut } : {}),
       ...(lateNow ? { late_papers: lateNow } : {}),
       ...(backupNow ? { gambling_backup: backupNow } : {}),

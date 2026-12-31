@@ -427,3 +427,28 @@ t('twenty good screenshots: both looks get an answer for every photo, and the se
    assertEquals([of('sample'), of('garbled')], [{ look: 'sample', photos: 20, answered: 20 }, { look: 'garbled', photos: 20, answered: 20 }]);
    assertEquals([out.flags.filter((f: Any) => /not_checked/.test(f.code)), out.verdict, out.decision], [[], 'looks_good', 'approved'], JSON.stringify(out.flags));
 });
+
+t('a picture of somebody: a wrong paper, however blurry; a blurred payslip is still asked for again', async () => {
+   const on = [{ key: 'unread_photo_blocks', value: 'on' }];
+   const bad = (unreadable_reason: string, doc_type: string) => ({ ...history(1, 0), readable: false, unreadable_reason, doc_type, transactions: [] });
+   const selfie = await go({ files: [photo()], door: 'form', paper: 'papers_payslips' }, bad('Selfie-style picture of a person (blurry head and shoulders), no document and no text', 'other'), [], on);
+   assertEquals([selfie.verdict, selfie.resend_reason, selfie.extracted.photo_unread ?? null], ['resend', 'not_financial', null]);
+   assert(selfie.extracted.unreadable_reason.startsWith('Selfie'), 'read_kind sorts its first words');
+   const blurred = await go({ files: [photo()], door: 'form', paper: 'papers_payslips' }, bad('Too blurry: it looks like a payslip, but no name, date or amount can be read', 'payslip'), [], on);
+   assertEquals([blurred.verdict, blurred.resend_reason, blurred.extracted.photo_unread], ['resend', 'unreadable', 1]);
+});
+
+t('a week of trips: the betting look says it is no account history, and that is an answer', async () => {
+   const trips = (doc_type: string) => ({ ...history(6, 0, { doc_type, institution: 'Test Rides' }), transactions: Array.from({ length: 7 }, (_, i) => tx(day(6 - i), 700 + i, `${9 + i} trips`)) });
+   const h = house();
+   const a = ais(trips('gig_earnings'));
+   const net = ((u: Any, init: Any) =>
+      String(init?.body ?? '').includes('Copy EVERY transaction line') ? Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"lines":[]}' }] } }] })) : a.net(u, init)) as typeof fetch;
+   const codes = (out: Any) => (out.flags ?? []).map((f: Any) => f.code).filter((c: string) => c.startsWith('gambling'));
+   const out: Any = await paperTry({ files: [photo()], door: 'form', paper: 'papers_payslips' }, { svc: h.svc, apiKey: 'ds-key', net });
+   assertEquals([codes(out), out.looks.find((l: Any) => l.look === 'betting')?.photos], [[], 'checked']);
+   // The same answer about a GCash history with rows on it means it saw nothing.
+   const b = ais(trips('gcash_history'));
+   const wallet: Any = await paperTry({ files: [photo()], door: 'form', paper: 'papers_history' }, { svc: h.svc, apiKey: 'ds-key', net: ((u: Any, init: Any) => (String(init?.body ?? '').includes('Copy EVERY transaction line') ? net(u, init) : b.net(u, init))) as typeof fetch });
+   assertEquals(codes(wallet), ['gambling_not_checked']);
+});

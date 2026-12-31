@@ -758,6 +758,28 @@ export const balanceFlags = (doc: Pick<Extracted, 'transactions' | 'opening_bala
    return flags;
 };
 
+/** The same file, rows or ID number on somebody else's account. Also for the later look when our database gave no answer (lateLooks.ts). Pure. */
+export const reusedFlags = (doc: Extracted, ctx: Pick<CheckContext, 'duplicateOf' | 'rowMatches' | 'idMatches'>): Flag[] => {
+   const flags: Flag[] = [];
+   if (ctx.duplicateOf.length) flags.push(sameFileFlag(ctx.duplicateOf.length));
+   const copied = (ctx.rowMatches ?? []).filter((m) => m.share >= 0.6);
+   if (copied.length && allRows(doc).length >= 5) {
+      flags.push({
+         code: 'same_rows_other_account',
+         severity: 'red',
+         detail: `${Math.round(Math.max(...copied.map((m) => m.share)) * 100)}% of these transactions also appear in a document from ${copied.length} other account(s) — likely the same history or a reused template.`
+      });
+   }
+   if (ctx.idMatches) {
+      flags.push({
+         code: 'same_id_other_account',
+         severity: 'red',
+         detail: `The same SSS / PhilHealth / Pag-IBIG / TIN number is on a document from ${ctx.idMatches} other account(s) — a shared payslip template or one person on several accounts.`
+      });
+   }
+   return flags;
+};
+
 export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): Flag[] => {
    const flags: Flag[] = [];
    const tx = doc.transactions;
@@ -765,9 +787,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    const rate = PER_USD[(doc.currency ?? 'PHP').toUpperCase()] ?? null;
 
    // --- Edits -------------------------------------------------------------------------------------
-   if (ctx.duplicateOf.length) {
-      flags.push(sameFileFlag(ctx.duplicateOf.length));
-   }
+   flags.push(...reusedFlags(doc, ctx).filter((f) => f.code === 'same_file_other_account'));
    flags.push(...balanceFlags(doc, ctx.photoRead === true));
    if (doc.rows_put_back)
       flags.push({
@@ -819,14 +839,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          });
       }
    }
-   const copied = (ctx.rowMatches ?? []).filter((m) => m.share >= 0.6);
-   if (copied.length && allRows(doc).length >= 5) {
-      flags.push({
-         code: 'same_rows_other_account',
-         severity: 'red',
-         detail: `${Math.round(Math.max(...copied.map((m) => m.share)) * 100)}% of these transactions also appear in a document from ${copied.length} other account(s) — likely the same history or a reused template.`
-      });
-   }
+   flags.push(...reusedFlags(doc, ctx).filter((f) => f.code === 'same_rows_other_account'));
    for (const a of [doc, ...otherAccounts(doc)].filter((x) => x.doc_type === 'gcash_history')) {
       const refs = gcashRefIssues(a.transactions);
       if (refs.repeated.length) {
@@ -841,13 +854,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       }
    }
 
-   if (ctx.idMatches) {
-      flags.push({
-         code: 'same_id_other_account',
-         severity: 'red',
-         detail: `The same SSS / PhilHealth / Pag-IBIG / TIN number is on a document from ${ctx.idMatches} other account(s) — a shared payslip template or one person on several accounts.`
-      });
-   }
+   flags.push(...reusedFlags(doc, ctx).filter((f) => f.code === 'same_id_other_account'));
    flags.push(...salaryFlags(doc, ctx.otherDocs ?? []));
 
    // --- Identity ----------------------------------------------------------------------------------
@@ -1103,6 +1110,10 @@ export const otherAccountFlags = (doc: Extracted, kycName: string | null): Flag[
       })
    ];
 };
+const EARNINGS_TYPES = new Set<Extracted['doc_type']>(['gig_earnings', 'seller_payout', 'freelance_earnings', 'remittance', 'other']);
+/** A list of what they earned or were sent, no account history: one kind of paper, and not one row of money going out. Pure. */
+export const onlyMoneyIn = (doc: Extracted | null): boolean =>
+   !!doc && EARNINGS_TYPES.has(doc.doc_type) && !doc.accounts?.length && !doc.left_out?.length && allRows(doc).every((t) => t.amount >= 0);
 /** Is this send a money history, so its photos are checked for betting too? A payslip alone is not. Pure. */
 export const countsForGambling = (doc: Extracted | null): boolean =>
    !!doc && (HISTORY_TYPES.has(doc.doc_type) || (Array.isArray(doc.transactions) && allRows(doc).length > 0));

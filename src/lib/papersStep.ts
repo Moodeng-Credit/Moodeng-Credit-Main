@@ -146,7 +146,18 @@ export type PaperSaw = {
    top?: 'shown' | 'not_shown';
    as_of?: string;
    /** wrong_paper: what it is. `orders`: short_earnings. */
-   kind?: 'payslip' | 'history' | 'receipt' | 'home_screen' | 'orders' | 'id_card' | 'credit_card' | 'loan_schedule' | 'chat' | 'other';
+   kind?:
+      | 'payslip'
+      | 'history'
+      | 'receipt'
+      | 'home_screen'
+      | 'orders'
+      | 'id_card'
+      | 'credit_card'
+      | 'loan_schedule'
+      | 'chat'
+      | 'photo'
+      | 'other';
    /** First and last day on it, YYYY-MM-DD. */
    from?: string;
    to?: string;
@@ -278,6 +289,7 @@ const SAW_KINDS = [
    'credit_card',
    'loan_schedule',
    'chat',
+   'photo',
    'other'
 ] as const;
 const SAW_SHAPES = ['one_screen', 'one_day'] as const;

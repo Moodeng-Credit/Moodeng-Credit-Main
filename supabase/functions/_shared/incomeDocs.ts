@@ -59,7 +59,8 @@ import {
 } from './garbledWords.ts';
 import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
 import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleInCopy, sampleModeFrom } from './samplePaper.ts';
-import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, notLookedFlag, OTHERS_UNCHECKED_FLAG, othersNotCheckedFlag, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
+import { seenOnOthers } from './othersLook.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { fetchStillNeeded } from './stillNeeded.ts';
@@ -114,7 +115,7 @@ import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoRe
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { BALANCE_SLACK, BUSINESS_NAME_FLAG, type Extracted, type ExtractedTransaction, type FileFacts, type Flag, HISTORY_TYPES, type IncomeDocStep, type LoanContext, MISSING_PART, type Metrics, NO_INCOME_LEFT, type NotIncome, type Nullable, type PdfInfo, READ_UNRELIABLE, type SalaryDoc, balanceBreakRefs, computeMetrics, countsForGambling, dropInterestTable, gating, isPayroll, money, monthlyIncomeUsd, nameFlags, nameMismatchFlag, notIncomeRows, oddMoneyReason, otherAccountFlags, riskOf, round2, runChecks, salaryCheck, sameFileFlag, scoreOf, scoreParts } from './incomeDocChecks.ts';
+import { onlyMoneyIn, BALANCE_SLACK, BUSINESS_NAME_FLAG, type Extracted, type ExtractedTransaction, type FileFacts, type Flag, HISTORY_TYPES, type IncomeDocStep, type LoanContext, MISSING_PART, type Metrics, NO_INCOME_LEFT, type NotIncome, type Nullable, type PdfInfo, READ_UNRELIABLE, type SalaryDoc, balanceBreakRefs, computeMetrics, countsForGambling, dropInterestTable, gating, isPayroll, money, monthlyIncomeUsd, nameFlags, nameMismatchFlag, notIncomeRows, oddMoneyReason, otherAccountFlags, riskOf, round2, runChecks, salaryCheck, sameFileFlag, scoreOf, scoreParts } from './incomeDocChecks.ts';
 
 // These moved to ./incomeDocChecks.ts and are passed on here, so every old import keeps working.
 export { BUSINESS_NAME_FLAG, FLAG_ONLY, MAX_SLIPS, MIN_MONTH_SHARE, NO_INCOME_LEFT, READ_UNRELIABLE, balanceBreakRefs, balanceFlags, computeMetrics, dropInterestTable, hasRegularPay, monthlyIncome, monthlyIncomeUsd, nameFlags, nameMismatchFlag, neverPayRefs, notIncomeRows, otherAccountFlags, phoneKey, riskOf, runChecks, salaryCheck, salaryFlags, saysPay, scoreOf, scoreParts, statementNumber } from './incomeDocChecks.ts';
@@ -722,7 +723,7 @@ const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
-   { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
+   { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account', OTHERS_UNCHECKED_FLAG] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
    { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
    { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call', 'payslip_loans'] }
@@ -1524,7 +1525,7 @@ export const betterRows = (first: Extracted, again: Extracted): Extracted =>
  * photos, so when one comes back half (or doesn't add up: the recheck) up to three are read together. Any picture not
  * read = the whole read throws; half a history is never handed on.
  */
-const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean, tops: Map<number, PageTop>): Promise<Extracted[]> => {
+const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean, tops: Map<number, PageTop>, onlyPage = false): Promise<Extracted[]> => {
    // A second look that got no answer is given up, and the first read stands. Not when it waits for Claude's batch
    // (claudeLine.ts): then the whole read waits, so Claude's papers get the same second looks Gemini's do.
    const noAnswer = <T,>(instead: T) => (err: unknown): T => {
@@ -1556,7 +1557,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    // Which pictures show the newest end of the list (listTop.ts). A scanned PDF's page is no screen.
    for (const [i, raw] of answers.entries()) if (!pdfPage(from + i)) tops.set(from + i + 1, pageTop(raw));
    const first = answers.map((raw, i) => onPage(norm(raw), from + i + 1));
-   const unread = (doc: Extracted, i: number) => open.refuseUnread === true && !cutOffRefused(doc) && photoUnread(doc, pdfPage(from + i));
+   const unread = (doc: Extracted, i: number) => open.refuseUnread === true && !cutOffRefused(doc) && photoUnread(doc, pdfPage(from + i), onlyPage);
    // A clear photo that is not proof of income: nothing to count, but it goes on the read (left_out).
    const seen = (doc: Extracted, i: number): Extracted =>
       open.refuseUnread !== true || doc.readable || cutOffRefused(doc) || pdfPage(from + i) ? doc : { ...doc, left_out: [{ page: from + i + 1, what: doc.unreadable_reason ?? 'not proof of income', ...(doc.doc_type !== 'other' ? { paper: true as const } : {}) }] };
@@ -1704,7 +1705,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const readRun = async (from: number, run: ChatPart[][], system: string): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const photos = photosOf(from, run).filter((p): p is PagePhoto => p !== null);
       if (open.photoReader && photos.length === run.length) {
-         const docs = await readPhotos(open.photoReader, photos, from, system, open, (page) => pages[page]?.pdf === true, tops);
+         const docs = await readPhotos(open.photoReader, photos, from, system, open, (page) => pages[page]?.pdf === true, tops, pages.length === 1);
          return { docs, whole: docs.length === 1 };
       }
       if (run.length <= 3) {
@@ -2696,12 +2697,13 @@ export const SALES_ALONE_NOTE = 'Their own sales record: they wrote it themselve
  * approving it by hand sets no limit from it. `sells` = public.papers_sells said so. `sameFile` = how many other accounts
  * sent this very file: red, and the first thing the team reads. Pure.
  */
-export const salesRecordPatch = (doc: Extracted, sells: boolean, sameFile = 0): Record<string, unknown> | null => {
+/** `sameFile` = how many other accounts sent it; null = our database gave no answer. */
+export const salesRecordPatch = (doc: Extracted, sells: boolean, sameFile: number | null = 0): Record<string, unknown> | null => {
    const sales = (doc.transactions ?? []).filter((t) => t.amount > 0);
    if (!sells || !doc.readable || doc.doc_type !== 'other' || !sales.length) return null;
    const total = Math.round(sales.reduce((sum, t) => sum + t.amount, 0)).toLocaleString('en-US');
-   const flags = sameFile > 0 ? [sameFileFlag(sameFile)] : [];
-   const memo = `${flags.map((f) => `🚨 Fraud signs: ${f.detail}\n`).join('')}${SALES_ALONE_NOTE}\n🧾 ${sales.length} line${sales.length === 1 ? '' : 's'} with an amount, ${(doc.currency ?? 'PHP').toUpperCase()} ${total} in all as written.`;
+   const flags: Flag[] = sameFile === null ? [othersNotCheckedFlag()] : sameFile > 0 ? [sameFileFlag(sameFile)] : [];
+   const memo = `${flags.map((f) => `${f.severity === 'red' ? '🚨 Fraud signs' : '🟠'}: ${f.detail}\n`).join('')}${SALES_ALONE_NOTE}\n🧾 ${sales.length} line${sales.length === 1 ? '' : 's'} with an amount, ${(doc.currency ?? 'PHP').toUpperCase()} ${total} in all as written.`;
    return {
       status: 'done',
       verdict: 'needs_review',
@@ -2709,7 +2711,7 @@ export const salesRecordPatch = (doc: Extracted, sells: boolean, sameFile = 0): 
       extracted: doc,
       metrics: { ...computeMetrics({ ...doc, transactions: [], payslip: null }), income_in: null },
       flags,
-      risk: flags.length ? 'red' : null,
+      risk: flags.some((f) => f.severity === 'red') ? 'red' : null,
       score: null,
       questions: null,
       error: null,
@@ -2733,7 +2735,7 @@ const INVOICE_WORDS = /\binvoices?\b/i;
  * salesRecordPatch: no decision, questions, score, AI opinion or income figure. `sameFile` = how many other accounts sent
  * this very file: red, and the first thing the team reads. Pure.
  */
-export const invoicePatch = (doc: Extracted, sameFile = 0): Record<string, unknown> | null => {
+export const invoicePatch = (doc: Extracted, sameFile: number | null = 0): Record<string, unknown> | null => {
    if (doc.doc_type !== 'other' || doc.photo_unread) return null;
    const fields = doc.fields ?? [];
    const words = [doc.unreadable_reason, ...(doc.left_out ?? []).map((l) => l.what), ...fields.map((f) => `${f.label} ${f.value}`)].join(' ');
@@ -2741,8 +2743,8 @@ export const invoicePatch = (doc: Extracted, sameFile = 0): Record<string, unkno
    const amounts = fields.filter((f) => /total|amount/i.test(f.label)).map((f) => Number(f.value.replace(/[^0-9.]/g, '')));
    const amount = Math.max(0, ...amounts.filter(Number.isFinite));
    if (!amount) return null;
-   const flags = sameFile > 0 ? [sameFileFlag(sameFile)] : [];
-   const memo = `${flags.map((f) => `🚨 Fraud signs: ${f.detail}\n`).join('')}${INVOICE_ALONE_NOTE}\n🧾 ${(doc.currency ?? 'PHP').toUpperCase()} ${Math.round(amount).toLocaleString('en-US')} as written.`;
+   const flags: Flag[] = sameFile === null ? [othersNotCheckedFlag()] : sameFile > 0 ? [sameFileFlag(sameFile)] : [];
+   const memo = `${flags.map((f) => `${f.severity === 'red' ? '🚨 Fraud signs' : '🟠'}: ${f.detail}\n`).join('')}${INVOICE_ALONE_NOTE}\n🧾 ${(doc.currency ?? 'PHP').toUpperCase()} ${Math.round(amount).toLocaleString('en-US')} as written.`;
    return {
       status: 'done',
       verdict: 'needs_review',
@@ -2750,7 +2752,7 @@ export const invoicePatch = (doc: Extracted, sameFile = 0): Record<string, unkno
       extracted: { ...doc, readable: true, unreadable_reason: null },
       metrics: { ...computeMetrics({ ...doc, transactions: [], payslip: null }), income_in: null },
       flags,
-      risk: flags.length ? 'red' : null,
+      risk: flags.some((f) => f.severity === 'red') ? 'red' : null,
       score: null,
       questions: null,
       error: null,
@@ -3989,7 +3991,9 @@ export const analyseIncomeDocument = async (
    const photoRows = (d: Extracted, photo: PhotoCheck | null) => ({
       redCode: GAMBLING_FLAG,
       history: countsForGambling(d),
-      rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) || (photo?.files ?? 0) >= photoFiles.files.length ? allRows(d).length : 0
+      // The betting read answers "no lines" for a paper that is no account history (its own instructions say so): right for a week of trips,
+      // a sale, a remittance slip or a notebook, and not a failed check (2026-12-31, five made-up papers).
+      rowsFromPhotos: !onlyMoneyIn(d) && (loaded.every((f) => IMAGE_TYPES.has(f.mime)) || (photo?.files ?? 0) >= photoFiles.files.length) ? allRows(d).length : 0
    });
 
    // Printed words that came out wrong, on any photo (garbledWords.ts). Runs next to the read as well.
@@ -4248,6 +4252,11 @@ export const analyseIncomeDocument = async (
          if (questions.length) await askOnMessengerIfWaiting(supabase, id);
          return result;
       }
+      // How many other accounts sent this file; null = no answer from our database.
+      const sentByOthers = async (): Promise<number | null> => {
+         const seen = await seenOnOthers(supabase, row.user_id, { hashes });
+         return seen.answered ? (await notTheirOwn(supabase, row.user_id, seen.files.map((r) => r.user_id))).size : null;
+      };
       // Someone who sells: their own sales record waits for the team (salesRecordPatch). Read once more with the words for
       // one when the first read saw no sales in it. Not a seller, any failure or no time left: exactly as before.
       const { data: sells } = await supabase.rpc('papers_sells', { p_user: row.user_id });
@@ -4267,9 +4276,8 @@ export const analyseIncomeDocument = async (
       }
       if (sales) {
          // The same file on another account: it waits for the team as a fraud sign, never as a plain sales record.
-         const { data: others } = await supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id);
-         const strangers = await notTheirOwn(supabase, row.user_id, (others ?? []).map((r) => r.user_id));
-         if (strangers.size) sales = salesRecordPatch(sales.extracted as Extracted, true, strangers.size) ?? sales;
+         const others = await sentByOthers();
+         if (others !== 0) sales = salesRecordPatch(sales.extracted as Extracted, true, others) ?? sales;
          keepCopy();
          return finish(
             { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
@@ -4279,9 +4287,8 @@ export const analyseIncomeDocument = async (
       // An invoice they wrote, from someone with no payslip: the same, whatever they do for work.
       let invoice = invoicePatch(doc);
       if (invoice) {
-         const { data: others } = await supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id);
-         const strangers = await notTheirOwn(supabase, row.user_id, (others ?? []).map((r) => r.user_id));
-         if (strangers.size) invoice = invoicePatch(doc, strangers.size) ?? invoice;
+         const others = await sentByOthers();
+         if (others !== 0) invoice = invoicePatch(doc, others) ?? invoice;
          keepCopy();
          return finish(
             { ...invoice, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
@@ -4342,14 +4349,8 @@ export const analyseIncomeDocument = async (
    // The other accounts of this send (docAccounts.ts), each a history of its own.
    const others = otherAccounts(doc);
 
-   const [{ data: dupes }, { data: sameRows }, { data: sameIds }, { data: mine }] = await Promise.all([
-      supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id),
-      keys.length >= 5
-         ? supabase.from('income_documents').select('user_id, row_keys').overlaps('row_keys', keys).neq('user_id', row.user_id).limit(20)
-         : Promise.resolve({ data: [] as Array<{ user_id: string; row_keys: string[] }> }),
-      idHashes.length
-         ? supabase.from('income_documents').select('user_id').overlaps('id_hashes', idHashes).neq('user_id', row.user_id).limit(20)
-         : Promise.resolve({ data: [] as Array<{ user_id: string }> }),
+   const [{ answered: othersAnswered, files: dupes, rows: sameRows, ids: sameIds }, { data: mine }] = await Promise.all([
+      seenOnOthers(supabase, row.user_id, { hashes, keys, idHashes }),
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
@@ -4362,7 +4363,7 @@ export const analyseIncomeDocument = async (
          .limit(8)
    ]);
    // Their own second account is not "somebody else" (ownAccounts.ts).
-   const seenOn = [...(dupes ?? []), ...(sameRows ?? []), ...(sameIds ?? [])].map((r: { user_id: string }) => r.user_id);
+   const seenOn = [...dupes, ...sameRows, ...sameIds].map((r) => r.user_id);
    const strangers = await notTheirOwn(supabase, row.user_id, seenOn);
    const otherDocs = [
       ...others,
@@ -4387,9 +4388,9 @@ export const analyseIncomeDocument = async (
       pdfs,
       step,
       files: facts,
-      rowMatches: (sameRows ?? []).filter((r) => strangers.has(r.user_id)).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
-      duplicateOf: (dupes ?? []).filter((r) => strangers.has(r.user_id)),
-      idMatches: new Set((sameIds ?? []).map((r: { user_id: string }) => r.user_id).filter((u: string) => strangers.has(u))).size,
+      rowMatches: sameRows.filter((r) => strangers.has(r.user_id)).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
+      duplicateOf: dupes.filter((r) => strangers.has(r.user_id)),
+      idMatches: new Set(sameIds.map((r) => r.user_id).filter((u) => strangers.has(u))).size,
       otherDocs,
       kycName: kyc?.full_name ?? null,
       // Our own band is not something they said: "10_14k" was read as "said 10 a month".
@@ -4418,6 +4419,7 @@ export const analyseIncomeDocument = async (
    if (copiedSample) flags.push(sampleFlag(copiedSample));
    if (sampleOpen.length && !sample) flags.push(notLookedFlag(SAMPLE_UNCHECKED_FLAG, sampleOpen.map((p) => loaded[p.file ?? 0]?.name ?? 'a photo')));
    if (garbledOpen.length && !garbled) flags.push(notLookedFlag(GARBLED_UNCHECKED_FLAG, garbledOpen.map((i) => wordsFiles[i] ?? 'a photo')));
+   if (!othersAnswered) flags.push(othersNotCheckedFlag());
    flags.push(...madeUp.map(madeUpFlag));
    if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
