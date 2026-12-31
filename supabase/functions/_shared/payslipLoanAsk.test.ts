@@ -33,7 +33,7 @@ const ids = (i: DoubtInput, p: ReturnType<typeof paper> | null = paper()) => pay
 Deno.test('"no debts" at sign-up and a loan on the payslip just read: asked now, with no loan request', () => {
    const [q, ...rest] = payslipLoanQuestions(input(), paper());
    assertEquals([q.id, q.kind, rest.length], ['d_debts_payslip', 'text', 0]);
-   assertEquals(q.en, 'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay, and when is the last payment?');
+   assertEquals(q.en, 'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay?');
 });
 
 Deno.test('they told us about a debt, or the payslip takes no loan: nothing is asked', () => {

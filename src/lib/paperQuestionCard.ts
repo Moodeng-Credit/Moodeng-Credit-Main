@@ -1,9 +1,9 @@
 // How one question about a paper is shown and answered (George, 2026-12-31: 35 shown, 6 answered in a day; every one of them was a box
 // to write in). From the question as the server sends it: its short title, the line under it, and the way to answer: two buttons, a few
 // answers to tap, a number, a photo, or words. Only the id and the kind decide, never the words of the question: the AI writes some of
-// them. What is sent back is what it always was: words, or a photo. Pure. Drawn by @/components/PaperQuestionBox.
+// them. One thing more: a question about several loans or deductions carries them (`items`), and each gets a small box of its own. What is sent back is what it always was: words, or a photo. Pure. Drawn by @/components/PaperQuestionBox.
 import { BILL_NAME_COPY } from '@/lib/billName';
-import { type PaperAsk, type PaperQuestion, type PapersLanguage, SAW_APPS, SKIP_IS_AN_ANSWER } from '@/lib/papersStep';
+import { type PaperAsk, type PaperQuestion, type PapersLanguage, type QuestionItem, SAW_APPS, SKIP_IS_AN_ANSWER } from '@/lib/papersStep';
 
 export type CardLanguage = PapersLanguage | 'id';
 /** `say` is sent, `label` is on the button. */
@@ -12,7 +12,9 @@ export type AmountBox = { id: 'low' | 'high'; label: string | null; must: boolea
 export type QuestionWay =
    | { way: 'yes_no'; taps: [QuestionTap, QuestionTap] }
    /** `other` opens the box for their own words. */
-   | { way: 'choice'; taps: QuestionTap[]; other: string }
+   | { way: 'choice'; taps: QuestionTap[]; other: string; hint: string | null }
+   /** One box for each loan or deduction. */
+   | { way: 'items'; items: QuestionItem[] }
    | { way: 'amount'; boxes: AmountBox[]; every: QuestionTap[]; says: 'pay' | 'left' | 'earns'; quick: QuestionTap | null }
    | { way: 'photo' }
    /** files = more papers can be the answer too. */
@@ -41,12 +43,13 @@ const pick = (lang: CardLanguage, en: string, fil: string, id = en) => (lang ===
 export const questionAbout = (id: string): string => id.replace(/^r\d+_/, '');
 
 /** The ways an answer can be given, by what the question is about. No entry = words. FIL: native check */
-function wayOf(about: string, kind: PaperQuestion['kind'], lang: CardLanguage): QuestionWay {
+function wayOf(about: string, { kind, items }: PaperQuestion, lang: CardLanguage): QuestionWay {
    if (kind === 'photo') return { way: 'photo' };
    const who = BILL_NAME_COPY[lang === 'fil' ? 'fil' : 'en'].who;
    const words = (quick: QuestionTap | null = null): QuestionWay => ({ way: 'words', files: kind === 'file', quick });
    // Pesos and Philippine banks: never asked in Indonesia.
    if (lang === 'id' && about.startsWith('d_')) return words();
+   if (items?.length) return { way: 'items', items };
    switch (about) {
       case 'p1':
          return { way: 'yes_no', taps: [tap('yes', pick(lang, 'Yes', 'Oo', 'Ya')), tap('no', pick(lang, 'No', 'Hindi', 'Tidak'))] };
@@ -59,7 +62,9 @@ function wayOf(about: string, kind: PaperQuestion['kind'], lang: CardLanguage): 
                tap('parent', lang === 'id' ? 'Orang tuaku' : who.parent),
                tap('employer', pick(lang, 'My employer', 'Employer ko', 'Tempat kerjaku'))
             ],
-            other: lang === 'id' ? 'Orang lain' : who.other
+            other: lang === 'id' ? 'Orang lain' : who.other,
+            // The taps say why the paper came. Somebody else does not.
+            hint: pick(lang, 'Who is it, and why this paper?', 'Sino ito, at bakit ang papel na ito?', 'Siapa, dan kenapa dokumen ini?')
          };
       case 'd_help_agree':
          return {
@@ -69,14 +74,16 @@ function wayOf(about: string, kind: PaperQuestion['kind'], lang: CardLanguage): 
                tap('not_told', pick(lang, 'They don’t know yet', 'Hindi pa nila alam')),
                tap('against', pick(lang, 'They know, but it’s not OK', 'Alam nila, pero hindi OK'))
             ],
-            other: pick(lang, 'Something else', 'Iba pa')
+            other: pick(lang, 'Something else', 'Iba pa'),
+            hint: null
          };
       case 'd_pay_stopped':
       case 'd_pay_from_self':
          return {
             way: 'choice',
             taps: Object.entries(SAW_APPS).map(([id, name]) => tap(id, name)),
-            other: pick(lang, 'Another one', 'Iba pa')
+            other: pick(lang, 'Another one', 'Iba pa'),
+            hint: null
          };
       case 'd_pay_amount':
          return {
@@ -181,13 +188,15 @@ export function questionCard(ask: PaperAsk, lang: CardLanguage, own = true): Que
    const [question] = inOrder(ask.open);
    if (!question) return null;
    const about = questionAbout(question.id);
-   const way = wayOf(about, question.kind, lang);
+   const way = wayOf(about, question, lang);
    const of = Math.max(ask.total, ask.open.length);
    const words = (own && SHORT[about]?.(lang)) || questionWords(question.q, 'quick' in way && way.quick !== null);
    return {
       question,
       about,
       ...words,
+      // Their names and amounts stand next to the boxes: not twice.
+      ...(way.way === 'items' && way.items.length > 1 ? { fact: words.fact?.replace(/: ₱[^]*$/, '.') ?? null } : {}),
       // Two boxes that say "lowest" and "highest" need no sentence about it.
       ...(way.way === 'amount' && way.boxes.length > 1 ? { help: null } : {}),
       picture: PICTURES[about] ?? PICTURE,
@@ -227,6 +236,28 @@ export function amountAnswer(
    return pick(lang, `${range} each payday`, `${range} kada payday`);
 }
 
+/** What they said about one of them so far. `is` = what it is, when that is what we ask · paid = nothing left. */
+export type ItemSaid = { is?: 'loan' | 'other'; paid?: boolean; left?: string; what?: string };
+/** The whole answer has to fit in the 500 letters an answer may have, with six of them. */
+export const itemWordsMax = (count: number): number => (count > 3 ? 24 : 60);
+/** Each one as the paper prints it, then what they said. Null while one is still open. FIL: native check. Pure. */
+export function itemsAnswer(items: readonly QuestionItem[], said: ReadonlyArray<ItemSaid | undefined>, lang: CardLanguage): string | null {
+   const money = (n: number) => `₱${n.toLocaleString('en-US')}`;
+   const parts = items.map((item, i): string | null => {
+      const s = said[i] ?? {};
+      if (item.want === 'what' && s.is === 'other') return s.what?.trim() || null;
+      if (item.want === 'what' && s.is !== 'loan') return null;
+      const left = pesos(s.left);
+      const owed = s.paid
+         ? pick(lang, 'all paid', 'bayad na lahat')
+         : left
+           ? pick(lang, `${money(left)} is left`, `${money(left)} pa ang natitira`)
+           : null;
+      return owed && item.want === 'what' ? pick(lang, `a loan, ${owed}`, `utang, ${owed}`) : owed;
+   });
+   return parts.every((p) => p !== null) ? items.map((item, i) => `${item.label} (${money(item.amount)}): ${parts[i]}`).join('; ') : null;
+}
+
 /** The words of the card itself. FIL: native check */
 export const QUESTION_COPY = {
    en: {
@@ -235,7 +266,14 @@ export const QUESTION_COPY = {
       inWords: 'Answer in words',
       amount: 'Amount in pesos',
       often: 'How often?',
-      later: 'Skip for now'
+      later: 'Skip for now',
+      again: (n: number) =>
+         n > 1 ? 'No need to send it again. A few questions about it:' : 'No need to send it again. One question about it:',
+      paid: 'All paid',
+      loan: 'A loan',
+      notLoan: 'Something else',
+      what: 'What is it for?',
+      left: 'How much is left?'
    },
    fil: {
       of: (n: number, of: number) => `${n} sa ${of}`,
@@ -243,7 +281,16 @@ export const QUESTION_COPY = {
       inWords: 'Sagutin sa sariling salita',
       amount: 'Halaga sa piso',
       often: 'Gaano kadalas?',
-      later: 'Laktawan muna'
+      later: 'Laktawan muna',
+      again: (n: number) =>
+         n > 1
+            ? 'Hindi na kailangang i-send ulit. May ilang tanong lang tungkol dito:'
+            : 'Hindi na kailangang i-send ulit. Isang tanong lang tungkol dito:',
+      paid: 'Bayad na lahat',
+      loan: 'Utang',
+      notLoan: 'Iba pa',
+      what: 'Para saan ito?',
+      left: 'Magkano pa ang natitira?'
    },
    id: {
       of: (n: number, of: number) => `${n} dari ${of}`,
@@ -251,6 +298,13 @@ export const QUESTION_COPY = {
       inWords: 'Jawab dengan kata-kata',
       amount: 'Jumlah dalam peso',
       often: 'Seberapa sering?',
-      later: 'Lewati dulu'
+      later: 'Lewati dulu',
+      again: (n: number) =>
+         n > 1 ? 'Tidak perlu kirim lagi. Hanya beberapa pertanyaan tentang ini:' : 'Tidak perlu kirim lagi. Satu pertanyaan tentang ini:',
+      paid: 'Sudah lunas',
+      loan: 'Pinjaman',
+      notLoan: 'Yang lain',
+      what: 'Untuk apa?',
+      left: 'Berapa sisanya?'
    }
 } as const satisfies Record<CardLanguage, unknown>;

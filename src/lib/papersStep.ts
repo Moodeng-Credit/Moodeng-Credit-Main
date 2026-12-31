@@ -57,9 +57,12 @@ const CODES: readonly PaperCode[] = [
 
 /** One question our AI has about what they sent: typed, a screenshot, or "can you add more?" (a new send, or typed). */
 /** optional = it shows, and the request goes out without an answer (the two payslip questions, George 2026-11-20). */
-export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo'; optional?: true };
+export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo'; optional?: true; items?: QuestionItem[] };
+/** One loan or deduction the question is about: its name on the paper, the amount there, and what we want to know. The server's AskItem. */
+export type QuestionItem = { label: string; amount: number; want: 'left' | 'what' };
 /** The questions still open about the newest send for a paper. total = with the answered ones. */
-export type PaperAsk = { doc: string; total: number; open: PaperQuestion[] };
+/** again = they sent this paper again and left the question on the one before open: said once, nothing has to be sent. */
+export type PaperAsk = { doc: string; total: number; open: PaperQuestion[]; again?: true };
 
 export type Paper = {
    id: PaperId;
@@ -206,6 +209,19 @@ export const keepDates = (text: string): string =>
       // "1 to 15 Dec": the first day never stands alone at the end of a line.
       .replace(/(\d{1,2}) (?=(?:to|hanggang) \d)/g, '$1\u00a0');
 
+/** All of them as they should be, or none: then the question is answered in words. Pure. */
+export const parseQuestionItems = (raw: unknown): QuestionItem[] | undefined => {
+   if (!Array.isArray(raw) || !raw.length || raw.length > 6) return undefined;
+   const items = raw.flatMap((x: unknown): QuestionItem[] => {
+      const i = x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
+      const label = typeof i.label === 'string' ? i.label.trim() : '';
+      return label && typeof i.amount === 'number' && i.amount > 0 && (i.want === 'left' || i.want === 'what')
+         ? [{ label, amount: i.amount, want: i.want }]
+         : [];
+   });
+   return items.length === raw.length ? items : undefined;
+};
+
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
@@ -213,17 +229,24 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    const open = r.open.flatMap((item): PaperQuestion[] => {
       const q = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
       if (typeof q.id !== 'string' || !q.id || typeof q.q !== 'string' || !q.q.trim()) return [];
+      const items = parseQuestionItems(q.items);
       return [
          {
             id: q.id,
             q: q.q.trim(),
             kind: q.kind === 'photo' || q.kind === 'file' ? q.kind : 'text',
-            ...(q.optional === true ? { optional: true as const } : {})
+            ...(q.optional === true ? { optional: true as const } : {}),
+            ...(items ? { items } : {})
          }
       ];
    });
    if (!open.length) return null;
-   return { doc: r.doc, total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length, open };
+   return {
+      doc: r.doc,
+      total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length,
+      open,
+      ...(r.again === true ? { again: true as const } : {})
+   };
 };
 
 const SAW_KINDS = ['payslip', 'history', 'receipt', 'home_screen', 'orders', 'other'] as const;

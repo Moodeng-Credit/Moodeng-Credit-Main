@@ -949,5 +949,11 @@ export const idPapers: Record<string, string> = {
    'Nobody helps me': 'Tidak ada yang membantu',
    'Only me': 'Hanya aku',
    'No side income': 'Tidak ada penghasilan tambahan',
-   'Answer in words': 'Jawab dengan kata-kata'
+   'Answer in words': 'Jawab dengan kata-kata',
+   'A loan': 'Pinjaman',
+   'What is it for?': 'Untuk apa?',
+   'How much is left?': 'Berapa sisanya?',
+   'Who is it, and why this paper?': 'Siapa, dan kenapa dokumen ini?',
+   'No need to send it again. One question about it:': 'Tidak perlu kirim lagi. Satu pertanyaan tentang ini:',
+   'No need to send it again. A few questions about it:': 'Tidak perlu kirim lagi. Hanya beberapa pertanyaan tentang ini:'
 };
