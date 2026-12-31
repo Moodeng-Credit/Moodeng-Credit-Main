@@ -151,8 +151,9 @@ t('no credit: it waits, the team is told once, then the result comes without a s
    const ok = await withAi('up', () => retryPapers(svc, {}, deps(svc)));
    assertEquals([ok.out.status, doc.status, doc.read_retry_at], ['done', 'done', null]);
    assertEquals(ok.posts.filter((p) => /^send(Document|Photo|MediaGroup)/.test(p)).length, 0);
-   assertEquals(ok.posts.filter((p) => /read now \(our first read did not work/.test(p)).length, 1);
-   assertEquals(ok.posts.filter((p) => /Proof of income from/.test(p)).length, 1);
+   // The result names the person in its first line (proofPost.ts), once: it stands alone, with no first post above it.
+   assertEquals(ok.posts.filter((p) => /· Ana Cruz/.test(p.split('\n')[0])).length, 1);
+   assertEquals(ok.posts.filter((p) => /Proof of income from/.test(p)).length, 0);
 });
 
 t('a paper that will not read: three more tries, then the team opens it', async () => {

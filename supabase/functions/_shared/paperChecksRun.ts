@@ -229,10 +229,12 @@ const sumText = (papers: ReadonlyArray<Pick<ReturnType<typeof placesOf>, 'in_the
 };
 const BALANCE_CODES = new Set(['running_balance', 'balance_math', 'read_unreliable', 'read_slips', 'rows_incomplete', GCASH_LIST_GAPS]);
 /**
- * The same for papers sent on the form (kyc-cross-check {"form_balance_dry": <days>}): what the saved read says about its balances today, next to what
+ * The same for papers sent on the form (kyc-cross-check {"form_balance_dry": <days>}, or {"days", "from", "count"}: a long span runs out of
+ * compute, so it goes in slices, the newest first): what the saved read says about its balances today, next to what
  * was saved with it. Reads saved rows only; saves and tells nothing.
  */
-export async function formBalanceDry(svc: SupabaseClient, days: number) {
+export async function formBalanceDry(svc: SupabaseClient, days: number, part: { from: number; count: number } | null = null) {
+   const { from, count } = part ?? { from: 0, count: 500 };
    const { data, error } = await svc
       .from('income_documents')
       .select('id, doc_type, created_at, decision, verdict, files, flags, extracted')
@@ -240,7 +242,8 @@ export async function formBalanceDry(svc: SupabaseClient, days: number) {
       .in('doc_type', ['gcash_history', 'maya_history', 'bank_statement'])
       .gte('created_at', new Date(Date.now() - days * 86_400_000).toISOString())
       .order('created_at', { ascending: false })
-      .limit(500);
+      .order('id')
+      .range(from, from + count - 1);
    if (error) return { ok: false, error: error.message };
    const rows = (data ?? []) as Array<{ id: string; doc_type: string; created_at: string; decision: string | null; verdict: string | null; files: Array<{ mime?: string; path?: string }> | null; flags: Flag[] | null; extracted: Extracted | null }>;
    const papers = [];
@@ -267,7 +270,8 @@ export async function formBalanceDry(svc: SupabaseClient, days: number) {
    }
    const had = papers.filter((p) => p.was.some((c) => c.startsWith('running_balance')));
    const has = (p: { now: string[] }) => p.now.some((c) => c.startsWith('running_balance'));
-   return { ok: true, histories: rows.length, running_balance_was: had.length, loses_it: had.filter((p) => !has(p)).length, keeps_it: had.filter(has).length, gets_it: papers.filter((p) => has(p) && !had.includes(p)).length, places_in_pdfs: sumText(papers), papers };
+   // A full slice: there may be more. The next one starts here.
+   return { ok: true, ...(part ? { from, next: rows.length === count ? from + count : null } : {}), histories: rows.length, running_balance_was: had.length, loses_it: had.filter((p) => !has(p)).length, keeps_it: had.filter(has).length, gets_it: papers.filter((p) => has(p) && !had.includes(p)).length, places_in_pdfs: sumText(papers), papers };
 }
 
 /**

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { nearDatabase } from '@/lib/supabase/functionRegion';
+
 interface TelegramAuthButtonProps {
    onAuth?: (authData: Record<string, string>) => void;
    /**
@@ -57,7 +59,8 @@ export default function TelegramAuthButton({
       if (!useRedirect) return;
       const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
       if (!supabaseUrl) return;
-      fetch(`${supabaseUrl}/functions/v1/telegram-login`, { method: 'OPTIONS' }).catch(() => {});
+      // The same region the real call will run in, or this warms a copy nobody uses.
+      fetch(nearDatabase(`${supabaseUrl}/functions/v1/telegram-login`), { method: 'OPTIONS' }).catch(() => {});
    }, [useRedirect]);
 
    useEffect(() => {
@@ -67,7 +70,7 @@ export default function TelegramAuthButton({
          buttonSize,
          hideLoading,
          requestWriteAccess,
-         useRedirect,
+         useRedirect
       });
 
       if (!botUsername) {

@@ -517,3 +517,14 @@ t('changed numbers, before the automatic yes: a find is for a person, no answer 
    assertEquals([alone.status, alone.ok, alone.nothing_saved, alone.find, alone.pairs, looks, alone.saved], [200, true, true, true, [true, true, true], 3, undefined]);
    assertEquals((await send([], { numbers_look: { reads: 9 } })).status, 400);
 });
+
+t('a picture the reader calls no paper ends as a wrong paper through the whole form; a blurred payslip as one to send again', async () => {
+   const settings = [{ key: 'unread_photo_blocks', value: 'on' }];
+   const says = (unreadable_reason: string, doc_type: string) => go({ files: [photo()], door: 'form', paper: 'papers_payslips' }, history(1, 0, { readable: false, unreadable_reason, doc_type, transactions: [], institution: null }), [], settings);
+   const wrong = await says('Not proof of income: blurry avatar or abstract graphic, not a financial document', 'other');
+   assertEquals([wrong.verdict, wrong.resend_reason], ['resend', 'not_financial']);
+   const person = await says('Selfie-style picture of a person (blurry head and shoulders), no document and no text', 'other');
+   assertEquals([person.verdict, person.resend_reason], ['resend', 'not_financial']);
+   const blurred = await says('Too blurry: it looks like a payslip, but no name, date or amount can be read', 'payslip');
+   assertEquals([blurred.verdict, blurred.resend_reason], ['resend', 'unreadable']);
+});
