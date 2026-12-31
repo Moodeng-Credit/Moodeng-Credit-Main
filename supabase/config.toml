@@ -53,6 +53,10 @@ verify_jwt = false
 [functions.email-unsubscribe]
 verify_jwt = false
 
+# Checks every caller itself: the borrower's session, or X-Admin-Token (not a JWT) for a try that saves nothing.
+[functions.sort-pictures]
+verify_jwt = false
+
 [functions.check-loan-input]
 verify_jwt = true
 
