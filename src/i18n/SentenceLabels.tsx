@@ -14,9 +14,16 @@ export function UniqueLendersLabel({ count }: { count: number }) {
    return <>{useSentences().uniqueLenders(count)}</>;
 }
 
-export function MoreCharactersLabel({ count, toGo = false }: { count: number; toGo?: boolean }) {
-   const sentences = useSentences();
-   return <>{toGo ? sentences.moreCharactersToGo(count) : sentences.moreCharacters(count)}</>;
+export function MoreCharactersLabel({ count }: { count: number }) {
+   return <>{useSentences().moreCharacters(count)}</>;
+}
+
+export function LettersMissingLabel({ count }: { count: number }) {
+   return <>{useSentences().lettersMissing(count)}</>;
+}
+
+export function LettersLeftLabel({ count }: { count: number }) {
+   return <>{useSentences().lettersLeft(count)}</>;
 }
 
 export function FundLoanTitle({ name }: { name: string }) {

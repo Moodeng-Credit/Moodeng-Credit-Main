@@ -631,6 +631,9 @@ export const thBoardRequest: Record<string, string> = {
    'Step 1 of 4: Your goal': 'ขั้นตอนที่ 1 จาก 4: เป้าหมายของคุณ',
    'Step 1 of 4: Book call': 'ขั้นตอนที่ 1 จาก 4: นัดวิดีโอคอล',
    'Step 1 of 4: Messenger': 'ขั้นตอนที่ 1 จาก 4: Messenger',
+   'Write in English.': 'เขียนเป็นภาษาอังกฤษ',
+   'Like this:': 'ตัวอย่าง:',
+   'Long enough': 'ยาวพอแล้ว',
    'Please add a little more — at least 40 characters (12/41).': 'เขียนเพิ่มอีกนิด อย่างน้อย 40 ตัวอักษร (12/41)',
    // The slide that sends the request, and the cover while it goes out.
    'Slide to send your request': 'เลื่อนเพื่อส่งคำขอของคุณ',

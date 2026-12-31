@@ -42,7 +42,8 @@ import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
-import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
+import { currentSentences } from '@/i18n/sentences';
+import { LettersLeftLabel, LettersMissingLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
 import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
 import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
@@ -89,7 +90,14 @@ import { withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushSupported } from '@/lib/push/webPushClient';
 import { type QuickQuestion } from '@/lib/quickQuestions';
-import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
+import {
+   checkReasonQuality,
+   looksNotEnglish,
+   REASON_MAX_LENGTH,
+   reasonLeft,
+   reasonLength,
+   reasonMissing
+} from '@/lib/reasonQuality';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import type { ContinueCheck } from '@/lib/requestStatus';
 import { saveSecondContact, type SecondContactApp } from '@/lib/secondContact';
@@ -981,6 +989,7 @@ export default function LoanRequestModal({
    // open, with the same steps as everyone (papers and video questions too), and the ID check comes last.
    // Indonesia track: they did ID + liveness, contacts, bio and the call in /id/onboarding, so only a
    // missing Moodeng wallet locks the form, and the ID check never runs at the end of a request.
+   const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
    const formLocked = !isPending && journey.onboarding && (!isIdLoan || journey.stage === 'wallet');
    const verifyAtSubmit = !isIdLoan && !isPending && !journey.onboarding && journey.stage === 'apply';
    // Pre-KYC gate, call booked or done but no ✅ yet: say plainly they're not approved (not "finish setting up").
@@ -1202,6 +1211,8 @@ export default function LoanRequestModal({
    // lets a reason through that really is fine, or explains exactly what's still missing.
    const flaggedAttemptsRef = useRef<ReasonAttempt[]>([]);
    const blockedReasonSubmitsRef = useRef(0);
+   /** The last tap the reason stopped: which rule, and how long it was (never the words). */
+   const lastReasonStopRef = useRef<{ rule: string; length: number; tries: number } | null>(null);
    const currentReasonRef = useRef('');
    const noteFlagged = useCallback((text: string, hint: string) => {
       const trimmed = text.trim();
@@ -1996,6 +2007,22 @@ export default function LoanRequestModal({
    useEffect(() => {
       resizeReasonTextarea(reasonTextareaRef.current);
    }, [reason, isOpen]);
+   // The hint in the empty box can grow without a letter typed: it is translated after the form is drawn, and a phone's
+   // big text or a turned phone makes it longer. Then the box is measured again, or the hint is cut off.
+   useEffect(() => {
+      const box = reasonTextareaRef.current;
+      const shell = box?.parentElement;
+      if (!isOpen || !box || !shell || typeof ResizeObserver === 'undefined') return undefined;
+      const again = () => resizeReasonTextarea(box);
+      const size = new ResizeObserver(again);
+      size.observe(shell);
+      const words = new MutationObserver(again);
+      words.observe(box, { attributes: true, attributeFilter: ['placeholder'] });
+      return () => {
+         size.disconnect();
+         words.disconnect();
+      };
+   }, [isOpen]);
 
    // Clear the date error as soon as a valid repayment date is entered (typed or picked).
    useEffect(() => {
@@ -2194,7 +2221,6 @@ export default function LoanRequestModal({
    // terms step before the borrower can advance to the bio step or submit — so a missing
    // reason (the #1 confusion) is caught right here, under the field, not via a toast that
    // hides behind the next card.
-   const REASON_MIN_LENGTH = 40;
    const MAX_LIVE_REASON_CHECKS = 12;
    // Per-field "valid" flags — drive the green success border so each box confirms when it's
    // correctly filled (feedback the borrower can see), separate from the red error state.
@@ -2211,7 +2237,7 @@ export default function LoanRequestModal({
    //   2. check-loan-input (DeepSeek) — the same judge that runs on submit, pulled forward so
    //      the tick means what it says instead of appearing and then being contradicted.
    // Both only withhold the tick; neither blocks. The submit gate stays the enforcement point.
-   const reasonMeetsLength = reason.trim().length >= REASON_MIN_LENGTH;
+   const reasonMeetsLength = reasonMissing(reason) === 0;
    const reasonQuality = checkReasonQuality(reason);
    const reasonShapeOk = reasonMeetsLength && reasonQuality.ok;
    const reasonValid = reasonShapeOk && liveReasonCheck.status === 'ok';
@@ -2386,8 +2412,8 @@ export default function LoanRequestModal({
       if (!trimmedReason) {
          errors.reason = 'Please add a reason so moo-lenders know what the loan is for.';
          rules.reason = 'missing';
-      } else if (trimmedReason.length < REASON_MIN_LENGTH) {
-         errors.reason = `Please add a little more — at least ${REASON_MIN_LENGTH} characters (${trimmedReason.length}/${REASON_MIN_LENGTH}).`;
+      } else if (reasonMissing(reason) > 0) {
+         errors.reason = currentSentences().lettersMissingEnglish(reasonMissing(reason));
          rules.reason = 'too_short';
       } else if (reasonQuality.code === 'not-english') {
          // Lenders are in the US/EU: a request they can't read can't be funded. The AI's hint says it in
@@ -2413,8 +2439,26 @@ export default function LoanRequestModal({
          noteFlagged(trimmedReason, errors.reason ?? '');
          if (isStuck() && !liveReasonCheck.escalated) void runSecondOpinion(trimmedReason);
       }
+      const length = reasonLength(reason);
+      const last = lastReasonStopRef.current;
+      if (last) {
+         trackLoanFormRule('loan_reason_next_try', {
+            passed: !rules.reason,
+            before: last.rule,
+            length_before: last.length,
+            reason: rules.reason ?? null,
+            length,
+            tries: last.tries + 1
+         });
+      }
+      lastReasonStopRef.current = rules.reason ? { rule: rules.reason, length, tries: (last?.tries ?? 0) + 1 } : null;
       if (Object.keys(rules).length > 0) {
-         trackLoanFormRule('loan_form_validation_error', { ...rules, fields: Object.keys(rules), locale: reasonLocale });
+         trackLoanFormRule('loan_form_validation_error', {
+            ...rules,
+            fields: Object.keys(rules),
+            locale: reasonLocale,
+            ...(rules.reason ? { reason_length: length, reason_try: (last?.tries ?? 0) + 1 } : {})
+         });
       }
 
       // Make sure the first problem is actually seen: if the borrower tapped submit from the
@@ -2424,6 +2468,13 @@ export default function LoanRequestModal({
          .filter((key) => errors[key])
          .map((key) => ({ amount: 'borrow-amount', repayment: 'repayment-amount', salary: 'paydayPicker', date: 'repaymentDate', reason: 'reason' })[key])[0];
       if (firstInvalidId) {
+         // The reason is the one to write: the box is ready to type in, after what is there. Right in the tap, or an
+         // iPhone keeps its keyboard down. Not while our own check is still looking at it.
+         const box = reasonTextareaRef.current;
+         if (firstInvalidId === 'reason' && box && rules.reason !== 'reviewing') {
+            box.focus({ preventScroll: true });
+            box.setSelectionRange(box.value.length, box.value.length);
+         }
          window.requestAnimationFrame(() => {
             document.getElementById(firstInvalidId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          });
@@ -3899,7 +3950,9 @@ export default function LoanRequestModal({
                                  >
                                     <textarea
                                        ref={reasonTextareaRef}
-                                       maxLength={200}
+                                       aria-describedby="reason-count"
+                                       aria-invalid={termErrors.reason ? true : undefined}
+                                       maxLength={REASON_MAX_LENGTH}
                                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
                                           setReason(e.target.value);
                                           if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
@@ -3913,26 +3966,15 @@ export default function LoanRequestModal({
                                     />
                                     {/* The verdict arrives asynchronously, so announce it — a screen-reader
                                   user would otherwise never learn the reason was flagged. */}
-                                    <div
-                                       aria-live="polite"
-                                       className="mt-md-2 flex items-start justify-between gap-md-2 text-md-b3 font-normal leading-[18px] text-md-neutral-1200 select-none"
-                                    >
+                                    <div className="mt-md-2 flex items-start justify-between gap-md-2 text-md-b3 font-normal leading-[18px] text-md-neutral-1200 select-none">
+                                       <div aria-live="polite" className="min-w-0">
                                        {(() => {
-                                          const trimmedLength = reason.trim().length;
-                                          const remaining = REASON_MIN_LENGTH - trimmedLength;
                                           // A red error below is already saying it — don't say it twice in
-                                          // two colours. The counter keeps its place on the right.
+                                          // two colours.
                                           if (termErrors.reason) return <span />;
-                                          // Guide live: while short, show how many more characters are needed; once the
-                                          // minimum is met, confirm it — so they learn before submitting, not after.
-                                          if (trimmedLength > 0 && remaining > 0) {
-                                             return (
-                                                <span className="font-medium text-md-primary-1200">
-                                                   <MoreCharactersLabel count={remaining} toGo />
-                                                </span>
-                                             );
-                                          }
-                                          if (trimmedLength >= REASON_MIN_LENGTH) {
+                                          // While short, the count on the right says what is missing; this keeps the other half of the rule.
+                                          if (reasonLength(reason) > 0 && !reasonMeetsLength) return <span>Write in English.</span>;
+                                          if (reasonMeetsLength) {
                                              // Offline shape check first (instant), then whatever the
                                              // effort check came back with. The tick only appears once
                                              // both have actually passed it.
@@ -3985,7 +4027,22 @@ export default function LoanRequestModal({
                                              </span>
                                           );
                                        })()}
-                                       <span className="shrink-0">{reason.length}/200</span>
+                                       </div>
+                                       {/* What is missing, then a quiet tick (gone once the real one or a hint shows), then what still fits. */}
+                                       <span className="shrink-0 font-medium tabular-nums" id="reason-count">
+                                          {reasonLength(reason) === 0 || termErrors.reason ? null : !reasonMeetsLength ? (
+                                             <span className="text-md-primary-1200">
+                                                <LettersMissingLabel count={reasonMissing(reason)} />
+                                             </span>
+                                          ) : reasonLeft(reason) !== null ? (
+                                             <LettersLeftLabel count={reasonLeft(reason) ?? 0} />
+                                          ) : reasonQuality.ok && liveReasonCheck.status !== 'weak' && liveReasonCheck.status !== 'ok' ? (
+                                             <>
+                                                <Check aria-hidden="true" className="size-4" strokeWidth={2.2} />
+                                                <span className="sr-only">Long enough</span>
+                                             </>
+                                          ) : null}
+                                       </span>
                                     </div>
                                     {termErrors.reason ? (
                                        <div
@@ -4082,6 +4139,15 @@ export default function LoanRequestModal({
                                        return null;
                                     })()}
                                  </div>
+                                 {/* An example to read, never a button: nothing is written for them. English in every language, because the answer is. */}
+                                 {reason || formLocked ? null : (
+                                    <p className="text-md-b3 leading-[18px] text-md-neutral-1200" data-testid="reason-example">
+                                       <span>Like this:</span>{' '}
+                                       <span data-i18n-skip lang="en">
+                                          I need {inPhilippines ? '₱800' : '$15'} for my son’s school fees due on Friday.
+                                       </span>
+                                    </p>
+                                 )}
                               </div>
                            </div>
                            {formLocked ? (
