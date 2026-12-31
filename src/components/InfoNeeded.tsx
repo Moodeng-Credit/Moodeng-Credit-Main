@@ -258,7 +258,8 @@ export function InfoNeededRows({
    // What was wrong with the paper they sent, where their list has it (@/lib/doorFault); else its name. Its words are English and Filipino.
    const asksPapers = Boolean(info.token) && info.items.some((item) => item.kind !== 'question') && !otherLanguage(locale);
    // Until its file is here, or when the connection fails on it: the plain lines, as before.
-   const [Faults, setFaults] = useState<HomeFaults | null>(null);
+   const [faults, setFaults] = useState<HomeFaults | null>(null);
+   const Faults = faults;
    useEffect(() => {
       if (!asksPapers) return undefined;
       let alive = true;
