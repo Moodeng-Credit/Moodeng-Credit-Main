@@ -3,7 +3,9 @@
   "name": "moodeng-app",
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-18",
-  "workers_dev": true,
+  // No second public copy of the site at a workers.dev address. moodeng.app is attached in the Cloudflare dashboard
+  // (a route), and with no "routes" here an upload leaves that alone.
+  "workers_dev": false,
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",
