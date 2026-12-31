@@ -6,6 +6,9 @@
 // It is put there once, when kyc-cross-check starts, and never taken away: work that a try left behind is still inside it.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { DEEPSEEK_CHAT_URL } from './mainAi.ts';
+import { OCR_URL } from './statementOcr.ts';
+
 export type Said = { to: 'team' | 'person'; by: 'telegram' | 'discord'; text: string; buttons?: string[]; files?: number };
 export type Try = {
    said: Said[];
@@ -26,10 +29,14 @@ const inside = new AsyncLocalStorage<Try>();
 const real = globalThis.fetch;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+/**
+ * Where the shared callers go (geminiModel.ts geminiFetch, mainAi.ts chatFetch, statementOcr.ts). This file asks no AI itself: which one is
+ * asked is theirs to decide, by the same switches as on live (Gemini, while main_ai says so), and their calls are let through.
+ */
 const AI: Array<(u: URL) => boolean> = [
    (u) => u.hostname === 'generativelanguage.googleapis.com' && /:generateContent$/.test(u.pathname),
    (u) => u.hostname === 'aiplatform.googleapis.com' && /:generateContent$/.test(u.pathname),
-   (u) => u.hostname === 'api.deepseek.com' && ['/chat/completions', '/v1/chat/completions', '/v1/tools/ocr'].includes(u.pathname)
+   (u) => u.href === DEEPSEEK_CHAT_URL || u.href === OCR_URL
 ];
 const isAi = (u: URL, method: string) => u.protocol === 'https:' && method === 'POST' && AI.some((is) => is(u));
 /** The settings, and the Gemini key: read, never written. The readers keep both for a minute, so they must be the real ones. */

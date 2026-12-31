@@ -41,6 +41,7 @@ export const NOT_RUN = [
    'the list of what is still needed (still_needed_for), unless you give it as "needed": without it a fixed question can be asked that the list would ask instead',
    'other people: the same file, rows or ID number on another account is never found',
    'where the pay arrives (pay_landings), limits and tiers after a yes, the hold of a loan request: database work after the read',
+   'the backup for proof links (Claude) when Gemini does not answer: the link then comes back unread',
    'push, Messenger, email: the stand-in has only Telegram; the words are the same ones',
    'Claude’s line: the AIs are asked directly, so a paper Claude would read is read by Gemini here',
    'the clock: the paper is read as if it was sent now, on the real day of today'
