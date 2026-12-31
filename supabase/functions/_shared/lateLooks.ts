@@ -6,7 +6,8 @@
 // borrower. A find is one post to the team; nothing found is said on the paper only. Never on a paper somebody decided about.
 // The tries are kept on the flag itself. Four of them, over a day; then the flag stays and a person looks.
 //
-// The same id may be a saved copy of a paper (a proof link, a bill, a history page) or a sign-up: lateCopies.ts has those.
+// The same id may be a saved copy of a paper (a proof link, a bill, a history page) or a sign-up: lateCopies.ts has those. Or a proof link with
+// a file we have no copy of: lateLinkFiles.ts.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { rowOverlap } from './fileForensics.ts';
@@ -28,6 +29,7 @@ import {
    verdictOf
 } from './incomeDocs.ts';
 import { copiesDue, LATE_DAYS, LATE_WAITS_H, lateScanLook, lateSignLook, SCAN_FIELDS, SIGN_FIELDS } from './lateCopies.ts';
+import { linksDue, lateLinkFiles } from './lateLinkFiles.ts';
 import { GARBLED_UNCHECKED_FLAG, type LookAnswer, NOT_LOOKED, notLooked, OTHERS_UNCHECKED_FLAG, SAMPLE_UNCHECKED_FLAG } from './notLooked.ts';
 import { seenOnOthers } from './othersLook.ts';
 import { notTheirOwn } from './ownAccounts.ts';
@@ -165,7 +167,7 @@ export async function lateLook(svc: SupabaseClient, id: string, opts: { dry?: bo
       const { data: scan } = await svc.from('document_scans').select(SCAN_FIELDS).eq('id', id).maybeSingle();
       if (scan) return await lateScanLook(svc, scan as unknown as Parameters<typeof lateScanLook>[1], opts, { now: deps.now });
       const { data: sign } = await svc.from('pre_screenings').select(SIGN_FIELDS).eq('id', id).maybeSingle();
-      return sign ? await lateSignLook(svc, sign as unknown as Parameters<typeof lateSignLook>[1], opts, { now: deps.now }) : { ok: false, error: 'not found' };
+      return sign ? await lateSignLook(svc, sign as unknown as Parameters<typeof lateSignLook>[1], opts, { now: deps.now }) : await lateLinkFiles(svc, id, opts);
    }
    if (!opts.dry && !lateLookDue(r, deps.now())) return { ok: false, error: 'not due' };
    const codes = [...new Set((r.flags ?? []).filter((f) => NOT_LOOKED.has(f.code)).map((f) => f.code))];
@@ -244,7 +246,7 @@ export async function startLateLooks(
             .flatMap((l) => (l.data ?? []) as Array<Pick<Row, 'id' | 'status' | 'decision' | 'flags' | 'created_at' | 'analyzed_at'>>)
             .map((r) => [r.id, r])
       );
-      const due = [...[...rows.values()].filter((r) => lateLookDue(r, now)).map((r) => ({ id: r.id, tries: triesOf(r) })), ...(await copiesDue(svc, now))].sort((a, b) => a.tries - b.tries);
+      const due = [...[...rows.values()].filter((r) => lateLookDue(r, now)).map((r) => ({ id: r.id, tries: triesOf(r) })), ...(await copiesDue(svc, now)), ...(await linksDue(svc))].sort((a, b) => a.tries - b.tries);
       if (!due.length) return [];
       if (!(await up())) return [`waiting for our AI: ${due.length}`];
       const go = due.slice(0, PER_SWEEP);

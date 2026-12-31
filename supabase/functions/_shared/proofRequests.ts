@@ -387,13 +387,16 @@ export const copyProofFiles = (
    row: { id: string; user_id: string },
    files: FollowupFile[],
    photos = false,
-   read: typeof readIncomeDoc = readIncomeDoc
+   read: typeof readIncomeDoc = readIncomeDoc,
+   late?: true
 ): Array<Promise<void> | null> => {
    const byItem = new Map<string, FollowupFile[]>();
    for (const f of files) byItem.set(f.item, [...(byItem.get(f.item) ?? []), f]);
    let holder: Promise<string | null> | null = null;
-   return [...byItem.values()].map((group) =>
-      copyGeminiGraded(
+   return [...byItem.values()].map((group) => {
+      // Over when the copy is saved and the link knows it; our looks at it go on by themselves.
+      let saved: Promise<unknown> = Promise.resolve();
+      const work = copyGeminiGraded(
          {
             scans: true,
             apiKey: Deno.env.get('DEEPSEEK_API_KEY'),
@@ -403,23 +406,33 @@ export const copyProofFiles = (
          read,
          (doc) => {
             holder ??= loadAccountHolderName(supabase, row.user_id);
-            keepDocumentScan(supabase, {
-               userId: row.user_id,
-               preScreeningId: null,
-               origin: 'proof_request',
-               slot: row.id,
-               paths: group.map((f) => f.path),
-               doc,
-               holderName: holder,
-               bytes: group.map((f) => f.bytes)
+            saved = new Promise<void>((done) => {
+               void keepDocumentScan(supabase, {
+                  userId: row.user_id,
+                  preScreeningId: null,
+                  origin: 'proof_request',
+                  slot: row.id,
+                  paths: group.map((f) => f.path),
+                  doc,
+                  holderName: holder,
+                  bytes: group.map((f) => f.bytes),
+                  ...(late ? { late } : {}),
+                  // Which copy each file has: the link does not close while one has none (app_private.link_files_left).
+                  saved: async (id) => {
+                     const { error } = await supabase.rpc('link_files_copied', { p_link: row.id, p_paths: group.map((f) => f.path), p_scan: id });
+                     if (error) console.warn('proof copy: not noted', error.message);
+                     done();
+                  }
+               }).then(done, done);
             });
          }
-      )
-   );
+      );
+      return work && work.then(() => saved).then(() => undefined);
+   });
 };
 
 /** Photos read one by one (photoReader.ts), from the settings query already made. */
-const photosOn = (rows: unknown): boolean =>
+export const photosOn = (rows: unknown): boolean =>
    photoReaderOnValue(
       (Array.isArray(rows) ? (rows as Array<{ key?: string; value?: unknown }>) : []).find((r) => r.key === PHOTO_READER_KEY)?.value
    );
