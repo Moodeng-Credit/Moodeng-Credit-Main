@@ -14,7 +14,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|cashshot|gscore|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * ?state=missing|two|twomix|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|cashshot|gscore|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
  * ?state=<code>-<variant>: every fix card (papersFaultStates.ts), with the clock at 30 Dec 2026.
  * ?state=payslips-before-<name> (payslipsBeforeStates.ts): which payslips to send, before the first one goes.
  * ?state=history-held-<name> (heldMonthStates.ts): one month asked, some of its days are here already. Clock at 31 Dec 2026.
@@ -24,6 +24,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
  * &app=<id of SAW_APPS>: the card's history comes from that app.
  * &choice=1: with "Send something else" and "Keep my limit" behind "I can't get this".
  * &form=1: in the form's own frame, with the progress pill in its top bar.
+ * The sorter reads a made-up picture from its file name: "money_history maribank 2026-12-01 2026-12-02.png", "payslip.png".
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -128,6 +129,16 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
             days: 31,
             window: { from: '2026-10-23', to: '2026-12-23', seen: [{ from: '2026-11-23', to: '2026-12-23' }] }
          }
+      ]
+   },
+   // Two papers, one of them a long history: the sorter takes them all at once.
+   twomix: {
+      on: true,
+      park: true,
+      twoMonths: OVER_20,
+      papers: [
+         { ...TWO_MONTHS, state: 'missing' },
+         { ...PAYSLIPS, state: 'missing' }
       ]
    },
    // Last month's statement and nothing else; gaps in the middle.
