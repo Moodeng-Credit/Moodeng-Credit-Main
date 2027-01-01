@@ -43,7 +43,7 @@ run -c "do \$\$ begin execute replace(pg_get_functiondef('public.plan_before'::r
 # The dry run: says what would happen, and changes nothing.
 dry=$(run -f supabase/queries/dryrun_20270102110000_team_post_areas.sql 2>&1 || true)
 echo "$dry" | grep -o 'DRYRUN.*' | sed 's/"kinds": \[.*\], "rules"/"rules"/' | cut -c1-900
-for must in '"wrong": \[\]' '"areas": \[\]' '"functions": 1' '"other_level": 0' '"moves_while_off": 0' '"changed_but_area": 0' '"new": 109'; do echo "$dry" | grep -q "$must" || { echo "the dry run does not say $must"; exit 1; }; done
+for must in '"discord_or_night": 0' '"wrong": \[\]' '"areas": \[\]' '"functions": 1' '"other_level": 0' '"moves_while_off": 0' '"changed_but_area": 0' '"new": 110'; do echo "$dry" | grep -q "$must" || { echo "the dry run does not say $must"; exit 1; }; done
 run -c "do \$\$ begin assert to_regclass('public.team_post_moves') is null, 'the dry run left something behind'; end \$\$"
 # Twice: a second run changes nothing.
 run -f $m/20270102110000_team_post_areas.sql

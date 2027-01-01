@@ -1,4 +1,4 @@
--- What team_post_plan WOULD do with the posts of the last 14 days if all eight areas were on. READ ONLY: it changes no setting,
+-- What team_post_plan WOULD do with the posts of the last 14 days if all nine areas were on. READ ONLY: it changes no setting,
 -- counts nothing (p_count false) and sends nothing. Run it on live after 20270102110000_team_post_areas.sql, before an area is on,
 -- and again after a change to a rule. About 600 different first lines, some seconds.
 --
@@ -9,8 +9,9 @@
 --                  no rule = nothing matched: it stays where it is sent
 -- Not seen here: whether the post had buttons or was an answer to another post (team_posts does not keep that). Such a card goes only
 -- where its buttons work, and an answer stays with its post. So "after" is what the post would do if it was sent on its own.
+-- alarms and reports have the same group: the row of that group counts both.
 -- To look at one area only: change the list in `areas`.
-with areas as (select array['decisions', 'pipeline', 'calls', 'money_in', 'money_out', 'loans_due', 'reply', 'system'] as list),
+with areas as (select array['decisions', 'pipeline', 'calls', 'money_in', 'money_out', 'loans_due', 'reply', 'alarms', 'reports'] as list),
 began as (select min(created_at) as at from public.team_post_rules where pattern = '^📈 FX today'),
 groups as (
   select btrim(value, E'" \n\r\t') as chat,

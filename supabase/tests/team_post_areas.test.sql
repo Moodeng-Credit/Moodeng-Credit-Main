@@ -71,11 +71,11 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (63, 'AR-42', '-5000001', array[]::text[], 'pipeline', '📎 Proof sent by @anatest · asked by Ben'),
  (64, 'AR-42', '-5000001', array[]::text[], 'pipeline', '📧 @anatest emailed papers to support@. They are on their account now'),
  (65, 'AR-42', '-5000001', array[]::text[], 'decisions', '🎰 Ana Test told us about the betting (₱600, Example Bets)'),
- (66, 'AR-43', '-5000001', array[]::text[], 'pipeline', '🟡 AI read of @anatest''s proof (not a decision)'),
- (67, 'AR-43', '-5000001', array[]::text[], 'pipeline', '🟢 AI read of @anatest''s proof (not a decision)'),
- (68, 'AR-43', '-5000001', array[]::text[], 'pipeline', '🔴 AI read of @anatest''s proof (not a decision) · read by Claude, our backup AI'),
+ (66, 'AR-43', '-5000001', array[]::text[], 'decisions', '🟡 AI read of @anatest''s proof (not a decision)'),
+ (67, 'AR-43', '-5000001', array[]::text[], 'decisions', '🟢 AI read of @anatest''s proof (not a decision)'),
+ (68, 'AR-43', '-5000001', array[]::text[], 'decisions', '🔴 AI read of @anatest''s proof (not a decision) · read by Claude, our backup AI'),
  (69, 'AR-43', '-5000001', array[]::text[], 'decisions', '🟡 AI read of @anatest''s proof · your decision'),
- (70, 'AR-43', '-5000001', array[]::text[], 'pipeline', '🟡 Proof link of Ana Test: our AI has read it now (not a decision).'),
+ (70, 'AR-43', '-5000001', array[]::text[], 'decisions', '🟡 Proof link of Ana Test: our AI has read it now (not a decision).'),
  (71, 'AR-44', '-5000001', array[]::text[], 'decisions', '⚠️ The AI couldn''t read @anatest''s proof — please read it by hand. We also try again by ourselves.'),
  (72, 'AR-44', '-5000001', array[]::text[], 'decisions', '📎 Proof link of Ana Test: our AI could not read it, 3 tries. It does not close by itself: please read it yourself.'),
  (73, 'AR-44', '-5000001', array[]::text[], 'decisions', '📎 Proof link of Ana Test: nobody looked at one.heic. We can’t open that kind of file.'),
@@ -111,7 +111,7 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (103, 'AR-63', '-5000001', array[]::text[], 'pipeline', '📎 @anatest was funded ($20) but still has NOT sent their info.'),
  (104, 'AR-63', '-5000001', array[]::text[], 'pipeline', '📎 Our system asked @anatest for one more paper by itself. Nothing new came in since.'),
  (105, 'AR-63', '-5000001', array[]::text[], 'decisions', '📥 @anatest sent something. Please check if it''s what we asked for.'),
- (106, 'AR-63', '-5000001', array[]::text[], 'system', '🚨 9 loan requests were due to be removed at once for missing info. That is not normal, so NONE were removed.'),
+ (106, 'AR-63', '-5000001', array[]::text[], 'alarms', '🚨 9 loan requests were due to be removed at once for missing info. That is not normal, so NONE were removed.'),
  (107, 'AR-63', '-5000001', array[]::text[], 'money_out', '⚠️ Ben chose to fund @anatest WITHOUT the info we asked for. This loan only: their next request is checked like anyone''s.'),
  (108, 'AR-64', '-5000001', array[]::text[], 'decisions', '👀 Ana Test asked for $20 and waits for you. Everything else is done, only this is open:'),
  (109, 'AR-65', '-5000001', array[]::text[], 'pipeline', '🚫 @anatest''s $20 request LN-1 was not sent to lenders and was removed.'),
@@ -151,27 +151,27 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (143, 'AR-87', '-5000001', array[]::text[], 'money_out', '🧾 Ana Test sent their December invoice — pay $12.00 USDC'),
  (144, 'AR-88', '-5000001', array[]::text[], 'decisions', '🙋 Ana Test says a friend is missing from their total'),
  (145, 'AR-89', '-5000001', array[]::text[], 'decisions', '🎬 New creator application 12'),
- (146, 'AR-90', '-5000001', array[]::text[], 'system', '🤖 Come back: reached 4 borrowers (Messenger 2 · Email 1 · Push 1)'),
- (147, 'AR-91', '-5000001', array[]::text[], 'system', '🔎 Onboarding friction · Dec 28 – Dec 31 · last 3 days'),
+ (146, 'AR-90', '-5000001', array[]::text[], 'reports', '🤖 Come back: reached 4 borrowers (Messenger 2 · Email 1 · Push 1)'),
+ (147, 'AR-91', '-5000001', array[]::text[], 'reports', '🔎 Onboarding friction · Dec 28 – Dec 31 · last 3 days'),
  (148, 'AR-92', '-5000001', array[]::text[], 'money_out', '⛽ <b>Moodeng gas wallet is low</b>: 0.001 ETH left.'),
  (149, 'AR-92', '-5000001', array[]::text[], 'money_out', '⛽ <b>Openfort gas is low</b>'),
- (150, 'AR-93', '-5000001', array[]::text[], 'system', '📵 Gemini credit has run out.'),
- (151, 'AR-93', '-5000001', array[]::text[], 'system', '✅ Gemini works again.'),
- (152, 'AR-93', '-5000001', array[]::text[], 'system', '📵 The backup AI (Claude) doesn’t work. Most likely its credit has run out'),
- (153, 'AR-93', '-5000001', array[]::text[], 'system', '🤖⚠️ <b>Gemini is failing</b>: sign-ups, papers and photos are not being read.'),
- (154, 'AR-94', '-5000001', array[]::text[], 'system', 'Paid services'),
- (155, 'AR-95', '-5000001', array[]::text[], 'system', '🚨 DeepSeek credit has run out ($0.00 left).'),
- (156, 'AR-95', '-5000001', array[]::text[], 'system', '🔋 DeepSeek credit is low: $1.00 left of $10.00.'),
- (157, 'AR-95', '-5000001', array[]::text[], 'system', '🤖⚠️ <b>DeepSeek API is failing</b> — AI features are degraded.'),
- (158, 'AR-96', '-5000001', array[]::text[], 'system', '📵 SendPulse plan has lapsed: every Messenger and WhatsApp send is failing.'),
+ (150, 'AR-93', '-5000001', array[]::text[], 'alarms', '📵 Gemini credit has run out.'),
+ (151, 'AR-93', '-5000001', array[]::text[], 'alarms', '✅ Gemini works again.'),
+ (152, 'AR-93', '-5000001', array[]::text[], 'alarms', '📵 The backup AI (Claude) doesn’t work. Most likely its credit has run out'),
+ (153, 'AR-93', '-5000001', array[]::text[], 'alarms', '🤖⚠️ <b>Gemini is failing</b>: sign-ups, papers and photos are not being read.'),
+ (154, 'AR-94', '-5000001', array[]::text[], 'alarms', 'Paid services'),
+ (155, 'AR-95', '-5000001', array[]::text[], 'alarms', '🚨 DeepSeek credit has run out ($0.00 left).'),
+ (156, 'AR-95', '-5000001', array[]::text[], 'alarms', '🔋 DeepSeek credit is low: $1.00 left of $10.00.'),
+ (157, 'AR-95', '-5000001', array[]::text[], 'alarms', '🤖⚠️ <b>DeepSeek API is failing</b> — AI features are degraded.'),
+ (158, 'AR-96', '-5000001', array[]::text[], 'alarms', '📵 SendPulse plan has lapsed: every Messenger and WhatsApp send is failing.'),
  (159, 'AR-97', '-5000001', array[]::text[], 'money_in', '🧭 Money on the wrong network'),
  (160, 'AR-97', '-5000001', array[]::text[], 'money_in', '🛠 Instant Wallet contracts set up on Polygon, so money sent there by mistake can now come back.'),
  (161, 'AR-97', '-5000001', array[]::text[], 'money_in', '⚠️ Wrong-network recovery failed for @anatest ($5 on Polygon):'),
  (162, 'AR-97', '-5000001', array[]::text[], 'money_in', '✅ @anatest''s $5 is back on Base. Their Moodeng app now holds $5 USDC.'),
  (163, 'AR-98', '-5000001', array[]::text[], 'money_out', '🏦 <b>Fee discount</b>: LN-1 was repaid with a $0.50 discount.'),
  (164, 'AR-98', '-5000001', array[]::text[], 'money_out', '🪙 <b>Fee discount reserve is low</b>: $2 of approved amount left.'),
- (165, 'AR-99', '-5000001', array[]::text[], 'system', '🇮🇩 Rupiah moved +5.1% on loan LN-1 (up).'),
- (166, 'AR-99', '-5000001', array[]::text[], 'system', '⚠️ 🇮🇩 USD/IDR not updated: no source'),
+ (165, 'AR-99', '-5000001', array[]::text[], 'alarms', '🇮🇩 Rupiah moved +5.1% on loan LN-1 (up).'),
+ (166, 'AR-99', '-5000001', array[]::text[], 'alarms', '⚠️ 🇮🇩 USD/IDR not updated: no source'),
  (167, 'AR-100', '-5000001', array[]::text[], null, '🇮🇩 Payout wallet is low: 3.00 USDT left. Top it up'),
  (168, 'AR-100', '-5000001', array['idwp'], null, '🚨 🇮🇩 Refund FAILED, please look'),
  (169, 'AR-101', '-5000001', array[]::text[], 'money_out', '🏦 Pay the vault'),
@@ -179,7 +179,7 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (171, 'PS-01', '-5000002', array[]::text[], 'pipeline', '🚦 The queue · Fri 1 Jan, 12:00'),
  (172, 'PS-02', '-5000002', array[]::text[], 'pipeline', '🌙 Pre-screening — last 24 hours (to 3:30 AM Bangkok)'),
  (173, 'PS-03', '-5000002', array[]::text[], 'pipeline', '🆕 New applicants, Friday 1 January'),
- (174, 'PS-04', '-5000002', array[]::text[], 'system', '📊 Pre-screening: AI vs team, last 7 days'),
+ (174, 'PS-04', '-5000002', array[]::text[], 'reports', '📊 Pre-screening: AI vs team, last 7 days'),
  (175, 'PS-05', '-5000002', array[]::text[], 'pipeline', '🧭 Who got stuck in the last 7 days, Friday'),
  (176, 'PS-05', '-5000002', array[]::text[], 'pipeline', '🧩 Waiting for them, past the interview (4): what is missing'),
  (177, 'PS-06', '-5000002', array['ps', 'pq'], 'decisions', '🎥 Pre-screening: Ana Test'),
@@ -210,7 +210,7 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (202, 'PS-20', '-5000002', array[]::text[], 'pipeline', '📞 @bentest: Cara approved Ana Test (@anatest) for a call. Not for a loan yet.'),
  (203, 'RO-01', '-5000003', array[]::text[], 'money_in', '✅ Loan repaid'),
  (204, 'RO-02', '-5000003', array[]::text[], 'money_out', '💸 New loan request'),
- (205, 'RO-03', '-5000003', array[]::text[], 'pipeline', '🔔 3 loan requests wait for you'),
+ (205, 'RO-03', '-5000003', array[]::text[], 'decisions', '🔔 3 loan requests wait for you'),
  (206, 'RO-04', '-5000003', array['cc', 'ta'], 'calls', '📋 Call in 14 min — Ana Test · @anatest'),
  (207, 'RO-04', '-5000003', array[]::text[], 'calls', '🛡️ Risk check before the call — Ana Test · @anatest'),
  (208, 'RO-05', '-5000003', array['cc'], 'calls', '⚠️ Couldn''t reach Ana Test · @anatest for the ✅ — may not show'),
@@ -220,30 +220,30 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (212, 'RO-07', '-5000003', array[]::text[], 'loans_due', '📅 Due today (2 loans)'),
  (213, 'RO-08', '-5000003', array[]::text[], 'loans_due', '⚠️ Overdue (1 loan)'),
  (214, 'RO-09', '-5000003', array[]::text[], 'money_in', '🟡 @anatest (FB: Ana T) paid 5 USDC to @bentest (partial)'),
- (215, 'RO-10', '-5000003', array[]::text[], 'system', '📈 FX today · 1 Jan 2027'),
- (216, 'RO-11', '-5000003', array[]::text[], 'system', '🔴 [fraud-scan] 2 new signals'),
- (217, 'RO-11', '-5000003', array[]::text[], 'system', '🟠 [kyc] Cash-out face check blocked a cash-out'),
+ (215, 'RO-10', '-5000003', array[]::text[], 'reports', '📈 FX today · 1 Jan 2027'),
+ (216, 'RO-11', '-5000003', array[]::text[], 'alarms', '🔴 [fraud-scan] 2 new signals'),
+ (217, 'RO-11', '-5000003', array[]::text[], 'alarms', '🟠 [kyc] Cash-out face check blocked a cash-out'),
  (218, 'RO-11', '-5000003', array[]::text[], 'money_out', '🔴 [vault] Vault: our cover dropped'),
  (219, 'RO-11', '-5000003', array[]::text[], 'money_out', '🟠 [vault] Vault: payback is late'),
  (220, 'RO-12', '-5000003', array[]::text[], 'decisions', '🚨 Possible fraud: Ana Test sent this as proof of income'),
- (221, 'RO-13', '-5000003', array[]::text[], 'system', '🛡️ KYC cross-check: 3 new (1 red, 2 orange)'),
+ (221, 'RO-13', '-5000003', array[]::text[], 'reports', '🛡️ KYC cross-check: 3 new (1 red, 2 orange)'),
  (222, 'RO-14', '-5000003', array[]::text[], 'loans_due', '📨 Messenger repay reminders to send by hand (4)'),
  (223, 'RO-14', '-5000003', array[]::text[], 'loans_due', '🌙 Night-shift Messenger reminders that did not go out tonight (1)'),
  (224, 'RO-15', '-5000003', array[]::text[], 'money_in', '🚨 Ana Test (@anatest) repaid $21.00.'),
  (225, 'RO-16', '-5000003', array[]::text[], 'money_in', '🤖 Next-loan read · anatest'),
- (226, 'RO-17', '-5000003', array[]::text[], 'system', '🚨 Database almost full: 480 of the 500 MB free plan (20 MB left).'),
- (227, 'RO-17', '-5000003', array[]::text[], 'system', '⚠️ Database is getting big: 400 of the 500 MB free plan (100 MB left).'),
- (228, 'RO-18', '-5000003', array[]::text[], 'system', '⚠️ Moodeng sign-ups are busy: about 90 sign-in emails went out in the last hour.'),
- (229, 'RO-18', '-5000003', array[]::text[], 'system', '📱 First phone (SMS code) sign-up on Moodeng.'),
- (230, 'RO-18', '-5000003', array[]::text[], 'system', '🚨 2 Moodeng accounts share wallet 0x1, and at least one signed up by phone.'),
- (231, 'RO-18', '-5000003', array[]::text[], 'system', '📵 SMS codes (Semaphore): low balance'),
- (232, 'RO-18', '-5000003', array[]::text[], 'system', '📨 Messenger reminder relay (a Mac): stopped'),
- (233, 'RO-19', '-5000003', array[]::text[], 'system', '💜 Ana Test turned on Viber reminders'),
+ (226, 'RO-17', '-5000003', array[]::text[], 'alarms', '🚨 Database almost full: 480 of the 500 MB free plan (20 MB left).'),
+ (227, 'RO-17', '-5000003', array[]::text[], 'alarms', '⚠️ Database is getting big: 400 of the 500 MB free plan (100 MB left).'),
+ (228, 'RO-18', '-5000003', array[]::text[], 'alarms', '⚠️ Moodeng sign-ups are busy: about 90 sign-in emails went out in the last hour.'),
+ (229, 'RO-18', '-5000003', array[]::text[], 'alarms', '📱 First phone (SMS code) sign-up on Moodeng.'),
+ (230, 'RO-18', '-5000003', array[]::text[], 'alarms', '🚨 2 Moodeng accounts share wallet 0x1, and at least one signed up by phone.'),
+ (231, 'RO-18', '-5000003', array[]::text[], 'alarms', '📵 SMS codes (Semaphore): low balance'),
+ (232, 'RO-18', '-5000003', array[]::text[], 'alarms', '📨 Messenger reminder relay (a Mac): stopped'),
+ (233, 'RO-19', '-5000003', array[]::text[], 'reports', '💜 Ana Test turned on Viber reminders'),
  (234, 'RO-19', '-5000003', array[]::text[], 'reply', '💬 Viber from Ana Test'),
  (235, 'RO-19', '-5000003', array[]::text[], 'loans_due', '💜 Send on Viber by hand (2)'),
  (236, 'RO-20', '-5000003', array[]::text[], 'pipeline', '🏢 Ana Test asked Example Agency to confirm them, and agreed that repayments come out of their pay.'),
  (237, 'RO-21', '-5000003', array[]::text[], 'reply', '🆘 Mecha hand-off — a visitor asked for a human.'),
- (238, 'RO-22', '-5000003', array[]::text[], 'system', '⚠️ Emma''s Zoom is disconnected in Cal.com — a booking came back with no link, so it was cancelled'),
+ (238, 'RO-22', '-5000003', array[]::text[], 'alarms', '⚠️ Emma''s Zoom is disconnected in Cal.com — a booking came back with no link, so it was cancelled'),
  (239, 'RO-23', '-5000003', array[]::text[], 'loans_due', '🔔 Nudge sent'),
  (240, 'RO-23', '-5000003', array[]::text[], 'loans_due', '📅 Loan extended'),
  (241, 'RO-23', '-5000003', array[]::text[], 'loans_due', '💚 Connect sent'),
@@ -257,9 +257,9 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (249, 'LD-03', '-5000004', array[]::text[], 'loans_due', '☎️ Wrong number: Ana Test. Ask for a new number on Messenger'),
  (250, 'LD-04', '-5000004', array[]::text[], 'money_out', '🤝 Ana Test @anatest said yes to the old loan plan. Their old loan is closed on our side: pay the vault $20.00.'),
  (251, 'LD-05', '-5000004', array[]::text[], 'money_out', '💸 Bills due this week: $80'),
- (252, 'LD-06', '-5000004', array[]::text[], 'system', '📊 What predicts repayment (weekly)'),
- (253, 'LD-07', '-5000004', array[]::text[], 'system', '🧠 AI brain: this week''s learning'),
- (254, 'LD-07', '-5000004', array[]::text[], 'system', '🧠 Upload lessons: 9 refused sends from 4 people in 7 days.'),
+ (252, 'LD-06', '-5000004', array[]::text[], 'reports', '📊 What predicts repayment (weekly)'),
+ (253, 'LD-07', '-5000004', array[]::text[], 'reports', '🧠 AI brain: this week''s learning'),
+ (254, 'LD-07', '-5000004', array[]::text[], 'reports', '🧠 Upload lessons: 9 refused sends from 4 people in 7 days.'),
  (255, 'LD-08', '-5000004', array[]::text[], 'loans_due', '📞 Call today — 3 late, no reply on Messenger, email or chat for 3+ days'),
  (256, 'MS-01', '-5000005', array[]::text[], 'reply', '💬 New Messenger chat from Ana Test'),
  (257, 'MS-01', '-5000005', array[]::text[], 'reply', '💬 Ana Test on Messenger'),
@@ -281,7 +281,7 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
  (273, 'WD-08', '-5000006', array[]::text[], 'money_in', '🚨 Auto-pay stuck (loan 1, $10): it may or may not have gone out.'),
  (274, 'WD-08', '-5000006', array[]::text[], 'money_in', '⚠️ Auto-pay failed for Ana Test ($10): not enough money'),
  (275, 'WD-08', '-5000006', array[]::text[], 'money_in', '✅ Auto-pay self-test passed: our key sent a no-money call'),
- (276, 'WD-09', '-5000006', array[]::text[], 'system', '🔑 Auto-pay key runs out before they pay (2):'),
+ (276, 'WD-09', '-5000006', array[]::text[], 'alarms', '🔑 Auto-pay key runs out before they pay (2):'),
  (277, 'RM-01', '-5000007', array['ta'], 'calls', '📅 New Moodeng call booked'),
  (278, 'RM-02', '-5000007', array[]::text[], 'calls', '🗓️ Freed Ana Test · @anatest''s slot (Tue 3:00 PM) — they didn''t confirm in the hour before'),
  (279, 'RM-03', '-5000007', array['cc', 'ta'], 'calls', '🔄 Call moved: Ana Test · @anatest'),
@@ -311,15 +311,18 @@ insert into public.kinds (n, id, grp, buttons, area, line) values
 
 do $$
 declare
-  k record; p jsonb; old jsonb; v jsonb; n int; bad text := '';
-  c_all constant text[] := array['decisions', 'pipeline', 'calls', 'money_in', 'money_out', 'loans_due', 'reply', 'system'];
+  k record; p jsonb; old jsonb; v jsonb; v_night jsonb; v_where text; n int; bad text := '';
+  c_all constant text[] := array['decisions', 'pipeline', 'calls', 'money_in', 'money_out', 'loans_due', 'reply', 'alarms', 'reports'];
   ana constant uuid := '00000000-0000-0000-0000-00000000000a';
   chat constant jsonb := (select jsonb_object_agg(replace(replace(key, 'area_', ''), '_chat_id', ''), value) from public.telegram_bot_settings where key like 'area\_%');
 begin
   -- The settings: the ids of today, and no area on.
-  assert (select count(*) from jsonb_object_keys(chat)) = 8, chat::text;
+  assert (select count(*) from jsonb_object_keys(chat)) = 9, chat::text;
   assert chat->>'decisions' = '-5000001' and chat->>'pipeline' = '-5000002' and chat->>'money_in' = '-5000003' and chat->>'loans_due' = '-5000004'
-     and chat->>'reply' = '-5000005' and chat->>'money_out' = '-5000006' and chat->>'calls' = '-5000007' and chat->>'system' = '-5000008', chat::text;
+     and chat->>'reply' = '-5000005' and chat->>'money_out' = '-5000006' and chat->>'calls' = '-5000007' and chat->>'alarms' = '-5000008' and chat->>'reports' = '-5000008', chat::text;
+  -- The one key there was for both is gone, and can not be written.
+  assert not exists (select 1 from public.telegram_bot_settings where key = 'area_system_chat_id') and not exists (select 1 from public.team_post_rules where area = 'system');
+  begin update public.team_post_rules set area = 'system' where pattern = '^📈 FX today'; raise exception 'taken'; exception when check_violation then null; end;
   assert (select value::jsonb->'areas' from public.telegram_bot_settings where key = 'team_post_plan') = '[]';
 
   -- Nothing but the area changed on the rules that were there, and the "FOR YOUR EYES" row is not there twice.
@@ -336,6 +339,19 @@ begin
     -- As loud as before: the level, the sound and the mark of the old rules.
     old := public.plan_before(k.grp, k.line, '{}', '{}', cardinality(k.buttons) > 0, false, false, false);
     if (p - 'label' - 'chat' - 'area') is distinct from (old - 'label') then bad := bad || format(E'\n%s sounds different: %s: %s -> %s', k.id, k.line, old, p); end if;
+    -- The same by night (always night, then never), here and on every Discord channel. RO-22 on Telegram is the exception: it went around
+    -- the rules until now, so it always rang, and its rule keeps that.
+    foreach v_night in array array['{"from": 0, "to": 24}', '{"from": 0, "to": 0}']::jsonb[] loop
+      update public.telegram_bot_settings set value = jsonb_set(value::jsonb, '{night}', v_night)::text where key = 'team_post_plan';
+      foreach v_where in array array[k.grp, 'discord:KYC', 'discord:BOOKINGS', 'discord:REQUESTS', 'discord:SECURITY'] loop
+        p := public.team_post_plan(v_where, k.line, p_has_action_buttons => cardinality(k.buttons) > 0, p_count => false, p_can_move => true, p_buttons => k.buttons, p_areas => c_all);
+        old := public.plan_before(v_where, k.line, p_has_action_buttons => cardinality(k.buttons) > 0, p_count => false);
+        if (p - 'label' - 'chat' - 'area') is distinct from (old - 'label') and not (k.id = 'RO-22' and v_where = k.grp) then
+          bad := bad || format(E'\n%s sounds different in %s at night %s: %s', k.id, v_where, v_night, k.line);
+        end if;
+        if v_where like 'discord%' and p->>'chat' is not null then bad := bad || format(E'\n%s leaves Discord: %s', k.id, k.line); end if;
+      end loop;
+    end loop;
     -- All on: the group of its area, null when it stands there already or stays.
     p := public.team_post_plan(k.grp, k.line, '{}', '{}', cardinality(k.buttons) > 0, false, false, false, true, k.buttons, c_all);
     if p->>'area' is distinct from k.area then bad := bad || format(E'\n%s area %s, must be %s: %s', k.id, coalesce(p->>'area', 'none'), coalesce(k.area, 'none'), k.line); end if;
@@ -353,20 +369,33 @@ begin
   end loop;
   if bad <> '' then raise exception '%', bad; end if;
 
+  -- "Zoom is disconnected": rings at night in the team group, never by this on Discord.
+  update public.telegram_bot_settings set value = jsonb_set(value::jsonb, '{night}', '{"from": 0, "to": 24}')::text where key = 'team_post_plan';
+  p := public.team_post_plan('discord:BOOKINGS', '⚠️ Emma''s Zoom is disconnected in Cal.com — a booking came back with no link');
+  assert p->>'level' = 'normal' and p->>'silent' = 'true', p::text;
+  p := public.team_post_plan('-5000003', '⚠️ Emma''s Zoom is disconnected in Cal.com — a booking came back with no link');
+  assert p->>'level' = 'normal' and p->>'silent' = 'false' and p->>'area' = 'alarms', p::text;
+  update public.telegram_bot_settings set value = jsonb_set(value::jsonb, '{night}', '{"from": 22, "to": 7}')::text where key = 'team_post_plan';
+  -- Reports on, alarms not: the same group, two switches.
+  p := public.team_post_plan('-5000003', '📈 FX today · 1 Jan', p_can_move => true, p_areas => '{reports}', p_count => false);
+  assert p->>'chat' = '-5000008', p::text;
+  p := public.team_post_plan('-5000003', '🚨 Database almost full: 480 of the 500 MB free plan', p_can_move => true, p_areas => '{reports}', p_count => false);
+  assert p->>'chat' is null and p->>'area' = 'alarms', p::text;
+
   -- The same with the seven names an older copy of the code sends.
   p := public.team_post_plan(p_chat_id => '-5000003', p_text => '📈 FX today · 1 Jan', p_about => '{}', p_mentioned => '{}', p_has_action_buttons => false, p_has_reply => false, p_is_edit => false);
   assert p->>'on' = 'true' and p->'chat' = 'null'::jsonb;
 
   -- A card never goes where its buttons do not work, whatever its rule says.
   p := public.team_post_plan('-5000001', '📈 FX today · 1 Jan', '{}', '{}', true, false, false, false, true, '{la}', c_all);
-  assert p->>'area' = 'system' and p->>'chat' is null, p::text;
+  assert p->>'area' = 'reports' and p->>'chat' is null, p::text;
   p := public.team_post_plan('-5000001', '🚦 The queue', '{}', '{}', true, false, false, false, true, '{ps,pq}', c_all);
   assert p->>'chat' = '-5000002', p::text;
   p := public.team_post_plan('-5000001', '🚦 The queue', '{}', '{}', true, false, false, false, true, '{ps,ta}', c_all);
   assert p->>'chat' is null, p::text;
 
   -- One area on, by the setting: its kinds go, the others stay, and the count is kept for the group the post stands in.
-  update public.telegram_bot_settings set value = jsonb_set(value::jsonb, '{areas}', '["system"]')::text where key = 'team_post_plan';
+  update public.telegram_bot_settings set value = jsonb_set(value::jsonb, '{areas}', '["reports"]')::text where key = 'team_post_plan';
   delete from public.team_post_counts;
   p := public.team_post_plan('-5000003', '📈 FX today · 1 Jan', p_can_move => true);
   assert p->>'chat' = '-5000008' and p->>'level' = 'normal', p::text;
@@ -380,18 +409,18 @@ begin
   assert public.team_post_plan('discord:KYC', '📈 FX today · 1 Jan', p_can_move => true)->>'chat' is null;
   assert public.team_post_plan('-5000009', '📈 FX today · 1 Jan', p_can_move => true)->>'chat' is null;
   -- A rule whose area is changed moves at once; a group id that can not be one is never used.
-  update public.telegram_bot_settings set value = '-5000077' where key = 'area_system_chat_id';
+  update public.telegram_bot_settings set value = '-5000077' where key = 'area_reports_chat_id';
   assert public.team_post_plan('-5000003', '📈 FX today · 1 Jan', p_can_move => true)->>'chat' = '-5000077';
   foreach bad in array array['', 'soon', '12345678', '-12'] loop
-    update public.telegram_bot_settings set value = bad where key = 'area_system_chat_id';
+    update public.telegram_bot_settings set value = bad where key = 'area_reports_chat_id';
     assert public.team_post_plan('-5000003', '📈 FX today · 1 Jan', p_can_move => true)->>'chat' is null, bad;
   end loop;
-  delete from public.telegram_bot_settings where key = 'area_system_chat_id';
+  delete from public.telegram_bot_settings where key = 'area_reports_chat_id';
   p := public.team_post_plan('-5000003', '📈 FX today · 1 Jan', p_can_move => true);
   assert p->>'on' = 'true' and p->>'chat' is null;
-  insert into public.telegram_bot_settings (key, value) values ('area_system_chat_id', '-5000008');
+  insert into public.telegram_bot_settings (key, value) values ('area_reports_chat_id', '-5000008');
   -- "areas" that can not be read, or is missing = off, and the rest of the plan works as before.
-  for v in select unnest(array['"system"', 'null', '{"system": true}', '7', '[]', '[["system"]]']::jsonb[]) loop
+  for v in select unnest(array['"reports"', 'null', '{"reports": true}', '7', '[]', '[["reports"]]']::jsonb[]) loop
     update public.telegram_bot_settings set value = jsonb_set(value::jsonb, '{areas}', v)::text where key = 'team_post_plan';
     p := public.team_post_plan('-5000003', '📈 FX today · 1 Jan', p_can_move => true);
     assert p->>'on' = 'true' and p->>'chat' is null, v::text;
