@@ -127,7 +127,10 @@ export async function openMessengerSigninLink(token: string): Promise<MessengerS
       if (answer.ok && answer.session?.access_token && answer.session.refresh_token) {
          return { ok: true, session: { access_token: answer.session.access_token, refresh_token: answer.session.refresh_token } };
       }
-      return { ok: false, reason: answer.reason === 'used' || answer.reason === 'expired' || answer.reason === 'unknown' ? answer.reason : 'failed' };
+      return {
+         ok: false,
+         reason: answer.reason === 'used' || answer.reason === 'expired' || answer.reason === 'unknown' ? answer.reason : 'failed'
+      };
    } catch {
       return { ok: false, reason: 'failed' };
    }

@@ -19,7 +19,6 @@
 // stay, an `email` identity is added, email_confirmed_at is set (which is also what keeps the phone identity
 // when they add Facebook afterwards), and the phone code still works. Asking Supabase for a link for an
 // address NO account has does not fail: it makes a new, empty account. Hence the check on the account id.
-
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type DirectContent, type DirectSendResult, sendMessengerDirect } from './messengerDirect.ts';
@@ -63,8 +62,20 @@ export const signinLinkUrl = (token: string): string => `${SITE}${SIGNIN_LINK_PA
 /** The message: one card, one button. Few words; it says how long it works and what to do if it was not them. Pure. */
 export const signinCard = (language: SigninLanguage, url: string): DirectContent =>
    language === 'fil'
-      ? { card: { title: 'Ang sign-in link mo sa Moodeng', subtitle: 'Isang beses lang, sa loob ng 10 minuto. Hindi ikaw? Huwag pansinin.', button: { title: 'Mag-sign in', url } } }
-      : { card: { title: 'Your Moodeng sign-in link', subtitle: 'Works once, for 10 minutes. Not you? Ignore this.', button: { title: 'Sign in', url } } };
+      ? {
+           card: {
+              title: 'Ang sign-in link mo sa Moodeng',
+              subtitle: 'Isang beses lang, sa loob ng 10 minuto. Hindi ikaw? Huwag pansinin.',
+              button: { title: 'Mag-sign in', url }
+           }
+        }
+      : {
+           card: {
+              title: 'Your Moodeng sign-in link',
+              subtitle: 'Works once, for 10 minutes. Not you? Ignore this.',
+              button: { title: 'Sign in', url }
+           }
+        };
 
 export type SendLinkDeps = {
    /** public.messenger_signin_link: true only for the one call that takes the ask. */
@@ -95,7 +106,10 @@ export const sendLinkDeps = (svc: Svc): SendLinkDeps => ({
 export type SendLinkOutcome = 'sent' | 'taken' | 'send_failed';
 
 /** Makes the link for one waiting ask and sends it. The ask is taken first, so two messages make one link. */
-export const sendSigninLink = async (who: { requestId: string; userId: string; psid: string }, deps: SendLinkDeps): Promise<SendLinkOutcome> => {
+export const sendSigninLink = async (
+   who: { requestId: string; userId: string; psid: string },
+   deps: SendLinkDeps
+): Promise<SendLinkOutcome> => {
    const { token, hash } = await newSigninToken();
    if (!(await deps.claim(who.requestId, hash))) return 'taken';
    const language = await deps.language(who.userId).catch(() => 'en' as const);
@@ -109,13 +123,24 @@ export const sendSigninLink = async (who: { requestId: string; userId: string; p
  * what the server does next: `sendNow` is there when they wrote to us in the last 24 hours and the link can
  * go at once (run it after answering the browser: a slow answer would tell account from no account).
  */
-export const askForSigninLink = async (svc: Svc, phone: string, deps: SendLinkDeps = sendLinkDeps(svc)): Promise<{ reason: string; sendNow?: () => Promise<SendLinkOutcome> }> => {
+export const askForSigninLink = async (
+   svc: Svc,
+   phone: string,
+   deps: SendLinkDeps = sendLinkDeps(svc)
+): Promise<{ reason: string; sendNow?: () => Promise<SendLinkOutcome> }> => {
    const { data, error } = await svc.rpc('messenger_signin_ask', { p_phone: phone });
    if (error) {
       console.error('[messenger-signin] ask failed', error.message);
       return { reason: 'error' };
    }
-   const row = (data ?? {}) as { matched?: boolean; reason?: string; request_id?: string; user_id?: string; psid?: string; open_now?: boolean };
+   const row = (data ?? {}) as {
+      matched?: boolean;
+      reason?: string;
+      request_id?: string;
+      user_id?: string;
+      psid?: string;
+      open_now?: boolean;
+   };
    if (!row.matched || !row.request_id || !row.user_id || !row.psid) return { reason: row.reason ?? 'no_match' };
    if (!row.open_now) return { reason: 'waiting' };
    const who = { requestId: row.request_id, userId: row.user_id, psid: row.psid };
@@ -217,7 +242,9 @@ export type OpenLinkDeps = {
    failed: (requestId: string, note: string) => Promise<void>;
 };
 
-export type OpenLinkResult = { ok: true; session: SigninSession } | { ok: false; reason: 'used' | 'expired' | 'unknown' | 'off' | 'failed' };
+export type OpenLinkResult =
+   | { ok: true; session: SigninSession }
+   | { ok: false; reason: 'used' | 'expired' | 'unknown' | 'off' | 'failed' };
 
 /** Opens one sign-in link: takes it (one use), then signs that account in. Never throws. */
 export const openSigninLink = async (token: unknown, deps: OpenLinkDeps): Promise<OpenLinkResult> => {
@@ -258,7 +285,9 @@ export const openLinkDeps = (admin: Svc): OpenLinkDeps => ({
       const { data, error } = await admin.rpc('messenger_signin_open', { p_token_hash: tokenHash });
       if (error) throw new Error(error.message);
       const row = (data ?? {}) as { ok?: boolean; reason?: string; request_id?: string; user_id?: string };
-      return row.ok && row.request_id && row.user_id ? { ok: true, requestId: row.request_id, userId: row.user_id } : { ok: false, reason: row.reason ?? 'unknown' };
+      return row.ok && row.request_id && row.user_id
+         ? { ok: true, requestId: row.request_id, userId: row.user_id }
+         : { ok: false, reason: row.reason ?? 'unknown' };
    },
    accountEmail: async (userId) => {
       const { data, error } = await admin.auth.admin.getUserById(userId);

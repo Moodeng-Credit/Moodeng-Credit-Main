@@ -24,7 +24,12 @@ const USER = '1b2c3d4e-0000-4000-8000-123456789abc';
 const REQUEST = '9f8e7d6c-0000-4000-8000-abcdefabcdef';
 
 const post = (events: unknown[], lane = 'messaging') => ({ object: 'page', entry: [{ id: PAGE, time: 1, [lane]: events }] });
-const said = (text: string, mid = 'm_abc123def456', sender = PSID) => ({ sender: { id: sender }, recipient: { id: PAGE }, timestamp: 1765700000000, message: { mid, text } });
+const said = (text: string, mid = 'm_abc123def456', sender = PSID) => ({
+   sender: { id: sender },
+   recipient: { id: PAGE },
+   timestamp: 1765700000000,
+   message: { mid, text }
+});
 
 // ---- the link's secret
 
@@ -39,7 +44,8 @@ Deno.test('a new secret is 43 url-safe characters, its hash 64 hex, and no two a
 });
 
 Deno.test('what is not our secret is refused before anything is asked', () => {
-   for (const bad of [null, undefined, '', 'abc', 'a'.repeat(42), 'a'.repeat(44), `${'a'.repeat(42)}!`, 12345, { token: 'x' }]) assertEquals(isSigninToken(bad), false);
+   for (const bad of [null, undefined, '', 'abc', 'a'.repeat(42), 'a'.repeat(44), `${'a'.repeat(42)}!`, 12345, { token: 'x' }])
+      assertEquals(isSigninToken(bad), false);
 });
 
 Deno.test('the link opens the link page and carries only the secret', () => {
@@ -69,7 +75,11 @@ Deno.test('the message is one card with one button, in English unless they chose
 // ---- sending the link
 
 const sender = (opts: { claim?: boolean; sendOk?: boolean } = {}) => {
-   const calls = { claim: [] as string[], sent: [] as Array<[string, DirectContent]>, report: [] as Array<[string, boolean, string | null]> };
+   const calls = {
+      claim: [] as string[],
+      sent: [] as Array<[string, DirectContent]>,
+      report: [] as Array<[string, boolean, string | null]>
+   };
    const deps: SendLinkDeps = {
       claim: (requestId, hash) => {
          calls.claim.push(`${requestId}:${hash.length}`);
@@ -188,7 +198,13 @@ Deno.test('without the app secret, Meta must confirm that this person sent the m
 
 Deno.test("the Page's own messages, reads and other objects never ask anything", async () => {
    const { calls, deps } = inbound({ waitingFor: [PSID] });
-   await runSigninInbound(post([{ sender: { id: PSID }, message: { mid: 'm_echo000000001', text: 'hi', is_echo: true } }, { sender: { id: PSID }, read: { watermark: 1 } }]), deps);
+   await runSigninInbound(
+      post([
+         { sender: { id: PSID }, message: { mid: 'm_echo000000001', text: 'hi', is_echo: true } },
+         { sender: { id: PSID }, read: { watermark: 1 } }
+      ]),
+      deps
+   );
    await runSigninInbound({ object: 'instagram', entry: [] }, deps);
    await runSigninInbound(null, deps);
    assertEquals(calls.waiting, []);
@@ -197,9 +213,22 @@ Deno.test("the Page's own messages, reads and other objects never ask anything",
 
 // ---- the link is opened
 
-type OpenWorld = { email?: string | null; open?: { ok: true } | { ok: false; reason: string }; tokenFor?: string | null; madeNew?: boolean; exchangeFails?: boolean };
+type OpenWorld = {
+   email?: string | null;
+   open?: { ok: true } | { ok: false; reason: string };
+   tokenFor?: string | null;
+   madeNew?: boolean;
+   exchangeFails?: boolean;
+};
 const opener = (w: OpenWorld = {}) => {
-   const calls = { open: [] as string[], setEmail: [] as Array<[string, string]>, makeToken: [] as string[], removed: [] as string[], exchange: [] as string[], failed: [] as Array<[string, string]> };
+   const calls = {
+      open: [] as string[],
+      setEmail: [] as Array<[string, string]>,
+      makeToken: [] as string[],
+      removed: [] as string[],
+      exchange: [] as string[],
+      failed: [] as Array<[string, string]>
+   };
    const deps: OpenLinkDeps = {
       open: (hash) => {
          calls.open.push(hash);
@@ -213,7 +242,11 @@ const opener = (w: OpenWorld = {}) => {
       },
       makeToken: (email) => {
          calls.makeToken.push(email);
-         return Promise.resolve({ userId: w.tokenFor === undefined ? USER : w.tokenFor, tokenHash: 'supabase-token-hash', madeNewAccount: w.madeNew ?? false });
+         return Promise.resolve({
+            userId: w.tokenFor === undefined ? USER : w.tokenFor,
+            tokenHash: 'supabase-token-hash',
+            madeNewAccount: w.madeNew ?? false
+         });
       },
       removeAccount: (userId) => {
          calls.removed.push(userId);
@@ -221,7 +254,9 @@ const opener = (w: OpenWorld = {}) => {
       },
       exchange: (hash) => {
          calls.exchange.push(hash);
-         return w.exchangeFails ? Promise.reject(new Error('Email link is invalid or has expired')) : Promise.resolve({ access_token: 'access', refresh_token: 'refresh' });
+         return w.exchangeFails
+            ? Promise.reject(new Error('Email link is invalid or has expired'))
+            : Promise.resolve({ access_token: 'access', refresh_token: 'refresh' });
       },
       failed: (requestId, note) => {
          calls.failed.push([requestId, note]);

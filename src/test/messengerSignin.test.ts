@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { MESSENGER_SIGNIN_COPY, MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, messengerSigninLanguage, messengerSigninTokenFrom } from '@/lib/messengerSignin';
+import {
+   MESSENGER_SIGNIN_COPY,
+   MESSENGER_SIGNIN_OFFER,
+   MESSENGER_SIGNIN_PATH,
+   messengerSigninLanguage,
+   messengerSigninTokenFrom
+} from '@/lib/messengerSignin';
 
 const TOKEN = 'Ab3_-'.repeat(8) + 'xyz';
 
@@ -9,7 +15,15 @@ describe('the sign-in link from Messenger', () => {
       expect(TOKEN).toHaveLength(43);
       expect(messengerSigninTokenFrom(`?token=${TOKEN}`)).toBe(TOKEN);
       expect(messengerSigninTokenFrom(`?ia=1&token=${TOKEN}&src=fb`)).toBe(TOKEN);
-      for (const search of ['', '?token=', '?token=abc', `?token=${TOKEN}x`, `?token=${TOKEN.slice(1)}`, `?token=${TOKEN.slice(0, 42)}!`, `?t=${TOKEN}`]) {
+      for (const search of [
+         '',
+         '?token=',
+         '?token=abc',
+         `?token=${TOKEN}x`,
+         `?token=${TOKEN.slice(1)}`,
+         `?token=${TOKEN.slice(0, 42)}!`,
+         `?t=${TOKEN}`
+      ]) {
          expect(messengerSigninTokenFrom(search)).toBeNull();
       }
    });
@@ -36,7 +50,8 @@ describe('the words', () => {
 
    it('stay short: a title fits two lines on a small phone, a button one', () => {
       for (const copy of Object.values(MESSENGER_SIGNIN_COPY)) {
-         for (const title of [copy.askTitle, copy.sendTitle, copy.used, copy.expired, copy.unknown, copy.failed]) expect(title.length).toBeLessThanOrEqual(56);
+         for (const title of [copy.askTitle, copy.sendTitle, copy.used, copy.expired, copy.unknown, copy.failed])
+            expect(title.length).toBeLessThanOrEqual(56);
          for (const button of [copy.askButton, copy.openMessenger, copy.newLink]) expect(button.length).toBeLessThanOrEqual(26);
       }
       expect(MESSENGER_SIGNIN_OFFER.length).toBeLessThanOrEqual(34);

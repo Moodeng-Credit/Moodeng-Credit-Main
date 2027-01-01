@@ -140,7 +140,9 @@ export default function MessengerSignInPage(): JSX.Element {
          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#DCC7FF] bg-white p-3 dark:border-[#2D1F4A] dark:bg-[#1E1530]">
             <MessengerGlyph />
          </span>
-         <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#040033] [text-wrap:balance] dark:text-[#F0EAFF]">{text}</h1>
+         <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#040033] [text-wrap:balance] dark:text-[#F0EAFF]">
+            {text}
+         </h1>
       </div>
    );
 
@@ -190,7 +192,10 @@ export default function MessengerSignInPage(): JSX.Element {
       <form onSubmit={(event) => void ask(event)} noValidate>
          {heading(copy.askTitle)}
          <p className="text-lg leading-7 text-[#4D4359] dark:text-[#A89BB8]">{copy.askBody}</p>
-         <label htmlFor="messenger-signin-phone" className="mt-6 block text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]">
+         <label
+            htmlFor="messenger-signin-phone"
+            className="mt-6 block text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]"
+         >
             {copy.numberLabel}
          </label>
          <input
