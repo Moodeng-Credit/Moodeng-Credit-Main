@@ -424,5 +424,20 @@ export const filScreen: Record<string, string> = {
    'Both': 'Pareho',
    // The slide that sends a video answer.
    'Slide to send your video': 'I-slide para ipadala ang video',
-   'Send my video': 'Ipadala ang video ko'
+   'Send my video': 'Ipadala ang video ko',
+   // The start card and "Before you record" (2027-01-01): one small step first, Emma's line, what is done already. FIL: native check
+   'Start with your name. We go one small step at a time.': 'Magsimula sa pangalan mo. Paisa-isang maliit na hakbang lang tayo.',
+   'Hi, I’m Emma from Moodeng. This helps me and the team get to know you before you apply.':
+      'Hi, ako si Emma ng Moodeng. Para makilala ka namin ng team bago ka mag-apply.',
+   'Account made': 'Gawa na ang account',
+   'We can message you': 'Puwede ka na naming i-message',
+   'Then a few questions, a short video, your job and your income.': 'Tapos ilang tanong, maikling video, trabaho mo at kita mo.',
+   'Then a few questions and a short video.': 'Tapos ilang tanong at maikling video.',
+   'Then a few questions.': 'Tapos ilang tanong.',
+   'About 30 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'Mga 30 minuto lahat, paunti-unti. Puwedeng huminto kahit kailan: naka-save ang mga sagot mo nang 20 oras.',
+   'About 15 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'Mga 15 minuto lahat, paunti-unti. Puwedeng huminto kahit kailan: naka-save ang mga sagot mo nang 20 oras.',
+   'Just be yourself. It doesn’t have to be perfect.': 'Maging ikaw lang. Hindi kailangang perpekto.',
+   'Emma, co-founder of Moodeng Credit': 'Si Emma, co-founder ng Moodeng Credit'
 };
