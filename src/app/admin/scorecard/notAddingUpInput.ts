@@ -66,8 +66,8 @@ export const ownNamesOf = (d: ScorecardLoads['dossier']): Array<string | null> =
  * their own name, so this is the one place that says it. A line to read, never a finding: a nickname is normal. "mariasantos" shares
  * a word with Maria. Pure.
  */
-export function displayNameNote(d: ScorecardLoads['dossier']): string | null {
-   const id = idNameOf(d);
+export function displayNameNote(d: ScorecardLoads['dossier'] | undefined): string | null {
+   const id = idNameOf(d ?? null);
    const shown = str(d?.user?.display_name);
    if (!id || !shown) return null;
    const words = (name: string) => nameWords(name).map((w) => w.letters);
