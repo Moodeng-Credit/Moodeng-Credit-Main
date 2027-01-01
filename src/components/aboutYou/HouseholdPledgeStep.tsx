@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import type { FirstQuestionsPlace } from '@/components/aboutYou/FirstQuestions';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
-import { cleanWho, MAX_WHO, parkHouseholdPledge, saveHouseholdPledge } from '@/lib/householdPledge';
+import { cleanWho, MAX_WHO, saveHouseholdPledge } from '@/lib/householdPledge';
 import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const ART = '/hippos/about-you/just-you.webp';
@@ -80,9 +81,10 @@ const COPY = {
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
 
-const track = (action: 'shown' | 'answered' | 'save_failed', source: string, extra?: Record<string, unknown>) => {
+const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestionsPlace, extra?: Record<string, unknown>) => {
    try {
-      posthog.capture('household_pledge_step', { action, source, ...extra });
+      // source as it always was. With has_account the counts from before 2027-01-02, when sign-up asked this first, stay apart.
+      posthog.capture('household_pledge_step', { action, source: where === 'screen' ? 'screen' : 'signup', where, has_account: true, ...extra });
    } catch {
       // Analytics must never block the step.
    }
@@ -108,20 +110,10 @@ function PledgeLine({ children }: { children: string }) {
 }
 
 /**
- * "Just you" — one card after "About you" on sign-up and pre-screening: no mule accounts, anyone they live
- * with tells Moodeng before applying, and whether someone they live with is already on Moodeng (who).
- * Signed out the answer is parked and saved after sign-up; signed in it's saved now — a failed save never
- * blocks them (they can go on).
+ * "Just you": one card after "About you": no mule accounts, anyone they live with tells Moodeng before applying, and whether someone they live
+ * with is already on Moodeng (who). A failed save never blocks them (they can go on).
  */
-export default function HouseholdPledgeStep({
-   source,
-   signedIn,
-   onDone
-}: {
-   source: 'signup' | 'screen';
-   signedIn: boolean;
-   onDone: () => void;
-}) {
+export default function HouseholdPledgeStep({ where, onDone }: { where: FirstQuestionsPlace; onDone: () => void }) {
    const { locale } = useLocalization();
    const copy = COPY[locale] ?? COPY.en;
    const [declared, setDeclared] = useState<boolean | null>(null);
@@ -131,7 +123,7 @@ export default function HouseholdPledgeStep({
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
 
-   useEffect(() => track('shown', source), [source]);
+   useEffect(() => track('shown', where), [where]);
 
    const ready = agreed && declared !== null && (!declared || cleanWho(who).length >= 2);
 
@@ -150,21 +142,17 @@ export default function HouseholdPledgeStep({
          return;
       }
       const pledge = { declared, who: declared ? cleanWho(who) : '' };
-      if (!signedIn) {
-         parkHouseholdPledge(pledge);
-      } else {
-         setBusy(true);
-         const ok = await saveHouseholdPledge(pledge);
-         setBusy(false);
-         // One retry shown; a second failure lets them go on (the card isn't worth losing a borrower).
-         if (!ok && !failedOnce) {
-            setFailedOnce(true);
-            setError(copy.error);
-            track('save_failed', source);
-            return;
-         }
+      setBusy(true);
+      const ok = await saveHouseholdPledge(pledge);
+      setBusy(false);
+      // One retry shown; a second failure lets them go on (the card isn't worth losing a borrower).
+      if (!ok && !failedOnce) {
+         setFailedOnce(true);
+         setError(copy.error);
+         track('save_failed', where);
+         return;
       }
-      track('answered', source, { declared });
+      track('answered', where, { declared });
       onDone();
    };
 

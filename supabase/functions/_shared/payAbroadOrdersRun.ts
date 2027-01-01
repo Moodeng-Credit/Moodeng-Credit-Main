@@ -1,0 +1,382 @@
+// Repay from abroad, the order: the doing. Rows of pay_abroad_orders, the reading of an order screenshot (Gemini), the
+// receipt in storage and the post for the team. The rules (states, what the borrower sees) are payAbroadOrders.ts.
+//
+// Every number of an order is worked out HERE, from the loan and from Binance's list read again: the page only says which
+// loan and which offer. Nothing here buys, confirms or sends anything on Binance.
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { toBase64 } from './base64.ts';
+import { borrowerOwes } from './feeDiscountAmount.ts';
+import { withFeeDiscount } from './feeDiscountRows.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { realCost } from './payAbroad.ts';
+import {
+   type Card,
+   cardFor,
+   isLive,
+   mayMove,
+   type OrderRow,
+   type OrderState,
+   payBy,
+   readPayTo,
+   readShot,
+   type Shot,
+   SHOT_PROMPT,
+   shotFits,
+   WIPED
+} from './payAbroadOrders.ts';
+import { findSellers } from './payAbroadRun.ts';
+import { sendTelegramFiles, sendTelegramMessage } from './telegram.ts';
+
+// deno-lint-ignore no-explicit-any
+type Svc = any;
+
+const BUCKET = 'income-docs';
+const FIELDS =
+   'id, user_id, loan_id, status, fiat, local_amount, usdt, owed_usd, loan_usd, cost, seller, adv_no, pay_apps, pay_minutes, seller_said_yes, pay_to_name, pay_to_number, pay_to_note, pay_by, receipt_path, created_at, updated_at';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const nowIso = () => new Date().toISOString();
+
+/** Orders whose clock ran out become expired, and closed ones lose the seller's details. Never throws. */
+const sweep = async (svc: Svc): Promise<void> => {
+   try {
+      await svc.rpc('wipe_pay_abroad_details');
+   } catch (err) {
+      console.warn('payAbroad sweep', err instanceof Error ? err.message : err);
+   }
+};
+
+const oneOrder = async (svc: Svc, id: unknown): Promise<OrderRow | null> => {
+   if (typeof id !== 'string' || !UUID.test(id)) return null;
+   const { data } = await svc.from('pay_abroad_orders').select(FIELDS).eq('id', id).maybeSingle();
+   return (data as OrderRow | null) ?? null;
+};
+
+export type StartResult =
+   | { ok: true; order: OrderRow }
+   | {
+        ok: false;
+        why: 'no_loan' | 'loan_closed' | 'order_running' | 'seller_gone' | 'seller_refuses' | 'binance_down' | 'no_rate' | 'error';
+     };
+
+/** The team picked a seller for this loan: save the order with every number worked out here. */
+export const startOrder = async (
+   svc: Svc,
+   adminId: string,
+   q: { loanId: unknown; fiat: unknown; advNo: unknown }
+): Promise<StartResult> => {
+   if (typeof q.loanId !== 'string' || !UUID.test(q.loanId)) return { ok: false, why: 'no_loan' };
+   const { data: row } = await svc
+      .from('loans')
+      .select('id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, repayment_status, loan_status, refunded_at')
+      .eq('id', q.loanId)
+      .maybeSingle();
+   const loan = await withFeeDiscount(svc, row as Record<string, unknown> | null);
+   if (!loan || !loan.borrower_user_id) return { ok: false, why: 'no_loan' };
+   const owedUsd = round2(borrowerOwes(loan as Parameters<typeof borrowerOwes>[0]));
+   if (loan.loan_status !== 'Lent' || loan.repayment_status === 'Paid' || loan.refunded_at || !(owedUsd > 0))
+      return { ok: false, why: 'loan_closed' };
+
+   const found = await findSellers({ fiat: String(q.fiat ?? ''), owedUsd });
+   if (!found.ok) return { ok: false, why: found.why === 'binance_down' ? 'binance_down' : found.why === 'no_rate' ? 'no_rate' : 'error' };
+   const choice = found.choices.find((c) => c.advNo === q.advNo);
+   if (!choice) return { ok: false, why: 'seller_gone' };
+   // The same rule as the page: a seller whose terms refuse another person's payment is never given to a borrower.
+   if (choice.rule !== 'silent') return { ok: false, why: 'seller_refuses' };
+
+   await sweep(svc);
+   const { data: live } = await svc
+      .from('pay_abroad_orders')
+      .select('id, status')
+      .eq('loan_id', loan.id)
+      .in('status', ['picked', 'open', 'sent', 'told_seller', 'arrived']);
+   for (const old of (live ?? []) as Array<{ id: string; status: OrderState }>) {
+      // A seller picked and never bought from is replaced; anything further along has money moving.
+      if (old.status !== 'picked') return { ok: false, why: 'order_running' };
+      await svc
+         .from('pay_abroad_orders')
+         .update({ status: 'cancelled', closed_at: nowIso(), updated_at: nowIso() })
+         .eq('id', old.id)
+         .eq('status', 'picked');
+   }
+   const loanUsd = round2(Number(loan.loan_amount) || 0);
+   const { data: made, error } = await svc
+      .from('pay_abroad_orders')
+      .insert({
+         user_id: loan.borrower_user_id,
+         loan_id: loan.id,
+         status: 'picked',
+         fiat: found.fiat,
+         local_amount: choice.local,
+         usdt: found.usdt,
+         owed_usd: owedUsd,
+         loan_usd: loanUsd,
+         bank_rate: found.bankRate,
+         cost: realCost(loanUsd, owedUsd, found.usdt, choice),
+         seller: choice.seller,
+         adv_no: choice.advNo,
+         pay_apps: choice.apps,
+         pay_minutes: choice.payMinutes,
+         created_by: adminId
+      })
+      .select(FIELDS)
+      .maybeSingle();
+   if (error || !made) {
+      console.error('payAbroad start', error?.message ?? 'no row');
+      return { ok: false, why: error?.code === '23505' ? 'order_running' : 'error' };
+   }
+   return { ok: true, order: made as OrderRow };
+};
+
+export type TeamOrder = OrderRow & { name: string; wallet: string | null; receiptUrl: string | null; secondsLeft: number | null };
+
+/** The orders that are running, and the newest closed ones, for the team's page. */
+export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[]> => {
+   await sweep(svc);
+   const { data } = await svc.from('pay_abroad_orders').select(FIELDS).order('created_at', { ascending: false }).limit(40);
+   const rows = ((data ?? []) as OrderRow[]).filter((o) => isLive(o.status) || Date.parse(o.updated_at) > now - 48 * 3600_000);
+   if (!rows.length) return [];
+   const [{ data: users }, { data: loans }] = await Promise.all([
+      svc
+         .from('users')
+         .select('id, display_name, username')
+         .in('id', [...new Set(rows.map((o) => o.user_id))]),
+      svc
+         .from('loans')
+         .select('id, borrower_wallet')
+         .in('id', [...new Set(rows.map((o) => o.loan_id))])
+   ]);
+   const nameOf = new Map<string, string>(
+      ((users ?? []) as Array<Record<string, unknown>>).map((u) => [String(u.id), String(u.display_name || u.username || 'No name')])
+   );
+   const walletOf = new Map<string, string | null>(
+      ((loans ?? []) as Array<Record<string, unknown>>).map((l) => [
+         String(l.id),
+         typeof l.borrower_wallet === 'string' ? l.borrower_wallet : null
+      ])
+   );
+   return Promise.all(
+      rows.map(async (o) => {
+         let receiptUrl: string | null = null;
+         if (o.receipt_path && isLive(o.status)) {
+            const { data: signed } = await svc.storage.from(BUCKET).createSignedUrl(o.receipt_path, 900);
+            receiptUrl = signed?.signedUrl ?? null;
+         }
+         const end = o.status === 'open' && o.pay_by ? Date.parse(o.pay_by) : NaN;
+         return {
+            ...o,
+            name: nameOf.get(o.user_id) ?? 'No name',
+            wallet: walletOf.get(o.loan_id) ?? null,
+            receiptUrl,
+            secondsLeft: Number.isFinite(end) ? Math.max(0, Math.floor((end - now) / 1000)) : null
+         };
+      })
+   );
+};
+
+const askShot = async (key: string, file: { mime: string; bytes: Uint8Array }): Promise<Shot | null> => {
+   const res = await geminiFetch(key, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(25_000),
+      body: JSON.stringify({
+         systemInstruction: { parts: [{ text: SHOT_PROMPT }] },
+         contents: [{ role: 'user', parts: [{ inlineData: { mimeType: file.mime, data: toBase64(file.bytes) } }] }],
+         generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0,
+            maxOutputTokens: 1200,
+            thinkingConfig: { thinkingLevel: 'low' }
+         }
+      })
+   });
+   if (!res.ok) throw new Error(`gemini ${res.status}`);
+   const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+   logAiUsage('pay_abroad_shot', GEMINI_MODEL, geminiTokens(json));
+   const text = (json.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('');
+   return readShot(JSON.parse(text));
+};
+
+const SHOT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/**
+ * A screenshot of the Binance order → the seller's name and number, for the team to CHECK before saving: the picture is
+ * never saved, and what was read is never given to the borrower by itself.
+ */
+export const readOrderShot = async (
+   svc: Svc,
+   orderId: unknown,
+   file: { mime: string; bytes: Uint8Array }
+): Promise<
+   { ok: true; shot: Shot; fits: ReturnType<typeof shotFits> } | { ok: false; why: 'no_order' | 'not_a_picture' | 'too_big' | 'not_read' }
+> => {
+   const order = await oneOrder(svc, orderId);
+   if (!order || !isLive(order.status)) return { ok: false, why: 'no_order' };
+   if (!SHOT_TYPES.has(file.mime)) return { ok: false, why: 'not_a_picture' };
+   if (file.bytes.length > 6_000_000) return { ok: false, why: 'too_big' };
+   const { data: key } = await svc.rpc('gemini_api_key');
+   if (typeof key !== 'string' || !key) return { ok: false, why: 'not_read' };
+   try {
+      const shot = await askShot(key, file);
+      return shot ? { ok: true, shot, fits: shotFits(shot, order) } : { ok: false, why: 'not_read' };
+   } catch (err) {
+      console.warn('payAbroad shot', err instanceof Error ? err.message.slice(0, 160) : err);
+      return { ok: false, why: 'not_read' };
+   }
+};
+
+/** The team bought and the seller said yes: save where to pay, start the borrower's clock. Also opens a card again. */
+export const openOrder = async (
+   svc: Svc,
+   orderId: unknown,
+   body: Record<string, unknown>
+): Promise<{ ok: true; order: OrderRow } | { ok: false; why: string }> => {
+   await sweep(svc);
+   const order = await oneOrder(svc, orderId);
+   if (!order) return { ok: false, why: 'no_order' };
+   if (order.status !== 'open' && !mayMove(order.status, 'open')) return { ok: false, why: 'order_over' };
+   const read = readPayTo(body, order.pay_minutes);
+   if (!read.ok) return read;
+   const { data: saved } = await svc
+      .from('pay_abroad_orders')
+      .update({
+         status: 'open',
+         seller_said_yes: true,
+         pay_to_name: read.payTo.name,
+         pay_to_number: read.payTo.number,
+         pay_to_note: read.payTo.note || null,
+         pay_by: payBy(Date.now(), read.payTo.minutesLeft),
+         receipt_path: null,
+         sent_at: null,
+         updated_at: nowIso()
+      })
+      .eq('id', order.id)
+      .eq('status', order.status)
+      .select(FIELDS)
+      .maybeSingle();
+   return saved ? { ok: true, order: saved as OrderRow } : { ok: false, why: 'changed' };
+};
+
+/** The team's own taps after the receipt: told the seller, the USDT arrived, done, or stop. */
+export const moveOrder = async (
+   svc: Svc,
+   orderId: unknown,
+   to: unknown
+): Promise<{ ok: true; order: OrderRow } | { ok: false; why: string }> => {
+   const order = await oneOrder(svc, orderId);
+   if (!order) return { ok: false, why: 'no_order' };
+   const next = (['told_seller', 'arrived', 'done', 'cancelled'] as const).find((s) => s === to);
+   if (!next || !mayMove(order.status, next)) return { ok: false, why: 'not_allowed' };
+   const over = next === 'done' || next === 'cancelled';
+   const { data: saved } = await svc
+      .from('pay_abroad_orders')
+      .update({ status: next, updated_at: nowIso(), ...(over ? { ...WIPED, closed_at: nowIso() } : {}) })
+      .eq('id', order.id)
+      .eq('status', order.status)
+      .select(FIELDS)
+      .maybeSingle();
+   return saved ? { ok: true, order: saved as OrderRow } : { ok: false, why: 'changed' };
+};
+
+/** The card in the borrower's app: their newest order that is running, or one that closed their loan in the last hour. */
+export const myCard = async (svc: Svc, userId: string, now = Date.now()): Promise<Card> => {
+   await sweep(svc);
+   const { data } = await svc
+      .from('pay_abroad_orders')
+      .select(FIELDS)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(5);
+   const rows = (data ?? []) as OrderRow[];
+   let order =
+      rows.find((o) => isLive(o.status) || o.status === 'expired') ??
+      rows.find((o) => o.status === 'done' && Date.parse(o.updated_at) > now - 3600_000) ??
+      null;
+   if (!order) return { state: 'none' };
+   if (order.status === 'expired' && Date.parse(order.updated_at) < now - 24 * 3600_000) return { state: 'none' };
+   // The loan was paid (auto-pay closed it): the order is done, whatever step the team's taps were at.
+   if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived') {
+      const { data: loan } = await svc.from('loans').select('repayment_status').eq('id', order.loan_id).maybeSingle();
+      if (loan?.repayment_status === 'Paid') {
+         await svc
+            .from('pay_abroad_orders')
+            .update({ status: 'done', ...WIPED, closed_at: nowIso(), updated_at: nowIso() })
+            .eq('id', order.id)
+            .eq('status', order.status);
+         order = { ...order, status: 'done' };
+      }
+   }
+   return cardFor(order, now);
+};
+
+const getSetting = async (svc: Svc, key: string): Promise<string | null> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle();
+   return (data?.value as string | undefined) ?? null;
+};
+
+const MONEY_SIGN: Record<string, string> = { MOP: 'MOP$', HKD: 'HK$' };
+const local = (o: Pick<OrderRow, 'fiat' | 'local_amount'>) =>
+   `${MONEY_SIGN[o.fiat] ?? o.fiat} ${Number(o.local_amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The post for the team when the receipt is in. Its first line is the rule in team_post_rules. Pure. */
+export const receiptPost = (o: OrderRow, name: string, late = false): string =>
+   [
+      `🧾 Paid from abroad · ${name}`,
+      `${name} says they sent ${local(o)} to ${o.pay_to_name ?? 'the seller'}. Seller on Binance: ${o.seller}.`,
+      ...(late ? ['The receipt came AFTER their clock ran out. Check that the Binance order is still open before you tap anything.'] : []),
+      `Look at the receipt below. If it is right, tap "Transferred, notify seller" in the Binance order${o.pay_minutes ? ` (the seller gives ${o.pay_minutes} minutes)` : ''}.`
+   ].join('\n');
+
+/** The borrower sent the money and added the receipt: keep it, tell the team with the picture. */
+export const borrowerSent = async (
+   svc: Svc,
+   userId: string,
+   orderId: unknown,
+   path: unknown
+): Promise<{ ok: true } | { ok: false; why: 'no_order' | 'time_up' | 'bad_receipt' | 'changed' }> => {
+   await sweep(svc);
+   const order = await oneOrder(svc, orderId);
+   if (!order || order.user_id !== userId) return { ok: false, why: 'no_order' };
+   if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived' || order.status === 'done')
+      return { ok: true };
+   // Open, or just run out: the money may already be with the seller, so the receipt is taken either way and the team is told.
+   if ((order.status !== 'open' && order.status !== 'expired') || !order.seller_said_yes || !order.pay_to_name || !order.pay_to_number)
+      return { ok: false, why: 'time_up' };
+   const late = cardFor(order, Date.now()).state !== 'pay';
+   // Their own folder only, and a file that is really there.
+   if (typeof path !== 'string' || !path.startsWith(`${userId}/pay-abroad/`) || path.includes('..') || path.length > 300)
+      return { ok: false, why: 'bad_receipt' };
+   const { data: file, error } = await svc.storage.from(BUCKET).download(path);
+   if (error || !file) return { ok: false, why: 'bad_receipt' };
+   const { data: saved } = await svc
+      .from('pay_abroad_orders')
+      .update({ status: 'sent', receipt_path: path, sent_at: nowIso(), updated_at: nowIso() })
+      .eq('id', order.id)
+      .eq('status', order.status)
+      .select('id')
+      .maybeSingle();
+   if (!saved) return { ok: false, why: 'changed' };
+   try {
+      const [chat, { data: who }] = await Promise.all([
+         getSetting(svc, 'team_group_chat_id'),
+         svc.from('users').select('display_name, username').eq('id', userId).maybeSingle()
+      ]);
+      if (chat) {
+         const name = String(who?.display_name || who?.username || 'A borrower');
+         await sendTelegramMessage(chat, receiptPost(order, name, late), {
+            inlineKeyboard: [[{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]],
+            aboutUserIds: [userId]
+         });
+         const bytes = new Uint8Array(await (file as Blob).arrayBuffer());
+         const mime = (file as Blob).type || 'image/jpeg';
+         await sendTelegramFiles(chat, [{ name: path.split('/').pop() ?? 'receipt', mime, bytes }]);
+      }
+   } catch (err) {
+      // The order is saved and on the team's page either way.
+      console.error('payAbroad receipt post', err instanceof Error ? err.message : err);
+   }
+   return { ok: true };
+};

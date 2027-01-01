@@ -80,15 +80,9 @@ describe('privacy consent off: today’s screens', () => {
       ['failing', () => (rpc.fail = true)],
       ['odd answer', () => (rpc.answer = 'nonsense')]
    ] as const) {
-      it(`/sign-up first screen (${name})`, async () => {
-         setup();
-         await expect(await mount(createElement(SignUpPage))).toMatchFileSnapshot(`${FIX}/signup-first.html`);
-      });
-      it(`/sign-up form (${name})`, async () => {
+      it(`/sign-up form, its first screen (${name})`, async () => {
          setup();
          window.localStorage.setItem('md_code_step', String(Date.now()));
-         window.localStorage.setItem('md_about_you_done', String(Date.now()));
-         window.localStorage.setItem('md_household_pledge_done', String(Date.now()));
          await expect(await mount(createElement(SignUpPage))).toMatchFileSnapshot(`${FIX}/signup-form.html`);
       });
       it(`/privacy (${name})`, async () => {

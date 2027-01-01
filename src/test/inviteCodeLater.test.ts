@@ -60,11 +60,7 @@ afterEach(() => {
 });
 
 describe('sign-up', () => {
-   const open = async (path = '/sign-up', questionsDone = true) => {
-      if (questionsDone) {
-         window.localStorage.setItem('md_about_you_done', String(Date.now()));
-         window.localStorage.setItem('md_household_pledge_done', String(Date.now()));
-      }
+   const open = async (path = '/sign-up') => {
       await act(async () =>
          root.render(
             createElement(MemoryRouter, { initialEntries: [path] }, createElement(LocalizationProvider, null, createElement(SignUpPage)))
@@ -73,7 +69,7 @@ describe('sign-up', () => {
    };
 
    it('does not start with "Who invited you?"', async () => {
-      await open('/sign-up', false);
+      await open('/sign-up');
       expect(box.textContent).not.toContain('Who invited you?');
    });
 

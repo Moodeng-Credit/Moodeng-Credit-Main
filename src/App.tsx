@@ -190,7 +190,7 @@ const UserLenderDiversityPage = /* @__PURE__ */ lazyPage(() => import('@/app/use
 const UserProfile = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/page'));
 const UserProgressHistoryPage = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/progress-history/page'));
 const Ut = /* @__PURE__ */ lazyPage(() => import('@/app/ut/page'));
-const VerifyFirst = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/VerifyFirst'));
+const VerifyFirst = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/verify/page'));
 const VerifyFlow = /* @__PURE__ */ lazyPage(() => import('@/app/verify/page'));
 const VerifyGuide = /* @__PURE__ */ lazyPage(() => import('@/views/academy/VerifyGuide'));
 const VideoAnswersPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/VideoAnswersPreview'));
@@ -423,9 +423,9 @@ export default function App() {
          claimPreScreening(user.id);
          // Came from a team-code pre-screening link (moodeng.app/screen/MAHJID): attach that code.
          void redeemParkedTeamCode(user.createdAt);
-         // Answered "About you" before the account existed: save it now.
+         // Answered "About you" on the old sign-up, before the account existed: save it now.
          void saveParkedAboutYou();
-         // Answered "Just you" (no mule accounts / household) before the account existed: save it now.
+         // The same for "Just you" (no mule accounts / household).
          void saveParkedHouseholdPledge();
          // Came from an affiliate's pre-screening link: Facebook → pre-screening → team ✅ → wallet.
          void joinPrescreenPath().then((joined) => {

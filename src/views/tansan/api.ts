@@ -24,6 +24,7 @@ import {
    type MyCaps,
    type Pandesal,
    type PeelResult,
+   type RaceRecords,
    type StartRefusal,
    type TansanApi
 } from '@/views/tansan/types';
@@ -75,6 +76,7 @@ export function parsePandesal(raw: unknown): Pandesal | null {
    return {
       capsOn: spend && on.caps === true,
       gamesOn,
+      hubOn: on.hub === true,
       toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend),
       games: gamesOn ? games : null
    };
@@ -249,6 +251,18 @@ export function parseBoard(raw: unknown, game: GameId): Board | null {
    };
 }
 
+/** my_play_prizes → her record in each race. An older server sends no 'races'. */
+export function parseRaceRecords(raw: unknown): RaceRecords | null {
+   const races = obj(okRow(raw)?.races);
+   if (!races) return null;
+   const out: RaceRecords = {};
+   for (const id of Object.keys(SERVER_GAME) as GameId[]) {
+      const r = obj(races[SERVER_GAME[id]]);
+      if (r) out[id] = { wins: whole(r.wins), best: whole(r.best) };
+   }
+   return out;
+}
+
 /** claim_limit_increase answer → the new limit, read exactly as the dashboard's claim card reads it. */
 export const parseClaim = (raw: unknown): number | null => parseClaimResult(raw)?.newLimit ?? null;
 
@@ -315,6 +329,7 @@ export function createTansanApi(call: Rpc = supabaseRpc): TansanApi {
             { ok: false, reason: 'error', entryRefunded: null } as GameFinish
          ),
       gameBoard: (game) => safe(async () => parseBoard(await ask('game_board', { p_game: SERVER_GAME[game] }), game), null),
+      raceRecords: () => safe(async () => parseRaceRecords(await ask('my_play_prizes')), null),
       claimLimit: (claimId) => safe(async () => parseClaim(await ask('claim_limit_increase', { p_id: claimId })), null),
       gameAbandon: (playId) =>
          safe(async () => parseAbandon(await ask('game_abandon', { p_session: playId })), { ok: false, reason: 'error' } as Abandon),
