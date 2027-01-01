@@ -1,7 +1,8 @@
 import { withToday } from './aiToday.ts';
 import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnusable, errorStatus } from './backupReader.ts';
 import { toBase64 } from './base64.ts';
-import { geminiFetch } from './geminiModel.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { isName, nameLevel, surelyTheirs } from './nameLevel.ts';
 import { dayPrinted, isTestName } from './paperFake.ts';
@@ -240,6 +241,8 @@ const askGemini = async (
       throw Object.assign(new Error(`Gemini ${res.status}`), { status: deadKey ? 401 : res.status });
    }
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+   // Every read of a proof link, the big one too: it was missing from the count until 2027-01-01.
+   logAiUsage('proof_read', GEMINI_MODEL, geminiTokens(json));
    const out = (json.candidates?.[0]?.content?.parts ?? [])
       .filter((p) => !p.thought)
       .map((p) => p.text ?? '')

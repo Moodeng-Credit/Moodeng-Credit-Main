@@ -14,6 +14,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch } from './mainAi.ts';
 /** Clarity's export only goes back 3 days. */
 export const CLARITY_DAYS = 3;
@@ -467,6 +468,7 @@ export const askDeepSeek = async (apiKey: string, data: string): Promise<string[
    });
    if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
    const body = await res.json();
+   logAiUsage('clarity_digest', 'deepseek-v4-pro', chatTokens(body));
    const findings = JSON.parse(body.choices?.[0]?.message?.content ?? '{}').findings;
    return Array.isArray(findings) ? findings.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 3) : [];
 };
