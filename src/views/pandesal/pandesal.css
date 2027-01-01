@@ -221,6 +221,8 @@
 .pdl-bak .w-wait{height:420px}
 .pdl-bak .w-card .w-art{max-width:104px;max-height:104px}
 .pdl-bak .w-card .w-only{margin-top:5px;font-size:13px;font-weight:800;color:var(--deep)}
+/* an odd one at the end goes wide, as the last tile in Moodeng's place */
+.pdl-bak .w-grid > :last-child:nth-child(odd){grid-column:1/-1}
 .pdl-bak .w-card .purse-goal{font-size:13px;gap:4px;margin:auto 0 -6px;padding-top:6px;justify-content:center;text-align:center}
 .pdl-bak .w-card .w-only + .go{margin-top:8px}
 .pdl-bak .w-card.gift .w-art{opacity:.42;filter:grayscale(.75)}
@@ -472,6 +474,10 @@
    thing, bottom = where it stands (hanging things use top). Since 2027-01-02 the picture has more floor, so that all 22
    things find a place: on the wall, along the wall, in the middle (with her, on the mat) and in front. */
 .pdl-hub .top-bar h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.01em;line-height:1.2}
+.pdl-hub .top-bar{gap:8px}
+.pdl-hub .top-bar h1{flex:1;text-align:center}
+.pdl-hub .top-bar a,.pdl-hub .tb-purse{flex:0 0 auto}
+@media (max-width:359px){.pdl-hub .top-bar h1{font-size:17px}}
 .pdl-hub .room-wrap{scroll-margin-top:10px}
 .pdl-hub .room{position:relative;aspect-ratio:1080/1050;overflow:hidden;background:#f1d9a6}
 .pdl-hub .room img{position:absolute}
@@ -516,11 +522,22 @@
 .pdl-hub .room .heart{position:absolute;left:60%;right:auto;bottom:55%}
 /* The feed's bite, kept centred (the shared keyframes would drop the translateX). */
 .pdl-hub .place.fx-fed .hip{animation:pdl-munch-c .5s ease .8s 2}
-.pdl-hub .room .rm.in{animation:pdl-settle .42s cubic-bezier(.22,1,.36,1)}
+/* A bought thing comes from a little above, bounces once, and lifts a little dust. */
+.pdl-hub .room .rm.in{transform-origin:50% 100%;animation:pdl-land .68s both}
+.pdl-hub .room .rm.due{visibility:hidden}
+.pdl-hub .room .puff{position:absolute;height:0;pointer-events:none}
+.pdl-hub .room .puff i{position:absolute;bottom:-4px;width:17px;height:12px;border-radius:50%;background:#f6dfb8;filter:blur(1.5px);opacity:0;animation:pdl-puff .5s cubic-bezier(.2,.7,.4,1) .24s}
+.pdl-hub .room .puff i:nth-child(1){left:12%;--dx:-20px;--dy:-7px}
+.pdl-hub .room .puff i:nth-child(2){left:30%;--dx:-9px;--dy:-13px}
+.pdl-hub .room .puff i:nth-child(3){right:30%;--dx:9px;--dy:-13px}
+.pdl-hub .room .puff i:nth-child(4){right:12%;--dx:20px;--dy:-7px}
+.pdl-hub .fx-full .heart{animation:pdl-heart 1.5s ease both}
 @keyframes pdl-munch-c{50%{transform:translateX(-50%) translateY(-6px) scale(1.03)}}
-@keyframes pdl-settle{from{transform:translateX(-50%) translateY(-14px) scale(1.07)}55%{transform:translateX(-50%) translateY(0) scale(.98,.96)}to{transform:translateX(-50%)}}
+@keyframes pdl-land{0%{opacity:0;transform:translate(-50%,-64px);animation-timing-function:cubic-bezier(.5,0,.9,.6)}14%{opacity:1}38%{transform:translate(-50%,0) scale(1.07,.9);animation-timing-function:cubic-bezier(.1,.6,.5,1)}62%{transform:translate(-50%,-9px) scale(.99,1.02);animation-timing-function:cubic-bezier(.5,0,.9,.6)}84%{transform:translate(-50%,0) scale(1.025,.97)}to{transform:translate(-50%,0)}}
+@keyframes pdl-puff{0%{opacity:0;transform:scale(.4)}20%{opacity:.85}to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.5)}}
 @keyframes pdl-say{from{transform:translateY(6px)}}
-.pdl-hub.still .room .rm.in,.pdl-hub.still .room .say,.pdl-hub.still .place.fx-fed .hip{animation:none}
+.pdl-hub.still .room .rm.in,.pdl-hub.still .room .say,.pdl-hub.still .place.fx-fed .hip,.pdl-hub.still .tc-stamp,.pdl-hub.still .tc-stamp svg path{animation:none}
+.pdl-hub.still .puff{display:none}
 
 /* For her room: one surface, a line between things */
 .pdl-hub .rl{margin-top:22px}
@@ -622,6 +639,10 @@
 .pdl-hub .tc-day[data-on] i{background:#b9783a}
 .pdl-hub .tc-day[data-today]{color:#4a2b0c}
 .pdl-hub .tc-day[data-today] i{outline:3px solid #d98a12;outline-offset:2px}
+.pdl-hub .tc-stamp{animation:tc-stamp .42s cubic-bezier(.3,0,.3,1) both}
+.pdl-hub .tc-stamp svg path{stroke-dasharray:14;animation:tc-check .26s ease-out .2s both}
+@keyframes tc-stamp{0%{transform:scale(1.5);opacity:.2}45%{transform:scale(.84);opacity:1}72%{transform:scale(1.07)}to{transform:none}}
+@keyframes tc-check{from{stroke-dashoffset:14}to{stroke-dashoffset:0}}
 .pdl-hub .tc-try{display:flex;flex-direction:column;gap:8px}
 .pdl-hub .tc-near{margin:2px 0 0;font-size:15px;font-weight:800;line-height:1.3;color:#4a2b0c}
 .pdl-hub .tc-lnk{align-self:flex-start;min-height:44px;margin:-8px 0 -8px -2px;padding:4px 2px;border:0;background:none;color:var(--pud)!important;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

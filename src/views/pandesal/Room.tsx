@@ -10,7 +10,7 @@ import { PANDESAL_KEYS, useOnce, usePandesalApi } from '@/views/pandesal/apiCont
 import { RollIcon } from '@/views/pandesal/art';
 import { useGoal } from '@/views/pandesal/goal';
 import { PurseButton } from '@/views/pandesal/Purse';
-import { playPrizes, ROOM_ART, roomName, roomPieceArt, roomRows, shortList, trophies } from '@/views/pandesal/roomModel';
+import { manilaTime, playPrizes, ROOM_ART, roomName, roomPieceArt, roomRows, shortList, trophies } from '@/views/pandesal/roomModel';
 import { bt, ht, type PdlLang } from '@/views/pandesal/strings';
 import { onlyLine } from '@/views/pandesal/things';
 import type { PlayPrizes, RoomId, RoomItem, WardrobeState } from '@/views/pandesal/types';
@@ -44,11 +44,7 @@ export const usePlayPrizes = (on: boolean): PlayPrizes | null => {
    return on ? (data ?? null) : null;
 };
 
-/** Hours and minutes in Manila. */
-export const manilaTime = (now = Date.now()) => {
-   const m = Math.floor((now + 8 * 3_600_000) / 60_000) % 1440;
-   return { h: Math.floor(m / 60), m: m % 60 };
-};
+export { manilaTime };
 /** The wall clock: a painted face, its two hands drawn here. It shows the time in Manila and moves once a minute. */
 function Clock({ alt, className }: { alt: string; className: string }) {
    const [time, setTime] = useState(() => manilaTime());
@@ -81,19 +77,26 @@ function Clock({ alt, className }: { alt: string; className: string }) {
    );
 }
 
+const NONE: readonly RoomId[] = [];
+/** These hang on the wall: no dust where they land. */
+const HANGS: readonly RoomId[] = ['curtains', 'lights', 'capiz', 'clock', 'painting', 'goldpin'];
+
 /** The scene: the room, what is hers in its own spot, the earned trophies on the wall shelf, and Moodeng (children). */
 export function RoomScene({
    lang,
    items,
    best,
    fresh,
+   due = NONE,
    children
 }: {
    lang: PdlLang;
    items: RoomItem[];
    best: number | null;
-   /** Just bought: it settles into its spot. */
-   fresh: RoomId | null;
+   /** Just bought: it drops into its spot. */
+   fresh: readonly RoomId[];
+   /** Hers, but still on its way: its spot is empty until the room is in view. */
+   due?: readonly RoomId[];
    children: ReactNode;
 }) {
    const earned = best === null ? [] : trophies(best, lang).filter((t) => t.earned);
@@ -103,13 +106,23 @@ export function RoomScene({
          {items
             .filter((i) => i.owned)
             .map((i) => {
-               const cls = `rm rm-${i.id}${fresh === i.id ? ' in' : ''}`;
+               const cls = `rm rm-${i.id}${fresh.includes(i.id) ? ' in' : due.includes(i.id) ? ' due' : ''}`;
                return i.id === 'clock' ? (
                   <Clock key={i.id} className={cls} alt={roomName(lang, i.id)} />
                ) : (
                   <img key={i.id} className={cls} src={roomPieceArt(i.id)} alt={roomName(lang, i.id)} draggable={false} data-piece={i.id} />
                );
             })}
+         {fresh
+            .filter((id) => !HANGS.includes(id))
+            .map((id) => (
+               <span key={id} className={`rm rm-${id} puff`} aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+               </span>
+            ))}
          {earned.length ? (
             <div className="room-shelf" aria-hidden="true">
                {earned.map((t) => (

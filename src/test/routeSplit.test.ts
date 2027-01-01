@@ -108,7 +108,9 @@ describe('page stylesheets', () => {
       // New on 2027-01-01: Morning Rush, its own page. Every rule starts with .tsn.rush, so no other page changes.
       'src/views/tansan/rush/rush.css',
       // New on 2027-01-02: the purse and "What you can get". Every class starts with purse or wyg, so no other page changes.
-      'src/views/pandesal/purse.css'
+      'src/views/pandesal/purse.css',
+      // New on 2027-01-01: Moodeng who moves, in her room. Every class is moo or starts with moo-, so no other page changes.
+      'src/views/pandesal/moo/moo.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
