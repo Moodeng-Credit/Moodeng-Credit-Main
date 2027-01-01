@@ -54,7 +54,7 @@ export const loadSellers = async (fiat: string, owedUsd: number, side: Side): Pr
 export const usd = (n: number) => `$${n.toFixed(2)}`;
 /** "MOP$ 328.25": always two decimals, it is an amount somebody types into a payment app. */
 export const localMoney = (n: number, fiat: string) =>
-   `${signOf(fiat)} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+   `${fiat === 'PHP' ? '₱' : signOf(fiat)} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 /** The browser's own names read like a form ("Macao SAR China"): the two we meet most are said the way people say them. */

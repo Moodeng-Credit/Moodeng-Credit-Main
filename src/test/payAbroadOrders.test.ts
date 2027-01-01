@@ -11,6 +11,7 @@ import PayAbroadOrders from '@/app/admin/PayAbroadOrders';
 import { filRepay } from '@/i18n/coverage/byScreen/fil/repay';
 import type { TeamOrder } from '@/lib/payAbroad';
 import type { Card } from '@/lib/payAbroadCard';
+import { payAppLogo, payAppName } from '@/lib/payAppNames';
 import PayAbroadCard from '@/views/repay/PayAbroadCard';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -176,6 +177,31 @@ describe('the team’s box for an order', () => {
       expect(open?.disabled).toBe(true);
    });
 
+   it('reads a screenshot that is pasted, and leaves pasted text alone', async () => {
+      list([order()]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const form = box.querySelector('[data-testid="abroad-payto"]') as HTMLElement;
+      const paste = (files: File[]) => {
+         const event = new Event('paste', { bubbles: true, cancelable: true });
+         Object.defineProperty(event, 'clipboardData', { value: { files } });
+         return event;
+      };
+      // Text on the clipboard (a name typed over): nothing is sent anywhere.
+      await act(async () => void form.dispatchEvent(paste([])));
+      expect(io.invoke.mock.calls.filter(([, a]) => a.body.payAbroad === 'order_shot')).toHaveLength(0);
+      const shot = paste([new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' })]);
+      await act(async () => void form.dispatchEvent(shot));
+      for (let i = 0; i < 20; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+      expect(shot.defaultPrevented).toBe(true);
+      const sent = io.invoke.mock.calls.find(([, a]) => a.body.payAbroad === 'order_shot')?.[1].body;
+      expect(sent).toMatchObject({
+         payAbroad: 'order_shot',
+         orderId: '33333333-3333-4333-8333-333333333333',
+         mime: 'image/png',
+         image: 'AQID'
+      });
+   });
+
    it('when the receipt is in, shows it and the one tap that is the team’s', async () => {
       list([
          order({ status: 'sent', pay_to_name: 'Lei Wai Keong', pay_to_number: '6600 0001', receiptUrl: 'https://example.test/receipt.jpg' })
@@ -205,11 +231,33 @@ describe('the borrower’s own choice to pay in local money', () => {
       await show(h(PayAbroadCard, { preview: OFFER }));
       expect(box.textContent).toContain('Pay with the money you have here');
       const apps = [...box.querySelectorAll('[role="radio"]')];
-      expect(apps.map((b) => b.textContent)).toEqual(['M PayMOP$ 281.72', 'Bank TransferMOP$ 283.05']);
+      expect(apps.map((b) => b.textContent)).toEqual(['MPayMOP$ 281.72', 'Bank TransferMOP$ 283.05']);
       expect(apps.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false']);
       // Nothing is paid by this tap: it is not the gold money button.
       expect(box.querySelector('[data-testid="pay-abroad-ask"]')?.className).not.toContain('#ffd23f');
       expect(box.querySelector('[data-testid="pay-abroad-sent"]')).toBeNull();
+   });
+
+   it('names each app the way people know it, with its real logo where the app has one, and asks with Binance’s own name', async () => {
+      io.invoke.mockResolvedValue({ data: { ok: true }, error: null });
+      const peso: Card = {
+         state: 'offer',
+         fiat: 'PHP',
+         apps: [
+            { app: 'Gcash', local: 1304.3 },
+            { app: 'Banco De Oro (BDO)', local: 1310 },
+            { app: 'Some New Bank', local: 1312 }
+         ]
+      };
+      await show(h(PayAbroadCard, { preview: peso, key: 'peso' }));
+      const rows = [...box.querySelectorAll('[role="radio"]')];
+      expect(rows.map((b) => b.textContent)).toEqual(['GCash₱ 1,304.30', 'BDO₱ 1,310.00', 'Some New Bank₱ 1,312.00']);
+      // A logo only where we have the real one: never a drawn guess.
+      expect(rows.map((b) => b.querySelectorAll('svg').length)).toEqual([1, 0, 0]);
+      await act(async () => (box.querySelector('[data-testid="pay-abroad-ask"]') as HTMLButtonElement).click());
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroadMine: 'ask', app: 'Gcash' } });
+      expect(payAppName('M Pay')).toBe('MPay');
+      expect(payAppLogo('Banco De Oro (BDO)')).toBeNull();
    });
 
    it('asks the team with the app they picked', async () => {
@@ -226,7 +274,7 @@ describe('the borrower’s own choice to pay in local money', () => {
 
    it('after the ask says what they asked for, and not to send anything yet', async () => {
       await show(h(PayAbroadCard, { preview: { state: 'asked', fiat: 'MOP', app: 'M Pay', local: 281.72 } }));
-      expect(text('[data-testid="pay-abroad-asked"]')).toBe('M Pay · MOP$ 281.72');
+      expect(text('[data-testid="pay-abroad-asked"]')).toBe('MPay · MOP$ 281.72');
       expect(box.textContent).toContain('Do not send anything yet.');
       expect(box.querySelector('[data-testid="pay-abroad-number"]')).toBeNull();
    });

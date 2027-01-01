@@ -219,3 +219,9 @@
    font-size: 17px;
    font-weight: 800;
 }
+
+.abroad-paste {
+   margin-top: -4px;
+   font-size: 16px;
+   color: var(--bento-ink2);
+}
