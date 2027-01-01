@@ -53,6 +53,7 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { rememberCashout, usedLastTime } from '@/lib/myApp';
+import { readKept, writeKept } from '@/lib/keptField';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -1439,7 +1440,9 @@ type AppFlowConfig = {
 // out inside the app (picture cards), then a done screen.
 type CashoutStep = 'address' | 'send' | 'cashout' | 'done';
 // Where they are, kept a day so a reload (after switching to the exchange app) doesn't start over.
-type CashoutMemory = { wiz: CashoutStep; address: string; sent: number };
+type CashoutMemory = { wiz: CashoutStep; address: string; sent: number; amount?: string };
+/** The app they were cashing out with when this tab reloaded: back to its step, not to the list. */
+const CASHOUT_OPEN_KEY = 'cashout:open';
 const cashoutMemoryKey = (exchange: string) => `moodeng-cashout:${exchange}`;
 
 // An exchange's deposit address rarely changes, so once a cash-out to it has WORKED (they tapped
@@ -1563,7 +1566,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    const savedAddress = useMemo(() => readSavedAddress(userId, cfg.name), []);
    const [address, setAddress] = useState(memory?.address || savedAddress);
    const addressInputRef = useRef<HTMLInputElement>(null);
-   const [amount, setAmount] = useState('');
+   // Theirs from before a reload (never more than they have: amtValid below); else all of it, as always.
+   const [amount, setAmount] = useState(() => (memory?.wiz === 'send' ? (memory.amount ?? '') : ''));
    usePrefillAmount(spendable, setAmount);
    const [sending, setSending] = useState(false);
    // True once the payment is approved and we're waiting on-chain confirmation — flips the
@@ -1600,8 +1604,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          clearStep(cashoutMemoryKey(cfg.name));
          // They got their money, so this address works: remember it for next time.
          saveAddress(userId, cfg.name, address.trim());
-      } else writeStep<CashoutMemory>(cashoutMemoryKey(cfg.name), { wiz, address, sent: sentAmountRef.current || sentBefore });
-   }, [wiz, address, sentBefore, cfg.name, userId]);
+      } else writeStep<CashoutMemory>(cashoutMemoryKey(cfg.name), { wiz, address, amount, sent: sentAmountRef.current || sentBefore });
+   }, [wiz, address, amount, sentBefore, cfg.name, userId]);
 
    // One event per step, so PostHog shows where people stop.
    useEffect(() => {
@@ -2730,10 +2734,17 @@ function WithdrawFlow() {
    // /withdraw?to=maya opens Send to Maya (the face-check return lands here too).
    const directMaya = new URLSearchParams(location.search).get('to') === 'maya';
    // Old links to the removed bank and bank-QR cash-outs (?to=bank, ?to=qr) just show the list.
-   const directOpen = directWalt || directMaya;
+   const openBefore = useMemo(() => readKept<Provider>(CASHOUT_OPEN_KEY), []);
+   const directOpen = directWalt || directMaya || openBefore !== null;
    const [screen, setScreen] = useState<Screen>(directOpen ? 'withdraw' : 'celebrate');
    const [withdrawVisible, setWithdrawVisible] = useState(directOpen);
-   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : 'pdax');
+   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : (openBefore ?? 'pdax'));
+   // Only a reload leaves this mark: going back to the list, or anywhere else, takes it away.
+   useEffect(() => {
+      if (screen !== 'withdraw') return undefined;
+      writeKept(CASHOUT_OPEN_KEY, provider);
+      return () => writeKept(CASHOUT_OPEN_KEY, null);
+   }, [screen, provider]);
 
    function goWithdraw(p: Provider) {
       track('withdraw_exchange_selected', { exchange: p });

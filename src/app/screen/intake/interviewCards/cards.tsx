@@ -12,6 +12,7 @@ import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewC
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
 import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
 import { PickerHelp } from '@/app/screen/PickerHelp';
+import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import type { ILang } from '@/lib/intake/interview';
 import { isSilent, shortQuestion, silentStepOf } from '@/lib/intake/voice';
@@ -108,12 +109,15 @@ function Picker({ multiple, onFiles, children }: { multiple?: boolean; onFiles: 
 }
 
 export function TypeBox({
+   keep,
    lang,
    busy,
    placeholder,
    note,
    onSend
 }: {
+   /** Where the words are kept until they are sent (keptField.ts). */
+   keep?: string;
    lang: ILang;
    busy?: boolean;
    placeholder?: string;
@@ -121,14 +125,17 @@ export function TypeBox({
    onSend: (t: string) => void;
 }) {
    const L = useL(lang);
-   const [text, setText] = useState('');
+   const [text, setText] = useKept(keep ?? null, '');
    const [asked, setAsked] = useState(false);
    return (
       <form
          onSubmit={(e) => {
             e.preventDefault();
             if (busy) return;
-            if (text.trim()) onSend(text.trim());
+            if (text.trim()) {
+               writeKept(keep ?? null, null);
+               onSend(text.trim());
+            }
             else setAsked(true);
          }}
       >
@@ -381,8 +388,11 @@ export function VideoCard({
    notHeard = null,
    typeFirst = false,
    workedBefore = false,
-   needed = false
+   needed = false,
+   keep
 }: Base & {
+   /** This interview and question: words typed here survive a reload, and a recording that did not is said. */
+   keep?: string;
    /** This video is required (not the "or answer by video" ways): reasons not to record get an answer, never a skip. */
    needed?: boolean;
    /** A video of theirs already came through in this interview (so the camera works). */
@@ -406,7 +416,9 @@ export function VideoCard({
    const rec = useClip(maxSeconds, show ? 'environment' : 'user');
    const [made, setMade] = useState(0);
    const [early, setEarly] = useState(false);
-   const [typing, setTyping] = useState(false);
+   const typedKey = keep ? `iv-typed:${keep}` : undefined;
+   const [typing, setTyping] = useState(() => Boolean(typedKey && readKept<string>(typedKey)));
+   const lostClip = useLostFile(keep ? `iv-clip:${keep}` : null, rec.phase === 'preview').lost;
    const [chrome, setChrome] = useState(false);
    // "I can't record this": the reasons to tap, then what to do about the one they tapped (src/lib/videoExcuses.ts).
    const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(null);
@@ -501,6 +513,7 @@ export function VideoCard({
       return (
          <TypeBox
             busy={busy}
+            keep={typedKey}
             lang={lang}
             note={pushes > 0 ? EXCUSE_COPY.typed[lang] : null}
             onSend={(text) => {
@@ -644,6 +657,11 @@ export function VideoCard({
                ref={camApp}
                type="file"
             />
+            {lostClip && rec.phase === 'ready' ? (
+               <p className="cap rise" data-testid="lost-recording" role="status">
+                  {L('lostClip')}
+               </p>
+            ) : null}
             {rec.phase === 'ready' || rec.phase === 'starting' || rec.phase === 'rec' ? (
                <div className="recw">
                   <RecButton

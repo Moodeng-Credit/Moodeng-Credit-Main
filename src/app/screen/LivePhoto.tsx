@@ -7,6 +7,7 @@ import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import { STORY_FILMS } from '@/app/screen/hippoStories';
 import PhotoCheckStory from '@/app/screen/PhotoCheckStory';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
+import { useLostFile } from '@/lib/keptField';
 import { clock, docHint, GALLERY_MAX_AGE_MS, OLD_FILE_MS, PHOTO_SECONDS, shrinkFile, shrinkImage } from '@/lib/prescreenV2';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -87,6 +88,7 @@ export default function LivePhoto({
          : null
    );
    const [error, setError] = useState<string | null>(null);
+   const lostShot = useLostFile(preview ? null : `photo:${questionId}`, shot !== null).lost;
    const [cameraFailed, setCameraFailed] = useState(false);
    // Selfie only: they tapped the camera button once / the photo would not send → the skip link shows.
    const [tried, setTried] = useState(false);
@@ -296,6 +298,11 @@ export default function LivePhoto({
 
    return (
       <div className="flex flex-col gap-4">
+         {lostShot && !shot && state !== 'uploading' && state !== 'checked' ? (
+            <p className="text-center text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]" data-testid="lost-photo" role="status">
+               The page was loaded again. Please take or pick your photo again.
+            </p>
+         ) : null}
          {state !== 'expired' && !selfie ? (
             <div
                className={`self-center rounded-full px-3 py-1 text-[14px] font-bold ${urgent ? 'bg-[#fdecea] text-[#c2410c]' : 'bg-[#f4f1fb] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]'}`}

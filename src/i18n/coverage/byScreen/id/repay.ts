@@ -1,5 +1,13 @@
 // Indonesian for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idRepay: Record<string, string> = {
+   'The page was loaded again. Please record this answer again.': 'Halaman dimuat ulang. Rekam lagi jawaban ini.',
+   'The page was loaded again. Please pick your file again.': 'Halaman dimuat ulang. Pilih lagi filemu.',
+   'The page was loaded again. Please take or pick your photo again.': 'Halaman dimuat ulang. Ambil atau pilih lagi fotomu.',
+   'The page was loaded again. Pick your photo again.': 'Halaman dimuat ulang. Pilih lagi fotomu.',
+   'Your payment was sent.': 'Pembayaranmu sudah dikirim.',
+   'We are writing it down. Do not pay again.': 'Kami sedang mencatatnya. Jangan bayar lagi.',
+   'Our team is checking it. Do not pay again.': 'Tim kami sedang mengeceknya. Jangan bayar lagi.',
+   'Your payment went through. We are still writing it down. Do not pay again.': 'Pembayaranmu berhasil. Kami masih mencatatnya. Jangan bayar lagi.',
    'Look at your balance first, then try again.': 'Cek saldomu dulu, lalu coba lagi.',
    'In your wallet:': 'Di dompetmu:',
    'Still to add:': 'Masih perlu ditambah:',

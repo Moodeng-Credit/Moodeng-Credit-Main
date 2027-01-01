@@ -23,6 +23,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
+import { PendingPaymentLine } from '@/components/PendingPaymentLine';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import MyAppOffer from '@/components/MyAppOffer';
@@ -103,6 +104,7 @@ import { borrowerDueNow, borrowerPaidTotal, borrowerRemaining, borrowerTotal } f
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { loanRewardDueDate } from '@/lib/rewardDueDate';
+import { PAID_NOT_SHOWN_TOPIC } from '@/lib/paidNotShown';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -1937,11 +1939,7 @@ export default function Repay() {
             // entry registered above keeps retrying it. Don't tell the borrower their payment
             // "failed"; that invites a double-send.
             console.error('[CRITICAL] Repayment transaction succeeded but database update failed:', error);
-            showToast(
-               TOAST_TYPES.WARNING,
-               'Payment Sent, Still Recording',
-               'Your payment went through but we could not record it yet. We will keep retrying automatically — contact support if it does not update.'
-            );
+            showToastByConfig('payment_recording', { supportTopic: PAID_NOT_SHOWN_TOPIC }, { autoClose: false });
          } else {
             // Auto-pay (or another tab) may have paid this loan a moment ago, which is why this send failed:
             // read the loans again first. Paid = the paid-elsewhere watch shows the paid screen, no error.
@@ -3754,6 +3752,8 @@ export default function Repay() {
                             : { hippo: CONNECT_HIPPOS.approved, title: partialPaid ? 'Part paid' : 'Pay your loan' })}
                   />
                )}
+
+               <PendingPaymentLine />
 
                {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
                {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (

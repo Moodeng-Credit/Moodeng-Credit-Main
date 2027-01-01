@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import '@/components/nextStep.css';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
+import { PendingPaymentLine } from '@/components/PendingPaymentLine';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
@@ -81,6 +82,8 @@ export default function PayBlock({
          data-testid="pay-block"
          data-late={late || undefined}
       >
+         {/* Paid, and not written down yet: said before anything that asks for money. */}
+         <PendingPaymentLine className="mb-3" />
          <div data-i18n-skip="">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                <h2

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 
 import { Check, Plus } from 'lucide-react';
 
+import { dropKept, useKept, useLostFile } from '@/lib/keptField';
 import { MAX_BYTES, PHOTO_ACCEPT } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { type QuickQuestion } from '@/lib/quickQuestions';
@@ -30,13 +31,18 @@ import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 // fits one 320×568 screen: (1) the reason, with the note and photo folded behind one link, then Next;
 // (2) the question, where one tap on an answer (or "I'd rather not say") finishes the card. Without a
 // question the card is exactly as before.
-export default function WhyNowStep({ onNext, question = null }: { onNext: (answer: WhyNowAnswer) => void; question?: QuickQuestion | null }) {
+export default function WhyNowStep({ onNext: sendOn, question = null }: { onNext: (answer: WhyNowAnswer) => void; question?: QuickQuestion | null }) {
    const compact = question !== null;
-   const [category, setCategory] = useState<WhyNowCategory | null>(null);
-   const [onQuestion, setOnQuestion] = useState(false);
-   const [showMore, setShowMore] = useState(false);
-   const [note, setNote] = useState('');
+   const onNext = (answer: WhyNowAnswer) => {
+      dropKept('loan:why');
+      sendOn(answer);
+   };
+   const [category, setCategory] = useKept<WhyNowCategory | null>('loan:why', null);
+   const [onQuestion, setOnQuestion] = useKept('loan:why-question', false);
+   const [showMore, setShowMore] = useKept('loan:why-more', false);
+   const [note, setNote] = useKept('loan:why-note', '');
    const [photo, setPhoto] = useState<File | null>(null);
+   const lostPhoto = useLostFile('loan:why-photo', photo !== null).lost;
    const photoRef = useRef<HTMLInputElement>(null);
    const cameraRef = useRef<HTMLInputElement>(null);
    const picker = usePickerWatch();
@@ -46,7 +52,11 @@ export default function WhyNowStep({ onNext, question = null }: { onNext: (answe
       setTooBig(big);
       setPhoto(file && !big ? file : null);
    };
-   const tooBigNote = tooBig ? (
+   const tooBigNote = lostPhoto && !photo ? (
+      <p className="text-[14px] font-semibold text-[#8a5a00] dark:text-[#f5c542]" role="status">
+         The page was loaded again. Pick your photo again.
+      </p>
+   ) : tooBig ? (
       <p className="text-[14px] font-semibold text-[#c0392b] dark:text-[#ff8a7a]" role="alert">
          {WHY_NOW_PHOTO_TOO_BIG}
       </p>

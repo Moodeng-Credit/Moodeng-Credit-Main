@@ -42,7 +42,11 @@ const SupportAvatar = (): JSX.Element => (
  * Props for any link that opens the Moodeng Page chat (the floating button, the sign-in page's "Need help?",
  * the code screen's "Still no code?"). `source` tells PostHog which one was tapped.
  */
-export function messengerSupportLinkProps(source = 'support_button'): {
+export function messengerSupportLinkProps(
+   source = 'support_button',
+   /** Written in their message box already, where the link can carry it (messengerRoute.ts). */
+   topic?: string
+): {
    href: string;
    onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
    target?: string;
@@ -55,7 +59,7 @@ export function messengerSupportLinkProps(source = 'support_button'): {
       onMessengerTap(route, source);
    };
    return {
-      href: messengerHref(route),
+      href: messengerHref(route, topic),
       onClick,
       target: route === 'desktop' ? '_blank' : undefined,
       rel: route === 'desktop' ? 'noopener noreferrer' : undefined

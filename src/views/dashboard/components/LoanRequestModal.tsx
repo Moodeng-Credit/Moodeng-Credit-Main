@@ -50,6 +50,7 @@ import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
+import { dropKept, readKept, useKept } from '@/lib/keptField';
 import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
 import { dayMonthOf, type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
@@ -1128,7 +1129,7 @@ export default function LoanRequestModal({
    const [socialStepDone, setSocialStepDone] = useState(false);
    // Their reason mentions illness: who, how serious, more costs, who else pays (@/lib/sickReason). Asked after the
    // terms; the answers wait on the phone with this exact reason until the request is created (RequestBoard saves them).
-   const [showSickStep, setShowSickStep] = useState(false);
+   const [showSickStep, setShowSickStep] = useKept('loan:sick-open', false);
    // "Which do you use most?" (WhatsApp or Viber): the last question, once, and never in the way of the request.
    const secondContactAsked = useSecondContactAsk(isOpen && !isIdLoan ? user?.id : null) || previewSecondContact;
    const [showSecondContact, setShowSecondContact] = useState(false);
@@ -1513,6 +1514,8 @@ export default function LoanRequestModal({
    autoSubmitAtOpenRef.current = autoSubmit;
    useEffect(() => {
       if (!isOpen) {
+         // Closed or sent: nothing of it waits for the next request.
+         if (wasOpenRef.current) dropKept('loan:');
          wasOpenRef.current = false;
          return;
       }
@@ -1520,7 +1523,8 @@ export default function LoanRequestModal({
       wasOpenRef.current = true;
       // A popup left up when the form last closed must not greet them on the next open.
       setReturnNudge(null);
-      setShowSickStep(false);
+      // Open again after a reload of this tab: the questions they were on stay open.
+      if (readKept<boolean>('loan:sick-open') !== true) setShowSickStep(false);
       setIdCheckReached(false);
 
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
@@ -2878,6 +2882,8 @@ export default function LoanRequestModal({
 
    const handleSickStepDone = (answers: SickAnswers) => {
       keepSickAnswers(user.id, reason, answers);
+      // Answered: another reason asks from the first question again.
+      dropKept('loan:sick');
       setShowSickStep(false);
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };

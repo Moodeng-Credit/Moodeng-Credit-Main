@@ -92,6 +92,7 @@ import {
 import { type AskCard, type Followup, followupsFor, type FollowupsSoFar, type ReadWithAsks } from '@/lib/intake/followups';
 import { INTAKE_PICTURES, type IntakePicture, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, cardAfter, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
+import { readKept, writeKept } from '@/lib/keptField';
 import {
    askPictures,
    barAfter,
@@ -322,7 +323,26 @@ export default function IntakeFlow({
       );
       return { ...opened, done: atEnd && opened.done };
    });
-   const [started, setStarted] = useState(Object.keys(boot.answers ?? {}).length > 0);
+   // Typed or tapped on a card and not sent: by card, kept for this tab (a reload, or Back, loses nothing).
+   const draftsKey = token ? `intake:${token}` : null;
+   const [drafts] = useState(() => {
+      const held = new Map(readKept<Array<[CardId, unknown]>>(draftsKey) ?? []);
+      const keep = () => writeKept(draftsKey, held.size ? [...held] : null);
+      return {
+         size: () => held.size,
+         get: (card: CardId) => held.get(card),
+         set: (card: CardId, value: unknown) => {
+            held.set(card, value);
+            keep();
+            return held;
+         },
+         drop: (card: CardId) => {
+            held.delete(card);
+            keep();
+         }
+      };
+   });
+   const [started, setStarted] = useState(() => Object.keys(boot.answers ?? {}).length > 0 || drafts.size() > 0);
    // EVIDENCE read-then-ask (switch evidence_signup): the follow-up questions about the document just read, shown one at
    // a time when its card is answered (then the card's answer goes on); the answers given on this phone, by ask id.
    const [asking, setAsking] = useState<Asking | null>(null);
@@ -533,11 +553,10 @@ export default function IntakeFlow({
    }, []);
    useEffect(() => () => (timer.current ? window.clearTimeout(timer.current) : undefined), []);
 
-   const drafts = useRef(new Map<CardId, unknown>());
    const commit = useCallback(
       (id: CardId, value: unknown, auto: boolean, asked = false) => {
          if (busy.current) return;
-         drafts.current.delete(id);
+         drafts.drop(id);
          // EVIDENCE read-then-ask: the document on this card was read with lines it cannot explain → those questions
          // first (one tap each), then this card's answer goes on. Switches off: no read has asks, nothing is asked.
          if (token && !asked) {
@@ -1247,7 +1266,7 @@ export default function IntakeFlow({
          <IntakeCard
             answers={answers}
             card={current}
-            drafts={drafts.current}
+            drafts={drafts}
             lang={lang}
             pictures={Boolean(pictures)}
             reads={rr(reads)}

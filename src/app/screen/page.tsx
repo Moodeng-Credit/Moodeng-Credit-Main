@@ -40,6 +40,7 @@ import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
+import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
 import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
 import { savesSettled } from '@/lib/keptSaves';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
@@ -308,6 +309,15 @@ const videosOf = (res: { video?: string | null; videos?: ScreenVideo[] | null } 
         ? [{ id: res.video, title: '', tall: true }]
         : [];
 
+/** One question's taps and words that are not sent yet (keptField.ts). */
+type ScreenKept = {
+   typed: Record<string, string>;
+   choices: Record<string, MedicalChoice>;
+   medPick: MedicalPick;
+   passPick: PassPick;
+   gamingPick: GamingPick;
+};
+
 // Progress on this browser, so a reload (Facebook's browser drops pages when they switch apps to find a
 // screenshot) picks up where they were instead of starting over. Same token; kept for 20 hours.
 const PROGRESS_KEY = 'md_prescreen_progress';
@@ -393,8 +403,11 @@ export function AnswerRecorder({
    onTypeInstead,
    unheard = null,
    neededIn = null,
-   onHold
+   onHold,
+   keepKey
 }: {
+   /** This interview and question: words typed here survive a reload of the tab, and a lost recording is said. */
+   keepKey?: string;
    /** An answer is being recorded, watched back or typed, and is not sent yet. */
    onHold?: (on: boolean) => void;
    /** A required video, and the language: "I can't record this" answers their reason, with no skip (src/lib/videoExcuses.ts). */
@@ -434,7 +447,7 @@ export function AnswerRecorder({
    const [useCameraApp, setUseCameraApp] = useState(false);
    // The phone's own camera didn't open either (Messenger blocks it for some): never a dead end.
    const cameraApp = usePickerWatch();
-   const [typing, setTyping] = useState(typeOnly);
+   const [typing, setTyping] = useState(() => typeOnly || Boolean(keepKey && readKept<string>(`rec:${keepKey}`)));
    // The in-page camera never started (prompt ignored or stuck): offer the phone's camera or typing.
    const [stalled, setStalled] = useState(false);
    const canType = cameraApp.blocked || cameraBlockedHere || stalled;
@@ -442,7 +455,8 @@ export function AnswerRecorder({
    useEffect(() => {
       if (cameraApp.blocked) trackPrescreenStep('record_problem', { reason: 'picker_blocked' });
    }, [cameraApp.blocked]);
-   const [typedText, setTypedText] = useState('');
+   const [typedText, setTypedText] = useKept(keepKey ? `rec:${keepKey}` : null, '');
+   const lostClip = useLostFile(keepKey ? `rec-clip:${keepKey}` : null, state === 'review').lost;
    const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(null);
    const [pushes, setPushes] = useState(0);
    const holds = state === 'recording' || (state === 'review' && !busy) || (typing && Boolean(typedText.trim()));
@@ -455,7 +469,10 @@ export function AnswerRecorder({
       if (typedText.trim().length < MIN_TYPED_INSTEAD) return setTooShort(true);
       setTooShort(false);
       const why = neededIn && pushes < TYPED_PUSHES ? excuseOf(typedText) : null;
-      if (!why) return onTypeInstead?.(typedText.trim());
+      if (!why) {
+         writeKept(keepKey ? `rec:${keepKey}` : null, null);
+         return onTypeInstead?.(typedText.trim());
+      }
       setPushes((n) => n + 1);
       return trackPrescreenStep('video_excuse', { excuse: why, how: 'typed' });
    };
@@ -738,6 +755,11 @@ export function AnswerRecorder({
             </div>
          ) : null}
 
+         {lostClip && state === 'idle' && !typing ? (
+            <p className="text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]" data-testid="lost-recording" role="status">
+               The page was loaded again. Please record this answer again.
+            </p>
+         ) : null}
          {typing && onTypeInstead ? (
             <div className="flex flex-col gap-3">
                {typeOnly ? null : <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Type your answer instead ✍️</p>}
@@ -860,7 +882,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [stage, setStage] = useState<ScreenStage>(preview?.stage ?? 'loading');
    // Counts "Try again" after no signal.
    const [attempt, setAttempt] = useState(0);
-   const [name, setName] = useState('');
+   const [name, setName] = useKept('screen:name', '');
    const nameInput = useRef<HTMLInputElement>(null);
    const [token, setToken] = useState<string | null>(null);
    const [videos, setVideos] = useState<ScreenVideo[]>(preview ? SAMPLE_VIDEOS : []);
@@ -962,6 +984,12 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       []
    );
    const [coeFile, setCoeFile] = useState<File | null>(null);
+   const lostFile = useLostFile('screen:file', coeFile !== null || (docs.length > 0 && !uploadedDocs)).lost;
+   const lostFileLine = (
+      <p className="text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]" data-testid="lost-file" role="status">
+         The page was loaded again. Please pick your file again.
+      </p>
+   );
    // The AI's tip on an uploaded document (once per question): they send a different one or go on anyway.
    // The AI's tip on a recorded answer (once per question): record again, or use this one.
    const [clipTip, setClipTip] = useState<Record<string, { hint: string; clip: Clip | null; answer: UploadedAnswer }>>(
@@ -1164,6 +1192,22 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [preview, isAuthChecked, authUser?.id, authUser?.hasVerifiedContact, attempt]);
 
+   // Typed or tapped on a question and not sent: kept for this tab, so a page that reloads itself loses nothing.
+   useEffect(() => {
+      if (!token || preview) return;
+      writeKept(`screen:${token}`, { typed, choices, medPick, passPick, gamingPick } satisfies ScreenKept);
+   }, [token, preview, typed, choices, medPick, passPick, gamingPick]);
+   /** What this tab still had for that interview: the taps go back on the pictures, the words are returned. */
+   const bringBack = (link: string): Record<string, string> => {
+      const kept = readKept<ScreenKept>(`screen:${link}`);
+      if (!kept) return {};
+      setChoices((prev) => ({ ...prev, ...kept.choices }));
+      setMedPick(kept.medPick);
+      setPassPick(kept.passPick);
+      setGamingPick(kept.gamingPick);
+      return Object.fromEntries(Object.entries(kept.typed).filter(([, words]) => words.trim()));
+   };
+
    const tryAgain = () => {
       setStage('loading');
       setAttempt((n) => n + 1);
@@ -1177,7 +1221,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setToken(progress.token);
          setQuestions(progress.questions);
          setAskProof(progress.askProof);
-         setTyped(progress.typed ?? {});
+         setTyped({ ...(progress.typed ?? {}), ...bringBack(progress.token) });
          setUploaded(progress.uploaded ?? []);
          setUploadedDocs(progress.uploadedDocs ?? null);
          setV2(progress.v2 === true);
@@ -1312,7 +1356,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       const proofFirst = res.proof !== false && !docsBack;
       setUploaded(answers);
       setUploadedDocs(docsBack);
-      setTyped(Object.fromEntries(answers.filter((a) => typeof a.text === 'string').map((a) => [a.q, a.text as string])));
+      setTyped({
+         ...Object.fromEntries(answers.filter((a) => typeof a.text === 'string').map((a) => [a.q, a.text as string])),
+         ...bringBack(res.token)
+      });
       setChoices(Object.fromEntries(answers.filter((a) => a.choice).map((a) => [a.q, a.choice as MedicalChoice])));
       const job = answers
          .find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')
@@ -2169,6 +2216,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   ) : null}
                   {fixNote?.q === question.id ? <FixNote text={fixNote.text} /> : null}
                   {error ? <p className={errorClass} role="alert">{error}</p> : null}
+                  {lostFile && question.kind === 'doc' ? lostFileLine : null}
                   {question.kind === 'text' || question.kind === 'medical' ? (
                      <>
                         {v2 && question.kind === 'medical' ? (
@@ -2429,6 +2477,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         <AnswerRecorder
                            // A new recorder after each "I couldn't hear you": the old clip is gone, ready to record (or type).
                            key={unheardTimes}
+                           keepKey={token ? `${token}:${question.id}` : undefined}
                            busy={busy || !!preview?.send}
                            onHold={holdAnswer}
                            maxSeconds={videoSeconds}

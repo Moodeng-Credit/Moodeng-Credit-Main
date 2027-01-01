@@ -32,6 +32,14 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'The page was loaded again. Please record this answer again.': 'Na-load ulit ang page. Paki-record ulit ang sagot na ito.', // FIL: native check
+   'The page was loaded again. Please pick your file again.': 'Na-load ulit ang page. Piliin ulit ang file mo.', // FIL: native check
+   'The page was loaded again. Please take or pick your photo again.': 'Na-load ulit ang page. Kumuha o pumili ulit ng photo.', // FIL: native check
+   'The page was loaded again. Pick your photo again.': 'Na-load ulit ang page. Piliin ulit ang photo mo.', // FIL: native check
+   'Your payment was sent.': 'Na-send na ang bayad mo.', // FIL: native check
+   'We are writing it down. Do not pay again.': 'Isinusulat na namin ito. Huwag nang magbayad ulit.', // FIL: native check
+   'Our team is checking it. Do not pay again.': 'Tinitingnan ito ng team namin. Huwag nang magbayad ulit.', // FIL: native check
+   'Your payment went through. We are still writing it down. Do not pay again.': 'Pumasok na ang bayad mo. Isinusulat pa namin ito. Huwag nang magbayad ulit.', // FIL: native check
    'Look at your balance first, then try again.': 'Tingnan muna ang balance mo, tapos subukan ulit.', // FIL: native check
    'In your wallet:': 'Nasa wallet mo:', // FIL: native check
    'Still to add:': 'Idadagdag pa:', // FIL: native check

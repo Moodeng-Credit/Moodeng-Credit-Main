@@ -2,6 +2,7 @@ export type ToastSuccessType =
    | 'profile_updated'
    | 'funding_success'
    | 'repayment_success'
+   | 'payment_recording'
    | 'verification_success'
    | 'user_update_success'
    | 'loan_created'

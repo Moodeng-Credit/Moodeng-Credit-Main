@@ -71,6 +71,7 @@ import { cardTurn } from '@/lib/cardTurn';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
+import { readKept, writeKept } from '@/lib/keptField';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { openLoanFirst } from '@/lib/openLoanFirst';
 import { requestAlreadyIn } from '@/lib/requestAlreadyIn';
@@ -1032,7 +1033,11 @@ function RequestBoard$() {
       didAttemptLoanRequestResumeRef.current = true;
 
       const draft = loadLoanRequestDraft(effectiveUser.id);
-      if (!draft || !draftIsResumable(draft)) return;
+      if (!draft || !draftIsResumable(draft)) {
+         // The form was open on its first screen when the page reloaded: open it again, with what they typed (kept terms).
+         if (readKept<string>('loan:open') === effectiveUser.id) setShowModal(true);
+         return;
+      }
 
       setLoanAmount(draft.terms.loanAmount);
       setTotalRepaymentAmount(draft.terms.totalRepaymentAmount);
@@ -1263,6 +1268,13 @@ function RequestBoard$() {
       };
       if (draftIsResumable(draft)) saveLoanRequestDraft(effectiveUser.id, draft);
    }, [formOpen, effectiveUser?.id, loanRequestFlowState, loanAmount, totalRepaymentAmount, reason, days, payInParts]);
+
+   // Only a reload leaves this mark behind: closing the form or going to another page takes it away.
+   useEffect(() => {
+      if (!formOpen || !effectiveUser?.id) return undefined;
+      writeKept('loan:open', effectiveUser.id);
+      return () => writeKept('loan:open', null);
+   }, [formOpen, effectiveUser?.id]);
 
    // What they typed on the first screen outlives closing the form (see saveKeptLoanTerms): a stop for
    // proof of income or for connecting Messenger/WhatsApp can take hours, and nobody should type their
