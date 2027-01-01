@@ -53,9 +53,10 @@ Deno.test('while we wait: no tier from the low figure, held, and no second ask o
    assertEquals([placed.tier, placed.group], ['u10', 'g1']);
    assert(proofAskQuestion(placed));
    const held = withPayWait(placed, wait(said('cash')));
-   assertEquals([held.tier, held.group, held.start, held.tier1, held.outcome], [null, null, null, null, 'held']);
+   assertEquals([held.tier, held.group, held.start, held.outcome], [null, null, null, 'held']);
+   // What the ladder reads is as today, and it says where that is.
+   assertEquals([held.shownPhp, held.tier1, held.pay_wait?.not_final], [placed.shownPhp, placed.tier1, { tier: 'u10', group: 'g1' }]);
    assert(held.holds.includes('pay_paper') && !held.holds.some((h) => h.startsWith('tier1')));
-   assertEquals(held.shownPhp, 4_000);
    assertEquals(proofAskQuestion(held), null);
    // No answer: placed as before, and a person looks.
    const none = withPayWait(placed, wait(said(null)));
@@ -109,13 +110,17 @@ Deno.test('the switch: off, missing, odd or unreadable = exactly as before, and 
    assertEquals(await payAnswerOn(db('"on"').svc), true);
 });
 
-Deno.test('on: the low income is not written to the profile, everything else she told us is', async () => {
-   const d = db('on');
-   const out = await placeIntake(d.svc, ROW, null);
+Deno.test('on: her profile is filled exactly as with the switch off, so nobody gets more than today', async () => {
+   const [on, off] = [db('on'), db('off')];
+   const out = await placeIntake(on.svc, ROW, null);
+   await placeIntake(off.svc, ROW, null);
    assertEquals(out?.pay_wait?.wait, 'papers_pay_lands');
-   assert(!('monthly_income' in d.saved[0].p_profile));
-   assertEquals(d.saved[0].p_profile.income_type, 'full-time');
-   assertEquals(d.reads.filter((r) => r.startsWith('telegram_bot_settings')).length, 1);
+   assertEquals(on.saved[0].p_profile, off.saved[0].p_profile);
+   assertEquals(on.saved[0].p_profile.monthly_income, 'under_10k');
+   assertEquals(on.reads.filter((r) => r.startsWith('telegram_bot_settings')).length, 1);
+   // What the database test of the limit works with is what is really saved (supabase/tests/pay_answer_ceiling.sh).
+   const kept = JSON.parse(Deno.readTextFileSync(new URL('../../tests/pay_answer_ceiling.json', import.meta.url)));
+   assertEquals(JSON.parse(JSON.stringify({ off: off.saved[0], on: on.saved[0] }, (k, v) => (k === 'p_id' ? undefined : v))), kept);
    // She agreed with the proof: as before.
    const right = db('on', { answer: 'proof_right' });
    assertEquals(await placeIntake(right.svc, ROW, null), evaluateIntake(A, read(4_000)));

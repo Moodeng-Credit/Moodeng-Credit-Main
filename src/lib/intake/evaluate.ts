@@ -152,7 +152,7 @@ export type IntakeResult = {
    /** Which lending-app card was asked (spec 3.7): 'rich' = "Other lending apps / Why add Moodeng?". */
    appCard: 'rich' | 'standard' | null;
    /** Only from the server (payAnswer.ts), while we wait for the paper of the account their pay goes into. */
-   pay_wait?: { wait: string; answer: string | null; kind: string; shown: number; line: string };
+   pay_wait?: { wait: string; answer: string | null; kind: string; shown: number; line: string; not_final?: { tier: string | null; group: string | null } };
 };
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;

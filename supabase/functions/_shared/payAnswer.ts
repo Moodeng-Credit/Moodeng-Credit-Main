@@ -11,7 +11,10 @@
 //   no answer                   a person looks. She is asked nothing, and is placed as before.
 //   the history shows under 28 days   that same history first (papers_history, on the list already), for "another account" and "cash".
 //
-// What is kept: intake_result.pay_wait. The ladder takes a paper read later by itself (app_private.limit_ceiling: an approved income paper counts first).
+// What is kept: intake_result.pay_wait. "No tier" is what the team and she see: nothing is decided on the low figure. Her LIMIT does not move: the income on
+// her profile, the shown figure and the harsh check stay as they would be today, so a person who approves her by hand while we wait gives exactly what they
+// would give today, never more (app_private.limit_ceiling, intake_group_start_on_approve; supabase/tests/pay_answer_ceiling.sh). `not_final` says so. Once
+// the awaited paper is read and approved, the ladder takes that one by itself: an approved income paper counts before all of this.
 // The team reads one line. Pure, apart from payAnswerOn.
 import { BANDS, historyDays, type IntakeAnswers, type IntakeReads, proofRead } from './intakeCards.ts';
 import type { HoldCode, IntakeResult } from './intakeEvaluate.ts';
@@ -29,6 +32,8 @@ export type PayWait = {
    kind: string;
    shown: number;
    line: string;
+   /** Where the low figure puts them today: the most a hand approval gives while we wait. Not a placement. */
+   not_final?: { tier: string | null; group: string | null };
 };
 /** The interview's own question about the two numbers: was it put, and what came of it. */
 export type GapAsked = { asked: boolean; answer: string | null };
@@ -82,7 +87,10 @@ export const payAnswerWait = (a: IntakeAnswers, reads: IntakeReads, result: Inta
 };
 
 const TIER1: readonly HoldCode[] = ['tier1_pass', 'tier1_not_now'];
-/** The result while we wait: no tier from the low figure, held. With no answer the placement stays, and a person looks. Pure. */
+/**
+ * The result while we wait: no tier from the low figure, held. What the ladder reads (shownPhp, tier1) stays: see above. With no answer the placement
+ * stays, and a person looks. Pure.
+ */
 export const withPayWait = (result: IntakeResult, wait: PayWait | null): IntakeResult => {
    if (!wait) return result;
    if (wait.wait === 'person') return { ...result, holds: [...result.holds, 'pay_none'], outcome: 'held', pay_wait: wait };
@@ -92,10 +100,9 @@ export const withPayWait = (result: IntakeResult, wait: PayWait | null): IntakeR
       group: null,
       start: null,
       mode: null,
-      tier1: null,
       holds: [...result.holds.filter((h) => !TIER1.includes(h)), 'pay_paper'],
       outcome: 'held',
-      pay_wait: wait
+      pay_wait: { ...wait, not_final: { tier: result.tier, group: result.group } }
    };
 };
 /** A paper is awaited: the interview's own tier, worked out from the same low figure, does not count either. Pure. */

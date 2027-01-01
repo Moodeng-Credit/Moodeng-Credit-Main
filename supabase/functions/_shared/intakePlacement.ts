@@ -189,9 +189,8 @@ export async function placeIntake(
       // Her answer about a history that shows far less than she said (payAnswer.ts; switch off = `placed`, untouched).
       const wait = (await payAnswerOn(svc)) ? payAnswerWait(answers, explained, placed, await gapAsked(svc, row.id)) : null;
       const result = withPayWait(placed, wait);
-      const all: Record<string, string | number | null> = intakeProfile(answers, placed);
-      // No tier from the low figure: the income on the profile, which the ladder reads, is not written from it.
-      if (!result.tier) delete all.monthly_income;
+      // From `placed`, also while we wait: without the income on the profile the ladder would put them HIGHER than today, on no proof at all.
+      const all = intakeProfile(answers, placed);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
       if (error) console.error('intake placement failed', error.message);

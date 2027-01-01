@@ -1,4 +1,4 @@
--- DRY RUN of 20270103090000_pay_answer. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is rolled back
+-- DRY RUN of 20270103100000_pay_answer. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is rolled back
 -- and the answer comes back in the error text. Only counts.
 --
 -- 150 people who sent a pre-screening in the last 45 days: their whole list before the change, after it with the switch off, and after it with the switch on.

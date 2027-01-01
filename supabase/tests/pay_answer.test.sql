@@ -1,4 +1,4 @@
--- Tests for 20270103090000_pay_answer.sql. supabase/tests/pay_answer.sh runs it. Everyone here is made up.
+-- Tests for 20270103100000_pay_answer.sql. supabase/tests/pay_answer.sh runs it. Everyone here is made up.
 \if :{?stand_ins}
 do $$ declare r text; begin foreach r in array array['anon', 'authenticated', 'service_role'] loop
   if not exists (select 1 from pg_roles where rolname = r) then execute 'create role ' || r; end if; end loop; end $$;
