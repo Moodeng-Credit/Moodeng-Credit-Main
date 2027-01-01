@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
+import { NearestLine, PurseButton } from '@/views/pandesal/Purse';
+import { pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, type GameId, PLAY_IDS, RIVAL_IDS, type RivalId, RIVALS } from '@/views/tansan/config';
@@ -197,7 +199,7 @@ const Scene = ({ children }: { children: React.ReactNode }) => (
 const Roll = () => <Felt className="roll" name="roll.webp" />;
 /** Where the rolls lie in the basket (left, top in px), the first ones first. */
 const ROLLS: readonly [number, number][] = [[10, 20], [38, 24], [64, 20], [24, 9], [51, 9], [37, -2], [4, 9], [70, 8]];
-function Basket({ pts, t }: { pts: number; t: TansanT }) {
+function Basket({ pts, t, lang, onSpend }: { pts: number; t: TansanT; lang: PdlLang; onSpend: (n: number) => void }) {
    const n = pts <= 0 ? 0 : Math.min(8, Math.ceil(pts / 8));
    return (
       <div className="bsk" data-bsk="">
@@ -207,13 +209,13 @@ function Basket({ pts, t }: { pts: number; t: TansanT }) {
             ))}
          </div>
          <Felt name="basket-empty.webp" />
-         <span className="cnt">
+         <PurseButton have={pts} lang={lang} className="cnt-b" onSpend={onSpend}>
             {/* keyed by the number: a new count mounts again, so its small pop plays */}
             <span key={pts} data-pts="">
                {pts}
             </span>
             <small>{t('pandesal')}</small>
-         </span>
+         </PurseButton>
       </div>
    );
 }
@@ -526,7 +528,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
          <div className="ph t-fiesta fi" data-going={busy ? '' : undefined}>
             <Scene>
                <Say a={t('fiSay')} b={t('fiSub')} />
-               <Basket pts={toSpend} t={t} />
+               <Basket pts={toSpend} t={t} lang={pdlLang(lang)} onSpend={setToSpend} />
                <Felt className="hip" name="hop-1.webp" />
             </Scene>
             <div className="body">
@@ -757,6 +759,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      {rv.dailyLine}
                   </p>
                ) : null}
+               {view.r.pay > 0 ? <NearestLine have={toSpend} lang={pdlLang(lang)} onSpend={setToSpend} /> : null}
                {rv.beatLine ? (
                   <p className="line sm" data-beat="">
                      {rv.beatLine}

@@ -22,6 +22,8 @@ export const BAKERY_PATH = '/bakery';
 export const WAIT_HUB_PATH = '/while-you-wait';
 /** The bakery opened at Moodeng's wardrobe. */
 export const WARDROBE_HASH = 'wardrobe';
+/** The bakery opened at the ways to earn. */
+export const EARN_HASH = 'earn';
 
 /** Dashboard: the Pandesal basket chip "42 · Trade" with a "+$1 ready" / "Claim" badge ("Boost ready" while raises are hidden). */
 export function PandesalBasketChip({ className = '' }: { className?: string }) {

@@ -2,10 +2,14 @@
 // code and pictures load only here. Everything that is open or earned is the server's answer (rush/api.ts); with the
 // switch off, or for someone who may not play, the page goes back to the dashboard like /play does. Turned-down people
 // never get this far: goodbyeGate.ts lists the pages that stay open to them, and this is not one.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
+import { QueryClientContext } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { PANDESAL_KEYS } from '@/views/pandesal/apiContext';
+import { pdlLang } from '@/views/pandesal/strings';
+import { useThings } from '@/views/pandesal/useThings';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
 import { type RushRun, type RushState, useRushApi } from '@/views/tansan/rush/api';
 import { type Ended, NewsCard, ResultCard } from '@/views/tansan/rush/Cards';
@@ -38,6 +42,10 @@ export default function RushPage() {
    const [ended, setEnded] = useState<Ended | null>(null);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
+   // the gifts of a level are the room's own list (its level is the server's number)
+   const { things } = useThings(pdlLang(lang));
+   const client = useContext(QueryClientContext);
+   const onSpend = (toSpend: number) => setState((old) => (old ? { ...old, toSpend } : old));
    const live = useRef(true);
    useEffect(() => {
       live.current = true;
@@ -131,7 +139,10 @@ export default function RushPage() {
       });
       setCame(state.openLevel);
       setState(afterFinish(state, which, r));
-      setEnded({ ...base, r });
+      const first = typeof which === 'number' && r.stars > 0 && !state.stars[which];
+      const gift = first ? things?.find((x) => x.level === which) : undefined;
+      setEnded({ ...base, r, gift: gift ? { name: gift.name, art: gift.art } : null });
+      if (gift) void client?.invalidateQueries({ queryKey: PANDESAL_KEYS.wardrobe });
    };
    const toStreet = () => {
       setRun(null);
@@ -152,6 +163,7 @@ export default function RushPage() {
                   <Street
                      state={state}
                      t={t}
+                     lang={pdlLang(lang)}
                      rm={rm}
                      busy={busy}
                      collected={collected}
@@ -159,6 +171,7 @@ export default function RushPage() {
                      error={error}
                      onPlay={play}
                      onDaily={() => void start('daily')}
+                     onSpend={onSpend}
                   />
                )
             ) : broken ? (
@@ -200,6 +213,7 @@ export default function RushPage() {
                onNext={() => typeof ended.level === 'number' && play(ended.level + 1)}
                onAgain={() => void start(ended.level)}
                onAll={toStreet}
+               onSpend={onSpend}
             />
          ) : null}
          {news ? (

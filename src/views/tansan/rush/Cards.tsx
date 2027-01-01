@@ -1,6 +1,11 @@
 // The card before a level that brings something new (how to play before level 1), and the card after a level.
 import { useEffect, useRef, useState } from 'react';
 
+import { Link } from 'react-router-dom';
+
+import { WAIT_HUB_PATH } from '@/views/pandesal/entry';
+import { NearestLine } from '@/views/pandesal/Purse';
+import { pdlLang } from '@/views/pandesal/strings';
 import { useTansanCopy } from '@/views/tansan/context';
 import { Felt, FeltStill, Hand } from '@/views/tansan/Felt';
 import type { RushResult, RushState } from '@/views/tansan/rush/api';
@@ -135,6 +140,8 @@ export type Ended = {
    r: RushResult | 'saving' | 'lost' | 'refused';
    /** Who came to this level (crowdOf). */
    crowd?: Fate[];
+   /** The thing for her room this level just gave (first star on it only). */
+   gift?: { name: string; art: string } | null;
 };
 
 /** Counts up from nothing to n while the stars land. With motion off it is simply there. */
@@ -160,7 +167,8 @@ export function ResultCard({
    busy,
    onNext,
    onAgain,
-   onAll
+   onAll,
+   onSpend
 }: {
    e: Ended;
    state: RushState;
@@ -170,7 +178,9 @@ export function ResultCard({
    onNext: () => void;
    onAgain: () => void;
    onAll: () => void;
+   onSpend?: (toSpend: number) => void;
 }) {
+   const { lang } = useTansanCopy();
    const ref = useRef<HTMLDivElement>(null);
    useVisualViewportFit(ref);
    const r = typeof e.r === 'object' ? e.r : null;
@@ -251,11 +261,23 @@ export function ResultCard({
                      </Count>
                   </p>
                ) : null}
+               {r && r.paid > 0 ? <NearestLine have={state.toSpend} lang={pdlLang(lang)} onSpend={onSpend} /> : null}
                {view?.lines.map((l) => (
                   <p key={l.id} className="line sm" data-line={l.id}>
                      {t(l.key, l.vars)}
                   </p>
                ))}
+               {e.gift && r ? (
+                  <div className="rgift" data-gift="">
+                     <img src={e.gift.art} alt="" draggable={false} />
+                     <div>
+                        <b>{t('giftGot', { thing: e.gift.name })}</b>
+                        <Link className="lnk" to={WAIT_HUB_PATH} data-act="seeroom">
+                           {t('giftSee')}
+                        </Link>
+                     </div>
+                  </div>
+               ) : null}
                {main ? (
                   <div className="ft">
                      <button type="button" className="go gold" data-act={main} disabled={busy} onClick={act[main]}>

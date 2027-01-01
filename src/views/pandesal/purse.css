@@ -1,0 +1,68 @@
+/* Her purse, the line after a payout and "What you can get" (Purse.tsx). Used from Moodeng's place, the bakery, the races,
+   Morning Rush and the daily card: every rule starts at its own class and brings its own colours. Cream and brown. */
+@property --goal{syntax:'<percentage>';inherits:true;initial-value:0%}
+.purse-b{position:relative;display:inline-flex;border:0;padding:3px;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+/* the finger's room: at least 44 px high without moving anything */
+.purse-b::after{content:"";position:absolute;left:-6px;right:-6px;top:50%;height:max(100%,48px);transform:translateY(-50%)}
+.purse-b[data-ring]{background:conic-gradient(#d98a12 var(--goal),#e3cfa8 0);transition:--goal .6s cubic-bezier(.22,1,.36,1)}
+.purse-in{display:inline-flex;align-items:center;gap:6px;border-radius:inherit}
+.purse-b:active .purse-in{filter:brightness(.96)}
+.purse-b.hop{animation:purse-hop .55s cubic-bezier(.22,1,.36,1)}
+@keyframes purse-hop{35%{translate:0 -9px}60%{translate:0 1px}}
+
+.purse-near{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 8px;margin:6px 2px 0;font-size:15px;font-weight:700;line-height:1.3;text-align:center;color:#7a4712}
+.purse-near button{min-height:44px;padding:4px 6px;border:0;background:none;color:#4a35c9!important;font:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+
+.purse-goal{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0 0 -6px -4px;padding:4px;border:0;background:none;color:#4a35c9!important;font:inherit;font-size:14px;font-weight:800;line-height:1.2;text-align:left;cursor:pointer}
+.purse-goal svg{flex:0 0 18px;width:18px;height:18px}
+.purse-goal[aria-pressed=true]{color:#8a4f16!important}
+.purse-goal[aria-pressed=true] svg path{fill:#d98a12}
+.purse-bar{display:block;height:8px;margin-top:7px;border-radius:5px;background:#f4dcb6;overflow:hidden}
+.purse-bar i{display:block;height:100%;border-radius:5px;background:#b9783a}
+
+.wyg{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(61,38,10,.5);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#2b2340;line-height:1.3;animation:wyg-in .18s ease-out}
+.wyg *{box-sizing:border-box}
+.wyg-box{width:100%;max-width:440px;max-height:calc(100% - 36px);overflow-y:auto;overscroll-behavior:contain;background:#fff5e4;border-radius:22px 22px 0 0;padding:0 16px calc(14px + env(safe-area-inset-bottom,0px));outline:none;animation:wyg-up .26s cubic-bezier(.22,1,.36,1)}
+@keyframes wyg-in{from{opacity:0}}
+@keyframes wyg-up{from{transform:translateY(48px)}}
+.wyg button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+.wyg :focus-visible{outline:3px solid #7a9cff;outline-offset:2px}
+.wyg header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px;padding:12px 8px 6px 16px;background:#fff5e4}
+.wyg h2{margin:0;font-size:22px;font-weight:900;letter-spacing:-.01em;line-height:1.15}
+.wyg-x{flex:0 0 44px;height:44px;border:0;border-radius:50%;background:none;color:#6b4417;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.wyg-x svg{width:22px;height:22px}
+.wyg-have{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:700;color:#8a4f16}
+.wyg-have img{width:36px;height:29px;object-fit:contain}
+.wyg-have b{font-size:28px;font-weight:900;line-height:1;color:#4a2b0c;font-variant-numeric:tabular-nums}
+.wyg h3{margin:20px 2px 8px;font-size:17px;font-weight:900;line-height:1.2}
+.wyg ul{list-style:none;margin:0;padding:0 12px;background:#fffdf8;border-radius:18px}
+.wyg ul[data-get=gifts]{margin-top:12px}
+.wyg li{display:flex;align-items:center;gap:12px;min-height:76px;padding:8px 0}
+.wyg li + li{border-top:1px solid #f3dfc0}
+.wyg-art{flex:0 0 60px;height:60px;display:flex;align-items:center;justify-content:center}
+.wyg-art img{max-width:100%;max-height:100%;object-fit:contain}
+.wyg li[data-state=gift] img{opacity:.42;filter:grayscale(.75)}
+.wyg-w,.wyg-ask{flex:1;min-width:0}
+.wyg-w b,.wyg-ask b{display:block;font-size:16px;font-weight:800;line-height:1.2}
+.wyg-w small{display:block;margin-top:3px;font-size:14px;font-weight:700;line-height:1.25;color:#8a4f16}
+.wyg-p{display:inline-flex;align-items:center;gap:5px;margin-top:3px;font-size:15px;font-weight:800;color:#6b4417;font-variant-numeric:tabular-nums}
+.wyg-p img{width:22px;height:18px;object-fit:contain}
+.wyg-get,.wyg-yes{flex:0 0 auto;min-height:44px;padding:4px 18px;border:0;border-radius:14px;background:#e6e0ff;color:#3d29b5;font-size:16px;font-weight:800;cursor:pointer}
+.wyg-get:active{background:#d8cfff}
+.wyg-yes{background:#6b55f7;color:#fff}
+.wyg-yes[disabled]{background:#8f86c4}
+.wyg-ask > div{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
+.wyg-no{min-height:44px;padding:4px 10px;border:0;background:none;color:#4a35c9;font-size:15px;font-weight:700;cursor:pointer}
+.wyg-mine{flex:0 1 auto;max-width:42%;text-align:right;font-size:14px;font-weight:700;line-height:1.2;color:#2f7a3a}
+.wyg-none,.wyg-note{margin:14px 2px 0;font-size:16px;font-weight:700;color:#8a4f16}
+.wyg-ask .wyg-note{margin:6px 0 0;font-size:14px}
+.wyg-wait{height:190px;margin-top:20px;border-radius:18px;background:#fffdf8}
+.wyg footer{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;margin-top:10px}
+.wyg-lnk{min-height:44px;padding:4px 6px;border:0;background:none;color:#4a35c9;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wyg.still,.wyg.still .wyg-box{animation:none}
+@media (prefers-reduced-motion:reduce){.wyg,.wyg-box,.purse-b.hop{animation:none}.purse-b[data-ring]{transition:none}}
+/* the line in the colours of what it stands on: a race's result, the app's own white (or dark) cards */
+.tsn .purse-near{color:var(--deep)}
+[data-testid=limit-spin] .purse-near,[data-testid=today-card] .purse-near{color:#40344f}
+.dark [data-testid=limit-spin] .purse-near,.dark [data-testid=today-card] .purse-near{color:#d9cfea}
+.dark [data-testid=limit-spin] .purse-near button,.dark [data-testid=today-card] .purse-near button{color:#c4b8ff!important}

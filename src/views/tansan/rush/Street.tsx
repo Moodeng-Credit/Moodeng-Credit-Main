@@ -1,6 +1,8 @@
 // The street: one painted picture with a winding road, the thirty levels on it, and Moodeng at the next one.
 import { useEffect, useRef, useState } from 'react';
 
+import { PurseButton } from '@/views/pandesal/Purse';
+import type { PdlLang } from '@/views/pandesal/strings';
 import { ASSET } from '@/views/tansan/config';
 import { Felt } from '@/views/tansan/Felt';
 import type { RushState } from '@/views/tansan/rush/api';
@@ -40,16 +42,19 @@ const Stop = ({ s, t, onPick }: { s: Spot; t: RushT; onPick: () => void }) => (
 export function Street({
    state,
    t,
+   lang,
    rm,
    busy,
    collected,
    came,
    error,
    onPlay,
-   onDaily
+   onDaily,
+   onSpend
 }: {
    state: RushState;
    t: RushT;
+   lang: PdlLang;
    rm: boolean;
    busy: boolean;
    /** What the stars just paid on opening. */
@@ -59,6 +64,7 @@ export function Street({
    error: string | null;
    onPlay: (level: number) => void;
    onDaily: () => void;
+   onSpend: (toSpend: number) => void;
 }) {
    const here = state.openLevel;
    const [shut, setShut] = useState<number | null>(null);
@@ -79,10 +85,10 @@ export function Street({
          <div className="body shead">
             <div className="srow">
                <h1 className="h1">{t('name')}</h1>
-               <span className="purse" aria-label={t('toSpend', { n: state.toSpend })} data-purse="">
+               <PurseButton have={state.toSpend} lang={lang} className="purse" onSpend={onSpend}>
                   <Felt className="roll" name="roll.webp" />
                   {state.toSpend}
-               </span>
+               </PurseButton>
             </div>
             {collected > 0 ? (
                <p className="line got" role="status" data-collected="">

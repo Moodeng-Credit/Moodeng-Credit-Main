@@ -282,13 +282,14 @@ describe('the Today card', () => {
       await mount(createElement('div', null, createElement(TodayCard)), 'broken');
       expect(host.innerHTML).toBe('<div></div>');
    });
-   it('fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once', async () => {
+   it('fresh day: three items, the flame, the week, the goal; Spin opens the wheel once', async () => {
       const world = await mount(createElement(TodayCard), 'today_fresh');
       expect($('today-card')?.getAttribute('data-state')).toBe('open');
       expect($('today-flame')?.textContent).toContain('2');
       expect($('today-next')?.textContent).toBe('Spin now');
       expect($('today-goal')?.textContent).toContain('Repay from Dec 18 for a sure +$1');
-      expect($('today-mission')?.textContent).toContain('Play 5 days this week');
+      expect($('today-mission')).toBeNull(); // (the rule stands in "See all rewards")
+      expect($('today-near')?.textContent).toBe('1 more day in a row: 3 Pandesal');
       // a double tap, then a tap while the wheel is up: one spin request
       await act(async () => {
          $('today-next')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
