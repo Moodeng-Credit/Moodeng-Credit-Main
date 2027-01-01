@@ -1,0 +1,137 @@
+/* Money → Repay from abroad. Made to be read without leaning in (George, 2027-01-01: "i have bad eyesight"): the one seller
+   to use stands at the top in large type with one big button, amounts are never small or grey, and the rest of the sellers
+   are plain rows under it. Everything else is money.css and bento.css. */
+@import './money.css';
+
+.abroad-form {
+   display: grid;
+   gap: 12px;
+   align-items: end;
+}
+.abroad-form label {
+   display: grid;
+   gap: 4px;
+   font-weight: 700;
+}
+.abroad-form .bento-field {
+   min-height: 52px;
+   font-size: 20px;
+   font-weight: 700;
+}
+.abroad-form .bento-btn {
+   min-height: 52px;
+   font-size: 18px;
+}
+@media (min-width: 720px) {
+   .abroad-form {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) auto auto;
+   }
+}
+
+/* The seller to use. */
+.abroad-pick {
+   display: grid;
+   gap: 14px;
+}
+.abroad-pick-label {
+   font-size: 18px;
+   font-weight: 700;
+}
+.abroad-pick .money-num {
+   display: block;
+   font-size: 48px;
+   line-height: 1.05;
+   overflow-wrap: anywhere;
+}
+.abroad-pick-seller {
+   margin-top: 6px;
+   font-size: 20px;
+   font-weight: 700;
+   overflow-wrap: anywhere;
+}
+.abroad-pick-seller span {
+   color: #d9c9ff;
+   font-weight: 600;
+}
+.abroad-facts {
+   display: grid;
+   gap: 8px;
+   margin: 0;
+}
+.abroad-facts div {
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: space-between;
+   gap: 2px 14px;
+   font-size: 18px;
+}
+.abroad-facts dt {
+   color: var(--bento-ink2);
+}
+.abroad-facts dd {
+   margin: 0;
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+   text-align: right;
+}
+.abroad-facts div[data-sum] {
+   margin-top: 4px;
+   padding-top: 10px;
+   border-top: 2px solid var(--bento-rice-edge);
+}
+.abroad-do {
+   display: grid;
+   gap: 10px;
+}
+.abroad-do .bento-btn[data-kind='go'] {
+   min-height: 64px;
+   font-size: 20px;
+}
+@media (min-width: 720px) {
+   .abroad-top {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+   }
+}
+
+.abroad-steps {
+   display: grid;
+   gap: 8px;
+   margin: 0;
+   padding: 0 6px 0 26px;
+   max-width: 70ch;
+   font-size: 17px;
+}
+.abroad-steps li::marker {
+   font-weight: 800;
+}
+
+/* One seller, one line of facts: the amount large at the right. */
+.abroad-row .money-row-who p {
+   font-size: 16px;
+   color: var(--bento-ink);
+}
+.abroad-row .money-num {
+   font-size: 24px;
+}
+.abroad-terms {
+   grid-column: 1 / -1;
+   margin: 0;
+   font-size: 15px;
+   color: var(--bento-ink2);
+   overflow-wrap: anywhere;
+}
+.abroad-wallet {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 12px;
+   font-size: 17px;
+}
+.abroad-wallet .money-mono {
+   font-size: 16px;
+   overflow-wrap: anywhere;
+}
+.abroad-row .money-row-amount small {
+   font-size: 16px;
+   color: var(--bento-ink);
+}

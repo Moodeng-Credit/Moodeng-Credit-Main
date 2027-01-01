@@ -56,6 +56,7 @@ import NewApplicantsSection from '@/app/admin/NewApplicantsSection';
 import NextLoanSection from '@/app/admin/NextLoanSection';
 import OldLoanPlansSection from '@/app/admin/OldLoanPlansSection';
 import { PageIcon } from '@/app/admin/PageIcon';
+import PayAbroadSection from '@/app/admin/PayAbroadSection';
 import RecruitingSection from '@/app/admin/RecruitingSection';
 import RejectedSection from '@/app/admin/RejectedSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
@@ -841,6 +842,8 @@ function AdminPanel() {
          {activeTab === 'relay' && isFundingAdmin ? <RelayLinksSection /> : null}
 
          {activeTab === 'payout-wallet' ? <IdPayoutWalletPanel /> : null}
+
+         {activeTab === 'pay-abroad' ? <PayAbroadSection /> : null}
 
          {removingRequest ? (
             <RemoveLoanRequestDialog

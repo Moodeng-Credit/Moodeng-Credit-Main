@@ -40,6 +40,7 @@ export type AdminTab =
    | 'real-cost'
    | 'relay'
    | 'payout-wallet'
+   | 'pay-abroad'
    | 'email'
    | 'campaigns'
    | 'borrower-contacts'
@@ -116,6 +117,7 @@ export const navGroups: NavGroup[] = [
          { id: 'real-cost', label: 'What loans really cost', section: 'Money', hidden: true },
          { id: 'relay', label: 'Liquidity Relay', section: 'Money', hidden: true },
          { id: 'payout-wallet', label: 'Indonesia payout wallet', section: 'Money', hidden: true },
+         { id: 'pay-abroad', label: 'Repay from abroad', section: 'Money', hidden: true },
          { id: 'email', label: 'Email people', section: 'Messages', hidden: true },
          { id: 'campaigns', label: 'Campaigns', section: 'Messages', hidden: true },
          { id: 'borrower-contacts', label: 'Borrower contacts', section: 'Messages', hidden: true },
@@ -175,6 +177,7 @@ export const ADMIN_ICONS: Readonly<Record<AdminTab, BentoIconName>> = {
    'real-cost': 'scale',
    relay: 'loop',
    'payout-wallet': 'landing',
+   'pay-abroad': 'rates',
    email: 'mail',
    campaigns: 'sent',
    'borrower-contacts': 'contacts',
