@@ -1,0 +1,192 @@
+// "Where their pay goes": the blocks, their heights and the picture. Made-up people.
+import { act, createElement as h } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
+import { buildHouseholdBudget, type HouseholdUser } from '@/app/admin/scorecard/householdBudget';
+import type { BarPart, IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { BOX_PX, MIN_BLOCK_PX, overText, payBoxOf, slicesOf } from '@/app/admin/scorecard/payBox';
+import { PayBoxView } from '@/app/admin/scorecard/PayBoxView';
+
+const pay = (gross: number, net: number, over = {}) => ({
+   gross,
+   net,
+   loans: [],
+   loan_month: 0,
+   months_left: null,
+   advance: 0,
+   paluwagan: 0,
+   remit: 0,
+   ...over
+});
+const costs = (rent: number | null, bills: number | null, debts: number | null) => ({
+   answers: {
+      ...(rent == null ? {} : { rent: rent ? { mode: 'pay', amount: rent } : { mode: 'none', home: 'family' } }),
+      ...(bills == null ? {} : { bills: { none: !bills, amount: bills || null } }),
+      ...(debts == null ? {} : { debts: debts ? { has: 'yes', monthly: debts } : { has: 'no' } })
+   }
+});
+const slip = (gross: number, parts: Array<[BarPart['key'], Array<[string, number]>]>): IncomePicture => {
+   const bar = parts.map(([key, ls]) => ({
+      key,
+      label: key,
+      php: ls.reduce((n, l) => n + l[1], 0),
+      share: 0,
+      lines: ls.map(([label, php]) => ({ label, php }))
+   }));
+   const net = gross - bar.reduce((n, b) => n + b.php, 0);
+   const month = { gross, net, taken: 0, bar, detail: 'lines' as const };
+   return {
+      payslip: { employer: 'Sample Trading', period: '2026-12-31', periodStart: '2026-12-01', periodDays: 31, lenders: [], ...month },
+      payslips: [],
+      payslipsMonth: { count: 1, days: 31, from: null, to: null, ...month },
+      monthShort: null,
+      payslipUnreadable: false,
+      landing: null,
+      history: null,
+      agree: null,
+      missing: [],
+      currency: 'PHP'
+   };
+};
+const boxOf = (user: HouseholdUser, income: IncomePicture | null = null, bills?: BillPhoto[]) => {
+   const household = buildHouseholdBudget({ user, income, goes: null, bills });
+   return household && payBoxOf(household, income);
+};
+const SLIP = slip(20000, [
+   ['government', [['SSS CONTRIBUTION', 1000], ['PHILHEALTH', 500]]],
+   ['loans', [['HDMF MPL (RPY)', 900], ['CASH ADVANCE', 600]]]
+]);
+const keys = (b: { key: string }[]) => b.map((x) => x.key);
+
+describe('the blocks', () => {
+   it('a payslip: loans by their names, government, and together they make the pay', () => {
+      const b = boxOf({ about_kids: 0, about_others: 0, loan_checkin: costs(3000, 1500, 0) }, SLIP)!;
+      expect(b).toMatchObject({ topPhp: 20000, lands: 17000, landsSource: 'payslip', about: false, nothing: ['debts'] });
+      expect(b.taken.map((x) => [x.label, x.php, x.source])).toEqual([
+         ['Pag-IBIG loan, Cash Advance', 1500, 'payslip'],
+         ['Government and tax', 1500, 'payslip']
+      ]);
+      expect(b.taken[1].lines).toEqual([
+         { label: 'SSS', text: '₱1,000' },
+         { label: 'PhilHealth', text: '₱500' }
+      ]);
+      expect(b.left).toEqual({ low: 17000 - 4500 - 3000, high: 17000 - 4500 - 1900, before: null });
+   });
+   it('only their word: the loans they named, the official rates, and what neither explains', () => {
+      const b = boxOf({ about_kids: 0, about_others: 0, pay_answers: pay(17000, 12000, { loans: ['sss'], loan_month: 900, months_left: 'lt4' }) })!;
+      expect(keys(b.taken)).toEqual(['loans', 'gov', 'unknown']);
+      expect(b.taken.map((x) => x.source)).toEqual(['they said', 'estimate', 'they said']);
+      expect(b.taken.reduce((n, x) => n + (x.php ?? 0), 0)).toBe(5000);
+      expect(b.taken[1].lines.map((l) => l.label)).toEqual(['SSS', 'PhilHealth', 'Pag-IBIG', 'Tax']);
+   });
+   it('their two numbers leave less than the rates: the block is what is left, and says so; nothing taken is words', () => {
+      const less = boxOf({ about_kids: 0, pay_answers: pay(17000, 16500) })!;
+      expect(less.taken).toMatchObject([{ key: 'gov', php: 500 }]);
+      expect(less.taken[0].notes[0]).toContain('Their own two numbers leave ₱500.');
+      const none = boxOf({ about_kids: 0, pay_answers: pay(17000, 17000) })!;
+      expect(none.taken).toEqual([]);
+      expect(none.nothing).toContain('taken before the pay lands');
+   });
+   it('never asked is null, never zero; what is left says what is still to come off', () => {
+      const b = boxOf({}, SLIP)!;
+      expect(b.out.map((x) => [x.key, x.php])).toEqual([['rent', null], ['bills', null], ['debts', null], ['family', null]]);
+      expect(b.left).toEqual({ low: 17000, high: 17000, before: 'rent, bills, debts and family' });
+   });
+   it('one bill on file is said beside the amount they typed, and is not in the sum', () => {
+      const photo = { kind: 'electricity', biller: 'Sample Electric', amountPhp: 2900, dueDate: null, monthsLate: 0, monthly: true, from: 'sent' } as const;
+      const typed = boxOf({ about_kids: 0, loan_checkin: costs(0, 1900, 0) }, SLIP, [photo])!;
+      expect(typed.out[0]).toMatchObject({ key: 'bills', php: 1900, source: 'they said', small: 'One electricity bill on file: ₱2,900' });
+      expect(boxOf({ about_kids: 0, loan_checkin: costs(0, null, 0) }, SLIP, [photo])!.out[0]).toMatchObject({ php: 2900, source: 'bill' });
+   });
+   it('the family: one figure for each, and they add up to the block', () => {
+      const b = boxOf({ about_kids: 3, about_others: 1 }, SLIP)!;
+      expect(b.people.map((p) => p.kind)).toEqual(['self', 'adult', 'kid', 'kid', 'kid']);
+      const family = b.out.find((x) => x.key === 'family')!;
+      expect(b.people.reduce((n, p) => n + p.low, 0)).toBe(family.php);
+      expect(b.people.reduce((n, p) => n + p.high, 0)).toBe(family.high);
+      expect(family.small).toBe('School costs assumed for each child; we have not asked their ages.');
+   });
+   it('no month of pay, no box', () => expect(boxOf({ about_kids: 1 })).toBeNull());
+});
+
+describe('the heights', () => {
+   const total = (xs: { px: number }[]) => xs.reduce((n, x) => n + x.px, 0);
+   it('as tall as their pesos, and the whole pay fills the box', () => {
+      const b = boxOf({ about_kids: 0, about_others: 0, loan_checkin: costs(4000, 2000, 2000) }, SLIP)!;
+      const s = slicesOf(b);
+      const px = (key: string) => s.above.find((x) => x.key === key)!.px;
+      expect(px('rent')).toBe(px('bills') * 2);
+      expect(s.below).toEqual([]);
+      expect(Math.abs(total(s.taken) + total(s.above) - BOX_PX)).toBeLessThanOrEqual(6);
+   });
+   it('a small amount still has room for its name', () => {
+      const s = slicesOf(boxOf({ about_kids: 0, loan_checkin: costs(200, 0, 0) }, SLIP)!);
+      expect(s.above[0]).toMatchObject({ key: 'rent', px: MIN_BLOCK_PX });
+   });
+   it('more goes out than comes in: cut at the edge, and the rest is past it', () => {
+      const b = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;
+      // 17,000 − 14,000 − (6,490 to 11,100)
+      expect(b.over).toEqual({ low: 3490, high: 8100 });
+      expect(overText(b.over)).toBe('₱3,490 to ₱8,100 more than their pay');
+      const s = slicesOf(b);
+      expect(keys(s.above)).toEqual(['rent', 'bills', 'debts', 'family']);
+      expect(keys(s.below)).toEqual(['family-over', 'family-range']);
+      // Its name stands once, above; its people once, on the bigger part.
+      expect([...s.above, ...s.below].filter((x) => x.people)).toHaveLength(1);
+      expect(s.below.some((x) => x.first)).toBe(false);
+   });
+   it('only the high end runs over: both are said', () => {
+      const b = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(6000, 1000, 1000) }, SLIP)!;
+      expect(overText(b.over)).toBe('Up to ₱2,100 more than their pay');
+      const s = slicesOf(b);
+      expect(s.above.filter((x) => x.leftHere)).toHaveLength(1);
+      expect(s.above.some((x) => x.kind === 'left')).toBe(false);
+      expect(keys(s.below)).toEqual(['family-range-over']);
+   });
+   it('bills alone are more than the pay: the family is all past the edge and keeps its name', () => {
+      const s = slicesOf(boxOf({ about_kids: 0, loan_checkin: costs(15000, 2000, 2000) }, SLIP)!);
+      expect(s.below.find((x) => x.key === 'family')).toMatchObject({ first: true, people: true });
+   });
+});
+
+describe('the picture', () => {
+   let root: Root;
+   let host: HTMLDivElement;
+   beforeEach(() => {
+      host = document.createElement('div');
+      document.body.append(host);
+      root = createRoot(host);
+   });
+   afterEach(() => {
+      act(() => root.unmount());
+      host.remove();
+   });
+   const part = (key: string) => host.querySelector<HTMLButtonElement>(`button[data-part="${key}"]`)!;
+   it('a tap opens what stands behind a block, and its paper when there is one', () => {
+      const see = vi.fn();
+      const paperOf = vi.fn((key: string) => (key === 'payslip' ? see : undefined));
+      const box = boxOf({ about_kids: 1, about_others: 0, loan_checkin: costs(3000, null, 0) }, SLIP)!;
+      act(() => root.render(h(PayBoxView, { box, paperOf })));
+      expect(part('bills')).toBeNull();
+      expect(host.querySelector('[data-part="bills"]')?.textContent).toBe('Water and electricitynot asked');
+      act(() => part('gov').click());
+      expect(part('gov').getAttribute('aria-expanded')).toBe('true');
+      const behind = document.getElementById(part('gov').getAttribute('aria-controls')!)!;
+      expect(behind.textContent).toContain('PhilHealth₱500');
+      act(() => behind.querySelector('button')!.click());
+      expect(see).toHaveBeenCalledOnce();
+      act(() => part('rent').click());
+      expect(host.querySelectorAll('.pb-behind')).toHaveLength(1);
+      expect(host.textContent).not.toMatch(/null|undefined|NaN/);
+   });
+   it('past the edge is said in words, with what to do', () => {
+      const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;
+      act(() => root.render(h(PayBoxView, { box, narrow: true })));
+      expect(host.querySelector('[data-testid="pay-box-over"]')?.textContent).toContain('₱3,490 to ₱8,100 more than their payAsk how they cover it.');
+      expect(host.querySelector('[data-testid="pay-box-left"]')).toBeNull();
+      expect(host.querySelectorAll('.pb-person')).toHaveLength(4);
+   });
+});
