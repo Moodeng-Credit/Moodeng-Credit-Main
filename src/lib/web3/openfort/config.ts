@@ -9,7 +9,7 @@
 // Openfort's paymaster + bundler run on api.openfort.io, not keys.coinbase.com, so
 // this rail is immune to the same ISP block that breaks Base Account.
 
-import { ALLOWED_CHAIN_ID, getAllowedChainTokenConfig } from '@/config/wagmiConfig';
+import { ALLOWED_CHAIN_ID, getAllowedChainTokenConfig } from '@/config/walletChain';
 
 /** Publishable, client-safe. Identifies the Openfort project (pk_test_… / pk_live_…). */
 export const OPENFORT_PUBLISHABLE_KEY = import.meta.env.VITE_OPENFORT_PUBLISHABLE_KEY?.trim() || '';
@@ -51,9 +51,8 @@ const BASE_SEPOLIA_USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as const;
  */
 export const getOpenfortUsdcAddress = (): `0x${string}` | null => {
    if (OPENFORT_CHAIN_ID === 84532) return BASE_SEPOLIA_USDC;
-   const tokenConfig = getAllowedChainTokenConfig() as Record<string, string> | null;
-   const address = tokenConfig?.USDC;
-   return address ? (address as `0x${string}`) : null;
+   const { USDC } = getAllowedChainTokenConfig();
+   return USDC ? (USDC as `0x${string}`) : null;
 };
 
 /**

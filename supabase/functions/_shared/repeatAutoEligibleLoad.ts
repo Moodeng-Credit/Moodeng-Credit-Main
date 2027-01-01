@@ -174,7 +174,7 @@ export async function repeatRequestLines(
    }
 }
 
-/** Keeps the team card's Telegram message id for this request (only sent with why_now_card on). Never throws. */
+/** Keeps the team card's Telegram message id for this request: replies go under it, and it is edited when its hold ends (requestCard.ts). Never throws. */
 export const rememberRequestCard = async (svc: Svc, loanId: string, chatId: string | number, sent: unknown) => {
    const messageId = (sent as { message_id?: unknown } | null)?.message_id;
    if (typeof messageId !== 'number') return false;

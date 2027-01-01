@@ -35,6 +35,19 @@ describe('pages load as their own files', () => {
       expect(routeFiles(bundle, all)['/sign-in']).toEqual(['page.js', 'form.js']);
    });
 
+   it('asks for the wallet stack with a page that uses a wallet, and for the style files of both', () => {
+      const all = Object.values(PRELOADED_ROUTES)
+         .map((page) => `const ${page} = /* @__PURE__ */ ${page === 'RequestBoard' ? 'walletPage' : 'lazyPage'}(() => import('@/app/x/page'));`)
+         .join('\n');
+      const bundle = {
+         'main.js': { type: 'chunk', isEntry: true, imports: [], viteMetadata: { importedCss: new Set(['main.css']) } },
+         'page.js': { type: 'chunk', facadeModuleId: '/repo/src/app/x/page.tsx', imports: ['main.js'], viteMetadata: { importedCss: new Set(['page.css', 'main.css']) } },
+         'wallet.js': { type: 'chunk', facadeModuleId: '/repo/src/components/WalletStack.tsx', imports: [], viteMetadata: { importedCss: new Set(['wallet.css']) } }
+      };
+      expect(routeFiles(bundle, all)['/sign-in']).toEqual(['page.css', 'page.js']);
+      expect(routeFiles(bundle, all)['/request-board']).toEqual(['page.css', 'wallet.css', 'page.js', 'wallet.js']);
+   });
+
    it('the script in index.html adds the files for the open address only', () => {
       const script = preloadScript({ '/sign-in': ['a.js', 'b.js'], '/screen': ['c.js'] });
       const asked = (path: string) => {
@@ -47,6 +60,9 @@ describe('pages load as their own files', () => {
       expect(asked('/screen/ABC')).toEqual(['/c.js']);
       expect(asked('/team')).toEqual([]);
       expect(asked('/constructor')).toEqual([]);
+      new Function(preloadScript({ '/constructor': ['p.css'] }))();
+      const style = document.head.querySelector('link');
+      expect([style?.rel, (style as HTMLLinkElement | null)?.as, style?.getAttribute('href')]).toEqual(['preload', 'style', '/p.css']);
    });
 });
 

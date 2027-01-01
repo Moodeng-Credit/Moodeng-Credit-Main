@@ -24,6 +24,7 @@ import { loadDoubts } from '../_shared/notAddingUpLoad.ts';
 import { loadPaydayGap } from '../_shared/paydayGap.ts';
 import { loadPayRouteLines } from '../_shared/payRouteLine.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
+import { editRequestCard, keepRequestCard, lastPostedRisk, onBoardNote, sameRiskResult, standingRequestCard } from '../_shared/requestCard.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { sendIdTelegram } from '../_shared/idTrack.ts';
@@ -345,7 +346,8 @@ serve(async (req) => {
             : loan.on_hold_since
               ? holdCardNote(loan.on_hold_reason)
               : '';
-      const message = holdNote + buildTelegramLoanRequestMessage(loan, history ?? [], borrower, loanUrl);
+      const request = buildTelegramLoanRequestMessage(loan, history ?? [], borrower, loanUrl);
+      const message = holdNote + request;
       // Admin copy (team Telegram + Discord) also says what proof of income they sent; the lender copy doesn't.
       const income = loan.borrower_user_id ? await incomeProofLine(supabase, loan.borrower_user_id).catch(() => null) : null;
       // Soft cap: the request still goes to lenders and the borrower isn't told; only the team copy says so.
@@ -385,13 +387,14 @@ serve(async (req) => {
       );
       // 💰 "How do you get paid?": what they said and what their history shows (team copy only). Nothing until they answer.
       const payLines = await loadPayRouteLines(supabase, loan.borrower_user_id);
-      const teamCopy = (extra: string[]) =>
-         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...observeLines, ...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
+      const teamCopy = (extra: string[], said = message) =>
+         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...observeLines, ...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], said);
       // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
       // when the post would get too long for Telegram (4,096): the request itself must always go out.
       const found = await loadDoubts(supabase, loan.borrower_user_id);
       const doubts = found ? doubtPostLines(found) : [];
-      const adminMessage = teamCopy(teamCopy(doubts).length <= 3900 ? doubts : []);
+      const shownDoubts = teamCopy(doubts).length <= 3900 ? doubts : [];
+      const adminMessage = teamCopy(shownDoubts);
 
       if (dryRun) {
          // What the app would ask them about it, from our own checks (the risk check's questions need its AI read).
@@ -407,23 +410,40 @@ serve(async (req) => {
       //    Both are best-effort so neither can block the other or the lender broadcast below.
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
       if (adminChatId) {
-         const sent = await sendTelegramMessage(adminChatId, adminMessage, {
-            // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
-            inlineKeyboard: withProfileButton(
-               [
-                  // Waits for one of us: their request on the dashboard first, with every day and paper.
-                  ...(loan.on_hold_since && loan.on_hold_reason === 'team_check' && loan.borrower_user_id ? [[requestButton(loan.borrower_user_id)]] : []),
-                  [{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]
-               ],
-               loan.borrower_user_id
-            )
-         }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
-         // Why-now on: keep the card's id so the answer can be posted as a reply under it.
-         if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);
+         // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
+         const keyboard = withProfileButton(
+            [
+               // Waits for one of us: their request on the dashboard first, with every day and paper.
+               ...(loan.on_hold_since && loan.on_hold_reason === 'team_check' && loan.borrower_user_id ? [[requestButton(loan.borrower_user_id)]] : []),
+               [{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]
+            ],
+            loan.borrower_user_id
+         );
+         // The request has its card already: its hold ended, or changed. That card says so now, no second one (requestCard.ts).
+         const bare = teamCopy(shownDoubts, request);
+         const edited = await editRequestCard(supabase, loan.id, await standingRequestCard(supabase, loan.id, adminChatId), {
+            text: (loan.on_hold_since ? '' : onBoardNote(new Date())) + adminMessage,
+            bare,
+            keyboard
+         });
+         let cardId = edited ?? undefined;
+         if (!edited) {
+            const sent = await sendTelegramMessage(adminChatId, adminMessage, { inlineKeyboard: keyboard }).catch((err) =>
+               console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err)
+            );
+            cardId = (sent as { message_id?: number } | null | undefined)?.message_id;
+            // Kept: answers and the risk check go under it, and it changes when the hold ends or the loan is funded.
+            if (sent) {
+               await rememberRequestCard(supabase, loan.id, adminChatId, sent);
+               await keepRequestCard(supabase, loan.id, adminChatId, sent, { bare, keyboard });
+            }
+         }
          // FINAL warning before funding: the one risk check (_shared/riskVerdict.ts) as a reply under the card.
          // Saved with this loan, so the Fund window shows the same read. Never blocks the request.
          if (loan.borrower_user_id) {
             try {
+               // Read before the new one is saved.
+               const before = edited ? await lastPostedRisk(supabase, loan.id) : null;
                const v = await runRiskVerdict(supabase, loan.borrower_user_id, { stage: 'pre_fund', loanId: loan.id });
                // What is still open is asked in the app now, and the team reads what was asked (askMore.ts, 2026-12-24).
                const asks = await askOnRequest(supabase, { userId: loan.borrower_user_id, doubts: found, ai: v?.ai?.ask_borrower ?? [] });
@@ -432,11 +452,12 @@ serve(async (req) => {
                const misses = missedByAi(found, await paperAiWords(supabase, loan.borrower_user_id));
                await recordMisses(supabase, loan.borrower_user_id, loan.id, misses);
                if (v?.ai) v.ai = { ...v.ai, ask_on_call: v.ai.ask_on_call.filter((q) => !asks.asked.some((a) => sameAsk(q, a.en))) };
-               if (v || askLines) {
+               // Under a card that only changed: nothing when it says what the one above it says.
+               if ((v || askLines) && !sameRiskResult(before, v)) {
                   const who = borrower?.username ? `@${borrower.username}` : null;
                   const text = [v ? riskVerdictText(v, who).slice(0, 3980 - askLines.length) : null, askLines || null].filter(Boolean).join('\n\n');
                   await sendTelegramMessage(adminChatId, text, {
-                     replyToMessageId: (sent as { message_id?: number } | null)?.message_id,
+                     replyToMessageId: cardId,
                      aboutUserIds: [loan.borrower_user_id]
                   });
                }
