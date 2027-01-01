@@ -1092,6 +1092,8 @@ export const viScreen: Record<string, string> = {
    'First, a quick sound test': 'Trước tiên, thử nhanh âm thanh',
    'Hold the phone close to your mouth. Tap the button and say:': 'Để điện thoại gần miệng. Nhấn nút và nói:',
    'Start sound test': 'Bắt đầu thử âm thanh',
+   'Say it now': 'Hãy nói ngay',
+   'I can’t hear you yet. Come closer.': 'Mình chưa nghe thấy bạn. Lại gần hơn nhé.',
    'Listening… say it now': 'Đang nghe… hãy nói ngay',
    'Checking your sound…': 'Đang kiểm tra âm thanh…',
    'I can hear you clearly.': 'Mình nghe bạn rất rõ.',

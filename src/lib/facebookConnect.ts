@@ -58,8 +58,21 @@ export function takeFacebookConnectResult(): { pending: boolean; error: string |
  * The only way into this account is a code by text (George, 2027-01-01: a lost or changed number locks the person out,
  * and text codes are to end). These people get the card at the top of the home page, in plain words. Pure.
  */
-export function isPhoneOnlyAccount(identities: ReadonlyArray<{ provider: string }> | null | undefined): boolean {
-   return Boolean(identities?.length) && identities!.every((identity) => identity.provider === 'phone');
+export function isPhoneOnlyAccount(identities: ReadonlyArray<SignInIdentity> | null | undefined): boolean {
+   const ways = (identities ?? []).filter((identity) => !isPhonePlaceholderIdentity(identity));
+   return ways.length > 0 && ways.every((identity) => identity.provider === 'phone');
+}
+
+type SignInIdentity = { provider: string; identity_data?: Record<string, unknown> | null };
+
+/**
+ * Not a way in: the address phone_<id>@moodeng.app that a sign-in by Messenger link puts on a phone account
+ * (lib/messengerSignin.ts; Supabase can only make a session through an email). Nobody reads that address, so the
+ * account is still phone-only, and after such a sign-in the card matters most.
+ */
+function isPhonePlaceholderIdentity(identity: SignInIdentity): boolean {
+   const email = identity.identity_data?.email;
+   return identity.provider === 'email' && typeof email === 'string' && /^phone_[0-9a-f]{32}@moodeng\.app$/i.test(email.trim());
 }
 
 /** Supabase's refusal when this Facebook already belongs to another Moodeng account. */

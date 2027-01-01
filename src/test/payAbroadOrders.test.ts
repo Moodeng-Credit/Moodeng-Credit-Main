@@ -2,7 +2,7 @@
 // number and amount is made up.
 import { act, createElement as h } from 'react';
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,8 +98,9 @@ describe('the borrower’s card', () => {
       expect(cost).toContain('Sending fee (Binance’s)$0.20');
       expect(cost).toContain('Stays in your wallet$0.10');
       expect(cost).toContain('You send$34.87 = MOP$ 281.72');
-      expect(cost).toContain('Moodeng itself takes no fee.');
-      expect(box.textContent).not.toMatch(/Moodeng’s fee|Moodeng's fee|our fee|BitRepo/i);
+      expect(text('[data-testid="pay-abroad-zero"]')).toBe('As always, Moodeng’s fees are 0.');
+      // The only thing said about a fee of ours is that it is 0: the loan's fee is never called ours, and the lender is not named.
+      expect(box.textContent).not.toMatch(/Moodeng[’']s fee(?!s are 0)|our fee|BitRepo/i);
    });
 
    it('says plainly what to do in every other state, and never shows the seller then', async () => {
@@ -117,6 +118,27 @@ describe('the borrower’s card', () => {
          // Only when the time ran out: the money may already be with the money changer, so a receipt is still taken.
          expect(Boolean(box.querySelector('[data-testid="pay-abroad-late"]')), card.state).toBe(card.state === 'time_up');
       }
+   });
+
+   it('shows its picture only while the money is being sent or is on its way', async () => {
+      const picture = () => box.querySelector('[data-testid="pay-abroad-scene"] img');
+      await show(h(PayAbroadCard, { preview: PAY, key: 'pay' }));
+      expect(picture()?.getAttribute('src')).toBe('/pay-abroad/sending.webp');
+      // It says nothing the words do not say: a screen reader skips it.
+      expect(picture()?.getAttribute('alt')).toBe('');
+      await show(h(PayAbroadCard, { preview: { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72 }, key: 'checking' }));
+      expect(picture()).not.toBeNull();
+      // Not before the money is handed over, and not when nothing moves.
+      const still: Card[] = [
+         { state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: [] },
+         { state: 'time_up', id: 'o1' },
+         { state: 'done', id: 'o1' }
+      ];
+      for (const card of still) {
+         await show(h(PayAbroadCard, { preview: card, key: card.state }));
+         expect(picture(), card.state).toBeNull();
+      }
+      expect(existsSync('public/pay-abroad/sending.webp')).toBe(true);
    });
 
    it('has a Filipino line for every sentence it shows', () => {
@@ -166,5 +188,40 @@ describe('the team’s box for an order', () => {
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
          body: { payAbroad: 'order_move', orderId: '33333333-3333-4333-8333-333333333333', to: 'told_seller' }
       });
+   });
+});
+
+describe('a payment on its way does not make the loan late', () => {
+   const sql = readFileSync('supabase/migrations/20270102230000_pay_abroad_on_time.sql', 'utf8');
+   const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
+
+   it('is asked for at "I sent it", and every hour while an order runs', () => {
+      expect(run).toContain("svc.rpc('pay_abroad_keep_on_time', { p_order: order.id })");
+      expect(sql).toContain("cron.schedule('pay-abroad-on-time-hourly', '40 * * * *', 'select app_private.pay_abroad_keep_on_time()')");
+   });
+
+   it('moves the due day the way every other move does, so no late check has to know about orders', () => {
+      expect(sql).toContain(
+         'insert into public.loan_extensions (loan_id, extended_by, previous_due_date, new_due_date, days_extended, reason)'
+      );
+      expect(sql).toContain('update public.loans set due_date = v_new, due_moved_days = due_moved_days + 1 where id = l.id;');
+   });
+
+   it('only for a receipt that came before the deadline, while the deadline is ahead and near, and 3 days at most', () => {
+      expect(sql).toContain(
+         'continue when v_deadline is null or o.sent_at >= v_deadline or now() >= v_deadline or v_deadline - now() > p_near;'
+      );
+      expect(sql).toContain("p_near interval default interval '26 hours'");
+      expect(sql).toContain('and x.due_moved_days < 3');
+      expect(sql).toContain('check (due_moved_days between 0 and 3)');
+      // A loan paid in parts is left alone: its next part's own day counts.
+      expect(sql).toContain('jsonb_array_length(l.repayment_schedule) = 0');
+      // One loan that cannot be moved never stops the borrower's "I sent it".
+      expect(sql).toContain('exception when others then');
+   });
+
+   it('cannot be called from a browser', () => {
+      expect(sql).toContain('revoke all on function public.pay_abroad_keep_on_time(uuid) from public, anon, authenticated;');
+      expect(sql).toContain('grant execute on function public.pay_abroad_keep_on_time(uuid) to service_role;');
    });
 });

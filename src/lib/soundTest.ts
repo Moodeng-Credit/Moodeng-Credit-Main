@@ -7,11 +7,85 @@
 // page loads. Off, not loaded yet, or any error = no test, straight to the video as before.
 // Never a wall: after MAX_SOUND_TRIES, or when our side can't say, they go on; the team sees what the test said.
 // From the first miss the screen also offers "Go on to the video" under "Try again" (owner, 2027-01-01).
+import { voiceThreshold } from '@/lib/intake/voice';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const MAX_SOUND_TRIES = 3;
+/** How long we listen on a phone where the level can't be measured. Measured: see listenNow. */
 export const SOUND_TEST_SECONDS = 5;
 export type SoundResult = 'ok' | 'none' | 'hard' | 'skip';
+
+// How long to listen (owner, 2027-01-01). It was 5 seconds from the moment the microphone opened, often right after the phone's
+// own "Allow?": 51 of 76 first tries failed. Now it ends when she has said it.
+/** From when she starts, however late that is. */
+export const LISTEN_MAX_MS = 7000;
+export const LISTEN_SILENT_MS = 6000;
+export const LISTEN_HINT_MS = 2500;
+/** What is sent: the last part of the recording, so a late start costs her nothing. Under 8 seconds (hearGate.ts LONG_CLIP_SECONDS). */
+export const CLIP_SECONDS = 7.7;
+/** Shorter than this is a click or a bump, not a voice. */
+const VOICE_STARTS_MS = 200;
+/**
+ * When she is done. Measured on recorded voices: the line holds 1.5 to 2.4 seconds of voice at any pace, so asking for more than 1.5 keeps
+ * nearly everybody waiting for the full 7 seconds. Somebody who says it word by word leaves gaps: then the last one has to be longer than hers.
+ */
+const LINE_MS = 1500;
+const PART_MS = 900;
+const PAUSE_MS = 1600;
+const PAUSE_MAX_MS = 2200;
+/**
+ * A level that never comes above this is a meter that does not work (an iPhone's can stay asleep and say zero): even a quiet room is 0.001.
+ * And one that stopped telling for this long fell asleep.
+ */
+export const METER_WORKS = 0.0003;
+const METER_STALE_MS = 600;
+
+export type Heard = { at: number; level: number };
+/** Does the meter of this phone work? By what it says, never by the browser's name. Pure. */
+export const meterWorks = (heard: Heard[] | null, ms: number): heard is Heard[] =>
+   Boolean(heard?.length) && ms - heard![heard!.length - 1].at <= METER_STALE_MS && heard!.some((h) => h.level > METER_WORKS);
+
+export type Listening = {
+   over: boolean;
+   /** When her voice first came; null = not yet. */
+   spokeAfter: number | null;
+   /** Say that we hear nothing. */
+   hint: boolean;
+   /** The time line: 1 = all of it left. Full until she starts, then it runs. */
+   left: number;
+};
+/** Where the listening is `ms` after it began. `heard` = the microphone's level over time. A meter that does not work: 5 seconds, as it always was. Pure. */
+export const listenNow = (heard: Heard[] | null, ms: number): Listening => {
+   if (!meterWorks(heard, ms)) {
+      const all = SOUND_TEST_SECONDS * 1000;
+      return { over: ms >= all, spokeAfter: null, hint: false, left: Math.max(0, 1 - ms / all) };
+   }
+   const bar = voiceThreshold(heard.map((h) => h.level));
+   let voiced = 0;
+   let first: number | null = null;
+   let last = 0;
+   let gap = 0;
+   heard.forEach((h, i) => {
+      if (h.level < bar) return;
+      // At most a quarter second each: the first reading can come late.
+      voiced += Math.min(250, h.at - (heard[i - 1]?.at ?? 0));
+      if (first !== null) gap = Math.max(gap, h.at - last);
+      first ??= h.at;
+      last = h.at;
+   });
+   const spokeAfter = voiced >= VOICE_STARTS_MS ? first : null;
+   if (spokeAfter === null) return { over: ms >= LISTEN_SILENT_MS, spokeAfter, hint: ms >= LISTEN_HINT_MS, left: 1 };
+   const pause = voiced >= LINE_MS ? Math.min(PAUSE_MAX_MS, Math.max(PAUSE_MS, gap + 700)) : PAUSE_MAX_MS;
+   return {
+      over: ms - spokeAfter >= LISTEN_MAX_MS || (voiced >= PART_MS && ms - last >= pause),
+      spokeAfter,
+      hint: false,
+      left: Math.max(0, 1 - (ms - spokeAfter) / LISTEN_MAX_MS)
+   };
+};
+
+/** How loud, 0 to 1, for the bars: a whisper far away is near 0, talking close to the phone near 1. Pure. */
+export const loudness = (level: number): number => (level > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(level) + 42) / 26)) : 0);
 
 let on = false;
 let asked: Promise<boolean> | null = null;
@@ -58,7 +132,20 @@ const lang = (locale: string): Lang => (locale === 'fil' || locale === 'id' ? lo
 export const SOUND_LINE = 'Hello, one, two, three, I am ready.';
 
 export const SOUND_COPY: Record<
-   'title' | 'ask' | 'start' | 'asking' | 'allow' | 'listening' | 'checking' | 'ok' | 'none' | 'hard' | 'again' | 'goOn',
+   | 'title'
+   | 'ask'
+   | 'start'
+   | 'asking'
+   | 'allow'
+   | 'listening'
+   | 'sayIt'
+   | 'notYet'
+   | 'checking'
+   | 'ok'
+   | 'none'
+   | 'hard'
+   | 'again'
+   | 'goOn',
    Record<Lang, string>
 > = {
    title: { en: 'First, a quick sound test', fil: 'Una, mabilis na sound test', id: 'Pertama, tes suara singkat' },
@@ -75,6 +162,12 @@ export const SOUND_COPY: Record<
       id: 'Ketuk Izinkan jika HP-mu bertanya.'
    }, // FIL: native check
    listening: { en: 'Listening… say it now', fil: 'Nakikinig… sabihin na', id: 'Mendengarkan… ucapkan sekarang' },
+   sayIt: { en: 'Say it now', fil: 'Sabihin na', id: 'Ucapkan sekarang' },
+   notYet: {
+      en: 'I can’t hear you yet. Come closer.',
+      fil: 'Hindi pa kita naririnig. Lumapit ka pa.', // FIL: native check
+      id: 'Suaramu belum terdengar. Dekatkan lagi.' // ID: native check
+   },
    checking: { en: 'Checking your sound…', fil: 'Chine-check ang sound mo…', id: 'Memeriksa suaramu…' },
    ok: { en: 'I can hear you clearly.', fil: 'Malinaw kitang naririnig.', id: 'Suaramu terdengar jelas.' },
    none: {

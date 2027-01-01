@@ -1069,6 +1069,8 @@ export const thScreen: Record<string, string> = {
    'First, a quick sound test': 'ก่อนอื่น ทดสอบเสียงสั้น ๆ',
    'Hold the phone close to your mouth. Tap the button and say:': 'ถือโทรศัพท์ใกล้ปาก แตะปุ่มแล้วพูดว่า:',
    'Start sound test': 'เริ่มทดสอบเสียง',
+   'Say it now': 'พูดได้เลย',
+   'I can’t hear you yet. Come closer.': 'ยังไม่ได้ยินเสียงคุณ เข้ามาใกล้อีกนิด',
    'Listening… say it now': 'กำลังฟัง… พูดได้เลย',
    'Checking your sound…': 'กำลังตรวจสอบเสียงของคุณ…',
    'I can hear you clearly.': 'ได้ยินเสียงคุณชัดเจน',

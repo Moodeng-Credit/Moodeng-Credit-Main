@@ -91,8 +91,9 @@ describe('the message for the borrower', () => {
       const text = messageFor(MARIA, { local: 281.72, apps: ['M Pay'], payMinutes: 15 }, 'MOP', cost);
       expect(text).toContain('on top of the $30.00 you borrowed');
       expect(text).toContain("The lender's fee: $3.00");
-      expect(text).toContain('Moodeng itself takes no fee.');
-      expect(text).not.toMatch(/Moodeng's fee|our fee/i);
+      expect(text).toContain("As always, Moodeng's fees are 0.");
+      // The only thing said about a fee of ours is that it is 0: the loan's fee is never called ours.
+      expect(text).not.toMatch(/Moodeng's fee(?!s are 0)|our fee/i);
       expect(text).toContain("The money changer's rate: $1.57");
       expect(text).toContain("Binance's sending fee: $0.20");
       expect(text).toContain('$0.10 extra so nothing arrives short. It stays in your Moodeng wallet.');

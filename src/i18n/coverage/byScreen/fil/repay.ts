@@ -183,7 +183,7 @@ export const filRepay: Record<string, string> = {
    '(Binance’s)': '(sa Binance)',
    'Stays in your wallet': 'Maiiwan sa wallet mo',
    'You send': 'Ipapadala mo',
-   'Moodeng itself takes no fee.': 'Walang kinukuhang fee ang Moodeng mismo.',
+   'As always, Moodeng’s fees are 0.': 'Gaya ng dati, 0 ang fee ng Moodeng.',
    'That file is too big. Send a screenshot of the receipt.': 'Masyadong malaki ang file. Screenshot ng resibo ang ipadala.',
    'Send a photo or screenshot of the receipt.': 'Litrato o screenshot ng resibo ang ipadala.',
    'The time ran out. Do not send money now. Message us and we set it up again.':
