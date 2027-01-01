@@ -246,10 +246,12 @@ export const filSignup: Record<string, string> = {
    'Use Base Account to connect': 'Gamitin ang Base Account para i-connect ang',
    'Moodeng needs to confirm the saved wallet before you borrow or repay.':
       'Kailangang i-confirm ng Moodeng ang naka-save na wallet bago ka humiram o magbayad.',
+   // No text codes (phoneAuth.ts, SMS_CODES_ON): the log-in box leads to a link on Messenger. Drafts.
+   'We send a sign-in link to your Messenger.': 'Magpapadala kami ng sign-in link sa Messenger mo.',
+   'Get my sign-in link': 'Kunin ang sign-in link ko',
    // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
    'Use email': 'Gamitin ang email',
-   'Please type your email. A phone number works only for logging in.':
-      'Pakilagay ang email mo. Pang-log in lang ang phone number.',
+   'Please type your email. A phone number works only for logging in.': 'Pakilagay ang email mo. Pang-log in lang ang phone number.',
    'Google sign-in did not finish. Try again, or get a code by email.':
       'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa email.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':
@@ -259,5 +261,6 @@ export const filSignup: Record<string, string> = {
    'Opens our chat with your code in it. Just tap Send.': 'Bubuksan ang chat namin, nandoon na ang code mo. I-tap lang ang Send.',
    'Tap Send in our chat.': 'I-tap ang Send sa chat namin.',
    'Is the box empty? Paste the code first.': 'Walang laman ang box? I-paste muna ang code.',
-   'Tap the button. Our chat opens with your code in it. Tap Send.': 'I-tap ang button. Bubukas ang chat namin, nandoon na ang code mo. I-tap ang Send.'
+   'Tap the button. Our chat opens with your code in it. Tap Send.':
+      'I-tap ang button. Bubukas ang chat namin, nandoon na ang code mo. I-tap ang Send.'
 };

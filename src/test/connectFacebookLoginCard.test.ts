@@ -154,7 +154,7 @@ describe('ConnectFacebookLoginCard', () => {
    it('phone-only account, urgent card: says why in plain words, one Facebook button that links this account', async () => {
       await render('en', true);
       expect(container.textContent).toContain('Add Facebook to keep your account');
-      expect(container.textContent).toContain('Text codes are ending for your security. A lost number would lock you out.');
+      expect(container.textContent).toContain('Next time, log in with one tap. No number needed.');
       expect(container.textContent).not.toContain('Next time, just tap Facebook');
       await act(async () => button('Add Facebook')?.click());
       expect(h.linkIdentity).toHaveBeenCalledWith({

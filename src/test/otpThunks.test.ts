@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // requestOtpCode / verifyOtpCode: the exact Supabase calls, and the profile row a phone-only
 // account gets (public.users.email is NOT NULL, so a placeholder, never the number).
 const h = vi.hoisted(() => ({
+   smsCodes: false,
    authUser: null as null | Record<string, unknown>,
    session: null as null | Record<string, unknown>,
    signOut: vi.fn<(options?: unknown) => Promise<{ error: null }>>(async () => ({ error: null })),
@@ -27,6 +28,11 @@ const h = vi.hoisted(() => ({
    }))
 }));
 
+// Text codes are off in the app since 2027-01-02; h.smsCodes turns them on for the tests of the text itself.
+vi.mock('@/lib/phoneAuth', async (original) => ({
+   ...(await original<typeof import('@/lib/phoneAuth')>()),
+   areSmsCodesOn: () => h.smsCodes
+}));
 vi.mock('@/lib/recordSessionIp', () => ({ recordSessionIp: vi.fn() }));
 vi.mock('@/lib/push/webPushClient', () => ({ detachPushSubscriptionForSignOut: vi.fn() }));
 vi.mock('@/lib/authRedirect', () => ({ getAuthRedirectUrl: () => 'https://moodeng.app/auth/confirm' }));
@@ -66,6 +72,7 @@ const run = async <T>(thunk: (dispatch: never, getState: never, extra: never) =>
 
 describe('passwordless OTP thunks', () => {
    beforeEach(() => {
+      h.smsCodes = false;
       h.signInWithOtp.mockClear();
       h.verifyOtp.mockClear();
       h.inserts = [];
@@ -104,7 +111,16 @@ describe('passwordless OTP thunks', () => {
       });
    });
 
+   it('log-in by number: no text is ever asked for while text codes are off, and nobody is signed out', async () => {
+      h.session = { user: { id: 'old' } };
+      const result = (await run(requestOtpCode({ channel: 'sms', phone: '+639171234567', mode: 'signin' }))) as { type: string };
+      expect(result.type).toBe('auth/requestOtpCode/rejected');
+      expect(h.signInWithOtp).not.toHaveBeenCalled();
+      expect(h.signOut).not.toHaveBeenCalled();
+   });
+
    it('sign-in never creates an account (shouldCreateUser false), by phone or email', async () => {
+      h.smsCodes = true;
       await run(requestOtpCode({ channel: 'sms', phone: '+639171234567', mode: 'signin' }));
       await run(requestOtpCode({ channel: 'email', email: 'maria@example.com', mode: 'signin' }));
       const calls = h.signInWithOtp.mock.calls.map(
@@ -289,6 +305,7 @@ describe('passwordless OTP thunks', () => {
    });
 
    it('a refused request rejects with the Supabase error', async () => {
+      h.smsCodes = true;
       h.signInWithOtp.mockResolvedValueOnce({ error: { message: 'Wait a minute before asking for another code.' } });
       const result = await run(requestOtpCode({ channel: 'sms', phone: '+639171234567', mode: 'signin' }));
       expect((result as { error?: { message?: string } }).error?.message).toBe('Wait a minute before asking for another code.');

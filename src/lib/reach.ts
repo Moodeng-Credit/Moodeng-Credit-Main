@@ -6,7 +6,7 @@
 // chosen line yet. Server: reach_state() / save_reach() / admin_user_reach() (migration 20261220110000). The server
 // checks the same shape, and decides itself whether the number is confirmed or on another account.
 import type { LocaleCode } from '@/i18n/translations';
-import { checkPhPhone } from '@/lib/phoneAuth';
+import { areSmsCodesOn, checkPhPhone } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const REACH_PREFER = ['messenger', 'whatsapp', 'call'] as const;
@@ -206,6 +206,8 @@ export type CodeSend = { ok: true } | { ok: false; taken: boolean; message: stri
  * phone change, sent by the UniSMS hook). Never throws.
  */
 export async function sendReachCode(e164: string): Promise<CodeSend> {
+   // No text codes (phoneAuth.ts, SMS_CODES_ON): the card goes on with the number as typed.
+   if (!areSmsCodesOn()) return { ok: false, taken: false, message: '' };
    try {
       const reply = await within<{ error: unknown }>(getSupabaseBrowserClient().auth.updateUser({ phone: e164 }), 20_000);
       if (!reply) return { ok: false, taken: false, message: '' };

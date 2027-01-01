@@ -30,6 +30,7 @@ type Copy = {
    firstMessage: string;
    noLink: string;
    otherNumber: string;
+   otherWay: string;
    opening: string;
    used: string;
    expired: string;
@@ -42,7 +43,7 @@ type Copy = {
 export const MESSENGER_SIGNIN_COPY: Record<MessengerSigninLanguage, Copy> = {
    en: {
       askTitle: 'Sign in with Messenger',
-      askBody: 'No text code? We send a sign-in link to the Messenger on your account.',
+      askBody: 'We send a sign-in link to the Messenger on your account.',
       numberLabel: 'Your mobile number',
       badNumber: 'Enter a Philippine mobile number, like 0917 123 4567.',
       askButton: 'Send my link',
@@ -54,6 +55,7 @@ export const MESSENGER_SIGNIN_COPY: Record<MessengerSigninLanguage, Copy> = {
       firstMessage: 'Hi, please send my sign-in link',
       noLink: 'No link? Tell us in the same chat. A person will help.',
       otherNumber: 'Use another number',
+      otherWay: 'Use Facebook or email',
       opening: 'Signing you in…',
       used: 'This link was already used.',
       expired: 'This link is too old. It works for 10 minutes.',
@@ -64,7 +66,7 @@ export const MESSENGER_SIGNIN_COPY: Record<MessengerSigninLanguage, Copy> = {
    },
    fil: {
       askTitle: 'Mag-sign in gamit ang Messenger',
-      askBody: 'Walang text code? Ipapadala namin ang sign-in link sa Messenger ng account mo.',
+      askBody: 'Ipapadala namin ang sign-in link sa Messenger ng account mo.',
       numberLabel: 'Ang mobile number mo',
       badNumber: 'Ilagay ang Philippine mobile number mo, tulad ng 0917 123 4567.',
       askButton: 'Ipadala ang link ko',
@@ -76,6 +78,7 @@ export const MESSENGER_SIGNIN_COPY: Record<MessengerSigninLanguage, Copy> = {
       firstMessage: 'Hi, paki-send po ang sign-in link ko',
       noLink: 'Walang link? Sabihin sa amin sa parehong chat. May taong tutulong.',
       otherNumber: 'Gumamit ng ibang number',
+      otherWay: 'Gumamit ng Facebook o email',
       opening: 'Sina-sign in ka…',
       used: 'Nagamit na ang link na ito.',
       expired: 'Luma na ang link na ito. 10 minuto lang ito gumagana.',

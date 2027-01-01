@@ -30,7 +30,7 @@ import { useLocalization } from '@/i18n';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
-import { checkPhPhone, EMAIL_CODE_LENGTH, formatPhPhone, isPlaceholderEmail, isSmsLoginEnabled, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
+import { areSmsCodesOn, checkPhPhone, EMAIL_CODE_LENGTH, formatPhPhone, isPlaceholderEmail, isSmsLoginEnabled, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getVerificationUiState, VERIFICATION_STATE_LABEL, type VerificationUiState } from '@/lib/verificationUiState';
@@ -1547,7 +1547,7 @@ export default function AccountSettings() {
    const { disconnectAsync } = useDisconnect();
    const authInfo = useAuthProvider();
    const { isCodeOrPasswordUser, hasPassword, canSetPassword, authPhone } = authInfo;
-   const smsLoginEnabled = useMemo(() => isSmsLoginEnabled(), []);
+   const smsLoginEnabled = useMemo(() => areSmsCodesOn() && isSmsLoginEnabled(), []);
    const { isDarkMode, setMode } = useThemeMode();
    const { showToast } = useToast();
 

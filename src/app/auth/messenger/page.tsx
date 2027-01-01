@@ -91,9 +91,11 @@ export default function MessengerSignInPage(): JSX.Element {
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const messengerLink = messengerSupportLinkProps('signin_link', copy.firstMessage);
+   // The log-in box sent them here with their number: ask at once, they already tapped for it.
+   const [asksNow, setAsksNow] = useState(() => !token && startPhone !== '' && (location.state as { ask?: unknown } | null)?.ask === true);
+   const askedRef = useRef(false);
 
-   const ask = async (event: FormEvent) => {
-      event.preventDefault();
+   const ask = async () => {
       if (busy) return;
       const check = checkPhPhone(phone);
       if (check.kind !== 'ok') {
@@ -111,6 +113,15 @@ export default function MessengerSignInPage(): JSX.Element {
       }
       setStep('send');
    };
+
+   useEffect(() => {
+      if (!asksNow || askedRef.current) return;
+      askedRef.current = true;
+      // Once: a reload or Back must not ask again by itself.
+      navigate(MESSENGER_SIGNIN_PATH, { replace: true, state: { phone: startPhone } });
+      void ask().finally(() => setAsksNow(false));
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+   }, []);
 
    const shell = (content: JSX.Element) => (
       <div className="min-h-screen bg-[#FBFAFD] px-4 py-4 text-[#040033] dark:bg-[#0D0B14] dark:text-[#F0EAFF] sm:px-6 sm:py-10">
@@ -170,6 +181,15 @@ export default function MessengerSignInPage(): JSX.Element {
       );
    }
 
+   if (asksNow) {
+      return shell(
+         <div className="flex flex-col items-center gap-4 py-8 text-center" role="status">
+            <LoaderCircle className="h-8 w-8 animate-spin text-[#6010D2] dark:text-[#C084FC]" aria-hidden />
+            <p className="text-xl font-semibold tracking-[-0.02em]">{copy.asking}</p>
+         </div>
+      );
+   }
+
    if (step === 'send') {
       return shell(
          <>
@@ -184,12 +204,23 @@ export default function MessengerSignInPage(): JSX.Element {
                   {copy.otherNumber}
                </button>
             </p>
+            <p className="mt-4">
+               <Link to="/sign-in?with=facebook" className={quietLink}>
+                  {copy.otherWay}
+               </Link>
+            </p>
          </>
       );
    }
 
    return shell(
-      <form onSubmit={(event) => void ask(event)} noValidate>
+      <form
+         onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            void ask();
+         }}
+         noValidate
+      >
          {heading(copy.askTitle)}
          <p className="text-lg leading-7 text-[#4D4359] dark:text-[#A89BB8]">{copy.askBody}</p>
          <label

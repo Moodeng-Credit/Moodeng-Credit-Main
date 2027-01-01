@@ -18,6 +18,7 @@ import { MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, useMessengerSigninOn } f
 import { describeOtpError } from '@/lib/otpErrors';
 import { savePendingCode } from '@/lib/pendingCode';
 import {
+   areSmsCodesOn,
    checkPhPhone,
    isSmsLoginEnabled,
    isSmsSignupEnabled,
@@ -103,6 +104,8 @@ export function PasswordlessAuthForm({
    // Sign-up never offers a phone number (phoneAuth.ts, SMS_SIGNUP_ON); sign-in does, as before.
    const smsSignup = useMemo(() => isSmsSignupEnabled(), []);
    const smsEnabled = useMemo(() => (mode === 'signup' ? smsSignup : isSmsLoginEnabled()), [mode, smsSignup]);
+   // No text codes (phoneAuth.ts, SMS_CODES_ON): a number typed to log in goes on to the link on Messenger.
+   const smsCodes = useMemo(() => areSmsCodesOn(), []);
    const [channel, setChannel] = useState<OtpChannel>(() =>
       pickInitialChannel({
          smsEnabled,
@@ -137,7 +140,8 @@ export function PasswordlessAuthForm({
    // UniSMS's shared sender can't text Smart, TNT or Sun numbers, so a Smart-looking prefix goes
    // straight to "use email". A number that moved off Smart is rare; email works for them too.
    const phoneCheck = isSms ? checkPhPhone(value) : null;
-   const network = phoneCheck?.kind === 'ok' ? phNetwork(phoneCheck.e164) : null;
+   // The network only matters for a text: the Messenger link reaches every number.
+   const network = smsCodes && phoneCheck?.kind === 'ok' ? phNetwork(phoneCheck.e164) : null;
    const smartBlocked = network === 'smart';
    const networkOk = network === 'globe' || network === 'dito';
    // Compact box: the send button is an arrow inside it, for phone and email alike (Smart numbers get
@@ -273,6 +277,10 @@ export function PasswordlessAuthForm({
             setError('Enter a Philippine mobile number, like 0917 123 4567.');
             return;
          }
+         if (!smsCodes) {
+            navigate(MESSENGER_SIGNIN_PATH, { state: { phone: check.e164, ask: true } });
+            return;
+         }
          // Phone sign-up texts a code straight away (George, 2026-10-20): it lands on the same phone and
          // the keyboard offers it, so unlike an email code nobody has to leave Facebook.
          setIsSending(true);
@@ -357,7 +365,9 @@ export function PasswordlessAuthForm({
 
    const browserName = inApp.os === 'ios' ? 'Safari' : 'Chrome';
    const helper = isSms
-      ? "Globe, TM or DITO number. We'll text you a code."
+      ? smsCodes
+         ? "Globe, TM or DITO number. We'll text you a code."
+         : 'We send a sign-in link to your Messenger.'
       : mode === 'signup' && guestSignupEnabled
         ? // Email-first sign-up: no code now; they confirm the email after they're approved.
           'Used Google before? Type the same Gmail. No code needed now.'
@@ -412,7 +422,7 @@ export function PasswordlessAuthForm({
                   key="arrow-submit"
                   type="submit"
                   disabled={isSending}
-                  aria-label={isSms ? 'Text me a code' : 'Email me a code'}
+                  aria-label={isSms ? (smsCodes ? 'Text me a code' : 'Get my sign-in link') : 'Email me a code'}
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition-opacity hover:opacity-95 disabled:opacity-70 ${
                      readyToSend ? 'bg-[#6010D2]' : 'bg-[#CFC6DA] dark:bg-[#3D2D5A]'
                   }`}
@@ -539,7 +549,9 @@ export function PasswordlessAuthForm({
                   : mode === 'signup'
                     ? 'Continue'
                     : isSms
-                      ? 'Text me a code'
+                      ? smsCodes
+                         ? 'Text me a code'
+                         : 'Get my sign-in link'
                       : compact
                         ? 'Send code'
                         : 'Email me a code'}

@@ -14,7 +14,7 @@ import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { previewLoanDeal, signupLoanDeal, useLoanAnswerSoon } from '@/lib/firstLoanLine';
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { ID_PATHS } from '@/lib/idTrack';
-import { isTikTokAccountEmail } from '@/lib/phoneAuth';
+import { areSmsCodesOn, isTikTokAccountEmail } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { WalletSetupPhase } from '@/lib/web3/openfort';
 
@@ -130,7 +130,8 @@ export default function ConnectBeforeKyc() {
    useEffect(() => {
       if (!isTikTok || !user) return;
       if (isPreview) return setPhoneState('needed');
-      if (wasTikTokPhoneSkipped(user.id)) return setPhoneState('done');
+      // No text codes (phoneAuth.ts, SMS_CODES_ON): that step could only fail, so it is left out.
+      if (!areSmsCodesOn() || wasTikTokPhoneSkipped(user.id)) return setPhoneState('done');
       let cancelled = false;
       void getSupabaseBrowserClient()
          .auth.getUser()
