@@ -27,9 +27,19 @@
 // POST { payAbroadMine: 'sent', orderId, path }   → "I sent it", with the receipt they uploaded to their own folder
 // POST { payAbroadMine: 'ask', app }              → they ask to pay in the money of the country they are in, with that app
 // POST { payAbroadMine: 'ready', orderId }        → "I'm ready now": they are at their phone, the team may buy
+//
+// Cash out abroad, the other direction (../_shared/payAbroadCashOut.ts):
+// POST { payAbroadMine: 'cash_card' }                       → what their card on the Withdraw screen shows now
+// POST { payAbroadMine: 'cash_ask', usd, app, name, number } → they ask, with THEIR account to be paid into
+// POST { payAbroadMine: 'cash_sent', id, txHash }            → their USDC is sent to the float: checked on Base, then locked
+// POST { payAbroadMine: 'cash_got', id, path }               → "I got it", with a screenshot in their own folder
+// POST { payAbroad: 'cash_orders' }                          → team: the cash-outs that are running
+// POST { payAbroad: 'cash_move', id, to, problem?, backTx? } → team: selling | paid | got | done | problem | locked |
+//      cancelled | given_back | refresh
 import { fromBase64 } from '../_shared/base64.ts';
 import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
 import { binanceState, testBinance, watchBinance } from '../_shared/payAbroadBinanceRun.ts';
+import { askCashOut, cashGot, cashSent, moveCashOut, myCashCard, teamCashOuts, watchCashOuts } from '../_shared/payAbroadCashOutRun.ts';
 import { floatNumbers } from '../_shared/payAbroadFloat.ts';
 import {
    borrowerReady,
@@ -52,8 +62,20 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 type SupabaseClient = any;
 type Json = (body: Record<string, unknown>, status?: number) => Response;
 
-const ACTIONS = new Set(['people', 'sellers', 'orders', 'order_start', 'order_shot', 'order_open', 'order_move', 'float', 'float_send']);
-const MINE = new Set(['card', 'sent', 'ask', 'ready']);
+const ACTIONS = new Set([
+   'people',
+   'sellers',
+   'orders',
+   'order_start',
+   'order_shot',
+   'order_open',
+   'order_move',
+   'float',
+   'float_send',
+   'cash_orders',
+   'cash_move'
+]);
+const MINE = new Set(['card', 'sent', 'ask', 'ready', 'cash_card', 'cash_ask', 'cash_sent', 'cash_got']);
 /** The borrower's own three: what their card shows, "I sent it" with the receipt, and asking to pay in local money. */
 export const isPayAbroadMine = (value: unknown) => typeof value === 'string' && MINE.has(value);
 export const isPayAbroadAction = (value: unknown) => typeof value === 'string' && ACTIONS.has(value);
@@ -116,6 +138,14 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
       return json({ float: { ...float, ...numbers, owner: await isOwner(svc, who.user.id) } });
    }
    if (body.payAbroad === 'float_send') return json(await floatSendNow(svc, body.orderId));
+   // Cash out abroad (../_shared/payAbroadCashOutRun.ts): the cash-outs that are running, and the team's taps on one.
+   if (body.payAbroad === 'cash_orders') {
+      await watchCashOuts(svc, { gentle: true });
+      const link = await binanceState(svc);
+      return json({ cashOuts: await teamCashOuts(svc), binance: { linked: link.linked, ok: link.ok } });
+   }
+   if (body.payAbroad === 'cash_move')
+      return json(await moveCashOut(svc, body.id, body.to, { problem: body.problem, backTx: body.backTx }));
    const found = await findSellers({
       fiat: String(body.fiat ?? ''),
       owedUsd: Number(body.owedUsd),
@@ -152,7 +182,12 @@ export const handlePayAbroadTick = async (
    if (!expected || presented.trim() !== expected) return json({ error: 'unauthorized' }, 401);
    try {
       // The one-minute job: what Binance's own history shows for the orders that are running (payAbroadBinanceRun.ts).
-      if (which === 'binance') return json({ ok: true, ...(await watchBinance(svc)) });
+      if (which === 'binance') {
+         // Both directions in one look: orders paid in (bought) and cash-outs (sold).
+         const paidIn = await watchBinance(svc);
+         const cashOuts = await watchCashOuts(svc);
+         return json({ ok: true, ...paidIn, cashOuts });
+      }
       // The two tests: reads only, to know a key works before a real payment needs it.
       if (which === 'binance_test') return json({ ok: true, test: await testBinance(svc) });
       if (which === 'refill_test') return json({ ok: true, test: await testRefill(svc) });
@@ -183,6 +218,11 @@ export const handlePayAbroadMine = async (
       return json(asked);
    }
    if (body.payAbroadMine === 'ready') return json(await borrowerReady(svc, userId, body.orderId));
+   // Cash out abroad: their card on the Withdraw screen, the ask, "my USDC is sent", "I got it".
+   if (body.payAbroadMine === 'cash_card') return json({ card: await myCashCard(svc, userId) });
+   if (body.payAbroadMine === 'cash_ask') return json(await askCashOut(svc, userId, body));
+   if (body.payAbroadMine === 'cash_sent') return json(await cashSent(svc, userId, body.id, body.txHash));
+   if (body.payAbroadMine === 'cash_got') return json(await cashGot(svc, userId, body.id, body.path));
    const card = await myCard(svc, userId);
    // No order: an ask that waits, or the offer to pay in the money of the country they are in (payAbroadAsk.ts).
    return json({ card: card.state === 'none' ? await myChoice(svc, userId) : card });

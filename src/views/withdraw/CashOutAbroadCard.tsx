@@ -1,0 +1,454 @@
+// "Get it in your own money": cash out abroad, on the Withdraw screen.
+//
+// A borrower who is abroad has USDC in their Moodeng wallet and no Philippine app that works where they are. Here they
+// choose an amount and the app they use in that country, and give the name and number of THEIR account. Their USDC goes to
+// Moodeng first; then someone pays their account in local money; they tap "I got it" with a screenshot. The card is one
+// component that fills itself from the server at every step (supabase/functions/_shared/payAbroadCashOut.ts, cashCard), so
+// closing the app in the middle loses nothing.
+//
+// The send itself is the Withdraw page's own `send()` (face gate, sponsored send, recordWithdrawal), to the wallet the
+// server names, for exactly the amount asked. Nothing is shown from Binance: no buyer, no order.
+import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+
+import { Banknote, ChevronRight, ImageUp } from 'lucide-react';
+
+import { askCashOut, type CashCard, loadCashCard, reportSent, sendProof } from '@/lib/payAbroadCashOut';
+import { payAppLogo, payAppName } from '@/lib/payAppNames';
+import { GoldButton } from '@/views/indonesia/walt/waltUi';
+
+type Props = {
+   isPreview: boolean;
+   spendable: number | null;
+   send: (
+      toAddress: string,
+      amount: string,
+      exchange: string,
+      onSubmitted?: () => void
+   ) => Promise<{ hash: string; confirmed: boolean } | null>;
+   /** A card to show as it is, with no server behind it (tests, pictures). */
+   preview?: CashCard;
+};
+
+const POLL_MS = 8000;
+// Approved in the wallet for this cash-out, and Base has not shown it to the server yet. It survives a reload, so the
+// same cash-out is never paid twice from a second tap (the same guard as the Maya cash-out).
+const SUBMITTED_KEY = 'moodeng:cash-abroad-submitted';
+const readSubmitted = (): string | null => {
+   try {
+      return window.localStorage.getItem(SUBMITTED_KEY);
+   } catch {
+      return null;
+   }
+};
+const writeSubmitted = (id: string | null) => {
+   try {
+      if (id) window.localStorage.setItem(SUBMITTED_KEY, id);
+      else window.localStorage.removeItem(SUBMITTED_KEY);
+   } catch {
+      // storage blocked: the in-memory state still guards this visit
+   }
+};
+const SIGN: Record<string, string> = {
+   MOP: 'MOP$',
+   HKD: 'HK$',
+   PHP: '₱',
+   SGD: 'S$',
+   AED: 'AED',
+   SAR: 'SAR',
+   QAR: 'QAR',
+   KWD: 'KWD',
+   MYR: 'RM',
+   JPY: '¥'
+};
+const sign = (fiat: string) => SIGN[fiat] ?? fiat;
+const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+const BOX = 'rounded-[18px] border-2 border-[var(--border-card)] bg-[var(--surface)] p-[16px] text-left text-[var(--ink)]';
+const FIELD =
+   'mt-[6px] min-h-[52px] w-full rounded-[14px] border-2 border-[var(--border-2)] bg-[var(--surface-1)] px-[14px] text-[18px] font-semibold text-[var(--ink)] outline-none focus:border-[var(--primary)]';
+const INK_BUTTON =
+   'flex min-h-[52px] w-full items-center justify-center gap-[8px] rounded-[36px] bg-[var(--ink)] px-[16px] text-[16px] font-bold text-[var(--surface)] disabled:opacity-60';
+
+/** Local money, big: the number they care about. The sign and the digits never go to the translator. */
+function Local({ fiat, amount }: { fiat: string; amount: number | null }) {
+   if (amount === null) return null;
+   return (
+      <p className="mt-[2px] text-[28px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
+         {sign(fiat)} {money(amount)}
+      </p>
+   );
+}
+
+function Problem({ children }: { children: string }) {
+   return (
+      <p
+         className="mt-[10px] rounded-[12px] bg-[#fdecea] p-[10px] text-[15px] font-bold text-[#9b1c1c] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
+         role="alert"
+      >
+         {children}
+      </p>
+   );
+}
+
+/** "I got it": their own screenshot of the money in their account. Not the gold button: nothing is paid by this tap. */
+function GotIt({ id, onDone }: { id: string; onDone: () => void }) {
+   const fileRef = useRef<HTMLInputElement | null>(null);
+   const [busy, setBusy] = useState(false);
+   const [problem, setProblem] = useState<string | null>(null);
+   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      setBusy(true);
+      setProblem(null);
+      const got = await sendProof(id, file);
+      setBusy(false);
+      if (got === 'ok') onDone();
+      else
+         setProblem(
+            got === 'too_big'
+               ? 'That picture is too big. Take a screenshot instead of a photo.'
+               : got === 'wrong_type'
+                 ? 'Please add a picture: a screenshot of the money in your account.'
+                 : 'That did not go through. Check your connection and try again.'
+         );
+   };
+   return (
+      <>
+         <input accept="image/*" hidden onChange={(e) => void onFile(e)} ref={fileRef} type="file" />
+         <button
+            className={`${INK_BUTTON} mt-[14px]`}
+            data-testid="cash-abroad-got"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+            type="button"
+         >
+            <ImageUp aria-hidden className="size-[20px]" strokeWidth={2.4} />
+            {busy ? 'Sending your screenshot…' : 'I got it: add a screenshot'}
+         </button>
+         {problem ? <Problem>{problem}</Problem> : null}
+      </>
+   );
+}
+
+/** The offer and the form: how much, which app, and THEIR account. */
+function Ask({
+   card,
+   spendable,
+   onAsked
+}: {
+   card: Extract<CashCard, { state: 'offer' }>;
+   spendable: number | null;
+   onAsked: (next: CashCard) => void;
+}) {
+   const [open, setOpen] = useState(false);
+   const [amount, setAmount] = useState(String(card.usd));
+   const [app, setApp] = useState(card.apps[0]?.app ?? '');
+   const [name, setName] = useState('');
+   const [number, setNumber] = useState('');
+   const [busy, setBusy] = useState(false);
+   const [problem, setProblem] = useState<string | null>(null);
+
+   const chosen = card.apps.find((a) => a.app === app) ?? card.apps[0];
+   const typed = Number(amount);
+   // The offer was worked out for `card.usd` dollars: another amount gets the same price, as an estimate.
+   const share = Number.isFinite(typed) && typed > 0 && card.usd > 0 ? typed / card.usd : 0;
+   const most = Math.min(100, spendable ?? card.balance, card.balance);
+
+   if (!open) {
+      return (
+         <button className="w-full text-left outline-none" data-testid="cash-abroad-offer" onClick={() => setOpen(true)} type="button">
+            <div
+               className="flex items-center gap-[14px] rounded-[18px] border-2 border-[var(--border-card)] bg-[var(--surface)] p-[14px]"
+               style={{ boxShadow: '0px 1px 3px rgba(27,28,29,0.05)' }}
+            >
+               <span className="flex size-[46px] shrink-0 items-center justify-center rounded-[12px] bg-[var(--surface-2)] text-[var(--primary)]">
+                  <Banknote aria-hidden className="size-[26px]" strokeWidth={2.2} />
+               </span>
+               <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] leading-[20px] text-[var(--ink)]" style={{ fontWeight: 590 }}>
+                     Get it in your own money
+                  </span>
+                  <span className="mt-[2px] block text-[13px] leading-[17px] text-[var(--text-muted)]">
+                     Paid straight to your account where you are
+                  </span>
+                  <span className="block text-[13px] leading-[17px] text-[var(--text-faint)]">
+                     <span>You get about</span>{' '}
+                     <span data-i18n-skip="">
+                        {sign(card.fiat)} {money(card.apps[0].local)}
+                     </span>
+                  </span>
+               </span>
+               <ChevronRight aria-hidden className="size-[20px] shrink-0 text-[var(--text-faint)]" />
+            </div>
+         </button>
+      );
+   }
+
+   const submit = async () => {
+      setBusy(true);
+      setProblem(null);
+      const got = await askCashOut({ usd: amount.trim(), app, name, number });
+      setBusy(false);
+      if ('card' in got) onAsked(got.card);
+      else setProblem(got.error);
+   };
+
+   return (
+      <section className={BOX} data-state="form" data-testid="cash-abroad-card">
+         <h2 className="text-[20px] font-extrabold">Get it in your own money</h2>
+
+         <label className="mt-[14px] block text-[15px] font-bold" htmlFor="cash-abroad-amount">
+            How much? (USDC)
+         </label>
+         <input
+            autoComplete="off"
+            className={FIELD}
+            data-testid="cash-abroad-amount"
+            id="cash-abroad-amount"
+            inputMode="decimal"
+            onChange={(e) => setAmount(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
+            value={amount}
+         />
+         <p className="mt-[4px] text-[14px] text-[var(--text-muted)]">
+            <span>The least is $5. The most you can cash out now:</span> <span data-i18n-skip="">{usd(Math.max(5, most))}</span>
+         </p>
+
+         <p className="mt-[14px] text-[15px] font-bold">Where do you want to be paid?</p>
+         <div className="mt-[6px] grid gap-[8px]" role="radiogroup">
+            {card.apps.map((a) => {
+               const logo = payAppLogo(a.app);
+               return (
+                  <button
+                     aria-checked={a.app === app}
+                     className={`flex min-h-[52px] items-center gap-[10px] rounded-[14px] border-2 px-[14px] text-left text-[17px] font-bold ${
+                        a.app === app ? 'border-[var(--primary)] bg-[var(--surface-2)]' : 'border-[var(--border-2)] bg-[var(--surface-1)]'
+                     }`}
+                     data-app={a.app}
+                     key={a.app}
+                     onClick={() => setApp(a.app)}
+                     role="radio"
+                     type="button"
+                  >
+                     {logo ? <img alt="" aria-hidden="true" className="size-[28px] rounded-[7px] object-contain" src={logo} /> : null}
+                     <span data-i18n-skip="">{payAppName(a.app)}</span>
+                  </button>
+               );
+            })}
+         </div>
+
+         <p className="mt-[14px] text-[15px] font-bold">Your account there</p>
+         <p className="text-[14px] text-[var(--text-muted)]">This is where your money is sent. Check it twice.</p>
+         <input
+            aria-label="Name on your account"
+            autoComplete="name"
+            className={FIELD}
+            data-testid="cash-abroad-name"
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Name on your account"
+            value={name}
+         />
+         <input
+            aria-label="Number of your account"
+            autoComplete="off"
+            className={FIELD}
+            data-testid="cash-abroad-number"
+            inputMode="text"
+            onChange={(e) => setNumber(e.target.value)}
+            placeholder="Number of your account"
+            value={number}
+         />
+
+         {chosen && share > 0 ? (
+            <div className="mt-[16px] rounded-[14px] bg-[var(--surface-2)] p-[12px]" data-testid="cash-abroad-estimate">
+               <p className="text-[15px] text-[var(--text-muted)]">You get about</p>
+               <Local amount={Math.round(chosen.local * share * 100) / 100} fiat={card.fiat} />
+               <p className="mt-[6px] text-[14px]">
+                  <span>The money changer’s price takes about</span>{' '}
+                  <span data-i18n-skip="">{usd(Math.round(chosen.extraUsd * share * 100) / 100)}</span>
+               </p>
+               <p className="text-[14px] font-bold">As always, Moodeng’s fees are 0.</p>
+            </div>
+         ) : null}
+
+         {problem ? <Problem>{problem}</Problem> : null}
+         <button
+            className={`${INK_BUTTON} mt-[14px]`}
+            data-testid="cash-abroad-continue"
+            disabled={busy || !name.trim() || !number.trim() || !(share > 0)}
+            onClick={() => void submit()}
+            type="button"
+         >
+            {busy ? 'One moment…' : 'Continue'}
+         </button>
+      </section>
+   );
+}
+
+export default function CashOutAbroadCard({ isPreview, spendable, send, preview }: Props) {
+   const [card, setCard] = useState<CashCard | null>(preview ?? null);
+   const [busy, setBusy] = useState(false);
+   const [problem, setProblem] = useState<string | null>(null);
+   /** Sent from the wallet, and Base has not shown it to us yet: the server keeps looking, the card waits. */
+   const [sentUnseen, setSentUnseen] = useState(false);
+   const submitted = useRef(false);
+   const askId = card?.state === 'send' ? card.id : null;
+   useEffect(() => {
+      // Back on the screen after a reload: was this very cash-out already paid from the wallet?
+      if (askId && readSubmitted() === askId) setSentUnseen(true);
+      // Past "send": the server has it, the note is no longer needed.
+      if (card && card.state !== 'send' && card.state !== 'none' && card.state !== 'offer') writeSubmitted(null);
+   }, [askId, card]);
+
+   const load = useCallback(async () => {
+      if (preview || isPreview) return;
+      const next = await loadCashCard();
+      if (next) setCard(next);
+   }, [preview, isPreview]);
+
+   useEffect(() => {
+      void load();
+   }, [load]);
+
+   const live = card !== null && card.state !== 'none' && card.state !== 'offer' && card.state !== 'done' && card.state !== 'given_back';
+   useEffect(() => {
+      if (!live || preview) return;
+      const timer = setInterval(() => void load(), POLL_MS);
+      return () => clearInterval(timer);
+   }, [live, load, preview]);
+
+   if (!card || card.state === 'none') return null;
+
+   if (card.state === 'offer') return <Ask card={card} onAsked={setCard} spendable={spendable} />;
+
+   if (card.state === 'send') {
+      const start = async () => {
+         setBusy(true);
+         setProblem(null);
+         submitted.current = false;
+         let sent: { hash: string } | null = null;
+         try {
+            sent = await send(card.floatWallet, card.usd.toFixed(2), 'Cash out abroad', () => {
+               submitted.current = true;
+               if (!isPreview) writeSubmitted(card.id);
+            });
+         } catch (err) {
+            console.error('[cash out abroad] send failed', err);
+         }
+         if (!sent) {
+            setBusy(false);
+            // Approved in the wallet but no answer came back: it may be on its way. The server looks on Base itself.
+            if (submitted.current) setSentUnseen(true);
+            else setProblem('Not sent. Your money is safe: nothing left your wallet.');
+            return;
+         }
+         const got = await reportSent(card.id, sent.hash);
+         setBusy(false);
+         if (got === 'bad') setProblem('We could not match that payment. Please message us: your money is safe.');
+         else if (got === 'later') setSentUnseen(true);
+         await load();
+      };
+      return (
+         <section aria-live="polite" className={BOX} data-state="send" data-testid="cash-abroad-card">
+            <h2 className="text-[20px] font-extrabold">{sentUnseen ? 'We are checking your payment' : 'Send your USDC to start'}</h2>
+            {sentUnseen ? (
+               <p className="mt-[8px] text-[16px]">This takes a minute. Keep this page open. Do not send again.</p>
+            ) : (
+               <>
+                  <p className="mt-[8px] text-[16px]">Your USDC goes to Moodeng first. Then someone pays you in your own money.</p>
+                  <p className="mt-[12px] text-[15px] text-[var(--text-muted)]">You send</p>
+                  <p className="text-[24px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
+                     {usd(card.usd)} USDC
+                  </p>
+                  <p className="mt-[10px] text-[15px] text-[var(--text-muted)]">
+                     <span>You get about, paid to your</span> <span data-i18n-skip="">{payAppName(card.app)}</span>
+                  </p>
+                  <Local amount={card.local} fiat={card.fiat} />
+                  {problem ? <Problem>{problem}</Problem> : null}
+                  <div className="mt-[14px]" data-testid="cash-abroad-send">
+                     <GoldButton busy={busy} onClick={() => void start()}>
+                        Send my USDC to start
+                     </GoldButton>
+                  </div>
+                  <p className="mt-[8px] text-[14px] text-[var(--text-muted)]">
+                     <span>Minutes left to send:</span> <span data-i18n-skip="">{card.minutes}</span>
+                  </p>
+               </>
+            )}
+         </section>
+      );
+   }
+
+   if (card.state === 'waiting') {
+      return (
+         <section aria-live="polite" className={BOX} data-state="waiting" data-testid="cash-abroad-card">
+            <h2 className="text-[20px] font-extrabold">We are finding someone to pay you</h2>
+            <p className="mt-[8px] text-[16px]">
+               We have your USDC. A person on our team does this by hand, so at night it can take until morning.
+            </p>
+            <p className="mt-[12px] text-[15px] text-[var(--text-muted)]">
+               <span>You get about, paid to your</span> <span data-i18n-skip="">{payAppName(card.app)}</span>
+            </p>
+            <Local amount={card.local} fiat={card.fiat} />
+         </section>
+      );
+   }
+
+   if (card.state === 'paying') {
+      return (
+         <section aria-live="polite" className={BOX} data-state="paying" data-testid="cash-abroad-card">
+            <h2 className="text-[20px] font-extrabold">{card.paid ? 'Your money was sent' : 'Your money is on its way'}</h2>
+            <p className="mt-[10px] text-[15px] text-[var(--text-muted)]">
+               <span>Look for it in your</span> <span data-i18n-skip="">{payAppName(card.app)}</span>
+            </p>
+            <Local amount={card.local} fiat={card.fiat} />
+            <p className="mt-[10px] text-[16px] font-bold">When you see it there, tap “I got it”.</p>
+            <p className="text-[15px] text-[var(--text-muted)]">Tap only when the money is really in your account.</p>
+            <GotIt id={card.id} onDone={() => void load()} />
+         </section>
+      );
+   }
+
+   if (card.state === 'checking') {
+      return (
+         <section aria-live="polite" className={BOX} data-state="checking" data-testid="cash-abroad-card">
+            <h2 className="text-[20px] font-extrabold">Thank you. We are closing your cash-out</h2>
+            <p className="mt-[8px] text-[16px]">You do not need to do anything more.</p>
+         </section>
+      );
+   }
+
+   if (card.state === 'done') {
+      return (
+         <section className={BOX} data-state="done" data-testid="cash-abroad-card">
+            <h2 className="text-[20px] font-extrabold">You got your money</h2>
+            <Local amount={card.local} fiat={card.fiat} />
+         </section>
+      );
+   }
+
+   if (card.state === 'given_back') {
+      return (
+         <section className={BOX} data-state="given_back" data-testid="cash-abroad-card">
+            <h2 className="text-[20px] font-extrabold">Your USDC is back in your wallet</h2>
+            <p className="mt-[8px] text-[16px]">We could not pay you this time, so we sent your USDC back.</p>
+         </section>
+      );
+   }
+
+   // problem
+   return (
+      <section aria-live="polite" className={BOX} data-kind={card.kind} data-state="problem" data-testid="cash-abroad-card">
+         <h2 className="text-[20px] font-extrabold">We are checking your cash-out</h2>
+         <p className="mt-[8px] text-[16px]">
+            {card.kind === 'released_early'
+               ? 'Did the money reach your account? If it did, tap “I got it”. If not, please message us.'
+               : card.kind === 'amount'
+                 ? 'The amount that was paid is not the amount of your cash-out. Please message us with a screenshot.'
+                 : 'A person on our team is looking at it. Your money is safe, and you do not need to do anything.'}
+         </p>
+         {card.canConfirm ? <GotIt id={card.id} onDone={() => void load()} /> : null}
+      </section>
+   );
+}
