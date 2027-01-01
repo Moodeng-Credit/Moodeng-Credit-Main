@@ -114,7 +114,7 @@ const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o
             const hit = refs.filter((r) => eqs.every(([k, v]) => r[k] === v));
             if (op === 'insert') refs.push(payload);
             else if (op === 'update') for (const r of hit) Object.assign(r, payload);
-            return hit.at(-1) ?? null;
+            return single ? (hit.at(-1) ?? null) : [...hit].reverse();
          }
          if (table === 'users') return { username: 'ana', display_name: 'Ana R' };
          if (table === 'telegram_bot_settings') return single ? { value: '-100' } : [{ key: 'kyc_alert_chat_id', value: '-100' }];

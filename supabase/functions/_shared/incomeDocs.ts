@@ -25,6 +25,7 @@ import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
 import { saveFileChecks } from './fileChecks.ts';
 import { ENHANCER_NOTE, fileMarkers, imageInfo, rowKeys, rowOverlap } from './fileForensics.ts';
+import { chatOf } from './teamPostMoves.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
@@ -3459,11 +3460,11 @@ export const resultPost = (body: string, about: { who: string; whoLine?: string;
    return `${lines.filter(Boolean).join('\n')}\n\n${body}`.slice(0, 3900);
 };
 
-/** Their pre-screening card in the other group while nobody has decided it, or null. Pure. */
-export const openScreeningCard = (row: unknown, resultChat: unknown): { chat: number | string; msg: number } | null => {
+/** Their pre-screening card while nobody has decided it, or null. Pure. */
+export const openScreeningCard = (row: unknown): { chat: number | string; msg: number } | null => {
    const r = row as { team_card?: { chat?: number | string; msg?: number } | null; team_decision?: string | null } | null;
    const card = r?.team_card;
-   return card?.chat && card.msg && !r?.team_decision && String(card.chat) !== String(resultChat) ? { chat: card.chat, msg: card.msg } : null;
+   return card?.chat && card.msg && !r?.team_decision ? { chat: card.chat, msg: card.msg } : null;
 };
 /** The one line in the group that does not get the card: how the paper ended, never the result again. Who it is only for is not how it ended. Pure. */
 export const paperReadLine = (result: string): string => {
@@ -3769,6 +3770,8 @@ export const analyseIncomeDocument = async (
    // password they typed. It is never sent twice, nor are the files: this read answers under it.
    const first = chat?.value ? await postedCard(supabase, 'income_first', id, chat.value) : null;
    pingId = first?.message;
+   // The group that post is really in: a rule can send it to another one than asked for here.
+   let pingChat: string | undefined = first?.chat ?? chat?.value;
    // Read again: the ping and the files went out the first time, so the result says whose paper it is instead.
    const seenBefore = !!first || retry > 0 || !!opts.typedPassword;
    let announced = seenBefore;
@@ -3778,7 +3781,7 @@ export const analyseIncomeDocument = async (
    const sendFiles = async () => {
       if (filesSent || !uploads.length || !chat?.value) return;
       filesSent = true;
-      await sendTelegramFiles(chat.value, uploads, { replyToMessageId: pingId });
+      await sendTelegramFiles(pingChat ?? chat.value, uploads, { replyToMessageId: pingId });
    };
    const announce = async () => {
       if (announced) return;
@@ -3787,6 +3790,7 @@ export const analyseIncomeDocument = async (
          try {
             const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] })) as { message_id?: number } | undefined;
             pingId = sent?.message_id || undefined;
+            pingChat = chatOf(sent, chat.value);
             await keepPosted(supabase, 'income_first', id, chat.value, sent, ping);
          } catch (err) {
             pingLost = true;
@@ -3815,7 +3819,7 @@ export const analyseIncomeDocument = async (
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-   const psCard = openScreeningCard(psRow, chat?.value);
+   const psCard = openScreeningCard(psRow);
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting, headed = false) => {
       await announce();
       const clean = withoutRowCodes(body);
@@ -3828,13 +3832,14 @@ export const analyseIncomeDocument = async (
          await send(psCard.chat, text, { replyToMessageId: psCard.msg, inlineKeyboard: keyboard }).catch((err) =>
             console.error('income doc result under pre-screening failed', err)
          );
-         if (chat?.value) {
-            await sendTelegramMessage(chat.value, `${paperReadLine(clean)}\nThe card is under their pre-screening card.`, { replyToMessageId: pingId }).catch((err) =>
+         // Both in one group: the team reads the card there, and needs no line about it.
+         if (pingChat && pingChat !== String(psCard.chat)) {
+            await sendTelegramMessage(pingChat, `${paperReadLine(clean)}\nThe card is under their pre-screening card.`, { replyToMessageId: pingId }).catch((err) =>
                console.error('income doc line failed', err)
             );
          }
       } else if (chat?.value) {
-         await send(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: keyboard }).catch((err) =>
+         await send(pingChat ?? chat.value, text, { replyToMessageId: pingId, inlineKeyboard: keyboard }).catch((err) =>
             console.error('income doc result failed', err)
          );
       }

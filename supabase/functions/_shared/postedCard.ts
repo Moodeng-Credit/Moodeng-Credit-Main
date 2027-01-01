@@ -6,8 +6,11 @@
 //    proof_read    ref = <proof_requests id>:<n>  the AI's read of send number n of a link
 // A post that ASKS for someone (AskingKind, and a proof_read with "· your decision") is kept with `asks`. The database closes
 // it when the thing is done, wherever it was done (20270102010000_team_posts_close.sql, closePosts.ts).
+// A rule can send a post to another group than its sender asked for (teamPostMoves.ts): kept is the group it is really in, and
+// a sender finds it back by the group it asked for.
 // Nothing in here ever throws: no answer = the post goes out as it always did.
 import { type AdminCardKind, type AskingKind, keptKeyboard } from './adminCards.ts';
+import { chatOf, sentTo } from './teamPostMoves.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -16,7 +19,7 @@ type Svc = any;
 export type PostedKind = Extract<AdminCardKind, 'income_first' | 'proof_read' | 'loan'> | AskingKind;
 export type PostedCard = { chat: string; message: number; text: string; extra: Record<string, unknown> };
 
-/** The newest post of this kind in this chat, or null. */
+/** The newest post of this kind that was sent to this chat, or null. Its `chat` is where it really is. */
 export const postedCard = async (svc: Svc, kind: PostedKind, refId: string, chat: string | number): Promise<PostedCard | null> => {
    try {
       const { data, error } = await svc
@@ -25,20 +28,22 @@ export const postedCard = async (svc: Svc, kind: PostedKind, refId: string, chat
          .eq('kind', kind)
          .eq('ref_id', refId)
          .eq('channel', 'telegram')
-         .eq('chat_id', String(chat))
          .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle();
-      const row = data as { chat_id?: string | null; message_id?: string | null; original_text?: string | null; original_payload?: Record<string, unknown> | null } | null;
-      const message = Number(row?.message_id);
-      if (error || !row?.chat_id || !(message > 0)) return null;
-      return { chat: row.chat_id, message, text: row.original_text ?? '', extra: row.original_payload ?? {} };
+         .limit(10);
+      if (error) return null;
+      type Row = { chat_id?: string | null; message_id?: string | null; original_text?: string | null; original_payload?: Record<string, unknown> | null };
+      for (const row of (data ?? []) as Row[]) {
+         const message = Number(row.message_id);
+         if (!row.chat_id || !(message > 0) || !(await sentTo(chat, { chat: row.chat_id, message }))) continue;
+         return { chat: row.chat_id, message, text: row.original_text ?? '', extra: row.original_payload ?? {} };
+      }
+      return null;
    } catch {
       return null;
    }
 };
 
-/** Keeps a post. `sent` = Telegram's answer; a post the rules held back (message 0) has no place to go back to. */
+/** Keeps a post, in the group Telegram says it is in. `sent` = Telegram's answer; a post the rules held back (message 0) has no place to go back to. */
 export const keepPosted = async (
    svc: Svc,
    kind: PostedKind,
@@ -57,7 +62,7 @@ export const keepPosted = async (
          kind,
          ref_id: refId,
          channel: 'telegram',
-         chat_id: String(chat),
+         chat_id: chatOf(sent, chat),
          message_id: String(message),
          original_text: text,
          original_payload: extra,
