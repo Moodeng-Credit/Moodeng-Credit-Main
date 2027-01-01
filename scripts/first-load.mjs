@@ -10,7 +10,6 @@ import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-
 import { build } from 'vite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,7 +47,8 @@ const report = {
       for (const id of from.keys()) for (const next of this.getModuleInfo(id)?.importedIds ?? []) if (!from.has(next)) from.set(next, id);
       const way = (id) => {
          const out = [];
-         for (let at = from.get(id); at && !at.endsWith('/src/main.tsx') && !at.endsWith('index.html'); at = from.get(at)) out.unshift(partOf(at));
+         for (let at = from.get(id); at && !at.endsWith('/src/main.tsx') && !at.endsWith('index.html'); at = from.get(at))
+            out.unshift(partOf(at));
          return [...new Set(out)].slice(0, 4).join(' > ');
       };
 
@@ -65,7 +65,8 @@ const report = {
       const list = (title, sizes) => {
          console.log(`\n${title}`);
          const sorted = [...sizes].sort((a, b) => b[1].size - a[1].size);
-         for (const [part, x] of args.includes('--all') ? sorted : sorted.slice(0, 40)) console.log(`${kb(x.size)}  ${part}${x.way ? `   (by ${x.way})` : ''}`);
+         for (const [part, x] of args.includes('--all') ? sorted : sorted.slice(0, 40))
+            console.log(`${kb(x.size)}  ${part}${x.way ? `   (by ${x.way})` : ''}`);
       };
       const scripts = new Map();
       const styles = new Map();
@@ -82,7 +83,8 @@ const report = {
       const sheets = [...css].map((f) => [f, bundle[f].source]);
       list('FIRST SCRIPT, before compression and before it is made small', scripts);
       list('FIRST STYLE FILE, as written', styles);
-      const total = (files) => `${kb(files.reduce((n, [, c]) => n + Buffer.byteLength(c), 0))}, ${kb(files.reduce((n, [, c]) => n + gz(c), 0))} compressed, ${files.length} file(s): ${files.map(([f]) => f).join(', ')}`;
+      const total = (files) =>
+         `${kb(files.reduce((n, [, c]) => n + Buffer.byteLength(c), 0))}, ${kb(files.reduce((n, [, c]) => n + gz(c), 0))} compressed, ${files.length} file(s): ${files.map(([f]) => f).join(', ')}`;
       console.log(`\nscripts: ${total(code)}\nstyles:  ${total(sheets)}`);
    }
 };

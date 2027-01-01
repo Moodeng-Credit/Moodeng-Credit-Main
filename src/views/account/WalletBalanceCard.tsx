@@ -2,15 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { erc20Abi } from 'viem';
-import { useReadContract } from 'wagmi';
 
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 
-import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { freshFundedLoan } from '@/lib/bottomNavCashOut';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
@@ -20,6 +17,7 @@ import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
 import ExportInstantWalletKey from '@/views/account/ExportInstantWalletKey';
 import ParcelFilm from '@/views/account/ParcelFilm';
+import { useWalletUsdc } from '@/views/account/useWalletUsdc';
 
 // The borrower's "money home" — a GCash/Atome-style balance card, deliberately NOT a
 // crypto wallet screen. Big balance up top, one plain action (Cash out — Repay lives on the
@@ -213,17 +211,8 @@ export default function WalletBalanceCard({
    // GCash-minded borrowers think in pesos — show the ≈₱ equivalent under the USDC number.
    const phpRate = useUsdcRate('php');
 
-   const { data: usdcBalanceRaw, isLoading } = useReadContract({
-      abi: erc20Abi,
-      address: BASE_USDC_ADDRESS,
-      functionName: 'balanceOf',
-      args: address ? [address as `0x${string}`] : undefined,
-      chainId: ALLOWED_CHAIN_ID,
-      query: { enabled: Boolean(address) && previewAddress === undefined, refetchInterval: 30000 }
-   });
-
-   const balance =
-      previewAddress !== undefined ? (previewBalance ?? 0) : typeof usdcBalanceRaw === 'bigint' ? Number(usdcBalanceRaw) / 1e6 : null;
+   const { balance: liveBalance, isLoading, reader } = useWalletUsdc(isPreview ? null : (address ?? null));
+   const balance = isPreview ? (previewBalance ?? 0) : liveBalance;
 
    // The loan money is here: funded in the last 24 hours (the rule of the "Cash out" tab) and still in the wallet. Never from
    // a balance that went up: money they add to repay is not cheered.
@@ -312,6 +301,7 @@ export default function WalletBalanceCard({
 
    return (
       <div className="flex flex-col">
+         {reader}
          {/* Balance hero — reads as "here's your money", GCash/Atome style. */}
          <div className="relative z-10 rounded-[20px] bg-gradient-to-br from-[#7B5FFF] to-[#6010D2] p-5 text-white shadow-[0_14px_40px_rgba(96,16,210,0.28)]">
             <div className="flex items-center justify-between gap-3">

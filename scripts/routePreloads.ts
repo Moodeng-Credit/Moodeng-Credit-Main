@@ -45,6 +45,8 @@ type Chunk = {
    moduleIds?: string[];
    isDynamicEntry?: boolean;
    facadeModuleId?: string | null;
+   /** What Vite notes down: the style files that come with this one. */
+   viteMetadata?: { importedCss?: Set<string> };
 };
 
 const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Set<string>()): Set<string> => {
@@ -69,12 +71,16 @@ export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Re
       if (!chunk) throw new Error(`routePreloads: no built file holds ${source} (for ${route})`);
       return chunk;
    };
+   const everyPageStyles = new Set([...everyPage].flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]));
    const out: Record<string, string[]> = {};
    for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
       const source = sources[page];
       if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
       const wanted = [source, ...(usesWallet(appSource, page) ? [WALLET_STACK] : [])];
-      out[route] = [...new Set(wanted.flatMap((file) => [...withImports(fileHolding(file, route), bundle)]))].filter((name) => !everyPage.has(name));
+      const scripts = [...new Set(wanted.flatMap((file) => [...withImports(fileHolding(file, route), bundle)]))].filter((name) => !everyPage.has(name));
+      // Their style files too: the page is not shown before those are in, and the app would only ask for them once it runs.
+      const styles = new Set(scripts.flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]).filter((name) => !everyPageStyles.has(name)));
+      out[route] = [...styles, ...scripts];
    }
    return out;
 };
@@ -83,7 +89,7 @@ export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Re
 export const preloadScript = (routes: Record<string, string[]>, base = '/'): string => {
    const files = [...new Set(Object.values(routes).flat())];
    const byNumber = Object.fromEntries(Object.entries(routes).map(([route, names]) => [route, names.map((name) => files.indexOf(name))]));
-   return `(function(){var f=${JSON.stringify(files)},r=${JSON.stringify(byNumber)},p=location.pathname.replace(/\\/+$/,'').replace(/^\\/screen\\/[^/]+$/,'/screen');(r.hasOwnProperty(p)?r[p]:[]).forEach(function(i){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+f[i];document.head.appendChild(l)})})();`;
+   return `(function(){var f=${JSON.stringify(files)},r=${JSON.stringify(byNumber)},p=location.pathname.replace(/\\/+$/,'').replace(/^\\/screen\\/[^/]+$/,'/screen');(r.hasOwnProperty(p)?r[p]:[]).forEach(function(i){var l=document.createElement('link');if(/\\.css$/.test(f[i])){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+f[i];document.head.appendChild(l)})})();`;
 };
 
 export const routePreloadsPlugin = (readApp: () => string): Plugin => ({

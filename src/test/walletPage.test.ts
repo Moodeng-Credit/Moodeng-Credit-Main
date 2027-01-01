@@ -7,7 +7,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/hooks/useWalletSync', () => ({ useWalletSync: () => undefined }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-Object.defineProperty(window, 'matchMedia', { value: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) });
+Object.defineProperty(window, 'matchMedia', {
+   value: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
+});
 
 const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
@@ -15,13 +17,17 @@ describe('walletPage', () => {
    beforeAll(async () => void (await import('@/components/WalletStack')), 60_000);
 
    it('puts the stack around the page, with no extra box, and says so to the rest of the app', async () => {
-      const [{ walletPage, walletStack }, { useAccount }, { useConnectModal }] = await Promise.all([import('@/lib/walletPage'), import('wagmi'), import('@rainbow-me/rainbowkit')]);
+      const [{ walletPage, walletStack }, { useAccount }, { useConnectModal }] = await Promise.all([
+         import('@/lib/walletPage'),
+         import('wagmi'),
+         import('@rainbow-me/rainbowkit')
+      ]);
       const { config } = await import('@/config/wagmiConfig');
       expect(walletStack.get()).toBeNull();
       let told = 0;
       walletStack.watch(() => told++);
       const Page = walletPage(async () => ({
-         default: function Page({ name }: { name: string }) {
+         default: function Shows({ name }: { name: string }) {
             const { status, address } = useAccount();
             const { openConnectModal } = useConnectModal();
             return createElement('p', { id: name }, `${status} ${address ?? 'none'} ${typeof openConnectModal}`);
@@ -32,7 +38,17 @@ describe('walletPage', () => {
       const root = createRoot(box);
       const show = (name: string) =>
          act(async () =>
-            root.render(createElement(StrictMode, null, createElement(QueryClientProvider, { client: new QueryClient() }, createElement('section', null, createElement(Page, { key: name, name })))))
+            root.render(
+               createElement(
+                  StrictMode,
+                  null,
+                  createElement(
+                     QueryClientProvider,
+                     { client: new QueryClient() },
+                     createElement('section', null, createElement(Page, { key: name, name }))
+                  )
+               )
+            )
          );
       await act(async () => void (await Page.preload()));
       await show('one');
@@ -47,7 +63,12 @@ describe('walletPage', () => {
       const address = '0x0000000000000000000000000000000000000001' as const;
       const connector = config.connectors[0];
       await act(async () =>
-         config.setState((x) => ({ ...x, current: connector.uid, status: 'connected', connections: new Map([[connector.uid, { accounts: [address], chainId: config.chains[0].id, connector }]]) }))
+         config.setState((x) => ({
+            ...x,
+            current: connector.uid,
+            status: 'connected',
+            connections: new Map([[connector.uid, { accounts: [address], chainId: config.chains[0].id, connector }]])
+         }))
       );
       await wait();
       expect(box.querySelector('#one')?.textContent).toContain(`connected ${address}`);

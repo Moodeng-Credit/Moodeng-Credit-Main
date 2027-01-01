@@ -15,22 +15,22 @@ let nudge: Nudge | null = null;
 export function JourneyNudgeHost({ bottomNavVisible }: { bottomNavVisible: boolean }) {
    const signedIn = useSelector((state: RootState) => Boolean(state.auth?.user));
    const isBorrower = useSelector((state: RootState) => state.auth?.user?.userRole === 'borrower');
-   const [Shown, setShown] = useState<Nudge | null>(() => nudge);
+   const [nudgeBar, setNudgeBar] = useState<Nudge | null>(() => nudge);
 
    useEffect(() => {
-      if (!isBorrower || Shown) return undefined;
+      if (!isBorrower || nudgeBar) return undefined;
       let gone = false;
       void loadWithRetry(() => import('@/components/onboarding/JourneyNudge')).then(
          (module) => {
             nudge = module.JourneyNudge;
-            if (!gone) setShown(() => module.JourneyNudge);
+            if (!gone) setNudgeBar(() => module.JourneyNudge);
          },
          () => undefined
       );
       return () => {
          gone = true;
       };
-   }, [Shown, isBorrower]);
+   }, [nudgeBar, isBorrower]);
 
    // Signing out brings a closed bar back for the next sign-in, also when the bar itself was never loaded.
    useEffect(() => {
@@ -42,5 +42,6 @@ export function JourneyNudgeHost({ bottomNavVisible }: { bottomNavVisible: boole
       }
    }, [signedIn]);
 
+   const Shown = nudgeBar;
    return Shown ? <Shown bottomNavVisible={bottomNavVisible} /> : null;
 }

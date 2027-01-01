@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
-import '@rainbow-me/rainbowkit/styles.css';
 import { cssStringFromTheme, darkTheme, RainbowKitProvider } from '@rainbow-me/rainbowkit';
+import '@rainbow-me/rainbowkit/styles.css';
 import { WagmiContext } from 'wagmi';
 
 import { useWalletSync } from '@/hooks/useWalletSync';

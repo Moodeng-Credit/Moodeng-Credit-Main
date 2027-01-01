@@ -92,7 +92,7 @@ const ContinuePage = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/C
 const CreatorApplyPage = /* @__PURE__ */ lazyPage(() => import('@/app/creator/page'));
 const CreditLevelingGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/credit-leveling-guide/page'));
 const CreditLineLenderPage = /* @__PURE__ */ walletPage(() => import('@/views/creditline/CreditLineLenderPage'));
-const DashboardV2 = /* @__PURE__ */ walletPage(() => import('@/views/dashboard-v2/DashboardV2'));
+const DashboardV2 = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/DashboardV2'));
 const DashboardV2InviteLanding = /* @__PURE__ */ lazyPage(() =>
    import('@/views/dashboard-v2/DashboardV2Rewards').then((m) => ({ default: m.DashboardV2InviteLanding }))
 );

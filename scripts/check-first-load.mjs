@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 /** KB as they travel (gzip). A little above what they were when last made smaller: 2027-01-01. */
-export const BUDGET = { script: 400, style: 125 };
+export const BUDGET = { script: 360, style: 120 };
 
 const gz = (file) => gzipSync(readFileSync(file), { level: 9 }).length / 1000;
 
@@ -20,7 +20,10 @@ export const firstFiles = (dist) => {
    if (!start) throw new Error('index.html has no first script');
    const scripts = new Set([start]);
    for (const file of scripts)
-      for (const m of readFileSync(path.join(dist, file), 'utf8').matchAll(/(?:^|[;}\n])import(?:[^'"()]*?from)?\s*["']\.\/([^"']+\.js)["']/g)) scripts.add(`assets/${m[1]}`);
+      for (const m of readFileSync(path.join(dist, file), 'utf8').matchAll(
+         /(?:^|[;}\n])import(?:[^'"()]*?from)?\s*["']\.\/([^"']+\.js)["']/g
+      ))
+         scripts.add(`assets/${m[1]}`);
    const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"/g)].map((m) => m[1]);
    return { scripts: [...scripts], styles };
 };
@@ -51,9 +54,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
    for (const kind of ['script', 'style']) {
       const over = now[kind] > BUDGET[kind];
       failed ||= over;
-      console.log(`${over ? '✗' : '✓'} first ${kind}: ${now[kind].toFixed(1)} KB compressed, budget ${BUDGET[kind]} KB (${now[`${kind}s`].join(', ')})`);
+      console.log(
+         `${over ? '✗' : '✓'} first ${kind}: ${now[kind].toFixed(1)} KB compressed, budget ${BUDGET[kind]} KB (${now[`${kind}s`].join(', ')})`
+      );
       if (over)
-         console.error(`\n   The first ${kind} is ${(now[kind] - BUDGET[kind]).toFixed(1)} KB over its budget: every page opens later for everyone.\n   ${WHAT[kind]}\n   Only when it is really needed before the first screen: raise BUDGET in scripts/check-first-load.mjs, and say why in the pull request.\n`);
+         console.error(
+            `\n   The first ${kind} is ${(now[kind] - BUDGET[kind]).toFixed(1)} KB over its budget: every page opens later for everyone.\n   ${WHAT[kind]}\n   Only when it is really needed before the first screen: raise BUDGET in scripts/check-first-load.mjs, and say why in the pull request.\n`
+         );
    }
    process.exit(failed ? 1 : 0);
 }

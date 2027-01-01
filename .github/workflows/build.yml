@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
 
     strategy:
       matrix:
@@ -56,36 +56,6 @@ jobs:
       # What everybody downloads before the first screen must not grow unseen.
       - name: Check the size of the first load
         run: node scripts/check-first-load.mjs
-
-      - name: TEMPORARY the build before, to compare
-        run: |
-          node scripts/first-load.mjs 2>/dev/null | grep -A14 '^FIRST SCRIPT\|^scripts'
-          git fetch -q --depth 1 https://github.com/Moodeng-Credit/Moodeng-Credit-Main staging && git archive --prefix=base/ FETCH_HEAD | tar -x -C ..
-          cd ../base && pnpm install --frozen-lockfile --prefer-offline >/dev/null && pnpm exec vite build >/dev/null 2>&1 && mkdir -p $GITHUB_WORKSPACE/both && cp -R dist $GITHUB_WORKSPACE/both/before && cp -R $GITHUB_WORKSPACE/dist $GITHUB_WORKSPACE/both/after
-        env:
-          VITE_SUPABASE_URL: https://placeholder.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder
-          VITE_SITE_URL: https://localhost:3000
-          VITE_REDIRECT_URL: https://localhost:3000
-          VITE_API_URL: https://placeholder.supabase.co/functions/v1
-          VITE_WALLET_CONNECT_PROJECT_ID: placeholder
-          VITE_ALCHEMY_ID: placeholder
-          VITE_WORLD_ID_APP_ID: app_placeholder
-          VITE_WORLD_ID_ACTION_ID: placeholder
-          CI: 'false'
-          NODE_OPTIONS: --max-old-space-size=8192
-      - name: TEMPORARY like a phone
-        run: |
-          node scripts/check-first-load.mjs both/before || true
-          node scripts/phone-load.mjs both/before both/after
-          node scripts/phone-load.mjs both/before both/after --shots both/shots
-          node scripts/phone-load.mjs both/before both/after --shots both/shots --dark
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: both
-          retention-days: 1
-          path: both
 
       - name: Run unit tests
         run: pnpm test

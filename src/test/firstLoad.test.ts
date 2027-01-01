@@ -7,18 +7,30 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS, getAllowedChainTokenConfig } from '@/config/walletChain';
 import * as wagmi from '@/config/wagmiConfig';
+import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS, getAllowedChainTokenConfig } from '@/config/walletChain';
 
 import { BUDGET, measure } from '../../scripts/check-first-load.mjs';
 
 const WALLET_PACKAGE = /^(wagmi|@wagmi\/|viem|@rainbow-me\/)/;
 const file = (spec: string, from: string): string | null => {
-   const base = spec.startsWith('@/') ? `src/${spec.slice(2)}` : spec.startsWith('.') ? path.posix.join(path.posix.dirname(from), spec) : null;
+   const base = spec.startsWith('@/')
+      ? `src/${spec.slice(2)}`
+      : spec.startsWith('.')
+        ? path.posix.join(path.posix.dirname(from), spec)
+        : null;
    if (!base) return null;
-   return ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((end) => base + end).find((f) => existsSync(f) && statSync(f).isFile()) ?? null;
+   return (
+      ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((end) => base + end).find((f) => existsSync(f) && statSync(f).isFile()) ?? null
+   );
 };
-const onlyTypes = (names: string) => names.startsWith('{') && names.endsWith('}') && names.slice(1, -1).split(',').every((name) => !name.trim() || name.trim().startsWith('type '));
+const onlyTypes = (names: string) =>
+   names.startsWith('{') &&
+   names.endsWith('}') &&
+   names
+      .slice(1, -1)
+      .split(',')
+      .every((name) => !name.trim() || name.trim().startsWith('type '));
 type Imports = { now: string[]; later: Array<{ spec: string; by: string }> };
 const read = new Map<string, Imports>();
 const importsOf = (name: string): Imports => {
@@ -33,7 +45,8 @@ const importsOf = (name: string): Imports => {
       if (!/^(import|export)\b/.test(lines[n]) || /^(import|export) type\b/.test(lines[n])) continue;
       // An import over several lines ends with the line that has the quotes.
       let whole = lines[n];
-      if (/^(import|export) \{[^}]*$/.test(whole) || /^import \w+, \{[^}]*$/.test(whole)) while (!whole.includes('}') && n + 1 < lines.length) whole += lines[++n];
+      if (/^(import|export) \{[^}]*$/.test(whole) || /^import \w+, \{[^}]*$/.test(whole))
+         while (!whole.includes('}') && n + 1 < lines.length) whole += lines[++n];
       const spec = /(?:from |^import )['"]([^'"]+)['"];?/.exec(whole)?.[1];
       // import { type A, type B } is gone after the build.
       const names = whole.slice(whole.indexOf(' ') + 1, whole.lastIndexOf(' from ')).trim();
@@ -69,7 +82,9 @@ const way = (seen: Map<string, string | null>, at: string) => {
 };
 const walletFiles = (start: string) => {
    const seen = reach(start);
-   return [...seen.keys()].filter((f) => /\.tsx?$/.test(f) && importsOf(f).now.some((spec) => WALLET_PACKAGE.test(spec))).map((f) => way(seen, f));
+   return [...seen.keys()]
+      .filter((f) => /\.tsx?$/.test(f) && importsOf(f).now.some((spec) => WALLET_PACKAGE.test(spec)))
+      .map((f) => way(seen, f));
 };
 
 describe('the first script', () => {
@@ -98,7 +113,9 @@ describe('the first script', () => {
                }
                // The Instant Wallet's own kit: called, never shown, and it keeps its own connection.
                if (page === 'src/lib/web3/openfort/embeddedWallet.ts') continue;
-               if (by === 'walletPage' || (at === 'src/App.tsx' && by === 'loadAdminPanel')) right++;
+               // Signs one operation, called on a tap; no wallet hook in it.
+               if (page === 'src/lib/web3/openfort/wrongNetworkSign.ts') continue;
+               if (by === 'walletPage' || by === 'withWalletStack' || (at === 'src/App.tsx' && by === 'loadAdminPanel')) right++;
                else wrong.push(`${at} loads ${page} with ${by || 'import()'}`);
             }
          }
@@ -109,9 +126,14 @@ describe('the first script', () => {
       expect(readFileSync('src/App.tsx', 'utf8')).toContain('withWalletStack(loadAdminPanel)');
    }, 60_000);
 
+   it('home does not wait for the wallet: its balance is read once the page is there', () => {
+      expect(walletFiles('src/views/dashboard-v2/DashboardV2.tsx')).toEqual([]);
+   });
+
    it('drops an old wallet connection once, in the config, and no WagmiProvider does it again', () => {
       expect(readFileSync('src/config/wagmiConfig.tsx', 'utf8')).toContain('hydrate(config, { reconnectOnMount: false }).onMount()');
-      for (const at of ['src/components/WalletStack.tsx', 'src/components/providers.tsx']) expect(readFileSync(at, 'utf8')).not.toMatch(/<WagmiProvider/);
+      for (const at of ['src/components/WalletStack.tsx', 'src/components/providers.tsx'])
+         expect(readFileSync(at, 'utf8')).not.toMatch(/<WagmiProvider/);
    });
 
    it('knows the same chain and money as the wallet config', () => {
@@ -126,7 +148,10 @@ describe('the size check on the built files (scripts/check-first-load.mjs)', () 
       const dist = mkdtempSync(path.join(tmpdir(), 'first-load-'));
       mkdirSync(path.join(dist, 'assets'));
       const put = (name: string, text: string) => writeFileSync(path.join(dist, name), text);
-      put('index.html', '<script type="module" crossorigin src="/assets/index-a.js"></script><link rel="stylesheet" crossorigin href="/assets/index-b.css">');
+      put(
+         'index.html',
+         '<script type="module" crossorigin src="/assets/index-a.js"></script><link rel="stylesheet" crossorigin href="/assets/index-b.css">'
+      );
       put('assets/index-a.js', `import{a as b}from"./shared-c.js";import"./side-d.js";const page=()=>import("./page-e.js");${extra}`);
       put('assets/shared-c.js', 'export const a=1;');
       put('assets/side-d.js', 'console.log(1);');
