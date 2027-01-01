@@ -618,5 +618,8 @@ export const thBoardRequest: Record<string, string> = {
    'We’ll save': 'เราจะบันทึก',
    'Check the number, like 0917 123 4567.': 'ตรวจสอบเบอร์อีกครั้ง เช่น 0917 123 4567',
    'I use neither': 'ไม่ได้ใช้ทั้งสองแอป',
-   'WhatsApp or Viber': 'WhatsApp หรือ Viber'
+   'WhatsApp or Viber': 'WhatsApp หรือ Viber',
+   // Asked once: her earlier answer, to confirm (src/lib/earlierAnswers.ts).
+   'You told us this before. Still right?': 'คุณเคยบอกเราแล้ว ยังถูกต้องอยู่ไหม?',
+   'Yes, still right': 'ใช่ ยังถูกต้อง'
 };

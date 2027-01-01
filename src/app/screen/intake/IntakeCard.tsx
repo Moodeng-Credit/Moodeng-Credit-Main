@@ -6,6 +6,7 @@ import { type ComponentType, useEffect, useRef, useState } from 'react';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
+import { STILL_RIGHT } from '@/lib/earlierAnswers';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
@@ -79,6 +80,8 @@ type Props = {
    pictures?: boolean;
    /** What they typed on a card and did not send, by card: held by the flow, so Back loses nothing. */
    drafts?: Pick<Map<CardId, unknown>, 'get' | 'set'>;
+   /** Her family from "About you" (src/lib/earlierAnswers.ts), for "Who do you support?". */
+   family?: 'me' | 'few' | 'many' | null;
 };
 
 export type EvidenceParts = {
@@ -217,7 +220,8 @@ export default function IntakeCard({
    evidence,
    reads,
    pictures,
-   drafts
+   drafts,
+   family = null
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -958,16 +962,25 @@ export default function IntakeCard({
          // One-tap choices (work, family, payday, band, betting, who they support, payback, backup).
          const options =
             card === 'payback' ? paybackOptions(answers, reads) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers, reads) ?? []);
+         // "Who do you support?": what she said on "About you" is marked, and one tap on it says it is still right.
+         const earlier = card === 'people' && draft === undefined ? family : null;
          return (
-            <OptionList
-               // EVIDENCE: logos on "Where does your pay land?" (a card only asked with the switch on).
-               icons={card === 'lands' ? LANDS_ICONS : undefined}
-               lang={lang}
-               onPick={(id) => pick(id)}
-               options={options}
-               pictures={icons}
-               value={draft as string | undefined}
-            />
+            <>
+               {earlier ? (
+                  <p className="text-[15px] font-semibold leading-[20px] text-[#594d65] dark:text-[#d9cfe8]" data-testid="people-earlier">
+                     {STILL_RIGHT[lang]}
+                  </p>
+               ) : null}
+               <OptionList
+                  // EVIDENCE: logos on "Where does your pay land?" (a card only asked with the switch on).
+                  icons={card === 'lands' ? LANDS_ICONS : undefined}
+                  lang={lang}
+                  onPick={(id) => pick(id)}
+                  options={options}
+                  pictures={icons}
+                  value={(draft as string | undefined) ?? earlier}
+               />
+            </>
          );
       }
    }

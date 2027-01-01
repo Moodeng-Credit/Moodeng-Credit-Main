@@ -11,6 +11,7 @@ import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { ACCEPT } from '@/app/documents/incomeDocUpload';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
+import { myInterviewAnswers, payWhenFrom, STILL_RIGHT } from '@/lib/earlierAnswers';
 import { ANSWER_ICONS } from '@/lib/intake/icons';
 import { sendPaper } from '@/lib/papersApi';
 import { dayMonthOf } from '@/lib/papersStep';
@@ -205,12 +206,16 @@ export default function PayRouteStep({
    const where = place.where;
    const [when, setWhen] = useState<PayWhen | null>(null);
    const [days, setDays] = useState<number[]>([]);
+   /** How often and the days came from the interview, and she has not changed them. */
+   const [earlier, setEarlier] = useState(false);
    /** null = not touched: what they said lands in a month is filled in. */
    const [typed, setTyped] = useState<string | null>(null);
    /** Someone abroad: pesos or the money of the country they are in. null = not touched. */
    const [pesosPicked, setPesosPicked] = useState<boolean | null>(null);
    /** They typed before we knew their country (a slow line): those are pesos, the sign they saw. */
    const typedYet = useRef(false);
+   /** She tapped how often herself: what the interview said comes too late. */
+   const touchedWhen = useRef(false);
    /** "₱20,000 each time = ₱40,000 a month. Right?": on screen now; the answer they said yes to; said no, so type it again. */
    const [askMonth, setAskMonth] = useState(false);
    const [sure, setSure] = useState('');
@@ -223,16 +228,29 @@ export default function PayRouteStep({
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
    /** The history to show us: from which day, of the account they saved. */
-   const [ask, setAsk] = useState<{ from: string; account: string } | null>(preview?.from ? { from: preview.from, account: 'GCash' } : null);
+   const [ask, setAsk] = useState<{ from: string; account: string } | null>(
+      preview?.from ? { from: preview.from, account: 'GCash' } : null
+   );
 
    useEffect(() => {
       track('shown');
       // Asked again here: the "Your pay" card may have been answered a moment ago.
-      if (!preview)
-         void payRouteState().then((s) => {
-            setKnown(s);
-            if (typedYet.current) setPesosPicked((now) => now ?? true);
-         });
+      if (preview) return;
+      const state = payRouteState();
+      void state.then((s) => {
+         setKnown(s);
+         if (typedYet.current) setPesosPicked((now) => now ?? true);
+      });
+      // "When is your payday?" in the interview: filled in here, still hers to change (src/lib/earlierAnswers.ts). The days on her
+      // profile, when she gave those, are the better ones.
+      void Promise.all([myInterviewAnswers(), state]).then(([{ payday }, s]) => {
+         const said = payWhenFrom(payday);
+         if (!said || touchedWhen.current) return;
+         setWhen(said.when);
+         setDays(s.days.length === said.days.length ? s.days : said.days);
+         setEarlier(true);
+         track('prefilled', { when: said.when });
+      });
       // Once per showing.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
@@ -261,6 +279,8 @@ export default function PayRouteStep({
    ][step];
 
    const pickWhen = (w: PayWhen) => {
+      touchedWhen.current = true;
+      if (w !== when) setEarlier(false);
       setWhen(w);
       // "Each time" means another amount now: ₱18,000 a month is not ₱18,000 a week.
       if (w !== when) {
@@ -271,7 +291,11 @@ export default function PayRouteStep({
       // The payday they gave before, when it fits; else they tap it.
       setDays((now) => (now.length === n ? now : known && known.days.length === n ? known.days : []));
    };
-   const tapDay = (d: number) => setDays((now) => tapPayday(now, d, want));
+   const tapDay = (d: number) => {
+      touchedWhen.current = true;
+      setEarlier(false);
+      setDays((now) => tapPayday(now, d, want));
+   };
 
    const go = (to: number) => {
       setTried(false);
@@ -367,7 +391,11 @@ export default function PayRouteStep({
             <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayIn(ask.from, reads))} title={copy.show(ask.account)} />
             <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
             <OriginalsOnly lang={lang} />
-            {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
+            {error ? (
+               <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">
+                  {error}
+               </p>
+            ) : null}
             <label
                className={`flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold text-white shadow-[0_4px_0_#4a35c9] focus-within:ring-2 focus-within:ring-[#b9aef9] active:translate-y-[4px] active:shadow-none ${
                   busy ? 'pointer-events-none opacity-70' : 'cursor-pointer'
@@ -460,6 +488,11 @@ export default function PayRouteStep({
 
          {step === 1 ? (
             <>
+               {earlier ? (
+                  <p className="-mb-2 text-[15px] font-semibold text-[#594d65] dark:text-[#d9cfe8]" data-testid="pay-route-earlier">
+                     {STILL_RIGHT[lang]}
+                  </p>
+               ) : null}
                <ChoiceChips
                   icons={ANSWER_ICONS.payWhen}
                   label={copy.when}
@@ -469,7 +502,12 @@ export default function PayRouteStep({
                   value={when}
                />
                {want > 0 ? (
-                  <div aria-label={want === 2 ? copy.days : copy.day} className="flex flex-col gap-2" data-testid="pay-route-days" role="group">
+                  <div
+                     aria-label={want === 2 ? copy.days : copy.day}
+                     className="flex flex-col gap-2"
+                     data-testid="pay-route-days"
+                     role="group"
+                  >
                      <Label text={want === 2 ? copy.days : copy.day} />
                      <div className="grid grid-cols-7 gap-1.5">
                         {DAYS.map((d) => (
@@ -560,7 +598,11 @@ export default function PayRouteStep({
             </>
          ) : null}
 
-         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
+         {error ? (
+            <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">
+               {error}
+            </p>
+         ) : null}
 
          <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
             {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}

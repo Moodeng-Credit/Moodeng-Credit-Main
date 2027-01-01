@@ -98,6 +98,7 @@ import { readKept, writeKept } from '@/lib/keptField';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { lazyPage } from '@/lib/lazyPage';
 import { swapMicFilter } from '@/lib/micFilterTest';
+import { STILL_RIGHT, useMyFamily } from '@/lib/earlierAnswers';
 import { loadSoundTest } from '@/lib/soundTest';
 import type { StatementState } from '@/lib/statement/machine';
 import { readsHaveProof } from '@/lib/statement/meter';
@@ -233,6 +234,7 @@ export default function InterviewFlow({
    const filter = useRef<string | null>(null);
    // The sound check is on (asked once): each recorded answer then also keeps its voice as a small sound file.
    const soundFiles = useRef<Promise<boolean>>(loadSoundTest());
+   const family = useMyFamily();
    const [lastClip, setLastClip] = useState<'unclear' | 'unread' | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
@@ -365,10 +367,18 @@ export default function InterviewFlow({
    const qid = q && !q.done ? `${q.id}:${q.level}:${state?.asked}` : null;
    // Another question: nothing of the one before is on its card.
    const draftOf = useRef(qid);
+   // "Who else lives on this money?": what she said on "About you" is picked already, and her tap on Next says it is still right.
+   const familyOn = useRef<string | null>(null);
    if (draftOf.current !== qid) {
       draftOf.current = qid;
       const kept = qid ? readKept<{ qid: string; pick: string | null; text: string }>(`iv:${token}`) : null;
       askDraft.current = kept && kept.qid === qid ? { pick: kept.pick, text: kept.text } : null;
+      familyOn.current = null;
+   }
+   // Also when it comes a moment after the card (she opened right on this question) and she has not touched it. Her own pick or words stay.
+   if (q && !q.done && q.fact === 'household' && q.level === 1 && family && q.options.some((x) => x.id === family)) {
+      if (!askDraft.current?.pick && !askDraft.current?.text) askDraft.current = { pick: family, text: '' };
+      if (askDraft.current?.pick === family) familyOn.current = qid;
    }
    const qidNow = useRef(qid);
    qidNow.current = qid;
@@ -953,8 +963,8 @@ export default function InterviewFlow({
                {...base}
                allowType={q.allowType}
                draft={keptAsk}
-               key={qid}
-               note={q.sub}
+               key={familyOn.current === qid ? `${qid}:family` : qid}
+               note={familyOn.current === qid ? STILL_RIGHT[lang] : q.sub}
                onNext={(a) =>
                   void answer(q, 'id' in a ? { kind: 'option', id: a.id } : { kind: 'text', text: a.text }, {
                      picked: 'id' in a ? a.id : null
