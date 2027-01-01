@@ -9,19 +9,26 @@ import { debugHook } from '@/views/tansan/debug';
 import { Hand } from '@/views/tansan/Felt';
 import { picture, watchCanvas } from '@/views/tansan/render/felt';
 import type { RushTrace } from '@/views/tansan/rush/api';
+import { BITS, there } from '@/views/tansan/rush/more';
 import { BreadPic, StarPic } from '@/views/tansan/rush/Pic';
+import { arrivalOrder, type Fate } from '@/views/tansan/rush/poses';
 import { createScene, NEEDED, openShop, shopReady, THINGS } from '@/views/tansan/rush/scene';
-import { BAKE, BREADS, createRush, RUSH_DT, type RushLevel, starMarks, TRAY } from '@/views/tansan/rush/sim';
+import { BAKE, BREADS, createRush, type Guest, RUSH_DT, type RushLevel, starMarks, TRAY } from '@/views/tansan/rush/sim';
 import { breadName, type RushT } from '@/views/tansan/rush/strings';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
-export type RushOutcome = { served: number; missed: number; trace: RushTrace };
+/** `fates`: who came and how it ended for them, for the card only. */
+export type RushOutcome = { served: number; missed: number; trace: RushTrace; fates: Fate[] };
 /** The level waits this long for the pictures it needs; then it starts with plain shapes. */
 const WAIT_MS = 8000;
 /** "Closed!" stays this long before the result. */
 const CLOSED_MS = 1100;
+/** A star sets off when the bread is in their hands, flies, and only then the mark is gold. */
+const STAR_MS = { wait: 320, fly: 560 };
+/** Fresh bread steams this long. */
+const STEAM_MS = 2000;
 /** Where the four breads lie on a tray (left, top in % of it), the back ones first. */
 const ON_TRAY: readonly [number, number][] = [
    [14, 0],
@@ -97,9 +104,10 @@ export default function Level({
       const cv = cvRef.current;
       const table = tableRef.current;
       if (!layer || !wrap || !cv || !table) return;
-      openShop(rm);
       const x = cv.getContext('2d', { alpha: false });
       const rush = createRush(level, seed);
+      // now it is known who comes: their frames in that order, behind what the level needs
+      openShop(rm, arrivalOrder(rush.plan));
       const scene = createScene(rush, rm);
       debugHook({ game: 'rush', core: scene, sim: rush });
       const timers: number[] = [];
@@ -178,6 +186,77 @@ export default function Level({
          void el.offsetWidth;
          el.classList.add(cls);
       };
+      /** Steam over a tray whose bread is fresh. Gone by itself; a tap goes through it. */
+      const steam = (i: number) => {
+         const pan = trayRefs.current[i]?.firstElementChild;
+         if (rm || !pan || !there(BITS)) return;
+         pan.querySelectorAll('.steam').forEach((e) => e.remove());
+         for (const left of [24, 54]) {
+            const el = document.createElement('span');
+            el.className = 'steam';
+            el.style.left = `${left}%`;
+            el.appendChild(document.createElement('i'));
+            pan.appendChild(el);
+            timers.push(window.setTimeout(() => el.remove(), STEAM_MS + 400));
+         }
+      };
+      /** The star this customer brought: from over their head to its mark on the bar. */
+      const flyStar = (i: number, g: Guest, land: () => void) => {
+         const mark = markRefs.current[i];
+         const el = document.createElement('span');
+         el.className = 'bd st-on fstar';
+         if (rm || !mark || typeof el.animate !== 'function') return land();
+         timers.push(
+            window.setTimeout(() => {
+               const l = scene.layout();
+               const o = layer.getBoundingClientRect();
+               const w = wrap.getBoundingClientRect();
+               const m = mark.getBoundingClientRect();
+               const h = scene.head(g);
+               const a = { x: w.left - o.left + (h.x + l.ox) * l.k, y: w.top - o.top + h.y * l.k };
+               const b = { x: m.left - o.left + m.width / 2, y: m.top - o.top + m.height / 2 };
+               const at = (p: { x: number; y: number }, scale: number, rot: number) =>
+                  `translate(${p.x - 22}px,${p.y - 22}px) scale(${scale}) rotate(${rot}deg)`;
+               layer.appendChild(el);
+               el.animate(
+                  [
+                     { transform: at(a, 0.3, -50), opacity: 0, easing: 'ease-out' },
+                     {
+                        transform: at({ x: a.x + (b.x - a.x) * 0.12, y: a.y - 14 }, 1.15, -12),
+                        opacity: 1,
+                        offset: 0.28,
+                        easing: 'cubic-bezier(.5,0,.7,1)'
+                     },
+                     { transform: at(b, 0.66, 360), opacity: 1 }
+                  ],
+                  { duration: STAR_MS.fly, fill: 'forwards' }
+               );
+               timers.push(
+                  window.setTimeout(() => {
+                     el.remove();
+                     land();
+                     for (let k = 0; there(BITS) && k < 3; k++) {
+                        const s = document.createElement('span');
+                        s.className = 'bit spark';
+                        layer.appendChild(s);
+                        const t0 = (p: number, q: number) =>
+                           `translate(${b.x - 8 + [-20, 4, 21][k] * p}px,${b.y - 8 + [9, -19, 11][k] * p}px) scale(${q}) rotate(${p * 60}deg)`;
+                        s.animate(
+                           [
+                              { transform: t0(0.3, 0.3), opacity: 1 },
+                              { transform: t0(0.9, 1), opacity: 1, offset: 0.45 },
+                              { transform: t0(1.1, 0.5), opacity: 0 }
+                           ],
+                           { duration: 420 + k * 60, easing: 'ease-out', fill: 'forwards' }
+                        );
+                        timers.push(window.setTimeout(() => s.remove(), 620));
+                     }
+                  }, STAR_MS.fly)
+               );
+            }, STAR_MS.wait)
+         );
+      };
+      const fates: Fate[] = [];
       const showTray = (i: number) => {
          const el = trayRefs.current[i];
          const tr = rush.trays[i];
@@ -188,7 +267,8 @@ export default function Level({
          const bread = breadName(tr.bread);
          el.setAttribute('aria-label', tr.bakeAt ? t('trayBaking', { bread }) : n ? bread : t('trayEmpty', { bread }));
       };
-      const count = () => {
+      const onWay = new Set<number>();
+      const count = (by?: Guest) => {
          const { served, missed } = rush.S;
          if (countRef.current) countRef.current.textContent = t('served', { n: served, m: level.n });
          if (fillRef.current) fillRef.current.style.transform = `scaleX(${served / level.n})`;
@@ -196,9 +276,16 @@ export default function Level({
             const el = markRefs.current[i];
             if (!el) return;
             const s = served >= m ? 'on' : level.n - missed < m ? 'lost' : 'wait';
-            if (el.dataset.s === s) return;
-            if (s === 'on') tone('pop');
-            el.dataset.s = s;
+            if (el.dataset.s === s || onWay.has(i)) return;
+            if (s !== 'on' || !by) {
+               el.dataset.s = s;
+               return;
+            }
+            onWay.add(i);
+            flyStar(i, by, () => {
+               tone('pop');
+               el.dataset.s = 'on';
+            });
          });
       };
       rush.trays.forEach((_, i) => showTray(i));
@@ -210,22 +297,34 @@ export default function Level({
             if (c.k === 'open') {
                banner(t('open'), 'go');
                tone('pop');
+               rush.trays.forEach((_, i) => steam(i));
             } else if (c.k === 'give') {
                if (!rm) fly(c.tray, scene.spot(c.guest, c.item));
                showTray(c.tray);
+               const el = trayRefs.current[c.tray];
+               if (el) {
+                  el.classList.remove('no');
+                  restart(el, 'hop');
+               }
                tone('tick');
             } else if (c.k === 'served') {
                tone('grab');
-               count();
+               fates.push({ who: c.guest.who, happy: true });
+               count(c.guest);
             } else if (c.k === 'missed') {
                tone('thud');
+               fates.push({ who: c.guest.who, happy: false });
                count();
             } else if (c.k === 'oops') {
                const el = trayRefs.current[c.tray];
-               if (el) restart(el, 'no');
+               if (el) {
+                  el.classList.remove('hop');
+                  restart(el, 'no');
+               }
                tone('low');
             } else if (c.k === 'bake' || c.k === 'baked') {
                showTray(c.tray);
+               if (c.k === 'baked') steam(c.tray);
                tone(c.k === 'bake' ? 'tick' : 'pop');
             } else if (c.k === 'closed' && !over) {
                over = true;
@@ -238,6 +337,7 @@ export default function Level({
                      doneRef.current({
                         served,
                         missed,
+                        fates,
                         trace: { v: 1, ms: Math.round(tick * RUSH_DT * 1000), taps, oops, bakes, hidden, still: rm }
                      });
                   }, CLOSED_MS)

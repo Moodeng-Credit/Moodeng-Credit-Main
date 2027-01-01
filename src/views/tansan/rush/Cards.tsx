@@ -5,9 +5,12 @@ import { useTansanCopy } from '@/views/tansan/context';
 import { Felt, FeltStill, Hand } from '@/views/tansan/Felt';
 import type { RushResult, RushState } from '@/views/tansan/rush/api';
 import { type News, resultOf } from '@/views/tansan/rush/model';
-import { BreadPic, GuestPic, StarPic } from '@/views/tansan/rush/Pic';
+import { BITS } from '@/views/tansan/rush/more';
+import { BreadPic, GuestPic, GuestPlay, StarPic } from '@/views/tansan/rush/Pic';
+import type { Fate } from '@/views/tansan/rush/poses';
 import { ADULTS, type Bread, BREADS, type Who } from '@/views/tansan/rush/sim';
 import type { RushT } from '@/views/tansan/rush/strings';
+import { useArrived } from '@/views/tansan/rush/useArrived';
 import { tone } from '@/views/tansan/sound';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
@@ -122,10 +125,32 @@ export function NewsCard({
    );
 }
 
-/** The row of customers on top of the card: as many of the five smile as went home with their bread. */
+/** The row of customers on top of the card when it is not known who came: as many of the five smile as went home with their bread. */
 const CROWD: readonly Who[] = [ADULTS[0], ADULTS[3], ADULTS[1], ADULTS[5], ADULTS[2]];
 
-export type Ended = { level: number | 'daily'; served: number; n: number; r: RushResult | 'saving' | 'lost' | 'refused' };
+export type Ended = {
+   level: number | 'daily';
+   served: number;
+   n: number;
+   r: RushResult | 'saving' | 'lost' | 'refused';
+   /** Who came to this level (crowdOf). */
+   crowd?: Fate[];
+};
+
+/** Counts up from nothing to n while the stars land. With motion off it is simply there. */
+function Count({ n, rm, children }: { n: number; rm: boolean; children: (n: number) => string }) {
+   const [at, setAt] = useState(rm ? n : 0);
+   useEffect(() => {
+      if (rm) {
+         setAt(n);
+         return;
+      }
+      const step = Math.min(150, 900 / n);
+      const ids = Array.from({ length: n }, (_, i) => window.setTimeout(() => setAt(i + 1), 650 + i * step));
+      return () => ids.forEach((id) => window.clearTimeout(id));
+   }, [n, rm]);
+   return <>{children(at)}</>;
+}
 
 export function ResultCard({
    e,
@@ -174,6 +199,8 @@ export function ResultCard({
    const view = r ? resultOf(state, e.level, r) : null;
    const failed = e.r === 'lost' || e.r === 'refused';
    const smiling = Math.round((CROWD.length * e.served) / e.n);
+   const crowd = e.crowd?.length ? e.crowd : CROWD.map((who, i) => ({ who, happy: i < smiling }));
+   const sparks = useArrived(BITS) && !rm;
    const main = failed ? 'again' : view?.main;
    const act = { next: onNext, again: onAgain, all: onAll };
    return (
@@ -191,8 +218,8 @@ export function ResultCard({
                <FeltStill id="baker" className="alone" />
             ) : (
                <div className="crowd" aria-hidden="true">
-                  {CROWD.map((w, i) => (
-                     <GuestPic key={w} who={w} tall={70} happy={i < smiling} />
+                  {crowd.map((c, i) => (
+                     <GuestPlay key={c.who} who={c.who} tall={70} happy={c.happy} turn={i} />
                   ))}
                </div>
             )}
@@ -203,6 +230,7 @@ export function ResultCard({
                         <span key={i}>
                            <StarPic on={false} />
                            {i <= landed ? <StarPic on className="land" /> : null}
+                           {i <= landed && sparks ? [0, 1, 2].map((k) => <i key={k} className="bit spk" />) : null}
                         </span>
                      ))}
                   </div>
@@ -218,7 +246,9 @@ export function ResultCard({
                {r && r.paid > 0 ? (
                   <p className="pay" data-paid={r.paid}>
                      <Felt className="roll" name="roll.webp" />
-                     {t('paid', { n: r.paid })}
+                     <Count n={r.paid} rm={rm}>
+                        {(n) => t('paid', { n })}
+                     </Count>
                   </p>
                ) : null}
                {view?.lines.map((l) => (

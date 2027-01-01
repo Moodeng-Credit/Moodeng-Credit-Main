@@ -3,20 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ASSET } from '@/views/tansan/config';
 import { Felt } from '@/views/tansan/Felt';
-import { stillUrl } from '@/views/tansan/render/felt';
 import type { RushState } from '@/views/tansan/rush/api';
 import { allCleared, type Spot, spots } from '@/views/tansan/rush/model';
 import { StarPic } from '@/views/tansan/rush/Pic';
+import { Jeepney, Walker } from '@/views/tansan/rush/Road';
+import { rowOf, spotAt } from '@/views/tansan/rush/route';
 import type { RushT } from '@/views/tansan/rush/strings';
 
-/** The six straight stretches of road in street.webp, from the bottom up (% of its height), five levels on each. */
-const ROWS = [89.8, 71.5, 55.3, 37.3, 21.5, 7.3];
-const COLS = [10, 29, 48, 67, 86];
-export const spotAt = (level: number): [number, number] => {
-   const row = Math.min(ROWS.length - 1, Math.floor((level - 1) / COLS.length));
-   const c = (level - 1) % COLS.length;
-   return [COLS[row % 2 ? COLS.length - 1 - c : c], ROWS[row]];
-};
 const place = (level: number) => {
    const [left, top] = spotAt(level);
    return { left: `${left}%`, top: `${top}%` };
@@ -68,14 +61,8 @@ export function Street({
    onDaily: () => void;
 }) {
    const here = state.openLevel;
-   const [at, setAt] = useState(!rm && came != null ? came : here);
    const [shut, setShut] = useState<number | null>(null);
    const mapRef = useRef<HTMLDivElement>(null);
-   useEffect(() => {
-      if (at === here) return;
-      const id = window.setTimeout(() => setAt(here), 350);
-      return () => window.clearTimeout(id);
-   }, [at, here]);
    // she is what they look for: on a short phone the street opens where she stands
    useEffect(() => {
       const m = mapRef.current;
@@ -164,11 +151,8 @@ export function Street({
                   {t('locked', { n: shut - 1 })}
                </span>
             ) : null}
-            {done ? null : (
-               <span className="walker" style={place(at)} aria-hidden="true">
-                  <Felt name={stillUrl('baker')} />
-               </span>
-            )}
+            {rm ? null : <Jeepney mapRef={mapRef} row={rowOf(here)} />}
+            {done ? null : <Walker key={here} from={came} to={here} rm={rm} mapRef={mapRef} />}
          </div>
          <div className="sfoot">
             {error ? (

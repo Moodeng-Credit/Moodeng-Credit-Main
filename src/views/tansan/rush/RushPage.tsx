@@ -11,6 +11,7 @@ import { type RushRun, type RushState, useRushApi } from '@/views/tansan/rush/ap
 import { type Ended, NewsCard, ResultCard } from '@/views/tansan/rush/Cards';
 import Level, { type RushOutcome } from '@/views/tansan/rush/Level';
 import { afterFinish, type News, newsMark, newsOf, newsSeen } from '@/views/tansan/rush/model';
+import { crowdOf } from '@/views/tansan/rush/poses';
 import '@/views/tansan/rush/rush.css';
 import { openShop } from '@/views/tansan/rush/scene';
 import { Street } from '@/views/tansan/rush/Street';
@@ -113,7 +114,7 @@ export default function RushPage() {
    const finish = async (o: RushOutcome) => {
       if (!run || !state) return;
       const which: Which = run.daily ? 'daily' : run.level.level;
-      const base = { level: which, served: o.served, n: run.level.n };
+      const base = { level: which, served: o.served, n: run.level.n, crowd: crowdOf(o.fates) };
       setEnded({ ...base, r: 'saving' });
       const r = await api.finish(run.run, o.served, o.missed, o.trace);
       if (!live.current) return;
