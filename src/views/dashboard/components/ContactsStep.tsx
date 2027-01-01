@@ -183,14 +183,16 @@ const noMessengerReturnUrl = () => {
 // so the borrower leaves the app. Remember the attempt so coming back lands on the same code instead
 // of a fresh card (and a new code they haven't sent). Codes live 30 minutes.
 const PENDING_KEY = 'moodeng.messengerVerifyPending';
-const PENDING_TTL_MS = 25 * 60 * 1000;
+// They live 30 minutes on the server: five less here, so a code never dies between the copy and the send.
+export const MESSENGER_CODE_TTL_MS = 25 * 60 * 1000;
+/** `at` = when the code was made, never when it was last opened: a code does not get younger. */
 type PendingMessenger = { userId: string; code: string; link: string; at: number };
 
 const readPending = (userId: string): PendingMessenger | null => {
    try {
       const raw = window.sessionStorage.getItem(PENDING_KEY);
       const pending = raw ? (JSON.parse(raw) as PendingMessenger) : null;
-      return pending && pending.userId === userId && Date.now() - pending.at < PENDING_TTL_MS ? pending : null;
+      return pending && pending.userId === userId && Date.now() - pending.at < MESSENGER_CODE_TTL_MS ? pending : null;
    } catch {
       return null;
    }
@@ -283,6 +285,10 @@ export default function ContactsStep({
    // poll below picks it up exactly like the link path.
    const [messengerCode, setMessengerCode] = useState<string | null>(null);
    const [showTypedCode, setShowTypedCode] = useState(false);
+   // When the code on the card was made.
+   const codeMadeAt = useRef(0);
+   /** Too old: takes it off the card, gets a new one, true. Filled in further down (it needs the start of a new attempt). */
+   const renewRef = useRef<(from: 'back' | 'open' | 'tap') => boolean>(() => false);
    // The code that is on their phone now. It stays, so "Copied" stays too; a new code starts at "Copy" again.
    const [copiedCode, setCopiedCode] = useState<string | null>(null);
    const codeCopied = copiedCode !== null && copiedCode === messengerCode;
@@ -792,6 +798,7 @@ export default function ContactsStep({
       if (!pending) return;
       setMessengerLink(pending.link);
       setMessengerCode(pending.code);
+      codeMadeAt.current = pending.at;
       awaitingMessengerRef.current = true;
       track('contact_verify_resumed', { source, channel: 'messenger', seconds_since_open: secondsSince(pending.at) });
       showBackup('resumed');
@@ -892,10 +899,10 @@ export default function ContactsStep({
    }, [messengerLink, messengerVerified, userId, source, showBackup, requireAllLines]);
 
    const reopenMessenger = (location: 'card' | 'backup') => {
-      if (!messengerLink) return;
+      if (!messengerLink || renewRef.current('tap')) return;
       track('contact_verify_reopen_tapped', { source, channel: 'messenger', location, attempts: attemptsRef.current });
       leftAtRef.current = null;
-      if (messengerCode) writePending({ userId, code: messengerCode, link: messengerLink, at: Date.now() });
+      if (messengerCode) writePending({ userId, code: messengerCode, link: messengerLink, at: codeMadeAt.current });
       armNotOpenedCheck();
       // iOS: rendered as a real link, which opens Messenger by itself (see isIOSBrowser).
       if (!iosMessenger) openVerifyLink(messengerLink);
@@ -913,7 +920,7 @@ export default function ContactsStep({
 
    // `code`: only for the iPhone tap, where the code is not in the state yet.
    const copyMessengerCode = async (via: 'copy_button' | 'open_chat' | 'page_link' | 'link_tap', code = messengerCode) => {
-      if (!code) return;
+      if (!code || (code === messengerCode && renewRef.current('tap'))) return;
       // Straight from the tap: Facebook's iPhone browser refuses the modern copy call (Emma, 2026-10-17),
       // so copyTextFromTap tries the old one first, and tells us whether anything was copied.
       const result = await copyTextFromTap(code);
@@ -928,6 +935,7 @@ export default function ContactsStep({
    // link navigates by itself; this only copies the code and keeps the attempt for when they're back.
    const openMessengerChat = (event?: MouseEvent<HTMLAnchorElement>, link: string = MESSENGER_APP_CHAT_LINK, auto = false) => {
       if (!messengerCode) return;
+      if (renewRef.current('tap')) return event?.preventDefault();
       track('contact_verify_open_chat_tapped', {
          source,
          channel: 'messenger',
@@ -946,7 +954,7 @@ export default function ContactsStep({
       stampChatOpened();
       leftAtRef.current = null;
       awaitingMessengerRef.current = true;
-      writePending({ userId, code: messengerCode, link, at: Date.now() });
+      writePending({ userId, code: messengerCode, link, at: codeMadeAt.current });
       armNotOpenedCheck();
    };
 
@@ -954,7 +962,7 @@ export default function ContactsStep({
    const pageLinkTapped = () => {
       track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current, didnt_open: messengerDidntOpen });
       // iPhone inside Facebook's / Instagram's browser: only counted, as before.
-      if (!messengerCode || !(androidMessenger || iosMessenger)) return;
+      if (!messengerCode || !(androidMessenger || iosMessenger) || renewRef.current('tap')) return;
       // They chose the page: Messenger must not open on top of it when the countdown ends.
       setPasteCountdown(null);
       void copyMessengerCode('page_link');
@@ -962,7 +970,7 @@ export default function ContactsStep({
       // brings the code back if the phone dropped this page while they were away.
       stampChatOpened();
       awaitingMessengerRef.current = true;
-      writePending({ userId, code: messengerCode, link: messengerLink ?? MESSENGER_APP_CHAT_LINK, at: Date.now() });
+      writePending({ userId, code: messengerCode, link: messengerLink ?? MESSENGER_APP_CHAT_LINK, at: codeMadeAt.current });
    };
 
    // Android in Facebook's browser → Chrome. Facebook sometimes drops the link without a word: then show its own menu
@@ -981,7 +989,7 @@ export default function ContactsStep({
    // Android in Facebook's browser: the first tap copies the code and shows the paste card; Messenger
    // opens on its own when the countdown ends.
    const showPasteCard = () => {
-      if (!messengerCode) return;
+      if (!messengerCode || renewRef.current('tap')) return;
       void copyMessengerCode('open_chat');
       track('contact_verify_paste_card_shown', { source, channel: 'messenger', attempts: attemptsRef.current });
       setAutoOpenStuck(false);
@@ -993,7 +1001,7 @@ export default function ContactsStep({
    // app ignores it), so no countdown. The tap stamp still lets the bot connect them by timing
    // (sendpulse-events) if they open our chat without sending the code.
    const copyForFacebookApp = () => {
-      if (!messengerCode) return;
+      if (!messengerCode || renewRef.current('tap')) return;
       void copyMessengerCode('copy_button');
       if (!pasteCard) {
          track('contact_verify_paste_card_shown', { source, channel: 'messenger', attempts: attemptsRef.current, ios_host: 'facebook' });
@@ -1024,7 +1032,8 @@ export default function ContactsStep({
    }, [pasteCountdown]);
 
    // Messenger is opening (or about to): remember the attempt and start watching for the bot.
-   const beginMessengerWait = (code: string, link: string, flow: 'link' | 'link_tap') => {
+   const beginMessengerWait = (code: string, link: string, flow: 'link' | 'link_tap', madeAt: number) => {
+      codeMadeAt.current = madeAt;
       attemptsRef.current += 1;
       lastStartedAtRef.current = Date.now();
       firstStartedAtRef.current ??= lastStartedAtRef.current;
@@ -1043,7 +1052,7 @@ export default function ContactsStep({
       setMessengerCode(code);
       leftForMessengerRef.current = false;
       awaitingMessengerRef.current = true;
-      writePending({ userId, code, link, at: Date.now() });
+      writePending({ userId, code, link, at: madeAt });
       armNotOpenedCheck();
       startPolling('messenger');
    };
@@ -1059,7 +1068,7 @@ export default function ContactsStep({
       track('contact_verify_tapped', { source, channel: 'messenger', attempt: attemptsRef.current + 1 });
       clarityEvent('tapped_connect_messenger');
       setVerifyError('');
-      beginMessengerWait(preparedMessenger.code, preparedMessenger.link, 'link_tap');
+      beginMessengerWait(preparedMessenger.code, preparedMessenger.link, 'link_tap', preparedMessenger.at);
       // Still inside the tap, before the browser follows the link: copying needs it.
       void copyMessengerCode('link_tap', preparedMessenger.code);
       stampChatOpened();
@@ -1068,10 +1077,12 @@ export default function ContactsStep({
       setTapAgain(false);
    };
 
-   const handleVerify = async (channel: Channel) => {
+   const handleVerify = async (channel: Channel, renewal = false) => {
       // The tap itself, before the code request: a slow or failed start would otherwise leave no trace.
-      track('contact_verify_tapped', { source, channel, attempt: attemptsRef.current + 1 });
-      clarityEvent(`tapped_connect_${channel}`);
+      if (!renewal) {
+         track('contact_verify_tapped', { source, channel, attempt: attemptsRef.current + 1 });
+         clarityEvent(`tapped_connect_${channel}`);
+      }
       setVerifyError('');
       setStartingChannel(channel);
       try {
@@ -1080,6 +1091,7 @@ export default function ContactsStep({
          const { data: code, error } =
             channel === 'whatsapp' ? await getSupabaseBrowserClient().rpc('start_whatsapp_verification') : await requestMessengerCode();
          if (error || !code) throw error ?? new Error('No code returned');
+         if (channel === 'messenger') codeMadeAt.current = Date.now();
 
          const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code), await loadMessengerLinkStyle());
          if (channel === 'messenger' && iosMessenger) {
@@ -1133,9 +1145,10 @@ export default function ContactsStep({
             leftForMessengerRef.current = false;
             awaitingMessengerRef.current = true;
             writePending({ userId, code: String(code), link, at: Date.now() });
-            armNotOpenedCheck();
+            if (!renewal) armNotOpenedCheck();
          }
-         openVerifyLink(link);
+         // A renewed code never opens anything by itself: only their tap does.
+         if (!renewal) openVerifyLink(link);
          startPolling(channel);
       } catch (err) {
          console.error(`start verification failed (${channel})`, err);
@@ -1146,6 +1159,59 @@ export default function ContactsStep({
          setStartingChannel(null);
       }
    };
+
+   // A code dies after 30 minutes. The card kept showing it, and what they pasted then was refused without a word here. So an
+   // old one leaves the screen at once, and a new one comes: when they are back on the page, while the page stays open, and
+   // on a tap that would have copied or opened the old one.
+   const renewing = useRef(false);
+   const codeIsOld = () => Boolean(messengerCode) && !messengerVerified && Date.now() - codeMadeAt.current >= MESSENGER_CODE_TTL_MS;
+   const renewOldCode = (from: 'back' | 'open' | 'tap'): boolean => {
+      if (!codeIsOld()) return false;
+      if (renewing.current) return true;
+      renewing.current = true;
+      track('contact_verify_code_renewed', { source, channel: 'messenger', from, minutes_old: Math.round((Date.now() - codeMadeAt.current) / 60_000) });
+      writePending(null);
+      setPasteCountdown(null);
+      setPasteCard(false);
+      setExternalHowTo(false);
+      setMenuArmed(false);
+      setMessengerDidntOpen(false);
+      setShowTypedCode(false);
+      setMessengerCode(null);
+      setMessengerLink(null);
+      void (async () => {
+         // Connected in the meantime (they sent it in time): nothing to renew.
+         const { data } = await getSupabaseBrowserClient()
+            .from('users')
+            .select('messenger_verified_at, messenger_psid')
+            .eq('id', userId)
+            .maybeSingle();
+         if (isMessengerLinked(data, requireAllLines)) setMessengerVerified(true);
+         else await handleVerify('messenger', true);
+      })()
+         .catch(() => undefined)
+         .finally(() => {
+            renewing.current = false;
+         });
+      return true;
+   };
+   renewRef.current = renewOldCode;
+   useEffect(() => {
+      if (!messengerCode || messengerVerified) return undefined;
+      const back = () => {
+         if (document.visibilityState === 'visible') renewRef.current('back');
+      };
+      document.addEventListener('visibilitychange', back);
+      window.addEventListener('focus', back);
+      window.addEventListener('pageshow', back);
+      const timer = window.setInterval(() => renewRef.current('open'), 30_000);
+      return () => {
+         document.removeEventListener('visibilitychange', back);
+         window.removeEventListener('focus', back);
+         window.removeEventListener('pageshow', back);
+         window.clearInterval(timer);
+      };
+   }, [messengerCode, messengerVerified]);
 
    // Facebook done, only reminders left (2026-10-31: two Android borrowers sat on a greyed-out Continue
    // under the green check and left): Continue itself turns reminders on, then moves on. Chrome needs a

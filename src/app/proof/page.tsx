@@ -29,6 +29,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { askedCode, trackProofLink } from '@/lib/analytics/proofLink';
 import { type DoorCard, rowCard, rowOfItem } from '@/lib/doorFault';
+import { hasStoredSession } from '@/lib/inAppHandoff';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { type FaultCardWords, WEB_PAY_ROW, webPayCard, webPayDays } from '@/lib/paperFaults';
@@ -416,6 +417,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const askTurn = useRef(0);
    const addMore = useRef<HTMLInputElement | null>(null);
    const [addState, setAddState] = useState<'idle' | 'busy' | 'failed'>('idle');
+   /** They picked more than one go takes: said, never dropped without a word. */
+   const [leftOut, setLeftOut] = useState(false);
    const isSent = stage === 'submitted';
    const loadAsk = useCallback(async () => {
       if (preview) return;
@@ -506,13 +509,16 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    };
    const addAnswerFiles = async (list: FileList | null) => {
       const files = Array.from(list ?? []).slice(0, LINK_MAX_FILES);
+      setLeftOut((list?.length ?? 0) > LINK_MAX_FILES);
       const question = ask?.open[0];
       if (!files.length || !question) return;
       setAddState('busy');
       if (!(await onAnswer(question.id, files))) setAddState('failed');
    };
    const sendMore = async (item: string, list: FileList | null) => {
-      const files = Array.from(list ?? []);
+      // More than one go takes was refused as a whole, as if the internet were gone.
+      const files = Array.from(list ?? []).slice(0, LINK_MAX_FILES);
+      setLeftOut((list?.length ?? 0) > LINK_MAX_FILES);
       if (!files.length || moreBusy.current) return;
       moreBusy.current = true;
       picker.setBlocked(false);
@@ -1568,6 +1574,17 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'submitted' || stage === 'done' ? openedLine : null}
             {stage === 'submitted' || stage === 'done' ? linkAsk : null}
             {stage === 'submitted' || stage === 'done' ? lockedAsk : null}
+            {leftOut ? (
+               <p
+                  className="px-2 text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]"
+                  data-testid="proof-left-out"
+                  role="alert"
+               >
+                  {ask || canOpenMore || stage === 'open'
+                     ? `We took the first ${LINK_MAX_FILES}. Please add the rest too.`
+                     : `We took the first ${LINK_MAX_FILES}. Message us to send the rest.`}
+               </p>
+            ) : null}
             {askBox}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
@@ -1646,6 +1663,12 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {moreCards}
             {needsMore ? facebookButton : null}
             {moreBox}
+            {/* Opened from the app or from a message: there was no way from here to Home. Only for someone signed in on this phone. */}
+            {stage !== 'loading' && hasStoredSession() ? (
+               <a className={`${quietLink} inline-flex items-center self-center`} data-testid="proof-home" href="/dashboard">
+                  Go to my dashboard
+               </a>
+            ) : null}
          </div>
       </div>
    );

@@ -1,5 +1,10 @@
 // Thai for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'ไม่ว่างใช่ไหม ส่งข้อความหาเราเพื่อนัดเวลาใหม่',
+   'Go to my dashboard': 'ไปที่แดชบอร์ดของฉัน',
+   'This code is too old': 'รหัสนี้หมดอายุแล้ว',
+   'We took the first 6. Message us to send the rest.': 'เราเก็บ 6 ไฟล์แรกไว้ ส่งข้อความหาเราเพื่อส่งที่เหลือ',
+   'We took the first 6. Please add the rest too.': 'เราเก็บ 6 ไฟล์แรกไว้ กรุณาเพิ่มที่เหลือด้วย',
    // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
    'Add everything at once': 'เพิ่มทั้งหมดในครั้งเดียว',
    'All your screenshots, any order. We sort them.': 'ภาพหน้าจอทั้งหมดของคุณ เรียงอย่างไรก็ได้ เราจะจัดให้',

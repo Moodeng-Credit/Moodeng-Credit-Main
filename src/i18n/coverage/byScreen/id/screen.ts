@@ -1,5 +1,7 @@
 // Indonesian for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idScreen: Record<string, string> = {
+   'Your answers are saved. Press Back again to leave.': 'Jawabanmu tersimpan. Tekan Kembali lagi untuk keluar.',
+   'This answer is not sent yet. Press Back again to go back without it.': 'Jawaban ini belum terkirim. Tekan Kembali lagi untuk kembali tanpanya.',
    'Could not start. Check your connection and tap Start again.': 'Tidak bisa mulai. Cek koneksimu lalu ketuk Mulai lagi.',
    'This browser can’t record. Use your phone’s camera, or type your answer.': 'Browser ini tidak bisa merekam. Pakai kamera HP-mu, atau ketik jawabanmu.',
    'That is not a video. Please record one.': 'Itu bukan video. Silakan rekam satu.',
