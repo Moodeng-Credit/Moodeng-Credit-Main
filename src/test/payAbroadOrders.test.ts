@@ -190,3 +190,38 @@ describe('the team’s box for an order', () => {
       });
    });
 });
+
+describe('a payment on its way does not make the loan late', () => {
+   const sql = readFileSync('supabase/migrations/20270102230000_pay_abroad_on_time.sql', 'utf8');
+   const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
+
+   it('is asked for at "I sent it", and every hour while an order runs', () => {
+      expect(run).toContain("svc.rpc('pay_abroad_keep_on_time', { p_order: order.id })");
+      expect(sql).toContain("cron.schedule('pay-abroad-on-time-hourly', '40 * * * *', 'select app_private.pay_abroad_keep_on_time()')");
+   });
+
+   it('moves the due day the way every other move does, so no late check has to know about orders', () => {
+      expect(sql).toContain(
+         'insert into public.loan_extensions (loan_id, extended_by, previous_due_date, new_due_date, days_extended, reason)'
+      );
+      expect(sql).toContain('update public.loans set due_date = v_new, due_moved_days = due_moved_days + 1 where id = l.id;');
+   });
+
+   it('only for a receipt that came before the deadline, while the deadline is ahead and near, and 3 days at most', () => {
+      expect(sql).toContain(
+         'continue when v_deadline is null or o.sent_at >= v_deadline or now() >= v_deadline or v_deadline - now() > p_near;'
+      );
+      expect(sql).toContain("p_near interval default interval '26 hours'");
+      expect(sql).toContain('and x.due_moved_days < 3');
+      expect(sql).toContain('check (due_moved_days between 0 and 3)');
+      // A loan paid in parts is left alone: its next part's own day counts.
+      expect(sql).toContain('jsonb_array_length(l.repayment_schedule) = 0');
+      // One loan that cannot be moved never stops the borrower's "I sent it".
+      expect(sql).toContain('exception when others then');
+   });
+
+   it('cannot be called from a browser', () => {
+      expect(sql).toContain('revoke all on function public.pay_abroad_keep_on_time(uuid) from public, anon, authenticated;');
+      expect(sql).toContain('grant execute on function public.pay_abroad_keep_on_time(uuid) to service_role;');
+   });
+});
