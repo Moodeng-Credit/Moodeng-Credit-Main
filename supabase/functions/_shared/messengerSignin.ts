@@ -1,5 +1,5 @@
 // A sign-in link on Messenger for an account whose only way in is a text code (George, 2027-01-01).
-// The whole story, the limits and the switch: migration 20270102170000_messenger_signin.sql.
+// The whole story, the limits and the switch: migration 20270102210000_messenger_signin.sql.
 //
 //   forgot-password  { action: 'messenger_signin', phone }        → askForSigninLink   (the sign-in screen)
 //   sendpulse-events ?meta=1, a message from a person             → runSigninInbound   (their "hi" gets the link)

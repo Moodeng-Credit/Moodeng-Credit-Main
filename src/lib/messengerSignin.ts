@@ -7,7 +7,7 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
  * codes are ending, a lost number locks people out). The person types their number, sends us any message
  * from the Messenger they connected, and our reply is a link that signs them in: once, for 10 minutes.
  * Server side and the safety rules: supabase/functions/_shared/messengerSignin.ts and migration
- * 20270102170000_messenger_signin.sql. Switch: telegram_bot_settings.messenger_signin (off | test | on).
+ * 20270102210000_messenger_signin.sql. Switch: telegram_bot_settings.messenger_signin (off | test | on).
  */
 export const MESSENGER_SIGNIN_PATH = '/auth/messenger';
 
