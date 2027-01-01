@@ -165,8 +165,8 @@ describe('her place, mounted', () => {
       for (let i = 0; i < 8; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
    };
    const Place = ({ best }: { best: number | null }) => {
-      const { room } = useRoom();
-      return createElement(WaitHubView, { phpRate: 58.5, room, bestStreak: best }) as ReactElement;
+      const { pending, room } = useRoom();
+      return createElement(WaitHubView, { phpRate: 58.5, room, roomPending: pending, bestStreak: best }) as ReactElement;
    };
    const mount = async (presets: string[], best: number | null = 0, change?: (api: PandesalApi) => Partial<PandesalApi>) => {
       const world = makeWorld(...presets);
@@ -201,6 +201,25 @@ describe('her place, mounted', () => {
       expect(host.querySelector('[data-room],[data-roomlist],[data-trophies]')).toBeNull();
       expect(host.querySelector('[data-feet]')).toBeTruthy();
       expect(w.events.some((e) => e.kind.startsWith('room_'))).toBe(false);
+   });
+   it('a slow read of her room holds nothing up: the page is there, her things come into the painted room', async () => {
+      let answer: () => void = () => {};
+      const wait = new Promise<void>((r) => {
+         answer = r;
+      });
+      const w = await mount(['room'], 0, (api) => ({ wardrobe: () => wait.then(() => api.wardrobe()) }));
+      expect(host.querySelector('[data-room] .room-bg')).toBeTruthy();
+      expect(host.querySelector('[data-testid=hub-feed]')).toBeTruthy();
+      expect(host.querySelector('[data-tile=bakery]')).toBeTruthy();
+      expect(host.querySelector('[data-roomwait]')).toBeTruthy();
+      expect(host.querySelector('[data-roomlist]')).toBeNull();
+      expect(w.events.some((e) => e.kind.startsWith('room_'))).toBe(false);
+      const scene = host.querySelector('[data-room]');
+      answer();
+      await flush();
+      expect(host.querySelector('[data-room]')).toBe(scene);
+      expect(host.querySelector('[data-roomwait]')).toBeNull();
+      expect(host.querySelector('[data-roomlist]')).toBeTruthy();
    });
    it('everything the hub offered is still there, plus the races and her wardrobe', async () => {
       const w = await mount(['room']);

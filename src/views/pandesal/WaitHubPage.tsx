@@ -309,6 +309,7 @@ export function WaitHubView({
    initialView,
    extraTile,
    room = null,
+   roomPending = false,
    bestStreak = null
 }: {
    phpRate: number;
@@ -316,6 +317,8 @@ export function WaitHubView({
    extraTile?: ReactNode;
    /** Her room (useRoom); null = the page without it. */
    room?: RoomState | null;
+   /** Her room is still being read: the empty painted room holds its place, and her things appear in it. */
+   roomPending?: boolean;
    /** Their longest on-time run, for the trophies; null = not known (no trophies are drawn). */
    bestStreak?: number | null;
 }) {
@@ -373,6 +376,7 @@ export function WaitHubView({
    useEffect(() => {
       api.event('hub_open', { lang, from_spin: fromSpin });
    }, [api, lang, fromSpin]);
+   const inRoom = Boolean(room) || roomPending;
    const hasRoom = Boolean(room) && Boolean(h) && Boolean(parts);
    const roomOwned = room?.room.filter((i) => i.owned).length ?? 0;
    const roomSeen = useRef(false);
@@ -400,7 +404,18 @@ export function WaitHubView({
       return () => window.clearTimeout(t);
    }, [fx, still]);
 
-   if (hubQ.isLoading) return <div className="pdl-cell" aria-busy="true" style={{ height: 480 }} />;
+   if (hubQ.isLoading)
+      return (
+         <div className="pdl-cell" aria-busy="true" style={{ minHeight: 480 }}>
+            {inRoom ? (
+               <div className="ph home t-home place">
+                  <RoomScene lang={lang} items={[]} best={null} fresh={null}>
+                     <Edge />
+                  </RoomScene>
+               </div>
+            ) : null}
+         </div>
+      );
    if (!h || !parts) {
       return (
          <div className="pdl-cell">
@@ -739,10 +754,10 @@ export function WaitHubView({
    const waiting = h.limitClaims.total > 0;
    return (
       <div className="pdl-cell">
-         <div className={`ph home t-home${room ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : ''}`} data-hubhome>
-            {room ? (
-               <div ref={sceneRef} className="room-wrap">
-                  <RoomScene lang={lang} items={room.room} best={bestStreak} fresh={fresh}>
+         <div className={`ph home t-home${inRoom ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : ''}`} data-hubhome>
+            {inRoom ? (
+               <div ref={sceneRef} className="room-wrap" aria-busy={roomPending || undefined}>
+                  <RoomScene lang={lang} items={room?.room ?? []} best={room ? bestStreak : null} fresh={fresh}>
                      <Hip pose={fresh ? 'star' : (feed?.pose ?? 'ready')} alt={ht(lang, 'altM')} outfit={outfit} />
                      <img className="roll" src={PDL_ART('roll')} alt="" draggable={false} />
                      {HEART}
@@ -778,7 +793,7 @@ export function WaitHubView({
             )}
             <div className="body">
                {/* With the room the same three things stand right below as a button and tiles. */}
-               {room ? null : (
+               {inRoom ? null : (
                   <div className="today" aria-label={ht(lang, 'today')}>
                      {feed ? (
                         <button
@@ -841,7 +856,7 @@ export function WaitHubView({
                         ))}
                      </div>
                      {feed.milestoneLine ? <p className="feet7">{feed.milestoneLine}</p> : null}
-                     {room && feed.fed ? null : (
+                     {inRoom && feed.fed ? null : (
                         <Go
                            label={once.busy ? ht(lang, 'busy') : feed.button.label}
                            onClick={doFeed}
@@ -864,9 +879,12 @@ export function WaitHubView({
                      />
                      {bestStreak !== null ? <TrophyShelf lang={lang} best={bestStreak} /> : null}
                   </>
+               ) : roomPending ? (
+                  // the list of things for her room comes here: its space is kept, so the tiles below stay put
+                  <div className="rl rl-wait" aria-hidden="true" data-roomwait />
                ) : null}
                <div className="tiles">
-                  {room && h.on.spend && h.on.games ? (
+                  {inRoom && h.on.spend && h.on.games ? (
                      <button type="button" className="tile pad" data-tile="races" onClick={() => navigate(PLAY_PATH)}>
                         {CHEV}
                         <h3>{ht(lang, 'raceT')}</h3>
@@ -874,7 +892,7 @@ export function WaitHubView({
                         <img className="art" src={PDL_ART('h-dance')} alt="" draggable={false} />
                      </button>
                   ) : null}
-                  {room && parts.bakery ? (
+                  {inRoom && parts.bakery ? (
                      <button
                         type="button"
                         className="tile pad"
@@ -953,7 +971,9 @@ export default function WaitHubPage() {
    // "3 things to know before your call" (switch call_lesson): a tile while the switch is on for them.
    const userId = useSelector((state: RootState) => state.auth.user?.id ?? null);
    const { state: callLesson } = useCallLesson(userId);
+   // The page never waits for this read (up to 6 seconds on a bad connection).
    const { pending, room } = useRoom();
+   const inRoom = pending || Boolean(room);
    const bestStreak = useBestOnTimeStreak();
    const lessonTile =
       callLesson?.on === true ? (
@@ -967,18 +987,12 @@ export default function WaitHubPage() {
       <main className={`pdl-hub${still ? ' still' : ''}`} lang={lang === 'fil' ? 'fil' : 'en'}>
          <div className="top-bar">
             <Link to="/dashboard">← {ht(lang, 'back')}</Link>
-            {room ? <h1>{ht(lang, 'title')}</h1> : null}
+            {inRoom ? <h1>{ht(lang, 'title')}</h1> : null}
          </div>
-         {pending ? (
-            <div className="pdl-cell" aria-busy="true" style={{ height: 480 }} />
-         ) : (
-            <>
-               {/* The daily loop (spend on only; nothing otherwise): below the room when there is one. */}
-               {room ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}
-               <WaitHubView extraTile={lessonTile} phpRate={phpRate} room={room} bestStreak={bestStreak} />
-               {room ? <TodayCard className="mx-auto w-full max-w-[370px]" /> : null}
-            </>
-         )}
+         {/* The daily loop (spend on only; nothing otherwise): below the room when there is one. */}
+         {inRoom ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}
+         <WaitHubView extraTile={lessonTile} phpRate={phpRate} room={room} roomPending={pending} bestStreak={bestStreak} />
+         {inRoom ? <TodayCard className="mx-auto w-full max-w-[370px]" /> : null}
       </main>
    );
 }
