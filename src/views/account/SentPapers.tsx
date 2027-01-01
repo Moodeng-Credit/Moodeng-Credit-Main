@@ -50,6 +50,35 @@ const SIGN: Record<SentState, { icon: ReactNode; box: string; word: string }> = 
    }
 };
 
+// The kind of paper, in a picture (never the paper itself: a phone cannot read stored papers back). The guides' own art.
+const GUIDES = '/papers-guides';
+const FAULTS = '/papers-faults';
+const PAGE = `${GUIDES}/photo.webp`;
+export const PAPER_PICTURE: Record<SentPaper['what'], string> = {
+   gcash: '/bank-logos/gcash.webp',
+   maya: '/bank-logos/maya.webp',
+   bank: `${GUIDES}/history.webp`,
+   history: `${GUIDES}/history.webp`,
+   payslip: `${GUIDES}/payslip.webp`,
+   earnings: `${GUIDES}/earnings.webp`,
+   coe: PAGE,
+   contract: PAGE,
+   permit: PAGE,
+   sss: PAGE,
+   remittance: `${FAULTS}/wrong_paper-lands.webp`,
+   bill: `${GUIDES}/bill.webp`,
+   gscore: `${GUIDES}/gscore.webp`,
+   id_card: `${FAULTS}/wrong_paper-id_card.webp`,
+   credit_card: `${FAULTS}/wrong_paper-credit_card.webp`,
+   loan_schedule: `${FAULTS}/wrong_paper-loan_schedule.webp`,
+   chat: `${FAULTS}/wrong_paper-chat.webp`,
+   home_screen: `${FAULTS}/wrong_paper-home_screen.webp`,
+   receipt: PAGE,
+   photo: `${FAULTS}/wrong_paper-photo.webp`,
+   pdf: `${FAULTS}/locked_pdf.webp`,
+   paper: PAGE
+};
+
 /** `needed`: the link that waits for something from them, or null. */
 export type SentPapersPreview = { papers: SentPaper[] | null; needed?: string | null; now?: number };
 
@@ -181,14 +210,27 @@ function Row({
    const send = () => paper.to && onSend(paper.to);
    return (
       <li className="flex gap-3 py-4" data-state={paper.state}>
-         <span aria-hidden="true" className={`mt-px grid size-7 shrink-0 place-items-center rounded-full ${sign.box}`}>
-            {sign.icon}
-         </span>
+         <img
+            alt=""
+            aria-hidden="true"
+            className={`mt-0.5 size-14 shrink-0 object-contain ${paper.what === 'gcash' || paper.what === 'maya' ? 'rounded-[14px] p-1.5' : ''}`}
+            decoding="async"
+            draggable={false}
+            height={56}
+            loading="lazy"
+            src={PAPER_PICTURE[paper.what]}
+            width={56}
+         />
          <div className="flex min-w-0 flex-1 flex-col">
             <p className={TITLE}>{words.title}</p>
             {words.days ? <p className="mt-0.5 text-[15px] leading-[20px] text-[#3b2f4a] dark:text-[#e6def2]">{words.days}</p> : null}
             <p className={`mt-0.5 text-[14px] leading-[19px] ${SOFT}`}>{words.sent}</p>
-            <p className={`mt-1.5 text-[15px] font-semibold leading-[20px] ${sign.word}`}>{words.state}</p>
+            <p className={`mt-1.5 flex items-center gap-2 text-[15px] font-semibold leading-[20px] ${sign.word}`}>
+               <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full ${sign.box}`}>
+                  {sign.icon}
+               </span>
+               <span>{words.state}</span>
+            </p>
             {words.reason ? <p className="mt-0.5 text-[15px] leading-[20px] text-[#594d65] dark:text-[#d9cfe8]">{words.reason}</p> : null}
             {words.button ? (
                isFilled ? (

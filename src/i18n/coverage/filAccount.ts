@@ -32,6 +32,7 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'All ✓': 'Lahat ✓', // FIL: native check
    'Your address': 'Address mo', // FIL: native check
    'Tick the box first': 'I-tick muna ang box', // FIL: native check
    'Paste your address first': 'I-paste muna ang address mo', // FIL: native check

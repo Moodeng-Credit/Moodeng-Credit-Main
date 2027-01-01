@@ -1,6 +1,8 @@
 // A page that reloads itself in the middle (staleChunkReload.ts) costs nothing: what was typed or picked is there again, and a
 // file or recording that could not survive is said. And a payment that went through and is not written down yet.
 // Every name, id and amount here is made up.
+import { existsSync } from 'node:fs';
+
 import { act, createElement as h, type ReactElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -14,9 +16,11 @@ import { isToastActionAvailable } from '@/components/ToastSystem/config/utils';
 
 import { TypeBox } from '@/app/screen/intake/interviewCards/cards';
 import { AnswerRecorder } from '@/app/screen/page';
+import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { clearPendingBasePayment, markPendingBasePaymentHeld, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { dropKept, readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
 import { reloadOnceForStaleChunk } from '@/lib/staleChunkReload';
+import { PAPER_PICTURE } from '@/views/account/SentPapers';
 import JobStep from '@/views/dashboard/components/JobStep';
 import SickStep from '@/views/dashboard/components/SickStep';
 import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
@@ -210,5 +214,32 @@ describe('a payment that is not written down yet', () => {
       const config = TOAST_CONFIGS.payment_recording;
       expect(config.title).toBe('Payment sent');
       expect(isToastActionAvailable(config.buttonAction)).toBe(true);
+   });
+});
+
+describe('the guide cards', () => {
+   const cards = (ready: boolean, more: Partial<GuideCard> = {}): GuideCard[] => [
+      { key: 'paste', title: 'Paste', canContinue: ready, waitsFor: 'Paste your address first', doneLabel: 'Next', ...more },
+      { key: 'last', title: 'Last', doneLabel: 'I got my pesos' }
+   ];
+   const guide = (list: GuideCard[]) => h(GuideCards, { appName: 'App', cards: list, onOpenApp: () => undefined, onFinish: () => undefined });
+   it('a tap too early says what comes first, and does not go on', async () => {
+      await show(guide(cards(false)));
+      await tap('Next');
+      expect(text()).toContain('Paste your address first');
+      expect(host.querySelector('[data-guide-card] h3')?.textContent).toBe('Paste');
+   });
+   it('"Not yet" is a plain second way, and does not finish the card', async () => {
+      const onTap = vi.fn();
+      await show(guide(cards(true, { second: { label: 'Not yet', onTap } })));
+      await tap('Not yet');
+      expect(onTap).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('[data-guide-card] h3')?.textContent).toBe('Paste');
+   });
+});
+
+describe('My papers', () => {
+   it('every kind has a picture that is in the app', () => {
+      for (const file of Object.values(PAPER_PICTURE)) expect(existsSync(`public${file}`), file).toBe(true);
    });
 });

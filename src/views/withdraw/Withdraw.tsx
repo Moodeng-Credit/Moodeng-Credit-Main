@@ -1843,8 +1843,9 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                <GoldCard className="items-center !gap-2 py-5 text-center">
                   <span className="text-[44px] font-extrabold leading-[48px] tracking-[-0.02em]">≈ {fiat(shownUsdc)}</span>
                   <span className="text-[16px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">{shownUsdc} USDC</span>
-                  <div className="mt-2 flex w-full items-center gap-2">
-                     <div className="flex min-h-[52px] min-w-0 flex-1 items-center rounded-[14px] border-2 border-[#ecdfb8] bg-white px-3 dark:border-[#4a3d1c] dark:bg-[#1a1524]">
+                  <div className="mt-2 flex w-full flex-wrap items-center justify-center gap-2">
+                     {/* Room for the whole number, also with the phone's biggest text: then "All" goes under it. */}
+                     <div className="flex min-h-[52px] min-w-[150px] flex-1 items-center rounded-[14px] border-2 border-[#ecdfb8] bg-white px-3 dark:border-[#4a3d1c] dark:bg-[#1a1524]">
                         <input
                            type="text"
                            inputMode="decimal"
@@ -1852,7 +1853,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                            onChange={(e) => setAmount(e.target.value)}
                            placeholder="0"
                            aria-label="Amount in USDC"
-                           className="min-w-0 flex-1 bg-transparent text-[22px] font-extrabold outline-none"
+                           className="w-0 min-w-[3ch] flex-1 bg-transparent text-[22px] font-extrabold outline-none"
                         />
                         <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">USDC</span>
                      </div>

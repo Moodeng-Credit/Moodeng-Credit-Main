@@ -1,5 +1,6 @@
 // Thai for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thRepay: Record<string, string> = {
+   'All ✓': 'ทั้งหมด ✓',
    'Your address': 'ที่อยู่ของคุณ',
    'Tick the box first': 'ติ๊กช่องก่อน',
    'Paste your address first': 'วางที่อยู่ก่อน',

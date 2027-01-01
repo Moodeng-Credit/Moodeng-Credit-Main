@@ -1,5 +1,6 @@
 // Indonesian for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idRepay: Record<string, string> = {
+   'All ✓': 'Semua ✓',
    'Your address': 'Alamatmu',
    'Tick the box first': 'Centang kotaknya dulu',
    'Paste your address first': 'Tempel alamatmu dulu',

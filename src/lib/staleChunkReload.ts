@@ -8,12 +8,12 @@ export const isStaleChunkError = (message: unknown): boolean => {
    return /dynamically imported module|is not a valid javascript mime type|importing a module script failed/i.test(message);
 };
 
-const BROKEN_WORDS: Record<string, [title: string, line: string, button: string]> = {
-   en: ['This page needs a fresh start', 'What you typed is kept.', 'Try again'],
-   fil: ['Kailangang i-load ulit ang page na ito', 'Naka-save ang mga na-type mo.', 'Subukan ulit'], // FIL: native check
-   id: ['Halaman ini perlu dimuat ulang', 'Yang kamu ketik tetap tersimpan.', 'Coba lagi'],
-   th: ['ต้องโหลดหน้านี้ใหม่', 'สิ่งที่คุณพิมพ์ไว้ยังอยู่', 'ลองอีกครั้ง'],
-   vi: ['Cần tải lại trang này', 'Những gì bạn đã nhập vẫn còn.', 'Thử lại']
+const BROKEN_WORDS: Record<string, [title: string, button: string]> = {
+   en: ['This page needs a fresh start', 'Try again'],
+   fil: ['Kailangang i-load ulit ang page na ito', 'Subukan ulit'], // FIL: native check
+   id: ['Halaman ini perlu dimuat ulang', 'Coba lagi'],
+   th: ['ต้องโหลดหน้านี้ใหม่', 'ลองอีกครั้ง'],
+   vi: ['Cần tải lại trang này', 'Thử lại']
 };
 const BROKEN_ID = 'page-needs-reload';
 
@@ -29,7 +29,7 @@ export const showBrokenPage = () => {
    } catch {
       // Storage blocked: English.
    }
-   const [title, line, button] = BROKEN_WORDS[locale] ?? BROKEN_WORDS.en;
+   const [title, button] = BROKEN_WORDS[locale] ?? BROKEN_WORDS.en;
    const dark = document.documentElement.classList.contains('dark');
    const box = document.createElement('div');
    box.id = BROKEN_ID;
@@ -46,16 +46,13 @@ export const showBrokenPage = () => {
    const heading = document.createElement('p');
    heading.textContent = title;
    heading.style.cssText = 'margin:0;max-width:320px;font-size:20px;line-height:25px;font-weight:700';
-   const words = document.createElement('p');
-   words.textContent = line;
-   words.style.cssText = 'margin:0;max-width:320px;font-size:16px;line-height:22px';
    const again = document.createElement('button');
    again.type = 'button';
    again.textContent = button;
    again.style.cssText =
       'margin-top:8px;min-height:52px;min-width:200px;padding:0 28px;border:0;border-radius:16px;background:#6b55f7;color:#fff;font:inherit;font-size:17px;font-weight:700';
    again.addEventListener('click', () => window.location.reload());
-   box.append(picture, heading, words, again);
+   box.append(picture, heading, again);
    document.body.append(box);
    again.focus();
 };

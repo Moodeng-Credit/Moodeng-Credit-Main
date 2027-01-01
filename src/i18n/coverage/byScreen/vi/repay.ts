@@ -1,5 +1,6 @@
 // Vietnamese for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viRepay: Record<string, string> = {
+   'All ✓': 'Tất cả ✓',
    'Your address': 'Địa chỉ của bạn',
    'Tick the box first': 'Đánh dấu ô trước',
    'Paste your address first': 'Dán địa chỉ trước',

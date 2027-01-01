@@ -323,7 +323,7 @@ export function CopyAmountField({
             <button
                type="button"
                onClick={copy}
-               className={`ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] px-3.5 text-[14px] font-extrabold text-white transition active:scale-[0.97] ${
+               className={`ml-auto inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-[10px] px-3.5 text-[14px] font-extrabold text-white transition active:scale-[0.97] ${
                   state === 'copied' ? 'bg-[#2f8a4a]' : 'bg-[#6010D2]'
                }`}
             >
