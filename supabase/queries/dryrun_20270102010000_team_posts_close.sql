@@ -813,12 +813,14 @@ $function$;
 
 -- ── 9. Nothing asks for ever ───────────────────────────────────────────────────
 -- The kinds that lose their mark after some days. NOT here, on purpose: money somebody is owed or a claim somebody made never runs out
--- (money, referral_payout, interest_refund, affiliate_invoice, voucher, referral_claim), and loan cards are no question (loan).
+-- (money, referral_payout, interest_refund, affiliate_invoice, voucher, referral_claim), and loan cards are no question (loan). Call and
+-- ID cards (loan_access, kyc_tries, kyc_review) change their own buttons as they go ("Showed up" turns into the yes or no for a loan): the
+-- ageing edit is made from the card as it was first posted and would put the first buttons back, so they never age either.
 create or replace function app_private.team_post_ages(p_kind text) returns boolean
  language sql immutable set search_path to ''
 as $function$
   select p_kind in ('paper', 'prescreen_card', 'proof_link', 'proof_read', 'request_open', 'requests_wait', 'call_soon', 'in_call', 'help', 'cashout_help',
-    'person_decide', 'bets', 'file_find', 'id_declined', 'security', 'messenger', 'loan_access', 'kyc_tries', 'kyc_review', 'reminder_answer')
+    'person_decide', 'bets', 'file_find', 'id_declined', 'security', 'messenger', 'reminder_answer')
 $function$;
 
 -- Every 10 minutes: first what is over and no trigger saw (a row that was deleted, a call 2 hours ago), then what is open too long. A few at a
