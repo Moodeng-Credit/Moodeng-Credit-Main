@@ -159,7 +159,7 @@ const open = async (user: object, extra: Record<string, unknown> = {}) => {
       onAutoSubmitStarted: vi.fn(),
       isSubmitting: false,
       availableCreditLimit: 15,
-      startOnReferralStep: false,
+      offersInviteCode: false,
       requireBorrowerContextStep: false,
       loanFlow: 'approval',
       ...extra

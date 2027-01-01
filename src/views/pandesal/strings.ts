@@ -352,6 +352,8 @@ export const HUB_STRINGS = {
    raceT: { en: 'Races', fil: 'Mga karera' },
    raceS: { en: "Race Moodeng's friends", fil: 'Makipagkarera sa mga kaibigan ni Moodeng' },
    roomAlt: { en: "Moodeng's room", fil: 'Kwarto ni Moodeng' },
+   mooTap: { en: 'Moodeng. Tap to make her giggle', fil: 'Si Moodeng. Pindutin para mapatawa siya' },
+   mooAsleep: { en: 'Moodeng is asleep', fil: 'Tulog si Moodeng' },
    roomT: { en: 'For her room', fil: 'Para sa kwarto niya' },
    roomGet: { en: 'Get it', fil: 'Kunin' },
    roomIn: { en: 'In her room', fil: 'Nasa kwarto na niya' },

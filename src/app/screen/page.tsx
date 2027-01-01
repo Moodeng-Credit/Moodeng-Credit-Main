@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
@@ -27,6 +27,7 @@ import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
+import EmmaLine from '@/app/screen/EmmaLine';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
@@ -2096,33 +2097,35 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
             {stage === 'intro' ? (
                <div className={card}>
+                  {/* One small step first (owner, 2027-01-01): this card opened with "About 30 minutes" and a list of six
+                      jobs, two with the camera, before they had typed their name, and about 9 of 82 left right here. Now:
+                      the name, what they already did, and the rest in one line. The time is still said, lower down. */}
                   <ConnectHero
                      image={CONNECT_HIPPOS.hello}
-                     subtitle={`${intakeOffered ? 'About 30 minutes' : 'About 15 minutes'}. It helps the team get to know you before you apply.`}
+                     subtitle="Start with your name. We go one small step at a time."
                      title="Say hi to Moodeng!"
                      trail={trail('You')}
                   />
-                  <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8] [&>li]:pl-6 [&>li]:-indent-6">
-                     {videos.length ? <li>▶️ Watch {videos.length === 1 ? '1 short video' : `${videos.length} short videos`}</li> : null}
-                     {questions.some((q) => q.kind === 'text') ? (
-                        <li>✍️ Answer {questions.filter((q) => q.kind === 'text').length} quick questions</li>
-                     ) : null}
-                     {questions.some((q) => q.kind !== 'text') ? <li>🤳 Record a short video of yourself (camera needed)</li> : null}
-                     {v2 ? <li>💼 Show us your job with your camera</li> : null}
-                     {askProof ? <li>📄 Send 1 month of proof of income</li> : null}
-                     {intakeOffered ? <li>💰 A few taps about your money, and proof of your income</li> : null}
-                     {v2 ? <li>🩺 One health question</li> : null}
-                  </ul>
+                  <EmmaLine>Hi, I’m Emma from Moodeng. This helps me and the team get to know you before you apply.</EmmaLine>
+                  {signedIn || preview ? (
+                     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[15px] leading-[20px] text-[#594d65] dark:text-[#d9cfe8]">
+                        <li className="flex items-center gap-1.5">
+                           <Check aria-hidden="true" className="size-4 shrink-0 text-[#1a8f4c] dark:text-[#7be0a0]" strokeWidth={3} />
+                           <span>Account made</span>
+                        </li>
+                        {authUser?.hasVerifiedContact || preview ? (
+                           <li className="flex items-center gap-1.5">
+                              <Check aria-hidden="true" className="size-4 shrink-0 text-[#1a8f4c] dark:text-[#7be0a0]" strokeWidth={3} />
+                              <span>We can message you</span>
+                           </li>
+                        ) : null}
+                     </ul>
+                  ) : null}
                   {ranOut ? (
                      <p className="rounded-xl bg-[#fff4e0] px-3 py-2 text-[14px] font-semibold leading-[19px] text-[#9a5b00]" role="status">
                         Your earlier answers ran out after 20 hours. Please start again.
                      </p>
                   ) : null}
-                  {/* What to have at hand, and that stopping is fine: people who met the papers step unready left. */}
-                  <div className="flex flex-col gap-1 rounded-xl bg-[#f4f0ff] px-3 py-2 text-[14px] leading-[19px] text-[#594d65] dark:bg-[#2a2140] dark:text-[#d9cfe8]">
-                     {intakeOffered || askProof ? <p>Have ready: 1 month of proof of income, like payslips or your GCash history.</p> : null}
-                     <p>Need a break? Come back within 20 hours. Your answers are saved.</p>
-                  </div>
                   <div>
                      <label className="mb-1.5 block text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe8]" htmlFor="screen-name">
                         Your full name
@@ -2139,6 +2142,22 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         }}
                         value={name}
                      />
+                  </div>
+                  <p className="text-[15px] leading-[20px] text-[#594d65] dark:text-[#d9cfe8]">
+                     {v2 && (intakeOffered || askProof)
+                        ? 'Then a few questions, a short video, your job and your income.'
+                        : questions.some((q) => q.kind !== 'text')
+                          ? 'Then a few questions and a short video.'
+                          : 'Then a few questions.'}
+                  </p>
+                  {/* What to have at hand, and that stopping is fine: people who met the papers step unready left. */}
+                  <div className="flex flex-col gap-1 rounded-xl bg-[#f4f0ff] px-3 py-2 text-[14px] leading-[19px] text-[#594d65] dark:bg-[#2a2140] dark:text-[#d9cfe8]">
+                     {intakeOffered || askProof ? <p>Have ready: 1 month of proof of income, like payslips or your GCash history.</p> : null}
+                     <p>
+                        {intakeOffered
+                           ? 'About 30 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.'
+                           : 'About 15 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.'}
+                     </p>
                   </div>
                   {/* Start stays on the screen: the list is longer than a small phone, and people left here without seeing it. */}
                   <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col gap-2 rounded-b-[20px] bg-white px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 dark:bg-dv2-card">

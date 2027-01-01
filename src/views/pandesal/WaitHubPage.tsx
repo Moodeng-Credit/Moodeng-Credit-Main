@@ -6,7 +6,7 @@
 // scene headers, Moodeng cut-outs, numbers on painted objects, one purple button per card, gold only for
 // rewards. Everything comes from hub_state() and the contract's actions; each part shows only when the server
 // sends it. The "+$1 for sure" bar is gone (2026-12-06): every screen opens on home.
-import { cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { cloneElement, type MouseEvent, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -21,11 +21,17 @@ import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import type { RootState } from '@/store/store';
 import { PANDESAL_KEYS, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
-import { PDL_ART } from '@/views/pandesal/art';
+import { PDL_ART, RollIcon } from '@/views/pandesal/art';
 import { BAKERY_PATH, PLAY_PATH, useWornOutfitWhen, WARDROBE_HASH } from '@/views/pandesal/entry';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine } from '@/views/pandesal/hubModel';
+import { takeArrivals, useArrivals } from '@/views/pandesal/moo/arrivals';
+import { flyRolls } from '@/views/pandesal/moo/fly';
+import LiveMoo from '@/views/pandesal/moo/LiveMoo';
+import { MEAL_MS, ROLL_MS } from '@/views/pandesal/moo/model';
+import type { MooHandle } from '@/views/pandesal/moo/Moo';
+import { useDialogUp } from '@/views/pandesal/moo/useDialogUp';
 import '@/views/pandesal/pandesal.css';
-import { NearestLine } from '@/views/pandesal/Purse';
+import { NearestLine, PurseButton } from '@/views/pandesal/Purse';
 import { PlayShelf, RoomList, RoomScene, type RoomState, TrophyShelf, usePlayPrizes, useRoom } from '@/views/pandesal/Room';
 import { bt, ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
@@ -141,7 +147,17 @@ function Hip({ pose, alt, outfit = null }: { pose: string; alt: string; outfit?:
    if (outfit && pose !== 'sleep') return <img className="hip dressed" src={outfit.src} alt={outfit.alt} draggable={false} />;
    return <img className="hip" src={PDL_ART(`h-${pose}`)} alt={alt} draggable={false} />;
 }
-function Go({ label, onClick, disabled, testId }: { label: string; onClick: () => void; disabled?: boolean; testId?: string }) {
+function Go({
+   label,
+   onClick,
+   disabled,
+   testId
+}: {
+   label: string;
+   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+   disabled?: boolean;
+   testId?: string;
+}) {
    return (
       <div className="ft">
          <button type="button" className="go" onClick={onClick} disabled={disabled} data-testid={testId}>
@@ -355,11 +371,19 @@ export function WaitHubView({
       refetchOnWindowFocus: false
    });
    const [view, setView] = useState<HubView>(initialView ?? 'home');
-   const [fx, setFx] = useState<'fed' | 'pan' | null>(null);
+   const [fx, setFx] = useState<'fed' | 'full' | 'pan' | null>(null);
    const [failed, setFailed] = useState(false);
    const [panDone, setPanDone] = useState<{ amount: number; spend: number } | null>(null);
    const [milestone, setMilestone] = useState<PandesalClaim | null>(null);
-   const [fresh, setFresh] = useState<RoomId | null>(null);
+   const [fresh, setFresh] = useState<RoomId[]>([]);
+   // Bought, and on its way into the room (from here, or from the bakery or the purse sheet: arrivals.ts).
+   const [due, setDue] = useState<RoomId[]>([]);
+   const arrivals = useArrivals();
+   const dialog = useDialogUp();
+   const moo = useRef<MooHandle | null>(null);
+   const [eating, setEating] = useState(false);
+   // Counts the meals of this visit: each presses today's mark into the week strip.
+   const [stamp, setStamp] = useState(0);
    const sceneRef = useRef<HTMLDivElement>(null);
    const h = hubQ.data ?? null;
    const parts = hubParts(h);
@@ -387,7 +411,9 @@ export function WaitHubView({
    const inRoom = Boolean(room) || roomPending;
    const hasRoom = Boolean(room) && Boolean(h) && Boolean(parts);
    const prizes = usePlayPrizes(hasRoom && Boolean(h?.on.games));
-   const roomOwned = room?.room.filter((i) => i.owned).length ?? 0;
+   const owned = room?.room.filter((i) => i.owned).map((i) => i.id) ?? [];
+   const roomOwned = owned.length;
+   const worn = outfit ? (room?.worn ?? null) : null;
    const roomSeen = useRef(false);
    useEffect(() => {
       if (!hasRoom || roomSeen.current) return;
@@ -396,8 +422,8 @@ export function WaitHubView({
    }, [api, hasRoom, roomOwned]);
    // Her thank-you stays a few seconds, then the room is quiet again.
    useEffect(() => {
-      if (!fresh) return;
-      const t = window.setTimeout(() => setFresh(null), 6000);
+      if (!fresh.length) return;
+      const t = window.setTimeout(() => setFresh([]), 6000);
       return () => window.clearTimeout(t);
    }, [fresh]);
    const open = (v: HubView) => {
@@ -407,9 +433,43 @@ export function WaitHubView({
       setView(v);
       window.scrollTo?.(0, 0);
    };
+   const dropTimer = useRef<number | undefined>(undefined);
+   /** The room comes into view, then what was bought drops into its place and she claps. */
+   const arrive = useCallback(
+      (ids: RoomId[]) => {
+         setDue(ids);
+         const el = sceneRef.current;
+         const top = el?.getBoundingClientRect().top ?? 0;
+         if (el && (top < 0 || top > window.innerHeight * 0.4))
+            el.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+         const t0 = Date.now();
+         const look = () => {
+            const r = sceneRef.current?.getBoundingClientRect();
+            const inView = !r || (r.top > -r.height * 0.15 && r.top < window.innerHeight * 0.5);
+            // she claps when she is there; a slow line is not waited for
+            if (!still && Date.now() - t0 < (inView ? 1600 : 2500) && !(inView && moo.current)) {
+               dropTimer.current = window.setTimeout(look, 80);
+               return;
+            }
+            setDue([]);
+            setFresh(ids);
+            moo.current?.cheer();
+         };
+         window.clearTimeout(dropTimer.current);
+         if (still) look();
+         else dropTimer.current = window.setTimeout(look, 240);
+      },
+      [still]
+   );
+   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
+   const waitingIds = arrivals.filter((id) => room?.room.some((i) => i.id === id && i.owned));
+   const canArrive = hasRoom && view === 'home' && !dialog && waitingIds.length > 0;
+   useEffect(() => {
+      if (canArrive) arrive(takeArrivals());
+   }, [canArrive, arrive]);
    useEffect(() => {
       if (!fx || still) return;
-      const t = window.setTimeout(() => setFx((cur) => (cur === 'fed' ? null : cur)), 2200);
+      const t = window.setTimeout(() => setFx((cur) => (cur === 'fed' || cur === 'full' ? null : cur)), 2200);
       return () => window.clearTimeout(t);
    }, [fx, still]);
 
@@ -418,7 +478,7 @@ export function WaitHubView({
          <div className="pdl-cell" aria-busy="true" style={{ minHeight: 480 }}>
             {inRoom ? (
                <div className="ph home t-home place">
-                  <RoomScene lang={lang} items={[]} best={null} fresh={null}>
+                  <RoomScene lang={lang} items={[]} best={null} fresh={[]}>
                      <Edge />
                   </RoomScene>
                </div>
@@ -450,7 +510,35 @@ export function WaitHubView({
    const jar = h.jar ? jarView(h.jar, lang, fmt) : null;
    const board = boardView(h, lang);
 
-   const doFeed = () =>
+   /** The server took the meal: a roll flies to her, she eats, and when she is full the result may show. */
+   const meal = async (button: Element | null) => {
+      const her = moo.current;
+      const el = sceneRef.current;
+      setEating(true);
+      if (her && !still) {
+         const r = el?.getBoundingClientRect();
+         if (el && r && (r.top < -r.height * 0.3 || r.top > window.innerHeight * 0.5)) {
+            el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            await new Promise((ok) => window.setTimeout(ok, 450));
+         }
+         const from = button?.getBoundingClientRect();
+         const mouth = her.mouth();
+         if (from && mouth)
+            flyRolls({
+               from: { x: from.left + from.width / 2, y: Math.min(from.top + 8, window.innerHeight + 20) },
+               to: mouth,
+               ms: ROLL_MS,
+               lift: 70,
+               end: 0.8
+            });
+      }
+      // (whatever happens to the picture, the result is never held longer)
+      if (her) await Promise.race([her.feed(), new Promise<void>((ok) => window.setTimeout(ok, MEAL_MS + 1500))]);
+      setFx(her && !still ? 'full' : 'fed');
+      setStamp((n) => n + 1);
+      setEating(false);
+   };
+   const doFeed = (button: Element | null) =>
       void once.run(async () => {
          setFailed(false);
          const r = await api.feed();
@@ -458,6 +546,7 @@ export function WaitHubView({
             setFailed(true);
             return;
          }
+         if (!r.already) await meal(button);
          setHub((old) =>
             old.feed
                ? {
@@ -475,7 +564,6 @@ export function WaitHubView({
          );
          api.event('hub_feed', { streak: r.streak, already: r.already, milestone: Boolean(r.milestone) });
          if (r.milestone) setMilestone({ id: r.milestone.claimId, kind: 'feed_7', amount: r.milestone.amount });
-         if (!r.already) setFx('fed');
          refresh();
       });
 
@@ -846,14 +934,37 @@ export function WaitHubView({
    );
    return (
       <div className="pdl-cell">
-         <div className={`ph home t-home${inRoom ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : ''}`} data-hubhome>
+         <div
+            className={`ph home t-home${inRoom ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : fx === 'full' ? ' fx-full' : ''}`}
+            data-hubhome
+         >
             {inRoom ? (
                <div ref={sceneRef} className="room-wrap" aria-busy={roomPending || undefined}>
-                  <RoomScene lang={lang} items={room?.room ?? []} best={room ? bestStreak : null} fresh={fresh}>
-                     <Hip pose={fresh ? 'star' : (feed?.pose ?? 'ready')} alt={ht(lang, 'altM')} outfit={outfit} />
+                  <RoomScene
+                     lang={lang}
+                     items={room?.room ?? []}
+                     best={room ? bestStreak : null}
+                     fresh={fresh}
+                     due={canArrive ? waitingIds : due}
+                  >
+                     {/* After the page has drawn she moves (moo/); until then, and when that never comes, the still of before. */}
+                     <LiveMoo
+                        key={worn ?? 'default'}
+                        lang={lang}
+                        outfit={worn}
+                        known={!roomPending && !summaryQ.isPending}
+                        hungry={Boolean(feed && !feed.fed)}
+                        seated={!worn && (feed?.pose === 'hungry' || feed?.pose === 'eat')}
+                        asleepBefore={feed?.pose === 'sleep'}
+                        owned={owned}
+                        still={still}
+                        handle={moo}
+                     >
+                        <Hip pose={fresh.length ? 'star' : (feed?.pose ?? 'ready')} alt={ht(lang, 'altM')} outfit={outfit} />
+                     </LiveMoo>
                      <img className="roll" src={PDL_ART('roll')} alt="" draggable={false} />
                      {HEART}
-                     <div aria-live="polite">{fresh ? <Say b={ht(lang, 'roomThanks')} /> : null}</div>
+                     <div aria-live="polite">{fresh.length ? <Say b={ht(lang, 'roomThanks')} /> : null}</div>
                      <Edge />
                   </RoomScene>
                </div>
@@ -956,27 +1067,28 @@ export function WaitHubView({
                      {room && feed.fed ? <NearestLine have={room.spend} lang={lang} /> : null}
                      {inRoom && feed.fed ? null : (
                         <Go
-                           label={once.busy ? ht(lang, 'busy') : feed.button.label}
-                           onClick={doFeed}
-                           disabled={feed.button.disabled || once.busy}
+                           label={once.busy && !eating ? ht(lang, 'busy') : feed.button.label}
+                           onClick={(e) => doFeed(e.currentTarget)}
+                           disabled={feed.button.disabled || once.busy || eating}
                            testId="hub-feed"
                         />
                      )}
                      {fail}
                   </>
                ) : null}
-               {inRoom ? <TodayCard look="cream" onDays={parts.play && h.play && h.luck ? () => open('play') : undefined} /> : null}
+               {inRoom ? (
+                  <TodayCard
+                     look="cream"
+                     onDays={parts.play && h.play && h.luck ? () => open('play') : undefined}
+                     onFed={meal}
+                     eating={eating}
+                     stamp={stamp}
+                  />
+               ) : null}
                {tiles}
                {room ? (
                   <>
-                     <RoomList
-                        lang={lang}
-                        state={room}
-                        onBought={(id) => {
-                           setFresh(id);
-                           sceneRef.current?.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-                        }}
-                     />
+                     <RoomList lang={lang} state={room} onBought={(id) => arrive([id])} />
                      {bestStreak !== null ? <TrophyShelf lang={lang} best={bestStreak} /> : null}
                      {prizes ? <PlayShelf lang={lang} prizes={prizes} /> : null}
                   </>
@@ -1031,6 +1143,12 @@ export default function WaitHubPage() {
          <div className="top-bar">
             <Link to="/dashboard">← {ht(lang, 'back')}</Link>
             {inRoom ? <h1>{ht(lang, 'title')}</h1> : null}
+            {room ? (
+               <PurseButton have={room.spend} lang={lang} className="rl-purse tb-purse">
+                  <RollIcon />
+                  <span data-topspend>{room.spend}</span>
+               </PurseButton>
+            ) : null}
          </div>
          {/* The daily loop (spend on only; nothing otherwise): right under the room when there is one. */}
          {inRoom ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}

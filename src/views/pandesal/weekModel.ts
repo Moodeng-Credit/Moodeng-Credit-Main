@@ -104,6 +104,13 @@ export const weekRewards = (s: TodayState, lang: PdlLang): Reward[] => {
    return out;
 };
 
+/** The card's state as a spin leaves it (daily_spin answers the days in a row), for the line under the result. Nothing is asked again. */
+export const afterSpin = (s: TodayState, streak: number): TodayState => {
+   if (!(streak > s.streak.days)) return s;
+   const steps = s.week?.steps.length ? s.week.steps : s.streak.next ? [s.streak.next] : [];
+   return { ...s, streak: { ...s.streak, days: streak, today: true, next: steps.find((x) => x.at > streak) ?? null } };
+};
+
 /** The one line under the marks; null when nothing is left to go for. */
 export const nearestReward = (list: Reward[]): Reward | null =>
    list

@@ -1275,5 +1275,20 @@ export const viScreen: Record<string, string> = {
       'Có một số khoản chuyển đến các ứng dụng và trang web. Khoảng bao nhiêu mỗi tháng?',
    // The slide that sends a video answer.
    'Slide to send your video': 'Trượt để gửi video của bạn',
-   'Send my video': 'Gửi video của tôi'
+   'Send my video': 'Gửi video của tôi',
+   // The start card and "Before you record" (2027-01-01): one small step first, Emma's line, what is done already.
+   'Start with your name. We go one small step at a time.': 'Bắt đầu bằng tên của bạn. Mình đi từng bước nhỏ một.',
+   'Hi, I’m Emma from Moodeng. This helps me and the team get to know you before you apply.':
+      'Chào bạn, mình là Emma từ Moodeng. Việc này giúp mình và đội ngũ hiểu bạn trước khi bạn nộp hồ sơ.',
+   'Account made': 'Đã tạo tài khoản',
+   'We can message you': 'Chúng tôi có thể nhắn tin cho bạn',
+   'Then a few questions, a short video, your job and your income.': 'Sau đó là vài câu hỏi, một video ngắn, công việc và thu nhập của bạn.',
+   'Then a few questions and a short video.': 'Sau đó là vài câu hỏi và một video ngắn.',
+   'Then a few questions.': 'Sau đó là vài câu hỏi.',
+   'About 30 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'Tổng cộng khoảng 30 phút, chia thành từng phần nhỏ. Dừng lúc nào cũng được: chúng tôi giữ câu trả lời của bạn trong 20 giờ.',
+   'About 15 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'Tổng cộng khoảng 15 phút, chia thành từng phần nhỏ. Dừng lúc nào cũng được: chúng tôi giữ câu trả lời của bạn trong 20 giờ.',
+   'Just be yourself. It doesn’t have to be perfect.': 'Cứ là chính bạn. Không cần phải hoàn hảo.',
+   'Emma, co-founder of Moodeng Credit': 'Emma, đồng sáng lập Moodeng Credit'
 };

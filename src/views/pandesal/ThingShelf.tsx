@@ -13,6 +13,7 @@ import { bt, ht, type PdlLang } from '@/views/pandesal/strings';
 import { bakeryView, getView, type Thing } from '@/views/pandesal/things';
 import type { WardrobeId } from '@/views/pandesal/types';
 import { useBuyThing } from '@/views/pandesal/useThings';
+import { rushText } from '@/views/tansan/rush/strings';
 
 export function ThingShelf({
    lang,
@@ -68,9 +69,12 @@ export function ThingShelf({
                            <span>{bt(lang, b.busy ? 'busy' : 'wWearNow')}</span>
                         </button>
                      ) : (
-                        <button type="button" className="go" onClick={() => navigate(WAIT_HUB_PATH)} data-testid="thing-visit">
-                           <span>{ht(lang, 'visit')}</span>
-                        </button>
+                        <>
+                           <p className="w-keep">{ht(lang, 'roomIn')}</p>
+                           <button type="button" className="go" onClick={() => navigate(WAIT_HUB_PATH)} data-testid="thing-visit">
+                              <span>{rushText(lang, 'giftSee')}</span>
+                           </button>
+                        </>
                      )}
                   </>
                ) : (
