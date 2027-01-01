@@ -110,7 +110,7 @@
 .tsn.rush .rhand{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
 .tsn.rush .rhand .finger{display:block;font-size:50px;line-height:1;animation:tsn-tap .7s ease-in-out infinite;filter:drop-shadow(0 3px 2px rgba(60,30,0,.35))}
 .tsn.rush .rwait{position:absolute;left:50%;top:34%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:5px solid rgba(255,255,255,.75);border-top-color:#c9953f;animation:tsn-turn 1s linear infinite}
-.tsn.rush .rush-layer .gban{top:30%;color:#5a3a00}
+.tsn.rush .rush-layer .gban{top:30%}
 
 /* ---- the card after a level ---- */
 .tsn.rush .rfin{z-index:72;background:rgba(61,38,10,.6);overflow:auto;animation:tsn-fade .22s ease-out backwards}
