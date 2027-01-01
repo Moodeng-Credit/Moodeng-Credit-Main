@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { wrongTies } from '../../scripts/check-first-load.mjs';
-import { firstLoadGroups, libraryOf, type ModuleFacts, withWordsFromPage, WORDS_LOADER } from '../../scripts/stableChunks';
+import { firstLoadGroups, type ModuleFacts, withWordsFromPage, WORDS_LOADER } from '../../scripts/stableChunks';
 
 const NPM = '/repo/node_modules/.pnpm/x/node_modules';
 /** A made-up app: file → [what it imports, what it loads later, its code]. */
@@ -24,6 +24,9 @@ const app = (files: Record<string, [string[], string[]?, string?]>) => {
 };
 const LUCIDE = `${NPM}/lucide-react/dist/esm`;
 const FILES: Record<string, [string[], string[]?, string?]> = {
+   // The starts of the library files (scripts/libraryFiles.ts).
+   '\0library:lib-react': [[`${NPM}/react/index.js`]],
+   '\0library:lib-supabase': [[`${NPM}/@supabase/auth-js/index.js`]],
    'index.html': [['/src/main.tsx']],
    '/src/main.tsx': [['/src/App.tsx', '/src/first.css', `${NPM}/react/index.js`]],
    '/src/App.tsx': [['/src/only-start.ts', '/src/loads-later.ts', '/src/words.ts', '/src/icon-user.tsx'], ['/src/page.tsx']],
@@ -45,7 +48,7 @@ const groups = firstLoadGroups('index.html', app(FILES));
 
 describe('the files of the first load', () => {
    it('packages by themselves, shared code by itself, and the start with what only it needs', () => {
-      expect(Object.fromEntries(groups)).toEqual({
+      expect(Object.fromEntries([...groups].filter(([id]) => !id.startsWith('\0')))).toEqual({
          [`${NPM}/react/index.js`]: 'lib-react',
          [`${NPM}/@supabase/auth-js/index.js`]: 'lib-supabase',
          '/src/first.css': 'styles',
@@ -62,19 +65,10 @@ describe('the files of the first load', () => {
    });
 
    it('never an import the wrong way: shared code needs no loader, a library needs neither', () => {
-      const level = ['lib-react', 'lib-supabase', 'lib-posthog', 'styles', 'app-shared', 'app-loaders', 'index'];
+      const level = ['lib-helpers', 'lib-react', 'lib-supabase', 'lib-posthog', 'styles', 'app-shared', 'app-loaders', 'index'];
       const at = (id: string) => level.indexOf(groups.get(id) ?? 'index');
       for (const [id, [now]] of Object.entries(FILES))
          for (const next of now) if (groups.has(id) && groups.has(next)) expect(at(next), `${id} > ${next}`).toBeLessThanOrEqual(at(id));
-   });
-
-   it('knows the packages by name, and nothing that only looks like one', () => {
-      expect(
-         [`${NPM}/react-dom/client.js`, `\0${NPM}/react/index.js?commonjs-module`, `${NPM}/posthog-js/dist/module.js`].map(libraryOf)
-      ).toEqual(['lib-react', 'lib-react', 'lib-posthog']);
-      expect(
-         [`${NPM}/react-day-picker/index.js`, `${NPM}/wagmi/index.js`, `${NPM}/viem/index.js`, '/src/react/index.ts'].map(libraryOf)
-      ).toEqual([null, null, null, null]);
    });
 });
 
