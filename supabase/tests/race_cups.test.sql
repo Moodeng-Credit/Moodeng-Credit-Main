@@ -1,8 +1,8 @@
--- Behaviour tests for 20270102170000_race_cups.sql, on ONE throwaway local database. Never against production.
+-- Behaviour tests for 20270102190000_race_cups.sql, on ONE throwaway local database. Never against production.
 -- Order: steps 1 to 7 of supabase/tests/points_and_prizes.test.sql (its stand-ins, then the real ledger, races, Morning Rush and
 -- wardrobe, 20270102130000 last), then
 --   a. this file (no variables)                          keeps the older play_prizes_at beside it, to compare
---   b. 20270102170000_race_cups.sql                      once and twice
+--   b. 20270102190000_race_cups.sql                      once and twice
 --   c. this file with -v run_tests=1                     expected final line: "N/N passed"
 -- Everyone here is made up.
 \set ON_ERROR_STOP 1

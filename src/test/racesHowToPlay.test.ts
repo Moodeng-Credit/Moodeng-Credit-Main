@@ -31,10 +31,10 @@ const fil = tansanT('fil');
 
 describe('what a race costs', () => {
    it("plain words, from the server's numbers", () => {
-      expect(costLine(en, [5, 4, 3, 3], 3, 'page')).toBe('Win +2, second +1. You never lose your 3.');
-      expect(costLine(en, [5, 4, 3, 3], 3, 'card')).toBe('3 Pandesal to enter. First place wins 5, second 4. Third and fourth get their 3 back.');
-      expect(costLine(en, [9, 6, 4, 4], 4, 'page')).toBe('Win +5, second +2. You never lose your 4.');
-      expect(costLine(fil, [5, 4, 3, 3], 3, 'page')).toBe('Panalo +2, ikalawa +1. Hindi nababawas ang 3 mo.');
+      expect(costLine(en, [5, 4, 3, 3], 3, 'page')).toBe('Win +2, second +1. Play and you never lose your 3.');
+      expect(costLine(en, [5, 4, 3, 3], 3, 'card')).toBe('3 Pandesal to enter. First place wins 5, second 4. Third and fourth get their 3 back. If you enter and do not play, nothing comes back.');
+      expect(costLine(en, [9, 6, 4, 4], 4, 'page')).toBe('Win +5, second +2. Play and you never lose your 4.');
+      expect(costLine(fil, [5, 4, 3, 3], 3, 'page')).toBe('Panalo +2, ikalawa +1. Basta maglaro ka, hindi mababawas ang 3 mo.');
    });
    it('only while third and fourth really get the entry back: else the table, as before', () => {
       for (const [pay, entry] of [[[5, 4, 3, 2], 3], [[5, 4, 2, 2], 3], [[5, 4, 3, 3], 4], [[5, 3, 3, 3], 3], [[5, 4, 3, 3], 0]] as const)
@@ -159,7 +159,7 @@ describe('the picker', () => {
       expect(q('[data-stall=munch] [data-stallcup]')?.dataset.stallcup).toBe('silver');
       expect(q('[data-stall=tug] [data-stallcup]')?.dataset.stallcup).toBe('');
       expect(q('[data-act=tryfirst]')).toBeNull();
-      expect(text()).toContain('Win +2, second +1. You never lose your 3.');
+      expect(text()).toContain('Win +2, second +1. Play and you never lose your 3.');
       expect(q('[data-act=home]')?.getAttribute('href')).toBe('/while-you-wait');
       await press(q('[data-stall=tug]'));
       expect(q('[data-about=tug]')?.textContent).toBe('Swipe right');
@@ -175,7 +175,7 @@ describe('the picker', () => {
       const { q } = await mount({});
       await press(q('[data-act=howto]'));
       const lines = [...q('[data-how=munch]')!.querySelectorAll('p')].map((p) => p.textContent);
-      expect(lines).toEqual(['Tap the screen as fast as you can. Every tap is one bite of bamboo.', 'Finish ahead of Pio, Kiko and Tala.', '3 Pandesal to enter. First place wins 5, second 4. Third and fourth get their 3 back.']);
+      expect(lines).toEqual(['Tap the screen as fast as you can. Every tap is one bite of bamboo.', 'Finish ahead of Pio, Kiko and Tala.', '3 Pandesal to enter. First place wins 5, second 4. Third and fourth get their 3 back. If you enter and do not play, nothing comes back.']);
       expect(q('[data-how=munch] [data-demo=munch]')).not.toBeNull();
    });
 });

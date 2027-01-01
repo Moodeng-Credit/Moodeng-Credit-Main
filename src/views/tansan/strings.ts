@@ -154,10 +154,10 @@ export const TANSAN_STRINGS = {
    // NEW (2027-01-02, how to play and the races). NATIVE CHECK NEEDED. Indonesian, Thai and Vietnamese still read the English here.
    howWin: { en: 'Finish ahead of Pio, Kiko and Tala.', fil: 'Mauna kina Pio, Kiko at Tala.' },
    costCard: {
-      en: '{e} Pandesal to enter. First place wins {a}, second {b}. Third and fourth get their {e} back.',
-      fil: '{e} Pandesal ang pasok. {a} ang premyo sa una, {b} sa ikalawa. Ibinabalik ang {e} sa ikatlo at ikaapat.'
+      en: '{e} Pandesal to enter. First place wins {a}, second {b}. Third and fourth get their {e} back. If you enter and do not play, nothing comes back.',
+      fil: '{e} Pandesal ang pasok. {a} ang premyo sa una, {b} sa ikalawa. Ibinabalik ang {e} sa ikatlo at ikaapat. Kapag pumasok ka at hindi naglaro, walang ibabalik.'
    },
-   costPage: { en: 'Win +{x}, second +{y}. You never lose your {e}.', fil: 'Panalo +{x}, ikalawa +{y}. Hindi nababawas ang {e} mo.' },
+   costPage: { en: 'Win +{x}, second +{y}. Play and you never lose your {e}.', fil: 'Panalo +{x}, ikalawa +{y}. Basta maglaro ka, hindi mababawas ang {e} mo.' },
    tryFirst: { en: 'Try it first', fil: 'Subukan muna' },
    practice: { en: 'Practice', fil: 'Practice lang' },
    practiceEnd: { en: 'That was practice. Nothing was spent.', fil: 'Practice lang iyon. Walang nabawas.' },
