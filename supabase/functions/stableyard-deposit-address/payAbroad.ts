@@ -38,7 +38,7 @@
 //      cancelled | given_back | refresh
 import { fromBase64 } from '../_shared/base64.ts';
 import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
-import { binanceState, testBinance, watchBinance } from '../_shared/payAbroadBinanceRun.ts';
+import { binanceState, testBinance, watchBinance, watchFast } from '../_shared/payAbroadBinanceRun.ts';
 import { askCashOut, cashGot, cashSent, moveCashOut, myCashCard, teamCashOuts, watchCashOuts } from '../_shared/payAbroadCashOutRun.ts';
 import { floatNumbers } from '../_shared/payAbroadFloat.ts';
 import {
@@ -170,6 +170,8 @@ const isOwner = async (svc: SupabaseClient, userId: string): Promise<boolean> =>
  * The 5-minute job (pg_cron → private.pay_abroad_float_tick): finishes payouts that are open. It never begins one. Closed
  * to everybody without the team's server token, and closed when that token is not set at all: this path moves money.
  */
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
 export const isPayAbroadTick = (value: unknown) =>
    value === 'float' || value === 'binance' || value === 'binance_test' || value === 'refill_test';
 export const handlePayAbroadTick = async (
@@ -186,6 +188,9 @@ export const handlePayAbroadTick = async (
          // Both directions in one look: orders paid in (bought) and cash-outs (sold).
          const paidIn = await watchBinance(svc);
          const cashOuts = await watchCashOuts(svc);
+         // While money is moving, keep looking every few seconds until the next minute's job: nobody waits a minute.
+         const more = watchFast(svc);
+         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(more);
          return json({ ok: true, ...paidIn, cashOuts });
       }
       // The two tests: reads only, to know a key works before a real payment needs it.

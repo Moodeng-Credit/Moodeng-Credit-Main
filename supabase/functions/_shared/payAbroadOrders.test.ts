@@ -4,19 +4,31 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
    cardFor,
+   checkReceipt,
    isLive,
    mayMove,
    type OrderRow,
    payBy,
    problemOf,
    readPayTo,
+   readReceipt,
    readShot,
    READY_MINUTES,
    readySeconds,
+   receiptFits,
    shotFits,
    STATES
 } from './payAbroadOrders.ts';
-import { openText, problemText, readyAskText, readyPost } from './payAbroadOrdersRun.ts';
+import {
+   openText,
+   orderButton,
+   problemText,
+   readyAskText,
+   readyButtons,
+   readyPost,
+   receiptLines,
+   receiptPost
+} from './payAbroadOrdersRun.ts';
 
 const NOW = Date.parse('2027-02-10T10:00:00Z');
 const order = (over: Partial<OrderRow> = {}): OrderRow => ({
@@ -248,6 +260,111 @@ Deno.test('the team is told who is at their phone, what they send and what to bu
          post.includes('MOP$ 281.72') &&
          post.includes('M Pay') &&
          post.includes('Buy 33.3 USDT from wallet-one'),
+      true
+   );
+});
+
+Deno.test('a seller whose account is on file: the team is told that Buy is all', () => {
+   const plain = readyPost(order({ status: 'picked' }), 'Maria Santos');
+   const known = readyPost(order({ status: 'picked' }), 'Maria Santos', true);
+   assertEquals(plain.includes("add the order's screenshot"), true);
+   assertEquals(known.includes("add the order's screenshot"), false);
+   assertEquals(known.includes('That is all: their account is on file'), true);
+   assertEquals(known.split('\n')[0], plain.split('\n')[0]);
+});
+
+// --- The borrower's receipt, read for the team ---------------------------------------------------------------------------
+
+const receipt = (over: Record<string, unknown> = {}) =>
+   readReceipt({ is_receipt: true, amount: 281.72, currency: 'MOP', to_name: 'LEI W K', to_number: '****0001', outcome: 'done', ...over });
+
+Deno.test('a receipt is only what is printed on a receipt', () => {
+   assertEquals(readReceipt({ is_receipt: false, amount: 281.72 }), null);
+   assertEquals(readReceipt('nonsense'), null);
+   assertEquals(readReceipt({ is_receipt: true, amount: null, to_name: '', to_number: '' }), null);
+   assertEquals(receipt(), { amount: 281.72, currency: 'MOP', toName: 'LEI W K', toNumber: '****0001', outcome: 'done' });
+   assertEquals(receipt({ outcome: 'great', currency: 'patacas' })?.outcome, '');
+   assertEquals(receipt({ outcome: 'great', currency: 'patacas' })?.currency, '');
+});
+
+Deno.test('the receipt next to the order: the amount to the cent, the account by the part that is printed', () => {
+   const o = order();
+   assertEquals(checkReceipt(receipt()!, o), { amount: 'same', account: 'same', outcome: 'done' });
+   assertEquals(receiptFits(checkReceipt(receipt()!, o)), true);
+   // A cent off is another amount; another currency is another amount.
+   assertEquals(checkReceipt(receipt({ amount: 281.7 })!, o).amount, 'other');
+   assertEquals(checkReceipt(receipt({ currency: 'HKD' })!, o).amount, 'other');
+   assertEquals(checkReceipt(receipt({ currency: '' })!, o).amount, 'same');
+   assertEquals(checkReceipt(receipt({ amount: null })!, o).amount, 'unread');
+   // The hidden part does not count; the printed end must be the end of the order's number.
+   assertEquals(checkReceipt(receipt({ to_number: '66** **01' })!, o).account, 'unread');
+   assertEquals(checkReceipt(receipt({ to_number: '****0002' })!, o).account, 'other');
+   assertEquals(checkReceipt(receipt({ to_number: 'XXXX 0001' })!, o).account, 'same');
+   assertEquals(checkReceipt(receipt({ to_number: '6600-0001' })!, o).account, 'same');
+   assertEquals(checkReceipt(receipt({ to_number: '+853 6600 0001' })!, o).account, 'same');
+   assertEquals(checkReceipt(receipt({ to_number: '6600 0002' })!, o).account, 'other');
+   assertEquals(checkReceipt(receipt({ to_number: '' })!, o).account, 'unread');
+   // Still waiting or failed never fits, whatever the numbers say.
+   assertEquals(receiptFits(checkReceipt(receipt({ outcome: 'waiting' })!, o)), false);
+   assertEquals(receiptFits(checkReceipt(receipt({ outcome: 'failed' })!, o)), false);
+   assertEquals(receiptFits(checkReceipt(receipt({ outcome: '' })!, o)), true);
+   assertEquals(receiptFits(checkReceipt(receipt({ to_number: '' })!, o)), false);
+});
+
+Deno.test('the team is told what the receipt shows, each fact once, and never the whole account number', () => {
+   const o = order({ status: 'sent' });
+   assertEquals(receiptLines(o, receipt()), [
+      'The receipt reads: MOP$ 281.72, to the account ending 0001, marked successful.',
+      'Same amount and same account as the order.'
+   ]);
+   assertEquals(receiptLines(o, receipt({ amount: 200, to_number: '****0002', outcome: 'waiting' })), [
+      'The receipt reads: MOP$ 200.00, to the account ending 0002.',
+      'The order is MOP$ 281.72: the receipt shows another amount.',
+      "The order's account ends in 0001: the receipt shows another one.",
+      'The receipt says the transfer is still waiting.'
+   ]);
+   assertEquals(receiptLines(o, null), ['The receipt could not be read by itself.']);
+
+   const fits = receiptPost(o, 'Maria Santos', false, receipt());
+   assertEquals(fits.split('\n')[0], '🧾 Paid from abroad · Maria Santos');
+   assertEquals(fits.includes('Same amount and same account as the order.'), true);
+   assertEquals(fits.split('\n').at(-1)?.startsWith('Tap "Transferred, notify seller" in the Binance order'), true);
+   assertEquals(fits.includes('6600 0001') || fits.includes('66000001'), false);
+   const off = receiptPost(o, 'Maria Santos', false, receipt({ amount: 200 }));
+   assertEquals(off.split('\n').at(-1)?.startsWith('Look at the receipt below.'), true);
+   // Not read, or no reading at all (the old post): the team looks, as before.
+   assertEquals(receiptPost(o, 'Maria Santos', false, null).includes('could not be read by itself'), true);
+   assertEquals(receiptPost(o, 'Maria Santos').includes('The receipt'), false);
+   assertEquals(receiptPost(o, 'Maria Santos').split('\n').at(-1)?.startsWith('Look at the receipt below.'), true);
+});
+
+Deno.test('the buttons under "ready": the ad, the amount to paste, and the question only for a seller not on file', () => {
+   const o = order({ status: 'picked' });
+   const plain = readyButtons(o, false);
+   assertEquals(plain[0][0], { text: 'Buy from wallet-one in Binance', url: 'https://c2c.binance.com/en/adv?code=33333333333333333333' });
+   assertEquals(plain[1][0], { text: 'Copy the amount: 281.72', copy_text: { text: '281.72' } });
+   assertEquals((plain[2][0] as { text: string }).text, 'Copy the question for the seller');
+   assertEquals(plain.length, 4);
+   const known = readyButtons(o, true);
+   assertEquals(known.length, 3);
+   assertEquals(
+      known.some((row) => (row[0] as { text: string }).text.includes('question')),
+      false
+   );
+});
+
+Deno.test('the button to the order in Binance is there once Binance showed which order it is', () => {
+   assertEquals(orderButton(order()), []);
+   assertEquals(orderButton(order({ binance_order_no: '20700000000000000001' })), [
+      [{ text: 'Open the order in Binance', url: 'https://c2c.binance.com/en/fiatOrderDetail?orderNo=20700000000000000001' }]
+   ]);
+});
+
+Deno.test('a cancelled seller: the post names who is next', () => {
+   const post = readyPost(order({ status: 'picked', seller: 'wallet-two' }), 'Maria Santos', false, 'wallet-one');
+   assertEquals(post.split('\n')[0], '✋ Ready to pay from abroad · Maria Santos');
+   assertEquals(
+      post.includes('The order with wallet-one was cancelled on Binance before anybody paid. The next seller is picked: wallet-two.'),
       true
    );
 });

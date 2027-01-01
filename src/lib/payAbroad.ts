@@ -151,6 +151,12 @@ export type TeamOrder = {
    problem?: OrderProblem | null;
    /** The "say you are ready" message went out on Messenger; false = the team has to tell them. */
    toldReady?: boolean;
+   /** The payment app the borrower asked for; null = nobody said which. */
+   app?: string | null;
+   /** This seller's account is on file: after Buy in Binance the card opens by itself, no screenshot. */
+   onFile?: boolean;
+   /** The card was opened by itself with the account on file. */
+   from_file?: boolean | null;
    /** The float's refill for this order. null = none (no second key, or not arrived yet). */
    refill?: RefillLine | null;
    /** The order on Binance that is this one, and its state there, once Binance's own history showed it. */

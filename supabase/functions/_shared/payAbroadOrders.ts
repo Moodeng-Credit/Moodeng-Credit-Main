@@ -85,6 +85,10 @@ export type OrderRow = {
    /** The order on Binance that is this one, once Binance's own history showed it (payAbroadBinance.ts), and its state there. */
    binance_order_no?: string | null;
    binance_status?: string | null;
+   /** The payment app the borrower asked for; null = the team picked the seller and nobody said which app. */
+   app?: string | null;
+   /** The card was opened by itself with the seller's details on file (payAbroadKnown.ts), not from a screenshot. */
+   from_file?: boolean | null;
    created_at: string;
    updated_at: string;
 };
@@ -250,3 +254,72 @@ export const shotFits = (
    if (shot.amount === null) return 'not_checked';
    return Math.abs(shot.amount - num(order.local_amount)) < 0.005 ? 'fits' : 'other_amount';
 };
+
+// --- Reading the borrower's receipt --------------------------------------------------------------------------------------
+// The team had to open the receipt and compare it with the order by eye before tapping "Transferred" in Binance. Now the
+// receipt is read, and the team's post says what it shows next to what the order says. What is printed, never a verdict
+// on the person; and a receipt that cannot be read only means the team looks, as before.
+
+export const RECEIPT_PROMPT = `You are shown a receipt or confirmation screen of a money transfer from a bank or payment app.
+Read only what is printed. Answer with JSON only:
+{"is_receipt": true or false,
+ "amount": the amount that was sent as a number, or null,
+ "currency": "its three-letter code, or empty",
+ "to_name": "the receiver's name exactly as printed, or empty",
+ "to_number": "the receiver's account number, phone number or wallet ID exactly as printed, with any * or x that hide part of it, or empty",
+ "outcome": "done" when it says the transfer succeeded, "waiting" when it says pending or processing, "failed" when it says failed or rejected, "" when it does not say}
+"is_receipt" is false when the picture is not such a screen. Never guess a digit you cannot read: leave the field empty.`;
+
+export type Receipt = {
+   amount: number | null;
+   currency: string;
+   toName: string;
+   toNumber: string;
+   outcome: 'done' | 'waiting' | 'failed' | '';
+};
+
+/** The model's answer → what was read. Null = not a receipt, or nothing on it that we can use. */
+export const readReceipt = (raw: unknown): Receipt | null => {
+   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+   if (!r || r.is_receipt !== true) return null;
+   const amount = num(r.amount);
+   const outcome = (['done', 'waiting', 'failed'] as const).find((o) => o === r.outcome) ?? '';
+   const receipt: Receipt = {
+      amount: amount > 0 ? Math.round(amount * 100) / 100 : null,
+      currency: /^[A-Za-z]{3}$/.test(clean(r.currency, 12)) ? clean(r.currency, 12).toUpperCase() : '',
+      toName: clean(r.to_name, 80),
+      toNumber: clean(r.to_number, 60),
+      outcome
+   };
+   return receipt.amount !== null || receipt.toNumber || receipt.toName ? receipt : null;
+};
+
+const plainAccount = (v: string) => v.replace(/[^0-9A-Za-z]/g, '').toLowerCase();
+
+export type ReceiptCheck = { amount: 'same' | 'other' | 'unread'; account: 'same' | 'other' | 'unread'; outcome: Receipt['outcome'] };
+
+/**
+ * The receipt next to the order. The amount must be the order's to the cent, in the order's money when the receipt names
+ * one. The account: apps hide part of a number (****3456), so the part that is printed after the last hidden character
+ * must be the end of the order's number; fewer than 3 characters printed = not read.
+ */
+export const checkReceipt = (r: Receipt, order: Pick<OrderRow, 'fiat' | 'local_amount' | 'pay_to_number'>): ReceiptCheck => {
+   const amount =
+      r.amount === null
+         ? 'unread'
+         : Math.abs(r.amount - num(order.local_amount)) < 0.005 && (!r.currency || r.currency === order.fiat)
+           ? 'same'
+           : 'other';
+   const ours = plainAccount(order.pay_to_number ?? '');
+   const parts = r.toNumber.split(/[*•·#]+|[xX]{2,}/);
+   const shown = plainAccount(parts[parts.length - 1] ?? '');
+   const hidden = parts.length > 1;
+   // Printed whole: the same number, or one of them with a country code in front (at least 6 characters the same).
+   const whole = ours === shown || (Math.min(ours.length, shown.length) >= 6 && (ours.endsWith(shown) || shown.endsWith(ours)));
+   const account = !ours || shown.length < 3 ? 'unread' : (hidden ? ours.endsWith(shown) : whole) ? 'same' : 'other';
+   return { amount, account, outcome: r.outcome };
+};
+
+/** Does the receipt say everything the order needs, with nothing off? */
+export const receiptFits = (c: ReceiptCheck): boolean =>
+   c.amount === 'same' && c.account === 'same' && c.outcome !== 'failed' && c.outcome !== 'waiting';

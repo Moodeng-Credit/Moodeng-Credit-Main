@@ -34,6 +34,11 @@ import { buyLink } from '../../../supabase/functions/_shared/payAbroad';
 
 const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem'];
 const first = (name: string) => name.trim().split(/\s+/)[0] || 'the borrower';
+/** The end of an account number: enough to compare with the Binance order at a glance. */
+const accountEnd = (number: string | null) => {
+   const plain = (number ?? '').replace(/[^0-9A-Za-z]/g, '');
+   return plain.length <= 4 ? plain : plain.slice(-4);
+};
 const FITS: Record<string, string> = {
    other_amount: 'The amount on the screenshot is not the amount of this order. Check that it is the right order.',
    other_currency: 'The currency on the screenshot is not the currency of this order. Check that it is the right order.'
@@ -363,6 +368,7 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
    const [error, setError] = useState<string | null>(null);
    const [again, setAgain] = useState(false);
    const [anyway, setAnyway] = useState(false);
+   const [byHand, setByHand] = useState(false);
    const move = async (to: 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'problem', problem?: OrderProblem) => {
       setBusy(true);
       setError(null);
@@ -381,6 +387,8 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
    const picked = order.status === 'picked';
    // The box that needs the team now stands out: they are at their phone, the receipt is in, or something is wrong.
    const needsUs = (picked && ready) || order.status === 'sent' || order.status === 'problem';
+   // The seller's account is on file: Buy in Binance is the whole step, unless the team wants to type the details.
+   const byItself = picked && Boolean(order.onFile) && !byHand && !again;
 
    return (
       <li className="bento-box abroad-order" data-order={order.id} data-state={order.status} data-tone={needsUs ? 'butter' : 'white'}>
@@ -391,7 +399,7 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
             <span className="money-num">{amount}</span>
          </header>
          <p className="abroad-order-line">
-            {order.seller}, {(order.pay_apps ?? []).join(' or ')}. Buy {Number(order.usdt)} USDT.
+            {order.seller}, {order.app || (order.pay_apps ?? []).join(' or ')}. Buy {Number(order.usdt)} USDT.
          </p>
 
          {picked && !ready && !anyway && !again ? (
@@ -418,20 +426,37 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
                   {again
                      ? `Give ${who} the details again`
                      : ready
-                       ? `${who} is at their phone now (${clock(order.readySeconds ?? 0)} left). Buy in Binance, ask the seller if a friend may pay, then add the details here.`
-                       : 'Buy in Binance, ask the seller if a friend may pay, then add the details here.'}
+                       ? byItself
+                          ? `${who} is at their phone now (${clock(order.readySeconds ?? 0)} left). Tap Buy in Binance. That is all.`
+                          : `${who} is at their phone now (${clock(order.readySeconds ?? 0)} left). Buy in Binance, ask the seller if a friend may pay, then add the details here.`
+                       : byItself
+                         ? 'Tap Buy in Binance. That is all.'
+                         : 'Buy in Binance, ask the seller if a friend may pay, then add the details here.'}
                </p>
                <a className="bento-link" href={buyLink(order.adv_no)} rel="noreferrer" target="_blank">
                   <ExternalLink aria-hidden className="size-[18px]" strokeWidth={2.4} />
                   Open this seller in Binance
                </a>
-               <PayToForm
-                  onSaved={() => {
-                     setAgain(false);
-                     onChange();
-                  }}
-                  order={order}
-               />
+               {byItself ? (
+                  <>
+                     {/* This seller released for a borrower's payment before: their account is on file. */}
+                     <MoneyNote testid="order-on-file" tone="good">
+                        This seller’s account is on file. {who}’s card opens by itself within a minute of your Buy: no screenshot, no
+                        question to the seller.
+                     </MoneyNote>
+                     <button className="bento-link" onClick={() => setByHand(true)} type="button">
+                        Add the details by hand instead
+                     </button>
+                  </>
+               ) : (
+                  <PayToForm
+                     onSaved={() => {
+                        setAgain(false);
+                        onChange();
+                     }}
+                     order={order}
+                  />
+               )}
             </>
          ) : null}
 
@@ -440,7 +465,19 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
                <p className="abroad-next" data-testid="order-open">
                   {who} sees where to pay. {order.secondsLeft !== null ? `${clock(order.secondsLeft)} left.` : ''} Waiting for the receipt.
                </p>
-               <p className="abroad-order-line">{who} got a message that the details are in the app. Never send them in a chat.</p>
+               {order.from_file ? (
+                  <>
+                     <MoneyNote testid="order-from-file" tone="warn">
+                        Opened by itself with the account on file, ending {accountEnd(order.pay_to_number)}. Look once at the Binance order:
+                        the account there must end the same.
+                     </MoneyNote>
+                     <button className="bento-link" onClick={() => setAgain(true)} type="button">
+                        The Binance order shows another account
+                     </button>
+                  </>
+               ) : (
+                  <p className="abroad-order-line">{who} got a message that the details are in the app. Never send them in a chat.</p>
+               )}
             </>
          ) : null}
 
