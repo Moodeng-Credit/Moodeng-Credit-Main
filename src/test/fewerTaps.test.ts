@@ -10,8 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({
    rpc: {} as Record<string, unknown>,
    fail: new Set<string>(),
-   push: { supported: false, permission: 'default', on: async () => false as boolean },
-   redeem: vi.fn(async (_code: string) => 'joined')
+   push: { supported: false, permission: 'default', on: async () => false as boolean }
 }));
 const answer = { data: null, error: null };
 const chain: Record<string, unknown> = {};
@@ -42,7 +41,6 @@ vi.mock('@/lib/push/webPushClient', async (real) => ({
    getPushPermission: () => db.push.permission,
    hasActivePushSubscription: () => db.push.on()
 }));
-vi.mock('@/lib/friendReferrals', async (real) => ({ ...(await real<object>()), isValidInviteCode: () => true, redeemFriendInvite: db.redeem }));
 vi.mock('@/views/dashboard/components/ContactsStep', () => ({ default: () => 'THE CONTACTS STEP' }));
 
 const { default: LoanRequestModal } = await import('@/views/dashboard/components/LoanRequestModal');
@@ -55,7 +53,6 @@ let root: Root;
 const onClose = vi.fn();
 const send = vi.fn((event: FormEvent) => event.preventDefault());
 const text = () => host.textContent ?? '';
-const link = () => host.querySelector<HTMLElement>('[data-testid="loan-invite-link"]');
 const settle = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 const tap = async (words: string) => {
    const el = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(words));
@@ -93,7 +90,6 @@ const open = async (extra: Record<string, unknown> = {}) => {
                   isSubmitting: false,
                   availableCreditLimit: 15,
                   requireBorrowerContextStep: false,
-                  canUseReferralBoost: true,
                   ...extra
                } as never)
             )
@@ -107,7 +103,6 @@ beforeEach(() => {
    db.rpc = { get_whatsapp_reminders_enabled: false };
    db.fail.clear();
    db.push = { supported: false, permission: 'default', on: async () => false };
-   db.redeem.mockReset().mockResolvedValue('joined');
    onClose.mockReset();
    send.mockClear();
    window.sessionStorage.clear();
@@ -150,33 +145,10 @@ describe('a new borrower’s first step', () => {
 });
 
 describe('an invite code on the loan form', () => {
-   it('the form opens on the terms, with a small link; the link opens the code, and going on comes back', async () => {
+   it('there is none: the form opens on the terms and never asks for a code (Account settings has it)', async () => {
       await open();
       expect(text()).toContain('Set your loan terms');
-      await act(async () => link()?.click());
-      expect(text()).toContain('Have a referral code?');
-      await tap('Continue to application');
-      expect(text()).toContain('Set your loan terms');
-      expect(onClose).not.toHaveBeenCalled();
-   });
-   it('not for somebody who was invited already', async () => {
-      await open({ offersInviteCode: false });
-      expect(link()).toBeNull();
-   });
-   it('a code that is refused says so, and the form is still one tap away', async () => {
-      db.redeem.mockResolvedValue('self_referral');
-      await open();
-      await act(async () => link()?.click());
-      const box = host.querySelector<HTMLInputElement>('#referral-code')!;
-      await act(async () => {
-         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'ABCDEF12345');
-         box.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      await tap('Apply code');
-      expect(db.redeem).toHaveBeenCalledWith('ABCDEF12345');
-      expect(text()).toContain('Try again');
-      await tap('Back');
-      expect(text()).toContain('Set your loan terms');
+      expect(text()).not.toMatch(/invite code|referral code/i);
    });
 });
 

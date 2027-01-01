@@ -41,7 +41,6 @@ import LoadFilm from '@/components/waiting/LoadFilm';
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { useClickOutside } from '@/hooks/useClickOutside';
-import { useHasInviter } from '@/hooks/useFriendReferrals';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
@@ -62,7 +61,6 @@ import { toLocalDateString } from '@/utils/dateFormatters';
 import { formatCurrency } from '@/utils/decimalHelpers';
 import { filterLoans, type LoanFilters } from '@/utils/loanFilters';
 
-import { STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
 import { logoImageSrc } from '@/config/navigationConfig';
 import { useLocalization } from '@/i18n';
 import type { BorrowerContextProfileData } from '@/lib/borrowerContextFit';
@@ -138,7 +136,7 @@ import type { User } from '@/types/authTypes';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import { type CreateLoanData, type Loan, LoanStatus, RepaymentStatus } from '@/types/loanTypes';
-import type { AppliedReferralCode, LoanRequestResume } from '@/views/dashboard/components/LoanRequestModal';
+import type { AppliedReferralCode, LoanRequestFlowReport, LoanRequestResume } from '@/views/dashboard/components/LoanRequestModal';
 import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, wasCelebrated } from '@/views/dashboard/components/connectKit';
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
@@ -750,7 +748,7 @@ function RequestBoard$() {
    // which we combine with the terms above to persist. This is what stops the Facebook/Messenger
    // hop from dropping the borrower back at step 1.
    const [loanRequestResume, setLoanRequestResume] = useState<LoanRequestResume | null>(null);
-   const [loanRequestFlowState, setLoanRequestFlowState] = useState<LoanRequestResume | null>(null);
+   const [loanRequestFlowState, setLoanRequestFlowState] = useState<LoanRequestFlowReport | null>(null);
    const didAttemptLoanRequestResumeRef = useRef(false);
    // Back from the ID check and now verified, back from proof of income, or "Send my request" on their card: the
    // modal sends the saved request itself.
@@ -758,10 +756,11 @@ function RequestBoard$() {
    // First we look whether it was changed or sent somewhere else meanwhile, and what they can borrow now.
    const [autoSendLooked, setAutoSendLooked] = useState(false);
    const [requestChanged, setRequestChanged] = useState(false);
-   const handleLoanRequestFlowStateChange = useCallback((state: LoanRequestResume) => {
+   const handleLoanRequestFlowStateChange = useCallback((state: LoanRequestFlowReport) => {
       setLoanRequestFlowState(state);
    }, []);
    const [searchLoan, setSearchLoan] = useState('');
+   // A code on a request they started earlier (kept draft, or the server's copy). The form itself has no code box any more.
    const [appliedReferral, setAppliedReferral] = useState<AppliedReferralCode | null>(null);
    // Through onboarding but not ID-checked yet ('apply'): they fill in the loan form first and verify
    // as the last step of sending (verifyAtSubmit in LoanRequestModal). Size the form by the limit
@@ -939,17 +938,6 @@ function RequestBoard$() {
       whichLoanCeiling.ceiling,
       whichLoanCeiling.known
    ]);
-   const canUseReferralBoost =
-      isReferralTestMode ||
-      (isAuthenticated &&
-         isBorrower &&
-         // Approved borrowers fill in the form before their ID check, so they get the referral card
-         // there too — it was the only place to enter a code, and they never saw it.
-         (isUserVerified(effectiveUser) || isApplyingBeforeIdCheck) &&
-         effectiveCreditLimit <= STARTING_CREDIT_LIMIT &&
-         borrowerCreditLoans.length === 0);
-   // "Who invited you?" is asked here, before the first request (not at sign-up any more), only without a code.
-   const hasInviter = useHasInviter(Boolean(effectiveUser?.hasReferral), formOpen, canUseReferralBoost && !isReferralTestMode);
    const hasBorrowerBaseWallet = !IS_BORROWER_BASE_WALLET_GATE_ENABLED || hasWalletAddressOnAccount(effectiveUser);
    // Wallet last (src/hooks/useWalletLast.ts): no wallet needed to open the loan form — it's made as the
    // very last step of sending (WalletLastStep), after the ID check. Not Indonesia (Walt, its own step).
@@ -1126,7 +1114,7 @@ function RequestBoard$() {
       if (!formOpen) void refreshMyRequestRef.current();
    }, [formOpen]);
    const currentStopStep: LoanRequestStopStep = loanRequestFlowState?.stopStep ?? 'terms';
-   const referralCode = (loanRequestFlowState?.referral ?? appliedReferral)?.code ?? null;
+   const referralCode = appliedReferral?.code ?? null;
    // Only these three, so typing on a later screen does not put the write off.
    const { contactsStepDone = false, videoCallStepDone = false, borrowerContextPromptSeen = false } = loanRequestFlowState?.flow ?? {};
    const stepsDone = useMemo(
@@ -1182,10 +1170,9 @@ function RequestBoard$() {
       }
       saveLoanRequestDraft(effectiveUser.id, {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
-         referral: loanRequestFlowState?.referral ?? appliedReferral,
+         referral: appliedReferral,
          // No step on screen when they come back: the request goes out by itself, and a step it still needs opens then.
          flow: {
-            showReferralStep: false,
             showBorrowerContextStep: false,
             bioPage: 1,
             showContactsStep: false,
@@ -1224,9 +1211,8 @@ function RequestBoard$() {
       const flow = loanRequestFlowState?.flow;
       saveLoanRequestDraft(effectiveUser.id, {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
-         referral: loanRequestFlowState?.referral ?? appliedReferral,
+         referral: appliedReferral,
          flow: {
-            showReferralStep: false,
             showBorrowerContextStep: false,
             bioPage: 1,
             showContactsStep: false,
@@ -1261,13 +1247,13 @@ function RequestBoard$() {
       if (teamDraftHandedOffRef.current && !draftShowsAStep(loanRequestFlowState.flow)) return;
       const draft = {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
-         referral: loanRequestFlowState.referral,
+         referral: appliedReferral,
          flow: loanRequestFlowState.flow,
          borrowerContext: loanRequestFlowState.borrowerContext,
          profileName: loanRequestFlowState.profileName
       };
       if (draftIsResumable(draft)) saveLoanRequestDraft(effectiveUser.id, draft);
-   }, [formOpen, effectiveUser?.id, loanRequestFlowState, loanAmount, totalRepaymentAmount, reason, days, payInParts]);
+   }, [appliedReferral, formOpen, effectiveUser?.id, loanRequestFlowState, loanAmount, totalRepaymentAmount, reason, days, payInParts]);
 
    // Only a reload leaves this mark behind: closing the form or going to another page takes it away.
    useEffect(() => {
@@ -1998,14 +1984,6 @@ function RequestBoard$() {
          void dispatch(fetchUser());
       })();
    }, [dispatch, effectiveUser?.id, isFreshlyApproved, showModal]);
-
-   const handleReferralRedeemed = useCallback(async () => {
-      try {
-         await dispatch(fetchUser()).unwrap();
-      } catch (error) {
-         console.error('Error refreshing user after referral redemption:', (error as Error).message || error);
-      }
-   }, [dispatch]);
 
    useEffect(() => {
       if (!shouldOpenLoanRequest || !isAuthenticated || !isBorrower || !effectiveUser?.id) return;
@@ -3409,8 +3387,6 @@ function RequestBoard$() {
                         setSalaryDay={setSalaryDay}
                         onPaydaysChange={setPaydays}
                         handleSubmit={handleSubmit}
-                        onReferralApplied={setAppliedReferral}
-                        onReferralRedeemed={handleReferralRedeemed}
                         isSubmitting={isSubmitting || isCheckingReason || isSendingRequest}
                         availableCreditLimit={availableCreditLimit}
                         extraAgreed={!oldLoan?.extra}
@@ -3422,9 +3398,7 @@ function RequestBoard$() {
                               <PaceQuestCard quest={paceState.pace.quest} language={locale === 'fil' ? 'fil' : 'en'} />
                            ) : null
                         }
-                        canUseReferralBoost={canUseReferralBoost && !isIndo}
                         loanFlow={loanFlow}
-                        offersInviteCode={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo && !hasInviter}
                         resume={loanRequestResume}
                         onFlowStateChange={handleLoanRequestFlowStateChange}
                         onVerifyToSend={handleVerifyToSend}

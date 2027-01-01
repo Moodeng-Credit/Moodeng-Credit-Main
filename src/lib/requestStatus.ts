@@ -270,7 +270,6 @@ export function continueRequest(
    const check: ContinueCheck | null =
       isOver || !isDueFine ? { ...(isOver ? { amount: true } : {}), ...(isDueFine ? {} : { date: true }) } : null;
    const flow = {
-      showReferralStep: false,
       showBorrowerContextStep: false,
       bioPage: 1,
       showContactsStep: false,

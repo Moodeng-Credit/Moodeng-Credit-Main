@@ -253,7 +253,6 @@ const local = (over: Partial<LoanRequestDraft> = {}): LoanRequestDraft => ({
    terms: { loanAmount: '20', totalRepaymentAmount: '23', reason: 'Electric bill', days: '2027-01-10', payInParts: true },
    referral: null,
    flow: {
-      showReferralStep: false,
       showBorrowerContextStep: false,
       bioPage: 1,
       showContactsStep: false,
