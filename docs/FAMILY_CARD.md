@@ -11,7 +11,9 @@ Two short screens of taps over the loan form (`FamilyPeopleStep.tsx`, words in `
 
 Nobody is asked what a person at home costs. `moodeng.app/family` opens the card by itself, with their answer in it.
 
-Never asked twice: with the switch on, the older two-tap family card, "Other people you support" on About you, and "Do you send money to family?" on Your pay are left out. Somebody paid in another currency is still asked the last one, in that currency.
+Asked once: "About you" asks kids and other people as two numbers, the interview says them back, and this card opens with them: the kids filled in, and "Just me" picked when both were zero. With the switch on, the older two-tap family card and "Do you send money to family?" on Your pay are left out. Somebody paid in another currency is still asked the last one, in that currency.
+
+A change is kept: when the card gives other numbers than they had said before, the earlier ones go to `users.family_before` (kids, others, when), oldest first, and the team gets "Has something changed at home?" among the things to ask. Not shown in the Indonesia market (its amounts are pesos).
 
 ## The sum (`householdBudget.ts`)
 
@@ -27,10 +29,10 @@ A row "Family" on the call sheet, not one of the things to cover. Opened: the to
 
 ## Going live
 
-1. Run `20261230200000_family_people.sql`.
+1. Run `20270103123000_family_people.sql`.
 2. Merge the page.
 3. Set `telegram_bot_settings.family_people` to `on`. Everybody without this answer then sees the card once, at the loan form.
 
-A later `admin_user_dossier` has to keep `family` and `family_at`.
+A later `admin_user_dossier` has to keep `family`, `family_at` and `family_before`.
 
 Tests: `familyPeople.test.ts`, `familyPeopleStep.test.ts`, `supabase/tests/family_people.sh`.

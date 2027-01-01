@@ -82,7 +82,7 @@ function linesOf(h: HouseholdBudget): Line[] {
       lines.push({
          key: 'needs',
          art: 'family',
-         label: `Basics${h.kids ? ' and school' : ''} for ${basicsFor(h)}`,
+         label: `Basics${h.kids && !h.family ? ' and school' : ''} for ${basicsFor(h)}`,
          php: -h.needsPhp,
          text: unbroken(`${amount(-h.needsPhp)} to ${amount(-h.needsHighPhp)}`),
          from: basicsNote(h)

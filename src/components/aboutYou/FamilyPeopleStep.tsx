@@ -240,7 +240,7 @@ export default function FamilyPeopleStep({
    state,
    onDone
 }: {
-   state: Pick<FamilyPeopleState, 'kids' | 'helper' | 'sends' | 'saved'> & { gender?: FamilyPeopleState['gender'] };
+   state: Pick<FamilyPeopleState, 'kids' | 'helper' | 'sends' | 'saved'> & Partial<Pick<FamilyPeopleState, 'gender' | 'others'>>;
    onDone: (saved: FamilyPeople | null) => void;
 }) {
    const { locale } = useLocalization();
@@ -248,7 +248,8 @@ export default function FamilyPeopleStep({
    const before = state.saved;
    const [step, setStep] = useState<0 | 1>(0);
    const [home, setHome] = useState<Counts>(() => before?.home ?? { ...NOBODY, kids: state.kids ?? 0 });
-   const [justMe, setJustMe] = useState(before ? !some(before.home) : false);
+   // Asked once: no kids and nobody else on "About you" opens on "Just me", one tap to go on. Kids are filled in the same way.
+   const [justMe, setJustMe] = useState(before ? !some(before.home) : state.kids === 0 && state.others === 0);
    const [helper, setHelper] = useState<FamilyHelper | 'me' | null>(before ? (before.helper?.who ?? 'me') : state.helper);
    const [share, setShare] = useState<HelperShare | null>(before?.helper?.share ?? null);
    const [school, setSchool] = useState<AmountPick>(pickOf(before?.school?.php, SCHOOL_CHIPS));

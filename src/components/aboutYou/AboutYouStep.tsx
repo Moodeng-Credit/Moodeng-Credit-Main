@@ -10,7 +10,6 @@ import type { FirstQuestionsPlace } from '@/components/aboutYou/FirstQuestions';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { type AboutGender, MAX_AGE, MIN_AGE, saveAboutYou } from '@/lib/aboutYou';
-import { familyPeopleOn } from '@/lib/familyPeople';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const ART = {
@@ -23,7 +22,6 @@ const COPY = {
       needed: 'Still needed:',
       title: 'About you',
       subtitle: '4 quick taps.',
-      subtitle3: '3 quick taps.',
       female: 'Woman',
       male: 'Man',
       age: 'Your age',
@@ -35,7 +33,6 @@ const COPY = {
       needed: 'Kailangan pa:',
       title: 'Tungkol sa’yo',
       subtitle: '4 mabilis na tap.',
-      subtitle3: '3 mabilis na tap.',
       female: 'Babae',
       male: 'Lalaki',
       age: 'Edad mo',
@@ -47,7 +44,6 @@ const COPY = {
       needed: 'Masih perlu diisi:',
       title: 'Tentang kamu',
       subtitle: '4 ketukan cepat.',
-      subtitle3: '3 ketukan cepat.',
       female: 'Perempuan',
       male: 'Laki-laki',
       age: 'Umur kamu',
@@ -59,7 +55,6 @@ const COPY = {
       needed: 'ยังขาด:',
       title: 'เกี่ยวกับคุณ',
       subtitle: 'แตะแค่ 4 ครั้ง',
-      subtitle3: 'แตะแค่ 3 ครั้ง',
       female: 'หญิง',
       male: 'ชาย',
       age: 'อายุของคุณ',
@@ -71,7 +66,6 @@ const COPY = {
       needed: 'Vẫn còn thiếu:',
       title: 'Về bạn',
       subtitle: '4 lần nhấn nhanh.',
-      subtitle3: '3 lần nhấn nhanh.',
       female: 'Nữ',
       male: 'Nam',
       age: 'Tuổi của bạn',
@@ -106,22 +100,11 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
 
-   // The family card over the loan form asks this in full (switch family_people): then it is not asked here. Until we know, and
-   // when we can't, it is asked as before.
-   const [askOthers, setAskOthers] = useState(true);
-   useEffect(() => {
-      let live = true;
-      void familyPeopleOn().then((on) => live && on && setAskOthers(false));
-      return () => {
-         live = false;
-      };
-   }, []);
-
    useEffect(() => track('shown', where), [where]);
 
    const age = Number(ageText);
    const tooYoung = ageText.length === 2 && age < MIN_AGE;
-   const ready = gender !== null && kids !== null && (others !== null || !askOthers) && age >= MIN_AGE && age <= MAX_AGE;
+   const ready = gender !== null && kids !== null && others !== null && age >= MIN_AGE && age <= MAX_AGE;
 
    const missing =
       gender === null
@@ -130,7 +113,7 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
            ? copy.age
            : kids === null
              ? family.kids
-             : askOthers && others === null
+             : others === null
                ? family.others
                : null;
    const [asked, setAsked] = useState(false);
@@ -148,7 +131,7 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
          });
          return;
       }
-      const answers = { gender, age, kids, ...(others !== null ? { others } : {}) };
+      const answers = { gender, age, kids, others };
       setBusy(true);
       const ok = await saveAboutYou(answers);
       setBusy(false);
@@ -159,7 +142,7 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
          track('save_failed', where);
          return;
       }
-      track('answered', where, answers);
+      track('answered', where, { gender, age, kids, others });
       onDone();
    };
 
@@ -176,9 +159,7 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
                   <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
                      {copy.title}
                   </h3>
-                  <p className="mt-1 text-[14px] font-normal leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                     {askOthers ? copy.subtitle : copy.subtitle3}
-                  </p>
+                  <p className="mt-1 text-[14px] font-normal leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.subtitle}</p>
                </div>
                <FamilyStage gender={gender} kids={kids} others={others} />
 
@@ -235,16 +216,14 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
                >
                   <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
                </div>
-               {askOthers ? (
-                  <div
-                     className={mark(family.others) || undefined}
-                     ref={(el) => {
-                        spots.current.others = el;
-                     }}
-                  >
-                     <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
-                  </div>
-               ) : null}
+               <div
+                  className={mark(family.others) || undefined}
+                  ref={(el) => {
+                     spots.current.others = el;
+                  }}
+               >
+                  <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
+               </div>
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 

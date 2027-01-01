@@ -519,7 +519,7 @@ function leftRow(card: Scorecard): EvidenceRow {
       ...(h.sendsPhp > 0 ? ['money to family'] : [])
    ]);
    const range = afterBasicsText(h);
-   const basics = range ? `${upFirst(range)} after basics${h.kids ? ' and school' : ''} for ${basicsFor(h)}` : null;
+   const basics = range ? `${upFirst(range)} after basics${h.kids && !h.family ? ' and school' : ''} for ${basicsFor(h)}` : null;
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it${basics ? `. ${basics}` : ''}`, {
          word: 'Nothing left',

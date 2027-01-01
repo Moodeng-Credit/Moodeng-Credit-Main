@@ -9,6 +9,7 @@ import { familyFact, familyQuestions, namedFamilyMonth } from '@/app/admin/score
 import { basicsAfterHelp, basicsNote, buildHouseholdBudget, familyText, type HouseholdUser } from '@/app/admin/scorecard/householdBudget';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
+import { payBoxOf } from '@/app/admin/scorecard/payBox';
 import { FAMILY_PEOPLE_OFF, type FamilyPeople, familyPeopleFrom, familyPeopleStateFrom, validFamilyPeople } from '@/lib/familyPeople';
 
 const NOBODY = { kids: 0, partner: 0, parents: 0, others: 0 };
@@ -61,7 +62,8 @@ describe('the sum of what is left', () => {
 
    it('without the card it is the same as before, whatever else is in its place', () => {
       const asBefore = sum(person(before));
-      expect(left(person(before))).toEqual([11_800, 2500, 5910]);
+      // After basics: less the starting figure for school, 2 kids at 300 to 900 each.
+      expect(left(person(before))).toEqual([11_800, 700, 5310]);
       for (const family of [undefined, null, {}, [], 'x', { ...card(), v: 2 }])
          expect(sum(person({ ...before, family }))).toEqual(asBefore);
       expect('family' in asBefore).toBe(false);
@@ -147,6 +149,54 @@ describe('the sum of what is left', () => {
    });
 });
 
+describe('the pay box with the card', () => {
+   const family = card({
+      home: { ...NOBODY, kids: 2, partner: 1 },
+      helper: { who: 'partner', share: 'half' },
+      away: [{ who: 'parents', n: 2, php: 2000 }],
+      school: { php: 1000 }
+   });
+   const boxOf = (u: HouseholdUser) => {
+      const h = sum(u);
+      const box = payBoxOf(h, null);
+      if (!box) throw new Error('no box');
+      return { h, box, block: (key: string) => box.out.find((b) => b.key === key) };
+   };
+   it('their own school figure is in the family block, and what is left is the same as the sum says', () => {
+      const { h, box, block } = boxOf(person({ pay: 20_000, rent: 3000, bills: 1200, family }));
+      const fam = block('family');
+      expect([fam?.php, fam?.high]).toEqual([(h.needsPhp ?? 0) + 1000, (h.needsHighPhp ?? 0) + 1000]);
+      expect([box.left.low, box.left.high]).toEqual([h.leftAfterNeedsLow, h.leftAfterNeeds]);
+      expect(fam?.small).toBe('With school, ₱1,000 a month, they say.');
+      const notes = fam?.notes.join(' ') ?? '';
+      expect(notes).toContain('School: ₱1,000 a month, their own figure');
+      expect(notes).toContain('Partner pays about half of the food and the home');
+      expect(notes).not.toContain('starting figure');
+   });
+   it('each person’s figure is lowered by the helper’s share, and no school is put on a child', () => {
+      const { h, box } = boxOf(person({ pay: 20_000, family }));
+      const low = box.people.reduce((n, p) => n + p.low, 0);
+      expect(Math.abs(low - (h.needsPhp ?? 0))).toBeLessThanOrEqual(box.people.length);
+      const [kid, adult] = [box.people.find((p) => p.kind === 'kid'), box.people.find((p) => p.kind === 'adult')];
+      expect(kid?.low).toBe(adult?.low);
+   });
+   it('money sent is the card’s, each group by name', () => {
+      const { block } = boxOf(person({ pay: 20_000, remit: 9000, family }));
+      expect(block('sends')?.php).toBe(2000);
+      expect(block('sends')?.lines).toEqual([{ label: '2 parents', text: '₱2,000' }]);
+   });
+   it('not sure about school: it is still to come off, and said so', () => {
+      const { box } = boxOf(person({ pay: 20_000, family: { ...family, school: { php: null } } }));
+      expect(box.left.before).toContain('school costs');
+   });
+   it('without the card the box is as before: the starting figure for each child', () => {
+      const { h, box, block } = boxOf(person({ pay: 20_000, kids: 2, others: 1 }));
+      expect(block('family')?.php).toBe(h.needsPhp);
+      expect(block('family')?.notes.join(' ')).toContain('starting figure');
+      expect(box.people.find((p) => p.kind === 'kid')?.low).toBeGreaterThan(box.people.find((p) => p.kind === 'adult')?.low ?? 0);
+   });
+});
+
 describe('what is a whole answer', () => {
    const good = card({
       home: { kids: 2, partner: 1, parents: 0, others: 0 },
@@ -182,11 +232,15 @@ describe('what is a whole answer', () => {
          on: true,
          show: true,
          kids: 9,
+         others: null,
          gender: null,
          helper: null,
          sends: true,
          saved: null
       });
+      // The other people from "About you": a whole number, or not known.
+      const others = (n: unknown) => familyPeopleStateFrom({ on: true, show: true, others: n }).others;
+      expect([others(0), others(3), others(-1), others('2'), others(1.5)]).toEqual([0, 3, null, null, null]);
       // Woman or Man is for the picture only: the two words, or nothing.
       const gender = (g: unknown) => familyPeopleStateFrom({ on: true, show: true, gender: g }).gender;
       expect([gender('female'), gender('male'), gender('other'), gender(1)]).toEqual(['female', 'male', null, null]);
@@ -221,6 +275,22 @@ describe('what the team reads and can ask', () => {
       expect(ask({ pay: 20_000, family, answers: { work: 'family' } })).toEqual(['both_ways']);
       expect(ask({ pay: 20_000, family: { ...family, helper: null }, answers: { billsby: { who: 'family' } } })).toEqual(['who_pays']);
       expect(ask({ pay: 20_000, family: { ...family, school: { php: null } } })).toEqual(['unsure']);
+   });
+   it('other numbers than they had said before the card: both are said, and a kind thing to ask', () => {
+      const u = {
+         ...person({ pay: 20_000, family }),
+         family_before: [
+            { kids: 0, others: 0, at: '2026-12-14T00:00:00Z' },
+            { kids: 5, others: 5 }
+         ]
+      };
+      const [q] = familyQuestions(sum(u), u.loan_checkin);
+      expect(q.key).toBe('before');
+      // The oldest one: what they had said before the card. Two parents somewhere else count among the others, as on their account.
+      expect(q.say).toBe('Before this card they said: nobody. On the card: 2 kids, 3 others.');
+      expect(q.ask).toBe('Has something changed at home?');
+      for (const nothing of [undefined, null, [], [{}], 'x', [{ kids: 'two' }]])
+         expect(familyQuestions(sum({ ...person({ pay: 20_000, family }), family_before: nothing }), null)).toEqual([]);
    });
    it('the partner who helps to pay is not somebody who lives on their money', () => {
       const u = person({ pay: 20_000, family, answers: { payback: 'family' } });

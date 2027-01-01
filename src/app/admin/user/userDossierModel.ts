@@ -96,9 +96,11 @@ export interface DossierUser {
    /** Other people who live on their money, besides kids (20261214180000). Missing on an older server. */
    about_others?: string | number | null;
    about_others_at?: string | null;
-   /** The "Your family" card (20261230200000), read with familyPeopleFrom. Missing on an older server; null = not answered. */
+   /** The "Your family" card (20270103123000), read with familyPeopleFrom. Missing on an older server; null = not answered. */
    family?: unknown;
    family_at?: string | null;
+   /** What they had said before the card, when the card's numbers were other ones: [{kids, others, at}], oldest first. */
+   family_before?: unknown;
    /** What they changed it from, oldest first (20270103060000), read by familyChangeLine. Missing on an older server; null = never changed. */
    family_changes?: unknown;
    /** The "Your pay" card (20261214190000), read with payAnswersFrom. Missing on an older server. */

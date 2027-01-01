@@ -73,6 +73,8 @@ export type HouseholdUser = {
    about_others?: string | number | null;
    /** The "Your family" card (familyPeople.ts). There = the two above and the money sent on "Your pay" are not read for the sum. */
    family?: unknown;
+   /** What they had said before the card, each time the card's numbers were other ones (save_family_people): [{kids, others, at}]. */
+   family_before?: unknown;
    family_changes?: unknown;
    pay_answers?: unknown;
    /** "Your money now" or sign-up answers (admin_user_dossier user.loan_checkin): rent, bills, debts. */
@@ -258,6 +260,8 @@ export type FamilyCosts = {
    schoolPhp: number;
    /** What is still not known, in words ("money to parents"); null = all of it is. */
    unsure: string | null;
+   /** Kids and others as they said them before this card, when the card says other numbers. Not there = the same, or nothing before. */
+   before?: { kids: number | null; others: number | null };
 };
 
 const count = (v: unknown): number | null => {
@@ -287,7 +291,7 @@ export const FAMILY_WORD: Record<FamilyWho, string> = {
  * only, who lives somewhere else is in the money sent only, and the money sent on "Your pay" is not added to it. It stands
  * in only when they were not sure on the card and it is more than the amounts they did know. Pure.
  */
-function familyCosts(people: FamilyPeople, remitPhp: number): FamilyCosts {
+function familyCosts(people: FamilyPeople, remitPhp: number, before: FamilyCosts['before']): FamilyCosts {
    const t = familyTotals(people);
    const sentFromPay = t.awayUnsure.length > 0 && remitPhp > t.awayPhp;
    const unsure = [
@@ -299,8 +303,18 @@ function familyCosts(people: FamilyPeople, remitPhp: number): FamilyCosts {
       sentPhp: sentFromPay ? remitPhp : t.awayPhp,
       sentFromPay,
       schoolPhp: t.schoolPhp,
-      unsure: unsure.length ? andList(unsure) : null
+      unsure: unsure.length ? andList(unsure) : null,
+      ...(before ? { before } : {})
    };
+}
+
+/** The oldest entry of users.family_before: what they had said before the card. Anything else = nothing. Pure. */
+function familyBefore(raw: unknown): FamilyCosts['before'] {
+   const first: unknown = Array.isArray(raw) ? raw[0] : null;
+   if (!first || typeof first !== 'object') return undefined;
+   const { kids, others } = first as Record<string, unknown>;
+   const n = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+   return n(kids) == null && n(others) == null ? undefined : { kids: n(kids), others: n(others) };
 }
 
 /** "rent and bills", "debts", "rent, bills and debts"; null = all three known. */
@@ -426,7 +440,7 @@ export function buildHouseholdBudget(input: {
                  : null;
    if (people == null && payMonth == null && kids == null) return null;
 
-   const family = card ? familyCosts(card, pay?.remit ?? 0) : null;
+   const family = card ? familyCosts(card, pay?.remit ?? 0, familyBefore(input.user?.family_before)) : null;
    const sendsPhp = (family ? family.sentPhp : (pay?.remit ?? 0)) + (pay?.paluwagan ?? 0);
    const schoolPhp = family?.schoolPhp ?? 0;
    const costs = homeCostsOf(input.user?.loan_checkin);

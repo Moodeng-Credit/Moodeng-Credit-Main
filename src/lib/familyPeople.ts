@@ -2,7 +2,7 @@
 // sent to family somewhere else). Emma and George, 2026-12-29: without it the sum of what is left each month is wrong.
 // Self-reported, pesos a month, for the team's sum only (householdBudget.ts): nothing here approves, rejects, grades or
 // changes a limit. Switch family_people, off by default; when on it takes the place of the two-tap card (aboutYou.ts).
-// Server: family_people_state() / save_family_people() (migration 20261230200000), which checks the same shape.
+// Server: family_people_state() / save_family_people() (migration 20270103123000), which checks the same shape.
 import { MAX_PESOS } from '@/lib/pesos';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -84,6 +84,8 @@ export type FamilyPeopleState = {
    show: boolean;
    /** What we know already, so it opens with it picked. */
    kids: number | null;
+   /** The other people who live on their money, from "About you". Kids 0 and this 0 = the card opens on "Just me". */
+   others: number | null;
    /** Woman or Man from "About you", for the picture only; null = never said (or an older server). */
    gender: 'female' | 'male' | null;
    helper: FamilyHelper | null;
@@ -94,6 +96,7 @@ export const FAMILY_PEOPLE_OFF: FamilyPeopleState = {
    on: false,
    show: false,
    kids: null,
+   others: null,
    gender: null,
    helper: null,
    sends: false,
@@ -107,6 +110,7 @@ export function familyPeopleStateFrom(data: unknown): FamilyPeopleState {
       on: true,
       show: data.show === true,
       kids: int(data.kids, 0, 20) ? Math.min(data.kids, FAMILY_MAX.kids) : null,
+      others: int(data.others, 0, 20) ? data.others : null,
       gender: data.gender === 'female' || data.gender === 'male' ? data.gender : null,
       helper: HELPERS.includes(data.helper as FamilyHelper) ? (data.helper as FamilyHelper) : null,
       sends: data.sends === true,
@@ -121,16 +125,6 @@ export async function familyPeopleState(): Promise<FamilyPeopleState> {
       return error ? FAMILY_PEOPLE_OFF : familyPeopleStateFrom(data);
    } catch {
       return FAMILY_PEOPLE_OFF;
-   }
-}
-
-/** Is the card on? Also for someone who is not signed in yet (sign-up then leaves its shorter question out). */
-export async function familyPeopleOn(): Promise<boolean> {
-   try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('family_people_on' as never);
-      return !error && (data as unknown) === true;
-   } catch {
-      return false;
    }
 }
 

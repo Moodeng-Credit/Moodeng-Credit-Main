@@ -4,7 +4,6 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import FamilyPeopleStep from '@/components/aboutYou/FamilyPeopleStep';
 import PayStep from '@/components/aboutYou/PayStep';
 
@@ -112,6 +111,24 @@ describe('"Your family"', () => {
       expect(drawn).toEqual(['kid1']);
    });
 
+   it('asked once: nobody on "About you" opens on "Just me", one tap to go on; her kids are filled in the same way', async () => {
+      const opened = (state: object) =>
+         act(() => root.render(h(FamilyPeopleStep, { onDone, state: { kids: null, helper: null, sends: false, saved: null, ...state } })));
+      opened({ kids: 0, others: 0 });
+      expect(button('Just me')?.getAttribute('aria-pressed')).toBe('true');
+      expect(next()?.disabled).toBe(false);
+      // One of the two not known, or somebody there: nothing is picked for her.
+      for (const state of [{ kids: 0, others: null }, { kids: 0 }, { kids: 0, others: 1 }]) {
+         act(() => root.render(h('div')));
+         opened(state);
+         expect(button('Just me')?.getAttribute('aria-pressed')).not.toBe('true');
+         expect(next()?.disabled).toBe(true);
+      }
+      act(() => root.render(h('div')));
+      opened({ kids: 2, others: 1 });
+      expect(at('family-read-back')?.textContent).toBe('You + 2 kids = 3 at home');
+   });
+
    it('alone and sends nothing: four taps, all zeros', async () => {
       open();
       for (const b of ['Just me', 'Continue', 'No', 'Continue']) await tap(button(b));
@@ -214,25 +231,5 @@ describe('"Your pay" after it', () => {
       pay(2000, 'JPY');
       await toLast();
       expect(at('pay-remit')).not.toBeNull();
-   });
-});
-
-describe('"About you" with the card on', () => {
-   const about = async (on: boolean) => {
-      server.rpc.mockResolvedValue({ data: on, error: null });
-      await act(async () => root.render(h(AboutYouStep, { onDone, where: 'loan_form' })));
-   };
-   it('leaves out the other people, says 3 taps, and the family band is still there', async () => {
-      await about(true);
-      expect(server.rpc).toHaveBeenCalledWith('family_people_on');
-      expect(at('about-others')).toBeNull();
-      expect(at('about-kids')).not.toBeNull();
-      expect(host.textContent).toContain('3 quick taps.');
-      expect(at('family-stage')).not.toBeNull();
-   });
-   it('off: asks both, as before', async () => {
-      await about(false);
-      expect(at('about-others')).not.toBeNull();
-      expect(host.textContent).toContain('4 quick taps.');
    });
 });

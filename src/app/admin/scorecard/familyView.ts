@@ -1,15 +1,17 @@
 import { andList, groupText, type HouseholdBudget, householdMoney as peso } from '@/app/admin/scorecard/householdBudget';
 import { MONTH_MIN_DAYS } from '@/app/admin/scorecard/householdBudget';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
-import { FAMILY_WHO, familyTotals, type FamilyWho } from '@/lib/familyPeople';
+import { FAMILY_WHO, type FamilyPeople, familyTotals, type FamilyWho } from '@/lib/familyPeople';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
+
+import { familyWords } from '../../../../supabase/functions/_shared/familyChange';
 
 // What Emma sees of the "Your family" card on the call sheet (Emma and George 2026-12-29: "a card listing family
 // obligations"). It is there to understand the budget and to have something kind to ask: nothing here is a finding, a
 // grade or a reason for a no. Pure.
 
 export type FamilyQuestion = {
-   key: 'payback' | 'half' | 'pay_card' | 'both_ways' | 'who_pays' | 'unsure';
+   key: 'payback' | 'half' | 'pay_card' | 'both_ways' | 'who_pays' | 'before' | 'unsure';
    /** What does not fit yet. */
    say: string;
    /** The words to use. */
@@ -20,6 +22,13 @@ const MOST = 2;
 
 const objOf = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** Kids and everybody else on the card, at home or somewhere else: the same two numbers save_family_people writes. Pure. */
+const cardSize = (p: FamilyPeople): { kids: number; others: number } => {
+   const away = (who: FamilyWho) => p.away.find((x) => x.who === who)?.n ?? 0;
+   const all = (who: FamilyWho) => p.home[who] + away(who);
+   return { kids: all('kids'), others: all('partner') + all('parents') + all('others') };
+};
 
 /** Pure: what to ask about their family, the most useful first. Empty without the card. */
 export function familyQuestions(h: HouseholdBudget | null | undefined, loanCheckin: unknown): FamilyQuestion[] {
@@ -69,6 +78,12 @@ export function familyQuestions(h: HouseholdBudget | null | undefined, loanCheck
             say: `Before, they said ${billsBy === 'partner' ? 'their partner pays' : 'family pays'} the bills. Here nobody else pays for the home.`,
             ask: 'Who pays the rent and the bills now?'
          },
+      // Their numbers from "About you" or the interview, kept when this card gave other ones (users.family_before).
+      f.before !== undefined && {
+         key: 'before',
+         say: `Before this card they said: ${familyWords(f.before)}. On the card: ${familyWords(cardSize(f.people))}.`,
+         ask: 'Has something changed at home?'
+      },
       Boolean(f.unsure) && {
          key: 'unsure',
          say: `They were not sure how much: ${f.unsure}.`,
