@@ -147,7 +147,7 @@ const campaignWords = (campaign: Campaign, clock: SpendClockRow[], rate: number 
 };
 
 const hoursWords = (clock: SpendClockRow[]): string =>
-   PARTS.map(({ label, from, to }) => `${label} ${count(clock.filter(([hour]) => hour >= from && hour <= to).length)}`).join(' · ');
+   PARTS.map(({ label, from, to }) => `${label}: **${count(clock.filter(([hour]) => hour >= from && hour <= to).length)}**`).join(' · ');
 
 const markWords = (marks: Array<{ day: string; words: string }>): string | null => {
    if (!marks.length) return null;

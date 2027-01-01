@@ -118,11 +118,15 @@ async function saveExtras(svc: SupabaseClient, account: string, token: string, n
    return { posters: ours.length, pictures: [...paths.values()].filter(Boolean).length };
 }
 
-/** The post of today in Discord. Extra too: it gets 8 seconds, and whatever goes wrong never stops the answer. */
+/**
+ * The post of today in Discord. Extra too: whatever goes wrong never stops the answer. Only after the hourly read: the
+ * report is worked out twice for it, so it gets 25 seconds, and the page's "Look again" must not wait that long (nor post a
+ * second time in the same minute).
+ */
 async function keepPost(svc: SupabaseClient) {
    let timer: ReturnType<typeof setTimeout> | undefined;
    const late = new Promise<'late'>((resolve) => {
-      timer = setTimeout(() => resolve('late'), 8_000);
+      timer = setTimeout(() => resolve('late'), 25_000);
    });
    try {
       const post = await Promise.race([keepSpendPost(svc), late]);
@@ -222,7 +226,7 @@ serve(async (req) => {
          );
          return null;
       });
-      const post = await keepPost(svc);
+      const post = scheduled ? await keepPost(svc) : 'not_now';
       return json({ ok: true, read: true, rows: rows.length, extras, post });
    } catch (err) {
       const refused = err instanceof MetaRefused;

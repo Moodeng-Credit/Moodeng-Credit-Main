@@ -77,7 +77,7 @@ Meta: spent $10.00 · 1 click · 2 sign-ups by Meta's count
 Ours: no account with this campaign's tag yet
 
 **Today by the hour they first opened our site (Philippine time)**
-Midnight to 6 am 1 · 6 to 10 am 2 · 10 am to 2 pm 0 · 2 to 6 pm 0 · 6 to 9 pm 1 · 9 pm to midnight 1
+Midnight to 6 am: **1** · 6 to 10 am: **2** · 10 am to 2 pm: **0** · 2 to 6 pm: **0** · 6 to 9 pm: **1** · 9 pm to midnight: **1**
 
 Ads start at 6 pm, not at midnight, since 5 Mar.`
    );
