@@ -138,14 +138,22 @@ export async function openMessengerSigninLink(token: string): Promise<MessengerS
 
 let switchAnswer: Promise<boolean> | null = null;
 
-/** Is the offer shown on the sign-in screens? Asked once per page load; false until the answer is in, and if it fails. */
+/**
+ * Is the offer shown on the sign-in screens? Asked once per page load. False until the answer is in, and whenever
+ * it cannot be asked: the sign-in screens must never break over an extra offer.
+ */
 export function readMessengerSigninOn(): Promise<boolean> {
-   if (!isSupabaseBrowserConfigured()) return Promise.resolve(false);
-   switchAnswer ??= Promise.resolve(getSupabaseBrowserClient().rpc('get_messenger_signin_on')).then(
-      ({ data }) => data === true,
-      () => false
-   );
-   return switchAnswer;
+   if (switchAnswer) return switchAnswer;
+   try {
+      if (!isSupabaseBrowserConfigured()) return Promise.resolve(false);
+      switchAnswer = Promise.resolve(getSupabaseBrowserClient().rpc('get_messenger_signin_on')).then(
+         ({ data }) => data === true,
+         () => false
+      );
+      return switchAnswer;
+   } catch {
+      return Promise.resolve(false);
+   }
 }
 
 export function useMessengerSigninOn(): boolean {
