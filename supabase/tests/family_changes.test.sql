@@ -1,4 +1,4 @@
--- Tests for 20270103040000_family_changes.sql. supabase/tests/family_changes.sh runs it. Everyone here is made up.
+-- Tests for 20270103060000_family_changes.sql. supabase/tests/family_changes.sh runs it. Everyone here is made up.
 \if :{?stand_ins}
 do $$ declare r text; begin foreach r in array array['anon', 'authenticated', 'service_role'] loop
   if not exists (select 1 from pg_roles where rolname = r) then execute 'create role ' || r; end if; end loop; end $$;

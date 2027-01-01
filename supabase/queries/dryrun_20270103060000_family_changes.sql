@@ -1,4 +1,4 @@
--- DRY RUN of 20270103040000_family_changes. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is rolled
+-- DRY RUN of 20270103060000_family_changes. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is rolled
 -- back and the answer comes back in the error text. Only counts, never an answer of theirs.
 --
 -- One person who answered both parts changes the numbers, sends the same again, and changes them back. Each of these MUST be true: "saved", "kept_one",
