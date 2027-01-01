@@ -105,7 +105,7 @@ function SellerRow({ choice, fiat, side, showTerms }: { choice: Choice; fiat: st
          <div className="money-row-amount">
             <span className="money-num">{localMoney(choice.local, fiat)}</span>
             <small>
-               {usd(choice.extraUsd)} {side === 'pay_in' ? 'over' : 'under'} the bank rate
+               {usd(choice.extraUsd)} {side === 'pay_in' ? 'over' : 'under'} the market rate
             </small>
          </div>
          {showTerms ? (
@@ -203,7 +203,12 @@ export default function PayAbroadSection() {
       void find(fiat, Number(amount), side);
    };
 
-   const may = useMemo(() => (sellers?.choices ?? []).filter((c) => c.rule === 'silent'), [sellers]);
+   // The sellers the team may use, cheapest first; for a person who asked with one payment app, the sellers that take it first.
+   const wantedApp = person?.asked?.app ?? null;
+   const may = useMemo(() => {
+      const list = (sellers?.choices ?? []).filter((c) => c.rule === 'silent');
+      return wantedApp ? [...list.filter((c) => c.apps.includes(wantedApp)), ...list.filter((c) => !c.apps.includes(wantedApp))] : list;
+   }, [sellers, wantedApp]);
    const refuse = useMemo(() => (sellers?.choices ?? []).filter((c) => c.rule === 'refuses'), [sellers]);
    const best = may[0] ?? null;
    const cost =
@@ -268,6 +273,11 @@ export default function PayAbroadSection() {
                            <p>
                               {countryName(p.country)}, has {moneyName(p.currency)}.{p.facebookName ? ` Facebook: ${p.facebookName}.` : ''}
                            </p>
+                           {p.asked ? (
+                              <BentoState className="abroad-asked" tone="warn">
+                                 Asked to pay with {p.asked.app}
+                              </BentoState>
+                           ) : null}
                         </div>
                         <div className="money-row-amount">
                            <span className="money-num">{usd(p.owedUsd)}</span>
@@ -396,11 +406,13 @@ export default function PayAbroadSection() {
                               </dd>
                            </div>
                            <div>
-                              <dt>Bank rate today</dt>
+                              {/* George, 2027-01-01: nobody gets "the bank rate". This is the market's middle rate, a yardstick only; what matters is
+                                  the comparison with GCrypto and PDAX, which have no public price (not built yet). */}
+                              <dt>Market rate today</dt>
                               <dd>{sellers.bankRate.toFixed(3)}</dd>
                            </div>
                            <div>
-                              <dt>{payingIn ? 'Seller takes over the bank rate' : 'Seller pays under the bank rate'}</dt>
+                              <dt>{payingIn ? 'Seller takes over the market rate' : 'Seller pays under the market rate'}</dt>
                               <dd>
                                  {usd(best.extraUsd)} ({percent(best.extraShare)})
                               </dd>
