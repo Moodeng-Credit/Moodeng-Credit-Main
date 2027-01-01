@@ -39,7 +39,7 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(coverageOf([oct], TODAY).seen).toEqual([]);
       expect(coverageOf([oct, { from: '2026-11-01', to: '2026-11-30' }], TODAY)).toMatchObject({ days: 30, all: true });
    });
-   it('28 of the last 35 days is enough (the setting) with the last days missing, but never with the whole last week missing', () => {
+   it('26 of the last 35 days is enough (the setting) with the last days missing, but never with the whole last week missing', () => {
       const c = coverageOf([{ from: '2026-10-26', to: '2026-11-24' }], TODAY);
       expect(c.days).toBe(29);
       expect(c.complete).toBe(true);
@@ -50,8 +50,9 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(stale.complete).toBe(false);
       expect(coverageLines(stale, 'en').map((l) => l.text)[1]).toBe('I still need **24 Nov** to **30 Nov**.');
       expect(uploadButtons(1, stale)).toEqual({ main: 'more', another: false, thatIsAll: true });
-      expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY).complete).toBe(false);
-      expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY, { minDays: 27 }).complete).toBe(true);
+      expect(coverageOf([{ from: '2026-11-05', to: '2026-11-30' }], TODAY).complete).toBe(true);
+      expect(coverageOf([{ from: '2026-11-06', to: '2026-11-30' }], TODAY).complete).toBe(false);
+      expect(coverageOf([{ from: '2026-11-06', to: '2026-11-30' }], TODAY, { minDays: 25 }).complete).toBe(true);
    });
    it('quiet days (Jed, BPI): a short gap between two pages counts; the days after the last page never do, she says what to do', () => {
       const today = '2026-12-14';

@@ -2705,8 +2705,8 @@ export const historyQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQ
    kind: 'file'
 });
 
-/** One month of money history: 28 days or more (the raise's bar, 20261214160000_raise_history_month). */
-export const HISTORY_MONTH_DAYS = 28;
+/** One month of money history: 26 days or more (the raise's bar, app_private.history_month_days). */
+export const HISTORY_MONTH_DAYS = 26;
 
 const isoDayNumber = (v: string | null | undefined): number | null => {
    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? '').trim());
@@ -2717,10 +2717,10 @@ const isoDayNumber = (v: string | null | undefined): number | null => {
 
 /**
  * A month of money history is already on file, by the raise's own bar (app_private.raise_proof_parts): an income
- * document read as a history in the last 90 days, not sent back and not declined, whose period covers 28 days or more
+ * document read as a history in the last 90 days, not sent back and not declined, whose period covers 26 days or more
  * (period_start to period_end, or to the day it was sent, without the days no photo shows; no start date read = not a
  * month), or a submitted statement
- * of 28 days or more. The sign-up GCash read is not looked at here: someone whose only month is that read is asked. Pure.
+ * of 26 days or more. The sign-up GCash read is not looked at here: someone whose only month is that read is asked. Pure.
  */
 export const historyOnFile = (
    docs:

@@ -719,7 +719,7 @@ const costsAsked = (a: IntakeAnswers, r: IntakeReads) => (fullList(r) ? moneyAsk
 export const billAsked = (a: IntakeAnswers, r: IntakeReads) =>
    fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
 /** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
-export const HISTORY_MIN_DAYS = 28;
+export const HISTORY_MIN_DAYS = 26;
 /** How many days a history shows: what its files really show when that was worked out, else its first to last date. Pure. */
 export const historyDays = (r: Pick<IntakeRead, 'shown_days' | 'period_days' | 'history'>): number =>
    r.shown_days ?? Math.max(r.history?.span_days ?? 0, r.period_days ?? 0);

@@ -24,6 +24,7 @@ import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { MIN_DAYS_DEFAULT } from './statementCoverage.ts';
 import { wantedNote } from './paperAskWords.ts';
 import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
 import { askingExtra, editPosted, keepPosted, postedCard, rekeepPosted, sendAsking } from './postedCard.ts';
@@ -185,7 +186,7 @@ type SignupStatement = { days_covered: number | null; date_to: string | null; fi
  */
 export const signupShort = (s: SignupStatement | null): { days: number; cutFrom: string | null } | null => {
    const days = Number(s?.days_covered) || 0;
-   if (!s || days < 1 || days >= 28) return null;
+   if (!s || days < 1 || days >= MIN_DAYS_DEFAULT) return null;
    const cut = !!s.date_to && (Array.isArray(s.files) ? s.files : []).some((f) => !!f?.printed?.to && f.printed.to > s.date_to!);
    return { days, cutFrom: cut ? new Date(Date.parse(`${s.date_to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : null };
 };

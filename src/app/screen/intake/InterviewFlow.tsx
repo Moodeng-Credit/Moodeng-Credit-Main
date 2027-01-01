@@ -119,7 +119,7 @@ const STATEMENT_OFF: StatementState = {
    last_at: null,
    reason: null,
    source_hint: null,
-   min_days: 28,
+   min_days: 26,
    refresh_days: 30,
    open_id: null,
    test: false,

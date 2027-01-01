@@ -584,7 +584,7 @@ export const RULES: Rule[] = [
          [
             'papers_history',
             'GCash or bank history',
-            '$20 or less: one month (28 days or more), in one file or several of the same account. Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
+            '$20 or less: one month (26 of its 30 days or more), in one file or several of the same account. Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
          ],
          [
             'papers_payslips',
@@ -618,7 +618,7 @@ export const RULES: Rule[] = [
       id: 'f_short',
       group: 'fit',
       name: 'Too few days, or too old',
-      when: 'The history shows under 28 days, half a month of pay, or is old. A statement whose own balances say its last pages are missing counts only up to its last row.',
+      when: 'The history shows under 26 days, half a month of pay, or is old. A statement whose own balances say its last pages are missing counts only up to its last row.',
       effect: 'ask',
       then: 'We ask for the rest.'
    },
