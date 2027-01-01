@@ -310,6 +310,8 @@ export type InterviewState = {
    contras: Partial<Record<ContraId, { tries: number; status: 'open' | 'resolved' | 'unresolved'; line: string; answer: string | null }>>;
    story: {
       saidMonthly: number | null;
+      /** What they said first, once "The proof is right" put the papers' figure in saidMonthly. For the team; no rule reads it. */
+      saidFirst?: number;
       salesMonthly: number | null;
       videoMonthly: number | null;
       lumpMonths: number | null;
@@ -671,6 +673,7 @@ export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE, eng
       if (m === 'other_account') flag(s, 'other_account');
       if (m === 'sales') s.story.keptRounds = 1;
       if (m === 'proof_right' && ev.provenPhp) {
+         keepFirst(s);
          s.story.saidMonthly = ev.provenPhp;
          s.facts.kept.value = ev.provenPhp;
       }
@@ -810,7 +813,10 @@ export const debtsMonthly = (v: FactValue): number | null =>
 /** Level 1 = the simple question, 2 = simpler with an example, 3 = buttons only. */
 export const FACT_COPY: Record<Exclude<FactId, 'gap'>, [T, T, T]> = {
    kept: [
-      { en: 'About how much money do you keep each month?', fil: 'Mga magkano ang natitira sa’yo kada buwan?' },
+      {
+         en: 'In a normal month, how much money reaches you, after deductions and costs?',
+         fil: 'Sa karaniwang buwan, magkano ang nakakarating sa’yo, pagkatapos ng mga bawas at gastos?' // FIL: native check
+      },
       {
          en: 'No need to be exact. In one month, how many pesos come to you? Example: 12000',
          fil: 'Kahit hindi eksakto. Sa isang buwan, ilang piso ang napupunta sa’yo? Halimbawa: 12000'
@@ -1392,6 +1398,10 @@ export const coerce = (fact: FactId, v: unknown): FactValue | undefined => {
    return undefined;
 };
 
+/** Before the papers' figure takes the place of what they said: the first one stays, whatever comes after. */
+const keepFirst = (s: InterviewState) => {
+   if (s.story.saidMonthly != null) s.story.saidFirst ??= s.story.saidMonthly;
+};
 const setKept = (s: InterviewState, monthly: number, via: Via) => {
    if (s.story.saidMonthly != null && s.story.saidMonthly !== monthly) {
       s.changed += 1;
@@ -1697,7 +1707,10 @@ const resolveContra = (s: InterviewState, ev: Evidence, c: Contradiction, id: st
    if (c.id === 'said_vs_shown') {
       if (!['proof_right', 'sales', 'cash', 'other_account'].includes(id)) return false;
       said(s, 'gap', id, via);
-      if (id === 'proof_right' && ev.provenPhp) setKept(s, ev.provenPhp, via);
+      if (id === 'proof_right' && ev.provenPhp) {
+         keepFirst(s);
+         setKept(s, ev.provenPhp, via);
+      }
       if (id === 'sales') {
          s.story.salesMonthly = s.story.salesMonthly ?? s.story.saidMonthly;
          if (s.story.keptRounds === 0) {
