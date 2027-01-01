@@ -56,6 +56,28 @@ export const wrongTies = (dist) => {
    return [...new Set(wrong)];
 };
 
+/** What a library file hands out that is not on its list: those names start with $ (scripts/libraryFiles.ts). */
+export const strangeExports = (code) =>
+   [...code.matchAll(/export\s*\{([^}]*)\}/g)]
+      .flatMap((m) => m[1].split(','))
+      .map((one) =>
+         one
+            .trim()
+            .split(/\s+as\s+/)
+            .pop()
+      )
+      .filter((name) => name && !name.startsWith('$'));
+
+/** The library files that will have a new name after every release. Every line is one of them. */
+export const unsteadyLibraries = (dist) =>
+   firstFiles(dist)
+      .scripts.filter((file) => path.basename(file).startsWith('lib-'))
+      .filter((file) => strangeExports(readFileSync(path.join(dist, file), 'utf8')).length)
+      .map(
+         (file) =>
+            `${path.basename(file)} is asked for something that is not on its list, so it gets a new name with every release, and every page with it`
+      );
+
 export const measure = (dist) => {
    const { scripts, styles } = firstFiles(dist);
    const sum = (files) => files.reduce((n, file) => n + gz(path.join(dist, file)), 0);
@@ -94,5 +116,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
    for (const line of ties) console.error(`✗ ${line}`);
    if (ties.length) console.error('   See scripts/stableChunks.ts: which file each part of the first load goes into.');
    else console.log('✓ no file names the start file, and no two of the first files need each other');
-   process.exit(failed || ties.length ? 1 : 0);
+   const unsteady = unsteadyLibraries(dist);
+   for (const line of unsteady) console.error(`✗ ${line}`);
+   if (unsteady.length)
+      console.error(
+         '   Something new uses a part of a package that we leave out. Take it off "leaveOut" (or add it to "only") in scripts/libraryFiles.ts.'
+      );
+   else console.log('✓ the library files hand out only what is on their lists');
+   process.exit(failed || ties.length || unsteady.length ? 1 : 0);
 }

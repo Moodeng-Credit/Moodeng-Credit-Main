@@ -5,6 +5,7 @@ import path from 'path';
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
 import mkcert from 'vite-plugin-mkcert';
 
+import { libraryFilesPlugin } from './scripts/libraryFiles';
 import { routePreloadsPlugin } from './scripts/routePreloads';
 import { stableChunks, wordsApartPlugin } from './scripts/stableChunks';
 
@@ -108,6 +109,7 @@ export default defineConfig(() => {
          react(),
          isLocal ? mkcert() : null,
          routePreloadsPlugin(() => readFileSync(path.resolve(__dirname, 'src/App.tsx'), 'utf8')),
+         libraryFilesPlugin(__dirname),
          wordsApartPlugin(__dirname),
          forceExitAfterBuildPlugin()
       ].filter(Boolean),

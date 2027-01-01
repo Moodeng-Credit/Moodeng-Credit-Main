@@ -1,10 +1,12 @@
 import type { Plugin } from 'vite';
 
+import { libraryModules } from './libraryFiles';
+
 // Which built file each part of the first load goes into. Without this all of it is ONE file, every page's file names that file, and its name changes
 // with any change: one changed page gave about 500 of 750 files a new name, and everybody who came back downloaded them all again (2027-01-01).
 //
 // A file gets a new name when something in it changes, or when a file it names gets a new name. So:
-//   lib-…         packages. They change when we update one.
+//   lib-…         packages, whole. They change when we update one, and only then (scripts/libraryFiles.ts).
 //   app-shared    our own code that pages use too and that loads nothing later: it names no page.
 //   app-loaders   the same, for code that does load something later (the wallet, the "funded" window): it names that file.
 //   index         the start of the app and what only the start needs (App.tsx with the address of every page). A new name in nearly every release,
@@ -23,22 +25,6 @@ type Facts = (id: string) => ModuleFacts | null;
 
 const isStyle = (id: string) => /\.(css|scss)(\?|$)/.test(id);
 const packageOf = (id: string): string | null => /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id.replace(/\\/g, '/'))?.[1] ?? null;
-
-const LIBRARIES: Array<[string, RegExp]> = [
-   [
-      'lib-react',
-      /^(react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser|react-redux|use-sync-external-store|@reduxjs\/toolkit|redux|redux-thunk|immer|reselect|redux-persist|tslib|@tanstack\/(query-core|react-query))$/
-   ],
-   ['lib-supabase', /^(@supabase\/.+|iceberg-js)$/],
-   ['lib-posthog', /^(posthog-js|@posthog\/.+)$/]
-];
-/** The library file of a module, or null. lucide-react is in none: an app change may use a new icon (see iconsOf). Pure. */
-export const libraryOf = (id: string): string | null => {
-   // Vite's and Rollup's own few lines, used by every file.
-   if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'lib-react';
-   const name = packageOf(id);
-   return name ? (LIBRARIES.find(([, is]) => is.test(name))?.[0] ?? null) : null;
-};
 
 /**
  * Imported by the first load, and left out of it by the build: what they use is only shown in development, or is another name of the same folder.
@@ -80,7 +66,7 @@ const iconsOf = (users: Iterable<string>, all: Iterable<string>, facts: Facts): 
    });
 };
 
-/** Module → its file, for the modules of the first load that do not stay with the start of the app. Pure. */
+/** Module → its file: the packages, and what of our own code in the first load does not stay with the start of the app. Pure. */
 export const firstLoadGroups = (start: string, facts: Facts): Map<string, string> => {
    const first = new Set([start]);
    for (const id of first) for (const next of facts(id)?.importedIds ?? []) if (!isLeftOut(next)) first.add(next);
@@ -93,9 +79,9 @@ export const firstLoadGroups = (start: string, facts: Facts): Map<string, string
    const loaders = new Set([...first].filter((id) => isOurs(id) && facts(id)?.dynamicallyImportedIds.length));
    for (const id of loaders) for (const by of facts(id)?.importers ?? []) if (isOurs(by)) loaders.add(by);
 
-   const groups = new Map<string, string>();
+   const groups = libraryModules((id) => facts(id)?.importedIds);
    for (const id of first) {
-      const group = isStyle(id) ? 'styles' : (libraryOf(id) ?? (shared.has(id) ? (loaders.has(id) ? 'app-loaders' : 'app-shared') : null));
+      const group = isStyle(id) ? 'styles' : shared.has(id) ? (loaders.has(id) ? 'app-loaders' : 'app-shared') : null;
       if (group) groups.set(id, group);
    }
    // Else an icon the start shows lands in the start file, and every page that shows it too would name that file.
@@ -110,7 +96,7 @@ export const stableChunks = () => {
    return (id: string, { getModuleInfo, getModuleIds }: GraphApi): string | undefined => {
       if (!groups) {
          const start = [...getModuleIds()].find((module) => getModuleInfo(module)?.isEntry && module.endsWith('.html'));
-         groups = start ? firstLoadGroups(start, getModuleInfo) : new Map();
+         groups = start ? firstLoadGroups(start, getModuleInfo) : libraryModules((module) => getModuleInfo(module)?.importedIds);
       }
       return groups.get(id);
    };
