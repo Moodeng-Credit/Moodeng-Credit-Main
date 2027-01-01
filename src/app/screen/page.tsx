@@ -1975,6 +1975,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // main button is on the screen without scrolling and the header does not change size between the two.
    const videoStep =
       stage === 'question' && Boolean(question) && !['text', 'medical', 'job', 'photo', 'doc'].includes(question?.kind ?? '') && !selfieStep;
+   const soundTestUp =
+      videoStep && readyToRecord && soundDue && question?.id === 'intro' && Boolean(token || preview) && !unheardTimes && !clipTip[question.id];
    // The minutes line waits until the card and the first recorder screen are behind them.
    const readyCardUp = videoStep && !readyToRecord;
    const noMinutesLine = readyCardUp || (videoStep && index === 0);
@@ -2201,9 +2203,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   <ConnectHero
                      // The "Before you record" card is open: she shows how easy it is, then the still hippo is back.
                      film={videoStep && !selfieStep && !readyToRecord ? <HeroFilm film="nameTag" small /> : undefined}
-                     image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
-                        expired: Boolean(photoExpired[question.id])
-                     })}
+                     // The sound test: she holds her hand to her ear. One hippo on the screen, not a second one under this.
+                     image={
+                        soundTestUp
+                           ? '/intake-interview/h-listen.webp'
+                           : prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
+                                expired: Boolean(photoExpired[question.id])
+                             })
+                     }
                      subtitle={
                         selfieStep
                            ? 'So we know who we’ll meet on the call.'
@@ -2472,7 +2479,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      />
                   ) : !readyToRecord ? (
                      <RecordReadyCard firstLoan={{ answer: readyDeal }} maxSeconds={videoSeconds} onReady={markReadyToRecord} quiet={Boolean(preview)} />
-                  ) : soundDue && question.id === 'intro' && (token || preview) && !unheardTimes && !clipTip[question.id] ? (
+                  ) : soundTestUp ? (
                      // Before the first video: say one line, and a speech AI has to write it back.
                      <SoundTest
                         locale={locale}

@@ -7,11 +7,51 @@
 // page loads. Off, not loaded yet, or any error = no test, straight to the video as before.
 // Never a wall: after MAX_SOUND_TRIES, or when our side can't say, they go on; the team sees what the test said.
 // From the first miss the screen also offers "Go on to the video" under "Try again" (owner, 2027-01-01).
+import { voiceThreshold } from '@/lib/intake/voice';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const MAX_SOUND_TRIES = 3;
+/** How long we listen on a phone where the level can't be measured. Measured: see listenNow. */
 export const SOUND_TEST_SECONDS = 5;
 export type SoundResult = 'ok' | 'none' | 'hard' | 'skip';
+
+// How long to listen (owner, 2027-01-01). It was 5 seconds from the moment the microphone opened, often right after the phone's
+// own "Allow?": 51 of 76 first tries failed. Now it ends when she has said it. Always under 8 seconds: a longer clip with
+// few words is called unclear by the server (hearGate.ts LONG_CLIP_SECONDS).
+export const LISTEN_MAX_MS = 7000;
+export const LISTEN_SILENT_MS = 6000;
+export const LISTEN_HINT_MS = 2500;
+const SAID_ENOUGH_MS = 1500;
+const DONE_AFTER_MS = 1000;
+/** Shorter than this is a click or a bump, not a voice. */
+const VOICE_STARTS_MS = 200;
+
+export type Heard = { at: number; level: number };
+/**
+ * Where the listening is `ms` after it began: over or not, when her voice first came (null = not yet), and whether to say
+ * that we hear nothing. `heard` = the microphone's level over time, null = this phone can't measure it. Pure.
+ */
+export const listenNow = (heard: Heard[] | null, ms: number): { over: boolean; spokeAfter: number | null; hint: boolean } => {
+   if (!heard) return { over: ms >= SOUND_TEST_SECONDS * 1000, spokeAfter: null, hint: false };
+   const bar = voiceThreshold(heard.map((h) => h.level));
+   let voiced = 0;
+   let first: number | null = null;
+   let last = 0;
+   heard.forEach((h, i) => {
+      if (h.level < bar) return;
+      // At most a quarter second each: the first reading can come late.
+      voiced += Math.min(250, h.at - (heard[i - 1]?.at ?? 0));
+      first ??= h.at;
+      last = h.at;
+   });
+   const spokeAfter = voiced >= VOICE_STARTS_MS ? first : null;
+   const over =
+      ms >= LISTEN_MAX_MS || (spokeAfter === null ? ms >= LISTEN_SILENT_MS : voiced >= SAID_ENOUGH_MS && ms - last >= DONE_AFTER_MS);
+   return { over, spokeAfter, hint: spokeAfter === null && ms >= LISTEN_HINT_MS };
+};
+
+/** How loud, 0 to 1, for the bars: a whisper far away is near 0, talking close to the phone near 1. Pure. */
+export const loudness = (level: number): number => (level > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(level) + 42) / 26)) : 0);
 
 let on = false;
 let asked: Promise<boolean> | null = null;
@@ -58,7 +98,7 @@ const lang = (locale: string): Lang => (locale === 'fil' || locale === 'id' ? lo
 export const SOUND_LINE = 'Hello, one, two, three, I am ready.';
 
 export const SOUND_COPY: Record<
-   'title' | 'ask' | 'start' | 'asking' | 'allow' | 'listening' | 'checking' | 'ok' | 'none' | 'hard' | 'again' | 'goOn',
+   'title' | 'ask' | 'start' | 'asking' | 'allow' | 'listening' | 'sayIt' | 'notYet' | 'checking' | 'ok' | 'none' | 'hard' | 'again' | 'goOn',
    Record<Lang, string>
 > = {
    title: { en: 'First, a quick sound test', fil: 'Una, mabilis na sound test', id: 'Pertama, tes suara singkat' },
@@ -75,6 +115,12 @@ export const SOUND_COPY: Record<
       id: 'Ketuk Izinkan jika HP-mu bertanya.'
    }, // FIL: native check
    listening: { en: 'Listening… say it now', fil: 'Nakikinig… sabihin na', id: 'Mendengarkan… ucapkan sekarang' },
+   sayIt: { en: 'Say it now', fil: 'Sabihin na', id: 'Ucapkan sekarang' },
+   notYet: {
+      en: 'I can’t hear you yet. Come closer.',
+      fil: 'Hindi pa kita naririnig. Lumapit ka pa.', // FIL: native check
+      id: 'Suaramu belum terdengar. Dekatkan lagi.' // ID: native check
+   },
    checking: { en: 'Checking your sound…', fil: 'Chine-check ang sound mo…', id: 'Memeriksa suaramu…' },
    ok: { en: 'I can hear you clearly.', fil: 'Malinaw kitang naririnig.', id: 'Suaramu terdengar jelas.' },
    none: {
