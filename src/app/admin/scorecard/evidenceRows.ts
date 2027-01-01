@@ -359,13 +359,13 @@ function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer
 }
 
 const BILL_NAME: Record<BillPhoto['kind'], string> = {
-   electricity: 'Electricity bill',
-   water: 'Water bill',
-   internet: 'Internet or phone bill',
-   medical: 'Prescription or hospital bill',
-   other: 'Bill'
+   electricity: 'One electricity bill',
+   water: 'One water bill',
+   internet: 'One internet or phone bill',
+   medical: 'One prescription or hospital bill',
+   other: 'One bill'
 };
-/** "Electricity bill (Sample Electric): ₱1,800, due 20 Dec"; with older months in it: "…: ₱1,800 is this month, ₱4,100 was not paid before". Pure. */
+/** "One electricity bill (Sample Electric): ₱1,800, due 20 Dec"; with older months in it: "…: ₱1,800 is this month, ₱4,100 was not paid before". Pure. */
 export function billPhotoText(b: BillPhoto): string {
    const name = `${BILL_NAME[b.kind]}${b.from === 'sign_up' ? ' from sign-up' : ''}${b.biller ? ` (${b.biller})` : ''}`;
    const facts = [
@@ -408,22 +408,19 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    const seen = home?.check && (home.check.mark === 'seen' || home.check.mark === 'proven') ? home.check.text : undefined;
    const notSeen = home?.check?.mark === 'not_seen' ? home.check.text : undefined;
    const more = join([photos, seen ?? notSeen], '. ') || undefined;
-   // Two figures we hold: the bill in the photo, and what they typed for water and electricity together.
-   const bill = `${card.household?.billsUsed.photo} bill`;
-   const over = card.household?.billOver ? `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}` : null;
+   // The photo is one bill, what they typed is for several together: the two are never set against each other.
    // Older months in the bill: what they pay a month can be right and the bill still far higher. Said on the row, not in the details.
    const behind = card.billPhotos?.find((b) => b.behind);
    const owed = behind
-      ? `${saidLine ? `${saidLine}, but the` : 'The'} ${BILL_NAME[behind.kind].toLowerCase()} says ${householdMoney(behind.amountPhp ?? 0)}`
+      ? join([saidLine, `${BILL_NAME[behind.kind]} says ${householdMoney(behind.amountPhp ?? 0)}, with older months in it`], '. ')
       : null;
-   // A paper this loan needs and does not have comes first; the two figures are still said next to it.
+   // A paper this loan needs and does not have comes first; what is owed is still said next to it.
    if (owed && behind && paper?.status !== 'missing')
       return row('bills', LABEL.bills, 'ask', owed, {
          word: 'Overdue',
          more,
          quote: behind.path ? quoteOf({ paths: [behind.path] }, behind.amountPhp, householdMoney(behind.amountPhp ?? 0)) : quote
       });
-   if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more, quote });
    if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote });
    if (paper?.status === 'missing') {
       // The bill in hand is another one, or too old: never read as the one that is missing.
@@ -431,7 +428,7 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
       const which = /hospital/i.test(paper.label)
          ? 'The prescription or hospital bill is not on file'
          : 'The bill this loan is for is not on file';
-      return row('bills', LABEL.bills, 'missing', join([which, owed ?? over ?? saidLine], '. '), {
+      return row('bills', LABEL.bills, 'missing', join([which, owed ?? saidLine], '. '), {
          more: join([other, seen ?? notSeen], '. ') || undefined
       });
    }

@@ -125,6 +125,22 @@ describe('RequestPipelineSection', () => {
       expect(host.querySelector('[role=status]')?.textContent).toBe('Bea Cruz: approved. On the board now, fund it from there.');
    });
 
+   it('what the loan is for: the pick from the interview beside what they wrote; no pick, no line', async () => {
+      const dossier = (await sharedDossier()) as { user: object };
+      await show();
+      await tap('Bea Cruz');
+      expect(host.querySelector('[data-testid="ask-picked-purpose"]')).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(host);
+      sharedDossier.mockResolvedValue({
+         ...dossier,
+         user: { ...dossier.user, loan_checkin: { from: 'sign_up', answers: {}, sign_up: { purpose: { v: 'school' } } } }
+      });
+      await show();
+      await tap('Bea Cruz');
+      expect(host.querySelector('[data-testid="ask-picked-purpose"]')?.textContent).toBe('In the interview they picked: School');
+   });
+
    it('photos nobody checked for betting: said above the Approve button and again before the yes, which stays possible', async () => {
       const not_checked = [
          {
