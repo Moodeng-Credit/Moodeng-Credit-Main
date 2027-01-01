@@ -43,6 +43,7 @@ import {
    startOrder,
    teamOrders
 } from '../_shared/payAbroadOrdersRun.ts';
+import { refillLinked, refillTick, serverAddress } from '../_shared/payAbroadRefill.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
@@ -87,7 +88,9 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
    if (body.payAbroad === 'orders') {
       // While the page is open it is also what looks at Binance (every 15 seconds at most), so a box moves on within seconds.
       await watchBinance(svc, { gentle: true });
-      return json({ orders: await teamOrders(svc), binance: await binanceState(svc) });
+      // `move` = the second key (swap + withdraw): is it set, and the address the owner has to give Binance for it.
+      const move = { linked: refillLinked(), address: refillLinked() ? null : await serverAddress(svc) };
+      return json({ orders: await teamOrders(svc), binance: { ...(await binanceState(svc)), move } });
    }
    if (body.payAbroad === 'order_start')
       return json(await startOrder(svc, who.user.id, { loanId: body.loanId, fiat: body.fiat, advNo: body.advNo }));
@@ -148,7 +151,9 @@ export const handlePayAbroadTick = async (
    try {
       // The one-minute job: what Binance's own history shows for the orders that are running (payAbroadBinanceRun.ts).
       if (which === 'binance') return json({ ok: true, ...(await watchBinance(svc)) });
-      return json({ ok: true, done: await floatTick(svc) });
+      // Payouts first (the borrower), then the refills (the float itself).
+      const done = await floatTick(svc);
+      return json({ ok: true, done, refills: await refillTick(svc).catch(() => []) });
    } catch (err) {
       console.error('payAbroad float tick', err instanceof Error ? err.message : err);
       return json({ ok: false }, 500);

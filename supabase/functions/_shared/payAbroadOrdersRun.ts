@@ -32,6 +32,7 @@ import {
    shotFits,
    WIPED
 } from './payAbroadOrders.ts';
+import { type RefillLine, refillOrder, refillsOf } from './payAbroadRefill.ts';
 import { closingByThemselves, findSellers } from './payAbroadRun.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendTelegramFiles, sendTelegramMessage } from './telegram.ts';
@@ -244,6 +245,22 @@ export type TeamOrder = OrderRow & {
    float: boolean;
    /** The borrower's USDC out of the float: how it stands. null = none (by hand, or not arrived yet). */
    payout: { state: PayoutRow['state']; amount: number; txHash: string | null; why: string | null; needsPerson: boolean } | null;
+   /** The float's refill for this order (swap in Binance, withdraw to the float wallet): how it stands. null = none. */
+   refill: RefillLine | null;
+};
+
+/**
+ * The USDT of this order is in the owner's Binance: pay the borrower from the float, then put the same money back into
+ * the float (payAbroadRefill.ts). The refill only runs with the owner's second Binance key; without it this is the payout
+ * alone, as before. Never throws.
+ */
+const arrivedWork = async (svc: Svc, orderId: string): Promise<void> => {
+   try {
+      await payFromFloat(svc, orderId, 'auto', orderCloses(svc));
+   } catch (err) {
+      console.error('payAbroad float', err instanceof Error ? err.message : err);
+   }
+   await refillOrder(svc, orderId, { begin: true });
 };
 
 const payoutOf = (p: PayoutRow | undefined): TeamOrder['payout'] =>
@@ -295,12 +312,11 @@ export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[
       ((data ?? []) as OrderRow[]).filter((o) => isLive(o.status) || Date.parse(o.updated_at) > now - 48 * 3600_000)
    );
    if (!rows.length) return [];
-   const [float, payouts] = await Promise.all([
+   const paidOut = rows.filter((o) => o.status === 'arrived' || o.status === 'done').map((o) => o.id);
+   const [float, payouts, refills] = await Promise.all([
       floatReady(svc).catch(() => false),
-      payoutsOf(
-         svc,
-         rows.filter((o) => o.status === 'arrived' || o.status === 'done').map((o) => o.id)
-      ).catch(() => new Map<string, PayoutRow>())
+      payoutsOf(svc, paidOut).catch(() => new Map<string, PayoutRow>()),
+      refillsOf(svc, paidOut).catch(() => new Map<string, RefillLine>())
    ]);
    const [{ data: users }, { data: loans }] = await Promise.all([
       svc
@@ -348,7 +364,8 @@ export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[
             closes: closes.has(o.loan_id),
             toldReady: told.has(`pay_abroad_ready:${o.id}`),
             float,
-            payout: payoutOf(payouts.get(o.id))
+            payout: payoutOf(payouts.get(o.id)),
+            refill: refills.get(o.id) ?? null
          };
       })
    );
@@ -477,9 +494,7 @@ export const moveOrder = async (
    // The USDT is in the team's Binance: the borrower's USDC goes out of the float by itself, now. The tap does not wait
    // for Base: the box on the page shows how the payout stands, and a 5-minute job finishes what is open.
    if (next === 'arrived') {
-      const work = payFromFloat(svc, order.id, 'auto', orderCloses(svc)).catch((err) =>
-         console.error('payAbroad float', err instanceof Error ? err.message : err)
-      );
+      const work = arrivedWork(svc, order.id);
       if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
       else await work;
    }
@@ -752,7 +767,7 @@ export const applyBinance = async (svc: Svc, order: OrderRow, step: Step): Promi
          .maybeSingle();
       if (!saved) return false;
       console.log(JSON.stringify({ evt: 'pay_abroad_binance_step', order: order.id, from: order.status, to: step.to }));
-      if (step.to === 'arrived') await payFromFloat(svc, order.id, 'auto', orderCloses(svc));
+      if (step.to === 'arrived') await arrivedWork(svc, order.id);
       if (step.to === 'problem') {
          const name = await nameOfUser(svc, order.user_id);
          if (step.paidThenCancelled) {
