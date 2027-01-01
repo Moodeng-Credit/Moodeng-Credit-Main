@@ -11,7 +11,9 @@ import { type CardInput, closeBoard, type Extra, firstOf, type Follow, type Mess
 import type { CloseBoard, ClosePerson, ForAll } from './closePeople.ts';
 import { teamStepIn } from './messengerIncomeDocReply.ts';
 import type { PathFacts } from './personPath.ts';
+import { markBoardWaits } from './boardWaits.ts';
 import { postQueue, type QueuePost, queuePost } from './queuePost.ts';
+import { readReadyFacts, readyIds } from './queueReady.ts';
 import { type By, deliver, draftUpdate, lookAt, type Look, OPEN_MS, owedPapers, senders, sendUpdate, timerWays, type UpdateSenders, updateWords } from './personUpdateSend.ts';
 import { reminderText } from './personUpdate.ts';
 import { withCallOffer } from './quietCall.ts';
@@ -167,11 +169,27 @@ async function pathsOf(svc: Svc, people: readonly Listed[]): Promise<Map<string,
    const paths = await Promise.all(parts.map(async (p) => must(await svc.rpc('admin_people_paths', { p_users: p })) as PathFacts[]));
    return new Map([...here, ...paths.flat()].map((f) => [f.user_id, f]));
 }
-/** The Telegram post about the queue (queuePost.ts), without the cards. Dry = only its text. */
-export async function queueOnly(svc: Svc, dry: boolean, now = Date.now()): Promise<QueuePost | string | null> {
+const switchOn = async (svc: Svc, key: string): Promise<boolean> => {
+   try {
+      const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle();
+      return String(data?.value ?? '').trim().toLowerCase() === 'on';
+   } catch {
+      return false;
+   }
+};
+/** Requests nobody funded for 24 hours: a line on their card (boardWaits.ts). Nobody on the board = nothing is read. Never throws. */
+async function boardWaits(svc: Svc, all: readonly Listed[], now: number): Promise<void> {
+   const ids = all.filter((p) => p.stage === 'board').map((p) => p.user_id);
+   if (!ids.length || !(await switchOn(svc, 'board_card_waits'))) return;
+   console.log('board cards:', await markBoardWaits(svc, await readReadyFacts(svc, ids), now));
+}
+/** The Telegram post about the queue (queuePost.ts), without the cards. Dry = only its text; `ready` = with the ready part, also while that is off. */
+export async function queueOnly(svc: Svc, dry: boolean, now = Date.now(), ready = false): Promise<QueuePost | string | null> {
    const { all, people } = await everybody(svc, now);
    const pathBy = await pathsOf(svc, people);
-   return dry ? queuePost(all, pathBy, now) : await postQueue(svc, all, pathBy, now);
+   if (!dry) return await postQueue(svc, all, pathBy, now);
+   const facts = ready || (await switchOn(svc, 'queue_ready_part')) ? await readReadyFacts(svc, readyIds(all)) : [];
+   return queuePost(all, pathBy, now, '', facts);
 }
 
 /** Reads everybody again. `planned` = one of the four a day: what moved is always told since the planned one before. */
@@ -182,7 +200,10 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
    const [pathBy, extra, follows, before, quiet, heard] = await Promise.all([
       // The queue goes to Telegram with the same read, before the cards: a card that fails does not take it along.
       pathsOf(svc, people).then(async (found) => {
-         if (o.planned && o.save !== false) console.log('queue post:', await postQueue(svc, all, found, now));
+         if (o.planned && o.save !== false) {
+            console.log('queue post:', await postQueue(svc, all, found, now));
+            await boardWaits(svc, all, now);
+         }
          return found;
       }),
       svc.rpc('close_people_extra', { p_users: ids }).then((r: { data: unknown; error: { message: string } | null }) => must(r) as Record<string, Extra>),
