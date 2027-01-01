@@ -483,12 +483,12 @@ describe('LoanRequestModal borrowing gate', () => {
          );
          expect(markup).not.toContain('Have a referral code?');
          expect(markup).not.toContain('Have an invite code?');
-         expect(markup).toContain('See you on the call');
+         expect(markup).toContain('call-card-wait'); // the booked-call card, before the call is read
       });
 
       it('shows the "see you on the call" card while an unreferred borrower waits', () => {
          const markup = render({ ...baseUser, loanAccessStatus: 'pending' }, 'call');
-         expect(markup).toContain('See you on the call');
+         expect(markup).toContain('call-card-wait'); // the booked-call card, before the call is read
       });
 
       it('changes nothing in the open flow — no gate for anyone', () => {
