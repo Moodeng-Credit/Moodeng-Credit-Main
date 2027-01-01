@@ -1,5 +1,10 @@
 // Thai for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thRepay: Record<string, string> = {
+   'Your address': 'ที่อยู่ของคุณ',
+   'Tick the box first': 'ติ๊กช่องก่อน',
+   'Paste your address first': 'วางที่อยู่ก่อน',
+   'Around': 'ประมาณ',
+   'Not in Maya yet? Ask us': 'ยังไม่เข้า Maya ถามเรา',
    'The page was loaded again. Please record this answer again.': 'หน้าโหลดใหม่ กรุณาอัดคำตอบนี้อีกครั้ง',
    'The page was loaded again. Please pick your file again.': 'หน้าโหลดใหม่ กรุณาเลือกไฟล์อีกครั้ง',
    'The page was loaded again. Please take or pick your photo again.': 'หน้าโหลดใหม่ กรุณาถ่ายหรือเลือกรูปอีกครั้ง',

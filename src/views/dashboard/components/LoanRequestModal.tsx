@@ -3542,7 +3542,11 @@ export default function LoanRequestModal({
             ) : showSickStep ? (
                <SickStep
                   askWhatHappened={!mentionsSickness(reason)}
-                  onBack={() => setShowSickStep(false)}
+                  onBack={() => {
+                     // Back to the form: they may write another reason, so nothing of this one is carried over.
+                     dropKept('loan:sick');
+                     setShowSickStep(false);
+                  }}
                   onDone={handleSickStepDone}
                />
             ) : showSocialStep ? (

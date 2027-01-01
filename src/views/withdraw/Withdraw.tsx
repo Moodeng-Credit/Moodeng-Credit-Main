@@ -1164,8 +1164,25 @@ function SuccessBanner({ exchange, amount, help }: { exchange: string; amount: n
 // was copied from the exchange's USDC wallet on another network (PDAX, for one, keeps USDC and
 // USDC on Base as separate wallets), or the exchange is holding the deposit for review. Either
 // way only the exchange's support can find it, and they need the transaction ID.
-function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; address: string; txHash: string | null }) {
+function NotArrivedHelp({
+   exchange,
+   address,
+   txHash,
+   asked = 0
+}: {
+   exchange: string;
+   address: string;
+   txHash: string | null;
+   /** "Not yet" on the last card: each tap opens the help and brings it into view. */
+   asked?: number;
+}) {
    const [open, setOpen] = useState(false);
+   const box = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+      if (!asked) return;
+      setOpen(true);
+      window.requestAnimationFrame(() => box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }));
+   }, [asked]);
    const [copied, setCopied] = useState(false);
    const ending = isValidAddress(address) ? address.slice(-4) : null;
 
@@ -1209,7 +1226,7 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
    const n = pesoFirst ? 1 : 0;
 
    return (
-      <div className="text-left space-y-[10px]">
+      <div className="text-left space-y-[10px]" data-testid="not-arrived-help" ref={box}>
          <p className="text-[14px] font-semibold text-[var(--ink)] tracking-[-0.3px]">Not there yet? Your money is safe.</p>
          {pesoFirst ? (
             <div className="flex gap-[10px]">
@@ -1564,6 +1581,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // An address that worked last time: start on "How much?" with it filled in.
    // eslint-disable-next-line react-hooks/exhaustive-deps
    const savedAddress = useMemo(() => readSavedAddress(userId, cfg.name), []);
+   const [notYet, setNotYet] = useState(0);
    const [address, setAddress] = useState(memory?.address || savedAddress);
    const addressInputRef = useRef<HTMLInputElement>(null);
    // Theirs from before a reload (never more than they have: amtValid below); else all of it, as always.
@@ -1735,6 +1753,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          content: pasteBox,
          danger: cfg.coinName ? `${cfg.coinName} only` : 'Base network only',
          canContinue: addrValid && !baseTick.locked,
+         waitsFor: 'Paste your address first',
          doneLabel: 'Next'
       }
    ];
@@ -1744,7 +1763,17 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
       text: s.helper,
       img: s.img,
       danger: s.danger,
-      doneLabel: i === cfg.cashOutSteps.length - 1 ? `I got my ${money}` : undefined
+      doneLabel: i === cfg.cashOutSteps.length - 1 ? `I got my ${money}` : undefined,
+      second:
+         i === cfg.cashOutSteps.length - 1
+            ? {
+                 label: 'Not yet',
+                 onTap: () => {
+                    track('withdraw_not_yet', { exchange: cfg.name });
+                    setNotYet((n) => n + 1);
+                 }
+              }
+            : undefined
    }));
 
    return (
@@ -1901,7 +1930,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      track('withdraw_guide_away', { exchange: cfg.name, part: 'cashout', step: key, index, seconds })
                   }
                />
-               <NotArrivedHelp exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
+               <NotArrivedHelp asked={notYet} exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
             </>
          ) : null}
 
@@ -1919,7 +1948,11 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   {cfg.receiveCurrency === 'PHP' ? 'You got your pesos! 🎉' : 'All done! 🎉'}
                </h2>
                {sentAmountRef.current || sentBefore ? (
-                  <span className="text-[40px] font-extrabold leading-[44px]">≈ {fiat(sentAmountRef.current || sentBefore)}</span>
+                  // Worked out from today's rate, not read from their app.
+                  <span className="flex flex-col items-center">
+                     <span className="text-[17px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Around</span>
+                     <span className="text-[40px] font-extrabold leading-[44px]">{fiat(sentAmountRef.current || sentBefore)}</span>
+                  </span>
                ) : null}
                <div className="w-full">
                   <GoldButton onClick={onDone}>Done</GoldButton>
@@ -2690,7 +2723,7 @@ function WithdrawScreen({
                >
                   <ChevronLeft className="w-[20px] h-[20px] text-[var(--ink)]" strokeWidth={2.5} />
                </button>
-               <p className="text-[18px] font-bold leading-[1.2] tracking-[-0.4px] text-[var(--ink)] px-[44px] text-center truncate">
+               <p className="text-[18px] font-bold leading-[1.2] tracking-[-0.4px] text-[var(--ink)] px-[48px] text-center text-balance">
                   {PROVIDER_TITLES[provider]}
                </p>
             </div>

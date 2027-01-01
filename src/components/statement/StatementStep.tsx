@@ -773,6 +773,7 @@ export function useStatementStep({
    );   /** The button that opens their photos and files. */
    const pickMain = (label: string, mark?: () => void) => (
       <Main
+         picks
          busy={pick.opening}
          disabled={pick.opening}
          onClick={() => {

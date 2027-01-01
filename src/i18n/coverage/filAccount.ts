@@ -32,6 +32,11 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Your address': 'Address mo', // FIL: native check
+   'Tick the box first': 'I-tick muna ang box', // FIL: native check
+   'Paste your address first': 'I-paste muna ang address mo', // FIL: native check
+   'Around': 'Mga', // FIL: native check
+   'Not in Maya yet? Ask us': 'Wala pa sa Maya? Tanong lang', // FIL: native check
    'The page was loaded again. Please record this answer again.': 'Na-load ulit ang page. Paki-record ulit ang sagot na ito.', // FIL: native check
    'The page was loaded again. Please pick your file again.': 'Na-load ulit ang page. Piliin ulit ang file mo.', // FIL: native check
    'The page was loaded again. Please take or pick your photo again.': 'Na-load ulit ang page. Kumuha o pumili ulit ng photo.', // FIL: native check

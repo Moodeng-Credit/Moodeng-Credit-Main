@@ -171,6 +171,7 @@ import {
    PictureGuideLink,
    RepayHelpRow,
    WalletSoFar,
+   CopyAgain,
    RepayStoryHead
 } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
@@ -3866,6 +3867,7 @@ export default function Repay() {
                         // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
                         // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
                         // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
+                        copyAgain={repayWalletAddress ? <CopyAgain address={repayWalletAddress} onCopy={() => void handleCopyAddress()} copied={copiedAddress} /> : null}
                         renderCopyCard={(card) =>
                            baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id) ? (
                               <WaitRow>Loading…</WaitRow>

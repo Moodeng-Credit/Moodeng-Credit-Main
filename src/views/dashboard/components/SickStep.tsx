@@ -29,8 +29,8 @@ export default function SickStep({
    onBack: () => void;
    askWhatHappened?: boolean;
 }) {
-   const [answers, setAnswers] = useKept<SickAnswers>('loan:sick', EMPTY);
-   const [at, setAt] = useKept<StepKey>('loan:sick-at', askWhatHappened ? 'what_happened' : 'who');
+   const [answers, setAnswers] = useKept<SickAnswers>(`loan:sick:${askWhatHappened}`, EMPTY);
+   const [at, setAt] = useKept<StepKey>(`loan:sick-at:${askWhatHappened}`, askWhatHappened ? 'what_happened' : 'who');
    const index = SICK_QUESTIONS.findIndex((q) => q.key === at);
    const question = at === 'what_happened' ? WHAT_HAPPENED : SICK_QUESTIONS[index];
    const title = at === 'what_happened' ? WHAT_HAPPENED.title : sickTitle(at, answers.who);

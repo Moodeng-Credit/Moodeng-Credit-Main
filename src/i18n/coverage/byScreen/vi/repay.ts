@@ -1,5 +1,10 @@
 // Vietnamese for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viRepay: Record<string, string> = {
+   'Your address': 'Địa chỉ của bạn',
+   'Tick the box first': 'Đánh dấu ô trước',
+   'Paste your address first': 'Dán địa chỉ trước',
+   'Around': 'Khoảng',
+   'Not in Maya yet? Ask us': 'Chưa vào Maya? Hỏi chúng tôi',
    'The page was loaded again. Please record this answer again.': 'Trang đã tải lại. Hãy ghi lại câu trả lời này.',
    'The page was loaded again. Please pick your file again.': 'Trang đã tải lại. Hãy chọn lại tệp của bạn.',
    'The page was loaded again. Please take or pick your photo again.': 'Trang đã tải lại. Hãy chụp hoặc chọn lại ảnh.',

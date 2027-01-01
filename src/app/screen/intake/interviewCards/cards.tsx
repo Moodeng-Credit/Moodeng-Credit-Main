@@ -46,8 +46,11 @@ export function Footer({ children }: { children?: ReactNode }) {
 export function Main({
    busy = false,
    children,
+   picks = false,
    ...p
 }: {
+   /** It opens the phone's file picker: a tap on her words ("Put it on my desk") may do the same (Scene.tsx). */
+   picks?: boolean;
    busy?: boolean;
    children: ReactNode;
    disabled?: boolean;
@@ -55,7 +58,7 @@ export function Main({
    type?: 'button' | 'submit';
 }) {
    return (
-      <button aria-busy={busy || undefined} className={busy ? 'go rise busy' : 'go rise'} data-main="1" {...p} type={p.type ?? 'button'}>
+      <button aria-busy={busy || undefined} className={busy ? 'go rise busy' : 'go rise'} data-main="1" data-picks={picks ? '1' : undefined} {...p} type={p.type ?? 'button'}>
          {children}
       </button>
    );
@@ -741,7 +744,7 @@ export function DropCard({
          <Footer>
             <Picker onFiles={onFiles}>
                {(open) => (
-                  <Main busy={busy} disabled={busy} onClick={open}>
+                  <Main busy={busy} disabled={busy} onClick={open} picks>
                      {busy ? L('checking') : btn}
                   </Main>
                )}
@@ -849,7 +852,7 @@ export function HistoryCard({
             <Picker multiple onFiles={add}>
                {(open) =>
                   n === 0 ? (
-                     <Main disabled={busy} onClick={open}>
+                     <Main disabled={busy} onClick={open} picks>
                         {L('hAdd')}
                      </Main>
                   ) : (
@@ -927,7 +930,7 @@ export function AlmostCard({
          <Footer>
             <Picker multiple={multiple} onFiles={onFiles}>
                {(open) => (
-                  <Main busy={busy} disabled={busy} onClick={open}>
+                  <Main busy={busy} disabled={busy} onClick={open} picks>
                      {busy ? L('checking') : L('alAdd')}
                   </Main>
                )}

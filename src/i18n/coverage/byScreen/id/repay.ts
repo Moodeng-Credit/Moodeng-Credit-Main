@@ -1,5 +1,10 @@
 // Indonesian for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idRepay: Record<string, string> = {
+   'Your address': 'Alamatmu',
+   'Tick the box first': 'Centang kotaknya dulu',
+   'Paste your address first': 'Tempel alamatmu dulu',
+   'Around': 'Sekitar',
+   'Not in Maya yet? Ask us': 'Belum di Maya? Tanya kami',
    'The page was loaded again. Please record this answer again.': 'Halaman dimuat ulang. Rekam lagi jawaban ini.',
    'The page was loaded again. Please pick your file again.': 'Halaman dimuat ulang. Pilih lagi filemu.',
    'The page was loaded again. Please take or pick your photo again.': 'Halaman dimuat ulang. Ambil atau pilih lagi fotomu.',

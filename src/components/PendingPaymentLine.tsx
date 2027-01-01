@@ -31,8 +31,6 @@ export const sentAmount = (entry: Repay, loans: Pick<Loan, 'id' | 'repaidAmount'
 
 /** "Your payment of $X was sent…": one quiet line on Repay and on Home while it waits. Nothing otherwise. */
 export function PendingPaymentLine({ className = '', loanId }: { className?: string; loanId?: string }) {
-   const userId = useSelector((state: RootState) => state.auth?.user?.id);
-   const loans = useSelector((state: RootState) => state.loans?.loans?.gloans);
    const [entries, setEntries] = useState<PendingBasePayment[]>(() => listPendingBasePayments());
    const [now, setNow] = useState(() => Date.now());
    useEffect(() => {
@@ -50,6 +48,13 @@ export function PendingPaymentLine({ className = '', loanId }: { className?: str
          window.removeEventListener('storage', look);
       };
    }, []);
+   // Almost always empty: then nothing else is asked for.
+   return entries.length ? <Waiting className={className} entries={entries} loanId={loanId} now={now} /> : null;
+}
+
+function Waiting({ className, entries, loanId, now }: { className: string; entries: PendingBasePayment[]; loanId?: string; now: number }) {
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
+   const loans = useSelector((state: RootState) => state.loans?.loans?.gloans);
    const mine = waitingRepayments(entries, userId, now).filter((e) => !loanId || e.loanId === loanId);
    if (!mine.length) return null;
    const [entry] = mine;
