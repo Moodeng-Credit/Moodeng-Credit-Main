@@ -7,6 +7,7 @@ import { buildVerificationDecisionPushPayload, type PushLocale } from './pushMes
 import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { kycTriesLeft } from './preKycGate.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { sendAsking } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { type IdEvent, isIdTrackUser, loadIdStatus, sendIdTelegram } from './idTrack.ts';
 
@@ -162,7 +163,10 @@ export const notifyAdmins = async (
                  keyboard:
                     kind === 'kyc_tries' ? kycTriesKeyboard(userId, p?.username, sessionId) : kycReviewKeyboard(userId, p?.username, sessionId)
               })
-            : sendTelegramMessage(chatId, text, { inlineKeyboard: [links], aboutUserIds: [userId] })
+            : /declined/i.test(outcome)
+              ? // Asks for a look; closed when a later check is approved, or they are turned down (closePosts.ts).
+                sendAsking(adminSupabase, { kind: 'id_declined', ref: userId, user: userId, name: personName(p) }, chatId, text, { inlineKeyboard: [links], aboutUserIds: [userId] })
+              : sendTelegramMessage(chatId, text, { inlineKeyboard: [links], aboutUserIds: [userId] })
          ).catch((err: unknown) => console.error('[diditNotifications] Telegram admin alert failed:', err instanceof Error ? err.message : err));
       }
 

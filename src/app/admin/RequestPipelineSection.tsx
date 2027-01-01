@@ -34,7 +34,7 @@ import { loanPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
 
 const TABS = [
-   { key: 'open', label: 'Open', groups: ['us', 'borrower', 'board'] },
+   { key: 'open', label: 'Open', groups: ['us', 'borrower', 'reading', 'board'] },
    { key: 'us', label: 'Needs you', groups: ['us'] },
    { key: 'borrower', label: 'Waiting on them', groups: ['borrower'] },
    { key: 'board', label: 'On the board', groups: ['board'] },

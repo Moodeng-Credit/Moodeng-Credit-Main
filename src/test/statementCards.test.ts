@@ -111,6 +111,20 @@ afterEach(async () => {
    }
 });
 
+describe('the button that opens their photos', () => {
+   it('says it is opening on the first tap, and is itself again after a moment', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await click(byText('Show me how'));
+      await click(byText('My app can’t make a file'));
+      await click(byText('Add your pages'));
+      expect($('[data-main]')?.textContent).toBe('Opening your photos…');
+      expect($('[data-main]')?.hasAttribute('disabled')).toBe(true);
+      await settle(1600);
+      expect($('[data-main]')?.textContent).toBe('Add your pages');
+   });
+});
+
 describe('a quiet account: it still helps, and she asks once for the one they use most', () => {
    const full = () => cov([['2026-11-01', '2026-11-30']], [], 30);
    it('the first card says a little-used account still helps', async () => {

@@ -162,6 +162,9 @@ const teamChatIds = async (): Promise<Set<string>> => {
    return ids;
 };
 
+/** One of the team's own groups? Throws when the list can not be read and was never read before. */
+export const isTeamChat = async (chatId: unknown): Promise<boolean> => (await teamChatIds()).has(String(chatId).trim());
+
 const quote = (v: string) => `"${v.replace(/["\\]/g, '')}"`;
 
 const lookUpPeople = async (handles: string[], emails: string[], ids: string[]): Promise<FacebookPerson[]> => {

@@ -55,10 +55,11 @@ import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { otherLanguage } from '@/lib/otherLanguages';
-import { documentFault, FAULT_COPY, faultSend } from '@/lib/paperFaults';
+import { documentFault, FAULT_COPY, faultSend, whyLine } from '@/lib/paperFaults';
 import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
-import { type MyPapers, type PaperId, PAPERS_COPY, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { type MyPapers, type PaperId, PAPERS_COPY, sawWhy, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { SENT_COPY } from '@/lib/sentPapers';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -184,6 +185,7 @@ export default function DocumentsPage({
    preview?: {
       phase: DocumentsPhase;
       reason?: string;
+      why?: string | null;
       /** With phase resend + reason password_protected: the "that didn't open it" line, with this many tries left. */
       wrongLeft?: number;
       checkingStep?: 1 | 2 | 3;
@@ -211,6 +213,8 @@ export default function DocumentsPage({
    const [phase, setPhase] = useState<DocumentsPhase>(preview?.phase ?? 'loading');
    const [closed, setClosed] = useState<ClosedAccount | null>(preview?.closed ?? null);
    const [picked, setPicked] = useState<Picked[]>([]);
+   // They picked more than one send takes: said, with what to do about the rest.
+   const [overFull, setOverFull] = useState(false);
    const [note, setNote] = useState('');
    const [noteOpen, setNoteOpen] = useState(false);
    // The pick card's own steps: how they earn, then which document.
@@ -219,6 +223,7 @@ export default function DocumentsPage({
    const [sentCount, setSentCount] = useState(0);
    const [checkingStep, setCheckingStep] = useState<1 | 2 | 3>(preview?.checkingStep ?? 1);
    const [reason, setReason] = useState<string | null>(preview?.reason ?? null);
+   const [why, setWhy] = useState(sawWhy(preview?.why));
    // Their latest send, for "Sent 3 files today 2:25 PM" and the reply-by time.
    const [sentAt, setSentAt] = useState<number | null>(preview?.sentAt ?? null);
    const [fileCount, setFileCount] = useState<number>(preview?.fileCount ?? 0);
@@ -361,6 +366,7 @@ export default function DocumentsPage({
          }
          if (!status) return setPhase('pick');
          setReason(status.reason);
+         setWhy(sawWhy(status.why));
          setSentAt(Date.parse(status.sent_at));
          setFileCount(status.file_count);
          setDocId(status.id);
@@ -419,6 +425,8 @@ export default function DocumentsPage({
 
    const addFiles = (list: FileList | null) => {
       if (!list?.length) return;
+      // Never drop files quietly.
+      setOverFull(picked.length + list.length > MAX_FILES);
       const next = Array.from(list)
          .slice(0, MAX_FILES - picked.length)
          .map((file, i) => ({
@@ -562,7 +570,9 @@ export default function DocumentsPage({
    const myPapers = useMyPapers(phase === 'resend' || phase === 'in_review', requestedAmount, preview?.papers);
    const doorRow = rowOfDoc(myPapers, preview?.papers ? 'preview' : docId);
    const rowFault = otherLanguage(locale) ? null : rowCard(doorRow, ownLang);
-   const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang)) : null;
+   const fault = phase === 'resend' && !otherLanguage(locale) ? (rowFault?.fault ?? documentFault(reason, ownLang, why)) : null;
+   // The languages without cards: what is the matter with it, in the card's own words. English here; the page translates it.
+   const matter = whyLine(reason, why ?? (doorRow?.state === 'not_enough' ? sawWhy(doorRow.saw?.why) : null));
    // Read well, and it is still not what we need: that, not "the team is reviewing it".
    // Not where this card leads on to their next step (the sign-up, the loan form, the ID check): there it stays.
    const isLastStop = !signupOpen && !fromLoan && !fromVerify;
@@ -602,7 +612,7 @@ export default function DocumentsPage({
    return (
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-5 pb-28">
-            <header className="relative flex h-16 items-end justify-center pb-1">
+            <header className="relative flex min-h-16 items-end justify-center pb-1 pt-3">
                <Link
                   to="/dashboard"
                   className="absolute -bottom-1.5 -left-2.5 p-2.5 text-[#594d65] dark:text-[#d9cfe6]"
@@ -610,7 +620,7 @@ export default function DocumentsPage({
                >
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                </Link>
-               <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
+               <h1 className="px-9 text-center text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
                   {phase === 'closed' ? 'Your account' : 'Proof of income'}
                </h1>
             </header>
@@ -699,7 +709,10 @@ export default function DocumentsPage({
                            <button
                               aria-label={`${REMOVE[locale]} ${p.file.name}`}
                               className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"
-                              onClick={() => setPicked((prev) => prev.filter((x) => x.key !== p.key))}
+                              onClick={() => {
+                                 setOverFull(false);
+                                 setPicked((prev) => prev.filter((x) => x.key !== p.key));
+                              }}
                               type="button"
                            >
                               <X aria-hidden="true" className="size-4" strokeWidth={3} />
@@ -753,6 +766,11 @@ export default function DocumentsPage({
                      <PickerHelp onCamera={() => cameraRef.current?.click()} place="documents" sendLink waiting />
                   ) : null}
 
+                  {overFull ? (
+                     <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+                        {`That’s ${MAX_FILES}, the most at one time. Send these first, then add the rest.`}
+                     </p>
+                  ) : null}
                   {picked.some((p) => p.warn) ? (
                      <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]">
                         One photo is too small to read. Send the full screenshot, not a preview.
@@ -956,7 +974,9 @@ export default function DocumentsPage({
                      title={waitingRead ? 'We got your paper 💜' : answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
                      subtitle={
                         waitingRead
-                           ? 'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.'
+                           ? canSendNow
+                              ? 'We read new papers a few times a day. No need to send it again.'
+                              : 'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.'
                            : signupOpen
                              ? 'But your sign-up is not finished yet.'
                              : 'The team is reviewing your document.'
@@ -975,7 +995,7 @@ export default function DocumentsPage({
                      ) : waitingRead ? (
                         <b>
                            {canSendNow
-                              ? 'You can go back and send your request now.'
+                              ? 'You can send your request now. We will read your paper after that.'
                               : fromLoan
                                 ? 'You can finish your loan request after we read it.'
                                 : 'You can close this page.'}
@@ -1153,7 +1173,8 @@ export default function DocumentsPage({
                      }
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b> {RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
+                     <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b>{' '}
+                     {matter ?? RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
                   </div>
                   {/* Garbled print: a person helps them on; a new paper can still be sent, and a person looks at it. */}
                   {reason === 'garbled_print' ? null : <PrimaryButton onClick={() => startOver()}>Send again</PrimaryButton>}
@@ -1184,6 +1205,13 @@ export default function DocumentsPage({
                   Send another document
                </button>
             ) : null}
+
+            {/* This page knows their newest paper only. Not on the way through a form, and not where the list has no words. */}
+            {phase === 'loading' || phase === 'sending' || phase === 'closed' || fromLoan || fromVerify || otherLanguage(locale) ? null : (
+               <Link className={faultLink} data-i18n-skip={ownLang === 'fil' ? true : undefined} to="/account/papers">
+                  {SENT_COPY[ownLang].link}
+               </Link>
+            )}
          </div>
       </div>
    );
@@ -1221,7 +1249,7 @@ export function DocumentsPreview({ ask, papers }: { ask?: IncomeDocQuestion[]; p
          preview={{
             phase,
             // &phase=resend&reason=password_protected (&left=4 after a wrong try, &left=0 after the last one).
-            ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
+            ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable', why: params.get('why') } : {}),
             ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
             ...(waiting ? { waiting: true, canSend: params.has('cansend') } : {}),
@@ -1337,7 +1365,7 @@ function StepRow({ state, label }: { state: 'done' | 'active' | 'todo'; label: s
             <span className="size-7 shrink-0 rounded-full border-2 border-[#e2dcee] dark:border-[#3a2d4f]" />
          )}
          <span
-            className={`line-clamp-2 min-w-0 break-words text-[16px] leading-[21px] ${state === 'todo' ? 'text-[#a49cb5]' : 'font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]'}`}
+            className={`line-clamp-3 min-w-0 break-words text-[16px] leading-[21px] ${state === 'todo' ? 'text-[#a49cb5]' : 'font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]'}`}
          >
             {label}
          </span>

@@ -274,7 +274,7 @@ const codeFlags = (flags: string[]): string[] => {
    const photo = [...new Set(flags.filter((f) => /^📸 job photo/u.test(f)).map((f) => f.replace(/^📸 job photo \d+:\s*/u, '')))];
    const video = [...new Set(flags.filter((f) => /^🎥 \w+: /u.test(f)).map((f) => f.replace(/^🎥 \w+:\s*/u, '')))];
    return [
-      ...flags.filter((f) => /^(🛂|💸|💼)/u.test(f)).map(bare),
+      ...flags.filter((f) => /^(🛂|💸|💼|🔎)/u.test(f)).map(bare),
       ...(photo.length ? [`Job photo: ${photo.join(', ')}`] : []),
       ...(video.length ? [`Video: ${video.join(', ')}`] : [])
    ];

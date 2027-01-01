@@ -30,5 +30,7 @@ export const loanPeople = (facts: PipelineFacts[], rows: PipelineRow[]): LoanPeo
       .flatMap((g) => g.rows)
       .flatMap((r) => {
          const f = facts.find((x) => x.user_id === r.userId);
-         return f ? [{ id: r.userId, name: r.name, note: STAGE_NOTE[r.stage], facts: f }] : [];
+         return f
+            ? [{ id: r.userId, name: r.name, note: r.whose === 'system' ? 'Claude reads their papers' : STAGE_NOTE[r.stage], facts: f }]
+            : [];
       });

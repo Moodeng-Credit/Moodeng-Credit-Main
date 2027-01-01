@@ -9,9 +9,10 @@ import { useEffect, useRef, useState } from 'react';
 import { biteInput } from '@/views/tansan/biteInput';
 import { DT, type GameId, RACES } from '@/views/tansan/config';
 import { debugHook } from '@/views/tansan/debug';
+import { CourseHead, Hand } from '@/views/tansan/Felt';
 import FinishCardView from '@/views/tansan/FinishCard';
-import { CourseHead } from '@/views/tansan/Pix';
 import { clamp } from '@/views/tansan/render/draw';
+import { watchCanvas } from '@/views/tansan/render/felt';
 import { bangkaRenderer, biteRenderer, FIELD_H, fitField, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
 import { createBangka, type Side } from '@/views/tansan/sims/bangka';
 import { createBite } from '@/views/tansan/sims/bite';
@@ -187,7 +188,8 @@ export default function GameLayer({
       const cv = cvRef.current;
       const wrap = wrapRef.current;
       if (!layer || !cv || !wrap) return;
-      const x = cv.getContext('2d');
+      // nothing shows through the play area: an opaque canvas is cheaper to put on the screen
+      const x = cv.getContext('2d', { alpha: false });
       const words: Words = { go: t('gogo'), time: t('time'), oops: t('oops'), you: t('you') };
       const live = makeLive(start, tapMode, rm, words);
       liveRef.current = live;
@@ -219,8 +221,13 @@ export default function GameLayer({
          const cw = wrap.clientWidth || 320;
          const ch = wrap.clientHeight || 480;
          dpr = Math.min(2, window.devicePixelRatio || 1);
-         cv.width = Math.max(1, Math.round(cw * dpr));
-         cv.height = Math.max(1, Math.round(ch * dpr));
+         // only when it changed: setting a canvas's size empties it, and the board (felt.ts) then fills in only where
+         // something moves, so the rest of the picture would stay black (the observer below calls this once more right
+         // after the first frame)
+         const pw = Math.max(1, Math.round(cw * dpr));
+         const ph = Math.max(1, Math.round(ch * dpr));
+         if (cv.width !== pw) cv.width = pw;
+         if (cv.height !== ph) cv.height = ph;
          const f = fitField(cw, ch, FIELD_H[game]);
          sc = f.k;
          W = f.W;
@@ -230,6 +237,7 @@ export default function GameLayer({
       size();
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
       ro?.observe(wrap);
+      const unwatch = watchCanvas(cv);
       // What hud() last wrote. It runs every frame, so the page is touched only when a value changed, and what
       // moves every frame (the time bar, the course dots) moves by transform, never by layout.
       let shownBar = -1;
@@ -416,6 +424,7 @@ export default function GameLayer({
          layer.removeEventListener('touchmove', stop);
          window.removeEventListener('resize', size);
          ro?.disconnect();
+         unwatch();
          liveRef.current = null;
       };
       // a new sim only when switching to the tap version (before Go)
@@ -496,11 +505,7 @@ export default function GameLayer({
             {coach ? (
                <div className="coach" data-coach={game} data-tapmode={tapMode ? 1 : 0}>
                   <b>{coachText}</b>
-                  {game !== 'bangka' && !tapMode ? (
-                     <span className="finger" aria-hidden="true">
-                        👆
-                     </span>
-                  ) : null}
+                  {game !== 'bangka' && !tapMode ? <Hand /> : null}
                </div>
             ) : null}
             <div className="gfoot">

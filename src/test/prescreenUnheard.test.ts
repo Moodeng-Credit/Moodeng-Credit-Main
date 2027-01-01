@@ -37,7 +37,8 @@ vi.mock('react-redux', async (real) => ({
 }));
 vi.mock('@/hooks/usePreKycGate', async (real) => ({
    ...(await real<object>()),
-   fetchPrescreenPath: async () => ({ on_path: true, status: 'open', decision: null })
+   fetchPrescreenPath: async () => ({ on_path: true, status: 'open', decision: null }),
+   readPrescreenPath: async () => ({ on_path: true, status: 'open', decision: null })
 }));
 vi.mock('@/lib/privacyConsent', () => ({ usePrivacyConsent: () => ({ needed: false, on: false, version: '', done: () => undefined }) }));
 vi.mock('@/lib/aboutYou', async (real) => ({

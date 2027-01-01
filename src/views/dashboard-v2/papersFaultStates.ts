@@ -50,7 +50,7 @@ const one = (
    code: PaperCode,
    variant: FaultVariant,
    saw?: PaperSaw,
-   extra: Partial<Pick<Paper, 'days' | 'window' | 'from' | 'cash'>> = {}
+   extra: Partial<Pick<Paper, 'days' | 'window' | 'from' | 'cash' | 'want'>> = {}
 ): FaultState => ({
    code,
    variant,
@@ -99,6 +99,39 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'short_history-no_dates': one('two', 'short_history', 'no_dates', gcash),
    'short_history-plain': one('history', 'short_history', 'plain', undefined, { days: 12 }),
 
+   // The rows as the server gives them for four of the made-up test papers (20261231150000).
+   'short_history-accounts': one(
+      'history',
+      'short_history',
+      'accounts',
+      {
+         as: 'pdf',
+         accounts: 2,
+         account_days: [
+            { last4: '4417', from: '2026-11-01', to: '2026-11-15', days: 15 },
+            { last4: '6620', from: '2026-11-16', to: '2026-11-30', days: 15 }
+         ]
+      },
+      { days: 15, window: { from: '2026-11-01', to: '2026-11-30', seen: [{ from: '2026-11-01', to: '2026-11-15' }], as: 'pdf' } }
+   ),
+   'short_history-middle': one(
+      'history',
+      'short_history',
+      'middle',
+      { ...gcash, as: 'photos', top: 'not_shown', from: '2026-12-02', to: '2026-12-25', adds_up: true },
+      {
+         days: 24,
+         window: { from: '2026-12-02', to: '2026-12-31', seen: [{ from: '2026-12-02', to: '2026-12-25' }], app: 'gcash', as: 'photos' }
+      }
+   ),
+   'short_history-pages': one(
+      'history',
+      'short_history',
+      'pages',
+      { as: 'pdf', cut: 'pages', from: '2026-11-01', to: '2026-11-14', adds_up: true },
+      { days: 14, window: { from: '2026-11-01', to: '2026-11-30', seen: [{ from: '2026-11-01', to: '2026-11-14' }], as: 'pdf' } }
+   ),
+
    'old_history-ends': one('history', 'old_history', 'ends', { from: '2026-09-14', to: '2026-10-12' }),
    'old_history-quiet': one('history', 'old_history', 'quiet', {
       from: '2026-09-14',
@@ -115,11 +148,40 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'half_month-second_half': one('payslips', 'half_month', 'second_half', { slips: [{ from: '2026-11-16', to: '2026-11-30' }] }),
    'half_month-weekly': one('payslips', 'half_month', 'weekly', { slips: [DEC.week] }),
    'half_month-same': one('payslips', 'half_month', 'same', { slips: [DEC.first], same: true }),
+   // The rows as the server gives them for the second set of made-up test papers (20261231160000).
+   'half_month-employers': one(
+      'payslips',
+      'half_month',
+      'employers',
+      {
+         slips: [
+            { from: '2026-11-01', to: '2026-11-15' },
+            { from: '2026-11-16', to: '2026-11-30' }
+         ],
+         employers: 2,
+         employer_slips: [
+            { from: '2026-11-16', to: '2026-11-30', n: 1 },
+            { from: '2026-11-01', to: '2026-11-15', n: 1 }
+         ]
+      },
+      {
+         want: [
+            { from: '2026-11-16', to: '2026-11-30', have: true },
+            { from: '2026-11-01', to: '2026-11-15' }
+         ]
+      }
+   ),
    'half_month-plain': one('payslips', 'half_month', 'plain'),
 
    'wrong_paper-payslip': one('history', 'wrong_paper', 'payslip', { kind: 'payslip' }),
    'wrong_paper-receipt': one('history', 'wrong_paper', 'receipt', { kind: 'receipt' }),
    'wrong_paper-home_screen': one('history', 'wrong_paper', 'home_screen', { kind: 'home_screen' }),
+   'wrong_paper-id_card': one('payslips', 'wrong_paper', 'id_card', { kind: 'id_card' }),
+   'wrong_paper-credit_card': one('payslips', 'wrong_paper', 'credit_card', { kind: 'credit_card' }),
+   'wrong_paper-loan_schedule': one('history', 'wrong_paper', 'loan_schedule', { kind: 'loan_schedule' }),
+   'wrong_paper-photo': one('payslips', 'wrong_paper', 'photo', { kind: 'photo' }),
+   'wrong_paper-photo-history': one('history', 'wrong_paper', 'photo', { kind: 'photo' }),
+   'wrong_paper-chat': one('history', 'wrong_paper', 'chat', { kind: 'chat' }),
    'wrong_paper-history': one('payslips', 'wrong_paper', 'history', { kind: 'history', ...gcash }),
    'wrong_paper-other_name': one('payslips', 'wrong_paper', 'other_name', { other_name: true }),
    'wrong_paper-plain': one('history', 'wrong_paper', 'plain'),
@@ -137,6 +199,8 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'cut_off-plain': one('history', 'cut_off', 'plain'),
 
    'unreadable-blur': one('payslips', 'unreadable', 'blur', { why: 'blur' }),
+   'unreadable-covered': one('payslips', 'unreadable', 'covered', { why: 'covered' }),
+   'unreadable-low_res': one('history', 'unreadable', 'low_res', { why: 'low_res' }),
    'unreadable-dark': one('payslips', 'unreadable', 'dark', { why: 'dark' }),
    'unreadable-glare': one('history', 'unreadable', 'glare', { why: 'glare' }),
    'unreadable-small': one('payslips', 'unreadable', 'small', { why: 'small' }),
@@ -153,6 +217,7 @@ export const FAULT_STATES: Record<string, FaultState> = {
    'no_money-out_only': one('history', 'no_money', 'out_only', { flow: 'out_only' }),
    'no_money-small_in': one('history', 'no_money', 'small_in', { flow: 'small' }),
    'no_money-empty': one('history', 'no_money', 'empty', { flow: 'empty' }),
+   'no_money-summary': one('history', 'no_money', 'summary', { why: 'no_rows' }),
    'no_money-cash': one('lands', 'no_money', 'cash'),
    'no_money-plain': one('history', 'no_money', 'plain'),
 

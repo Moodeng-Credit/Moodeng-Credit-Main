@@ -21,6 +21,10 @@ limit, hold, approval or message reads them, and no borrower sees them.
 - A **due date still to come is normal** and never a find.
 - The same file from another account, and papers that contradict each other, are about more than one file. They stay warnings on the paper (docs/SAMPLE_PAPERS.md) and are not in the three lines.
 
+## The team's post
+
+A **new** file with an AI find (look or can't be real) or any other "can't be real" find also gets one short post in the team's chat: whose file, what was found, a button to their page. Never twice for the same file, not for old files that are read again, and at most 3 posts about one person in a day. It decides nothing either. Switch `file_find_posts` in `telegram_bot_settings` (`off` stops it at once), code `_shared/fileFindPosts.ts`, every 15 minutes in `loan-weekly-digest`. Try it with `loan-weekly-digest {"event":"file_finds"}`: it only shows what it would post (with `"dry": false` it posts now).
+
 ## Where the answers come from
 
 - **New files:** when our app reads them (`_shared/fileChecks.ts`, called in `incomeDocs.ts` and `paperChecksRun.ts`). No extra AI call: it sorts what the readers of that send found onto the file it was found on. A find that can't be put on one file is "look" on each file of that send.
@@ -46,4 +50,4 @@ check out = not checked. Instead of `etag` a row can have `path` (and `bucket`).
 - A locked PDF also shows what was found on its copy without the password.
 - A rule in the code that must take back what the app said before: raise `FILE_CHECKS_VERSION`, else its old answers stay. A rule that only finds more (the drawn picture) needs no raise: the worse answer is kept anyway, and a raise would let a re-read clean an old find.
 
-Tests: `_shared/fileChecks.test.ts`, `src/test/fileChecks.test.ts`, `supabase/tests/file_checks.test.sql`.
+Tests: `_shared/fileChecks.test.ts`, `_shared/fileFindPosts.test.ts`, `src/test/fileChecks.test.ts`, `supabase/tests/file_checks.test.sql`.

@@ -13,6 +13,7 @@ import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatNumber, toNumber } from '@/utils/decimalHelpers';
 
 import { ALLOWED_CHAIN_DISPLAY_NAME } from '@/config/wagmiConfig';
+import { PAID_NOT_SHOWN_TOPIC } from '@/lib/paidNotShown';
 import {
    clearPendingBasePayment,
    hasPendingPaymentForLoan,
@@ -156,11 +157,7 @@ function UserPay({ loan }: { loan: Loan }) {
                      // The payment went through; the pending entry registered above keeps
                      // retrying the DB write — don't report a failed transaction (that invites
                      // a double-send).
-                     showToast(
-                        TOAST_TYPES.WARNING,
-                        'Payment Sent, Still Recording',
-                        'Your payment went through but we could not record it yet. We will keep retrying automatically — contact support if it does not update.'
-                     );
+                     showToastByConfig('payment_recording', { supportTopic: PAID_NOT_SHOWN_TOPIC }, { autoClose: false });
                   }
                } finally {
                   setIsProcessing(false);

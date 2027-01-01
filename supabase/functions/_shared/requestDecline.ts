@@ -90,7 +90,10 @@ const BIG_BET_NOTE = 'Nobody is turned down before we asked who it was for: you 
 /** Above the team's request card when a little betting keeps the request off the board (on_hold_reason 'team_check'). Pure. */
 export const teamCheckNote = (row: Pick<DeclineRow, 'reasons' | 'facts'> | null): string =>
    `⏸ WAITING FOR YOU, not shown to lenders.\n${row ? `${reasonLines(row).join('\n')}\n${row.facts?.bet_hidden?.length ? 'Compare the two histories. Hidden for real: close the account for good on their page.' : has(row, 'gambling') ? BIG_BET_NOTE : smallBetNote()}` : 'A person has to look first.'}\n` +
-   'Admin → Requests: Approve puts it on the board, or remove it. The borrower only sees that we are checking.\n\n';
+   'Open it on the dashboard to see every day and paper. Approve puts it on the board, or remove it. The borrower only sees that we are checking.\n\n';
+
+/** The team's button to that request on the dashboard. Pure. */
+export const requestButton = (userId: string) => ({ text: '👀 Open on the dashboard', url: `${ADMIN_URL}?user=${userId}` });
 
 type Borrower = {
    id: string;

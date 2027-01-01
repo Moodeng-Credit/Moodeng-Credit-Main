@@ -278,3 +278,31 @@ describe('the other noise filter', () => {
       window.localStorage.removeItem('moodeng_mic_test_group');
    });
 });
+
+describe('no signal at the moment of sending', () => {
+   it('the recording is kept and sent again; after three tries they may go on without it', async () => {
+      await start();
+      const saves = api.saveStep.mock.calls.length;
+      api.uploadInterviewClip.mockResolvedValue(null as never);
+      await recordAndSend();
+      expect(said().join(' ')).toContain('Your answer did not reach me. Check your signal, then send it again.');
+      expect(api.saveStep.mock.calls.length).toBe(saves);
+      expect(byText('Go on without it')).toBeNull();
+      api.uploadInterviewClip.mockResolvedValue(`${'a'.repeat(32)}/interview-x-1.mp4`);
+      api.readSavedVideo.mockResolvedValue(HEARD);
+      // Up now, but the answer itself is not saved yet.
+      api.saveStep.mockResolvedValue(false);
+      await click(byText('Send it again'));
+      await settle(1200);
+      expect(byText('Send it again')).not.toBeNull();
+      await click(byText('Send it again'));
+      await settle(1200);
+      expect(byText('Go on without it')).not.toBeNull();
+      api.saveStep.mockResolvedValue(true);
+      await click(byText('Send it again'));
+      await settle(1500);
+      expect(byText('Send it again')).toBeNull();
+      expect(said().join(' ')).not.toContain('did not reach me');
+      expect(events('interview:not_sent').map((e) => (e as { tries: number }).tries)).toEqual([1, 2, 3]);
+   }, 20_000);
+});

@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { askedByTeam, addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, WEB_PAY_CHECK, whyAgain } from './proofRequests.ts';
+import { askedByTeam, addedSince, BETTING_RULE, historiesOnFile, needsPerson, PAPERS_RULE, readPostHead, sendMessage, sendProofRequest, signupShort, WEB_PAY_CHECK, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -244,4 +244,37 @@ Deno.test('askedByTeam: a person made the link or asked again on it; our own rul
    assertEquals(['Tess', 'Papers rule', 'Betting rule', 'Web Pay check', 'Agent check', 'Email', null].map((created_by) => askedByTeam({ created_by })), [true, false, false, false, false, false, false]);
    assertEquals(['Tess', 'Papers ask again', null].map((reviewed_by) => askedByTeam({ created_by: 'Papers rule', review: 'ask_again', reviewed_by })), [true, false, false]);
    assertEquals(askedByTeam({ created_by: 'Tess', review: 'ask_again', reviewed_by: 'Papers ask again' }), false);
+});
+
+Deno.test('the post of a read: "your decision" only when the link waits for a person (2027-01-01)', () => {
+   const person = { mark: 'person', why: 'they say they cannot get one of them: a person decides' };
+   assertEquals(needsPerson(person), '👉 They say they cannot get one of them: a person decides');
+   assertEquals(needsPerson({ mark: 'problem', why: 'a check of the numbers did not add up' }), '👉 A check of the numbers did not add up');
+   const both = { mark: 'missing', why: 'something missing: One month of GCash or bank history', also: 'they say they cannot get: Where your pay arrives' };
+   assertEquals(needsPerson(both), '👉 They say they cannot get: Where your pay arrives. The app asks them for the rest by itself.');
+   // The app has asked twice already: it does not say that it will.
+   assertEquals(needsPerson({ ...both, skip: true }), '👉 They say they cannot get: Where your pay arrives.');
+   for (const mark of [null, undefined, {}, { mark: 'clean' }, { mark: 'wait', why: 'not read yet' }, { mark: 'missing', why: 'nothing sent: X' }])
+      assertEquals(needsPerson(mark), null);
+
+   // Nothing to decide: the first lines as they always were.
+   assertEquals(readPostHead({ worry: 'some' }, '@maria', null), {
+      telegram: ["🟡 AI read of @maria's proof (not a decision)"],
+      discord: '🟡 AI read — @maria'
+   });
+   assertEquals(readPostHead({ worry: 'none', by: 'Claude' }, '@maria', null).telegram, [
+      "🟢 AI read of @maria's proof (not a decision) · read by Claude, our backup AI"
+   ]);
+   const head = readPostHead({ worry: 'some', by: 'Claude' }, '@maria', needsPerson(person));
+   assertEquals(head, {
+      telegram: [
+         "🟡 AI read of @maria's proof · your decision · read by Claude, our backup AI",
+         '👉 They say they cannot get one of them: a person decides'
+      ],
+      discord: '🟡 AI read — @maria · your decision'
+   });
+   // The rule that makes these posts one to act on (team_post_rules, migration 20270101130000).
+   const rule = /^\S+ AI read (of|—) .+ · your decision/i;
+   assert(rule.test(head.telegram[0]) && rule.test(head.discord));
+   assert(!rule.test(readPostHead({ worry: 'none' }, '@maria', null).telegram[0]));
 });

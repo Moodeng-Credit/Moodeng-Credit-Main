@@ -12,13 +12,15 @@
 // NOTHING IS AUTOMATIC HERE. One receipt does not say whose account paid, so `counts` is always false: nobody is turned
 // down or held, and the borrower's reply is the same as before. The team looks and decides.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
-import { type BetFind, daysWords, isGenericBet, sizeWords } from './betFind.ts';
+import { type BetFind, daysWords, isGenericBet, MAYBE_TITLE, sizeWords } from './betFind.ts';
 import { type BetSize, dayIn, sizeOfLines } from './betSize.ts';
 import { postDiscord } from './discord.ts';
 import { backupOnly } from './gamblingBackup.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { checkPhotosForGambling, cleanLine, gamblingName, loadGamblingMerchants, type PhotoCheck } from './statementGambling.ts';
-import { sendTelegramFiles, sendTelegramMessage, type TelegramUpload } from './telegram.ts';
+import { sendAsking } from './postedCard.ts';
+import { chatOf } from './teamPostMoves.ts';
+import { sendTelegramFiles, type TelegramUpload } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -123,7 +125,7 @@ export const receiptFind = (
 export const receiptPost = (f: BetFind, who: string, request: { amount: number | string | null } | null): { title: string; lines: string[] } => {
    const days = daysWords(f);
    return {
-      title: f.names.length ? `🎰 BETTING on a photo from Messenger: ${who}` : `🎰 May be betting, please look: ${who}`,
+      title: f.names.length ? `🎰 BETTING on a photo from Messenger: ${who}` : `${MAYBE_TITLE}${who}`,
       lines: [
          f.names.length ? `${f.names.map((n) => n.name).slice(0, 5).join(', ')}: ${sizeWords({ php: f.php, open: f.open })}${days ? `, ${days}` : ''}.` : '',
          f.maybe?.length ? `Not sure about: ${f.maybe.join(', ')}.` : '',
@@ -170,7 +172,7 @@ export const tellReceiptBets = async (svc: Svc, look: () => BetFind | null, send
       }
       const post = receiptPost(find, send.who, send.request ?? null);
       const sent = await Promise.all([
-         send.chat ? toTelegram(send.chat, post, send) : false,
+         send.chat ? toTelegram(svc, send.chat, id, post, send) : false,
          postDiscord(
             { embeds: [{ title: post.title.slice(0, 250), description: `${post.lines.join('\n').slice(0, 3700)}\n${adminProfileUrl(send.userId)}`, color: 0xb91c1c }] },
             { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
@@ -219,15 +221,15 @@ export const tryReceiptBets = async (svc: Svc, path: string): Promise<{ ok: bool
    }
 };
 
-const toTelegram = async (chat: string, post: { title: string; lines: string[] }, send: ReceiptSend): Promise<boolean> => {
+const toTelegram = async (svc: Svc, chat: string, id: string | null, post: { title: string; lines: string[] }, send: ReceiptSend): Promise<boolean> => {
    try {
-      const sent = (await sendTelegramMessage(chat, [post.title, ...post.lines].join('\n').slice(0, 3900), {
-         inlineKeyboard: withProfileButton([], send.userId),
-         aboutUserIds: [send.userId]
-      })) as { message_id?: number } | undefined;
+      const options = { inlineKeyboard: withProfileButton([], send.userId), aboutUserIds: [send.userId] };
+      const text = [post.title, ...post.lines].join('\n').slice(0, 3900);
+      const about = { kind: 'bets' as const, ref: id ?? send.userId, user: send.userId, asks: post.title.startsWith(MAYBE_TITLE) };
+      const sent = (await sendAsking(svc, about, chat, text, options)) as { message_id?: number } | undefined;
       // The photo itself, under the post.
       const files = (send.uploads ?? []).slice(0, 10);
-      if (files.length) await sendTelegramFiles(chat, files, { replyToMessageId: sent?.message_id }).catch((err) => console.error('receipt bets: photo not posted', err instanceof Error ? err.message : err));
+      if (files.length) await sendTelegramFiles(chatOf(sent, chat), files, { replyToMessageId: sent?.message_id }).catch((err) => console.error('receipt bets: photo not posted', err instanceof Error ? err.message : err));
       return true;
    } catch (err) {
       console.error('receipt bets: telegram failed', err instanceof Error ? err.message : err);

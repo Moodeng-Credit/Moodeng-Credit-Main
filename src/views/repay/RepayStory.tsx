@@ -25,22 +25,30 @@ function Trail({ step, onPick }: { step: StoryStep; onPick: (step: StoryStep) =>
             const isCurrent = i === index;
             return (
                <li key={key} className="flex items-center">
-                  <button
-                     type="button"
-                     aria-current={isCurrent ? 'step' : undefined}
-                     aria-label={LABELS[key]}
-                     disabled={!done}
-                     onClick={() => onPick(key)}
-                     className={`grid size-8 place-items-center rounded-full text-[13px] font-extrabold ${
-                        done
-                           ? 'bg-[#2f8a4a] text-white'
-                           : isCurrent
-                             ? 'bg-[#ffcf4a] text-[#3b2500] ring-[3px] ring-[#fff1c4] dark:ring-[#4a3a10]'
-                             : 'bg-[#efe4cc] text-[#5f5038] dark:bg-[#2a2335] dark:text-[#bfb29a]'
-                     }`}
-                  >
-                     {done ? <Check aria-hidden="true" className="size-3.5" strokeWidth={3.5} /> : i + 1}
-                  </button>
+                  {/* Only a step that is done is a button (back to it). The others were filled circles too, and got tapped. */}
+                  {done ? (
+                     <button
+                        type="button"
+                        aria-label={LABELS[key]}
+                        onClick={() => onPick(key)}
+                        className="relative grid size-8 place-items-center rounded-full bg-[#2f8a4a] text-white before:absolute before:-inset-x-1 before:-inset-y-1.5 active:scale-95"
+                     >
+                        <Check aria-hidden="true" className="size-3.5" strokeWidth={3.5} />
+                     </button>
+                  ) : (
+                     <span
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-label={LABELS[key]}
+                        role="img"
+                        className={`grid size-8 place-items-center text-[13px] font-extrabold ${
+                           isCurrent
+                              ? 'rounded-full bg-[#ffcf4a] text-[#3b2500] ring-[3px] ring-[#fff1c4] dark:ring-[#4a3a10]'
+                              : 'text-[#5f5038] dark:text-[#bfb29a]'
+                        }`}
+                     >
+                        {i + 1}
+                     </span>
+                  )}
                   {i < STEPS.length - 1 ? (
                      <span aria-hidden="true" className="mx-0.5 h-0.5 w-1.5 rounded-full bg-[#e3d5b4] dark:bg-[#3a3245]" />
                   ) : null}
@@ -133,9 +141,60 @@ const iconButton =
  * "Stuck? Ask us" + Messenger (first: the owner's pick) + WhatsApp. Quiet on purpose: the gold button stays the only
  * loud thing on screen (owner 2026-12-05: "a lot of colors… might cause confusion", "too much text").
  */
-export function RepayHelpRow({ label = 'Stuck? Ask us', source }: { label?: string; source: string }) {
+/** On the paste card: the address again, one tap to copy (something else may be on the clipboard by now). */
+export function CopyAgain({ address, copied, onCopy }: { address: string; copied: boolean; onCopy: () => void }) {
+   return (
+      <button
+         type="button"
+         onClick={onCopy}
+         className="flex min-h-[48px] w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] border-2 border-dashed border-[#e0c97a] bg-[#fffaf0] px-3.5 py-2 text-left dark:border-[#4a3d1c] dark:bg-[#100d17]"
+         data-testid="copy-again"
+      >
+         <span className="text-[15px] font-bold text-[#4a3c26] dark:text-[#d8ccb4]">
+            <span>Your address</span>{' '}
+            <span className="font-mono" data-i18n-skip="">
+               {address.slice(0, 6)}…{address.slice(-4)}
+            </span>
+         </span>
+         <span className="inline-flex items-center gap-1 text-[15px] font-extrabold text-[#6b4a00] dark:text-[#ffd36b]">
+            {copied ? <Check aria-hidden="true" className="size-4" strokeWidth={3} /> : <Copy aria-hidden="true" className="size-4" />}
+            {copied ? 'Copied' : 'Copy'}
+         </span>
+      </button>
+   );
+}
+
+/** Money that is there but not enough yet: never the green "done" row. `rest` = what is still to add. */
+export function WalletSoFar({ usd, rest = null }: { usd: number; rest?: number | null }) {
+   return (
+      <p
+         className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 text-[15px] font-semibold leading-[20px] text-[#6b5c40] dark:text-[#d8ccb4]"
+         data-testid="wallet-so-far"
+      >
+         <span>
+            <span>In your wallet:</span> <b className="tabular-nums">${usd.toFixed(2)}</b>
+         </span>
+         {rest !== null && rest > 0 ? (
+            <span>
+               <span>Still to add:</span> <b className="tabular-nums">${rest.toFixed(2)}</b>
+            </span>
+         ) : null}
+      </p>
+   );
+}
+
+export function RepayHelpRow({
+   label = 'Stuck? Ask us',
+   source,
+   about = 'I need help repaying my loan.'
+}: {
+   label?: string;
+   source: string;
+   /** What the WhatsApp message starts with. */
+   about?: string;
+}) {
    const messenger = messengerSupportLinkProps(source);
-   const whatsappHref = `https://wa.me/${WHATSAPP_BUSINESS_NUMBER}?text=${encodeURIComponent('Hi Moodeng, I need help repaying my loan.')}`;
+   const whatsappHref = `https://wa.me/${WHATSAPP_BUSINESS_NUMBER}?text=${encodeURIComponent(`Hi Moodeng, ${about}`)}`;
    return (
       <div className="flex items-center justify-center gap-2 pt-1" data-testid="repay-help-row">
          <span className="text-[15px] font-bold text-[#4a3c26] dark:text-[#d8ccb4]">{label}</span>
@@ -257,9 +316,9 @@ export function CopyAmountField({
    return (
       <div className="flex flex-col gap-1.5" data-testid="repay-copy-amount">
          <span className="text-[15px] font-bold text-[#2a1d0e] dark:text-[#f5efe3]">{label}</span>
-         <div className="flex items-center gap-2 rounded-[14px] border-2 border-[#2a1d0e] bg-white py-1.5 pl-4 pr-1.5 dark:border-[#d8ccb4] dark:bg-[#100d17]">
+         <div className="flex flex-wrap items-center gap-2 rounded-[14px] border-2 border-[#2a1d0e] bg-white py-1.5 pl-4 pr-1.5 dark:border-[#d8ccb4] dark:bg-[#100d17]">
             {/* Number over its unit, so the whole number always fits beside the button (never "105…."). */}
-            <span className="flex min-w-0 flex-col">
+            <span className="flex shrink-0 flex-col">
                <span
                   className={`whitespace-nowrap font-extrabold leading-none tracking-[-0.02em] text-[#2a1d0e] tabular-nums dark:text-[#f5efe3] ${
                      amount.length > 7 ? 'text-[22px]' : 'text-[26px]'
@@ -272,7 +331,7 @@ export function CopyAmountField({
             <button
                type="button"
                onClick={copy}
-               className={`ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] px-3.5 text-[14px] font-extrabold text-white transition active:scale-[0.97] ${
+               className={`ml-auto inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-[10px] px-3.5 text-[14px] font-extrabold text-white transition active:scale-[0.97] ${
                   state === 'copied' ? 'bg-[#2f8a4a]' : 'bg-[#6010D2]'
                }`}
             >

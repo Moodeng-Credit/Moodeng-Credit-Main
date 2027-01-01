@@ -28,6 +28,7 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from './onboarding
 import { sendPushToUser } from './pushDelivery.ts';
 import type { PushLocale, PushPayload } from './pushMessages.ts';
 import { getMessengerContact, messengerDisplayName, sendMessengerMessage, sendWhatsAppTemplate, setMessengerContactEnabled, type MessengerCard } from './sendpulse.ts';
+import { NOT_LOOKED_MARK } from './notLooked.ts';
 import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
 import { type CashOutLang, cashOutVideoUrl } from './messengerCashOutHelp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
@@ -222,7 +223,7 @@ const preScreeningCallPrep = async (svc: SupabaseClient, userId: string): Promis
    const income = read?.readable
       ? `  • Proof of income: ${[read.doc_type?.replace(/_/g, ' '), read.holder_name, read.monthly_income_usd != null ? `~$${Math.round(read.monthly_income_usd)}/month` : null].filter(Boolean).join(' · ')}`
       : null;
-   const ask = (row.grade.flags ?? []).slice(0, 3).map((f) => `  • ${clip(f, 160)}`);
+   const ask = (row.grade.flags ?? []).filter((f) => !f.startsWith(NOT_LOOKED_MARK)).slice(0, 3).map((f) => `  • ${clip(f, 160)}`);
    return [
       '',
       '📝 Their pre-screening:',

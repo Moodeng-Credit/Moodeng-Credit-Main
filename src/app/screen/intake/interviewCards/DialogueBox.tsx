@@ -1,9 +1,9 @@
 // The dialogue box (designer handoff, reg-cards/HANDOFF.md): Moodeng's name tag, the line typed letter by
 // letter at 36 characters a second with pauses after punctuation, peso amounts and **x** typed in bold, a
-// faint ▸ while typing and a blinking ▸ when complete. The whole line is laid out first (invisible), so words
+// faint ▸ while typing and nothing when complete (a blinking one was tapped like a "next" button). The whole line is laid out first (invisible), so words
 // never jump to the next row. aria-label carries the full sentence from the first frame; the letters are
 // aria-hidden. A tap anywhere on the card (Scene) finishes the line; a second tap skips the pause between
-// lines. Reduced motion: the whole turn at once, no blink. No sound.
+// lines; a tap on her words once they are said points at what to do (Scene). Reduced motion: the whole turn at once, no blink. No sound.
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { wholeSentences } from '@/app/screen/intake/copy';

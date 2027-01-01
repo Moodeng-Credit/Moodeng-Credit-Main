@@ -1,5 +1,7 @@
 // Vietnamese for the "home" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viHome: Record<string, string> = {
+   'Cash out your loan': 'Rút khoản vay của bạn',
+   'Send it to GCash or your bank.': 'Gửi về ví điện tử hoặc ngân hàng.',
    'Couldn’t save. Try again.': 'Không lưu được. Thử lại.',
    'From my extra income': 'Từ thu nhập thêm của tôi',
    'I can’t read it. Try again with the whole page in the photo.': 'Mình không đọc được. Thử lại với ảnh chụp trọn cả trang.',
@@ -495,4 +497,24 @@ export const viHome: Record<string, string> = {
    'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'Tệp đang bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
    'It is locked. Type the file’s password.': 'Tệp đang bị khóa. Nhập mật khẩu của tệp.',
+   'Sent. We’ll read your papers':
+      'Đã gửi. Tiếp theo chúng tôi đọc giấy tờ của bạn',
+   'This can take an hour or two. If they’re okay, it goes to moo-lenders by itself.':
+      'Có thể mất một hoặc hai giờ. Nếu giấy tờ ổn, yêu cầu sẽ tự chuyển đến moo-lenders.',
+   'We read papers sent at night in the morning. If they’re okay, it goes to moo-lenders by itself.':
+      'Giấy tờ gửi ban đêm được đọc vào buổi sáng. Nếu ổn, yêu cầu sẽ tự chuyển đến moo-lenders.',
+   'A clearer proof of income':
+      'Bằng chứng thu nhập rõ hơn',
+   'We need one for this amount.':
+      'Chúng tôi cần giấy này cho số tiền này.',
+   'The one you sent doesn’t show your income clearly enough.':
+      'Giấy bạn gửi chưa cho thấy thu nhập đủ rõ.',
+   'The one you sent shows too few days for this amount.':
+      'Giấy bạn gửi có quá ít ngày cho số tiền này.',
+   'The one you sent is too old for this loan.':
+      'Giấy bạn gửi đã quá cũ cho khoản vay này.',
+   'We couldn’t read the one you sent. Sorry, that was on our side.':
+      'Chúng tôi không đọc được giấy bạn gửi. Xin lỗi, đó là lỗi phía chúng tôi.',
+   'Send your GCash, Maya or bank history for these days, every page. Payslips for the same days are fine too.':
+      'Gửi lịch sử GCash, Maya hoặc ngân hàng của những ngày này, đủ mọi trang. Phiếu lương của cùng những ngày đó cũng được.',
 };

@@ -7,7 +7,7 @@ import '@/app/screen/intake/interviewCards/iv.css';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import DialogueBox, { type DialogueHandle } from '@/app/screen/intake/interviewCards/DialogueBox';
+import DialogueBox, { type DialogueHandle, reducedMotion } from '@/app/screen/intake/interviewCards/DialogueBox';
 import { type Bg, bgUrl, hipUrl } from '@/app/screen/intake/interviewCards/look';
 import type { TurnLine } from '@/lib/intake/typewriter';
 
@@ -81,15 +81,39 @@ export default function Scene({
       return () => window.clearTimeout(t);
    }, [hop]);
 
+   const root = useRef<HTMLDivElement>(null);
+   // Her words were all there when the finger came down: this tap is for them, not for finishing the line.
+   const wasSaid = useRef(false);
+   /** A tap on her words: the thing to do comes into view and moves, so nobody taps her again and again. */
+   const pointAtNext = () => {
+      const low = root.current?.querySelector('.low');
+      const next =
+         low?.querySelector<HTMLElement>('[data-main]:not(:disabled), .opt') ??
+         low?.querySelector<HTMLElement>('input:not([type=file]), textarea, button:not(:disabled)');
+      if (!next) return;
+      next.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      next.classList.remove('rise', 'nudge');
+      void next.offsetWidth;
+      next.classList.add('nudge');
+      window.setTimeout(() => next.classList.remove('nudge'), 900);
+      // Her line asks for a paper: the tap does what the button under it does. Never for anything that sends or goes on.
+      if (next.dataset.picks === '1') next.click();
+   };
+
    return (
       <div
          className="ivx"
          data-card={card}
          data-testid="interview-scene"
+         onClick={(e) => {
+            if (wasSaid.current && (e.target as HTMLElement).closest('.dlg')) pointAtNext();
+         }}
          onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('.nav')) return;
+            wasSaid.current = root.current?.querySelector('.dlg')?.getAttribute('data-s') === 'done';
             dlg.current?.tap();
          }}
+         ref={root}
       >
          <div className="scene" data-desk={desk ? '1' : undefined} data-vf={vf ? '1' : undefined} data-view={view}>
             <div className={`bg${bgs[2] === 0 ? ' on' : ''}`} style={{ backgroundImage: `url(${bgUrl(bgs[0])})` }} />

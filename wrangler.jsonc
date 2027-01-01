@@ -1,0 +1,23 @@
+// The website on Cloudflare. Built by GitHub or by hand, uploaded with `wrangler deploy`.
+{
+  "name": "moodeng-app",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-18",
+  // Buffer and node:crypto for the picture cutter (cloudflare/imageStrips.ts): they run outside JavaScript, so they are
+  // cheap, and the free plan gives little processor time per request.
+  "compatibility_flags": ["nodejs_compat"],
+  // Cloudflare Images cuts and enlarges the pictures for it.
+  "images": { "binding": "IMAGES" },
+  // No second public copy of the site at a workers.dev address. moodeng.app is attached in the Cloudflare dashboard
+  // (a route), and with no "routes" here an upload leaves that alone.
+  "workers_dev": false,
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // A file is served under its own name only. Everything else goes to the worker, which knows the rules in vercel.json.
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // Videos go through the worker: iPhones ask for them in parts, and only the worker can cut a file (see partOf).
+    "run_worker_first": ["/*.mp4"]
+  }
+}

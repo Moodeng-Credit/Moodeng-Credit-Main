@@ -1,16 +1,14 @@
 import { type ReactNode, useEffect } from 'react';
 
-import { darkTheme, RainbowKitProvider } from '@rainbow-me/rainbowkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
-import { WagmiProvider } from 'wagmi';
 
+import AccountLocaleSync from '@/components/AccountLocaleSync';
 import { AuthInitializer } from '@/components/AuthInitializer';
 import BasePaymentReconciler from '@/components/BasePaymentReconciler';
 import { LenderFundedPopupHost } from '@/components/funding/LenderFundedPopupHost';
 import Loading from '@/components/Loading';
-import AccountLocaleSync from '@/components/AccountLocaleSync';
 import LiveChatHost from '@/components/support/LiveChatHost';
 import { SupportContactsModalHost } from '@/components/support/SupportContactsModal';
 import { ThemeModeProvider } from '@/components/ThemeModeProvider';
@@ -19,16 +17,11 @@ import ToastContainer from '@/components/ToastSystem/ToastContainer';
 import { ToastInitializer } from '@/components/ToastSystem/ToastInitializer';
 import { WalletSyncInitializer } from '@/components/WalletSyncInitializer';
 
-import { ALLOWED_CHAIN_ID } from '@/config/wagmiConfig';
-import { config } from '@/lib/config/wagmi';
-import { OpenfortProvider } from '@/lib/web3/openfort';
+// Not from '@/lib/web3/openfort': that one also has what needs the wallet stack.
+import { OpenfortProvider } from '@/lib/web3/openfort/OpenfortContext';
 import { persistor, store } from '@/store/store';
 
 const queryClient = new QueryClient();
-
-function WalletConnectionLogger() {
-   return null;
-}
 
 export function Providers({ children }: { children: ReactNode }) {
    useEffect(() => {
@@ -52,33 +45,28 @@ export function Providers({ children }: { children: ReactNode }) {
    return (
       <Provider store={store}>
          <PersistGate loading={<Loading />} persistor={persistor}>
-            <WagmiProvider config={config} reconnectOnMount={false}>
-               <QueryClientProvider client={queryClient}>
-                  <RainbowKitProvider theme={darkTheme()} initialChain={ALLOWED_CHAIN_ID}>
-                     <WalletConnectionLogger />
-                     <ToastProvider>
-                        <ThemeModeProvider>
-                           {/* Openfort embedded-wallet rail (PH escape hatch). Additive and inert
-                               unless configured; never touches the wagmi/Base stack above. */}
-                           <OpenfortProvider>
-                              <AuthInitializer />
-                              <AccountLocaleSync />
-                              <ToastInitializer />
-                              <WalletSyncInitializer />
-                              <BasePaymentReconciler />
-                              {children}
-                              <SupportContactsModalHost />
-                              <LenderFundedPopupHost />
-                              {/* Live chat owns the persistent help launcher and every "I have a
-                                  problem" path, including loan-reason wording — it reaches a human. */}
-                              <LiveChatHost />
-                              <ToastContainer />
-                           </OpenfortProvider>
-                        </ThemeModeProvider>
-                     </ToastProvider>
-                  </RainbowKitProvider>
-               </QueryClientProvider>
-            </WagmiProvider>
+            {/* No wallet stack here: it comes with the pages that use one (src/lib/walletPage.tsx). */}
+            <QueryClientProvider client={queryClient}>
+               <ToastProvider>
+                  <ThemeModeProvider>
+                     {/* Openfort embedded-wallet rail (PH escape hatch). Additive and inert
+                         unless configured; never touches the wagmi/Base stack. */}
+                     <OpenfortProvider>
+                        <AuthInitializer />
+                        <AccountLocaleSync />
+                        <ToastInitializer />
+                        <WalletSyncInitializer />
+                        <BasePaymentReconciler />
+                        {children}
+                        <SupportContactsModalHost />
+                        <LenderFundedPopupHost />
+                        {/* The floating "Chat on Messenger" button, on the help pages only. */}
+                        <LiveChatHost />
+                        <ToastContainer />
+                     </OpenfortProvider>
+                  </ThemeModeProvider>
+               </ToastProvider>
+            </QueryClientProvider>
          </PersistGate>
       </Provider>
    );

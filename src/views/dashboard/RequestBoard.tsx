@@ -71,6 +71,7 @@ import { cardTurn } from '@/lib/cardTurn';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
+import { readKept, writeKept } from '@/lib/keptField';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { openLoanFirst } from '@/lib/openLoanFirst';
 import { requestAlreadyIn } from '@/lib/requestAlreadyIn';
@@ -116,7 +117,7 @@ import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
 import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
-import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
+import { buildPaydaySplit, type NoDueDay, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
 import {
@@ -730,11 +731,14 @@ function RequestBoard$() {
    const [payInParts, setPayInParts] = useState(false);
    // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
    const [salaryDay, setSalaryDay] = useState('');
-   // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 1.
+   // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 2.
    // A ref, set as soon as the form knows: the automatic send can run before a state update would re-render here.
    const paydaysRef = useRef<number[]>([]);
-   const setPaydays = useCallback((next: number[]) => {
+   // The days nobody repays on (holidays, their birthday), for that first part.
+   const noDaysRef = useRef<NoDueDay[]>([]);
+   const setPaydays = useCallback((next: number[], noDays: NoDueDay[]) => {
       paydaysRef.current = next;
+      noDaysRef.current = noDays;
    }, []);
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
@@ -1029,7 +1033,11 @@ function RequestBoard$() {
       didAttemptLoanRequestResumeRef.current = true;
 
       const draft = loadLoanRequestDraft(effectiveUser.id);
-      if (!draft || !draftIsResumable(draft)) return;
+      if (!draft || !draftIsResumable(draft)) {
+         // The form was open on its first screen when the page reloaded: open it again, with what they typed (kept terms).
+         if (readKept<string>('loan:open') === effectiveUser.id) setShowModal(true);
+         return;
+      }
 
       setLoanAmount(draft.terms.loanAmount);
       setTotalRepaymentAmount(draft.terms.totalRepaymentAmount);
@@ -1260,6 +1268,13 @@ function RequestBoard$() {
       };
       if (draftIsResumable(draft)) saveLoanRequestDraft(effectiveUser.id, draft);
    }, [formOpen, effectiveUser?.id, loanRequestFlowState, loanAmount, totalRepaymentAmount, reason, days, payInParts]);
+
+   // Only a reload leaves this mark behind: closing the form or going to another page takes it away.
+   useEffect(() => {
+      if (!formOpen || !effectiveUser?.id) return undefined;
+      writeKept('loan:open', effectiveUser.id);
+      return () => writeKept('loan:open', null);
+   }, [formOpen, effectiveUser?.id]);
 
    // What they typed on the first screen outlives closing the form (see saveKeptLoanTerms): a stop for
    // proof of income or for connecting Messenger/WhatsApp can take hours, and nobody should type their
@@ -2218,13 +2233,13 @@ function RequestBoard$() {
          }
          setReasonWarning('');
 
-         // "In 2 parts": half back on a payday + 1 near halfway (else halfway), half on the date. Only where the form offered it.
+         // "In 2 parts": half back on a payday + 2 near halfway (else halfway), half on the date. Only where the form offered it.
          const repaymentSchedule =
             payInParts &&
             !isIdPegged &&
             canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10)) &&
-            splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10))
-               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)
+            splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10), noDaysRef.current)
+               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current, noDaysRef.current)
                : undefined;
 
          // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
@@ -3133,7 +3148,7 @@ function RequestBoard$() {
                         <p className="text-md-h5 font-semibold text-md-heading">Browse Latest Requests</p>
                         <div className="flex items-center gap-4">
                            {/* Search Bar */}
-                           <div className="flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-2.5 p-3">
+                           <div className="min-w-0 flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-2.5 p-3">
                               <Search className="w-6 h-6 text-md-neutral-800" strokeWidth={1.5} />
                               <input
                                  value={searchLoan}

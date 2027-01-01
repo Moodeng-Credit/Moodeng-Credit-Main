@@ -127,6 +127,7 @@ describe('what a recording may carry of a request', () => {
          'pay_route_state',
          'my_papers',
          'my_papers_for',
+         'my_sent_papers',
          'save_paper_note',
          'say_cant_get_paper',
          'say_other_proof',

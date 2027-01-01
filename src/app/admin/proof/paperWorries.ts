@@ -50,6 +50,8 @@ const MISREAD = 'Our reader can misread a photo, so look at the paper first.';
 const SOFT: Record<string, { title: string; note?: string }> = {
    balance_math: { title: 'The balance does not add up', note: MISREAD },
    running_balance: { title: 'The balance does not add up', note: MISREAD },
+   gcash_list_gaps: { title: 'GCash’s list leaves movements out', note: 'GCash does this itself: not a sign of a change.' },
+   backup_reader_only: { title: 'Nobody looked for changed numbers' },
    payslip_math: { title: 'The payslip sum does not add up', note: MISREAD },
    name_mismatch: { title: 'Another name is on it' },
    name_mismatch_after_id: { title: 'Another name is on it' },

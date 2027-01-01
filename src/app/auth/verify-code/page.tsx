@@ -39,15 +39,25 @@ const TIP_AFTER_SECONDS = 30;
 const WAY_OUT_AFTER_SECONDS = 60;
 const WAY_OUT_AFTER_RESENDS = 2;
 
-function onlyDigits(value: string, max: number): string {
-   return value.replace(/\D/g, '').slice(0, max);
+/** The code out of what was typed or pasted: a whole text message too ("Unisoft 0917…: 654 321 is your code"). Exported for tests. */
+export function codeFromText(value: string, length: number): string {
+   // Letters around it = a pasted message: the run of exactly that many digits is the code, not the first digits in it.
+   if (/[a-z]/i.test(value)) {
+      const runs = (value.match(/\d(?:[ -]?\d)*/g) ?? []).map((run) => run.replace(/\D/g, ''));
+      const exact = runs.find((run) => run.length === length);
+      if (exact) return exact;
+      // "0917… 654321" with only a space between them: the last piece of the right length.
+      const piece = (value.match(/\d+/g) ?? []).find((run) => run.length === length);
+      if (piece) return piece;
+   }
+   return value.replace(/\D/g, '').slice(0, length);
 }
 
 /** "Expired" vs "wrong": Supabase answers "expired or invalid" for both, so use when it was sent. */
 export function describeRefusedCode(isSms: boolean, sentAt: number | null, now = Date.now()): string {
    const ttl = (isSms ? SMS_CODE_TTL_SECONDS : EMAIL_CODE_TTL_SECONDS) * 1000;
    if (sentAt !== null && now - sentAt > ttl) return 'This code expired. Tap Resend for a new one.';
-   return isSms ? 'That code is wrong. Check the latest text from Moodeng.' : 'That code is wrong. Check the latest email from Moodeng.';
+   return isSms ? 'That code is wrong. Look at the newest text from Unisoft.' : 'That code is wrong. Check the latest email from Moodeng.';
 }
 
 export default function AuthVerifyCodePage(): JSX.Element {
@@ -81,6 +91,8 @@ export default function AuthVerifyCodePage(): JSX.Element {
    const [isSubmitting, setIsSubmitting] = useState(false);
    const [isResending, setIsResending] = useState(false);
    const [showLoginHint, setShowLoginHint] = useState(false);
+   /** A new code was refused because there is no account yet (the page came back too late to know they were signing up). */
+   const [noAccount, setNoAccount] = useState(false);
    const [now, setNow] = useState(() => Date.now());
    const pageOpenedAt = useMemo(() => Date.now(), []);
    const { isCoolingDown, secondsLeft, startCooldown } = useResendCooldown(isSms ? SMS_RESEND_STORAGE_KEY : SIGNUP_RESEND_STORAGE_KEY);
@@ -118,7 +130,10 @@ export default function AuthVerifyCodePage(): JSX.Element {
    const resends = matchingPending?.resends ?? 0;
 
    // Back to the form they came from (sign-up or sign-in), or the sign-in page on a fresh tab.
+   const signingUp = matchingPending?.mode === 'signup';
    const goBackToChange = () => {
+      // New here: the sign-up form, open on what they used. "Welcome back" was the wrong door for them.
+      if (signingUp) return navigate(`/sign-up?method=${isSms ? 'phone' : 'email'}`);
       const historyIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
       if (historyIdx > 0) navigate(-1);
       else navigate(isSms ? '/sign-in?method=phone' : '/sign-in?method=email');
@@ -135,6 +150,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
          return;
       }
       if (token.length < codeLength) {
+         codeInputRef.current?.focus();
          setError(isSms ? `Enter the ${codeLength}-digit code from the text.` : `Enter the ${codeLength}-digit code from your email.`);
          return;
       }
@@ -182,7 +198,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
    };
 
    const handleCodeChange = (event: ChangeEvent<HTMLInputElement>) => {
-      const next = onlyDigits(event.target.value, codeLength);
+      const next = codeFromText(event.target.value, codeLength);
       setCode(next);
       setError(null);
       // Last digit in (typed, pasted or filled from the SMS): check it straight away, once.
@@ -197,8 +213,9 @@ export default function AuthVerifyCodePage(): JSX.Element {
       void submitCode(code.slice(0, codeLength));
    };
 
-   const handleResend = async () => {
+   const handleResend = async (create = false) => {
       setError(null);
+      setNoAccount(false);
       setMessage(null);
       if (isCoolingDown) return;
 
@@ -213,7 +230,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
       }
 
       // Same mode as the first request (a sign-in resend must not create an account).
-      const mode = matchingPending?.mode ?? 'signin';
+      const mode = create ? 'signup' : (matchingPending?.mode ?? 'signin');
       setIsResending(true);
       try {
          await dispatch(requestOtpCode(phone ? { channel: 'sms', phone, mode } : { channel: 'email', email: trimmedEmail, mode })).unwrap();
@@ -221,9 +238,11 @@ export default function AuthVerifyCodePage(): JSX.Element {
          setPending(savePendingCode({ channel: isSms ? 'sms' : 'email', target: phone ?? trimmedEmail, mode, resends: resends + 1 }));
          lastAutoSubmitted.current = null;
          startCooldown();
-         setMessage(isSms ? 'New code sent. Use the latest text from Moodeng.' : 'New code sent. Use the latest email from Moodeng.');
+         setMessage(isSms ? 'New code sent. Use the newest text from Unisoft.' : 'New code sent. Use the latest email from Moodeng.');
       } catch (err) {
-         setError(describeOtpError(err, isSms ? 'sms' : 'email').message);
+         const view = describeOtpError(err, isSms ? 'sms' : 'email');
+         setError(view.message);
+         setNoAccount(Boolean(view.noAccount));
       } finally {
          setIsResending(false);
       }
@@ -243,7 +262,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
          <div className="mx-auto flex w-full max-w-[480px] flex-col">
             <div className="mb-3 flex items-center justify-between">
                <Link
-                  to="/sign-in"
+                  to={signingUp ? `/sign-up?method=${isSms ? 'phone' : 'email'}` : '/sign-in'}
                   className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FDFCFD] text-[#6010D2] shadow-[0_8px_24px_rgba(36,14,62,0.08)] transition hover:bg-[#F2EAFE] dark:bg-[#1E1530] dark:text-[#C084FC] dark:hover:bg-[#2A1D40]"
                   aria-label="Back"
                >
@@ -369,6 +388,16 @@ export default function AuthVerifyCodePage(): JSX.Element {
                            {error}
                         </p>
                      ) : null}
+                     {noAccount ? (
+                        <button
+                           type="button"
+                           onClick={() => void handleResend(true)}
+                           disabled={isResending}
+                           className="flex h-12 w-full items-center justify-center rounded-2xl border border-[#8336F0] text-sm font-semibold text-[#6010D2] dark:text-[#C084FC]"
+                        >
+                           Create account
+                        </button>
+                     ) : null}
                      {showLoginHint ? (
                         <p className="rounded-2xl border border-[#E7D8FF] bg-[#F8F4FC] px-4 py-3 text-sm font-medium leading-5 text-[#4D4359] dark:border-[#2D1F4A] dark:bg-[#1E1530] dark:text-[#A89BB8]">
                            Already tapped Confirm Email in the email? Your account is ready.{' '}
@@ -389,7 +418,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
 
                      <button
                         type="submit"
-                        disabled={isSubmitting || code.length < codeLength || (!isSms && !email.trim())}
+                        disabled={isSubmitting}
                         className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#6010D2] text-base font-semibold tracking-[-0.02em] text-[#FDFCFD] transition hover:opacity-95 disabled:bg-[#BDB5C7] disabled:text-[#FDFCFD] dark:disabled:bg-[#2D1F4A] dark:disabled:text-[#6B5880]"
                      >
                         {isSubmitting ? <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden /> : null}
@@ -400,7 +429,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                      <button
                         type="button"
-                        onClick={handleResend}
+                        onClick={() => void handleResend()}
                         disabled={isResending || isCoolingDown}
                         className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-[#8336F0] text-sm font-semibold text-[#6010D2] transition hover:bg-[#F2EAFE] disabled:opacity-60 dark:text-[#C084FC] dark:hover:bg-[#2A1D40]"
                      >
@@ -408,10 +437,10 @@ export default function AuthVerifyCodePage(): JSX.Element {
                         {isResending ? 'Sending...' : isCoolingDown ? `Resend in ${secondsLeft}s` : 'Resend code'}
                      </button>
                      <Link
-                        to={isSms ? '/sign-in?method=email' : '/sign-in'}
+                        to={signingUp ? `/sign-up?method=${isSms ? 'email' : 'phone'}` : isSms ? '/sign-in?method=email' : '/sign-in'}
                         className="flex h-12 items-center justify-center rounded-2xl border border-[#E0D7E8] text-sm font-semibold text-[#4D4359] transition hover:bg-[#F8F4FC] dark:border-[#2D1F4A] dark:text-[#A89BB8] dark:hover:bg-[#1E1530]"
                      >
-                        {isSms ? 'Use email instead' : 'Use phone or password'}
+                        {isSms ? 'Use email instead' : signingUp ? 'Use phone number' : 'Use phone or password'}
                      </Link>
                   </div>
 
@@ -428,12 +457,12 @@ export default function AuthVerifyCodePage(): JSX.Element {
                            Get help on Messenger
                         </a>
                         <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2">
-                           <Link to="/sign-in" className="font-semibold text-[#6010D2] underline underline-offset-2 dark:text-[#C084FC]">
+                           <Link to={signingUp ? '/sign-up' : '/sign-in'} className="font-semibold text-[#6010D2] underline underline-offset-2 dark:text-[#C084FC]">
                               Use Facebook instead
                            </Link>
                            {isSms ? (
                               <Link
-                                 to="/sign-in?method=email"
+                                 to={signingUp ? '/sign-up?method=email' : '/sign-in?method=email'}
                                  className="font-semibold text-[#6010D2] underline underline-offset-2 dark:text-[#C084FC]"
                               >
                                  Get it by email

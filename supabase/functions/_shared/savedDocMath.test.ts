@@ -83,6 +83,13 @@ Deno.test('an old photo read that does not add up is our misread now, not a red 
    assertEquals([r?.risk, r?.score], ['orange', null]);
 });
 
+Deno.test('rows our reader lost stay our mistake: without the text of the PDF the sums can not turn it into theirs', () => {
+   const short = doc({ opening_balance: 1000, closing_balance: 300, transactions: [tx('2026-11-03', -100, 900), tx('2026-11-04', -50, 450), tx('2026-11-05', -150, 300)] });
+   const ours: Flag = { code: 'rows_incomplete', severity: 'orange', detail: 'x' };
+   assertEquals(freshMath(row(short, [ours])), null);
+   assertEquals(codes(freshMath(row(short, [red('running_balance')]))), ['running_balance'], 'nothing said so when it was read');
+});
+
 Deno.test('a document without math flags, or never read, is left alone', () => {
    assertEquals(freshMath(row(doc({ transactions: list }), [red('gambling')])), null);
    assertEquals(freshMath({ ...row(doc({}), [red('balance_math')]), extracted: null }), null);

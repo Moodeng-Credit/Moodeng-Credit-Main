@@ -103,7 +103,7 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
                        ],
                        error: null
                     }
-                  : { count: funded, error: loansError ? { message: loansError } : null }
+                  : { data: Array.from({ length: funded }, () => ({ repayment_status: 'Unpaid', refunded_at: null })), error: loansError ? { message: loansError } : null }
             );
          return q;
       }
@@ -183,7 +183,7 @@ const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<strin
                if (old === 'unread') return resolve({ data: null, error: { message: 'offline' } });
                return resolve({ data: !old ? [] : table === 'old_loan_plans' ? [{ id: 'plan1', owed: old.owed }] : old.parts, error: null });
             }
-            return resolve(!writes.length ? { count: funded, error: null } : loans ? { data: loans, error: null } : { data: null, error: { message: 'offline' } });
+            return resolve(!writes.length ? { data: Array.from({ length: funded }, () => ({ repayment_status: 'Unpaid', refunded_at: null })), error: null } : loans ? { data: loans, error: null } : { data: null, error: { message: 'offline' } });
          };
          return q;
       }
@@ -416,7 +416,7 @@ const bets = (back: number) => ({
       }
    ]
 });
-const lookSvc = (load: unknown, setting: Record<string, unknown>) => {
+const lookSvc = (load: unknown, setting: Record<string, unknown>, loans: Array<{ repayment_status: string; refunded_at: string | null }> = [], held: unknown = { amount: 15 }) => {
    const rpcs: string[] = [];
    const wrote: string[] = [];
    const svc = {
@@ -424,7 +424,7 @@ const lookSvc = (load: unknown, setting: Record<string, unknown>) => {
       wrote,
       rpc(fn: string) {
          rpcs.push(fn);
-         return Promise.resolve({ data: fn === 'bet_whose_load' ? load : fn === 'bet_ask_start' ? 'asking' : fn === 'hold_request_for_bets' ? { amount: 15 } : null, error: null });
+         return Promise.resolve({ data: fn === 'bet_whose_load' ? load : fn === 'bet_ask_start' ? 'asking' : fn === 'hold_request_for_bets' ? held : null, error: null });
       },
       from(table: string) {
          const q: Record<string, unknown> = {};
@@ -432,7 +432,7 @@ const lookSvc = (load: unknown, setting: Record<string, unknown>) => {
          for (const m of ['update', 'insert', 'upsert']) q[m] = () => (wrote.push(table), q);
          q.maybeSingle = () => Promise.resolve({ data: null, error: null });
          q.then = (resolve: (v: unknown) => unknown) =>
-            resolve(table === 'telegram_bot_settings' ? { data: [{ key: 'request_decline', value: JSON.stringify(setting) }], error: null } : { count: 0, data: [], error: null });
+            resolve(table === 'telegram_bot_settings' ? { data: [{ key: 'request_decline', value: JSON.stringify(setting) }], error: null } : { data: table === 'loans' ? loans : [], error: null });
          return q;
       }
    };
@@ -473,4 +473,38 @@ Deno.test('a little betting, somebody let back in, or a rejected person: the loo
    assertEquals((await rejectForGambling(small, 'u1', ana, 'proof of income', { php: 900, open: 0 }))?.done, 'held');
    assert(!small.rpcs.includes('bet_whose_load'));
    assertEquals(await rejectForGambling(lookSvc(bets(800), NEW_RULE), 'u1', { loan_access_status: 'rejected' }, 'proof of income', BIG), null);
+});
+
+// ---- Paid us back before: a person decides (George 2027-01-01) ------------------
+
+const loan = (repayment_status: string, refunded_at: string | null = null) => ({ repayment_status, refunded_at });
+const approved = { username: 'ana', loan_access_status: 'approved' };
+
+Deno.test('paid us back before: ₱1,000 or more stops nothing, the request waits and a person decides', async () => {
+   const svc = lookSvc(bets(800), NEW_RULE, [loan('Paid'), loan('Paid'), loan('Unpaid')]);
+   const r = await rejectForGambling(svc, 'u1', approved, 'proof of income', BIG);
+   assertEquals([r?.done, closedForGambling(r)], ['held', false]);
+   assert(r?.line.includes('They paid us back 2 times before') && r.line.includes('Their $15 request waits off the board') && r.line.includes('You decide.'));
+   assert(r?.line.includes('Not an agent, as far as we can see'), r?.line);
+   assert(svc.rpcs.includes('hold_request_for_bets') && svc.rpcs.includes('bet_ask_start') && !svc.wrote.length);
+   // The same with every newer switch off.
+   const old = lookSvc(bets(800), {}, [loan('Paid')]);
+   const o = await rejectForGambling(old, 'u1', approved, 'proof of income', BIG);
+   assert(o?.done === 'held' && o.line.includes('They paid us back once before') && !old.wrote.length);
+});
+
+Deno.test('a loan still open, or one we refunded, is not paid back: the rule stops them as before', async () => {
+   for (const loans of [[loan('Unpaid')], [loan('Paid', '2026-12-01T00:00:00Z')], []]) {
+      const svc = lookSvc(bets(800), NEW_RULE, loans);
+      const r = await rejectForGambling(svc, 'u1', approved, 'proof of income', BIG);
+      assert(r?.done !== 'held', JSON.stringify(loans));
+      assert(svc.wrote.includes('users'));
+   }
+});
+
+Deno.test('the line links to their request on the dashboard, or to their page when no request waits', async () => {
+   const r = await rejectForGambling(lookSvc(bets(800), NEW_RULE, [loan('Paid')]), 'u1', approved, 'proof of income', BIG);
+   assert(r?.line.endsWith('https://moodeng.app/admin/requests?user=u1'));
+   const none = await rejectForGambling(lookSvc(bets(800), NEW_RULE, [loan('Paid')], null), 'u1', approved, 'proof of income', BIG);
+   assert(none?.line.includes('Their next request waits for you') && none.line.endsWith('https://moodeng.app/admin/user/u1#evidence-card'));
 });

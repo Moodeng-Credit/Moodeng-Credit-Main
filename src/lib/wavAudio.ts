@@ -68,6 +68,7 @@ export const audioContextCtor = (): AudioContextCtor | null =>
       ? null
       : (window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioContextCtor }).webkitAudioContext ?? null);
 
+const DECODE_WAIT_MS = 20_000;
 /** The sound of a video file the phone's camera made (the fallback when live recording isn't allowed). Null if it can't be read. */
 export async function wavFromMediaFile(file: Blob, maxSeconds?: number): Promise<{ wav: Blob; seconds: number } | null> {
    const Ctor = audioContextCtor();
@@ -79,6 +80,8 @@ export async function wavFromMediaFile(file: Blob, maxSeconds?: number): Promise
          // Callback form too: older Safari has no promise version.
          const maybe = ctx.decodeAudioData(bytes, resolve, reject);
          if (maybe && typeof maybe.then === 'function') maybe.then(resolve, reject);
+         // Some phones never answer for a sound they can't read: "Getting your video ready…" would stay for ever.
+         window.setTimeout(() => reject(new Error('decode_timeout')), DECODE_WAIT_MS);
       });
       return { wav: wavBlob(decoded.getChannelData(0), decoded.sampleRate, maxSeconds), seconds: decoded.duration };
    } catch {

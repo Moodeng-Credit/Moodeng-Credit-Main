@@ -323,7 +323,7 @@
                </picture>
                <picture>
                   <source media="(prefers-reduced-motion: reduce)" srcset="/hippos/film/grow-still.webp" />
-                  <img alt="" class="film" onload="this.parentNode.parentNode.className='f on'" src="/hippos/film/grow.webp" />
+                  <img alt="" class="film" onload="(this.closest('.f')||{}).className='f on'" src="/hippos/film/grow.webp" />
                </picture>
             </div>
             <p>Loading Moodeng…</p>

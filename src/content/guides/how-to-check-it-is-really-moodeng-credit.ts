@@ -26,7 +26,7 @@ export default defineArticle({
       'Our web address is **moodeng.app**. If a message has a link, read the address before you tap. If you are not sure, type moodeng.app yourself.',
       'You sign in, ask for a loan and repay **on moodeng.app**. You repay to your own Moodeng address, **never to a person**.',
       'We never ask for access to your phone’s contacts, photos or messages. Never show or send your wallet key to anyone, including someone who says they are from Moodeng.',
-      'Not sure about a message? Ask us in the live chat in the app or at **support@moodeng.app** before you do what it says. **If your loan is due, do not wait for our reply.** Open moodeng.app/repay yourself and pay there, unless you already shared a sign-in code or your wallet key.'
+      'Not sure about a message? Tap “Chat on Messenger” at moodeng.app/help to ask us, or email **support@moodeng.app**, before you do what it says. **If your loan is due, do not wait for our reply.** Open moodeng.app/repay yourself and pay there, unless you already shared a sign-in code or your wallet key.'
    ],
    sections: [
       {
@@ -136,7 +136,7 @@ export default defineArticle({
                   },
                   {
                      title: 'Ask us from there',
-                     text: 'Use the live chat in the app, which is the fastest way to reach the team, or write to support@moodeng.app. Paste the message and ask, “Is this from you?”'
+                     text: 'Open moodeng.app/help and tap “Chat on Messenger”, which is the fastest way to reach the team, or write to support@moodeng.app. Paste the message and ask, “Is this from you?”'
                   },
                   {
                      title: 'Wait before you do what the message says',
@@ -155,7 +155,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Send it to **support@moodeng.app** or to the live chat in the app. You do not need an account to send an email. Take screenshots before you block anyone, because the page may disappear.'
+               text: 'Send it to **support@moodeng.app**, or to us on Messenger with the “Chat on Messenger” button at moodeng.app/help. You do not need an account to send an email. Take screenshots before you block anyone, because the page may disappear.'
             },
             { type: 'h3', text: 'Copy this message' },
             {
@@ -183,7 +183,7 @@ export default defineArticle({
                type: 'ul',
                items: [
                   '**Money from GCash, Maya or a bank:** contact that company through its own app right away. Then follow [what to do in the first hour after a scam](/learn/otp-sim-phishing-scams).',
-                  '**A sign-in code or your wallet key:** message us at once in the live chat and say exactly what you shared. Do not add USDC to that wallet, even to repay, until we answer. If your due date is close, say so in the same message.',
+                  '**A sign-in code or your wallet key:** message us at once with the “Chat on Messenger” button at moodeng.app/help and say exactly what you shared. Do not add USDC to that wallet, even to repay, until we answer. If your due date is close, say so in the same message.',
                   '**Your ID, selfie or payslip:** save the chat, stop replying, and tell us which papers they have.',
                   '**USDC sent to a wrong address:** tell us, but please know the limit. A blockchain transfer cannot be reversed, and we cannot get back money sent to a wrong address.'
                ]
@@ -204,7 +204,7 @@ export default defineArticle({
       {
          question: 'Is it normal that you want my ID and payslip?',
          answer:
-            'Yes. We ask for your ID, a short video call and proof of income. Send your payslip and other papers only on a page whose address starts with moodeng.app/. Start the ID check from inside your account. If you are not sure a request is from us, ask in the live chat in the app first.'
+            'Yes. We ask for your ID, a short video call and proof of income. Send your payslip and other papers only on a page whose address starts with moodeng.app/. Start the ID check from inside your account. If you are not sure a request is from us, ask us first with the “Chat on Messenger” button at moodeng.app/help.'
       },
       {
          question: 'What does Facebook sign-in let you see?',

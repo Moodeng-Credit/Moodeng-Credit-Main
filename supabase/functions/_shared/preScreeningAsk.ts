@@ -89,6 +89,7 @@ import {
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { NOT_LOOKED_MARK } from './notLooked.ts';
 import { noCallYetLine, spendingState } from './spendingRule.ts';
 import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
@@ -141,6 +142,7 @@ type Row = {
       garbled_print?: string;
       sample_paper?: { fake: boolean; line: string; words: string[] };
       made_up_paper?: string;
+      not_looked?: { line: string };
    } | null;
    score: number | null;
    team_decision: string | null;
@@ -351,8 +353,9 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const sample = (grade as { sample_paper?: { line?: string } } | null | undefined)?.sample_paper?.line;
    // Nor a name, a date or an address that can't be real (paperFake.ts): a question would say what to change.
    const madeUp = (grade as { made_up_paper?: string } | null | undefined)?.made_up_paper;
+   // Nor a look of ours that got no answer (notLooked.ts).
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample && f !== madeUp))];
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && !f.startsWith(NOT_LOOKED_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample && f !== madeUp))];
 };
 
 async function geminiJson(
@@ -748,6 +751,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (grade?.sample_paper) out.push(grade.sample_paper.line);
    // A day still to come or an example address: the team looks, never an automatic ❌.
    if (grade?.made_up_paper) out.push(grade.made_up_paper);
+   // A look at their papers got no answer: no automatic ✅ until the later look had one (lateCopies.ts), then this is checked again.
+   if (grade?.not_looked) out.push(grade.not_looked.line);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -2153,10 +2158,12 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       other_half: [] as string[],
       papers_morning: [] as string[],
       locked_pdf: [] as string[],
+      locked_end: [] as string[],
       late_papers: [] as string[],
       gambling_retry: [] as string[],
       statement_photos: [] as string[],
       paper_photos: [] as string[],
+      late_looks: [] as string[],
       held_again: [] as string[],
       loan_offers: [] as string[],
       skipped_night: false
@@ -2183,6 +2190,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    out.statement_photos = await (await import('./statementPhotoRecheck.ts')).startStatementRecheck(svc, { dry, now });
    // 0d3) The same for photos on proof of income and proof links (latePaperPhotos.ts).
    out.paper_photos = await (await import('./latePaperPhotos.ts')).startLatePaperPhotos(svc, { dry, now });
+   // 0d4) Papers whose look for "SAMPLE" or garbled print got no answer: looked at again (lateLooks.ts).
+   out.late_looks = await (await import('./lateLooks.ts')).startLateLooks(svc, { dry, now });
    // 0e) Held only because our own AI failed, or their question never went out: the check runs again (heldAgain.ts).
    out.held_again = await (await import('./heldAgain.ts')).startHeldAgain(svc, { dry, now });
    // 0f) Everything is in now and nothing is odd: the team is told once, with "Approve for loan" (loanOffer.ts).
@@ -2194,6 +2203,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
 
    // 0b) Their PDF is still locked hours after we asked for the password: one reminder (lockedPdfAsk.ts).
    if (borrowerDaytime(now)) out.locked_pdf = await remindLockedPdfs(svc, { dry, now });
+   // 0b2) A locked PDF nobody asks about and nobody knows of: one line to the team (lockedPdfEnd.ts).
+   if (teamDaytime(now)) out.locked_end = await (await import('./lockedPdfEnd.ts')).settleLockedPdfs(svc, { dry, now });
 
    // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {

@@ -164,7 +164,7 @@ export default function UserNetwork() {
                   ) : null}
 
                   {account.isDisconnected ? (
-                     <div className="flex flex-col md:flex-row justify-center items-center">
+                     <div className="flex flex-col md:flex-row justify-center items-center" data-rk="">
                         <ConnectButton />
                      </div>
                   ) : null}

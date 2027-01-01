@@ -75,7 +75,11 @@ export default function PasswordlessSignUpScreen({
       () => !tiktokPrimary && (inAppBrowser || phoneFirst) && facebookLeadsCodeLayout(facebookPrimary, getLastUsedAuth()),
       [tiktokPrimary, inAppBrowser, phoneFirst, facebookPrimary]
    );
-   const [showCodeForm, setShowCodeForm] = useState(() => !facebookLeads);
+   // Sent here for one of the two (the code screen's "Use email instead", Back): the form is open on it.
+   const askedFor = searchParams.get('method');
+   const askedChannel: OtpChannel | undefined = askedFor === 'email' ? 'email' : askedFor === 'phone' ? 'sms' : undefined;
+   const [showCodeForm, setShowCodeForm] = useState(() => !facebookLeads || Boolean(askedChannel));
+   const [openedByTap, setOpenedByTap] = useState(false);
    const useCodeLabel = phoneFirst || initialChannel === 'sms' ? 'Use phone number' : 'Use phone or email';
 
    useEffect(() => {
@@ -129,7 +133,15 @@ export default function PasswordlessSignUpScreen({
       return <Loading />;
    }
 
-   const codeForm = <PasswordlessAuthForm mode="signup" inApp={inApp} initialEmail={initialEmail} initialChannel={initialChannel} />;
+   const codeForm = (
+      <PasswordlessAuthForm
+         mode="signup"
+         inApp={inApp}
+         initialEmail={initialEmail}
+         initialChannel={askedChannel ?? initialChannel}
+         focusOnOpen={openedByTap}
+      />
+   );
    const orDivider = <DividerWithText text="OR" lineColor="#9285A0" textColor="#877897" className="my-6" />;
 
    return (
@@ -176,6 +188,7 @@ export default function PasswordlessSignUpScreen({
                                     os: inApp.os,
                                     phone_first: phoneFirst
                                  });
+                              setOpenedByTap(true);
                               setShowCodeForm(true);
                            }}
                            className="flex h-14 w-full max-w-[400px] items-center justify-center rounded-2xl border-2 border-[#6010D2] text-base font-semibold tracking-[-0.02em] text-[#6010D2] transition-opacity hover:opacity-95 dark:border-[#C084FC] dark:text-[#C084FC]"

@@ -2,50 +2,22 @@ import { type JSX } from 'react';
 
 import { MessageCircle } from 'lucide-react';
 
-import { identifySupport, isSupportChatEnabled, openSupportChat } from '@/lib/support/liveChat';
+import { openSupportChat } from '@/lib/support/liveChat';
 
-// Inline "message the team" trigger — the live-chat replacement for
-// <AskMechaButton />. Drop it next to an error or a friction point; on tap it
-// opens the chat with the topic and the current screen already attached, so the
-// agent knows what broke before the borrower has finished typing.
-//
-// Note the widget cannot post an opening message on the borrower's behalf (no
-// vendor API for it), so `topic` is passed as context, not as a sent message —
-// keep labels phrased as "message us about X", never "we've sent your question".
-// Renders nothing when live chat is unconfigured, so the surrounding error card
-// never shows a dead button.
-
-export interface SupportContext {
-   /** Human-readable screen name, e.g. "Repay". */
-   page?: string;
-   /** Onboarding/flow step id, e.g. "base-account". */
-   step?: string;
-}
+// Inline "message the team" trigger. Drop it next to an error or a friction point; on tap it opens our Messenger
+// chat (openSupportChat). Where the link can carry it, `topic` is already written in the person's message box, but
+// they still press Send themselves: keep labels phrased as "message us about X", never "we've sent your question".
 
 interface AskSupportButtonProps {
    label: string;
-   /** The problem being reported. Reaches the agent as a chat event + tag. */
+   /** What they need help with, as they would write it: it can end up in their own message box. */
    topic?: string;
-   context?: SupportContext;
    variant?: 'chip' | 'link';
    className?: string;
 }
 
-export default function AskSupportButton({
-   label,
-   topic,
-   context,
-   variant = 'chip',
-   className = ''
-}: AskSupportButtonProps): JSX.Element | null {
-   if (!isSupportChatEnabled) return null;
-
-   const onClick = () => {
-      if (context?.page || context?.step) {
-         identifySupport({ data: { from_page: context.page, from_step: context.step } });
-      }
-      openSupportChat(topic);
-   };
+export default function AskSupportButton({ label, topic, variant = 'chip', className = '' }: AskSupportButtonProps): JSX.Element {
+   const onClick = () => openSupportChat(topic);
 
    if (variant === 'link') {
       return (

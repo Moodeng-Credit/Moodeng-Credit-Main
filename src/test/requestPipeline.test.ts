@@ -82,6 +82,9 @@ describe('pipelineRow', () => {
       expect([r.stage, r.whose, r.canClose, r.requestId]).toEqual(['our_check', 'us', false, 'L-bea']);
       expect(r.headline).toContain('₱100 of betting (Test Bet): you decide');
       expect(r.approve?.label).toBe('Approve: put it on the board');
+      expect([r.bet, rowWords(r)]).toEqual([true, 'A little betting, ₱100 in one paper: a person must decide']);
+      expect(rowWords(of({ bet_php: 1200 }))).toBe('A lot of betting, ₱1,200 in one paper: a person must decide');
+      expect(rowWords(of({ bet_open: 2 }))).toBe('Some betting: a person must decide');
       expect(of({ bet_open: 10 }).headline).toContain('betting, amount not read');
       expect(of({ bet_names: ['Test Bet'] }).headline).toContain('only money back from betting, no bets seen');
       expect(of(null).headline).toContain('you decide');

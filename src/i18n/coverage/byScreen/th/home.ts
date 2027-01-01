@@ -1,5 +1,7 @@
 // Thai for the "home" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thHome: Record<string, string> = {
+   'Cash out your loan': 'ถอนเงินกู้ของคุณ',
+   'Send it to GCash or your bank.': 'ส่งไปยังอีวอลเล็ตหรือธนาคาร',
    'Couldn’t save. Try again.': 'บันทึกไม่สำเร็จ ลองอีกครั้ง',
    'From my extra income': 'จากรายได้เสริมของฉัน',
    'I can’t read it. Try again with the whole page in the photo.': 'ฉันอ่านไม่ออก ลองอีกครั้งโดยให้เห็นทั้งหน้าในรูป',
@@ -484,4 +486,24 @@ export const thHome: Record<string, string> = {
    'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'ไฟล์นี้ล็อกอยู่ มาจาก GCash ใช่ไหม? พิมพ์เบอร์ GCash ของคุณ ถ้าไม่ใช่ พิมพ์รหัสผ่านของไฟล์',
    'It is locked. Type the file’s password.': 'ไฟล์นี้ล็อกอยู่ พิมพ์รหัสผ่านของไฟล์',
+   'Sent. We’ll read your papers':
+      'ส่งแล้ว เราจะอ่านเอกสารของคุณต่อไป',
+   'This can take an hour or two. If they’re okay, it goes to moo-lenders by itself.':
+      'อาจใช้เวลาหนึ่งถึงสองชั่วโมง ถ้าเอกสารใช้ได้ คำขอจะไปถึง moo-lenders เอง',
+   'We read papers sent at night in the morning. If they’re okay, it goes to moo-lenders by itself.':
+      'เอกสารที่ส่งตอนกลางคืนเราจะอ่านตอนเช้า ถ้าเอกสารใช้ได้ คำขอจะไปถึง moo-lenders เอง',
+   'A clearer proof of income':
+      'หลักฐานรายได้ที่ชัดเจนขึ้น',
+   'We need one for this amount.':
+      'เราต้องใช้หลักฐานนี้สำหรับจำนวนเงินนี้',
+   'The one you sent doesn’t show your income clearly enough.':
+      'ฉบับที่คุณส่งยังแสดงรายได้ไม่ชัดเจนพอ',
+   'The one you sent shows too few days for this amount.':
+      'ฉบับที่คุณส่งมีจำนวนวันไม่พอสำหรับจำนวนเงินนี้',
+   'The one you sent is too old for this loan.':
+      'ฉบับที่คุณส่งเก่าเกินไปสำหรับเงินกู้นี้',
+   'We couldn’t read the one you sent. Sorry, that was on our side.':
+      'เราอ่านฉบับที่คุณส่งไม่ได้ ขออภัย เป็นปัญหาจากฝั่งเรา',
+   'Send your GCash, Maya or bank history for these days, every page. Payslips for the same days are fine too.':
+      'ส่งประวัติ GCash, Maya หรือธนาคารของวันเหล่านี้ ทุกหน้า หรือจะเป็นสลิปเงินเดือนของวันเดียวกันก็ได้',
 };

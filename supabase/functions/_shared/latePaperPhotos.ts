@@ -7,9 +7,10 @@
 //   {"late_paper_photos": "run"}                 = what the sweep does, by hand
 //   {"late_paper_photos": "<id>", "start": true} = start that one now, answer at once
 //
-// IT DECIDES NOTHING. It never turns anyone down, approves, holds, closes, grades again or messages a borrower, and it
-// writes nothing on the paper itself: what it read is kept in app_private.late_photo_checks
-// (20261225220000_late_photo_checks.sql), a table no rule reads. Never call checkProofBets or rejectForGambling from here:
+// IT NEVER TURNS ANYONE DOWN, holds, closes or grades again. What it read is kept in app_private.late_photo_checks
+// (20261225220000_late_photo_checks.sql). Since 2026-12-31 the result goes on a proof of income too (lateBetsOnPaper.ts): every photo read and nothing
+// found = its "not checked" mark goes, and a paper that only waited for that gets the automatic yes it would have had (yesAgain.ts). A find is
+// written into that mark, which stays: a person looks. Never call checkProofBets or rejectForGambling from here:
 // those turn people down by themselves. A find is one post to the team and a line on the Approve card.
 //
 // "Could not be read" is never "no betting": a photo is read only when Gemini copied lines from it. The backup reader
@@ -24,6 +25,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { photoBackup } from './gamblingBackupRead.ts';
+import { settleBets } from './lateBetsOnPaper.ts';
 import { betRows, type LateBet, lateBetOf, lateBetWords } from './lateBets.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, loadGamblingMerchants, type PhotoCheck } from './statementGambling.ts';
@@ -69,6 +71,8 @@ export type LatePaper = {
    open: number;
    /** Where the paper already says betting: a name in here is no news. */
    known: string[] | null;
+   /** Every file of it is a photo, all of them read now, and the paper itself still says "not checked". */
+   clean?: boolean;
    /** Names an earlier late read saw that are not in `known`. */
    found: { names?: string[]; ai?: string[] } | null;
    /** Why it is left alone; null = it is not. */
@@ -190,6 +194,8 @@ export type LatePaperDeps = Pick<RecheckDeps, 'now' | 'names' | 'aiUp' | 'post' 
    save: (p: LatePaper, marks: Record<string, PhotoMark>) => Promise<number>;
    /** true = "I am posting these names": yes to one caller only. false = the post did not go out. */
    told: (p: LatePaper, told: boolean, names: string[], bet?: number | null) => Promise<boolean>;
+   /** The result on the paper itself; a proof of income only. */
+   settle?: (p: LatePaper, finds: string[]) => Promise<void>;
    /** What the betting rows on all its photos add up to. */
    bet: (p: LatePaper, bet: LateBet) => Promise<void>;
    download: (p: LatePaper, path: string) => Promise<{ mime: string; bytes: Uint8Array<ArrayBuffer> } | null>;
@@ -236,6 +242,7 @@ export const latePaperDeps = (svc: SupabaseClient): LatePaperDeps => {
       save: async (p, marks) => Number(await ask('late_photo_marks', { p_paper: p.paper, p_id: p.paper_id, p_marks: marks })) || 0,
       told: async (p, told, names, bet) =>
          (await ask('late_photo_told', { p_paper: p.paper, p_id: p.paper_id, p_told: told, p_names: names, p_bet: bet ?? null })) === true,
+      settle: (p, finds) => settleBets(svc, p.paper_id, finds),
       bet: async (p, bet) => {
          await ask('late_photo_bet', { p_paper: p.paper, p_id: p.paper_id, p_bet: bet });
       },
@@ -298,6 +305,17 @@ const tell = async (deps: LatePaperDeps, id: string, name: string): Promise<{ te
       await deps.told(p, false, names, amount);
    }
    return { text, posted };
+};
+
+/** The result goes on the paper when nothing is left to read. Asked again: what this run saved, and what earlier runs did. */
+const settleOn = async (deps: LatePaperDeps, id: string): Promise<void> => {
+   const p = await deps.load(id);
+   if (!p || p.skip || !deps.settle) return;
+   const bet = lateBetOf(p.photos.map((f) => f.gambling));
+   const f = lateFinds(p.known, p.photos.map((x) => x.gambling));
+   const amount = bet ? lateBetWords(bet, p.counted) : null;
+   const finds = [...f.listed, ...f.ai, ...(amount ? [amount] : [])];
+   if (finds.length || p.clean) await deps.settle(p, finds);
 };
 
 /** {"late_paper_photos": "<id>"}: one paper's unread photos. `dry` = any paper with such photos; changes nothing anywhere. */
@@ -397,6 +415,8 @@ export async function readLatePaper(
    if (more) deps.again(id);
    // One post, when this go at the paper is over. A run killed before it: a later sweep posts it (findUntold).
    const said = more ? { text: null, posted: false } : await tell(deps, id, own[0] ?? 'Someone');
+   // Told first: what stands on the paper is no news to `tell`.
+   if (!more && p.paper === 'income') await settleOn(deps, id).catch((err) => console.error('late paper photos: not written on the paper', id, err instanceof Error ? err.message : err));
    console.log(
       JSON.stringify({
          evt: 'late_paper_photos',

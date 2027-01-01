@@ -147,7 +147,7 @@ describe('switches on: the ways in show up', () => {
       await mount(createElement(PandesalBasketChip, {}), 'reward');
       expect(host.querySelector('[data-badge=claim]')?.textContent).toBe('I-claim');
    });
-   it('limit card (claimed) gets the quiet link; the missed spin\'s one button becomes "While you wait"', async () => {
+   it('limit card (claimed) gets the quiet link; the missed spin\'s one button becomes "Visit Moodeng"', async () => {
       await mount(createElement(LimitClaimCard, {}), 'base');
       await click(host.querySelector('button'));
       await flush();
@@ -155,19 +155,19 @@ describe('switches on: the ways in show up', () => {
       expect(host.innerHTML).not.toBe(fixture('limit-claimed-card.html'));
       const wheel = await staticWith(createElement(LimitSpinWheel, LOST), 'base');
       expect(wheel).not.toBe(fixture('lost-wheel.html'));
-      expect([...wheel.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1])).toEqual(['While you wait']);
+      expect([...wheel.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1])).toEqual(['Visit Moodeng']);
    });
 });
 
 describe('cards v2 look (VITE_CARDS_V2) keeps the hand-off', () => {
    afterEach(() => vi.unstubAllEnvs());
-   it('a missed spin on the v2 spin card: "While you wait" with the hub on, its usual button with it off', async () => {
+   it('a missed spin on the v2 spin card: "Visit Moodeng" with the hub on, its usual button with it off', async () => {
       vi.stubEnv('VITE_CARDS_V2', 'true');
       const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
       const on = await staticWith(createElement(LimitSpinWheel, LOST), 'base');
       const off = await staticWith(createElement(LimitSpinWheel, LOST), 'off');
       expect(on).toContain('data-testid="cards2-wyw"');
-      expect(buttons(on)).toContain('While you wait');
+      expect(buttons(on)).toContain('Visit Moodeng');
       expect(off).not.toContain('cards2-wyw');
       expect(off).toContain('data-testid="cards2-nice"');
    });

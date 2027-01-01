@@ -202,7 +202,7 @@ Deno.test('askTeamPlan: null without the database address, and never throws', as
    const before = Deno.env.get('SUPABASE_URL');
    Deno.env.delete('SUPABASE_URL');
    try {
-      const none = await askTeamPlan({ chatId: '-1', text: 'a', about: [], mentioned: [], hasActionButtons: false, hasReply: false, isEdit: false });
+      const none = await askTeamPlan({ chatId: '-1', text: 'a', about: [], mentioned: [], hasActionButtons: false, hasReply: false, isEdit: false, buttons: [] });
       assert(none === null);
    } finally {
       if (before !== undefined) Deno.env.set('SUPABASE_URL', before);

@@ -18,6 +18,8 @@ export type TeamPlan = {
    bold: boolean;
    /** The mark as it may stand in an older text of the same post, also when `mark` is null. Taken out on an edit. */
    strip?: string | null;
+   /** The group this kind of post belongs to, when that is another one than the chat asked for. null = where it was sent. */
+   chat?: string | null;
 };
 
 type Entity = { type: string; offset: number; length: number; [more: string]: unknown };
@@ -38,6 +40,8 @@ export const askTeamPlan = async (args: {
    hasActionButtons: boolean;
    hasReply: boolean;
    isEdit: boolean;
+   /** The first word of what each button calls back (buttonWords): a card goes only where its buttons work. */
+   buttons: string[];
 }): Promise<TeamPlan | null> => {
    try {
       const url = Deno.env.get('SUPABASE_URL');
@@ -53,7 +57,10 @@ export const askTeamPlan = async (args: {
             p_mentioned: args.mentioned,
             p_has_action_buttons: args.hasActionButtons,
             p_has_reply: args.hasReply,
-            p_is_edit: args.isEdit
+            p_is_edit: args.isEdit,
+            // Only this code can send a post to another group: an older copy does not say so, and its posts stay.
+            p_can_move: !args.isEdit && !args.hasReply,
+            p_buttons: args.buttons
          }),
          signal: AbortSignal.timeout(ASK_MS)
       });
@@ -71,7 +78,8 @@ export const askTeamPlan = async (args: {
          reply_to: typeof plan.reply_to === 'number' && plan.reply_to > 0 ? plan.reply_to : null,
          mark: words(plan.mark),
          bold: plan.bold === true,
-         strip: words(plan.strip)
+         strip: words(plan.strip),
+         chat: typeof plan.chat === 'string' && /^-\d{5,20}$/.test(plan.chat) ? plan.chat : null
       };
    } catch (err) {
       console.warn('teamPostPlan: skipped', err instanceof Error ? err.message : err);
@@ -83,6 +91,14 @@ export const askTeamPlan = async (args: {
 export const hasActionButtons = (payload: Record<string, unknown>): boolean => {
    const rows = (payload.reply_markup as { inline_keyboard?: unknown } | null | undefined)?.inline_keyboard;
    return Array.isArray(rows) && rows.some((row) => Array.isArray(row) && row.some((b) => Boolean(b?.callback_data)));
+};
+
+/** "ps:yes:<id>" → "ps": telegram-webhook takes each of these words only in some groups. Pure. */
+export const buttonWords = (payload: Record<string, unknown>): string[] => {
+   const rows = (payload.reply_markup as { inline_keyboard?: unknown } | null | undefined)?.inline_keyboard;
+   if (!Array.isArray(rows)) return [];
+   const calls = rows.flatMap((row) => (Array.isArray(row) ? row.map((b) => b?.callback_data) : [])).filter((c): c is string => typeof c === 'string' && c !== '');
+   return [...new Set(calls.map((c) => c.split(':', 1)[0]))];
 };
 
 /** Already under another post, or in a topic: the plan never moves it. Pure. */

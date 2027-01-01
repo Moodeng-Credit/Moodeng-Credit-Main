@@ -215,7 +215,6 @@ export default function InAppBrowserNotice(): JSX.Element | null {
                   <AskSupportButton
                      variant="link"
                      label="Still stuck? Message support"
-                     context={{ page: 'In-app browser notice', step: 'in-app-browser-handoff-failed' }}
                      topic={`Opened Moodeng inside ${appLabel} — "Open in Chrome" didn't work`}
                   />
                </div>
@@ -299,7 +298,6 @@ export default function InAppBrowserNotice(): JSX.Element | null {
                   <AskSupportButton
                      variant="link"
                      label="Why isn't this working?"
-                     context={{ page: 'In-app browser notice', step: 'in-app-browser' }}
                      topic={`Opened Moodeng inside ${appLabel} — sign-in / wallet not working`}
                   />
                </div>

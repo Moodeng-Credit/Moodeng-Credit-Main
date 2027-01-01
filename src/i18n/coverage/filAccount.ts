@@ -32,7 +32,55 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'We could not load your loans': 'Hindi namin ma-load ang mga loan mo', // FIL: native check
+   'Nothing here': 'Walang laman dito', // FIL: native check
+   'Show all': 'Ipakita lahat', // FIL: native check
+   'We couldn’t load your dashboard. Check your internet, then try again.': 'Hindi namin ma-load ang dashboard mo. I-check ang internet mo, tapos subukan ulit.', // FIL: native check
+   'Press and hold the box, then tap Paste.': 'Pindutin nang matagal ang box, tapos i-tap ang Paste.', // FIL: native check
+   'Too big. Send a screenshot of it.': 'Masyadong malaki. Screenshot nito ang i-send.', // FIL: native check
+   'All ✓': 'Lahat ✓', // FIL: native check
+   'Your address': 'Address mo', // FIL: native check
+   'Tick the box first': 'I-tick muna ang box', // FIL: native check
+   'Paste your address first': 'I-paste muna ang address mo', // FIL: native check
+   'Around': 'Mga', // FIL: native check
+   'Not in Maya yet? Ask us': 'Wala pa sa Maya? Tanong lang', // FIL: native check
+   'The page was loaded again. Please record this answer again.': 'Na-load ulit ang page. Paki-record ulit ang sagot na ito.', // FIL: native check
+   'The page was loaded again. Please pick your file again.': 'Na-load ulit ang page. Piliin ulit ang file mo.', // FIL: native check
+   'The page was loaded again. Please take or pick your photo again.': 'Na-load ulit ang page. Kumuha o pumili ulit ng photo.', // FIL: native check
+   'The page was loaded again. Pick your photo again.': 'Na-load ulit ang page. Piliin ulit ang photo mo.', // FIL: native check
+   'Your payment was sent.': 'Na-send na ang bayad mo.', // FIL: native check
+   'We are writing it down. Do not pay again.': 'Isinusulat na namin ito. Huwag nang magbayad ulit.', // FIL: native check
+   'Our team is checking it. Do not pay again.': 'Tinitingnan ito ng team namin. Huwag nang magbayad ulit.', // FIL: native check
+   'Your payment went through. We are still writing it down. Do not pay again.': 'Pumasok na ang bayad mo. Isinusulat pa namin ito. Huwag nang magbayad ulit.', // FIL: native check
+   'Look at your balance first, then try again.': 'Tingnan muna ang balance mo, tapos subukan ulit.', // FIL: native check
+   'In your wallet:': 'Nasa wallet mo:', // FIL: native check
+   'Still to add:': 'Idadagdag pa:', // FIL: native check
+   'A short call with our team.': 'Maikling call kasama ang team namin.', // FIL: native check
+   'Cash out your loan': 'I-cash out ang loan mo', // FIL: native check
+   'Send it to GCash or your bank.': 'Ipadala sa GCash o bangko mo.', // FIL: native check
+   'That code is wrong. Look at the newest text from Unisoft.': 'Mali ang code. Tingnan ang pinakabagong text mula sa Unisoft.', // FIL: native check
+   'New code sent. Use the newest text from Unisoft.': 'Naipadala na ang bagong code. Gamitin ang pinakabagong text mula sa Unisoft.', // FIL: native check
+   'No signal. Keep this page open: your answer goes out by itself.': 'Walang signal. Huwag isara ang page na ito: kusang maipapadala ang sagot mo.', // FIL: native check
+   'Please tap an answer first.': 'Pumili muna ng sagot.', // FIL: native check
+   'Please write your answer first.': 'Isulat muna ang sagot mo.', // FIL: native check
+   'Couldn\'t book that time. Check your signal and try again.': 'Hindi na-book ang oras na iyan. I-check ang signal mo at subukan ulit.', // FIL: native check
+   'Type a smaller amount.': 'Mag-type ng mas maliit na halaga.', // FIL: native check
+   'Please write this in English so moo-lenders can read it.': 'Isulat ito sa English para mabasa ng mga moo-lender.', // FIL: native check
+   'Can’t make it? Message us for a new time': 'Hindi ka puwede? I-message kami para sa bagong oras', // FIL: native check
+   'Go to my dashboard': 'Pumunta sa dashboard ko', // FIL: native check
+   'Your answers are saved. Press Back again to leave.': 'Naka-save ang mga sagot mo. Pindutin ulit ang Back para umalis.', // FIL: native check
+   'This answer is not sent yet. Press Back again to go back without it.': 'Hindi pa naipapadala ang sagot na ito. Pindutin ulit ang Back para bumalik nang wala ito.', // FIL: native check
+   'This code is too old': 'Luma na ang code na ito', // FIL: native check
+   'We took the first 6. Message us to send the rest.': 'Kinuha namin ang unang 6. I-message kami para ipadala ang iba.', // FIL: native check
+   'We took the first 6. Please add the rest too.': 'Kinuha namin ang unang 6. Paki-add din ang iba.', // FIL: native check
 
+   // The interview: no signal, a browser that can't record, a file that is not a video, too many papers (2027-01-01)
+   'Could not start. Check your connection and tap Start again.': 'Hindi nakapagsimula. Tingnan ang internet mo at i-tap ulit ang Start.', // FIL: native check
+   'This browser can’t record. Use your phone’s camera, or type your answer.': 'Hindi makapag-record ang browser na ito. Gamitin ang camera ng phone mo, o i-type ang sagot mo.', // FIL: native check
+   'That is not a video. Please record one.': 'Hindi ito video. Mag-record ng isa.', // FIL: native check
+   'That video is empty. Please record it again.': 'Walang laman ang video. I-record ulit.', // FIL: native check
+   'We can’t open that video. Please record it again.': 'Hindi namin mabuksan ang video. I-record ulit.', // FIL: native check
+   'You can add 6 files here. We took the first 6.': '6 files lang ang puwede rito. Kinuha namin ang unang 6.', // FIL: native check
    // Sign in with Google from inside another app
    'at the top right, choose': 'sa kanang itaas, piliin ang',
    ', then tap Google there. Or use email below.': ', tapos i-tap ang Google doon. O gamitin ang email sa ibaba.',
@@ -70,8 +118,6 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'Edit your request': 'I-edit ang request mo',
    'Close edit request': 'Isara',
    'How much (USDC)': 'Magkano (USDC)',
-   '30 days to pay': '30 araw para magbayad',
-   '7 to 31 days away': '7 hanggang 31 araw mula ngayon',
    "What it's for": 'Para saan ito',
    'Borrow $20.00, pay back': 'Hihiram ng $20.00, magbabayad ng',
    'in 2 parts:': 'sa 2 hati:',
@@ -90,8 +136,6 @@ export const filipinoCoverageAccount: Record<string, string> = {
       'na ibabalik, mga 10% kada buwan. Bihirang mapondohan ang mas mababa roon.',
    'Use $24.00': 'Gamitin ang $24.00',
    'Keep $24.00 and send': 'Hayaan sa $24.00 at i-send',
-   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
-      '30 araw para magbayad: isang araw pagkatapos ng sahod mo. On time = malamang mas mataas na limit sa susunod.',
 
    // The proof link
    'Please sign your promise first, above.': 'Pirmahan muna ang pangako mo sa itaas.',

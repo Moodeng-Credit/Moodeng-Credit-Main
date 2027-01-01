@@ -9,9 +9,9 @@ import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import BothPapers from '@/components/papersGuide/BothPapers';
 import FaultCard from '@/components/papersGuide/FaultCard';
-import { FileTray } from '@/components/papersGuide/FileTray';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
+import { PaperSorter } from '@/components/papersGuide/PaperSorter';
 import PapersPill from '@/components/papersGuide/PapersPill';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { cardLink, useFaultGuide } from '@/components/papersGuide/useFaultGuide';
@@ -23,17 +23,20 @@ import ReadingWait from '@/components/waiting/ReadingWait';
 import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
+import { usePictureSorter } from '@/hooks/usePictureSorter';
 
-import { ACCEPT, MAX_BYTES, sendIncomeDocPassword, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { ACCEPT, sendIncomeDocPassword, submitPaperBatches, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
+import { useLostFile } from '@/lib/keptField';
 import type { BillNameAnswer } from '@/lib/billName';
 import { type CantEnd, cantEnd, endOf, toldUs } from '@/lib/cantGet';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { otherLanguage } from '@/lib/otherLanguages';
-import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
+import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import { FAULT_COPY, faultSend, heldMonth, heldMonthLine, paperFault } from '@/lib/paperFaults';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
@@ -72,11 +75,11 @@ import {
    PAPER_NOTE_MAX,
    type PaperCode,
    paperFixLine,
+   paperHeldBack,
    type PaperId,
    paperMaySkip,
    paperOffersCash,
    paperOffersNone,
-   paperOnlySaid,
    paperRoute,
    PAPERS_COPY,
    papersCanSend,
@@ -85,14 +88,16 @@ import {
    papersStillReading,
    paperTakesNote,
    paperTakesPlatformPay,
+   paperTakesUpload,
    paperText,
    payAccountAsked,
-   type PayslipPaid
+   type PayslipPaid,
+   sawFind
 } from '@/lib/papersStep';
 import { dropPaidPick, PAID_COPY, PAID_OFTEN, paidOften, paidPick, payslipsBefore, savePaidPick } from '@/lib/payslipsBefore';
 import { paperSentAs, PDF_SHEET, pdfHint, readSentAs, saveSentAs, type SentAs, sentAs } from '@/lib/pdfFirst';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
-import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { BOTH_MONTHS, daysToSend, isTwoMonths, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import BillNameBox from '@/views/dashboard/components/BillNameBox';
@@ -193,8 +198,6 @@ export default function PapersStep({
    const [notes, setNotes] = useState<Partial<Record<PaperId, RowNote>>>({});
    /** "Sending 3 of 14…": two months of screenshots take a while on a phone. */
    const [sent, setSent] = useState<Partial<Record<PaperId, { n: number; total: number }>>>({});
-   /** Their history, added but not sent yet: 10, then 10 more, then "Done". */
-   const [tray, setTray] = useState<File[]>([]);
    const [passwords, setPasswords] = useState<Partial<Record<PaperId, string>>>({});
    const written = usePaperNotes(preview, (id, removed) => track('papers_step_note', { paper: id, removed }));
    const readingSinceRef = useRef<number | null>(null);
@@ -285,30 +288,86 @@ export default function PapersStep({
    const pick = async (paper: Paper, event: ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = '';
-      await sendFiles(paper, files);
+      // A history is many pictures: they are sorted first, and the calendar shows the days still open. Not when we only asked for
+      // "one more" of a paper we have: that goes straight in.
+      if (paper.id === 'papers_history' && paperTakesUpload(paper, papers.park)) addPictures(files, 'row');
+      else await sendFiles(paper, files);
    };
 
-   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
-      const picked = Array.from(event.target.files ?? []);
-      event.target.value = '';
-      if (!picked.length) return;
-      const fits = picked.filter((f) => f.size <= MAX_BYTES);
-      const next = addToTray(tray, fits);
-      setTray(next.files);
-      track('papers_step_tray', { added: fits.length, total: next.files.length });
-      const text = fits.length < picked.length ? copy.tooBig : next.full ? TRAY_COPY[language].full(HISTORY_MAX_FILES) : null;
-      setNotes((n) => ({ ...n, papers_history: text ? { kind: 'error', text } : undefined }));
+   // All their pictures at once: they go up and are sorted while more are added; one tap sends every pile to its paper.
+   const sorter = usePictureSorter({ papers: papers.papers, park: papers.park, preview });
+   const lostPile = useLostFile(preview ? null : 'loan:pile', sorter.pictures.length > 0).lost;
+   const addPictures = (files: readonly File[], from: 'all' | 'row') => {
+      const added = sorter.add(files);
+      track('papers_sort_add', { from, picked: files.length, added, total: sorter.pictures.length + added });
    };
+   const [sendingAll, setSendingAll] = useState(false);
+   const [sortError, setSortError] = useState<string | null>(null);
+   const sendAll = async () => {
+      if (sendingAll) return;
+      setSortError(null);
+      if (preview) {
+         const ids = Object.keys(sorter.sorted.piles);
+         sorter.drop('all');
+         setPapers((prev) => ({
+            ...prev,
+            papers: prev.papers.map((p) => (ids.includes(p.id) ? { ...p, state: 'reading' as const, code: null } : p))
+         }));
+         return;
+      }
+      setSendingAll(true);
+      const { piles, doubles, other } = sorter.sorted;
+      track('papers_sort_send', {
+         pictures: sorter.looked,
+         doubles: doubles.length,
+         other: other.length,
+         piles: Object.fromEntries(Object.entries(piles).map(([id, pile]) => [id, pile.length]))
+      });
+      let error: string | null = null;
+      for (const paper of papers.papers) {
+         const pile = piles[paper.id];
+         if (!pile?.length || paperRoute(paper.id).kind !== 'document') continue;
+         const files = pile.flatMap(({ look }) => (look ? [{ path: look.path, name: look.name, mime: look.mime, size: look.size }] : []));
+         const result = await submitPaperBatches(paper.id, files, { amount, repay }, (from, n) =>
+            sorter.done(pile.slice(from, from + n).map((p) => p.id))
+         );
+         if (!result.ok) {
+            error = result.error === 'too_many' ? copy.tooMany : copy.sendFailed;
+            break;
+         }
+         if (paper.id === 'papers_history')
+            saveSentAs(person, result.id, files.some((f) => f.mime === 'application/pdf') ? 'pdf' : 'photos');
+         setNotes((n) => ({ ...n, [paper.id]: undefined }));
+      }
+      // What we left out does not stay with us.
+      if (!error) sorter.drop([...doubles, ...other]);
+      await refresh();
+      if (!aliveRef.current) return;
+      setSortError(error);
+      setSendingAll(false);
+   };
+   // A bill or a GScore is read by itself, at once: it goes to its own row as soon as everything is sorted.
+   const { sorted: sortedNow, busy: sortBusy, drop: dropPictures } = sorter;
+   useEffect(() => {
+      if (sortBusy || preview) return;
+      for (const paper of papers.papers) {
+         const pile = sortedNow.piles[paper.id];
+         if (!pile?.length || paperRoute(paper.id).kind !== 'card') continue;
+         const files = pile.flatMap((p) => p.file ?? []);
+         dropPictures(pile);
+         if (files.length) void sendFiles(paper, files.slice(0, 3));
+      }
+      // sendFiles is new on every render; the piles say when there is something to do.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [sortBusy, sortedNow, papers, preview, dropPictures]);
 
    // One send at a time per paper, from the tap itself (a second one that slips in does nothing).
    const sendingNow = useRef(new Set<PaperId>());
    const sendFiles = async (paper: Paper, files: File[]) => {
       if (!files.length || sendingNow.current.has(paper.id)) return;
-      const fromTray = files === tray;
       if (preview) {
          // The dev preview: as if it is being read.
          setNotes((n) => ({ ...n, [paper.id]: undefined }));
-         setTray([]);
          setPapers((prev) => ({
             ...prev,
             papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'reading' as const, code: null } : p))
@@ -328,9 +387,7 @@ export default function PapersStep({
       });
       if (!aliveRef.current) return;
       setSent((s) => ({ ...s, [paper.id]: undefined }));
-      // What went in leaves the tray; the rest stays, so "try again" is one tap.
       if (paper.id === 'papers_history' && result.ok && 'id' in result) saveSentAs(person, result.id ?? null, sentAs(files));
-      if (fromTray) setTray(result.ok ? [] : files.slice(result.sent ?? 0));
       if (!result.ok) {
          const text =
             result.error === 'too_many' || result.error === 'limit'
@@ -516,6 +573,8 @@ export default function PapersStep({
    const asks = papers.papers.filter((p) => busy[p.id] !== true && paperTakesUpload(p, papers.park)).map((p) => p.id);
    const active = open && asks.includes(open) ? open : (asks[0] ?? null);
    useEffect(() => setOpen(active), [active]);
+   // One drop for everything: when a history is asked, or more than one paper.
+   const sorts = asks.length > 1 || asks.some((id) => id === 'papers_history' || id === 'papers_pay_lands');
    const cantAsks = papers.papers.filter((p) => asks.includes(p.id));
    /** "I can't get this" was just answered: its box stays, also when nothing is asked any more. */
    const [cantDone, setCantDone] = useState(false);
@@ -536,7 +595,7 @@ export default function PapersStep({
       if (onlyWaiting) waitBox.current?.scrollIntoView?.({ block: 'nearest' });
    }, [onlyWaiting]);
 
-   const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
+   const canSend = papersCanSend(papers) && !hold && !sorter.pictures.length && !Object.values(busy).some(Boolean);
    const send = () => {
       if (!canSend) return;
       track('papers_step_sent', { waiting: papers.papers.some((p) => p.state === 'waiting_team') });
@@ -555,7 +614,8 @@ export default function PapersStep({
       lang: language,
       locale,
       park: papers.park,
-      sending: new Set((Object.keys(busy) as PaperId[]).filter((id) => busy[id]))
+      sending: new Set((Object.keys(busy) as PaperId[]).filter((id) => busy[id])),
+      told: new Set([...notNeeded, ...papers.papers.filter((p) => toldUs(p, (written.words[p.id] ?? NO_NOTE).saved)).map((p) => p.id)])
    });
    const jump = () => {
       if (!pill) return;
@@ -585,10 +645,36 @@ export default function PapersStep({
                  pillSlot
               )
             : null}
-         <ConnectHero image={CONNECT_HIPPOS.cashout} small title={keepDates(copy.title)} subtitle={keepDates(copy.subtitle)} />
-         <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />
-         {pair ? <BothPapers language={language} pair={pair} /> : null}
-         <ul className="flex flex-col gap-2">
+         {sorts || sorter.pictures.length ? (
+            <PaperSorter
+               error={sortError}
+               language={language}
+               onAdd={(files) => addPictures(files, 'all')}
+               onAway={() => setAway(true)}
+               onSend={() => void sendAll()}
+               papers={papers.papers}
+               // A fix card, or "which payslips", is open below: one full button on the page.
+               quiet={papers.papers.some((p) => p.state === 'not_enough' || p.window) || active === 'papers_payslips'}
+               sending={sendingAll}
+               sorter={sorter}
+            />
+         ) : (
+            <ConnectHero image={CONNECT_HIPPOS.cashout} small title={keepDates(copy.title)} subtitle={keepDates(copy.subtitle)} />
+         )}
+         {lostPile && !sorter.pictures.length ? (
+            <p
+               className="text-center text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]"
+               data-i18n-skip=""
+               data-testid="lost-pages"
+               role="status"
+            >
+               {CARD_STRINGS.lostPages[language === 'fil' ? 'fil' : 'en']}
+            </p>
+         ) : null}
+         {sorter.pictures.length ? null : <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />}
+         {pair && !sorter.pictures.length ? <BothPapers language={language} pair={pair} /> : null}
+         {/* While pictures are being sorted the sorter shows the papers; the rows keep what was typed in them. */}
+         <ul className={sorter.pictures.length ? 'hidden' : 'flex flex-col gap-2'}>
             {papers.papers.map((paper) => (
                <PaperRow
                   key={paper.id}
@@ -610,16 +696,6 @@ export default function PapersStep({
                   onPassword={(value) => setPasswords((p) => ({ ...p, [paper.id]: value }))}
                   onOpenPdf={() => void openPdf(paper)}
                   onPick={(event) => void pick(paper, event)}
-                  tray={
-                     paper.id === 'papers_history'
-                        ? {
-                             files: tray,
-                             onAdd: addFiles,
-                             onRemove: (file) => setTray((had) => had.filter((f) => f !== file)),
-                             onDone: () => void sendFiles(paper, tray)
-                          }
-                        : undefined
-                  }
                   onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
                   onNoBill={(how) => noBill(paper, how)}
@@ -653,7 +729,8 @@ export default function PapersStep({
                />
             </div>
          ) : null}
-         <div className="mt-auto flex flex-col gap-1 pt-1">
+         {/* Not while pictures wait to be sent: the sorter's own button is the next step. */}
+         <div className={sorter.pictures.length ? 'hidden' : 'mt-auto flex flex-col gap-1 pt-1'}>
             {canSend && sendsNow ? (
                <SlideAcross
                   button={copy.send}
@@ -730,15 +807,6 @@ export default function PapersStep({
 
 const noteLink = 'text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]';
 
-/** With the proof guard off a send we could not read holds the request back, so they can send it again. */
-const paperHeldBack = (paper: Paper, park: boolean) => paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
-/** The row has an upload button now (while nothing of it is being sent). */
-const paperTakesUpload = (paper: Paper, park: boolean) =>
-   paper.state !== 'done' &&
-   paper.state !== 'reading' &&
-   paper.checking !== true &&
-   (paper.state !== 'waiting_team' || paperHeldBack(paper, park));
-
 function PaperRow({
    paper,
    closed: notActive,
@@ -755,7 +823,6 @@ function PaperRow({
    onPassword,
    onOpenPdf,
    onPick,
-   tray,
    onAway,
    onPaidCash,
    onNoBill,
@@ -797,12 +864,6 @@ function PaperRow({
    onOpenPdf: () => void;
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
    /** A history: files collect here first and go when they say that is all. */
-   tray?: {
-      files: File[];
-      onAdd: (event: ChangeEvent<HTMLInputElement>) => void;
-      onRemove: (file: File) => void;
-      onDone: () => void;
-   };
    onAway: () => void;
    onPaidCash: () => void;
    onNoBill: (how: string) => Promise<boolean>;
@@ -846,8 +907,7 @@ function PaperRow({
    const camera = useRef<HTMLInputElement>(null);
    const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
       picker.setBlocked(false);
-      if (tray && canUpload) tray.onAdd(event);
-      else onPick(event);
+      onPick(event);
    };
 
    // One month asked and some of its days are here already: the card of a history that is too short (@/lib/paperFaults).
@@ -862,19 +922,16 @@ function PaperRow({
    const noteBeside =
       canNote && done && !paper.checking && !paper.ask && !paper.whose && !words.saved && words.draft === null && paperTakesNote(paper);
    const noteTapped = useRef(false);
-   const guideRow: GuideRow = { id: paper.id, label: paper.label, state: shown.state, code: cardCode };
-   const filling = canUpload && Boolean(tray?.files.length);
+   // A page without its list: the pictures of a whole list, not those of money coming in.
+   const guideRow: GuideRow = {
+      id: paper.id,
+      label: paper.label,
+      state: shown.state,
+      code: cardCode === 'no_money' && sawFind(shown) === 'summary' ? 'short_history' : cardCode
+   };
    // One line until it is its turn or they tap it. Never while it has something of theirs, or a question, in it.
    const closed =
-      notActive &&
-      canUpload &&
-      !filling &&
-      !paper.ask &&
-      !paper.whose &&
-      note?.kind !== 'error' &&
-      !password &&
-      !words.saved &&
-      words.draft === null;
+      notActive && canUpload && !paper.ask && !paper.whose && note?.kind !== 'error' && !password && !words.saved && words.draft === null;
    const row = useRef<HTMLLIElement>(null);
    const tappedOpen = useRef(false);
    useEffect(() => {
@@ -882,7 +939,7 @@ function PaperRow({
       if (!closed && tappedOpen.current) row.current?.scrollIntoView?.({ block: 'nearest' });
       tappedOpen.current = false;
    }, [closed]);
-   const guided = Boolean(guide) && canUpload && !paper.ask && !filling;
+   const guided = Boolean(guide) && canUpload && !paper.ask;
    // Over $20: two months. With some of it in hand the bar and the missing days say it, not the example pictures.
    const two = isTwoMonths(paper);
    const twoWords = TWO_MONTHS_COPY[language] ?? TWO_MONTHS_COPY.en;
@@ -938,7 +995,6 @@ function PaperRow({
       person,
       preview,
       sentAs: previewSentAs ?? paperSentAs(shown, readSentAs(person, paper.doc)),
-      off: filling,
       saved: true,
       cant: canUpload && !other && (openGuide || cantSaid),
       asksPassword: action === 'password',
@@ -1051,19 +1107,30 @@ function PaperRow({
                   aria-hidden="true"
                   className="relative mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 border-[#b9aef9] text-[#6b55f7] before:absolute before:-inset-3 before:content-[''] dark:border-[#4a3d80] dark:text-[#b4a6ff]"
                   data-testid={`paper-circle-${paper.id}`}
-                  onClick={filling ? () => picker.open(input.current) : upload}
+                  onClick={upload}
                   tabIndex={-1}
                   type="button"
                >
                   <Plus size={14} strokeWidth={3} />
                </button>
             ) : (
+               // Nothing to tap here: with us it is a clock, never an empty circle (people tapped that like a tick box). A
+               // closed row is one button as a whole, over this.
                <span
                   className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${
-                     done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
+                     done
+                        ? 'bg-[#2f8a4a] text-white'
+                        : closed
+                          ? 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
+                          : 'bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a1740] dark:text-[#b4a6ff]'
                   }`}
+                  data-testid={`paper-mark-${paper.id}`}
                >
-                  {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
+                  {done ? (
+                     <Check aria-hidden="true" size={15} strokeWidth={3} />
+                  ) : closed ? null : (
+                     <Clock3 aria-hidden="true" size={15} strokeWidth={2.5} />
+                  )}
                </span>
             )}
             <div className="min-w-0 flex-1">
@@ -1074,7 +1141,7 @@ function PaperRow({
                   // They share a line; with big text or on a narrow phone the link goes under it, never over it.
                   <div className="flex flex-wrap items-center justify-between gap-x-3">
                      <p className="text-[14px] font-semibold text-[#22693a] dark:text-[#7ee2a0]">
-                        {notNeeded ? copy.notNeeded : two ? TRAY_COPY[language].both : copy.have}
+                        {notNeeded ? copy.notNeeded : two ? BOTH_MONTHS[language] : copy.have}
                      </p>
                      {noteBeside ? (
                         <button
@@ -1131,7 +1198,8 @@ function PaperRow({
                            hint: paper.hint,
                            kind: paper.kind,
                            from: paper.from,
-                           window: paper.window
+                           window: paper.window,
+                           saw: paper.saw
                         },
                         language,
                         locale
@@ -1227,18 +1295,7 @@ function PaperRow({
                   {copy.lastBillAsk}
                </p>
             ) : null}
-            {filling && tray ? (
-               <FileTray
-                  files={tray.files}
-                  language={language}
-                  max={HISTORY_MAX_FILES}
-                  onDone={tray.onDone}
-                  onMore={() => picker.open(input.current)}
-                  onRemove={tray.onRemove}
-                  opening={picker.checking}
-               />
-            ) : null}
-            {fault && !filling && !howOpen ? (
+            {fault && !howOpen ? (
                <>
                   {cardGuide.lines}
                   {/* The card has said it and shown it: straight to the photos, no example sheet in between. */}
@@ -1319,7 +1376,7 @@ function PaperRow({
                   </>
                )
             ) : null}
-            {canUpload && !filling && !card && !howOpen ? (
+            {canUpload && !card && !howOpen ? (
                <button
                   className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#7a68c9] dark:text-[#b4a6ff]"
                   onClick={upload}
@@ -1359,7 +1416,7 @@ function PaperRow({
                   {(PAID_COPY[language] ?? PAID_COPY.en).change}
                </button>
             ) : null}
-            {two && over && canUpload && !filling && onAskLess && !howOpen ? (
+            {two && over && canUpload && onAskLess && !howOpen ? (
                <button
                   className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                   data-testid="two-months-less"

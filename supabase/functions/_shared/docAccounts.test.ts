@@ -1,5 +1,6 @@
 // deno test --no-check --allow-env --allow-read supabase/functions/_shared/docAccounts.test.ts
 // Two accounts in one send are never read as one history (George, 2026-12-16). Made-up people, banks and amounts only.
+import { balancePlaces } from './balanceOrder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -14,7 +15,6 @@ for (const [k, v] of Object.entries({
 const { accountsLine, allRows, otherAccounts, pageGroups, pagesInSend, splitAccounts, splitByPage } = await import('./docAccounts.ts');
 const {
    analyseIncomeDocument,
-   balanceBreakRefs,
    balanceFlags,
    computeMetrics,
    gamblingInSend,
@@ -89,9 +89,11 @@ const peso = (): Any => ({
 const income = (d: Any) => monthlyIncomeUsd(d, computeMetrics(d));
 const split = (parts: Any[]) => splitAccounts(parts, mergeExtracted, income);
 
-Deno.test('the old way made the breaks: both accounts mixed by date do not add up, each one alone does', () => {
+Deno.test('both accounts mixed by date do not follow as one list, each one alone does', () => {
    const mixed = mergeExtracted([riyal(), peso()]);
-   assert(balanceBreakRefs(mixed.transactions).length > 2, 'this is the false red');
+   // Seven false breaks once; since 2026-12-31 the check sees two lists that take turns (balanceOrder.ts).
+   const { breaks, causes } = balancePlaces(mixed.transactions);
+   assertEquals([breaks, (causes.two_lists ?? 0) > 2], [[], true]);
    assertEquals(balanceFlags(riyal(), false), []);
    assertEquals(balanceFlags(peso(), false), []);
 });
@@ -626,7 +628,7 @@ const table = (store: Record<string, Any[]>, name: string) => {
    );
    return b;
 };
-const check = async (names: string[], auto = false, answered = false) => {
+const check = async (names: string[], auto = false, answered = false, chat: string | null = null) => {
    const store: Record<string, Any[]> = {
       users: [
          {
@@ -712,7 +714,7 @@ const check = async (names: string[], auto = false, answered = false) => {
       auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
       storage: {
          from: () => ({
-            download: (p: string) => Promise.resolve({ data: new Blob([new Uint8Array(FILES[p])]), error: null }),
+            download: (p: string) => Promise.resolve(p.endsWith('/lost.png') ? { data: null, error: { message: 'gone' } } : { data: new Blob([new Uint8Array(FILES[p])]), error: null }),
             createSignedUrl: () => Promise.resolve({ data: null, error: null })
          })
       }
@@ -726,7 +728,7 @@ const check = async (names: string[], auto = false, answered = false) => {
             decision: null,
             decided_by: null,
             questions: [{ id: 'q1', en: 'Is this pay every month?', fil: 'Is this pay every month?', type: 'text' }],
-            answers: [{ id: 'q1', a: 'Yes, every month' }]
+            answers: [{ id: 'q1', a: 'Yes, every month' }, ...(chat ? [{ id: 'p2', a: chat }] : [])]
          });
          await reviewWithAnswers(svc, D1, 'key');
       }
@@ -771,6 +773,9 @@ Deno.test({
       const one = await check(['riyal.pdf'], true, true);
       assertEquals([one.row.decision, one.row.decided_by], ['approved', 'auto (AI lend, with their answers)']);
       assert(one.opinions.every((b) => !b.includes('other_accounts_in_this_send')));
+      // They sent the chat screenshot we asked for, and our read of it gave no answer: its date is not known, so a person looks.
+      const unread = await check(['riyal.pdf'], true, true, `photo:${U}/lost.png`);
+      assertEquals([unread.row.decision, unread.opinions.length > 0], [null, true]);
    }
 });
 

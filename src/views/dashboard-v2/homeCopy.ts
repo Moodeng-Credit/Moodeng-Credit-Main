@@ -16,6 +16,8 @@ export type HomeCopy = {
    nextPayment: string;
    payNow: string;
    payBy: string;
+   /** Over the day a late loan was due. */
+   wasDue: string;
    pay: (amount: string) => string;
    dueIn: (days: number) => string;
    dueToday: string;
@@ -30,6 +32,8 @@ export type HomeCopy = {
    allMilestones: string;
    onTimePay: (reward: string) => string;
    myLoans: string;
+   /** Nothing active, asked for or repaid. */
+   noLoans: string;
    active: (amount: string) => string;
    pending: (amount: string) => string;
    repaid: (amount: string) => string;
@@ -47,7 +51,7 @@ export type HomeCopy = {
 
 const HOME_COPY: Record<LocaleCode, HomeCopy> = {
    en: {
-      available: 'Available',
+      available: 'You can borrow',
       limit: 'Limit',
       nothingToPay: 'Nothing to pay',
       requestLoan: 'Request a loan',
@@ -58,6 +62,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       nextPayment: 'Next payment',
       payNow: 'Pay now',
       payBy: 'Pay by',
+      wasDue: 'Was due',
       pay: (amount) => `Pay ${amount}`,
       dueIn: (days) => `Due in ${days} ${days === 1 ? 'day' : 'days'}`,
       dueToday: 'Due today',
@@ -75,8 +80,9 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       allMilestones: 'All milestones',
       onTimePay: (reward) => `On-time pay → ${reward}`,
       myLoans: 'My loans',
-      active: (amount) => `Active ${amount}`,
-      pending: (amount) => `Pending ${amount}`,
+      noLoans: 'No loans',
+      active: (amount) => `To pay ${amount}`,
+      pending: (amount) => `Asked for ${amount}`,
       repaid: (amount) => `Repaid ${amount}`,
       defaulted: (amount) => `Defaulted ${amount}`,
       myInsights: 'My insights',
@@ -101,6 +107,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       nextPayment: 'Susunod na bayad',
       payNow: 'Bayaran na ngayon',
       payBy: 'Hanggang',
+      wasDue: 'Due noong',
       pay: (amount) => `Magbayad ng ${amount}`,
       dueIn: (days) => `Due sa ${days} araw`,
       dueToday: 'Due ngayong araw',
@@ -118,8 +125,9 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       allMilestones: 'Lahat ng milestone',
       onTimePay: (reward) => `Bayad sa oras → ${reward}`,
       myLoans: 'Mga loan ko',
-      active: (amount) => `Active ${amount}`,
-      pending: (amount) => `Pending ${amount}`,
+      noLoans: 'Walang loan',
+      active: (amount) => `Babayaran ${amount}`,
+      pending: (amount) => `Hinihiling ${amount}`,
       repaid: (amount) => `Nabayaran ${amount}`,
       defaulted: (amount) => `Nag-default ${amount}`,
       myInsights: 'Insights ko',
@@ -144,6 +152,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       nextPayment: 'Pembayaran berikutnya',
       payNow: 'Bayar sekarang',
       payBy: 'Batas bayar',
+      wasDue: 'Jatuh tempo',
       pay: (amount) => `Bayar ${amount}`,
       dueIn: (days) => `Jatuh tempo dalam ${days} hari`,
       dueToday: 'Jatuh tempo hari ini',
@@ -161,6 +170,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       allMilestones: 'Semua pencapaian',
       onTimePay: (reward) => `Bayar tepat waktu → ${reward}`,
       myLoans: 'Pinjamanku',
+      noLoans: 'Tidak ada pinjaman',
       active: (amount) => `Aktif ${amount}`,
       pending: (amount) => `Menunggu ${amount}`,
       repaid: (amount) => `Lunas ${amount}`,
@@ -187,6 +197,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       nextPayment: 'ชำระครั้งถัดไป',
       payNow: 'ชำระตอนนี้',
       payBy: 'ชำระภายใน',
+      wasDue: 'ครบกำหนดเมื่อ',
       pay: (amount) => `ชำระ ${amount}`,
       dueIn: (days) => `ครบกำหนดในอีก ${days} วัน`,
       dueToday: 'ครบกำหนดวันนี้',
@@ -204,6 +215,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       allMilestones: 'หมุดหมายทั้งหมด',
       onTimePay: (reward) => `ชำระตรงเวลา → ${reward}`,
       myLoans: 'เงินกู้ของฉัน',
+      noLoans: 'ไม่มีเงินกู้',
       active: (amount) => `กำลังกู้ ${amount}`,
       pending: (amount) => `รอดำเนินการ ${amount}`,
       repaid: (amount) => `ชำระแล้ว ${amount}`,
@@ -230,6 +242,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       nextPayment: 'Khoản trả tiếp theo',
       payNow: 'Trả ngay',
       payBy: 'Hạn trả',
+      wasDue: 'Đã đến hạn',
       pay: (amount) => `Trả ${amount}`,
       dueIn: (days) => `Đến hạn sau ${days} ngày`,
       dueToday: 'Đến hạn hôm nay',
@@ -247,6 +260,7 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       allMilestones: 'Tất cả cột mốc',
       onTimePay: (reward) => `Trả đúng hạn → ${reward}`,
       myLoans: 'Khoản vay của tôi',
+      noLoans: 'Không có khoản vay',
       active: (amount) => `Đang vay ${amount}`,
       pending: (amount) => `Đang chờ ${amount}`,
       repaid: (amount) => `Đã trả ${amount}`,

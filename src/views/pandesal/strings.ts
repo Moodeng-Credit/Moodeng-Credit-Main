@@ -193,7 +193,7 @@ export const BAKERY_STRINGS = {
 } satisfies Record<string, Pair>;
 
 export const HUB_STRINGS = {
-   title: { en: 'While you wait', fil: 'Habang naghihintay ka' },
+   title: { en: "Moodeng's place", fil: 'Bahay ni Moodeng' },
    sub: { en: 'A little every day.', fil: 'Kaunti araw-araw.' },
    day: { en: 'Day', fil: 'Araw' },
    hungry: { en: 'She is hungry. Give her a pandesal.', fil: 'Gutom na siya. Bigyan mo ng pandesal.' },
@@ -312,8 +312,6 @@ export const HUB_STRINGS = {
    busy: { en: 'One moment…', fil: 'Sandali lang…' },
    /** NEW */
    closed: { en: 'Nothing here for now.', fil: 'Wala pa rito sa ngayon.' },
-   /** NEW (the entry button after a missed spin) */
-   wyw: { en: 'While you wait', fil: 'Habang naghihintay ka' },
    // NEW (play entry: the dashboard card + the Account row). Filipino: DRAFT, native check needed.
    peTitle: { en: 'Play & earn Pandesal', fil: 'Maglaro at kumita ng Pandesal' },
    peLine: {
@@ -324,7 +322,35 @@ export const HUB_STRINGS = {
    peLeft: { en: '{n} plays left today', fil: '{n} laro pa ngayong araw' },
    peLeftOne: { en: '{n} play left today', fil: '{n} laro pa ngayong araw' },
    peDone: { en: 'Come back tomorrow', fil: 'Balik ka bukas' },
-   peGames: { en: 'Games', fil: 'Mga laro' }
+   peGames: { en: 'Games', fil: 'Mga laro' },
+   // Moodeng's place (2027-01-01): the door on the dashboard, her room, the things for it, the trophies.
+   // NEEDS A NATIVE SPEAKER CHECK (all Filipino lines in this block)
+   visit: { en: 'Visit Moodeng', fil: 'Bisitahin si Moodeng' },
+   raceT: { en: 'Races', fil: 'Mga karera' },
+   raceS: { en: "Race Moodeng's friends", fil: 'Makipagkarera sa mga kaibigan ni Moodeng' },
+   roomAlt: { en: "Moodeng's room", fil: 'Kwarto ni Moodeng' },
+   roomT: { en: 'For her room', fil: 'Para sa kwarto niya' },
+   roomGet: { en: 'Get it', fil: 'Kunin' },
+   roomIn: { en: 'In her room', fil: 'Nasa kwarto na niya' },
+   roomThanks: { en: 'Thank you! Look at my room.', fil: 'Salamat! Tingnan mo ang kwarto ko.' },
+   roomAll: { en: 'See everything', fil: 'Tingnan lahat' },
+   roomFull: { en: 'She has everything now. Her room is lovely.', fil: 'Kumpleto na siya. Ang ganda ng kwarto niya.' },
+   r_mat: { en: 'woven mat', fil: 'banig' },
+   r_sampaguita: { en: 'sampaguita in a jar', fil: 'sampaguita sa garapon' },
+   r_plant: { en: 'house plant', fil: 'halaman' },
+   r_curtains: { en: 'curtains', fil: 'kurtina' },
+   r_fan: { en: 'electric fan', fil: 'electric fan' },
+   r_radio: { en: 'radio', fil: 'radyo' },
+   r_capiz: { en: 'capiz lamp', fil: 'capiz na ilaw' },
+   r_rattan: { en: 'rattan chair', fil: 'silyang rattan' },
+   r_painting: { en: 'painting', fil: 'painting' },
+   r_fishbowl: { en: 'fish bowl', fil: 'fish bowl' },
+   troT: { en: 'Earned by paying on time', fil: 'Nakuha sa pagbabayad on time' },
+   troNext: { en: 'Pay on time to earn this', fil: 'Magbayad on time para makuha ito' },
+   tro1: { en: 'First time', fil: 'Unang beses' },
+   tro3: { en: '3 in a row', fil: '3 sunod-sunod' },
+   tro5: { en: '5 in a row', fil: '5 sunod-sunod' },
+   tro10: { en: '10 in a row', fil: '10 sunod-sunod' }
 } satisfies Record<string, Pair>;
 
 export type BakeryKey = keyof typeof BAKERY_STRINGS;

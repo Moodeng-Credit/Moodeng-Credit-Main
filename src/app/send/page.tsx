@@ -11,6 +11,7 @@ import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import DropToSend from '@/components/slide/DropToSend';
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
@@ -20,8 +21,10 @@ import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { linkCard } from '@/lib/doorFault';
+import { useLostFile } from '@/lib/keptField';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { otherLanguage } from '@/lib/otherLanguages';
+import { whyLine } from '@/lib/paperFaults';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
@@ -149,7 +152,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
             key: crypto.randomUUID(),
             file,
             preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-            error: !ACCEPTED.has(file.type) ? 'Use a photo or PDF' : file.size > MAX_BYTES ? 'Max 10 MB' : null
+            error: !ACCEPTED.has(file.type) ? 'Use a photo or PDF' : file.size > MAX_BYTES ? 'Too big. Send a screenshot of it.' : null
          }))
       ]);
    };
@@ -173,6 +176,13 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    const slow = stage === 'checking' && slowFor === sentAt;
 
    const good = picked.filter((p) => !p.error);
+   const lostPick = useLostFile(preview ? null : 'send:picked', picked.length > 0).lost;
+   // A long list pushes "Send" off the screen: after picking, it comes into view.
+   const sendRef = useRef<HTMLDivElement>(null);
+   const many = good.length > 2 ? good.length : 0;
+   useEffect(() => {
+      if (many) sendRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+   }, [many]);
    const send = async () => {
       if (!link?.folder || !good.length || busy || preview) return;
       setBusy(true);
@@ -203,7 +213,10 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    // The page has no sign-in: only that there is a question, never the question. It is on the home screen.
    const questions = stage === 'got' && !more ? (link?.last?.questions ?? 0) : 0;
    // A clear photo of the wrong thing: the real reason, not "add a clearer photo".
-   const wrong = stage === 'unclear' && needsDifferentPaper(link?.last?.reason) ? RESEND_FIX[link?.last?.reason ?? ''] : null;
+   const { reason = null, why = null } = link?.last ?? {};
+   const wrong = stage === 'unclear' && needsDifferentPaper(reason) ? RESEND_FIX[reason ?? ''] : null;
+   // What is the matter with it, in the card's own words (the languages without cards; English here, the page translates it).
+   const matter = stage === 'unclear' ? whyLine(reason, why) : null;
    const says =
       !stage || more
          ? null
@@ -212,16 +225,20 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
            : slow
              ? SAYS.got
              : wrong
-               ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: wrong }
-               : SAYS[stage];
+               ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: matter ?? wrong }
+               : matter
+                 ? { ...SAYS.unclear, subtitle: matter }
+                 : SAYS[stage];
    // The same card as everywhere: with no sign-in only the check's reason is known, and the paper the link is for (@/lib/doorFault).
    const refused =
       !more && (stage === 'unclear' || stage === 'locked') && !otherLanguage(appLocale)
          ? linkCard(
-              stage === 'locked' ? 'password_protected' : (link?.last?.reason ?? null),
+              stage === 'locked' ? 'password_protected' : reason,
               link?.paper ?? null,
               language,
-              params.get('m') === '2'
+              params.get('m') === '2',
+              undefined,
+              why
            )
          : null;
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
@@ -271,6 +288,15 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                         title={closed ? 'This link is closed' : 'This link doesn’t work'}
                      />
                      <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton>
+                     {/* A link cut in two by the chat: a person can send a new one. */}
+                     {phase === 'missing' ? (
+                        <a
+                           {...messengerSupportLinkProps('send_link_broken', 'My link to send papers does not open.')}
+                           className="inline-flex min-h-[44px] items-center justify-center text-[16px] font-bold text-[#5a43ea] underline underline-offset-4 dark:text-[#b4a6ff]"
+                        >
+                           Message us
+                        </a>
+                     ) : null}
                   </>
                ) : (
                   <>
@@ -304,6 +330,15 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                      {adding ? (
                         <>
                            <OriginalsOnly lang={language} slim />
+                           {lostPick && !picked.length ? (
+                              <p
+                                 className="text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]"
+                                 data-testid="lost-file"
+                                 role="status"
+                              >
+                                 The page was loaded again. Please pick your file again.
+                              </p>
+                           ) : null}
                            {picked.length ? (
                               <ul className="flex flex-col gap-2">
                                  {picked.map((p) => (
@@ -361,7 +396,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                                  ) : (
                                     <ImagePlus aria-hidden="true" className="size-5" />
                                  )}
-                                 {picked.length ? 'Add another one' : 'Choose photos or files'}
+                                 {good.length ? 'Add another one' : 'Choose photos or files'}
                               </button>
                            ) : null}
                            <input
@@ -389,6 +424,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                            {(picker.blocked || preview?.blocked) && !good.length ? (
                               <SendInBrowser address={window.location.href} onCamera={() => camera.current?.click()} place="send_page" />
                            ) : null}
+                           <div className="flex scroll-mb-6 flex-col gap-4 empty:hidden" ref={sendRef}>
                            {problem ? (
                               <p className="text-[15px] font-semibold text-[#c2410c] dark:text-[#ffb38a]" role="alert">
                                  {problem}
@@ -414,6 +450,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                                  onTry={(end) => track('papers_drop', { at: 'send_link', end, files: good.length })}
                               />
                            ) : null}
+                           </div>
                            {/* Under the button: nothing here is required, and the button stays on the first screen. */}
                            {guideOn ? (
                               <div className="flex flex-col gap-2" data-testid="send-guide">

@@ -9,7 +9,7 @@ import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
 import { READING_FILMS } from '@/components/waiting/waitFilms';
 
-import { APPS, EVIDENCE } from '@/app/screen/intake/copy';
+import { APPS, EVIDENCE, UI } from '@/app/screen/intake/copy';
 import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, type AppsOs, type AppsStep } from '@/lib/intake/apps';
@@ -50,6 +50,8 @@ export function AppsCard({
    startWhy?: boolean;
 }) {
    const [why, setWhy] = useState(startWhy);
+   /** They picked more than one go takes: said, never dropped without a word. */
+   const [tooMany, setTooMany] = useState(false);
    const videoRef = useRef<HTMLInputElement>(null);
    const shotsRef = useRef<HTMLInputElement>(null);
    const busy = uploadState === 'uploading' || uploadState === 'checking';
@@ -84,6 +86,7 @@ export function AppsCard({
             multiple
             onChange={(e) => {
                const files = e.target.files ? Array.from(e.target.files).slice(0, APPS_MAX_SHOTS) : [];
+               setTooMany((e.target.files?.length ?? 0) > APPS_MAX_SHOTS);
                if (shotsRef.current) shotsRef.current.value = '';
                if (files.length) onShots(files);
             }}
@@ -124,6 +127,11 @@ export function AppsCard({
             <>
                <p className={noteClass}>{APPS.privacy[lang]}</p>
                {error}
+               {tooMany ? (
+                  <p className="text-center text-[14px] font-semibold text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+                     {UI.tooMany(APPS_MAX_SHOTS)[lang]}
+                  </p>
+               ) : null}
                {busy ? (
                   busyLine
                ) : (

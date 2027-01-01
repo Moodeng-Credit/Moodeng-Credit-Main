@@ -57,11 +57,13 @@ export type PrescreenPath = {
 
 export const PRESCREEN_PATH = '/screen';
 
-export const fetchPrescreenPath = async (): Promise<PrescreenPath> => {
+/** Null = could not ask (no signal): not the same as "not on the path" (/screen says "Try again"). */
+export const readPrescreenPath = async (): Promise<PrescreenPath | null> => {
    const { data, error } = await getSupabaseBrowserClient().rpc('my_prescreen_path');
-   if (error || !data || typeof data !== 'object') return { on_path: false };
-   return data as PrescreenPath;
+   if (error) return null;
+   return data && typeof data === 'object' ? (data as PrescreenPath) : { on_path: false };
 };
+export const fetchPrescreenPath = async (): Promise<PrescreenPath> => (await readPrescreenPath()) ?? { on_path: false };
 
 /** Still has the pre-screening (or the team's ✅) ahead of them. */
 export const needsPrescreen = (p: PrescreenPath | null | undefined) => Boolean(p?.on_path && !p.done);

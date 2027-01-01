@@ -192,7 +192,8 @@ describe('the pending answer survives a reopen to send', () => {
    it('the modal keeps it only when reopened to send (autoSubmit)', () => {
       const src = readFileSync('src/views/dashboard/components/LoanRequestModal.tsx', 'utf8');
       expect(src).toContain('const keepWhyNow = autoSubmitAtOpenRef.current && peekPendingWhyNow() !== null;');
-      expect(src).toContain('if (!keepWhyNow) setPendingWhyNow(null);');
+      // Or the answer this tab kept over a reload (null when there is none).
+      expect(src).toContain('if (!keepWhyNow) setPendingWhyNow(whyBefore);');
    });
 });
 

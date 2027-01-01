@@ -72,6 +72,21 @@ export function useHasInviter(hasTeamCode: boolean, formOpen: boolean, enabled: 
 }
 
 /**
+ * The longest run of on-time payments ever (get_my_rewards().streak.best, the dashboard streak's own count and cache).
+ * Null while it loads or when the read fails. Never creates an invite code (useFriendReferrals does).
+ */
+export function useBestOnTimeStreak(): number | null {
+   const userId = useSelector((state: RootState) => state.auth?.user?.id) ?? '';
+   const rewards = useQuery({
+      queryKey: rewardsKey(userId),
+      queryFn: getMyRewards,
+      enabled: Boolean(userId) && isSupabaseBrowserConfigured(),
+      staleTime: 60_000
+   });
+   return rewards.data ? rewards.data.streak.best : null;
+}
+
+/**
  * Rewards right after a repayment: the cached copy predates it, so refetch once and only report
  * ready when the fresh streak is in (the repay success screen must not flash the old streak).
  */

@@ -10,7 +10,7 @@ import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { datesText, EVIDENCE, PARTS, pesoText, UI, wholeSentences } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
-import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import { NextButton, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { Lang } from '@/lib/intake/cards';
 import { AUTO_ADVANCE_MS } from '@/lib/intake/ui';
 import { ANSWER_TEXT_MAX, answerOk, type Followup, lumpNeedsAmount, NOT_SURE, SOMETHING_ELSE } from '@/lib/intake/followups';
@@ -249,18 +249,24 @@ export function FollowupCard({
                onChange={setText}
                value={text}
             />
-            <PrimaryButton disabled={!answerOk(ask.kind, SOMETHING_ELSE.id, text)} onClick={() => send(SOMETHING_ELSE.id, text.trim(), null)}>
-               {UI.next[lang]}
-            </PrimaryButton>
+            <NextButton
+               lang={lang}
+               missing={ask.kind === 'sender' ? EVIDENCE.askOtherWho : EVIDENCE.askOtherFrom}
+               ok={answerOk(ask.kind, SOMETHING_ELSE.id, text)}
+               onClick={() => send(SOMETHING_ELSE.id, text.trim(), null)}
+            />
          </div>
       );
    if (step === 'amount' && picked)
       return (
          <div className="flex flex-col gap-4" data-testid="evidence-followup-amount">
             <PesoBox autoFocus id="evidence-followup-amount" label={EVIDENCE.askLumpAmount} lang={lang} onChange={setAmount} value={amount} />
-            <PrimaryButton disabled={!(amount != null && answerOk(ask.kind, picked, null, amount))} onClick={() => send(picked, null, amount)}>
-               {UI.next[lang]}
-            </PrimaryButton>
+            <NextButton
+               lang={lang}
+               missing={EVIDENCE.askLumpAmount}
+               ok={amount != null && answerOk(ask.kind, picked, null, amount)}
+               onClick={() => send(picked, null, amount)}
+            />
             <button className={linkClass} onClick={() => send(picked, null, null)} type="button">
                {ask.options.find((x) => x.id === 'unsure')?.label[lang] ?? EVIDENCE.cant[lang]}
             </button>

@@ -1,6 +1,7 @@
 // The words of the "Your request" card (states: @/lib/requestStatus). Few words, whose move it is, one thing to tap.
 // Never: a promise of money or time, a reason for a decision, "we couldn't read it" (the server doesn't tell us why a
 // paper waits for a person). Papers are never asked for in chat; "Message us" is for help.
+import { readsInTheMorning } from '@/lib/incomeDocSteps';
 import { paperText } from '@/lib/papersStep';
 import { cardOnlyAsks, type RequestCard, type RequestItem } from '@/lib/requestStatus';
 
@@ -93,7 +94,7 @@ export const requestItemName = (item: RequestItem, language: RequestLanguage): s
           : paperText(item.label, language);
 
 /** Everything the card says in one state. Pure. */
-export function requestWords(card: RequestCard, language: RequestLanguage): Words {
+export function requestWords(card: RequestCard, language: RequestLanguage, now = Date.now()): Words {
    const fil = language === 'fil';
    const c = REQUEST_COPY[language];
    const n = card.items.length;
@@ -122,6 +123,19 @@ export function requestWords(card: RequestCard, language: RequestLanguage): Word
             turn: c.us,
             title: fil ? 'Chine-check namin ang papers mo' : 'We’re checking your papers',
             line: fil ? 'Puwede mo nang isara ang app.' : 'You can close the app.'
+         };
+      case 'reading':
+         return {
+            turn: c.us,
+            title: fil ? 'Na-send na. Babasahin namin ang papers mo' : 'Sent. We’ll read your papers',
+            // The batches: every 2 hours in the day (paperWaitWords in @/lib/incomeDocSteps).
+            line: readsInTheMorning(now)
+               ? fil
+                  ? 'Binabasa namin sa umaga ang sinend sa gabi. Kapag okay, kusa itong pupunta sa moo-lenders.'
+                  : 'We read papers sent at night in the morning. If they’re okay, it goes to moo-lenders by itself.'
+               : fil
+                 ? 'Mga isa o dalawang oras ito. Kapag okay, kusa itong pupunta sa moo-lenders.'
+                 : 'This can take an hour or two. If they’re okay, it goes to moo-lenders by itself.'
          };
       case 'ready':
          return {

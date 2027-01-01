@@ -13,6 +13,7 @@ import { APPROVE_ANYWAY } from '@/app/admin/paperCheckLines';
 import { CHECKING, usePaperWarnings } from '@/app/admin/PaperWarnings';
 import RequestAnswers from '@/app/admin/RequestAnswers';
 import RequestAskForm from '@/app/admin/RequestAskForm';
+import RequestBetting from '@/app/admin/RequestBetting';
 import RequestCallInfo from '@/app/admin/RequestCallInfo';
 import RequestDocuments from '@/app/admin/RequestDocuments';
 import { errorMessage } from '@/app/admin/requestLook';
@@ -378,6 +379,8 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                ) : null}
             </div>
          </div>
+
+         {row.bet && !closed ? <RequestBetting userId={row.userId} name={row.name} trail={trail} /> : null}
 
          <TeamNotes look="bento" userId={row.userId} />
 

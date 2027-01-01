@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { intakeMessengerPhotos, MAX_FILES } from './messengerPhotoIntake.ts';
+import { intakeMessengerPhotos, MAX_FILES, photoReply } from './messengerPhotoIntake.ts';
 
 type Doc = { id: string; files: Array<{ size: number }>; status: string };
 
@@ -52,4 +52,12 @@ test('photos sent just after join the first ones while there is room; past the l
    const full = await send(17, 20);
    assertEquals(full.docs.map((d) => d.length), [20, 17]);
    assertEquals((await send(10, 20)).docs.map((d) => d.length), [MAX_FILES]);
+});
+
+Deno.test('many screenshots of one history: the reply says which days arrived', () => {
+   const page = (from: string, to: string) => ({ kind: 'money_history' as const, app: 'maribank', from, to });
+   const text = photoReply('en', 24, 'photo', false, null, [page('2026-12-09', '2026-12-16'), page('2026-12-01', '2026-12-09')]);
+   assertEquals(text.split('\n\n')[1], 'We got your MariBank history for December 1 to December 16, 2026. No need to send those days again, unless we ask.');
+   // No look, or a payslip: as before.
+   assertEquals(photoReply('en', 2, 'photo', false), photoReply('en', 2, 'photo', false, null, [{ kind: 'payslip', app: null, from: null, to: null }]));
 });

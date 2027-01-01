@@ -146,7 +146,7 @@ export function maximumRepayment(principal: number, dueDate: string | Date | nul
 // (20261125200000_fixed_loan_terms.sql); src/test/fixedLoanTerms.test.ts checks the table.
 
 export const FIXED_TERM_DAYS = 30;
-// George, 2026-12-03: borrowers pick the date again, still 10%. The form suggests their payday + 1
+// George, 2026-12-03: borrowers pick the date again, still 10%. The form suggests their payday + 2
 // (src/lib/paydayDates.ts, George 2026-12-13; was + 2 / + 3) or 30 days. 7 to 31 days out (George, 2026-12-28:
 // "not past a month, but still fit around their payday"; was 40, and the form itself suggested dates 35 to 40 days
 // away). The one longer case is lastPickDay in paydayDates.ts. Mirrored by app_private.enforce_new_loan_terms,

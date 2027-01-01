@@ -78,7 +78,6 @@
   "src/components/ProtectedRoute.tsx|TS7031": 2,
   "src/components/RoleGuard.tsx|TS18048": 1,
   "src/components/SocialContactRequiredNotifier.tsx|TS2339": 2,
-  "src/components/support/LiveChatHost.tsx|TS18048": 2,
   "src/components/UserAvatar.tsx|TS18048": 3,
   "src/components/UserNetwork.tsx|TS18048": 2,
   "src/components/UserPay.tsx|TS18048": 1,

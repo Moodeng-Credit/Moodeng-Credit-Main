@@ -33,9 +33,12 @@ import {
    Body,
    DropCard,
    Ending,
+   Footer,
    HistoryCard,
    LandedDoc,
    LaterCard,
+   LinkBtn,
+   Main,
    ReadingCard,
    ReadingProp,
    ResumeCard,
@@ -91,6 +94,7 @@ import {
    uploadInterviewClip
 } from '@/lib/intake/interviewApi';
 import { afterCards, type AskedWords, engineIn, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
+import { readKept, writeKept } from '@/lib/keptField';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { lazyPage } from '@/lib/lazyPage';
 import { swapMicFilter } from '@/lib/micFilterTest';
@@ -169,6 +173,13 @@ export default function InterviewFlow({
    const [undo, setUndo] = useState<InterviewState | null>(null);
    const [help, setHelp] = useState<HelpTurn | null>(null);
    const [helpView, setHelpView] = useState<HelpView>('ask');
+   const helpKeep = (item: string) => `iv-help:${token}:${item}`;
+   // Words they had started on this one before a reload: the box is open again, with them in it.
+   const helpItem = help && !help.done ? help.item : null;
+   useEffect(() => {
+      if (helpItem && readKept<string>(helpKeep(helpItem))) setHelpView('type');
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+   }, [helpItem]);
    const [wording, setWording] = useState<{ id: string; question: string; options: Array<{ id: string; label: string }> } | null>(null);
    // The words she has finished saying (answers rise only for the words now on screen).
    const [saidKey, setSaidKey] = useState<string | null>(null);
@@ -181,6 +192,38 @@ export default function InterviewFlow({
    // A follow-up answered by video ("Answer by video").
    const [byVideo, setByVideo] = useState(false);
    const replyDone = useRef<(() => void) | null>(null);
+   // By question, and kept for this tab: a reload brings the same question back with what was on it.
+   const askDraft = useRef<{ pick: string | null; text: string } | null>(null);
+   const keptAsk = useMemo(
+      () => ({
+         get current() {
+            return askDraft.current;
+         },
+         set current(value: { pick: string | null; text: string } | null) {
+            askDraft.current = value;
+            if (qidNow.current) writeKept(`iv:${token}`, value ? { qid: qidNow.current, ...value } : null);
+         }
+      }),
+      [token]
+   );
+   // An answer that did not reach us (no signal): kept here with what sends it again. It used to go on as if it was saved.
+   const [held, setHeld] = useState<{ again: () => void; goOn: () => void; tries: number; sending?: boolean } | null>(null);
+   const heldTries = useRef(0);
+   const hold = (again: () => void, goOn: () => void) => {
+      heldTries.current += 1;
+      trackPrescreenStep('interview:not_sent', { tries: heldTries.current });
+      setHop((n) => n + 1);
+      // Her words on the video card ("Sending your video…") make room for these.
+      setStage({});
+      setHeld({
+         again: () => {
+            setHeld((h) => (h ? { ...h, sending: true } : h));
+            again();
+         },
+         goOn: () => (setHeld(null), goOn()),
+         tries: heldTries.current
+      });
+   };
    // What was added during the interview (a history, a bill): a second start (back from Messenger) keeps it.
    const live = useRef<{ answers: IntakeAnswers; reads: IntakeReads } | null>(null);
    const attempts = useRef<Record<string, number>>({});
@@ -242,7 +285,8 @@ export default function InterviewFlow({
             setLoading(null);
             if (first) {
                setLate(Boolean(r?.late));
-               setResume(resumed.used > 0 || Boolean(r?.late));
+               // A reload of this tab in the middle: straight back to the question, no "Welcome back".
+               setResume((resumed.used > 0 && readKept<boolean>(`iv-on:${token}`) !== true) || Boolean(r?.late));
                trackPrescreenStep('interview:start', { resumed: resumed.used });
             }
             return resumed;
@@ -251,6 +295,11 @@ export default function InterviewFlow({
       [token]
    );
    const here = useRef(true);
+   useEffect(() => {
+      if (!state) return undefined;
+      writeKept(`iv-on:${token}`, true);
+      return () => writeKept(`iv-on:${token}`, null);
+   }, [state, token]);
    useEffect(() => {
       here.current = true;
       void boot(true);
@@ -314,9 +363,23 @@ export default function InterviewFlow({
 
    // A new card: reset, start the clock, ask for the follow-up's wording (the rule-written one shows meanwhile).
    const qid = q && !q.done ? `${q.id}:${q.level}:${state?.asked}` : null;
+   // Another question: nothing of the one before is on its card.
+   const draftOf = useRef(qid);
+   if (draftOf.current !== qid) {
+      draftOf.current = qid;
+      const kept = qid ? readKept<{ qid: string; pick: string | null; text: string }>(`iv:${token}`) : null;
+      askDraft.current = kept && kept.qid === qid ? { pick: kept.pick, text: kept.text } : null;
+   }
    const qidNow = useRef(qid);
    qidNow.current = qid;
-   const answerNow = useRef<((ask: Ask, raw: RawAnswer) => Promise<void>) | null>(null);
+   const answerNow = useRef<
+      | ((
+           ask: Ask,
+           raw: RawAnswer,
+           extra?: { videoPath?: string | null; evidence?: Evidence; picked?: string | null; unsaved?: boolean }
+        ) => Promise<void>)
+      | null
+   >(null);
    useEffect(() => {
       if (!q || q.done) return;
       shownAt.current = performance.now();
@@ -358,7 +421,7 @@ export default function InterviewFlow({
    const answer = async (
       ask: Ask,
       raw: RawAnswer,
-      extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null } = {}
+      extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null; unsaved?: boolean } = {}
    ) => {
       if (!state || busy) return;
       setBusy(true);
@@ -382,6 +445,7 @@ export default function InterviewFlow({
          looked = true;
          return (await explainSaved(token, seq, lang)) ?? undefined;
       };
+      let lost = false;
       const work = (async () => {
          let cur = state;
          // Words after a refused camera: the refusal is saved first as the failed recording (phoneSteps).
@@ -402,6 +466,10 @@ export default function InterviewFlow({
                videoPath: r.kind === 'video' ? (extra.videoPath ?? null) : null,
                retakes: raw.kind === 'video' ? (raw.retakes ?? 0) : null
             });
+            if (!saved && !extra.unsaved) {
+               lost = true;
+               return state;
+            }
             if (r.kind === 'video' && extra.videoPath && saved) {
                const read = await readSavedVideo(token, seq);
                setLastClip(!read ? 'unread' : read.heard === false && read.why === 'hard' ? 'unclear' : null);
@@ -415,6 +483,16 @@ export default function InterviewFlow({
          return cur;
       })();
       const [next] = await Promise.all([work, talk]);
+      if (lost) {
+         setReply(null);
+         setBusy(false);
+         return hold(
+            () => void answerNow.current?.(ask, raw, extra),
+            () => void answerNow.current?.(ask, raw, { ...extra, unsaved: true })
+         );
+      }
+      heldTries.current = 0;
+      setHeld(null);
       if (ask.kind === 'video' && ask.video && extra.videoPath) {
          const had = state.vids[ask.video]?.unheard ?? 0;
          const now = next.vids[ask.video]?.unheard ?? 0;
@@ -506,6 +584,7 @@ export default function InterviewFlow({
       };
    }, [photo]);
 
+   const videoNow = useRef<((ask: Ask, o: VideoOut) => Promise<void> | void) | null>(null);
    const onVideo = async (ask: Ask, o: VideoOut) => {
       if (o.kind === 'event') {
          if (o.name === 'interview:video_silent') (setSilentMisses((n) => n + 1), setSilentOpen(true));
@@ -525,9 +604,16 @@ export default function InterviewFlow({
       // The choppy-audio test (src/lib/micFilterTest.ts): the group and the file, to listen to both groups later.
       if (o.clip.mic && path)
          trackPrescreenStep('mic_test', { group: o.clip.mic, video: path, seconds: o.clip.seconds, voiced: o.clip.voiced ?? null });
-      // An upload that failed counts as a recording that did not work: the card then offers the other ways.
+      // It did not go up: the recording is kept and sent again on their tap. Going on without it counts as a recording that did
+      // not work, and the card then offers the other ways.
+      if (!path)
+         return hold(
+            () => void videoNow.current?.(ask, o),
+            () => void answerNow.current?.(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: null })
+         );
       return answer(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: path });
    };
+   videoNow.current = onVideo;
    // ── the help rounds ("Almost there") ──
    const turn = async (input: { item: string; result: 'given' | 'cant' | 'later' }) => {
       setBusy(true);
@@ -658,6 +744,7 @@ export default function InterviewFlow({
          content = (
             <TypeBox
                busy={busy}
+               keep={helpKeep(h.item)}
                lang={lang}
                onSend={(text) =>
                   void (async () => {
@@ -680,6 +767,7 @@ export default function InterviewFlow({
          content = (
             <VideoCard
                {...base}
+               keep={`${token}:help:${h.item}`}
                maxSeconds={30}
                onOut={(o) =>
                   void (async () => {
@@ -727,6 +815,23 @@ export default function InterviewFlow({
             />
          );
       }
+   } else if (q?.done) {
+      // The last answer is in and the server is working out whether one thing is left: it was an empty page until then.
+      scene = { bg: 'home', hip: 'h-read', view: 'talk', kick: L('kMore'), lines: [{ text: L('checking'), think: true }] };
+      content = <Body />;
+   } else if (state && q && !q.done && held) {
+      scene = { ...lookOf(q), hip: 'h-sad', view: 'talk', lines: [{ text: L('notSent') }] };
+      content = (
+         <>
+            <Body />
+            <Footer>
+               <Main busy={Boolean(held.sending)} disabled={held.sending} onClick={held.again}>
+                  {held.sending ? L('checking') : L('sendAgain')}
+               </Main>
+               {held.tries >= 3 && !held.sending ? <LinkBtn onClick={held.goOn}>{L('goOnUnsaved')}</LinkBtn> : null}
+            </Footer>
+         </>
+      );
    } else if (state && q && !q.done) {
       const look = lookOf(q);
       const text = wording && wording.id === q.id ? `${q.last ? UI_COPY.last[lang] : ''}${wording.question}` : q.text;
@@ -820,6 +925,7 @@ export default function InterviewFlow({
          content = (
             <VideoCard
                {...base}
+               keep={`${token}:${qid}`}
                maxSeconds={q.maxSeconds ?? 45}
                notHeard={notHeard}
                onOut={(o) => void onVideo(q, o)}
@@ -846,6 +952,7 @@ export default function InterviewFlow({
             <AskCard
                {...base}
                allowType={q.allowType}
+               draft={keptAsk}
                key={qid}
                note={q.sub}
                onNext={(a) =>

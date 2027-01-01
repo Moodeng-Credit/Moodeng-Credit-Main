@@ -2,7 +2,7 @@
 // draws the answer controls for a card's kind and hands the value back. One-tap answers go on by
 // themselves (after a short highlight, IntakeFlow); answers that open more fields fold into a
 // "picked · Change" line and wait for Next.
-import { type ComponentType, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useRef, useState } from 'react';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
@@ -17,7 +17,7 @@ import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI, wholeSentences } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
-import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import { Chips, Fold, GscoreBox, NextButton, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
@@ -77,6 +77,8 @@ type Props = {
    reads?: IntakeReads;
    /** The card pictures are on (switch intake_pictures): a small clay icon before each answer too. Absent = words only. */
    pictures?: boolean;
+   /** What they typed on a card and did not send, by card: held by the flow, so Back loses nothing. */
+   drafts?: Pick<Map<CardId, unknown>, 'get' | 'set'>;
 };
 
 export type EvidenceParts = {
@@ -158,11 +160,44 @@ const endValue = (text: string, value: string) =>
       text
    );
 
-const NextButton = ({ ok, lang, onClick }: { ok: boolean; lang: Lang; onClick: () => void }) => (
-   <PrimaryButton disabled={!ok} onClick={onClick}>
-      {UI.next[lang]}
-   </PrimaryButton>
-);
+/** What a card with more than one field still waits for: that field's own label, or null. Exported for tests. */
+// eslint-disable-next-line react-refresh/only-export-components -- a pure helper of this card
+export const missingOn = (card: CardId, draft: unknown, answers: IntakeAnswers, full: boolean): { en: string; fil: string } | null => {
+   const v = (draft && typeof draft === 'object' ? draft : {}) as Record<string, unknown>;
+   const peso = (n: unknown) => typeof n === 'number' && n > 0;
+   const list = (x: unknown) => Array.isArray(x) && x.length > 0;
+   const first = (...rows: Array<[boolean, { en: string; fil: string }]>) => rows.find(([given]) => !given)?.[1] ?? null;
+   const gscore: [boolean, { en: string; fil: string }] = [!full || v.gscore !== undefined, { en: 'GScore', fil: 'GScore' }];
+   switch (card) {
+      case 'worktime':
+         return first([Boolean(v.type), UI.pickOne], [Boolean(v.days), UI.daysAWeek], [!full || Boolean(v.hours), UI.hoursADay]);
+      case 'sales':
+         return first([peso(draft), UI.salesMonth]);
+      case 'side':
+         return first([list(v.from), UI.fromWhat], [peso(v.amount), UI.aboutMonth]);
+      case 'rent':
+         return first([peso(v.amount), v.mode === 'share' ? UI.rentPart : UI.rentMonth]);
+      case 'bills':
+         return first([peso(v.amount), UI.billsMonth]);
+      case 'billsby':
+         return UI.who;
+      case 'late':
+         return first([peso(v.amount), UI.lateHowMuch]);
+      case 'debts':
+         return first([list(v.who), UI.whoOwe], [peso(v.monthly), UI.payMonth], [Boolean(v.late), UI.anyLate]);
+      case 'mismatch':
+      case 'mismatch2':
+         return first([peso(v.kept), UI.keptMonth]);
+      case 'appdebt':
+         return first([peso(v.total), UI.appTotal], [Boolean(v.why), richAppCard(answers) ? UI.appWhyRich : UI.appWhy], gscore);
+      case 'apphist':
+         return first([Boolean(v.why), UI.appNowWhy], gscore);
+      case 'purpose':
+         return v.v === 'health' ? UI.forWho : UI.whatFor;
+      default:
+         return null;
+   }
+};
 
 export default function IntakeCard({
    card,
@@ -181,13 +216,21 @@ export default function IntakeCard({
    onAddMore,
    evidence,
    reads,
-   pictures
+   pictures,
+   drafts
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
-   const [draft, setDraft] = useState<unknown>(answers[card]);
+   const [draft, setDraft] = useState<unknown>(() => drafts?.get(card) ?? answers[card]);
+   // Typed and not sent yet: still there when they come back to this card (Back used to empty it).
+   useEffect(() => {
+      if (draft !== undefined && draft !== answers[card]) drafts?.set(card, draft);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- what they typed, not the answer it came from
+   }, [draft]);
    const [folded, setFolded] = useState(true);
    const fileRef = useRef<HTMLInputElement>(null);
+   /** They picked more than this card holds: how many it holds (0 = no). */
+   const [tooMany, setTooMany] = useState(0);
    // The papers guide's example sheet over the card (proof / GCash card), or null.
    const [guideSheet, setGuideSheet] = useState<Exclude<GuideKey, 'lands'> | null>(null);
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
@@ -217,6 +260,7 @@ export default function IntakeCard({
       onCommit(v, true);
    };
    const next = () => ok && onCommit(draft, false);
+   const missing = missingOn(card, draft, answers, full);
    // "How do you pay it?" under the rent amount: asked once when the rent card opens.
    const rentNow = (card === 'rent' ? (draft ?? {}) : {}) as { mode?: string; amount?: number | null };
    const rentAmountIn = (rentNow.mode === 'pay' || rentNow.mode === 'share') && Boolean(rentNow.amount);
@@ -355,7 +399,9 @@ export default function IntakeCard({
                className="hidden"
                multiple={MAX_FILES[card as 'proof' | 'bill' | 'gcash'] > 1}
                onChange={(e) => {
-                  const files = e.target.files ? Array.from(e.target.files).slice(0, MAX_FILES[card as 'proof' | 'bill' | 'gcash']) : [];
+                  const most = MAX_FILES[card as 'proof' | 'bill' | 'gcash'];
+                  const files = e.target.files ? Array.from(e.target.files).slice(0, most) : [];
+                  setTooMany((e.target.files?.length ?? 0) > most ? most : 0);
                   if (fileRef.current) fileRef.current.value = '';
                   const add = adding.current && onAddMore;
                   adding.current = false;
@@ -365,6 +411,11 @@ export default function IntakeCard({
                type="file"
             />
             {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
+            {tooMany ? (
+               <p className="text-center text-[14px] font-semibold text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+                  {UI.tooMany(tooMany)[lang]}
+               </p>
+            ) : null}
             {busy ? (
                waitRow
             ) : seen ? (
@@ -506,7 +557,7 @@ export default function IntakeCard({
                      />
                   ) : null}
                </Fold>
-               <NextButton lang={lang} ok={ok} onClick={next} />
+               <NextButton lang={lang} missing={missing} ok={ok} onClick={next} />
             </>
          );
       }
@@ -544,7 +595,7 @@ export default function IntakeCard({
                   />
                   <PesoBox id="intake-side" label={UI.aboutMonth} lang={lang} onChange={(n) => set({ ...v, amount: n })} value={v.amount} />
                </Fold>
-               {v.has === 'yes' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.has === 'yes' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -582,7 +633,7 @@ export default function IntakeCard({
                   />
                   {rentAmountIn ? <RentHow lang={lang} look="signup" rent={rentHow} /> : null}
                </Fold>
-               {pays ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {pays ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -610,7 +661,7 @@ export default function IntakeCard({
                   ]}
                   value={v.none ? 'none' : v.amount != null && quick.includes(v.amount) ? String(v.amount) : null}
                />
-               <NextButton lang={lang} ok={ok} onClick={next} />
+               <NextButton lang={lang} missing={missing} ok={ok} onClick={next} />
             </>
          );
       }
@@ -642,7 +693,7 @@ export default function IntakeCard({
                      value={v.other ?? ''}
                   />
                </Fold>
-               {v.who === 'other' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.who === 'other' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -673,7 +724,7 @@ export default function IntakeCard({
                      value={v.amount}
                   />
                </Fold>
-               {v.v && v.v !== 'no' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.v && v.v !== 'no' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -724,7 +775,7 @@ export default function IntakeCard({
                      value={v.late}
                   />
                </Fold>
-               {v.has === 'yes' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.has === 'yes' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -732,7 +783,7 @@ export default function IntakeCard({
          return (
             <>
                <PesoBox id="intake-sales" label={UI.salesMonth} lang={lang} onChange={(n) => set(n)} value={draft as number | null} />
-               <NextButton lang={lang} ok={ok} onClick={next} />
+               <NextButton lang={lang} missing={missing} ok={ok} onClick={next} />
             </>
          );
       }
@@ -781,6 +832,7 @@ export default function IntakeCard({
                            multiple
                            onChange={(e) => {
                               const files = e.target.files ? Array.from(e.target.files).slice(0, 2) : [];
+                              setTooMany((e.target.files?.length ?? 0) > 2 ? 2 : 0);
                               if (fileRef.current) fileRef.current.value = '';
                               if (files.length && onUploadExtra) onUploadExtra(files);
                            }}
@@ -788,11 +840,16 @@ export default function IntakeCard({
                            type="file"
                         />
                         {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
+                        {tooMany ? (
+                           <p className="text-center text-[14px] font-semibold text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+                              {UI.tooMany(tooMany)[lang]}
+                           </p>
+                        ) : null}
                         {busy ? waitRow : <PrimaryButton onClick={() => fileRef.current?.click()}>{UI.addOther[lang]}</PrimaryButton>}
                      </>
                   )}
                </Fold>
-               {v.v === 'sales' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.v === 'sales' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -809,7 +866,7 @@ export default function IntakeCard({
                   value={v.why}
                />
                {full ? <GscoreBox id="intake-appgscore" lang={lang} onChange={(g) => set(withGscore(v, g))} value={v.gscore} /> : null}
-               <NextButton lang={lang} ok={ok} onClick={next} />
+               <NextButton lang={lang} missing={missing} ok={ok} onClick={next} />
             </>
          );
       }
@@ -846,7 +903,7 @@ export default function IntakeCard({
                   />
                   <GscoreBox id="intake-histgscore" lang={lang} onChange={(g) => set(withGscore(v, g))} value={v.gscore} />
                </Fold>
-               {v.used === 'yes' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.used === 'yes' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -893,7 +950,7 @@ export default function IntakeCard({
                      />
                   )}
                </Fold>
-               {v.v === 'health' || v.v === 'other' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+               {v.v === 'health' || v.v === 'other' ? <NextButton lang={lang} missing={missing} ok={ok} onClick={next} /> : null}
             </>
          );
       }

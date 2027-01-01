@@ -143,7 +143,6 @@ export default function RepayInAppBrowserGate({
             <AskSupportButton
                variant="link"
                label="Still stuck? Message support"
-               context={{ page: 'Repay', step: 'in-app-browser-gate' }}
                topic={`Can't repay inside ${appLabel} — needs to open in a real browser`}
             />
          </div>

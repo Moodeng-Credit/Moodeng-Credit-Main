@@ -11,6 +11,7 @@ import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { otherLanguage } from '@/lib/otherLanguages';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useLoanToRepay } from '@/lib/walletMoneyIn';
 import { formatPointsMajor } from '@/shared/points';
@@ -40,8 +41,8 @@ const ICON_MASK_BASE: React.CSSProperties = {
 const ACCOUNT_ITEMS = [
    { id: 'settings', path: '/account/settings', icon: '/icons/clay/settings.webp' },
    { id: 'loanHistory', path: '/history', icon: '/icons/clay/receipt.webp' },
-   // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
-   { id: 'income', path: '/documents?again=1', icon: '/icons/clay/coins.webp' },
+   // Always reachable (George 2026-12-02): everything they sent, and from there /documents to send one more.
+   { id: 'income', path: '/account/papers', icon: '/icons/clay/coins.webp' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
    { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.webp' }
 ] as const;
@@ -96,7 +97,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Account Settings',
          loanHistory: 'View Loan Transaction History',
-         income: 'Send proof of income',
+         income: 'My papers: see or send',
          affiliate: 'Earn $5 per friend'
       },
       contactItems: {
@@ -125,7 +126,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Mga setting ng account',
          loanHistory: 'Tingnan ang history ng mga loan transaction',
-         income: 'Mag-send ng proof of income',
+         income: 'Mga papel ko: tingnan o mag-send',
          affiliate: 'Kumita ng $5 bawat kaibigan'
       },
       contactItems: {
@@ -154,7 +155,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Pengaturan akun',
          loanHistory: 'Lihat riwayat transaksi pinjaman',
-         income: 'Kirim bukti penghasilan',
+         income: 'Dokumen saya: lihat atau kirim',
          affiliate: 'Dapatkan $5 per teman'
       },
       contactItems: {
@@ -183,7 +184,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'การตั้งค่าบัญชี',
          loanHistory: 'ดูประวัติธุรกรรมเงินกู้',
-         income: 'ส่งหลักฐานรายได้',
+         income: 'เอกสารของฉัน: ดูหรือส่ง',
          affiliate: 'รับ $5 ต่อเพื่อนหนึ่งคน'
       },
       contactItems: {
@@ -212,7 +213,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Cài đặt tài khoản',
          loanHistory: 'Xem lịch sử giao dịch khoản vay',
-         income: 'Gửi bằng chứng thu nhập',
+         income: 'Giấy tờ của tôi: xem hoặc gửi',
          affiliate: 'Nhận $5 cho mỗi người bạn'
       },
       contactItems: {
@@ -454,7 +455,8 @@ export default function Account() {
                      <button
                         key={item.id}
                         type="button"
-                        onClick={() => navigate(item.path)}
+                        // The list has words in English and Filipino; the other languages keep the page they had.
+                        onClick={() => navigate(item.id === 'income' && otherLanguage(locale) ? '/documents?again=1' : item.path)}
                         className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                      >
                         <span className="flex items-center gap-3">

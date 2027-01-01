@@ -133,13 +133,10 @@ export const filipinoCoverageI: Record<string, string> = {
    'Total you’ll repay': 'Kabuuang babayaran mo',
    'All at once': 'Isang bagsakan',
    'In 2 parts': 'Sa 2 hati',
-   'Half each time': 'Kalahati bawat bayad',
    'Repayment date': 'Petsa ng bayad',
    'Your payday': 'Araw ng sahod mo',
    'Tap your payday.': 'I-tap ang araw ng sahod mo.',
-   'Day after your payday': 'Araw pagkatapos ng sahod mo',
-   'Your loan is due the day after, so your salary is in.': 'Due ang loan mo sa araw pagkatapos nito, para pumasok na ang sahod mo.',
-   'We recommend paying the day after, when your salary is in.': 'Mas mabuting magbayad sa sumunod na araw, kapag pumasok na ang sahod mo.',
+   'Your loan is due 2 days after, so your salary is in.': 'Due ang loan mo 2 araw pagkatapos nito, para pumasok na ang sahod mo.',
    'Pick an amount first.': 'Pumili muna ng halaga.',
    'Change the amount': 'Baguhin ang halaga',
    'Above your limit': 'Lampas sa limit mo',
@@ -275,6 +272,18 @@ export const filipinoCoverageI: Record<string, string> = {
    '1 file': '1 file',
    '2 files': '2 files',
    'You told us you can’t get this': 'Sinabi mong hindi mo ito makuha',
+   // FIL: native check
+   'We need a bit more from you': 'Kailangan pa namin ng kaunti mula sa iyo',
+   'One paper is not complete yet. You can add the rest right here.':
+      'May isang papel na hindi pa kumpleto. Puwede mong idagdag ang kulang dito mismo.',
+   'Some papers are not complete yet. You can add the rest right here.':
+      'May mga papel na hindi pa kumpleto. Puwede mong idagdag ang kulang dito mismo.',
+   'One paper is not complete yet.': 'May isang papel na hindi pa kumpleto.',
+   'Some papers are not complete yet.': 'May mga papel na hindi pa kumpleto.',
+   '1 file · not complete yet': '1 file · hindi pa kumpleto',
+   '2 files · not complete yet': '2 files · hindi pa kumpleto',
+   '1 file · reading it now': '1 file · binabasa na namin',
+   '2 files · reading it now': '2 files · binabasa na namin',
    'Only if the team asked you for one more.': 'Kung humingi lang ang team ng isa pa.',
    'Added ✓': 'Na-add na ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':

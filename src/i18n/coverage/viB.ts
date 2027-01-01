@@ -722,8 +722,8 @@ export const vietnameseCoverageB: Record<string, string> = {
       'Tìm kiếm bên dưới, hoặc duyệt qua các chủ đề. Ở mỗi câu trả lời, chỉ cần một lần nhấn là bạn gặp được người thật.',
    'Search help — wallet, cash out, verify…': 'Tìm kiếm trợ giúp — ví, rút tiền, xác minh…',
    'Message the Moodeng team': 'Nhắn tin cho đội ngũ Moodeng',
-   'Payouts, verification, wallets, repayments — anything. We answer here and by email, so you will not miss the reply.':
-      'Rút tiền, xác minh, ví, trả nợ — bất cứ điều gì. Chúng tôi trả lời tại đây và qua email, để bạn không bỏ lỡ phản hồi.',
+   'Payouts, verification, wallets, repayments — anything. A real person answers you on Messenger.':
+      'Rút tiền, xác minh, ví, trả nợ — bất cứ điều gì. Một người thật sẽ trả lời bạn trên Messenger.',
    'Start a conversation': 'Bắt đầu cuộc trò chuyện',
    'We usually reply within a few hours.': 'Chúng tôi thường phản hồi trong vòng vài giờ.',
    Results: 'Kết quả',

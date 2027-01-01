@@ -174,3 +174,9 @@ Deno.test('PDF text has every column: never marked, never refused', () => {
    const doc = normalize(gcash({ money_cut_off: true, transactions: cutRows }), { refuseCutOff: true, text: true });
    assertEquals([doc.readable, doc.money_cut_off], [true, undefined]);
 });
+Deno.test('phone load notices print no price: they are not cut off, other rows with no amount still are', () => {
+   const load = ['Load Payment Submitted: DITO 20', 'Successful Load Payment DITO 20', 'Load Payment Submitted: DATA 50', 'Successful Load Payment DATA 50'].map((d) => row('2026-12-09', d, null));
+   const page = { ...gcash({ transactions: [...load, row('2026-12-09', 'Bank Transfer to a friend', -200)] }), doc_type: 'bank_statement' };
+   assertEquals(moneyCutOff(page), false);
+   assert(moneyCutOff({ ...page, transactions: [...load, ...cutRows.slice(0, 3)] }));
+});

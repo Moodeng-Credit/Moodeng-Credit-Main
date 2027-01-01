@@ -8,7 +8,8 @@ import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 // onboarding's income step (src/views/indonesia/steps/IncomeStep.tsx). Files go to the private
 // income-docs bucket; submit_income_document() records the send and pings the team.
 
-export const MAX_FILES = 6;
+/** What one send takes (submit_income_document, since 2026-12-23), the same as /send. */
+export const MAX_FILES = 10;
 export const MAX_BYTES = 10 * 1024 * 1024;
 /** What the picker asks for: what the paper reader can open. Without HEIC here an iPhone hands its photo over as a JPEG. */
 export const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -31,6 +32,8 @@ export type IncomeDocStatus = {
    file_count: number;
    sent_at: string;
    reason: string | null;
+   /** One word about the paper itself, beside the reason (sawWhy); none on an older server. */
+   why?: string | null;
 } | null;
 
 /** Their latest proof-of-income send (get_my_income_document), or null when none / on error. */
@@ -79,10 +82,10 @@ export const answerIncomeDocQuestionWithPhoto = async (
 /** Too late, or the line broke: we can't tell if it was recorded (stillUsable says no). */
 const noAnswer = () => ({ data: null, error: { message: 'no answer' } });
 
-type UploadedFile = { path: string; name: string; mime: string; size: number };
+export type UploadedFile = { path: string; name: string; mime: string; size: number };
 
 /** One file into their own folder, or the place it is already at from a send that failed on another file. */
-const uploadPaper = async (userId: string, file: File): Promise<UploadedFile | null> => {
+export const uploadPaper = async (userId: string, file: File): Promise<UploadedFile | null> => {
    const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'document';
    const path = await keptUpload(userId, {
       bucket: 'income-docs',
@@ -91,6 +94,34 @@ const uploadPaper = async (userId: string, file: File): Promise<UploadedFile | n
       contentType: file.type
    });
    return path ? { path, name: file.name.slice(0, 200), mime: file.type, size: file.size } : null;
+};
+
+/**
+ * Files that are up already → the sends of one paper, ten at a time (submit_my_paper). Everything is uploaded first, so the sends go
+ * in back to back and the server reads them as one (app_private.history_batch). `onIn` = these are recorded.
+ */
+export const submitPaperBatches = async (
+   paper: string,
+   uploaded: readonly UploadedFile[],
+   terms: { amount?: number | null; repay?: number | null } = {},
+   onIn?: (from: number, count: number) => void
+): Promise<{ ok: true; count: number; id: string | null } | { ok: false; error: 'too_many' | 'failed'; sent?: number }> => {
+   let sent = 0;
+   let id: string | null = null;
+   for (const batch of paperBatches(uploaded)) {
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc(
+            'submit_my_paper' as never,
+            { p_paper: paper, p_files: batch, p_amount: terms.amount ?? null, p_repay: terms.repay ?? null } as never
+         ),
+         SUBMIT_LIMIT_MS
+      ).catch(noAnswer);
+      if (!error || !stillUsable(error)) onIn?.(sent, batch.length);
+      if (error) return { ok: false, error: /too many/i.test(error.message) ? 'too_many' : 'failed', ...(sent ? { sent } : {}) };
+      sent += batch.length;
+      id = typeof data === 'string' ? data : null;
+   }
+   return { ok: true, count: sent, id };
 };
 
 /**
@@ -120,25 +151,8 @@ export const uploadIncomeDocuments = async (
       uploaded.push(sent);
       options.onFileDone?.();
    }
-   if (options.paper && uploaded.length) {
-      // Everything is uploaded first, so the sends go in back to back and the server reads them as one.
-      let sent = 0;
-      let id: string | null = null;
-      for (const batch of paperBatches(uploaded)) {
-         const { data, error } = await inTime(
-            supabase.rpc(
-               'submit_my_paper' as never,
-               { p_paper: options.paper, p_files: batch, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
-            ),
-            SUBMIT_LIMIT_MS
-         ).catch(noAnswer);
-         if (!error || !stillUsable(error)) forgetKept(files.slice(sent, sent + batch.length));
-         if (error) return { ok: false, error: /too many/i.test(error.message) ? 'too_many' : 'failed', ...(sent ? { sent } : {}) };
-         sent += batch.length;
-         id = typeof data === 'string' ? data : null;
-      }
-      return { ok: true, count: sent, id };
-   }
+   if (options.paper && uploaded.length)
+      return submitPaperBatches(options.paper, uploaded, options, (from, n) => forgetKept(files.slice(from, from + n)));
    const { data: sentId, error: submitError } = !uploaded.length
       ? { data: null, error: new Error('nothing uploaded') }
       : await inTime(

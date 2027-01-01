@@ -668,9 +668,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('288 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement + 1 for the wait + 5 for a locked GCash file + 1 for the missing history by name + 5 for an account in another currency + 3 net for who uses the account), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('289 keys (1 while the photos open + 214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement + 1 for the wait + 5 for a locked GCash file + 1 for the missing history by name + 5 for an account in another currency + 3 net for who uses the account), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(288);
+      expect(keys).toHaveLength(289);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

@@ -15,6 +15,7 @@ import { useUsdcRate } from '@/lib/useUsdcRate';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card as GoldCard, StepHead } from '@/views/indonesia/ui';
 import { GoldButton, shortAddress } from '@/views/indonesia/walt/waltUi';
+import { RepayHelpRow } from '@/views/repay/RepayStory';
 
 // "Send to Maya": cash out from the Moodeng wallet (USDC on Base) to the borrower's Maya
 // (USDC on Solana) through a Relay one-time address on Base. Maya can hold and sell USDC, but only
@@ -529,7 +530,10 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
                {got != null && phase !== 'refund' && <p className="text-[13px] font-semibold text-[var(--ink)]">{peso(got, phpRate)}</p>}
             </div>
             {phase === 'done' ? (
-               <GoldButton onClick={onDone}>Done</GoldButton>
+               <>
+                  <GoldButton onClick={onDone}>Done</GoldButton>
+                  <RepayHelpRow about="My money is not in Maya yet." label="Not in Maya yet? Ask us" source="withdraw_maya_done" />
+               </>
             ) : phase === 'tracking' ? null : phase === 'stuck' ? (
                <>
                   <GoldButton

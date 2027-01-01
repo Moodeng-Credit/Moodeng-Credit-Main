@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
-import { useOpenfort } from '@/lib/web3/openfort';
+import { useOpenfort } from '@/lib/web3/openfort/OpenfortContext';
 import { isCashoutHoldCode } from '@/lib/web3/openfort/walletFaceGate';
 import { startCashoutUnlockCheck } from '@/lib/withdraw/cashoutFaceGate';
 

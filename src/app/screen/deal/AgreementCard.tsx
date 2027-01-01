@@ -154,7 +154,8 @@ export default function AgreementCard({
                </div>
             ))}
             <div className="mt-1 flex flex-col gap-1">
-               <div className="flex h-[46px] items-end gap-2 border-b-2 border-[#3b2f4a] pb-0.5 dark:border-[#d9cfe8]">
+               {/* The line to sign gets tapped: it puts them in the box where the name is typed. */}
+               <label className="flex h-[46px] items-end gap-2 border-b-2 border-[#3b2f4a] pb-0.5 dark:border-[#d9cfe8]" htmlFor={id}>
                   <span aria-hidden="true" className="pb-1 text-[15px] font-bold leading-none text-[#7b6b8c] dark:text-[#b9abcc]">
                      ✕
                   </span>
@@ -167,7 +168,7 @@ export default function AgreementCard({
                   >
                      {signed}
                   </span>
-               </div>
+               </label>
                <div className="flex items-baseline justify-between gap-3 text-[13px] leading-[17px] text-[#7b6b8c] dark:text-[#b9abcc]">
                   <span>{copy.signature}</span>
                   <span>{today}</span>

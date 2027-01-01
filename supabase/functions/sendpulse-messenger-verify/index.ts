@@ -26,6 +26,7 @@ import {
 import { loadBorrowSteps, loadNextStep } from '../_shared/botNextStep.ts';
 import { botMessageStats } from '../_shared/botMessageStats.ts';
 import { saveBotLocale } from '../_shared/messengerSupport.ts';
+import { chatOf } from '../_shared/teamPostMoves.ts';
 import { callTelegramApi, sendTelegramMessage } from '../_shared/telegram.ts';
 import { testAccountRow } from '../_shared/testAccount.ts';
 import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking.ts';
@@ -141,8 +142,8 @@ const announceWhatsAppContact = async (svc: Svc, userId: string, phone: string |
       });
       if (!card) return;
       const who = borrower.username ? ` (@${borrower.username})` : '';
-      await sendTelegramMessage(chat, `💬 ${personName(borrower)}${who} connected WhatsApp: ${card.phone_number}\nTap the card → Add to contacts.`);
-      await callTelegramApi('sendContact', { chat_id: chat, ...card });
+      const sent = await sendTelegramMessage(chat, `💬 ${personName(borrower)}${who} connected WhatsApp: ${card.phone_number}\nTap the card → Add to contacts.`);
+      await callTelegramApi('sendContact', { chat_id: chatOf(sent, chat), ...card });
    } catch (err) {
       console.error('sendpulse-messenger-verify: whatsapp contact card failed', err instanceof Error ? err.message : err);
    }

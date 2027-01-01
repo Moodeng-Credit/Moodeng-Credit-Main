@@ -22,17 +22,15 @@ export default function BothPapers({ pair, language }: { pair: PairCard; languag
                {pair.sameAccount ? w.footAccount : w.footPay}
             </span>
          </h3>
-         <div className="grid grid-cols-2 gap-2">
+         {/* Plain words: as two filled boxes they were tapped like buttons (30 days to 2027-01-01). */}
+         <div className="grid grid-cols-2 gap-3">
             {halves.map(({ icon: Icon, name, job }) => (
-               <p
-                  className="flex min-w-0 flex-col gap-0.5 rounded-[12px] bg-[#f3ecff] px-3 py-2 text-[13px] leading-[17px] dark:bg-[#2a1740]"
-                  key={name}
-               >
+               <p className="flex min-w-0 flex-col gap-0.5 text-[13px] leading-[17px]" key={name}>
                   <span className="flex items-start gap-1.5 font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
                      <Icon aria-hidden="true" className="mt-px shrink-0 text-[#6b55f7] dark:text-[#b4a6ff]" size={15} strokeWidth={2.5} />
                      {name}
                   </span>
-                  <span className="font-semibold text-[#5a45e0] dark:text-[#b4a6ff]">{job}</span>
+                  <span className="pl-[21px] text-[#594d65] dark:text-[#d9cfe8]">{job}</span>
                </p>
             ))}
          </div>

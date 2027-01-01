@@ -11,6 +11,7 @@
 // for a person, whose approval settles it (app_private.paper_held). Pure: the admin page reads this file too.
 import { isLoanLine } from './deductionType.ts';
 import { isName, type NameLevel, nameLevel } from './nameLevel.ts';
+import type { NotLooked } from './notLooked.ts';
 import { madeUpSigns, manilaDay, type Printed } from './paperFake.ts';
 
 export const PAPER_CHECKS_SWITCH = 'paper_checks';
@@ -39,6 +40,18 @@ export type PaperChecks = {
     * it (an unreadable photo between the pages of a money history) they are only told to the team, like the tag above.
     */
    made_up?: string[];
+   /**
+    * A look at it got no answer (notLooked.ts). Not in `hold`: that waits for a person and tells the borrower so, and this is our failure. But
+    * nothing says yes by itself while it is there (app_private.papers_not_looked), and a later look takes it away.
+    */
+   not_looked?: NotLooked;
+   /** Found by that later look, which decides nothing: a person does. */
+   late_find?: true;
+   /**
+    * Balances that do not follow in the text of the PDF itself (printedBreaks.ts), never what our reader may have copied wrong. A link with one is
+    * for a person (app_private.link_signs). Not in `hold`: the loan form has its own rule for a history.
+    */
+   numbers?: string[];
    /** Payslips that list loans: pesos taken from this pay, and due but not taken. */
    loans?: { taken: number; not_taken: number; lines: LoanLine[] };
 };
@@ -178,6 +191,13 @@ export const withSample = (c: PaperChecks | null, words: string[]): PaperChecks 
    return { ...base, hold: [...base.hold.filter((h) => h !== 'sample'), 'sample'], sample: words.slice(0, 5) };
 };
 
+/** Nothing open = without it. Pure. */
+export const withNotLooked = (c: PaperChecks | null, open: NotLooked | null): PaperChecks | null => {
+   if (!open && !c?.not_looked) return c;
+   const { not_looked: _was, ...rest } = c ?? UNREAD;
+   return open ? { ...rest, not_looked: open } : rest;
+};
+
 /**
  * A later look at a saved paper (after their ID check, a run over old papers) compares the name again but does not open the
  * file. What the file and the print said when it came stays. Pure.
@@ -195,7 +215,15 @@ export const keepFound = (now: PaperChecks | null, before: unknown): PaperChecks
    const signs = words(was.made_up);
    if (signs.length) out = withMadeUp(out, [...new Set([...(out?.made_up ?? []), ...signs])], held('made_up') || !!out?.hold.includes('made_up'));
    const sample = words(was.sample);
-   return sample.length && !out?.sample ? withSample(out, sample) : out;
+   if (sample.length && !out?.sample) {
+      const base: PaperChecks = withSample(out, sample);
+      // Only told, not held (a history page): that stays too.
+      out = held('sample') ? base : { ...base, hold: base.hold.filter((h) => h !== 'sample') };
+   }
+   const numbers = words(was.numbers);
+   if (numbers.length && !out?.numbers) out = { ...(out ?? UNREAD), numbers };
+   if (was.not_looked && !out?.not_looked) out = withNotLooked(out, was.not_looked as NotLooked);
+   return was.late_find === true ? { ...(out ?? UNREAD), late_find: true } : out;
 };
 
 /** The AI stamp in a file's tag, as fileMarkers words it. A maker's own name ("carries a … tag") has its own rule. Pure. */

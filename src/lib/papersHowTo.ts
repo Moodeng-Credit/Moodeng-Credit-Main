@@ -4,7 +4,7 @@
 // - the app is never asked when the paper said it. Else they pick once, and later guides open on it (guidePick);
 // - an app whose way in we could not confirm gets the plain steps and "Still stuck? …": never a menu name we are not sure of.
 // Pure, but for guidePick / saveGuidePick. The card: @/components/papersGuide/AppGuide.
-import { type FaultPaper, paperApp, type PaperFault, shortHistoryDays } from '@/lib/paperFaults';
+import { daysWords, type FaultPaper, nextSlip, paperApp, type PaperFault, shortHistoryDays } from '@/lib/paperFaults';
 import {
    EARNING_WAYS,
    type GuideFix,
@@ -115,14 +115,16 @@ export function monthsToPick(paper: Pick<FaultPaper, 'id' | 'from'>, days: Days,
 /**
  * What the guide has to fix. shots = it is about screenshots: an app with a PDF still opens on the PDF, from its first step, and
  * the screenshots way says what to fix; only = never the PDF (they could not open it); other = the account they sent from is not
- * the one we need.
+ * the one we need; top = the screenshots, from their first step (they started below the top of the list): the PDF stays a tap away.
  */
-type Plan = { fix: GuideFix; shots?: true; only?: true; other?: true };
+type Plan = { fix: GuideFix; shots?: true; only?: true; other?: true; top?: true };
 
 /** A money history. Null = no guide: write to us. Pure. */
 function historyPlan(paper: Pick<FaultPaper, 'id'>, { code, variant }: Pick<PaperFault, 'code' | 'variant'>): Plan | null {
    switch (code) {
       case 'short_history':
+         if (variant === 'middle') return { fix: 'list', top: true };
+         if (variant === 'pages') return { fix: 'file' };
          return variant === 'one_screen' ? { fix: 'end', shots: true } : { fix: 'dates' };
       case 'old_history':
          // Nothing newer in that account: the guide asks which one they use now.
@@ -134,10 +136,11 @@ function historyPlan(paper: Pick<FaultPaper, 'id'>, { code, variant }: Pick<Pape
       case 'locked_pdf':
          return variant === 'give_up' ? { fix: 'whole', shots: true, only: true } : { fix: 'password' };
       case 'no_money':
-         return { fix: 'list', other: true };
+         // The right account, only its front page.
+         return variant === 'summary' ? { fix: 'file' } : { fix: 'list', other: true };
       case 'wrong_paper':
          if (variant === 'home_screen') return { fix: 'list', shots: true };
-         return paper.id === 'papers_pay_lands' && variant === 'plain' ? { fix: 'list', other: true } : { fix: 'list' };
+         return paper.id === 'papers_pay_lands' && variant !== 'other_name' ? { fix: 'list', other: true } : { fix: 'list' };
       case 'garbled_print':
          return null;
       default:
@@ -279,11 +282,11 @@ export function historyGuide(
    const months = monthsToPick(paper, days, lang) ?? (asked ? monthsToPick(paper, wholeAsk(now), lang) : null);
    const file = fileRoute(app);
    const shots = own.find((r) => r.verified && r.output === 'screenshots') ?? null;
-   const wants = way ? way !== 'shots' : !plan.only;
+   const wants = way ? way !== 'shots' : !plan.only && !plan.top;
    const route = wants && file && !(file.by_month && !months) ? file : shots;
    const isPdf = route !== null && route === file;
    // The mistake was in the screenshots, or they never made this PDF: from its first step.
-   const fromStart = isPdf && (way === 'easier' || plan.shots === true);
+   const fromStart = (isPdf && (way === 'easier' || plan.shots === true)) || (!isPdf && plan.top === true);
    const range = { from: days.ranges[0].from, to: days.ranges[days.ranges.length - 1].to };
    const lines = joined((route ?? HOWTO.other.routes[0]).steps, lang, isPdf).map((s) => ({
       ...s,
@@ -445,12 +448,16 @@ export function openGuide(
       const what = fault.code === 'short_earnings' ? monthsBefore(paper, lang) : fault.code === 'old_history' ? thisMonth(lang) : null;
       return { guide: otherGuide(picks.earnings, fix === 'newest' ? 'dates' : fix, what, lang), asked: 'earnings' };
    }
-   if (fault.code === 'half_month')
-      return { guide: otherGuide('payslip_halves', 'dates', otherHalf(paper, fault.variant, lang), lang), asked: null };
+   if (fault.code === 'half_month') {
+      // Several employers: the one that is missing of the job they have now, when the row names it.
+      const next = fault.variant === 'employers' ? nextSlip(paper) : null;
+      const what = next ? daysWords(next, lang === 'fil') : otherHalf(paper, fault.variant, lang);
+      return { guide: otherGuide('payslip_halves', 'dates', what, lang), asked: null };
+   }
    // The card already says how it came: a photo of a paper, or a photo of a screen.
-   if (fault.variant === 'corners' || fix === 'still' || fix === 'light' || fix === 'close')
+   if (fault.variant === 'corners' || fault.variant === 'covered' || fix === 'still' || fix === 'light' || fix === 'close')
       return { guide: otherGuide('payslip_paper', fix, null, lang), asked: null };
-   if (fault.variant === 'glare' || fault.variant === 'give_up')
+   if (fault.variant === 'glare' || fault.variant === 'low_res' || fault.variant === 'give_up')
       return { guide: otherGuide('payslip_site', 'clear', null, lang), asked: null };
    if (!isPick(PAYSLIP_WAYS, picks.payslip)) return { pick: 'payslip' };
    return { guide: otherGuide(picks.payslip, fix, null, lang), asked: 'payslip' };

@@ -216,6 +216,7 @@ function Notes({ items }: { items: string[] }) {
  * The file picker (several files, PDF or pictures, never `capture`). On Android's Facebook / Messenger
  * browser a picker that never opened is noticed (the existing PickerHelp watch) and reported as blocked.
  */
+const PICKER_OPENING_MS = 1500;
 function useFilePick(onFiles: (f: File[]) => void, onBlocked: () => void) {
    const input = useRef<HTMLInputElement>(null);
    const watch = usePickerWatch();
@@ -242,8 +243,25 @@ function useFilePick(onFiles: (f: File[]) => void, onBlocked: () => void) {
          type="file"
       />
    );
-   const open = () => (meta ? watch.open(input.current) : input.current?.click());
-   return { el, open };
+   // The phone's own picker can take a second to come up, and a page that does not move gets tapped again: the button says
+   // it is opening, until the picker took over or that second is gone.
+   const [opening, setOpening] = useState(false);
+   useEffect(() => {
+      if (!opening) return undefined;
+      const over = () => setOpening(false);
+      const timer = window.setTimeout(over, PICKER_OPENING_MS);
+      window.addEventListener('focus', over);
+      return () => {
+         window.clearTimeout(timer);
+         window.removeEventListener('focus', over);
+      };
+   }, [opening]);
+   const open = () => {
+      setOpening(true);
+      if (meta) watch.open(input.current);
+      else input.current?.click();
+   };
+   return { el, open, opening };
 }
 
 type Busy = null | 'checking' | 'unlocking' | 'sending';
@@ -752,7 +770,21 @@ export function useStatementStep({
    const pick = useFilePick(
       (f) => void onFiles(f),
       () => (mark('problem', 'picker_blocked'), go('block'))
+   );   /** The button that opens their photos and files. */
+   const pickMain = (label: string, mark?: () => void) => (
+      <Main
+         picks
+         busy={pick.opening}
+         disabled={pick.opening}
+         onClick={() => {
+            mark?.();
+            pick.open();
+         }}
+      >
+         {pick.opening ? L('h_opening') : label}
+      </Main>
    );
+
    const prov = providerOf(app);
    const name = prov.name ?? '';
    /** The quiet swap on the steps: "My app can't make a file" → screenshots; back: "Get the {app} file instead". */
@@ -844,9 +876,7 @@ export function useStatementStep({
             <Card
                actions={
                   <>
-                     <Main onClick={() => ((routeMark.current = show.shots ? 'screenshots' : 'file'), pick.open())}>
-                        {L(show.shots ? 'h_add' : 'h_add_file')}
-                     </Main>
+                     {pickMain(L(show.shots ? 'h_add' : 'h_add_file'), () => (routeMark.current = show.shots ? 'screenshots' : 'file'))}
                      {pick.el}
                   </>
                }
@@ -895,7 +925,7 @@ export function useStatementStep({
             <Card
                actions={
                   <>
-                     <Main onClick={() => ((routeMark.current = 'file'), pick.open())}>{L('h_add')}</Main>
+                     {pickMain(L('h_add'), () => (routeMark.current = 'file'))}
                      {pick.el}
                   </>
                }
@@ -929,7 +959,7 @@ export function useStatementStep({
                         {b.main === 'send' ? (
                            <Main onClick={() => void send()}>{pages === 1 ? L('u_send1') : L('u_send', { n: pages })}</Main>
                         ) : (
-                           <Main onClick={pick.open}>{b.main === 'add' ? L('h_add') : L('u_more')}</Main>
+                           pickMain(b.main === 'add' ? L('h_add') : L('u_more'))
                         )}
                         {b.another ? (
                            <button className="go dash rise" onClick={pick.open} type="button">
@@ -1169,9 +1199,7 @@ export function useStatementStep({
             <Card
                actions={
                   <>
-                     <Main onClick={() => ((routeMark.current = photo ? 'photo' : 'website'), pick.open())}>
-                        {L(photo ? 'ad_btn' : 'wb_btn')}
-                     </Main>
+                     {pickMain(L(photo ? 'ad_btn' : 'wb_btn'), () => (routeMark.current = photo ? 'photo' : 'website'))}
                      {pick.el}
                   </>
                }
@@ -1309,7 +1337,7 @@ export function useStatementStep({
                   cutPdf ? (
                      <Main onClick={() => (setWantShots(false), go('howto'))}>{L('p_cut_pdf', { app: name })}</Main>
                   ) : (
-                     <Main onClick={pick.open}>{L('p_blur_btn')}</Main>
+                     pickMain(L('p_blur_btn'))
                   )
                }
                links={cutPdf ? <LinkBtn onClick={pick.open}>{L('p_cut_shot')}</LinkBtn> : undefined}
@@ -1358,7 +1386,7 @@ export function useStatementStep({
          scene = oops([{ text: L('p_name') }], 'h-note');
          card = (
             <Card
-               actions={<Main onClick={pick.open}>{L('p_name_btn')}</Main>}
+               actions={pickMain(L('p_name_btn'))}
                links={<LinkBtn onClick={() => ((saidMine.current = true), mark('holder_mine'), go('upload'))}>{L('p_name_link')}</LinkBtn>}
             >
                {pick.el}
@@ -1372,7 +1400,7 @@ export function useStatementStep({
             <Card
                actions={
                   <>
-                     <Main onClick={pick.open}>{L('p_block_again')}</Main>
+                     {pickMain(L('p_block_again'))}
                      <button className="go quiet rise" onClick={() => go('browser')} type="button">
                         {sendPage.browser ? L('b_open', { b: sendPage.browser }) : L('x_send')}
                      </button>
@@ -1484,9 +1512,7 @@ export function useStatementStep({
                {lost ? (
                   <Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>
                ) : (
-                  <Main onClick={pick.open}>
-                     {esc.level === 3 ? L('x_add') : view === 'howto' && !howToShow(prov.routes, wantShots).shots ? L('h_add_file') : L('h_add')}
-                  </Main>
+                  pickMain(esc.level === 3 ? L('x_add') : view === 'howto' && !howToShow(prov.routes, wantShots).shots ? L('h_add_file') : L('h_add'))
                )}
                {pick.el}
             </>

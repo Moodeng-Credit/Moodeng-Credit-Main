@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CheckCircle2, Languages, Sun, Timer } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import { readKept, useKept, useLostFile } from '@/lib/keptField';
 import { useSendInBrowser } from '@/components/SendInBrowser';
 import SlideAcross from '@/components/slide/SlideAcross';
 import { SLIDE_WORDS } from '@/components/slide/slideWords';
@@ -10,6 +11,7 @@ import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 import VideoFaultCard from '@/components/VideoFaultCard';
 import LoadFilm from '@/components/waiting/LoadFilm';
 
+import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
 import { browserHint, canRecordHere, useClip } from '@/app/screen/intake/interviewCards/useClip';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXCUSE_COPY, type ExcuseId, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
@@ -142,8 +144,8 @@ export default function VideoAnswersStep({
    const [problem, setProblem] = useState<VideoFaultId | null>(null);
    /** They said no, or the phone did: which one, once the browser told us. */
    const [denied, setDenied] = useState<VideoFaultId | null>(null);
-   const [typing, setTyping] = useState(preview === 'typing');
-   const [typed, setTyped] = useState('');
+   const [typing, setTyping] = useState(preview === 'typing' || Boolean(readKept<string>('loan:video-typed')));
+   const [typed, setTyped] = useKept('loan:video-typed', '');
    /** Under what they type: an excuse instead of an answer, or it did not send. */
    const [typedNote, setTypedNote] = useState<string | null>(null);
    const pushes = useRef(0);
@@ -195,6 +197,7 @@ export default function VideoAnswersStep({
       if (!preview) void open();
    }, [open, preview]);
 
+   const lostClip = useLostFile('loan:video-clip', rec.phase === 'preview').lost;
    const clipUrl = useMemo(
       () => (rec.clip && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(rec.clip.blob) : null),
       [rec.clip]
@@ -726,6 +729,11 @@ export default function VideoAnswersStep({
                <Chip icon={<Sun aria-hidden="true" className="size-4" />}>{t.place}</Chip>
                <Chip icon={<CheckCircle2 aria-hidden="true" className="size-4" />}>{t.appears}</Chip>
             </ul>
+         ) : null}
+         {lostClip ? (
+            <p className="text-center text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]" data-testid="lost-recording" role="status">
+               {CARD_STRINGS.lostClip[language]}
+            </p>
          ) : null}
          <PrimaryButton onClick={record}>{t.record}</PrimaryButton>
          <GhostButton onClick={() => setExcuse('list')}>{EXCUSE_COPY.link[language]}</GhostButton>

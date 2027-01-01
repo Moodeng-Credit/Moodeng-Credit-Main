@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { dupAccountLine, type DupEvent } from './duplicateAccount.ts';
+import { dupAccountLine, type DupEvent, refusalSaidIt } from './duplicateAccount.ts';
 
 const NEW = '00000000-0000-4000-8000-000000000002';
 const OLD = '00000000-0000-4000-8000-000000000001';
@@ -44,4 +44,16 @@ Deno.test('merged: one line naming where Facebook now opens, linking the kept ac
       line,
       `🔀 @fb_shell signed in to both accounts and moved Facebook to @phone_one (same home internet). Facebook now opens @phone_one · https://moodeng.app/admin/user/${OLD}`
    );
+});
+
+Deno.test('one post for one second account: silent when the refused Messenger said it, and only then', () => {
+   const refused = (other: string, created_at: string) => ({ other_user_id: other, created_at });
+   assertEquals(refusalSaidIt(ev(), [refused(OLD, '2026-12-28T10:59:01Z')]), true);
+   // Found another way (the same phone, the same ID): nothing said it yet.
+   assertEquals(refusalSaidIt(ev({ via: ['same phone number'] }), []), false);
+   // Something they did themselves is news.
+   assertEquals(refusalSaidIt(ev({ kind: 'not_me' }), [refused(OLD, '2026-12-28T10:59:01Z')]), false);
+   // The refusal is told once a day: a second first account on that day was not in it.
+   assertEquals(refusalSaidIt(ev(), [refused('x', '2026-12-28T08:00:00Z'), refused(OLD, '2026-12-28T10:59:01Z')]), false);
+   assertEquals(refusalSaidIt(ev(), [refused('x', '2026-12-20T08:00:00Z'), refused(OLD, '2026-12-28T10:59:01Z')]), true);
 });

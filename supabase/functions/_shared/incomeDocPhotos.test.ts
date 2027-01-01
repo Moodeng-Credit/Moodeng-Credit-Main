@@ -20,7 +20,8 @@ import type { PhotoCheck } from './statementGambling.ts';
 import { brokenPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
-const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
+const { setLineStore } = await import('./claudeLine.ts');
+const { analyseIncomeDocument, BLOCKED_LINE, openScreeningCard, paperReadLine, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
 const { GAMBLING_DECIDED_BY } = await import('./incomeDocGambling.ts');
 const { incomePost } = await import('./incomePost.ts');
 
@@ -313,6 +314,12 @@ e2e('whole read, Gemini down: told to the team, not approved, nobody turned down
    assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['warn', 'not_checked', [GAMBLING_UNCHECKED_FLAG]]);
    assertEquals([w.doc().decision ?? null, w.doc().verdict, w.user().loan_access_status], [null, 'needs_review', 'pending']);
    assert(/couldn’t be checked for gambling/.test(toTeam(sent)));
+   // The card waits for a yes or no: kept, so a decision made anywhere closes it. One that approved itself is not kept.
+   const papers = (from: typeof w) => (from.tables.admin_message_refs ?? []).filter((r: Any) => r.kind === 'paper').map((r: Any) => [r.ref_id, r.user_id, r.asks, r.original_payload.name, r.original_payload.links.length > 0]);
+   assertEquals(papers(w), [[D(1), U, true, 'Ana Cruz', true]]);
+   const clean = world();
+   await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(clean.svc, D(1), 'key'));
+   assertEquals(papers(clean), []);
    assert(!/No gambling ✅|✅ No gambling/.test(toTeam(sent)));
 });
 
@@ -937,4 +944,112 @@ e2e('a payslip: the screenshot is asked once for all payslips, and the history n
    const cash = withId('Ana Demo Cruz', { docs: [send(1), earlier([{ id: 'p3', a: 'cash' }])] });
    await run(null, () => analyseIncomeDocument(cash.svc, D(1), 'key'), DATED_SLIP);
    assertEquals(ids(cash.doc()), ['p1', 'p2']);
+});
+
+e2e('our database does not say whether another account sent it: no automatic yes, the team is told, they are not', async () => {
+   proofread = {};
+   const good = world();
+   await readIt(good);
+   assertEquals([good.doc().decision, flagCodes(good.doc()).includes('other_accounts_not_checked')], ['approved', false]);
+   const w = world();
+   const from = w.svc.from.bind(w.svc);
+   const none: Any = new Proxy({}, { get: (_t, k) => (k === 'then' ? (ok: Any) => ok({ data: null, error: { message: 'timeout' } }) : () => none) });
+   const svc = { ...w.svc, rpc: w.svc.rpc, storage: w.svc.storage, from: (table: string) => {
+      const q = from(table);
+      return new Proxy(q, { get: (t, k: string) => (k === 'select' ? (...a: Any[]) => {
+         const next = t.select(...a);
+         return new Proxy(next, { get: (n, j: string) => (j === 'overlaps' ? () => none : typeof n[j] === 'function' ? n[j].bind(n) : n[j]) });
+      } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+   } } as Any;
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(svc, D(1), 'key'));
+   const d = w.doc();
+   assertEquals([d.decision ?? null, flagCodes(d).includes('other_accounts_not_checked')], [null, true]);
+   assertEquals(d.checks.find((c: Any) => c.key === 'unique').status, 'skip');
+   assert(!/another account|other account/i.test(toBorrower(sent)));
+});
+
+e2e('their answers would approve it, and nobody looked for changed numbers yet: the yes waits for that look', async () => {
+   proofread = {};
+   const photos = CLEAN.map((t) => line(t));
+   for (const on of [true, false]) {
+      const w = world();
+      await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+      assertEquals(w.doc().decision, 'approved', 'the switch was off then');
+      Object.assign(w.doc(), { decision: null, decided_by: null, questions: [{ id: 'q1', en: 'Who pays you?' }], answers: [{ id: 'q1', a: 'Test Employer' }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+      if (on) w.tables.telegram_bot_settings.push({ key: 'changed_numbers', value: 'on' });
+      const sent = await run(photos, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      const d = w.doc();
+      assertEquals([d.decision ?? null, flagCodes(d).includes('numbers_not_checked'), d.checks.some((c: Any) => c.held_yes)], [on ? null : 'approved', on, on]);
+      if (on) assert(!/look changed|not looked at/i.test(toBorrower(sent)));
+   }
+});
+
+e2e('Claude is the reader, and the pictures were read by the backup reader: a person looks, they are told nothing; read by Claude it approves itself', async () => {
+   proofread = {};
+   const photos = CLEAN.map((t) => line(t));
+   try {
+      // failed = Claude could not; 21 hours = no batch came; answered = Claude read it; null = Gemini is the reader.
+      const old = new Date(Date.now() - 21 * 3_600_000).toISOString();
+      for (const [row, marked] of [[{ status: 'failed', answer: null }, true], [{ status: 'waiting', answer: null, asked_at: old }, true], [{ status: 'answered', answer: HISTORY }, false], [null, false]] as Any[]) {
+         const w = world();
+         w.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' }, ...(row ? [{ key: 'paper_reader', value: 'claude' }, { key: 'paper_retry', value: 'on' }] : []));
+         setLineStore({ on: () => Promise.resolve(!!row), find: () => Promise.resolve(row), add: () => Promise.resolve() });
+         const sent = await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+         const d = w.doc();
+         const label = JSON.stringify(row?.status ?? 'gemini');
+         assertEquals([d.decision ?? null, flagCodes(d).includes('backup_reader_only'), d.extracted.backup_read ?? false, d.checks.some((c: Any) => c.held_yes)], [marked ? null : 'approved', marked, marked, false], label);
+         assertEquals([d.verdict, d.checks.find((c: Any) => c.key === 'authentic').status], marked ? ['needs_review', 'skip'] : ['looks_good', 'pass'], label);
+         assert(!/backup reader|changed number/i.test(toBorrower(sent) + toOpinion(sent)), label);
+         if (marked) assert(/backup reader, which does not see changed numbers/.test(toTeam(sent)), label);
+      }
+   } finally {
+      setLineStore(null);
+   }
+});
+
+// ── one paper, one post (postedCard.ts) ──
+const team = (sent: string[]) => sent.filter((s) => s.includes('api.telegram.org') && s.includes('/sendMessage ')).map((s) => JSON.parse(s.slice(s.indexOf(' {') + 1)) as { chat_id: string; text: string; reply_to_message_id?: number; reply_markup?: unknown });
+e2e('one result card: under their open pre-screening card, with one line in the paper’s own thread', async () => {
+   const withCard = (decision: string | null) => {
+      const w = world();
+      w.tables.pre_screenings = [{ user_id: U, created_at: new Date().toISOString(), team_card: { chat: '-2', msg: 77 }, team_decision: decision }];
+      return w;
+   };
+   const posts = team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard(null).svc, D(1), 'key')));
+   assertEquals(posts.map((p) => p.chat_id), ['-1', '-2', '-1']);
+   assert(posts[0].text.startsWith('📄 Proof of income from Ana Cruz'), posts[0].text);
+   // The card with its buttons is where the team decides: under the pre-screening card.
+   assertEquals(posts[1].reply_to_message_id, 77);
+   assert(posts[1].reply_markup, 'the card under the pre-screening card has the buttons');
+   // The paper's own thread gets one line, no buttons.
+   assertEquals([posts[2].reply_to_message_id, posts[2].reply_markup], [1, undefined]);
+   assertEquals(posts[2].text, `📄 Paper read: ${posts[1].text.split('\n')[0]}\nThe card is under their pre-screening card.`);
+   // Both in one group (their kinds have the same area, 2027-01-01): still under the pre-screening card, and no line about it.
+   const one = withCard(null);
+   one.tables.pre_screenings[0].team_card.chat = '-1';
+   assertEquals(team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(one.svc, D(1), 'key'))).map((p) => [p.chat_id, p.reply_to_message_id]), [['-1', undefined], ['-1', 77]]);
+   // Decided already, or no card: the card goes under the paper's first post, nothing in the other group.
+   assertEquals(team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard('good').svc, D(1), 'key'))).map((p) => p.chat_id), ['-1', '-1']);
+});
+e2e('the same paper read again: the first post and its files never go out twice', async () => {
+   const w = world();
+   const files = (sent: string[]) => sent.filter((s) => /\/send(Photo|MediaGroup|Document) /.test(s)).length;
+   const one = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals([team(one).length, files(one)], [2, 1]);
+   for (const opts of [{}, { retry: 1 }, { typedPassword: 'x' }]) {
+      Object.assign(w.doc(), { status: 'pending', decision: null, verdict: null });
+      const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key', opts));
+      assertEquals([team(sent).length, team(sent)[0].reply_to_message_id, files(sent)], [1, 1, 0], JSON.stringify(opts));
+   }
+   // Posted before we kept its place: the password still brings no second first post.
+   const old = world();
+   const typed = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(old.svc, D(1), 'key', { typedPassword: 'x' }));
+   assertEquals([team(typed).length, files(typed)], [1, 0]);
+});
+Deno.test('the line under the pre-screening card says how it ended, not who it is for', () => {
+   assertEquals(paperReadLine('👉 YOUR DECISION · Maria Santos · betting was found\n\nmore'), '📄 Paper read: 👉 YOUR DECISION · Maria Santos · betting was found');
+   assertEquals(paperReadLine(`${BLOCKED_LINE}\n⚠️ Needs your review: unreadable`), '📄 Paper read: ⚠️ Needs your review: unreadable');
+   assertEquals(openScreeningCard({ team_card: { chat: -2, msg: 5 }, team_decision: null }), { chat: -2, msg: 5 });
+   assertEquals(openScreeningCard({ team_card: { chat: -2, msg: 5 }, team_decision: 'good' }), null);
+   assertEquals(openScreeningCard(null), null);
 });

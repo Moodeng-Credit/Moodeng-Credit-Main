@@ -16,13 +16,14 @@ import { amountOnLine, type BetSize, betWords, cameIn, dayIn, isSmallBetting, si
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
+import { notePicturePdfs, BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
 import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { latePapersFlag } from './latePapers.ts';
 import { leftOutFlag } from './leftOutPhotos.ts';
 import { onePagePdfs } from './lockedPdfs.ts';
+import { PICTURE_PDF_MAX, picturePdfPages } from './picturePdf.ts';
 import type { PhotoMark } from './photoGambling.ts';
 
 export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
@@ -273,10 +274,12 @@ export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: Gambl
  * The pages of a PDF whose text layer is broken, each as a PDF of its own, as the amounts are read (incomeDocs). It has no
  * page photos to take out: its letters are drawings. None and `more` = too many pages, or it could not be taken apart.
  */
-const drawnPages = async (f: GamblingFile, password: string | null): Promise<{ pages: GamblingFile[]; more: boolean }> => {
+const drawnPages = async (f: GamblingFile, password: string | null, max = PICTURE_PDF_PAGES): Promise<{ pages: GamblingFile[]; more: boolean }> => {
    const count = (await pdfText(new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer>, password ?? undefined)).length;
-   const pages = count > PICTURE_PDF_PAGES ? null : await onePagePdfs(f.bytes, password ?? undefined, count);
-   return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages };
+   // Screenshots in one long PDF: its first pages are looked at, and `more` says that it was not all of them.
+   const most = picturePdfPages(f.bytes) ? Math.min(count, max) : count;
+   const pages = most > max ? null : await onePagePdfs(f.bytes, password ?? undefined, most);
+   return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages || most < count };
 };
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
@@ -493,6 +496,7 @@ export async function scanForGambling(opts: {
    /** The page names of each PDF with a broken text layer. */
    const drawn: string[][] = [];
    let unreadScans = 0;
+   await notePicturePdfs(opts.files.filter(isPdf));
    for (const f of opts.files.filter(isPdf)) {
       const password = opts.passwords?.[f.name] ?? null;
       const lines = await pdfLines(f.bytes, password);
@@ -503,7 +507,10 @@ export async function scanForGambling(opts: {
       if (!hasPdfText(lines)) {
          // A scan: no text to search. Its page photos are read by the AI with the screenshots; a scan whose
          // pages can't be taken out, or that is longer than the limit, is said to be not fully checked.
-         const scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
+         let scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
+         // Screenshots made into a PDF: their pictures can't be taken out as they are, so each page is looked at (picturePdf.ts).
+         const pictures = picturePdfPages(f.bytes);
+         if (pictures > scan.pages.length) scan = await drawnPages(f, password, PICTURE_PDF_MAX);
          if (!scan.pages.length || scan.more) unreadScans += 1;
          if (scan.pages.length) checked.pdfs += 1;
          if (scan.pages.some(isPdf)) drawn.push(scan.pages.map((p) => p.name));

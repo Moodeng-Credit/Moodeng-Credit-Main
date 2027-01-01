@@ -4,7 +4,7 @@ import { printsNumber, surelyTwoAccounts } from './docAccounts.ts';
 import { computeMetrics, type Extracted, mergeExtracted, normalizeExtracted } from './incomeDocs.ts';
 import { type BorrowerPapers, missingFor } from './borrowerPapers.ts';
 import { NO_NAME_OUT, notProof } from './goalCheck.ts';
-import { heldForPaper, missingPaperFlag, missingPaperQuestion, restate, spendingAccountMissing, type SpendingDoc } from './moreAsks.ts';
+import { askedDays, heldForPaper, missingPaperFlag, missingPaperQuestion, restate, spendingAccountMissing, type SpendingDoc } from './moreAsks.ts';
 import { isNoNameTransfer, noNameOut } from './noNameTransfers.ts';
 
 const row = (date: string, amount: number, description: string, page = 1) => ({ date, amount, description, balance: null, page, source_text: description });
@@ -52,7 +52,7 @@ Deno.test('a bank history with no number after our ask goes to a person, and the
    const m = find([doc([row(day(2), -5, 'Shop')]), { ...doc(blind), asked: true }])!;
    assert(m.unsure);
    const first = missingPaperFlag({ ...m, unsure: false });
-   const q = missingPaperQuestion({ ...m, unsure: false }, 'Philippines');
+   const q = missingPaperQuestion({ ...m, unsure: false }, 'Philippines', '2026-12-31');
    const next = restate({ flags: [first], questions: [q], answers: [] }, [m])!;
    assertEquals(next.questions, null);
    assert(heldForPaper(next.flags));
@@ -74,7 +74,7 @@ Deno.test('goal check: "where the money goes" is not shown, the other goals stay
    assertEquals(goals.map((g) => g.result), ['missing', 'proven']);
 });
 Deno.test('the question never says betting, and does not blame', () => {
-   const q = missingPaperQuestion({ key: 'spending_account', n: 10, php: 10_000, out: 10_000, unsure: false }, 'Philippines');
+   const q = missingPaperQuestion({ key: 'spending_account', n: 10, php: 10_000, out: 10_000, unsure: false }, 'Philippines', '2026-12-31');
    assertEquals([q.id, q.kind], ['p9', 'file']);
    assert(!/bet|gambl|casino|sugal|hide|hidden/i.test(`${q.en} ${q.local} ${q.team}`));
 });
@@ -111,4 +111,29 @@ Deno.test('payroll with another amount each time is pay; the extra one days late
    assertEquals(pay([[1, 10_000], [15, 14_000, 'SALARY LOAN']]), null);
    // Every week: not this rule.
    assertEquals(pay([[1, 3_000], [8, 4_000], [15, 5_000], [22, 6_000]]), null);
+});
+Deno.test('the question names the exact days, never "the last 30 days"', () => {
+   assertEquals(askedDays('2026-12-31').en, 'December 2 to December 31, 2026');
+   assertEquals(askedDays('2026-12-31').fil, 'December 2 hanggang December 31, 2026');
+   assertEquals(askedDays('2026-12-31').id, '2 Desember sampai 31 Desember 2026');
+   // Over New Year both years are said.
+   assertEquals(askedDays('2027-01-05').en, 'December 7, 2026 to January 5, 2027');
+   const asks = [
+      missingPaperQuestion({ key: 'spending_account', n: 10, php: 10_000, out: 10_000, unsure: false }, 'Philippines', '2026-12-31'),
+      missingPaperQuestion({ key: 'other_account', last4: '0002', moneyIn: 900, moneyOut: 0, unsure: false }, 'Philippines', '2026-12-31')
+   ];
+   for (const q of asks) {
+      assert(q.en.includes('from December 2 to December 31, 2026') && q.local!.includes('mula December 2 hanggang December 31, 2026'), q.en);
+      assert(!/30 days/.test(`${q.en} ${q.local} ${q.team}`));
+   }
+   assert(missingPaperQuestion({ key: 'other_account', last4: '0002', moneyIn: 900, moneyOut: 0, unsure: false }, 'Indonesia', '2026-12-31').local!.includes('dari 2 Desember sampai 31 Desember 2026'));
+});
+Deno.test('with two months of bank history, exactly the days we asked for close it; a few days do not', () => {
+   const bank = doc(blind, { period_start: '2026-10-31', period_end: '2026-12-27' });
+   const gcash = (from: string, to: string) => doc([row(from, 1000, 'Received'), row(to, -900, 'Market')], { doc_type: 'gcash_history', institution: 'GCash', period_start: from, period_end: to });
+   assertEquals(find([gcash('2026-12-02', '2026-12-31'), bank]), null);
+   // Half of all the days still counts, as before.
+   assertEquals(find([gcash('2026-10-31', '2026-11-30'), bank]), null);
+   assert(find([gcash('2026-12-20', '2026-12-31'), bank]));
+   assert(find([gcash('2026-11-01', '2026-11-20'), bank]));
 });

@@ -83,7 +83,7 @@ describe('every variant', () => {
       ['cut_off-top', 'The top of your history is missing | Send the whole screen, with the dates. | again'],
       ['cut_off-corners', 'Your payslip doesn’t fit in the photo | Take it again with all four corners in. | again'],
       ['cut_off-pages', 'Your history is missing page 2 | Send all 3 pages. | again'],
-      ['cut_off-plain', 'The amounts on your history are cut off | Send the PDF file itself, or the whole page. | again'],
+      ['cut_off-plain', 'The amounts on your history are cut off | Send it again, amounts showing. Screenshots are fine. | again'],
       ['unreadable-blur', 'Your payslip is blurry | Hold the phone still and take it again. | again'],
       ['unreadable-dark', 'Your payslip is too dark | Take it near a window or a light. | again'],
       ['unreadable-glare', 'There’s a glare on your history | Take a screenshot, not a photo of the screen. | again'],
@@ -279,6 +279,32 @@ describe('without `saw`: only what the row tells today', () => {
       };
       expect(sawOf(all)).toEqual(all);
       expect(sawOf(all, 'done')).toBeUndefined();
+      // What the made-up test papers found (20261231150000): pages missing, a page without its list, two accounts in one send.
+      const [mine, other] = [
+         { last4: '1111', from: '2026-12-01', to: '2026-12-15', days: 15 },
+         { from: '2026-12-16', to: '2026-12-30', days: 15 }
+      ];
+      expect(sawOf({ cut: 'pages' })).toEqual({ cut: 'pages' });
+      expect(sawOf({ why: 'no_rows' }, 'not_enough', 'no_money')).toEqual({ why: 'no_rows' });
+      expect(sawOf({ accounts: 2, account_days: [mine, other] })).toEqual({ accounts: 2, account_days: [mine, other] });
+      expect(sawOf({ accounts: 2, account_days: [{ ...mine, last4: 'x 12' }, other] })).toEqual({
+         accounts: 2,
+         account_days: [{ from: mine.from, to: mine.to, days: 15 }, other]
+      });
+      expect(sawOf({ accounts: 2, account_days: [mine, { ...other, days: 0 }] })).toEqual({ accounts: 2 });
+      expect(sawOf({ accounts: 1, account_days: [mine] })).toBeUndefined();
+      // The second set (20261231160000): two employers, a covered net pay, a tiny copy of a screenshot.
+      const jobs = [
+         { from: '2026-11-16', to: '2026-11-30', n: 1 },
+         { from: '2026-11-01', to: '2026-11-15', n: 1 }
+      ];
+      expect(
+         sawOf({ employers: 2, employer_slips: jobs.map((j) => ({ ...j, name: 'Sample Foods' })) }, 'not_enough', 'half_month')
+      ).toEqual({ employers: 2, employer_slips: jobs });
+      expect(sawOf({ employers: 2, employer_slips: jobs.slice(1) }, 'not_enough', 'half_month')).toEqual({ employers: 2 });
+      for (const kind of ['id_card', 'credit_card', 'loan_schedule', 'chat'])
+         expect(sawOf({ kind }, 'not_enough', 'wrong_paper')).toEqual({ kind });
+      expect([sawOf({ why: 'covered' }), sawOf({ why: 'low_res' })]).toEqual([{ why: 'covered' }, { why: 'low_res' }]);
       for (const bad of [
          undefined,
          null,

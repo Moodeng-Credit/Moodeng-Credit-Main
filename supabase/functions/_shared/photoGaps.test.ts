@@ -1,7 +1,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
 import { type Extracted, historyOnFile, readIncomeDoc, withUnseen } from './incomeDocs.ts';
-import { datesOf, type GapRow, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
+import { datesOf, type GapRow, pageDays, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
 import { toIntakeRead } from './intakeRead.ts';
 import { historyDays } from './intakeCards.ts';
 
@@ -178,4 +178,29 @@ Deno.test('a quiet end of the month still counts', () => {
    // Under 7 days, or no balances printed: not known, nothing off.
    assertEquals(tailCut(paged({ period_end: '2026-11-18' })), null);
    assertEquals(tailCut(paged({ opening_balance: null })), null);
+});
+
+Deno.test('screenshots of a list with no balance overlap: the row they share stays on one, and no days are missing', () => {
+   // Page 1 shows 1 to 15 Nov, page 2 shows 15 to 29 Nov. The shared row (15 Nov) is kept on page 1 only.
+   const read = [row('2026-11-01', 1, -10), row('2026-11-15', 1, -20), row('2026-11-15', 2, -20), row('2026-11-29', 2, -30)];
+   const once = read.filter((r) => !(r.page === 2 && r.amount === -20));
+   assertEquals(photoGaps(once), [{ from: '2026-11-16', to: '2026-11-28' }]);
+   assertEquals(photoGaps(once, undefined, pageDays(read)), []);
+});
+
+Deno.test('a picture whose rows all stayed on others still joins them, but only rows of this account', () => {
+   const a = [row('2026-11-01', 1, -10), row('2026-11-05', 1, -20), row('2026-11-25', 2, -30), row('2026-11-28', 2, -40)];
+   const between = [row('2026-11-05', 3, -20), row('2026-11-25', 3, -30)];
+   assertEquals(photoGaps(a, undefined, pageDays([...a, ...between])), []);
+   // The same days on a picture of another account say nothing about this one.
+   const other = [row('2026-11-05', 3, -21), row('2026-11-25', 3, -31)];
+   assertEquals(photoGaps(a, undefined, pageDays([...a, ...other])), [{ from: '2026-11-06', to: '2026-11-24' }]);
+});
+
+Deno.test('days nobody sent are still missing', () => {
+   const read = [row('2026-11-01', 1), row('2026-11-05', 1), row('2026-11-20', 2), row('2026-11-25', 2)];
+   assertEquals(photoGaps(read, undefined, pageDays(read)), [{ from: '2026-11-06', to: '2026-11-19' }]);
+   // A day the reader was not sure of does not make a picture longer.
+   const unsure = [...read, { ...row('2026-11-12', 2), date_unsure: true }];
+   assertEquals(pageDays(unsure).get(2)?.from, '2026-11-20');
 });

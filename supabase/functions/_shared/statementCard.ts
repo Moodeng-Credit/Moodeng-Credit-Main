@@ -31,6 +31,7 @@ import { bettingFound, bettingView, clashOf, madeUpOnFile, type MarkedFile, notC
 import { AI_STAMP_WORDS, isAiStamp } from './paperChecks.ts';
 import { monthOnlyEnd, monthOnlyWords } from './statementTeam.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
+import { chatOf } from './teamPostMoves.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { mostRuns, runsWords, savedRuns, type UnnamedRun } from './unnamedPays.ts';
 import { mostWebRuns, savedWebRuns, type WebRun, webRunsWords } from './webPays.ts';
@@ -299,7 +300,7 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
          return null;
       })) as { message_id?: number } | null;
       if (!sent) return await release('telegram post failed');
-      const posted = { chat, msg: sent.message_id ?? null };
+      const posted = { chat: chatOf(sent, chat), msg: sent.message_id ?? null };
       await svc.from('borrower_statements').update({ team_card: posted }).eq('id', id);
       return { ok: true, posted };
    } catch (err) {

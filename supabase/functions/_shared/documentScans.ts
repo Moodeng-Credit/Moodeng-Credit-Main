@@ -30,6 +30,10 @@ export type ScanInput = {
    holderName?: string | null;
    /** The files read, for a hash of each (same file sent twice). */
    bytes?: Uint8Array[];
+   /** Told which copy these files have, as soon as it is saved and before our looks at it. The same files sent before = the copy of then. */
+   saved?: (id: string) => Promise<unknown>;
+   /** Made by a later run (lateLinkFiles.ts): what our looks find waits for a person, nothing is decided. */
+   late?: true;
 };
 
 /** Is the setting on? Exactly 'on'. Pure. */
@@ -107,6 +111,7 @@ export const keepDocumentScan = (
          const { data: id, error } = await svc.rpc('document_scan_save', scanRow({ ...s, holderName }, hashes));
          if (error) console.warn('document scan: not saved', error.message);
          else {
+            if (typeof id === 'string') await s.saved?.(id)?.catch((err) => console.warn('document scan: not noted', err instanceof Error ? err.message : String(err)));
             // The checks every paper gets (paperChecks.ts), also a second look at a name that is not theirs.
             // Loaded when needed: paperChecksRun → incomeDocs → this file.
             if (typeof id === 'string') await import('./paperChecksRun.ts').then((m) => m.checkSavedScan(svc, id, s, hashes));

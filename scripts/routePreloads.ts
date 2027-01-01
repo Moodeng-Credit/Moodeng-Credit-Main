@@ -28,11 +28,15 @@ export const PRELOADED_ROUTES: Record<string, string> = {
 /** Page name → the file App.tsx loads it from, e.g. Login → src/app/sign-in/page. */
 export const pageSources = (appSource: string): Record<string, string> =>
    Object.fromEntries(
-      [...appSource.matchAll(/const (\w+) = \/\* @__PURE__ \*\/ lazyPage\(\(\) =>\s*import\('@\/([^']+)'\)/g)].map((m) => [
+      [...appSource.matchAll(/const (\w+) = \/\* @__PURE__ \*\/ (?:lazyPage|walletPage)\(\(\) =>\s*import\('@\/([^']+)'\)/g)].map((m) => [
          m[1],
          `src/${m[2]}`
       ])
    );
+
+/** The pages that bring the wallet stack (src/lib/walletPage.tsx): its files are asked for with theirs. */
+const WALLET_STACK = 'src/components/WalletStack';
+const usesWallet = (appSource: string, page: string) => new RegExp(`const ${page} = [^\\n]*walletPage\\(`).test(appSource);
 
 type Chunk = {
    type: string;
@@ -41,7 +45,12 @@ type Chunk = {
    moduleIds?: string[];
    isDynamicEntry?: boolean;
    facadeModuleId?: string | null;
+   /** What Vite notes down: the style files that come with this one. */
+   viteMetadata?: { importedCss?: Set<string> };
 };
+
+/** The start of the app. A dictionary (scripts/stableChunks.ts) is a file with an address of its own too, and is no start. */
+const isStart = (chunk: Chunk) => Boolean(chunk.isEntry) && !chunk.facadeModuleId?.includes('/src/i18n/coverage/');
 
 const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Set<string>()): Set<string> => {
    if (seen.has(start) || bundle[start]?.type !== 'chunk') return seen;
@@ -54,20 +63,27 @@ const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Se
 export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Record<string, string[]> => {
    const sources = pageSources(appSource);
    const names = Object.keys(bundle);
-   const everyPage = new Set(names.filter((name) => bundle[name].isEntry).flatMap((name) => [...withImports(name, bundle)]));
-   const out: Record<string, string[]> = {};
-   for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
-      const source = sources[page];
-      if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
-      const isPage = (id?: string | null) =>
+   const everyPage = new Set(names.filter((name) => isStart(bundle[name])).flatMap((name) => [...withImports(name, bundle)]));
+   const fileHolding = (source: string, route: string) => {
+      const isIt = (id?: string | null) =>
          (id ?? '')
             .replace(/\\/g, '/')
             .replace(/\.(tsx|ts)$/, '')
             .endsWith(`/${source}`);
-      const chunk =
-         names.find((name) => isPage(bundle[name].facadeModuleId)) ?? names.find((name) => (bundle[name].moduleIds ?? []).some(isPage));
+      const chunk = names.find((name) => isIt(bundle[name].facadeModuleId)) ?? names.find((name) => (bundle[name].moduleIds ?? []).some(isIt));
       if (!chunk) throw new Error(`routePreloads: no built file holds ${source} (for ${route})`);
-      out[route] = [...withImports(chunk, bundle)].filter((name) => !everyPage.has(name));
+      return chunk;
+   };
+   const everyPageStyles = new Set([...everyPage].flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]));
+   const out: Record<string, string[]> = {};
+   for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
+      const source = sources[page];
+      if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
+      const wanted = [source, ...(usesWallet(appSource, page) ? [WALLET_STACK] : [])];
+      const scripts = [...new Set(wanted.flatMap((file) => [...withImports(fileHolding(file, route), bundle)]))].filter((name) => !everyPage.has(name));
+      // Their style files too: the page is not shown before those are in, and the app would only ask for them once it runs.
+      const styles = new Set(scripts.flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]).filter((name) => !everyPageStyles.has(name)));
+      out[route] = [...styles, ...scripts];
    }
    return out;
 };
@@ -76,7 +92,7 @@ export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Re
 export const preloadScript = (routes: Record<string, string[]>, base = '/'): string => {
    const files = [...new Set(Object.values(routes).flat())];
    const byNumber = Object.fromEntries(Object.entries(routes).map(([route, names]) => [route, names.map((name) => files.indexOf(name))]));
-   return `(function(){var f=${JSON.stringify(files)},r=${JSON.stringify(byNumber)},p=location.pathname.replace(/\\/+$/,'').replace(/^\\/screen\\/[^/]+$/,'/screen');(r.hasOwnProperty(p)?r[p]:[]).forEach(function(i){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+f[i];document.head.appendChild(l)})})();`;
+   return `(function(){var f=${JSON.stringify(files)},r=${JSON.stringify(byNumber)},p=location.pathname.replace(/\\/+$/,'').replace(/^\\/screen\\/[^/]+$/,'/screen');(r.hasOwnProperty(p)?r[p]:[]).forEach(function(i){var l=document.createElement('link');if(/\\.css$/.test(f[i])){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+f[i];document.head.appendChild(l)})})();`;
 };
 
 export const routePreloadsPlugin = (readApp: () => string): Plugin => ({

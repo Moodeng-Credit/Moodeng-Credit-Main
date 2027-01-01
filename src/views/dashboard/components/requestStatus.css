@@ -27,6 +27,11 @@
    --rs-label-todo: #6b5c7c;
    --rs-hair: #eee8f5;
 }
+/* With large text the four names printed over each other: they keep their size. */
+.rs-steps {
+   -webkit-text-size-adjust: 100%;
+   text-size-adjust: 100%;
+}
 .dark .rs-card,
 .dark .rs-steps {
    --rs-card: #1b1525;
@@ -242,6 +247,7 @@ html:is([lang='id'], [lang='th'], [lang='vi']) .rs-label {
 }
 .rs-title {
    margin-top: 8px;
+   text-wrap: balance;
    font-size: 17px;
    line-height: 22px;
    font-weight: 600;
@@ -297,7 +303,35 @@ html:is([lang='id'], [lang='th'], [lang='vi']) .rs-label {
    color: var(--rs-text);
    padding-left: 24px;
 }
+.rs-item {
+   position: relative;
+   text-align: left;
+   font: inherit;
+   letter-spacing: inherit;
+   color: inherit;
+}
+.rs-item::before {
+   content: '';
+   position: absolute;
+   inset: -4px -12px -4px -24px;
+}
+.rs-open {
+   display: flex;
+   width: 100%;
+   align-items: center;
+   gap: 4px;
+   padding: 4px 0;
+   text-align: left;
+}
+.rs-open svg {
+   width: 18px;
+   height: 18px;
+   flex: none;
+   color: var(--rs-purple-ink);
+}
 .rs-names.plain {
+   background: none;
+   padding: 0;
    margin-bottom: 2px;
 }
 .rs-names.plain li svg {

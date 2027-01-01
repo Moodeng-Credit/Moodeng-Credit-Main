@@ -288,7 +288,7 @@ export const buildMessengerPing = (opts: {
    const head = opts.startsConversation ? `💬 New Messenger chat from ${who}` : `💬 ${who} on Messenger`;
    // A photo arrives as a long Facebook CDN link; the 📎 line already says there's one.
    const body = opts.body.replace(/https:\/\/\S*fbcdn\.net\S*/g, '').replace(/\n{2,}/g, '\n').trim();
-   const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}${opts.closed ? `${CLOSED_LINES[opts.closed]}\n` : ''}Reply from the Discord ticket or the Page inbox.`;
+   const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}${opts.closed ? `${CLOSED_LINES[opts.closed]}\n` : ''}Reply in the Page inbox.`;
    const keyboard: TelegramInlineKeyboard = [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]];
    if (opts.borrower) keyboard.push([{ text: '👤 Borrower in admin', url: adminUserUrl(opts.borrower.id, opts.borrower.username) }]);
    if (opts.incomeDoc) keyboard.push([{ text: '📄 Income docs', url: INCOME_DOCS_ADMIN_URL }]);
@@ -380,7 +380,7 @@ const maybeAlertStuck = async (svc: Svc, conversationId: string, borrower: Borro
    await alertTeam(svc, `🆘 ${who} says something isn't working:\n> ${body.slice(0, 300)}\n\nWhere they are:\n${journey}`, [
       [{ text: '👤 Borrower in admin', url: adminUserUrl(borrower.id, borrower.username) }],
       [{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]
-   ]);
+   ], { user: borrower.id, name: borrower.display_name });
 };
 
 const RECENT_REPLY_MS = 30 * 60 * 1000;
@@ -523,7 +523,7 @@ export const openMessengerTicket = async (
       // The ticket couldn't be posted: still make sure someone sees it.
       await alertTeam(
          svc,
-         `💬 Messenger message from ${input.facebookName ?? 'someone'} couldn't reach the Discord support ticket:\n> ${body.slice(0, 500)}\nAnswer in the Page inbox.`,
+         `💬 Messenger message from ${input.facebookName ?? 'someone'} couldn't be saved as a ticket:\n> ${body.slice(0, 500)}\nAnswer in the Page inbox.`,
          [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]]
       );
    } else {

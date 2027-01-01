@@ -7,6 +7,7 @@ import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import { STORY_FILMS } from '@/app/screen/hippoStories';
 import PhotoCheckStory from '@/app/screen/PhotoCheckStory';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
+import { useLostFile } from '@/lib/keptField';
 import { clock, docHint, GALLERY_MAX_AGE_MS, OLD_FILE_MS, PHOTO_SECONDS, shrinkFile, shrinkImage } from '@/lib/prescreenV2';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -20,8 +21,8 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 // server ask, no gallery, no AI check — and "I can't take a selfie" shows as soon as they tried the
 // camera once, so nobody is ever stuck here.
 
-// Selfie: the camera prompt can sit unanswered (or never show). Don't leave a spinner forever.
-const SELFIE_START_TIMEOUT_MS = 10_000;
+// The camera prompt can sit unanswered (or never show). Don't leave a spinner forever.
+const START_TIMEOUT_MS = 10_000;
 
 export type PhotoAnswer = {
    photo?: string;
@@ -87,6 +88,7 @@ export default function LivePhoto({
          : null
    );
    const [error, setError] = useState<string | null>(null);
+   const lostShot = useLostFile(preview ? null : `photo:${questionId}`, shot !== null).lost;
    const [cameraFailed, setCameraFailed] = useState(false);
    // Selfie only: they tapped the camera button once / the photo would not send → the skip link shows.
    const [tried, setTried] = useState(false);
@@ -161,14 +163,12 @@ export default function LivePhoto({
       }
       setState('starting');
       let timedOut = false;
-      const stallTimer = selfie
-         ? window.setTimeout(() => {
-              timedOut = true;
-              setCameraFailed(true);
-              setState('ready');
-              setError('Your camera didn’t start. Tap the button again.');
-           }, SELFIE_START_TIMEOUT_MS)
-         : undefined;
+      const stallTimer = window.setTimeout(() => {
+         timedOut = true;
+         setCameraFailed(true);
+         setState('ready');
+         setError('Your camera didn’t start. Tap the button again.');
+      }, START_TIMEOUT_MS);
       try {
          stopCamera();
          const stream = await navigator.mediaDevices.getUserMedia({
@@ -298,6 +298,11 @@ export default function LivePhoto({
 
    return (
       <div className="flex flex-col gap-4">
+         {lostShot && !shot && state !== 'uploading' && state !== 'checked' ? (
+            <p className="text-center text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]" data-testid="lost-photo" role="status">
+               The page was loaded again. Please take or pick your photo again.
+            </p>
+         ) : null}
          {state !== 'expired' && !selfie ? (
             <div
                className={`self-center rounded-full px-3 py-1 text-[14px] font-bold ${urgent ? 'bg-[#fdecea] text-[#c2410c]' : 'bg-[#f4f1fb] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]'}`}
@@ -307,7 +312,7 @@ export default function LivePhoto({
          ) : null}
 
          <div
-            className={`relative mx-auto w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${state === 'live' || state === 'review' || state === 'uploading' || state === 'checked' ? 'aspect-[3/4]' : 'aspect-[16/10]'}`}
+            className={`relative mx-auto w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${state === 'live' || state === 'review' || state === 'uploading' || state === 'checked' ? 'aspect-[3/4]' : state === 'ready' ? 'aspect-[2/1]' : 'aspect-[16/10]'}`}
          >
             <video
                className={`size-full object-cover ${facing === 'user' ? '-scale-x-100' : ''} ${state === 'live' ? '' : 'hidden'}`}
@@ -334,7 +339,7 @@ export default function LivePhoto({
             {state === 'uploading' || state === 'checked' ? <PhotoCheckStory done={state === 'checked'} /> : null}
             {state === 'ready' ? (
                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-[#cfc6dd]">
-                  <span className="text-[44px]">{selfie ? '🤳' : '📸'}</span>
+                  <span className="text-[36px] leading-[40px]">{selfie ? '🤳' : '📸'}</span>
                   <span className="text-[14px] font-semibold">{ask_}</span>
                </div>
             ) : null}
