@@ -13,6 +13,7 @@ import {
    refillWaitingPost,
    refillWhy,
    refused,
+   testRefill,
    withdrawAmount
 } from './payAbroadRefill.ts';
 
@@ -290,4 +291,42 @@ Deno.test('the small rules: Base is read from Binance, the amount is cut to cent
    assertEquals(refillWhy('-2015 Invalid API-key, IP, or permissions for action.').includes('our server’s address'), true);
    assertEquals(refilledPost('Maria Santos', 33.29, null).split('\n')[0], '🔁 Float refilled · Maria Santos');
    assertEquals(refillWaitingPost('Maria Santos', 33.3, 'no_float', false).includes('no float wallet is set'), true);
+});
+
+Deno.test('the test of the refill only reads, and says what would stop a withdrawal before a real payment does', async () => {
+   const asked: string[] = [];
+   const call = (answers: Record<string, Answer>) => (method: string, path: string) => (
+      asked.push(`${method} ${path}`),
+      Promise.resolve(answers[path])
+   );
+   const ok = {
+      '/sapi/v1/capital/withdraw/history': { status: 200, body: [] },
+      '/sapi/v1/localentity/questionnaire-requirements': { status: 200, body: { questionnaireCountryCode: 'NIL' } },
+      '/sapi/v1/capital/config/getall': { status: 200, body: [BASE] }
+   };
+   const got = await testRefill({} as never, { linked: true, call: call(ok) });
+   assertEquals([got.key, got.withdrawByCode, got.base?.network], [{ ok: true, why: null }, true, 'BASE']);
+   // Three reads. Nothing is swapped, nothing is withdrawn.
+   assertEquals(asked, [
+      'GET /sapi/v1/capital/withdraw/history',
+      'GET /sapi/v1/localentity/questionnaire-requirements',
+      'GET /sapi/v1/capital/config/getall'
+   ]);
+   // Binance does not take the key from our address: said in words, and nothing more is asked.
+   asked.length = 0;
+   const no = await testRefill({} as never, {
+      linked: true,
+      call: call({
+         ...ok,
+         '/sapi/v1/capital/withdraw/history': { status: 401, body: { code: -2015, msg: 'Invalid API-key, IP, or permissions for action.' } }
+      })
+   });
+   assertEquals([no.key?.ok, no.key?.why?.includes('our server’s address'), asked.length], [false, true, 1]);
+   // Binance wants its travel-rule questions: the key works, a withdrawal by code does not.
+   const rule = await testRefill({} as never, {
+      linked: true,
+      call: call({ ...ok, '/sapi/v1/localentity/questionnaire-requirements': { status: 200, body: { questionnaireCountryCode: 'AE' } } })
+   });
+   assertEquals([rule.key?.ok, rule.withdrawByCode], [true, false]);
+   assertEquals(await testRefill({} as never, { linked: false }), { linked: false, key: null, withdrawByCode: null, base: null });
 });

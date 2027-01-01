@@ -544,3 +544,36 @@ export const serverAddress = async (svc: SupabaseClient, now = Date.now()): Prom
       return null;
    }
 };
+
+export type RefillTest = {
+   linked: boolean;
+   /** Does Binance take the second key from our server's address? null = not asked. */
+   key: { ok: boolean; why: string | null } | null;
+   /** Binance's travel-rule answer for this account: true = withdrawals can be asked for by code. */
+   withdrawByCode: boolean | null;
+   /** USDC's Base network as Binance lists it today. */
+   base: BaseNetwork | null;
+};
+
+/**
+ * "Test the refill": three READS with the second key through the database's address, to know before a real payment that
+ * Binance takes the key from there, whether it wants its travel-rule questions for a withdrawal, and that it lists a Base
+ * network for USDC. Nothing is swapped and nothing is withdrawn. Never throws.
+ */
+export const testRefill = async (svc: SupabaseClient, deps: { call?: Call; linked?: boolean } = {}): Promise<RefillTest> => {
+   if (!(deps.linked ?? refillLinked())) return { linked: false, key: null, withdrawByCode: null, base: null };
+   const call = deps.call ?? binanceCall(svc);
+   const history = await call('GET', '/sapi/v1/capital/withdraw/history', { coin: 'USDC' });
+   if (history.status === 0)
+      return { linked: true, key: { ok: false, why: 'Binance did not answer through our server.' }, withdrawByCode: null, base: null };
+   const no = refused(history);
+   if (no) return { linked: true, key: { ok: false, why: refillWhy(no) }, withdrawByCode: null, base: null };
+   const rule = await call('GET', '/sapi/v1/localentity/questionnaire-requirements', {});
+   const coins = await call('GET', '/sapi/v1/capital/config/getall', {});
+   return {
+      linked: true,
+      key: { ok: true, why: null },
+      withdrawByCode: rule.status === 0 ? null : !refused(rule) && JSON.stringify(rule.body ?? '').includes('NIL'),
+      base: coins.status === 0 || refused(coins) ? null : baseNetwork(coins.body)
+   };
+};
