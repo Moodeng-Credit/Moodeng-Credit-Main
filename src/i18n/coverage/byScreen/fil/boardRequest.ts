@@ -341,5 +341,8 @@ export const filBoardRequest: Record<string, string> = {
    'We’ll save': 'Ise-save namin ang',
    'Check the number, like 0917 123 4567.': 'Pakitingnan ang number, tulad ng 0917 123 4567.',
    'I use neither': 'Wala sa dalawa',
-   'WhatsApp or Viber': 'WhatsApp o Viber'
+   'WhatsApp or Viber': 'WhatsApp o Viber',
+   // Asked once: her earlier answer, to confirm (src/lib/earlierAnswers.ts).
+   'You told us this before. Still right?': 'Sinabi mo na ito dati. Tama pa rin ba?', // FIL: native check
+   'Yes, still right': 'Oo, tama pa rin' // FIL: native check
 };
