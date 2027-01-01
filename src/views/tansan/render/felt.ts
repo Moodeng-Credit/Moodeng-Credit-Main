@@ -82,6 +82,28 @@ const canvas = (w: number, h: number): [HTMLCanvasElement, Ctx] | null => {
    return c ? [cv, c] : null;
 };
 
+// ── when the phone empties a canvas ──
+// A page that comes back from the background, or a phone short of memory, can lose what was drawn: on the play canvas and
+// on every ready-made drawing. Each of them remembers the round it was made in; a new round makes them all again, once.
+
+let round = 0;
+/** Everything is painted again in the next frame. */
+export const repaint = () => void round++;
+/** Paint again whenever the page is shown again or the canvas gets its memory back. Returns the undo. */
+export function watchCanvas(cv: HTMLCanvasElement): () => void {
+   const shown = () => {
+      if (!document.hidden) repaint();
+   };
+   document.addEventListener('visibilitychange', shown);
+   window.addEventListener('pageshow', repaint);
+   cv.addEventListener('contextrestored', repaint);
+   return () => {
+      document.removeEventListener('visibilitychange', shown);
+      window.removeEventListener('pageshow', repaint);
+      cv.removeEventListener('contextrestored', repaint);
+   };
+}
+
 // ── the board ───────────────────────────────────────────────────────────────────────────────────────────────
 
 const TILE = 48;
@@ -123,7 +145,7 @@ export function createBoard(): Board {
          s = pw / W;
          ox = ofx;
          oy = ofy;
-         const k = `${key}|${pw}x${ph}`;
+         const k = `${key}|${pw}x${ph}|${round}`;
          if (k !== backKey) {
             backKey = k;
             all = true;
@@ -186,7 +208,7 @@ export function stamp(w: number, h: number, draw: (c: Ctx) => void, key: () => s
    let made: HTMLCanvasElement | null = null;
    let k = '';
    return (b) => {
-      const now = `${b.s()}|${key()}`;
+      const now = `${b.s()}|${key()}|${round}`;
       if (now !== k) {
          k = now;
          const cv = canvas(w * b.s(), h * b.s());
@@ -233,14 +255,16 @@ export function createActor(id: SheetId, rm: boolean): Actor {
    const cells: (HTMLCanvasElement | null)[] = new Array(17).fill(null);
    const reds = new Map<number, HTMLCanvasElement | null>();
    let at = 0;
+   let made = round;
    // ask for both at once: the small still first
    picture(stillUrl(id));
    if (!rm) picture(sheetUrl(id));
    const sheet = () => (rm ? null : picture(sheetUrl(id)));
    const size = (b: Board, h: number) => {
       const k = (h * b.s()) / a.h;
-      if (Math.abs(k - at) < 0.0005) return;
+      if (Math.abs(k - at) < 0.0005 && made === round) return;
       at = k;
+      made = round;
       cells.fill(null);
       reds.clear();
    };

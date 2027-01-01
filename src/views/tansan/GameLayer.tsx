@@ -12,6 +12,7 @@ import { debugHook } from '@/views/tansan/debug';
 import { CourseHead, Hand } from '@/views/tansan/Felt';
 import FinishCardView from '@/views/tansan/FinishCard';
 import { clamp } from '@/views/tansan/render/draw';
+import { watchCanvas } from '@/views/tansan/render/felt';
 import { bangkaRenderer, biteRenderer, FIELD_H, fitField, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
 import { createBangka, type Side } from '@/views/tansan/sims/bangka';
 import { createBite } from '@/views/tansan/sims/bite';
@@ -236,6 +237,7 @@ export default function GameLayer({
       size();
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
       ro?.observe(wrap);
+      const unwatch = watchCanvas(cv);
       // What hud() last wrote. It runs every frame, so the page is touched only when a value changed, and what
       // moves every frame (the time bar, the course dots) moves by transform, never by layout.
       let shownBar = -1;
@@ -422,6 +424,7 @@ export default function GameLayer({
          layer.removeEventListener('touchmove', stop);
          window.removeEventListener('resize', size);
          ro?.disconnect();
+         unwatch();
          liveRef.current = null;
       };
       // a new sim only when switching to the tap version (before Go)

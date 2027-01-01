@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DT } from '@/views/tansan/config';
-import { KNOT, PAWS, SHEETS, type SheetId, sheetUrl, stillUrl } from '@/views/tansan/render/felt';
+import { createBoard, KNOT, PAWS, repaint, SHEETS, type SheetId, sheetUrl, stamp, stillUrl, watchCanvas } from '@/views/tansan/render/felt';
 import { munchRenderer, openRace, type Renderer, tugRenderer } from '@/views/tansan/render/games';
 import { createMunch } from '@/views/tansan/sims/munch';
 import { paceFromSeed } from '@/views/tansan/sims/race';
@@ -122,6 +122,47 @@ describe('drawing never touches the race', () => {
          expect(munch(true, gap)).toBe(munch(null, gap));
          expect(tug(false, gap)).toBe(tug(null, gap));
          expect(tug(true, gap)).toBe(tug(null, gap));
+      }
+   });
+});
+
+describe('a canvas the phone emptied', () => {
+   it('is painted whole again when the page is shown again, comes back from history, or gets its memory back', () => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
+      try {
+         const cv = document.createElement('canvas');
+         const stop = watchCanvas(cv);
+         const board = createBoard();
+         let painted = 0;
+         let drawn = 0;
+         const thing = stamp(10, 10, () => drawn++);
+         const frame = () => {
+            board.begin({ ...ctx, canvas: { width: 640, height: 960 }, save() {}, setTransform() {}, drawImage() {}, restore() {} } as never, 320, 480, 0, 0, 'k', () => painted++);
+            thing(board);
+            board.end();
+         };
+         frame();
+         frame();
+         expect([painted, drawn]).toEqual([1, 1]);
+         document.dispatchEvent(new Event('visibilitychange'));
+         frame();
+         frame();
+         expect([painted, drawn]).toEqual([2, 2]);
+         window.dispatchEvent(new Event('pageshow'));
+         frame();
+         cv.dispatchEvent(new Event('contextrestored'));
+         frame();
+         expect([painted, drawn]).toEqual([4, 4]);
+         stop();
+         window.dispatchEvent(new Event('pageshow'));
+         frame();
+         expect(painted).toBe(4);
+         repaint();
+         frame();
+         expect(painted).toBe(5);
+      } finally {
+         HTMLCanvasElement.prototype.getContext = real;
       }
    });
 });
