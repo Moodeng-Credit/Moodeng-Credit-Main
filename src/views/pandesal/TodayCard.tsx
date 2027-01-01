@@ -23,7 +23,7 @@ import NearestLineLazy, { preloadNearestLine } from '@/views/pandesal/NearestLin
 import { ht, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import { tt } from '@/views/pandesal/todayStrings';
 import type { TodayGoal, TodayLimitSlice, TodayState } from '@/views/pandesal/types';
-import { nearestReward, weekMarks, weekRewards } from '@/views/pandesal/weekModel';
+import { afterSpin, nearestReward, weekMarks, weekRewards } from '@/views/pandesal/weekModel';
 
 export const PLAY_PATH = '/play';
 export const REPAY_PATH = '/repay';
@@ -256,9 +256,22 @@ const CREAM: typeof APP = {
 };
 
 /** The week in one strip: seven marks, the nearest reward, and the list of every reward behind a link. */
-function Week({ s, lang, L, onDays }: { s: TodayState; lang: PdlLang; L: typeof APP; onDays?: () => void }) {
+function Week({
+   s,
+   lang,
+   L,
+   onDays,
+   stamp
+}: {
+   s: TodayState;
+   lang: PdlLang;
+   L: typeof APP;
+   onDays?: () => void;
+   /** Above 0: she was just fed here. Today's mark is pressed in, before the server's new answer is back. */
+   stamp: number;
+}) {
    const [all, setAll] = useState(false);
-   const marks = weekMarks(s, lang);
+   const marks = weekMarks(s, lang).map((m) => (m.today && stamp > 0 ? { ...m, on: true } : m));
    const rewards = weekRewards(s, lang);
    const near = nearestReward(rewards);
    if (!marks.length && !rewards.length) return null;
@@ -270,7 +283,9 @@ function Week({ s, lang, L, onDays }: { s: TodayState; lang: PdlLang; L: typeof 
                <ol className={L.days} data-testid="today-week">
                   {marks.map((m, i) => (
                      <li key={i} className={L.day} data-on={m.on ? '' : undefined} data-today={m.today ? '' : undefined}>
-                        <i className={L.mark}>{m.on ? CHECK : null}</i>
+                        <i key={m.today ? stamp : 0} className={`${L.mark}${m.today && stamp > 0 ? ' tc-stamp' : ''}`.trim()}>
+                           {m.on ? CHECK : null}
+                        </i>
                         <span aria-hidden="true">{m.letter}</span>
                         <span className="sr-only">
                            {m.name}
@@ -366,6 +381,10 @@ type SpinUp = {
    slice: TodayLimitSlice | null;
    /** Pandesal to spend after it. */
    toSpend: number;
+   /** The same as the spin left it: the purse on the wheel counts up to this. */
+   purse: number;
+   /** "1 more day in a row: 3 Pandesal": the nearest reward of the week, with this spin in it. */
+   near: string | null;
 };
 
 export default function TodayCard({
@@ -373,13 +392,21 @@ export default function TodayCard({
    enabled = true,
    growth = null,
    look = 'app',
-   onDays
+   onDays,
+   onFed,
+   eating = false,
+   stamp = 0
 }: {
    className?: string;
    enabled?: boolean;
    look?: TodayLook;
    /** Moodeng's place: opens the page about the days she played (from the list of rewards). */
    onDays?: () => void;
+   /** Moodeng's place: she eats before the result shows (from the button that was tapped). */
+   onFed?: (button: Element | null) => Promise<void>;
+   /** She is at it (fed from here or from under her room): nothing is asked twice. */
+   eating?: boolean;
+   stamp?: number;
    /** +$1 rule (useLimitGrowth, read by the dashboard): the goal's amount from the server. Null = as before. */
    growth?: LimitGrowth | null;
 }) {
@@ -430,7 +457,9 @@ export default function TodayCard({
                claim: r.claim,
                // The slice as it was when they spun (a win shows it gold, even if this win just used the week up).
                slice: r.limit > 0 ? { open: true, amount: r.limit, reason: null, opensAt: null } : s.spin.limit,
-               toSpend: r.toSpend
+               toSpend: r.toSpend,
+               purse: r.toSpend,
+               near: nearestReward(weekRewards(afterSpin(s, r.streak), lang))?.near ?? null
             });
             return;
          }
@@ -465,17 +494,20 @@ export default function TodayCard({
    const view = todayView(s, lang, hideAmount);
    const goal = goalLine(s.goal, lang, growth, hideAmount);
 
-   const doFeed = () =>
+   const doFeed = (button: Element | null) =>
       once.run(async () => {
          setFailed(false);
          const r = await api.feed();
          if (!r.ok) setFailed(r.reason === 'error');
-         else setFedNow(true);
+         else {
+            if (!r.already) await onFed?.(button);
+            setFedNow(true);
+         }
          refresh();
       });
-   const go = (id: ItemId) => {
+   const go = (id: ItemId, button: Element | null) => {
       if (id === 'spin') void doSpin();
-      else if (id === 'feed') void doFeed();
+      else if (id === 'feed') void doFeed(button);
       else navigate(PLAY_PATH);
    };
    const takeMission = () =>
@@ -541,8 +573,8 @@ export default function TodayCard({
                      <li key={item.id}>
                         <button
                            type="button"
-                           disabled={item.done || once.busy || Boolean(spinUp)}
-                           onClick={() => go(item.id)}
+                           disabled={item.done || once.busy || eating || Boolean(spinUp)}
+                           onClick={(e) => go(item.id, e.currentTarget)}
                            className={L.item}
                            data-testid={`today-item-${item.id}`}
                            data-done={item.done ? 'true' : 'false'}
@@ -567,11 +599,13 @@ export default function TodayCard({
                   <button
                      type="button"
                      className={L.go}
-                     disabled={once.busy || Boolean(spinUp)}
-                     onClick={() => go(view.next as ItemId)}
+                     disabled={once.busy || eating || Boolean(spinUp)}
+                     onClick={(e) => go(view.next as ItemId, e.currentTarget)}
                      data-testid="today-next"
                   >
-                     {once.busy ? tt(lang, 'busy') : tt(lang, view.next === 'spin' ? 'goSpin' : view.next === 'feed' ? 'goFeed' : 'goPlay')}
+                     {once.busy && !eating
+                        ? tt(lang, 'busy')
+                        : tt(lang, view.next === 'spin' ? 'goSpin' : view.next === 'feed' ? 'goFeed' : 'goPlay')}
                   </button>
                ) : (
                   <p className={L.done} data-testid="today-all-done">
@@ -607,7 +641,7 @@ export default function TodayCard({
                         )}
                      </div>
                   ) : null}
-                  <Week s={s} lang={lang} L={L} onDays={onDays} />
+                  <Week s={s} lang={lang} L={L} onDays={onDays} stamp={stamp} />
                </div>
                {goal ? (
                   <p className={L.line} data-testid="today-goal">
@@ -638,13 +672,24 @@ export default function TodayCard({
                              onPlay: s.play.on && (s.play.left ?? 0) > 0 ? () => navigate(PLAY_PATH) : null,
                              onBakery: entry?.bakery ? () => navigate(BAKERY_PATH) : null,
                              onClose: closeSpin,
+                             purse: { from: Math.max(0, spinUp.purse - spinUp.prize), to: spinUp.purse },
                              after:
                                 spinUp.limit > 0 ? null : (
-                                   <NearestLineLazy
-                                      have={spinUp.toSpend}
-                                      lang={lang}
-                                      onSpend={(n) => setSpinUp((up) => (up ? { ...up, toSpend: n } : up))}
-                                   />
+                                   <>
+                                      {spinUp.near ? (
+                                         <p
+                                            className="text-center text-[15px] font-bold leading-5 text-[#040033] dark:text-[#F0EAFF]"
+                                            data-testid="spin-near-reward"
+                                         >
+                                            {spinUp.near}
+                                         </p>
+                                      ) : null}
+                                      <NearestLineLazy
+                                         have={spinUp.toSpend}
+                                         lang={lang}
+                                         onSpend={(n) => setSpinUp((up) => (up ? { ...up, toSpend: n } : up))}
+                                      />
+                                   </>
                                 ),
                              limit: spinUp.slice
                                 ? {
