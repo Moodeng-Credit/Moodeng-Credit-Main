@@ -94,7 +94,7 @@ export function AgreementRows({
                         type="button"
                      >
                         {pictures[i] ? (
-                           <img alt="" aria-hidden="true" className="size-10 shrink-0 select-none object-contain" draggable={false} src={pictures[i]} />
+                           <img alt="" aria-hidden="true" className="size-12 shrink-0 select-none object-contain" draggable={false} src={pictures[i]} />
                         ) : null}
                         <span className="min-w-0 flex-1 text-[18px] font-extrabold leading-[23px] text-[#3b2f4a] dark:text-[#f5f0ff]">{group.heading}</span>
                         <ChevronDown
@@ -117,7 +117,7 @@ export function AgreementRows({
                               key={point}
                            >
                               {/* The ticks stand under the picture, the words under the heading. */}
-                              <span aria-hidden="true" className="flex h-6 w-10 shrink-0 items-center justify-center">
+                              <span aria-hidden="true" className="flex h-6 w-12 shrink-0 items-center justify-center">
                                  <Check className="size-[18px] text-[#1a8f4c] dark:text-[#7be0a0]" strokeWidth={3} />
                               </span>
                               <span className="min-w-0 flex-1 text-pretty">{withMoney(point)}</span>
