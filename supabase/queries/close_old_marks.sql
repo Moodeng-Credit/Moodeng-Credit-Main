@@ -1,5 +1,5 @@
 -- Posts of the last 14 days that still ask for someone although the thing is done (round 2 of the team posts, 2027-01-01). READ ONLY: it lists, it
--- edits nothing. For the posts from before 20270101230000_team_posts_close: nothing was kept of them that a program could close.
+-- edits nothing. For the posts from before 20270102010000_team_posts_close: nothing was kept of them that a program could close.
 --
 -- "NEEDS YOU · " is put on a post on its way out and is not in team_posts (the log saves the words of the sender). So "still has the mark" here =
 -- its first line has a NEEDS YOU rule, and the post was never edited since (an edit takes the mark off).

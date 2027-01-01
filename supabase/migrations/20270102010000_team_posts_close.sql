@@ -1,40 +1,3 @@
--- DRY RUN of 20270101230000_team_posts_close. Changes nothing, posts nothing, edits nothing.
--- Run this ONE statement. The last line raises an error on purpose: everything is rolled back (the migration, the made-up rows and the calls to
--- the function too) and the answer comes back in the error text. It holds only counts and made-up names. Run it at a quiet moment: for a second or
--- two it holds the tables it puts a trigger on (it gives up after 3 seconds of waiting).
---
--- "triggers_added" MUST be 12 (0 when it ran already). "triggers_changed" MUST be 0: no trigger that was there reads differently or is gone.
--- "functions" = lines of the three live functions that are new, and that are gone. Gone MUST be: telegram_outbox_try 1 (the end of the text, the
---    "about" comes after it), emit_time_based_state_events 0, tell_requests_waiting 1 (telegram_outbox_add became telegram_outbox_ask).
--- "old_cards" = cards that were kept with their text before today and count now, and how many of them are older than 7 days: the sweep closes
---    those, 15 every 10 minutes.
--- "closed" = one made-up decision of each kind, on rows made for a TEST account: the new first line of its post. null = still open: a mistake.
---    A text that starts with "error" = that step could not be tried here.
--- "jobs" = close_posts jobs these put in the outbox. "calls" = calls to the function that would have gone out for them.
--- "asks_again" = closed lines that match a NEEDS YOU rule. MUST be 0.
--- "open_now" = rows of team_posts_open() per kind, before the sweep.
-do $do$
-declare
-  v_trg jsonb;
-  v_fn jsonb;
-  v_before int;
-  v_user uuid;
-  v_doc uuid;
-  v_screen uuid;
-  v_link uuid;
-  v_loan uuid;
-  v_mark bigint;
-  v_closed jsonb := '{}';
-  v_out jsonb;
-  c_fn constant text[] := array['private.telegram_outbox_try(bigint)', 'private.emit_time_based_state_events()', 'app_private.tell_requests_waiting(boolean)'];
-  c_tables constant regclass[] := array['public.income_documents', 'public.pre_screenings', 'public.proof_requests', 'public.loans', 'public.loan_extensions',
-    'public.users', 'public.messenger_contacts', 'public.used_payment_hashes', 'public.admin_message_refs']::regclass[];
-begin
-  set local lock_timeout = '3s';
-  select coalesce(jsonb_object_agg(t.tgrelid::regclass || '.' || t.tgname, pg_get_triggerdef(t.oid) || t.tgenabled::text), '{}') into v_trg from pg_trigger t where t.tgrelid = any (c_tables) and not t.tgisinternal;
-  select jsonb_object_agg(f, pg_get_functiondef(f::regprocedure)) into v_fn from unnest(c_fn) f;
-  select count(*) into v_before from public.admin_message_refs;
-  execute $mig$
 -- The team's posts: a post that asked for someone stops asking once the thing is done, wherever it was done (2027-01-01, round 2).
 --
 -- HOW. Every post that asks is remembered in public.admin_message_refs when it goes out (_shared/postedCard.ts): its place, its text, what it is
@@ -43,7 +6,14 @@ begin
 --   app_private.team_post_outcome(ref)   the ONE place that says when a post is over and what its first line becomes
 --   app_private.close_team_posts(ids)    writes the new first line on the row and queues the edit
 --   app_private.tg_close_team_posts()    the triggers; an error in it is only a warning, never a failed decision
---   app_private.team_posts_sweep()       every 10 minutes: what no trigger saw, and posts that are open for 7 days (setting team_posts_close)
+--   app_private.team_posts_sweep()       every 10 minutes: what no trigger saw, and posts that are open for 7 days
+-- SWITCH: telegram_bot_settings.team_posts_close. It ships OFF, and a row that is missing or can not be read is OFF too. On: set "on" to true.
+--
+-- STATE of a post (admin_message_refs.state):
+--   open      it asks for someone
+--   old       it asked for 7 days: no mark any more, but its text and ALL its buttons stay, and a decision still closes it
+--   again     the decision was taken back: text and buttons are back, and it asks again
+--   over      the thing is done      newer     a newer post speaks for it      stamped   its own card wrote the outcome (adminCards.ts)
 --   app_private.team_posts_open()        every post that still asks for someone. Read only
 --
 -- APPLY THIS BEFORE the functions are uploaded: they save to the new columns. Nothing is posted by this file. Safe to run again.
@@ -53,18 +23,20 @@ set lock_timeout = '3s';
 alter table public.admin_message_refs
   add column if not exists user_id uuid,                          -- who it is about
   add column if not exists asks boolean not null default false,   -- somebody has to do something
-  add column if not exists close_line text,                       -- its new first line; null = still open
+  add column if not exists state text not null default 'open' check (state in ('open', 'old', 'again', 'over', 'newer', 'stamped')),
+  add column if not exists close_line text,                       -- its new first line; null = never changed
   add column if not exists close_detail text,
   add column if not exists close_at timestamptz,                  -- when that was known
-  add column if not exists closed_at timestamptz;                 -- when the post was edited
-create index if not exists admin_message_refs_open on public.admin_message_refs (created_at) where asks and close_line is null;
-create index if not exists admin_message_refs_open_user on public.admin_message_refs (user_id) where asks and close_line is null;
+  add column if not exists closed_at timestamptz,                 -- when the post was edited
+  add column if not exists rewrite boolean not null default false; -- we changed it before: a tap's own text on top of ours does not stand
+create index if not exists admin_message_refs_open on public.admin_message_refs (created_at) where asks and state in ('open', 'old', 'again');
+create index if not exists admin_message_refs_open_user on public.admin_message_refs (user_id) where asks;
 -- What a post the database sends itself is about, so its place is kept too.
 alter table private.telegram_outbox add column if not exists about jsonb;
 
 -- "names" = how a login name is said in a post: starts with the key → the name.
 insert into public.telegram_bot_settings (key, value)
-values ('team_posts_close', '{"on": true, "days": 7, "per_run": 15, "names": {"georgemlerner": "George", "Emma_Moodeng": "Emma"}}')
+values ('team_posts_close', '{"on": false, "days": 7, "per_run": 15, "names": {"georgemlerner": "George", "Emma_Moodeng": "Emma"}}')
 on conflict (key) do nothing;
 
 create or replace function app_private.team_posts_close_set(p_key text) returns jsonb
@@ -97,6 +69,13 @@ begin
 end;
 $function$;
 
+-- Was this a person of the team? A rule, an AI, the app, the borrower and "nobody knows" are not.
+create or replace function app_private.team_post_person(p_by text) returns boolean
+ language sql immutable set search_path to ''
+as $function$
+  select coalesce(btrim(p_by), '') <> '' and btrim(p_by) !~* '^(auto|AI( |$)|Papers |Signed by them|Betting rule|Email$|(team|telegram|discord|admin|system)$)'
+$function$;
+
 create or replace function app_private.team_post_name(p_user uuid) returns text
  language sql stable security definer set search_path to ''
 as $function$
@@ -107,22 +86,41 @@ $function$;
 -- ── 3. When is it over ─────────────────────────────────────────────────────────
 -- Each answers {"line": …, "detail": …} or null = still open.
 
--- A yes or a no for the person, given after the post went out.
-create or replace function app_private.team_post_person_outcome(p_user uuid, p_since timestamptz, p_only_no boolean default false) returns jsonb
- language sql stable security definer set search_path to ''
+-- A yes or a no for the person, given after the post went out, and still standing (somebody who was let back in is not turned down).
+-- p_which: 'any' = every decision; 'no' = only a no; 'person' = every no, but a yes only when a person gave it ("please look" posts: a rule's yes is
+-- nobody looking).
+create or replace function app_private.team_post_person_outcome(p_user uuid, p_since timestamptz, p_which text default 'any') returns jsonb
+ language plpgsql stable security definer set search_path to ''
 as $function$
-  select x.o from (
-    select e.created_at as at,
-           jsonb_build_object('line', case e.to_state when 'approved' then '✅ Approved for a loan' else '❌ Turned down' end || app_private.team_post_by(e.actor)) as o
-      from public.state_events e
-     where e.user_id = p_user and e.kind = 'loan_access' and e.created_at > p_since
-       and (e.to_state = 'rejected' or (e.to_state = 'approved' and not p_only_no))
+declare
+  v_now text := (select u.loan_access_status::text from public.users u where u.id = p_user);
+  v_yes_by text;
+  r record;
+begin
+  -- Who said yes: state_events only knows "system" for most of them.
+  select x.by_name into v_yes_by from (
+    select d.by_name, d.at from public.loan_decisions d where d.user_id = p_user and d.what = 'loan_yes' and d.at > p_since
     union all
-    select s.team_decided_at,
-           jsonb_build_object('line', case s.team_decision when 'good' then '✅ Yes for a call' else '❌ Not a fit' end || app_private.team_post_by(s.team_decided_by))
-      from public.pre_screenings s
-     where s.user_id = p_user and s.team_decided_at > p_since and (s.team_decision = 'not_fit' or not p_only_no)
-  ) x order by x.at desc limit 1
+    select q.decided_by, q.decided_at from public.loan_access_requests q where q.user_id = p_user and q.status::text = 'approved' and q.decided_at > p_since
+  ) x order by app_private.team_post_person(x.by_name) desc, x.at desc limit 1;
+  for r in
+    select e.created_at as at, e.to_state as said, case e.to_state when 'approved' then coalesce(v_yes_by, e.actor) else e.actor end as by_name
+      from public.state_events e
+     where e.user_id = p_user and e.kind = 'loan_access' and e.to_state in ('approved', 'rejected') and e.to_state = v_now and e.created_at > p_since
+    union all
+    select s.team_decided_at, s.team_decision, s.team_decided_by from public.pre_screenings s
+     where s.user_id = p_user and s.team_decision is not null and s.team_decided_at > p_since
+     order by at desc
+  loop
+    continue when r.said in ('approved', 'good') and (p_which = 'no' or (p_which = 'person' and not app_private.team_post_person(r.by_name)));
+    -- Turned down on the pre-screening and let back in since.
+    continue when r.said = 'not_fit' and v_now is distinct from 'rejected' and exists (select 1 from public.state_events e
+      where e.user_id = p_user and e.kind = 'loan_access' and e.from_state = 'rejected' and e.created_at > r.at);
+    return jsonb_build_object('line', case r.said when 'approved' then '✅ Approved for a loan' when 'rejected' then '❌ Turned down' when 'good' then '✅ Yes for a call'
+      else '❌ Not a fit' end || app_private.team_post_by(r.by_name));
+  end loop;
+  return null;
+end;
 $function$;
 
 -- The request a post held up: nobody has to clear the way for it any more. Only kept on a post while the request was off the board.
@@ -196,7 +194,7 @@ begin
     if exists (select 1 from public.income_documents n where n.user_id = r.user_id and n.id <> v_id and n.created_at > p.created_at and n.file_hashes && r.file_hashes) then
       return jsonb_build_object('line', '⬇️ They sent it again, see the newer post');
     end if;
-    return app_private.team_post_person_outcome(r.user_id, p.created_at, true);
+    return app_private.team_post_person_outcome(r.user_id, p.created_at, 'no');
 
   elsif p.kind = 'prescreen_card' then
     select s.team_decision, s.team_decided_by, s.team_reason, s.loan_no_call_at, s.loan_no_call_by, s.user_id into r from public.pre_screenings s where s.id = v_id;
@@ -213,11 +211,11 @@ begin
     -- "applicant": an answer that waits for the yes or no for the person. That yes or no closes the link too, but it is what the team wants to read.
     return coalesce(case when (x->>'applicant')::boolean then app_private.team_post_person_outcome(p.user_id, p.created_at) end,
                     app_private.team_post_link_outcome(v_id, v_send), app_private.team_post_loan_outcome(app_private.team_post_uuid(x->>'loan')),
-                    app_private.team_post_person_outcome(p.user_id, p.created_at, true));
+                    app_private.team_post_person_outcome(p.user_id, p.created_at, 'no'));
 
   elsif p.kind = 'request_open' then
     return coalesce(app_private.team_post_loan_outcome(v_id), app_private.team_post_link_outcome(app_private.team_post_uuid(x->>'link'), null),
-                    app_private.team_post_person_outcome(p.user_id, p.created_at, true));
+                    app_private.team_post_person_outcome(p.user_id, p.created_at, 'no'));
 
   elsif p.kind = 'requests_wait' then
     -- request_waits is what tell_requests_waiting told and still waits: it takes a decided one off every 10 minutes.
@@ -251,18 +249,23 @@ begin
     return null;
 
   elsif p.kind in ('person_decide', 'bets', 'file_find') then
-    return coalesce(app_private.team_post_person_outcome(p.user_id, p.created_at), app_private.team_post_link_outcome(app_private.team_post_uuid(x->>'link'), v_send),
-                    app_private.team_post_loan_outcome(app_private.team_post_uuid(x->>'loan')));
+    -- "Please look": over when a PERSON looked, or when the person is turned down. Never because a rule, an AI or the app was satisfied, and
+    -- never because the link is open (the betting is often found while they still have to send something).
+    return coalesce(app_private.team_post_person_outcome(p.user_id, p.created_at, 'person'), (
+      select app_private.team_post_link_outcome(q.id, null) from public.proof_requests q
+       where q.id = app_private.team_post_uuid(x->>'link') and q.review is not null and q.reviewed_at > p.created_at and app_private.team_post_person(q.reviewed_by)));
 
   elsif p.kind = 'id_declined' then
     if exists (select 1 from public.users u where u.id = v_id and (u.is_didit::text = 'ACTIVE' or lower(u.didit_id_status::text) = 'approved')) then
       return jsonb_build_object('line', '✅ ID check approved later');
     end if;
-    return app_private.team_post_person_outcome(v_id, p.created_at, true);
+    return app_private.team_post_person_outcome(v_id, p.created_at, 'no');
 
   elsif p.kind = 'money' then
     if x->>'waits' = 'booked' then
-      if exists (select 1 from public.used_payment_hashes h where h.hash = v_tx) then return jsonb_build_object('line', '✅ The payment is booked'); end if;
+      -- A payment spends more than its transaction hash, and one from a smart wallet not even that: its operation and a key of its own
+      -- (paymentTransfers.ts). The note brings all of them ("spends"). Only what was booked after the note: some say "probably counted already".
+      if exists (select 1 from public.used_payment_hashes h where h.created_at > p.created_at and (h.hash = v_tx or coalesce(x->'spends', '[]'::jsonb) ? h.hash)) then return jsonb_build_object('line', '✅ The payment is booked'); end if;
       if exists (select 1 from public.loans l where l.id = v_id and (l.refunded_at > p.created_at or l.offplatform_settled_at > p.created_at)) then
         return jsonb_build_object('line', '✅ The loan is settled');
       end if;
@@ -271,8 +274,10 @@ begin
     elsif x->>'waits' = 'limit' then
       select u.cs into r from public.users u where u.id = p.user_id and u.cs > coalesce((x->>'cs')::integer, 2147483647);
       if found then return jsonb_build_object('line', '✅ The limit is $' || r.cs || ' now'); end if;
-      return app_private.team_post_person_outcome(p.user_id, p.created_at, true);
+      return app_private.team_post_person_outcome(p.user_id, p.created_at, 'no');
     end if;
+    -- No "waits" = money somebody has to send back, or a loan to make by hand. No row says that it was done, so only a person closes it:
+    -- select app_private.close_team_posts(array['<id>'::uuid], '✅ Done');
     return null;
 
   -- The cards of adminCards.ts: a decision stamps them by itself. Some keep their row after the stamp ("rejected for now"), and then the 7 days
@@ -292,36 +297,64 @@ begin
 end;
 $function$;
 
+-- The same, and one row whose saved facts can not be read never stops the others.
+create or replace function app_private.team_post_outcome_safe(p public.admin_message_refs) returns jsonb
+ language plpgsql stable security definer set search_path to ''
+as $function$
+begin
+  return app_private.team_post_outcome(p);
+exception when others then
+  raise warning 'team_post_outcome(% %): %', p.kind, p.id, sqlerrm;
+  return null;
+end;
+$function$;
+
 -- ── 4. Closing ─────────────────────────────────────────────────────────────────
--- Writes the new first line on each of these posts that is over, and queues one job for their edits. Returns how many.
--- p_line = a line of our own instead (open too long, a newer post).
-create or replace function app_private.close_team_posts(p_ids uuid[], p_line text default null) returns integer
+-- Writes the new first line on each of these posts that is over, and queues their edits. A post that was over and is not any more is opened again.
+-- Returns how many change. p_line + p_state = a line of our own instead (open too long, a newer post, closed by hand).
+create or replace function app_private.close_team_posts(p_ids uuid[], p_line text default null, p_state text default 'over') returns integer
  language plpgsql security definer set search_path to ''
 as $function$
 declare
   r public.admin_message_refs;
   o jsonb;
+  v_state text;
   v_line text;
   v_name text;
   v_ids uuid[] := '{}';
+  i integer;
 begin
-  if coalesce(cardinality(p_ids), 0) = 0 or coalesce((app_private.team_posts_close_set('on'))::boolean, true) is not true then return 0; end if;
+  -- Only a clear yes switches it on.
+  if coalesce(cardinality(p_ids), 0) = 0 or app_private.team_posts_close_set('on') is distinct from 'true'::jsonb then return 0; end if;
   for r in select * from public.admin_message_refs a where a.id = any (p_ids) and a.channel = 'telegram' order by a.created_at for update skip locked loop
-    o := case when p_line is null then app_private.team_post_outcome(r) else jsonb_build_object('line', p_line) end;
-    continue when o is null;
-    if coalesce((o->>'silent')::boolean, false) then
-      update public.admin_message_refs set close_line = 'stamped', close_at = now(), closed_at = now() where id = r.id;
-      continue;
-    end if;
-    v_name := coalesce(nullif(btrim(r.original_payload->>'name'), ''), app_private.team_post_name(r.user_id));
-    v_line := left((o->>'line') || coalesce(' · ' || v_name, ''), 250);
-    continue when r.close_line is not distinct from v_line; -- it says so already, or is about to
-    update public.admin_message_refs set close_line = v_line, close_detail = o->>'detail', close_at = now(), closed_at = null where id = r.id;
-    v_ids := v_ids || r.id;
+    begin
+      v_state := p_state;
+      o := case when p_line is null then app_private.team_post_outcome(r) else jsonb_build_object('line', p_line) end;
+      if o is null then
+        continue when r.state <> 'over';
+        v_state := 'again';
+        o := jsonb_build_object('line', case when r.asks then '↩️ Open again' else '↩️ As it was before' end);
+      end if;
+      if coalesce((o->>'silent')::boolean, false) then
+        update public.admin_message_refs set state = 'stamped', close_line = 'stamped', close_at = now(), closed_at = now() where id = r.id;
+        continue;
+      end if;
+      v_name := coalesce(nullif(btrim(r.original_payload->>'name'), ''), app_private.team_post_name(r.user_id));
+      v_line := left((o->>'line') || coalesce(' · ' || v_name, ''), 250);
+      continue when r.close_line is not distinct from v_line and r.state = v_state; -- it says so already, or is about to
+      update public.admin_message_refs set state = v_state, close_line = v_line, close_detail = o->>'detail', close_at = now(), closed_at = null,
+             rewrite = r.rewrite or r.state in ('old', 'again')
+       where id = r.id;
+      v_ids := v_ids || r.id;
+    exception when others then
+      raise warning 'close_team_posts(% %): %', r.kind, r.id, sqlerrm;
+    end;
   end loop;
-  if cardinality(v_ids) > 0 then
-    perform private.telegram_outbox_add('close_posts', '-', jsonb_build_object('refs', to_jsonb(v_ids))::text);
-  end if;
+  -- One edit a second: 15 posts a call is a call that ends in time.
+  for i in 0 .. (cardinality(v_ids) - 1) / 15 loop
+    exit when cardinality(v_ids) = 0;
+    perform private.telegram_outbox_add('close_posts', '-', jsonb_build_object('refs', to_jsonb(v_ids[i * 15 + 1 : i * 15 + 15]))::text);
+  end loop;
   return cardinality(v_ids);
 end;
 $function$;
@@ -345,7 +378,7 @@ begin
    select * into v_row from private.telegram_outbox where id = p_id and sent_at is null for update;
    if not found then return; end if;
    v_chat := private.telegram_chat(v_row.chat_key);
-   if v_row.kind = 'close_posts' then v_chat := '-'; end if; -- 20270101230000: an edit of posts, each in its own chat
+   if v_row.kind = 'close_posts' then v_chat := '-'; end if; -- 20270102010000: an edit of posts, each in its own chat
    select nullif(btrim(s.decrypted_secret), '') into v_url from vault.decrypted_secrets s where s.name = 'SUPABASE_PROJECT_URL' limit 1;
    select nullif(btrim(s.decrypted_secret), '') into v_key from vault.decrypted_secrets s where s.name = 'SUPABASE_SECRET_KEY' limit 1;
    select nullif(btrim(s.decrypted_secret), '') into v_admin from vault.decrypted_secrets s where s.name = 'ADMIN_API_TOKEN' limit 1;
@@ -353,12 +386,12 @@ begin
       v_result := 'no chat set';
    elsif v_url is null or v_key is null or v_admin is null then
       v_result := 'no server address or key';
-   elsif v_row.kind = 'close_posts' then -- 20270101230000
-      v_request := net.http_post( -- 20270101230000
-         url := v_url || '/functions/v1/security-heartbeat', -- 20270101230000
-         headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_key, 'X-Admin-Token', v_admin), -- 20270101230000
-         body := v_row.body::jsonb || jsonb_build_object('action', 'close_posts'), -- 20270101230000
-         timeout_milliseconds := 60000); -- 20270101230000
+   elsif v_row.kind = 'close_posts' then -- 20270102010000
+      v_request := net.http_post( -- 20270102010000
+         url := v_url || '/functions/v1/security-heartbeat', -- 20270102010000
+         headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_key, 'X-Admin-Token', v_admin), -- 20270102010000
+         body := v_row.body::jsonb || jsonb_build_object('action', 'close_posts'), -- 20270102010000
+         timeout_milliseconds := 110000); -- 20270102010000
    else
       v_request := net.http_post(
          url := v_url || '/functions/v1/security-heartbeat',
@@ -368,12 +401,66 @@ begin
             || case when v_row.created_at < now() - interval '1 hour'
                     then E'\n(Sent late: this happened ' || to_char(v_row.created_at at time zone 'Asia/Bangkok', 'FMDD Mon HH24:MI') || ' Bangkok time.)'
                     else '' end)
-            || case when v_row.about is null then '{}'::jsonb else jsonb_build_object('about', v_row.about) end, -- 20270101230000: its place is kept
+            || case when v_row.about is null then '{}'::jsonb else jsonb_build_object('about', v_row.about) end, -- 20270102010000: its place is kept
          timeout_milliseconds := 15000);
    end if;
    update private.telegram_outbox
       set tries = tries + 1, last_try_at = now(), request_id = v_request, last_result = v_result
     where id = p_id;
+end;
+$function$;
+
+-- From the live definition; my lines are marked. An edit that can not be made is given up after 5 tries, 5 minutes apart, so it is over before
+-- telegram_outbox_waiting counts it (an hour). Every other kind is tried for ever, as before.
+create or replace function private.telegram_outbox_flush()
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+declare
+   r private.telegram_outbox;
+   v_status int;
+   v_content text;
+   v_error text;
+   v_sent int := 0;
+   v_again int := 0;
+begin
+   for r in select * from private.telegram_outbox where sent_at is null order by id limit 50 for update skip locked loop
+      if r.request_id is not null then
+         select a.status_code, a.content, a.error_msg into v_status, v_content, v_error
+           from net._http_response a where a.id = r.request_id;
+         if found then
+            if v_status = 200 and v_content ~ '"ok"\s*:\s*true' then
+               update private.telegram_outbox set sent_at = now(), last_result = 'ok' where id = r.id;
+               v_sent := v_sent + 1;
+               continue;
+            end if;
+            update private.telegram_outbox
+               set last_result = coalesce(v_status::text || ' ' || coalesce(substring(v_content from '"description"\s*:\s*"([^"]{0,150})'), ''),
+                                          'no answer')
+             where id = r.id;
+         elsif r.last_try_at > now() - interval '2 minutes' then
+            continue; -- still on its way
+         else
+            update private.telegram_outbox set last_result = 'answer not found' where id = r.id;
+         end if;
+      end if;
+      if r.kind = 'close_posts' and r.tries >= 5 then -- 20270102010000
+         update private.telegram_outbox set sent_at = now(), last_result = 'gave up: ' || coalesce(last_result, 'no answer') where id = r.id; -- 20270102010000
+         continue; -- 20270102010000
+      end if; -- 20270102010000
+      -- 3 tries close together, then one an hour (55 minutes, so a 5-minute tick never skips the hour).
+      if r.tries >= 3 and r.last_try_at > now() - interval '55 minutes'
+         and r.kind <> 'close_posts' -- 20270102010000
+      then
+         continue;
+      end if;
+      perform private.telegram_outbox_try(r.id);
+      v_again := v_again + 1;
+   end loop;
+   delete from private.telegram_outbox where sent_at < now() - interval '30 days';
+   return jsonb_build_object('sent', v_sent, 'tried', v_again);
 end;
 $function$;
 
@@ -406,11 +493,16 @@ begin
   if new.channel <> 'telegram' then return new; end if;
   if new.kind in ('messenger', 'loan_access', 'kyc_tries', 'kyc_review', 'referral_claim', 'reminder_answer') then new.asks := true; end if;
   if new.user_id is null and new.kind in ('messenger', 'loan_access', 'kyc_tries', 'kyc_review') then new.user_id := app_private.team_post_uuid(new.ref_id); end if;
-  if new.asks and new.user_id is not null and new.kind in ('proof_link', 'proof_read', 'person_decide', 'bets') then
+  if new.asks and new.user_id is not null and new.kind in ('proof_link', 'proof_read') then
     new.original_payload := coalesce(new.original_payload, '{}'::jsonb) || coalesce((
       select jsonb_build_object('loan', l.id) from public.loans l
        where l.borrower_user_id = new.user_id and l.loan_status::text = 'Requested' and l.funded_at is null and l.on_hold_since is not null
        order by l.created_at desc limit 1), '{}'::jsonb);
+  end if;
+  -- The send a post about a link is about: after another send the newer post speaks, and this one is not opened again.
+  if new.kind = 'proof_link' and not coalesce(new.original_payload, '{}'::jsonb) ? 'send' then
+    new.original_payload := coalesce(new.original_payload, '{}'::jsonb) || coalesce((
+      select jsonb_build_object('send', q.submit_count) from public.proof_requests q where q.id = app_private.team_post_uuid(new.ref_id)), '{}'::jsonb);
   end if;
   if new.kind = 'money' and new.original_payload->>'waits' = 'limit' and new.user_id is not null then
     new.original_payload := new.original_payload || jsonb_build_object('cs', (select u.cs from public.users u where u.id = new.user_id));
@@ -432,7 +524,7 @@ begin
   perform app_private.close_team_posts(array(
     select a.id from public.admin_message_refs a
      where a.kind = new.kind and a.ref_id = new.ref_id and a.channel = 'telegram' and a.chat_id = new.chat_id
-       and a.id <> new.id and a.message_id <> new.message_id and a.created_at <= new.created_at and a.asks and a.close_line is null), '⬇️ See the newer post below');
+       and a.id <> new.id and a.message_id <> new.message_id and a.created_at <= new.created_at and a.asks and a.state in ('open', 'old', 'again')), '⬇️ See the newer post below', 'newer');
   return null;
 exception when others then
   raise warning 'tg_team_post_newer(%): %', new.kind, sqlerrm;
@@ -455,6 +547,9 @@ declare
   v_screen public.pre_screenings;
   v_user uuid;
   v_key text;
+  v_back boolean := false;
+  -- The kinds a yes or a no for the person can end, so taking it back can open them again.
+  c_back constant text[] := array['paper', 'prescreen_card', 'proof_link', 'proof_read', 'request_open', 'person_decide', 'bets', 'file_find', 'id_declined'];
 begin
   if tg_table_name = 'income_documents' then
     select array_agg(a.id) into v_ids from public.admin_message_refs a where a.kind = 'paper' and a.ref_id = new.id::text;
@@ -462,7 +557,8 @@ begin
   elsif tg_table_name = 'pre_screenings' then
     v_screen := new;
     -- A card from before its text was kept: its place is known, so it is remembered now. No text = only its buttons go (closePosts.ts).
-    if v_screen.team_card->>'chat' is not null and v_screen.team_card->>'msg' ~ '^[0-9]+$'
+    v_back := v_screen.team_decision is null;
+    if not v_back and v_screen.team_card->>'chat' is not null and v_screen.team_card->>'msg' ~ '^[0-9]+$'
        and not exists (select 1 from public.admin_message_refs a where a.kind = 'prescreen_card' and a.ref_id = v_screen.id::text) then
       insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, user_id, asks, original_payload, created_at)
       values ('prescreen_card', v_screen.id::text, 'telegram', v_screen.team_card->>'chat', v_screen.team_card->>'msg', v_screen.user_id, true,
@@ -474,33 +570,38 @@ begin
     end if;
     select array_agg(a.id) into v_ids from public.admin_message_refs a
      where (a.kind = 'prescreen_card' and a.ref_id = v_screen.id::text)
-        or (a.user_id = v_screen.user_id and a.asks and a.close_line is null);
+        or (a.user_id = v_screen.user_id and a.asks and (a.state in ('open', 'old', 'again')
+            or (v_back and a.state = 'over' and a.kind = any (c_back) and a.created_at > now() - interval '30 days')));
 
   elsif tg_table_name = 'proof_requests' then
     select array_agg(a.id) into v_ids from public.admin_message_refs a
      where (a.kind = 'proof_link' and a.ref_id = new.id::text)
         or (a.kind = 'proof_read' and a.ref_id in (select new.id::text || ':' || g from generate_series(1, least(greatest(new.submit_count, 1), 100)) g))
-        or (a.user_id = new.user_id and a.asks and a.close_line is null and a.kind in ('request_open', 'bets'));
+        or (a.user_id = new.user_id and a.asks and a.kind in ('request_open', 'person_decide', 'bets', 'file_find')
+            and (a.state in ('open', 'old', 'again') or (a.state = 'over' and a.original_payload->>'link' = new.id::text)));
 
   elsif tg_table_name = 'loans' then
     v_user := case when tg_op = 'DELETE' then old.borrower_user_id else new.borrower_user_id end;
     select array_agg(a.id) into v_ids from public.admin_message_refs a
-     where a.user_id = v_user and a.asks and a.close_line is null and a.kind in ('proof_link', 'proof_read', 'request_open', 'person_decide', 'bets', 'money');
+     where a.user_id = v_user and a.asks and a.state in ('open', 'old', 'again') and a.kind in ('proof_link', 'proof_read', 'request_open', 'money');
 
   elsif tg_table_name = 'users' then
+    -- Let back in (or a yes taken back): what that decision had closed in the last 30 days is looked at again.
+    v_back := old.loan_access_status is distinct from new.loan_access_status and old.loan_access_status::text in ('approved', 'rejected');
     select array_agg(a.id) into v_ids from public.admin_message_refs a
-     where a.user_id = new.id and a.asks and a.close_line is null and a.kind not in ('messenger', 'loan_access', 'kyc_tries', 'kyc_review');
+     where a.user_id = new.id and a.asks and (a.state in ('open', 'old', 'again')
+            or (v_back and a.state = 'over' and a.kind = any (c_back) and a.created_at > now() - interval '30 days')) and a.kind not in ('messenger', 'loan_access', 'kyc_tries', 'kyc_review');
 
   elsif tg_table_name in ('messenger_contacts', 'loan_extensions') then
     if tg_table_name = 'messenger_contacts' then v_user := new.user_id;
     else select l.borrower_user_id into v_user from public.loans l where l.id = new.loan_id; end if;
     select array_agg(a.id) into v_ids from public.admin_message_refs a
-     where a.user_id = v_user and a.asks and a.close_line is null and a.kind in ('help', 'cashout_help', 'money');
+     where a.user_id = v_user and a.asks and a.state in ('open', 'old', 'again') and a.kind in ('help', 'cashout_help', 'money');
 
   elsif tg_table_name = 'used_payment_hashes' then
     v_key := new.hash;
     select array_agg(a.id) into v_ids from public.admin_message_refs a
-     where a.asks and a.close_line is null and a.kind = 'money' and lower(a.original_payload->>'tx') = v_key;
+     where a.asks and a.state in ('open', 'old', 'again') and a.kind = 'money' and (lower(a.original_payload->>'tx') = v_key or a.original_payload->'spends' ? v_key);
   end if;
   perform app_private.close_team_posts(v_ids);
   return null;
@@ -517,7 +618,7 @@ create trigger zz_close_team_posts after update of decision, verdict on public.i
   execute function app_private.tg_close_team_posts();
 drop trigger if exists zz_close_team_posts on public.pre_screenings;
 create trigger zz_close_team_posts after update of team_decision, loan_no_call_at on public.pre_screenings for each row
-  when ((new.team_decision is not null and new.team_decision is distinct from old.team_decision) or (new.loan_no_call_at is not null and old.loan_no_call_at is null))
+  when (new.team_decision is distinct from old.team_decision or (new.loan_no_call_at is not null and old.loan_no_call_at is null))
   execute function app_private.tg_close_team_posts();
 drop trigger if exists zz_close_team_posts on public.proof_requests;
 create trigger zz_close_team_posts after update of status, review, reviewed_at, submit_count on public.proof_requests for each row
@@ -593,7 +694,7 @@ begin
      and not exists (
        select 1 from public.state_events e
         where e.kind = 'loan' and e.ref_id = l.id::text and e.to_state = 'overdue'
-          and e.id > coalesce((select max(x.id) from public.state_events x where x.kind = 'loan' and x.ref_id = l.id::text and x.to_state = 'extended'), 0) -- 20270101230000
+          and e.id > coalesce((select max(x.id) from public.state_events x where x.kind = 'loan' and x.ref_id = l.id::text and x.to_state = 'extended'), 0) -- 20270102010000
      );
   get diagnostics n = row_count;
   insert into public.state_events (kind, ref_id, user_id, from_state, to_state, actor, meta)
@@ -648,9 +749,9 @@ begin
   if not p_dry then
     -- Decided, sent on, or their move now: the next time it is ours again it counts as new.
     delete from app_private.request_waits a where not a.loan_id = any (v_ids);
-    begin -- 20270101230000: nothing of the last reminder waits any more → it says so
-      perform app_private.close_team_posts(array(select a.id from public.admin_message_refs a where a.kind = 'requests_wait' and a.asks and a.close_line is null)); -- 20270101230000
-    exception when others then raise warning 'tell_requests_waiting: %', sqlerrm; end; -- 20270101230000
+    begin -- 20270102010000: nothing of the last reminder waits any more → it says so
+      perform app_private.close_team_posts(array(select a.id from public.admin_message_refs a where a.kind = 'requests_wait' and a.asks and a.state in ('open', 'old', 'again'))); -- 20270102010000
+    exception when others then raise warning 'tell_requests_waiting: %', sqlerrm; end; -- 20270102010000
   end if;
   if cardinality(v_ids) = 0 then return jsonb_build_object('waiting', 0); end if;
 
@@ -663,38 +764,55 @@ begin
 
   insert into app_private.request_waits (loan_id) select unnest(v_ids)
   on conflict (loan_id) do update set told_at = now(), times = app_private.request_waits.times + 1;
-  perform private.telegram_outbox_ask('requests_waiting', 'requests_waiting_chat_id, team_group_chat_id', v_text, jsonb_build_object( -- 20270101230000
-    'kind', 'requests_wait', 'ref', 'all', 'loans', to_jsonb(v_ids), -- 20270101230000
-    'user', case when cardinality(v_ids) = 1 then (select l.borrower_user_id from public.loans l where l.id = v_ids[1]) end)); -- 20270101230000
+  perform private.telegram_outbox_ask('requests_waiting', 'requests_waiting_chat_id, team_group_chat_id', v_text, jsonb_build_object( -- 20270102010000
+    'kind', 'requests_wait', 'ref', 'all', 'loans', to_jsonb(v_ids), -- 20270102010000
+    'user', case when cardinality(v_ids) = 1 then (select l.borrower_user_id from public.loans l where l.id = v_ids[1]) end)); -- 20270102010000
   return jsonb_build_object('waiting', cardinality(v_ids), 'told', true);
 end;
 $function$;
 
--- ── 9. Nothing stays open for ever ─────────────────────────────────────────────
+-- ── 9. Nothing asks for ever ───────────────────────────────────────────────────
+-- The kinds that lose their mark after some days. NOT here, on purpose: money somebody is owed or a claim somebody made never runs out
+-- (money, referral_payout, interest_refund, affiliate_invoice, voucher, referral_claim), and loan cards are no question (loan).
+create or replace function app_private.team_post_ages(p_kind text) returns boolean
+ language sql immutable set search_path to ''
+as $function$
+  select p_kind in ('paper', 'prescreen_card', 'proof_link', 'proof_read', 'request_open', 'requests_wait', 'call_soon', 'in_call', 'help', 'cashout_help',
+    'person_decide', 'bets', 'file_find', 'id_declined', 'security', 'messenger', 'loan_access', 'kyc_tries', 'kyc_review', 'reminder_answer')
+$function$;
+
 -- Every 10 minutes: first what is over and no trigger saw (a row that was deleted, a call 2 hours ago), then what is open too long. A few at a
--- time: Telegram takes about 20 changes a minute in one group. Money somebody is owed (payout, refund, invoice, voucher) never runs out.
+-- time: Telegram takes about 20 changes a minute in one group. "Too long" is no decision: the post keeps its text and its buttons.
 create or replace function app_private.team_posts_sweep() returns jsonb
  language plpgsql security definer set search_path to ''
 as $function$
 declare
-  v_days integer := coalesce((app_private.team_posts_close_set('days'))::integer, 7);
-  v_max integer := greatest(1, least(coalesce((app_private.team_posts_close_set('per_run'))::integer, 15), 50));
+  v_days integer := 7;
+  v_max integer := 15;
   v_ids uuid[];
   v_done integer;
   v_old integer := 0;
 begin
+  if app_private.team_posts_close_set('on') is distinct from 'true'::jsonb then return jsonb_build_object('skipped', 'switched off'); end if;
+  begin
+    v_days := greatest(1, coalesce((app_private.team_posts_close_set('days'))::integer, 7));
+    v_max := greatest(1, least(coalesce((app_private.team_posts_close_set('per_run'))::integer, 15), 50));
+  exception when others then raise warning 'team_posts_sweep: days or per_run is not a number'; end;
   select array_agg(x.id) into v_ids from (
     select a.id from public.admin_message_refs a
-     where a.asks and a.close_line is null and a.channel = 'telegram' and app_private.team_post_outcome(a) is not null
+     where a.asks and a.state in ('open', 'old', 'again') and a.channel = 'telegram' and app_private.team_post_outcome_safe(a) is not null
      order by a.created_at desc limit v_max) x;
   v_done := app_private.close_team_posts(v_ids);
   if v_done < v_max then
     select array_agg(x.id) into v_ids from (
       select a.id from public.admin_message_refs a
-       where a.asks and a.close_line is null and a.channel = 'telegram' and a.created_at < now() - make_interval(days => v_days)
-         and app_private.team_post_outcome(a) is null
+       where a.asks and a.state in ('open', 'again') and a.channel = 'telegram' and app_private.team_post_ages(a.kind)
+         and case a.state when 'again' then a.close_at else a.created_at end < now() - make_interval(days => v_days)
+         -- A card whose buttons we did not keep would lose them. Facebook's are known (closePosts.ts).
+         and (a.kind not in ('loan_access', 'kyc_tries', 'kyc_review', 'reminder_answer') or a.original_payload ? 'keyboard')
+         and app_private.team_post_outcome_safe(a) is null
        order by a.created_at desc limit v_max - v_done) x;
-    v_old := app_private.close_team_posts(v_ids, '⌛ Open for ' || v_days || ' days, see Admin → Stuck people');
+    v_old := app_private.close_team_posts(v_ids, '⌛ Open for ' || v_days || ' days, see Admin → Stuck people', 'old');
   end if;
   return jsonb_build_object('closed', v_done, 'too_old', v_old);
 end;
@@ -713,106 +831,56 @@ update public.admin_message_refs a
        user_id = coalesce(a.user_id, (select q.user_id from public.proof_requests q where q.id = app_private.team_post_uuid(split_part(a.ref_id, ':', 1)))),
        original_payload = coalesce(a.original_payload, '{}'::jsonb) || jsonb_build_object('send', split_part(a.ref_id, ':', 2),
          'links', jsonb_build_array(jsonb_build_array(jsonb_build_object('text', '👀 Review', 'url', 'https://moodeng.app/admin/proof-requests'))))
- where a.kind = 'proof_read' and a.channel = 'telegram' and not a.asks and a.close_line is null and not coalesce(a.original_payload, '{}'::jsonb) ? 'links'
+ where a.kind = 'proof_read' and a.channel = 'telegram' and not a.asks and a.state = 'open' and not coalesce(a.original_payload, '{}'::jsonb) ? 'links'
    and split_part(a.original_text, E'\n', 1) like '%· your decision%';
 
-select cron.unschedule(j.jobid) from cron.job j where j.jobname = 'team-posts-close-10min';
-select cron.schedule('team-posts-close-10min', '5-59/10 * * * *', 'select app_private.team_posts_sweep()');
+-- It shares one connection with the other jobs (docs/SCHEDULED_JOBS.md).
+do $cron$
+begin
+  if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('team-posts-close-10min', '5-59/10 * * * *', 'select app_private.team_posts_sweep()');
+    insert into private.cron_tasks (jobname, every_min, offset_min, utc_hours, expected_schedule, priority)
+    values ('team-posts-close-10min', 10, 5, null, '5-59/10 * * * *', 80)
+    on conflict (jobname) do nothing;
+    perform private.cron_fold('team-posts-close-10min');
+  end if;
+end;
+$cron$;
 
 -- ── 10. What is still open ─────────────────────────────────────────────────────
+-- state: open, again (a decision was taken back), old (open too long, its mark is gone), "not edited" (over, but Telegram did not take the edit).
 create or replace function app_private.team_posts_open()
- returns table (kind text, about text, user_id uuid, person text, chat_id text, team_group text, hours numeric, first_line text)
+ returns table (kind text, about text, user_id uuid, person text, chat_id text, team_group text, hours numeric, first_line text, state text)
  language sql stable security definer set search_path to ''
 as $function$
   select a.kind, a.ref_id, a.user_id, coalesce(nullif(btrim(a.original_payload->>'name'), ''), app_private.team_post_name(a.user_id)), a.chat_id,
          (select string_agg(s.key, ', ' order by s.key) from public.telegram_bot_settings s where s.key like '%\_chat\_id' and btrim(s.value, E'" \n\r\t') = a.chat_id),
-         round(extract(epoch from now() - a.created_at)::numeric / 3600, 1), left(split_part(a.original_text, E'\n', 1), 200)
+         round(extract(epoch from now() - a.created_at)::numeric / 3600, 1), left(split_part(a.original_text, E'\n', 1), 200),
+         case when a.state in ('over', 'newer') then 'not edited' else a.state end
     from public.admin_message_refs a
-   where a.asks and a.close_line is null and a.channel = 'telegram'
+   where a.asks and a.channel = 'telegram' and (a.state in ('open', 'again', 'old') or (a.state in ('over', 'newer') and a.closed_at is null and a.close_at < now() - interval '1 hour'))
    order by a.created_at
 $function$;
 
--- ── 11. The paper that waits is loud now: it closes ────────────────────────────
+-- ── 11. How loud ──────────────────────────────────────────────────────────────
+-- The paper that waits closes now, so it may ask out loud. Switched off: a person switches it on when the senders are uploaded.
+-- A post that is open again gets its mark back: an edit takes the level of its first line like a new post.
 insert into public.team_post_rules (position, pattern, level, label, chat_key, urgent, active, note)
-select 29, '^👉 YOUR DECISION · ', 'act', 'papers that wait for a yes or no', null, false, true, 'proofPost.ts. Closed by app_private.team_post_outcome'
- where not exists (select 1 from public.team_post_rules t where t.pattern = '^👉 YOUR DECISION · ');
+select r.position, r.pattern, 'act', r.label, null, false, r.active, r.note
+  from (values (29, '^👉 YOUR DECISION · ', 'papers that wait for a yes or no', false, 'proofPost.ts. Closed by app_private.team_post_outcome'),
+               (29, '^↩️ Open again', 'decisions taken back', true, 'closePosts.ts, edits only')) as r(position, pattern, label, active, note)
+ where not exists (select 1 from public.team_post_rules t where t.pattern = r.pattern);
 
 -- ── 12. Who may call these ─────────────────────────────────────────────────────
 do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-    where (n.nspname = 'app_private' and p.proname in ('team_posts_close_set', 'team_post_by', 'team_post_name', 'team_post_person_outcome', 'team_post_loan_outcome',
+    where (n.nspname = 'app_private' and p.proname in ('team_posts_close_set', 'team_post_by', 'team_post_person', 'team_post_name', 'team_post_outcome_safe', 'team_post_ages', 'team_post_person_outcome', 'team_post_loan_outcome',
              'team_post_link_outcome', 'team_post_uuid', 'team_post_outcome', 'close_team_posts', 'tg_team_post_kept', 'tg_team_post_newer', 'tg_close_team_posts',
              'tg_loan_extended_event', 'team_posts_sweep', 'team_posts_open', 'tell_requests_waiting'))
-       or (n.nspname = 'private' and p.proname in ('telegram_outbox_ask', 'telegram_outbox_try', 'emit_time_based_state_events')) loop
+       or (n.nspname = 'private' and p.proname in ('telegram_outbox_ask', 'telegram_outbox_try', 'telegram_outbox_flush', 'emit_time_based_state_events')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
 end $$;
 grant execute on function app_private.team_posts_open() to service_role;
-
-  $mig$;
-  select coalesce(max(id), 0) into v_mark from private.telegram_outbox;
-  create temp table dry_open on commit drop as select o.kind, count(*) as n from app_private.team_posts_open() o group by 1;
-
-  -- A test account nobody decided on, never a real person.
-  select u.id into v_user from public.users u where u.is_test and u.loan_access_status::text not in ('approved', 'rejected') and u.video_call_starts_at is null
-    and not exists (select 1 from public.admin_message_refs a where a.user_id = u.id) order by u.created_at desc limit 1;
-  if v_user is null then raise exception 'DRYRUN no test account to try it on'; end if;
-
-  begin
-    insert into public.income_documents (user_id, files, status) values (v_user, '[]', 'done') returning id into v_doc;
-    insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, user_id, asks) values ('paper', v_doc::text, 'telegram', '-1', '1', 'x', v_user, true);
-    update public.income_documents set decision = 'approved', decided_by = 'auto (dry run)', decided_at = now() where id = v_doc;
-    v_closed := v_closed || jsonb_build_object('paper', (select close_line from public.admin_message_refs where kind = 'paper' and ref_id = v_doc::text));
-  exception when others then v_closed := v_closed || jsonb_build_object('paper', 'error: ' || sqlerrm); end;
-  begin
-    insert into public.pre_screenings (name, team_card) values ('Dry Run', '{"chat": "-1", "msg": 2}') returning id into v_screen;
-    update public.pre_screenings set team_decision = 'not_fit', team_decided_by = 'Dry', team_decided_at = now() where id = v_screen;
-    v_closed := v_closed || jsonb_build_object('prescreen_card_without_text', (select close_line from public.admin_message_refs where kind = 'prescreen_card' and ref_id = v_screen::text));
-  exception when others then v_closed := v_closed || jsonb_build_object('prescreen_card_without_text', 'error: ' || sqlerrm); end;
-  begin
-    insert into public.proof_requests (user_id, items, status, submitted_at, submit_count) values (v_user, '[]', 'submitted', now(), 1) returning id into v_link;
-    insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, user_id, asks) values
-      ('proof_link', v_link::text, 'telegram', '-1', '3', 'x', v_user, true), ('proof_read', v_link || ':1', 'telegram', '-1', '4', 'x', v_user, true);
-    update public.proof_requests set status = 'open', review = 'ask_again', reviewed_by = 'Papers ask again', reviewed_at = now() where id = v_link;
-    v_closed := v_closed || jsonb_build_object('proof_link', (select close_line from public.admin_message_refs where kind = 'proof_link' and ref_id = v_link::text),
-                                               'proof_read', (select close_line from public.admin_message_refs where kind = 'proof_read' and ref_id = v_link || ':1'));
-  exception when others then v_closed := v_closed || jsonb_build_object('proof_link', 'error: ' || sqlerrm); end;
-  begin
-    select l.id into v_loan from public.loans l where l.is_test and l.loan_status::text = 'Requested' and l.funded_at is null order by l.created_at desc limit 1;
-    insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, user_id, asks)
-      select 'request_open', l.id::text, 'telegram', '-1', '5', 'x', l.borrower_user_id, true from public.loans l where l.id = v_loan;
-    delete from public.loans where id = v_loan;
-    v_closed := v_closed || jsonb_build_object('request_open', (select close_line from public.admin_message_refs where kind = 'request_open' and ref_id = v_loan::text and message_id = '5'));
-  exception when others then v_closed := v_closed || jsonb_build_object('request_open', 'error: ' || sqlerrm); end;
-  begin
-    insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, user_id, asks, original_payload) values
-      ('help', v_user::text, 'telegram', '-1', '6', 'x', v_user, true, '{}'), ('call_soon', v_user::text, 'telegram', '-1', '7', 'x', v_user, true, jsonb_build_object('starts', now()));
-    insert into public.messenger_contacts (contact_id, user_id) values ('dry-run', v_user);
-    update public.messenger_contacts set team_typed_at = now() + interval '1 second' where contact_id = 'dry-run';
-    -- No booking on this account = the call in the post was cancelled.
-    perform app_private.close_team_posts(array(select a.id from public.admin_message_refs a where a.kind = 'call_soon' and a.ref_id = v_user::text));
-    v_closed := v_closed || jsonb_build_object('help', (select close_line from public.admin_message_refs where kind = 'help' and ref_id = v_user::text),
-                                               'call_soon', (select close_line from public.admin_message_refs where kind = 'call_soon' and ref_id = v_user::text));
-  exception when others then v_closed := v_closed || jsonb_build_object('help', 'error: ' || sqlerrm); end;
-
-  select jsonb_build_object(
-    'triggers_added', (select count(*) from pg_trigger t where t.tgrelid = any (c_tables) and not t.tgisinternal and not v_trg ? (t.tgrelid::regclass || '.' || t.tgname)),
-    'triggers_changed', (select count(*) from jsonb_each_text(v_trg) b where b.key not like '%.zz_close_team_posts%' and b.key not like '%.team_post_%' and not exists (
-        select 1 from pg_trigger t where t.tgrelid = any (c_tables) and t.tgrelid::regclass || '.' || t.tgname = b.key and pg_get_triggerdef(t.oid) || t.tgenabled::text = b.value)),
-    'functions', (select jsonb_object_agg(f, jsonb_build_object(
-        'new', (select count(*) from (select unnest(string_to_array(pg_get_functiondef(f::regprocedure), E'\n')) except select unnest(string_to_array(v_fn->>f, E'\n'))) a),
-        'gone', (select count(*) from (select unnest(string_to_array(v_fn->>f, E'\n')) except select unnest(string_to_array(pg_get_functiondef(f::regprocedure), E'\n'))) b))) from unnest(c_fn) f),
-    'old_cards', (select jsonb_build_object('count_now', count(*), 'older_than_7_days', count(*) filter (where created_at < now() - interval '7 days'))
-                    from public.admin_message_refs where asks and channel = 'telegram' and chat_id <> '-1' and close_line is null),
-    'closed', v_closed,
-    'jobs', (select count(*) from private.telegram_outbox where id > v_mark and kind = 'close_posts'),
-    'calls', (select count(*) from private.telegram_outbox where id > v_mark and kind = 'close_posts' and request_id is not null),
-    'asks_again', (select count(*) from public.admin_message_refs a join public.team_post_rules t on t.active and t.level = 'act' and coalesce(t.chat_key, '') not like 'discord%' and a.close_line ~* t.pattern),
-    'open_now', (select coalesce(jsonb_object_agg(kind, n), '{}') from dry_open),
-    'rows_before', v_before
-  ) into v_out;
-  raise exception 'DRYRUN %', v_out;
-end
-$do$;

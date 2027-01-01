@@ -1,4 +1,4 @@
--- Tests of 20270101230000_team_posts_close.sql on an empty local database: bash supabase/tests/team_posts_close.sh
+-- Tests of 20270102010000_team_posts_close.sql on an empty local database: bash supabase/tests/team_posts_close.sh
 -- Stand-ins for the tables and functions it uses, with the columns it reads. Made-up people only.
 \set ON_ERROR_STOP 1
 \pset format unaligned
@@ -22,7 +22,9 @@ create table public.proof_requests (id uuid primary key, user_id uuid, status te
 create table public.loans (id uuid primary key, borrower_user_id uuid, lender_user_id uuid, loan_status public.loan_status default 'Requested', repayment_status public.repayment_status,
   funded_at timestamptz, on_hold_since timestamptz, refunded_at timestamptz, offplatform_settled_at timestamptz, due_date timestamptz, tracking_id text, created_at timestamptz default now());
 create table public.loan_extensions (id serial, loan_id uuid, created_at timestamptz default now());
-create table public.used_payment_hashes (hash text primary key, loan_id uuid);
+create table public.used_payment_hashes (hash text primary key, loan_id uuid, created_at timestamptz default now());
+create table public.loan_decisions (id bigserial, user_id uuid, what text, by_name text, at timestamptz default now());
+create table public.loan_access_requests (user_id uuid, status text, decided_by text, decided_at timestamptz);
 create table public.messenger_contacts (contact_id text primary key, user_id uuid, team_typed_at timestamptz);
 create table public.widget_conversations (messenger_contact_id text, resolved_at timestamptz);
 create table public.state_events (id bigserial primary key, kind text, ref_id text, user_id uuid, from_state text, to_state text, actor text, meta jsonb, created_at timestamptz default now());
@@ -34,9 +36,8 @@ create table vault.decrypted_secrets (name text, decrypted_secret text);
 insert into vault.decrypted_secrets values ('SUPABASE_PROJECT_URL', 'http://x'), ('SUPABASE_SECRET_KEY', 'k'), ('ADMIN_API_TOKEN', 'a');
 create table net.sent (id bigserial, body jsonb);
 create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language sql as 'insert into net.sent (body) values (body) returning id';
-create table cron.job (jobid bigserial, jobname text, schedule text, command text);
-create function cron.schedule(n text, s text, c text) returns bigint language sql as 'insert into cron.job (jobname, schedule, command) values (n, s, c) returning jobid';
-create function cron.unschedule(j bigint) returns boolean language sql as 'delete from cron.job where jobid = j returning true';
+create table net._http_response (id bigint, status_code int, content text, error_msg text);
+-- The scheduler is not here (no pg_cron), so its part of the migration does not run: read below from the file itself.
 create function private.telegram_chat(p text) returns text language sql as $$ select case when p like '%team_group%' then '-5' end $$;
 create function private.telegram_outbox_add(p_kind text, p_chats text, p_text text) returns bigint language plpgsql as $$
 declare v bigint; begin
@@ -68,8 +69,8 @@ insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_i
 insert into public.users (id, username, display_name, cs, loan_access_status, is_didit)
 select ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'user' || n, (array['Ana Cruz', 'Ben Reyes', 'Carla Uy', 'Dino Lim', 'Ella Go'])[n], 15, 'pending', 'INACTIVE' from generate_series(1, 5) n;
 
-\ir ../migrations/20270101230000_team_posts_close.sql
-\ir ../migrations/20270101230000_team_posts_close.sql
+\ir ../migrations/20270102010000_team_posts_close.sql
+\ir ../migrations/20270102010000_team_posts_close.sql
 
 create function pg_temp.ok(p_name text, p_ok boolean) returns text language plpgsql as $$
 begin if p_ok is not true then raise exception 'FAIL %', p_name; end if; return 'ok ' || p_name; end $$;
@@ -83,7 +84,25 @@ create function pg_temp.jobs() returns bigint language sql as $$ select count(*)
 create function pg_temp.says(p_name text, p uuid, p_line text) returns text language plpgsql as $$
 begin if pg_temp.line(p) is distinct from p_line then raise exception 'FAIL %: % instead of %', p_name, pg_temp.line(p), p_line; end if; return 'ok ' || p_name; end $$;
 
-select pg_temp.ok('two runs: one job, one rule, one setting', (select count(*) from cron.job) = 1 and (select count(*) from public.team_post_rules where pattern like '^👉%') = 1);
+select pg_temp.ok('two runs: each rule once, and the loud one is switched off', (select array_agg(pattern || active order by pattern) from public.team_post_rules where pattern ~ '^.(👉|↩)') = '{"^↩️ Open againtrue","^👉 YOUR DECISION · false"}');
+-- 1. It ships off, and not readable is off.
+insert into public.income_documents (id, user_id) values ('10000000-0000-4000-8000-0000000000f1', pg_temp.u(1));
+select pg_temp.post('paper', '10000000-0000-4000-8000-0000000000f1', 1) as off \gset
+create function pg_temp.still_off(p_name text, p uuid) returns text language plpgsql as $$
+begin
+  update public.income_documents set decision = null where id::text like '%f1';
+  update public.income_documents set decision = 'approved' where id::text like '%f1';
+  return pg_temp.ok(p_name, pg_temp.line(p) = '(open)' and pg_temp.jobs() = 0 and app_private.team_posts_sweep()->>'skipped' = 'switched off');
+end $$;
+select pg_temp.ok('the setting says off', (select value::jsonb->'on' from public.telegram_bot_settings where key = 'team_posts_close') = 'false'), pg_temp.still_off('as it ships', :'off');
+update public.telegram_bot_settings set value = 'yes please' where key = 'team_posts_close';
+select pg_temp.still_off('not JSON', :'off');
+delete from public.telegram_bot_settings where key = 'team_posts_close';
+select pg_temp.still_off('no row', :'off');
+insert into public.telegram_bot_settings values ('team_posts_close', '{"on": "true"}');
+select pg_temp.still_off('a word is not a yes', :'off');
+update public.telegram_bot_settings set value = '{"on": true, "days": 7, "per_run": 15, "names": {"georgemlerner": "George", "Emma_Moodeng": "Emma"}}' where key = 'team_posts_close';
+delete from public.admin_message_refs where id = :'off'; delete from public.income_documents where id::text like '%f1';
 select pg_temp.ok('an old card with its text counts, Discord does not', (select array_agg(asks order by channel desc) from public.admin_message_refs where kind = 'messenger') = '{t,f}'::boolean[]);
 
 select pg_temp.ok('a read round 1 kept: only "your decision" asks, with who and its button', (select array_agg(asks || coalesce(user_id::text, '-') || (original_payload ? 'links') order by message_id) from public.admin_message_refs where kind = 'proof_read')
@@ -210,10 +229,13 @@ select pg_temp.says('a person of the team wrote', :'g1', '✅ Answered in the Pa
 select pg_temp.post('id_declined', pg_temp.u(5)::text, 5) as h1, pg_temp.post('person_decide', pg_temp.u(5)::text, 5) as h2, pg_temp.post('money', 'x:0xAB', 5, '{"waits": "booked", "tx": "0xAB"}') as h3,
   pg_temp.post('money', 'x:limit', 5, '{"waits": "limit"}') as h4, pg_temp.post('file_find', 'etag', 5) as h5, pg_temp.post('money', '30000000-0000-4000-8000-000000000005:due', 5, '{"waits": "due"}') as h6,
   pg_temp.post('security', 'vault: x', null) as h7 \gset
-insert into public.used_payment_hashes values ('0xab', null);
+select pg_temp.post('money', 'x:0xCD', 5, '{"waits": "booked", "tx": "0xCD", "spends": ["0xcd", "0x5ec"]}') as h8, pg_temp.post('money', 'x:0xEF', 5, '{"waits": "booked", "tx": "0xEF"}') as h9 \gset
+insert into public.used_payment_hashes values ('0xef', null, now() - interval '1 day');
+insert into public.used_payment_hashes values ('0xab', null), ('0x5ec', null);
 update public.users set cs = 20, is_didit = 'ACTIVE' where id = pg_temp.u(5);
 insert into public.loan_extensions (loan_id) values ('30000000-0000-4000-8000-000000000005');
 select pg_temp.says('ID check', :'h1', '✅ ID check approved later · Ella Go'), pg_temp.says('payment booked', :'h3', '✅ The payment is booked · Ella Go'),
+  pg_temp.says('a smart wallet''s payment spends another key', :'h8', '✅ The payment is booked · Ella Go'), pg_temp.says('booked before the note: still to check', :'h9', '(open)'),
   pg_temp.says('limit', :'h4', '✅ The limit is $20 now · Ella Go'), pg_temp.says('due date', :'h6', '✅ The due date was moved · Ella Go'), pg_temp.says('not decided', :'h2', '(open)');
 insert into public.state_events (kind, ref_id, user_id, to_state, actor) values ('loan_access', pg_temp.u(5)::text, pg_temp.u(5), 'rejected', '@georgemlerner');
 update public.users set loan_access_status = 'rejected' where id = pg_temp.u(5);
@@ -222,18 +244,91 @@ select pg_temp.says('a no for the person', :'h2', '❌ Turned down by George · 
 -- f. and the 7 days
 insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, created_at) values
  ('loan_access', pg_temp.u(5)::text, 'telegram', '-1', '90', 'rejected for now', now() - interval '9 days'), ('voucher', 'v1', 'telegram', '-1', '91', 'x', now() - interval '90 days'),
+ ('referral_claim', 'c1', 'telegram', '-1', '93', 'x', now() - interval '90 days'), ('money', 'l:tx', 'telegram', '-1', '94', 'x', now() - interval '90 days'),
+ ('referral_payout', 'p1', 'telegram', '-1', '95', 'x', now() - interval '90 days'), ('loan', 'l1', 'telegram', '-1', '96', 'x', now() - interval '90 days'),
+ ('loan_access', pg_temp.u(3)::text, 'telegram', '-1', '97', 'no buttons kept', now() - interval '9 days'),
  ('messenger', pg_temp.u(2)::text, 'telegram', '-1', '92', 'x', now() - interval '6 days');
+update public.admin_message_refs set asks = true where message_id in ('91', '93', '94', '95', '96');
 select app_private.team_posts_sweep() is not null;
+select pg_temp.ok('money and claims never run out, nor a card whose buttons we do not have', (select count(*) = 6 and bool_and(close_line is null) from public.admin_message_refs where message_id in ('91', '93', '94', '95', '96', '97')));
 select pg_temp.ok('7 days, 6 days, its own stamp, money owed, security of today', (select array_agg(coalesce(close_line, '-') order by message_id::int) from public.admin_message_refs where message_id in ('1', '90', '91', '92') or id = :'h7')
   = array['⌛ Open for 7 days, see Admin → Stuck people · Ana Cruz', '-', 'stamped', '-', '-']);
-update public.telegram_bot_settings set value = '{"on": true, "days": 2, "per_run": 1}' where key = 'team_posts_close';
+update public.telegram_bot_settings set value = '{"on": true, "days": 2, "per_run": 1, "names": {"georgemlerner": "George", "Emma_Moodeng": "Emma"}}' where key = 'team_posts_close';
+delete from public.admin_message_refs where message_id in ('91', '93', '94', '95', '96', '97');
 select pg_temp.ok('the days are a setting, a few at a time', app_private.team_posts_sweep() = '{"closed": 0, "too_old": 1}');
 
+-- 4. Open too long is no decision: it can still be closed for real. 6. A decision taken back shows.
+select pg_temp.post('paper', '10000000-0000-4000-8000-000000000008', 1, '{"keyboard": [[]]}', '30', true, '8 days') as o1 \gset
+select app_private.close_team_posts(array[:'o1'::uuid], '⌛ Open for 7 days', 'old');
+select pg_temp.ok('old, not over', (select state = 'old' and not rewrite from public.admin_message_refs where id = :'o1') and exists (select 1 from app_private.team_posts_open() where about like '%8' and state = 'old'));
+update public.income_documents set decision = 'approved', decided_by = '@georgemlerner' where id::text like '1%08';
+select pg_temp.says('a late yes stands over it', :'o1', '✅ Approved by George · Ana Cruz');
+select pg_temp.ok('and the edit is ours, also after a tap', (select state = 'over' and rewrite from public.admin_message_refs where id = :'o1'));
+update public.income_documents set decision = null, decided_by = null where id::text like '1%08';
+select pg_temp.says('the yes is taken back', :'o1', '↩️ Open again · Ana Cruz');
+select pg_temp.ok('open again, and it asks again', (select state = 'again' and closed_at is null from public.admin_message_refs where id = :'o1')
+  and (select level from public.team_post_rules where active and '↩️ Open again · Ana Cruz' ~* pattern) = 'act');
+update public.income_documents set decision = 'declined' where id::text like '1%08';
+select pg_temp.says('and decided once more', :'o1', '❌ Declined · Ana Cruz');
+-- Turned down, then let back in.
+update public.users set loan_access_status = 'pending' where id = pg_temp.u(5);
+select pg_temp.says('let back in', :'h2', '↩️ Open again · Ella Go'), pg_temp.says('the file too', :'h5', '↩️ Open again · Ella Go'), pg_temp.says('an answer stays an answer', :'g1', '✅ Answered in the Page inbox · Ella Go');
+-- (Ben's other yes, from above, goes first: while it stands, he has his yes.)
+update public.pre_screenings set team_decision = null where id::text like '2%9';
+update public.pre_screenings set team_decision = null, loan_no_call_at = null where id::text like '2%1';
+select pg_temp.says('a pre-screening too', :'b1', '↩️ Open again · Ben Reyes');
+-- A newer post speaks for it: never opened again.
+select pg_temp.ok('the old reminder stays closed', (select state = 'newer' from public.admin_message_refs where id = :'a5'));
+
+-- 5. "Please look" ends when a person looked.
+insert into public.proof_requests (id, user_id, status) select ('40000000-0000-4000-8000-00000000001' || n)::uuid, pg_temp.u(4), 'open' from generate_series(1, 3) n;
+select pg_temp.post('bets', '40000000-0000-4000-8000-000000000011', 4, '{"link": "40000000-0000-4000-8000-000000000011"}') as p1, pg_temp.post('bets', '40000000-0000-4000-8000-000000000012', 4, '{"link": "40000000-0000-4000-8000-000000000012"}') as p2,
+  pg_temp.post('person_decide', pg_temp.u(4)::text, 4) as p3, pg_temp.post('file_find', 'e4', 4) as p4 \gset
+select app_private.team_posts_sweep() is not null, app_private.team_posts_sweep() is not null;
+select pg_temp.says('the link is open for them: still to look at', :'p1', '(open)');
+update public.proof_requests set status = 'reviewed', review = 'ok', reviewed_by = 'Papers pass', reviewed_at = now() where id::text like '4%11';
+insert into public.pre_screenings (id, user_id, name) values ('20000000-0000-4000-8000-000000000044', pg_temp.u(4), 'Dino');
+update public.pre_screenings set team_decision = 'good', team_decided_by = 'AI (97/100, no red flags)', team_decided_at = now() where id::text like '2%44';
+insert into public.state_events (kind, ref_id, user_id, to_state, actor) values ('loan_access', pg_temp.u(4)::text, pg_temp.u(4), 'approved', 'system');
+update public.users set loan_access_status = 'approved' where id = pg_temp.u(4);
+select pg_temp.says('the app was satisfied', :'p1', '(open)'), pg_temp.says('a rule said yes', :'p3', '(open)'), pg_temp.says('also for a file', :'p4', '(open)');
+update public.proof_requests set status = 'reviewed', review = 'ok', reviewed_by = 'Emma_Moodeng', reviewed_at = now() where id::text like '4%12';
+select pg_temp.says('a person marked the link', :'p2', '✅ Marked OK by Emma · Dino Lim');
+insert into public.loan_access_requests values (pg_temp.u(4), 'approved', '@georgemlerner', now());
+select app_private.close_team_posts(array[:'p1', :'p3', :'p4']::uuid[]);
+select pg_temp.says('a person said yes', :'p1', '✅ Approved for a loan by George · Dino Lim'), pg_temp.says('a person said yes', :'p3', '✅ Approved for a loan by George · Dino Lim');
+select pg_temp.ok('who is a person', (select array_agg(app_private.team_post_person(x) order by n) from unnest(array['@x', 'George (through Claude)', 'G. L.', 'auto: gambling', 'AI (97/100)', 'Papers pass', 'system', 'team', '', null]) with ordinality as t(x, n)) = '{t,t,t,f,f,f,f,f,f,f}');
+
+-- 9. One row that can not be read does not stop the others.
+insert into public.income_documents (id, user_id, decision) values ('10000000-0000-4000-8000-0000000000b1', pg_temp.u(1), 'approved');
+set client_min_messages = error;
+select pg_temp.post('call_soon', pg_temp.u(2)::text, 2, '{"starts": "no time at all"}', '50', true, '0') as bad, pg_temp.post('paper', '10000000-0000-4000-8000-0000000000b1', 1) as good \gset
+update public.telegram_bot_settings set value = replace(value, '"per_run": 1,', '"per_run": 15,') where key = 'team_posts_close';
+select app_private.team_posts_sweep() is not null, app_private.close_team_posts(array[:'bad', :'good']::uuid[]) is not null;
+select pg_temp.says('the bad row is left', :'bad', '(open)'), pg_temp.says('the next one is done', :'good', '✅ Approved · Ana Cruz');
+set client_min_messages = warning;
+
+-- 7. An edit that can not be made is given up; every other post is tried on as before.
+delete from private.telegram_outbox;
+insert into private.telegram_outbox (kind, chat_key, body, tries, last_try_at, request_id, created_at) values
+  ('close_posts', '-', '{"refs": []}', 5, now() - interval '5 minutes', 901, now()), ('close_posts', '-', '{"refs": []}', 4, now() - interval '5 minutes', 901, now()),
+  ('sms', 'team_group_chat_id', 'x', 9, now() - interval '5 minutes', 901, now()), ('sms', 'team_group_chat_id', 'y', 9, now() - interval '56 minutes', 901, now());
+insert into net._http_response values (901, 502, '{"ok":false,"closed":0,"description":"failed: Bad Gateway"}', null);
+select pg_temp.ok('two are tried', private.telegram_outbox_flush() = '{"sent": 0, "tried": 2}');
+select pg_temp.ok('given up after 5, a 5th try, an hourly one that waits, one whose hour is over', (select array_agg(kind || tries || (sent_at is not null) || case when last_result like 'gave up%' then last_result else '' end order by id) from private.telegram_outbox)
+  = array['close_posts5truegave up: 502 failed: Bad Gateway', 'close_posts5false', 'sms9false', 'sms10false']);
+
+-- 15 posts a call at most, so a call ends in time.
+delete from private.telegram_outbox;
+insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, asks) select 'security', 's' || n, 'telegram', '-1', (2000 + n)::text, 'x', true from generate_series(1, 31) n;
+select pg_temp.ok('31 posts', app_private.close_team_posts(array(select id from public.admin_message_refs where ref_id ~ '^s[0-9]+$'), '✅ Done') = 31);
+select pg_temp.ok('15, 15 and 1', (select array_agg(jsonb_array_length(body::jsonb->'refs') order by id) from private.telegram_outbox) = '{15,15,1}');
+
 -- what is open
-select pg_temp.ok('the open ones', (select count(*) filter (where kind = 'security' and person is null) = 1 and count(*) = (select count(*) from public.admin_message_refs where asks and close_line is null) from app_private.team_posts_open()));
+select pg_temp.ok('the open ones', (select count(*) filter (where kind = 'security' and person is null) = 1 and count(*) = (select count(*) from public.admin_message_refs where asks and state in ('open', 'again', 'old')) from app_private.team_posts_open()));
 
 -- no new first line may ask for someone, and a decision never fails because of a post
-select pg_temp.ok('no closed line matches a NEEDS YOU rule', not exists (select 1 from public.admin_message_refs a join public.team_post_rules t on a.close_line ~* t.pattern where a.close_line is not null));
+select pg_temp.ok('no closed line matches a NEEDS YOU rule', not exists (select 1 from public.admin_message_refs a join public.team_post_rules t on a.close_line ~* t.pattern and t.active where a.close_line is not null and a.state <> 'again'));
 select pg_temp.post('paper', '10000000-0000-4000-8000-000000000007', 1) as z \gset
 update public.telegram_bot_settings set value = '{"on": false}' where key = 'team_posts_close';
 update public.income_documents set decision = 'approved' where id::text like '1%7';
