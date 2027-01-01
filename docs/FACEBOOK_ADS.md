@@ -43,6 +43,16 @@ A person is counted on the day the account was made. Later steps count for that 
 
 Meta gives no sign-ups per place. The page then says nothing for that number, never 0.
 
+## Time of day
+
+At which hour do the people come who get our yes? Six parts of the day, each with how many people came, how many got our yes, and how far they got. Under it the same hour by hour.
+
+- The hour is when they **first opened our site**, in Philippine time, from the first-visit cookie (`md_first_touch`). Where there is none: the time the account was made.
+- It follows the two switches on top: which days, and who counts as a new account. A person belongs to the day the account was made, like everywhere on the page.
+- A **mark** is a day on which we changed when the ads run ("Ads start at 6 pm, not at midnight"). When it lies inside the chosen days, with people on both sides, the page compares the people since that day with the people before it. Only the newest mark counts. New people had less time to get our yes, so the first days after a mark look worse than they are.
+- The marks are in the setting `spend_clock_marks` in `telegram_bot_settings`: a JSON list of `{day, words}`, oldest first, for now changed by hand. The page puts ", since" and the day behind the words.
+- The rules are in `src/app/admin/ads/spendClockModel.ts`, with tests.
+
 ## The parts
 
 | Part                                                                                               | Where                                                                                                 |
