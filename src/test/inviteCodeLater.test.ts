@@ -1,6 +1,5 @@
 import { act, createElement } from 'react';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // George, 2026-12-28: "Who invited you?" is not the first screen of sign-up any more. A small link opens it, a link with a
-// code still brings the code, and the loan form asks only people nobody has invited yet.
+// code still brings the code. (Account settings has the code box for later: inviteCodeSettings.test.ts.)
 const rewards = vi.hoisted(() => ({ wasReferred: false, calls: 0 }));
 vi.mock('react-redux', () => ({
    useDispatch: () => () => undefined,
@@ -37,7 +36,6 @@ vi.mock('@/lib/supabase/client', () => ({
 
 const { LocalizationProvider } = await import('@/i18n/LocalizationProvider');
 const { default: SignUpPage } = await import('@/views/signup/SignUpPage');
-const { useHasInviter } = await import('@/hooks/useFriendReferrals');
 const { readParkedTeamCode } = await import('@/lib/preScreening');
 
 let box: HTMLDivElement;
@@ -96,35 +94,5 @@ describe('sign-up', () => {
       await open('/sign-up?ref=IRISH');
       expect(readParkedTeamCode()).toBe('IRISH');
       expect(button('Have an invite code?')).toBeUndefined();
-   });
-});
-
-describe('the code card on the loan form', () => {
-   let answer: boolean | null = null;
-   const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-   const Probe = (props: { team: boolean; open: boolean }) => {
-      answer = useHasInviter(props.team, props.open, true);
-      return null;
-   };
-   const show = async (c: QueryClient, props: { team: boolean; open: boolean }) => {
-      await act(async () => root.render(createElement(QueryClientProvider, { client: c }, createElement(Probe, props))));
-      await wait(10);
-      return answer;
-   };
-
-   it('nobody invited them: asked', async () => expect(await show(client(), { team: false, open: false })).toBe(false));
-   it('a team code: not asked, no extra call', async () => {
-      expect(await show(client(), { team: true, open: false })).toBe(true);
-      expect(rewards.calls).toBe(0);
-   });
-   it('a friend’s code counts too', async () => {
-      rewards.wasReferred = true;
-      expect(await show(client(), { team: false, open: false })).toBe(true);
-   });
-   it('a code added on the form does not start the open form over', async () => {
-      const c = client();
-      await show(c, { team: false, open: true });
-      expect(await show(c, { team: true, open: true })).toBe(false);
-      expect(await show(c, { team: true, open: false })).toBe(true);
    });
 });

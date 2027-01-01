@@ -156,7 +156,6 @@ const modalProps = () => ({
    handleSubmit: vi.fn(),
    isSubmitting: false,
    availableCreditLimit: 20,
-   offersInviteCode: false,
    requireBorrowerContextStep: false
 });
 

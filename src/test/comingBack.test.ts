@@ -147,7 +147,8 @@ describe('the Messenger code', () => {
 describe('a button that says what is missing', () => {
    it('the people-at-home card', async () => {
       await show(h(HouseholdPledgeStep, { language: 'en', preview: true, onDone: () => undefined } as never));
-      const main = [...host.querySelectorAll('button')].at(-1)!;
+      await act(async () => at('pledge-yes')?.click());
+      const main = at('pledge-agree') as HTMLButtonElement;
       expect(main.disabled).toBe(false);
       await act(async () => main.click());
       expect(at('pledge-missing')?.textContent).toContain('Still needed:');

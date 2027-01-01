@@ -8,6 +8,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/payAbroad.css';
 import { MoneyNote, MoneyWait, whenWords } from '@/app/admin/moneyLook';
+import PayAbroadOrders from '@/app/admin/PayAbroadOrders';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import {
    type Choice,
@@ -21,6 +22,7 @@ import {
    type PersonAbroad,
    type Sellers,
    type Side,
+   startOrder,
    usd
 } from '@/lib/payAbroad';
 
@@ -134,6 +136,9 @@ export default function PayAbroadSection() {
    const [sellers, setSellers] = useState<Sellers | null>(null);
    const [finding, setFinding] = useState(false);
    const [findError, setFindError] = useState<string | null>(null);
+   const [ordersVersion, setOrdersVersion] = useState(0);
+   const [starting, setStarting] = useState(false);
+   const [startError, setStartError] = useState<string | null>(null);
 
    const load = useCallback(async () => {
       setPeopleError(null);
@@ -163,6 +168,21 @@ export default function PayAbroadSection() {
          setFinding(false);
       }
    }, []);
+
+   // The seller is saved as this person's order: from here the Orders box on top carries it, and their app shows a card.
+   const start = async (p: PersonAbroad, orderFiat: string, advNo: string) => {
+      setStarting(true);
+      setStartError(null);
+      try {
+         await startOrder(p.loanId, orderFiat, advNo);
+         setOrdersVersion((v) => v + 1);
+         window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+         setStartError((err as Error)?.message || 'The order could not be saved. Try again.');
+      } finally {
+         setStarting(false);
+      }
+   };
 
    const pick = (p: PersonAbroad) => {
       setPerson(p);
@@ -213,6 +233,8 @@ export default function PayAbroadSection() {
             tab="pay-abroad"
             title="Repay from abroad"
          />
+
+         <PayAbroadOrders version={ordersVersion} />
 
          <section className="money-section" data-testid="abroad-people">
             <header>
@@ -341,6 +363,19 @@ export default function PayAbroadSection() {
                               <ExternalLink aria-hidden className="size-[22px]" strokeWidth={2.6} />
                               Open this seller in Binance
                            </a>
+                           {payingIn && person ? (
+                              <button
+                                 className="bento-btn"
+                                 data-kind="ink"
+                                 data-testid="abroad-start"
+                                 disabled={starting}
+                                 onClick={() => void start(person, sellers.fiat, best.advNo)}
+                                 type="button"
+                              >
+                                 {starting ? 'Saving…' : `Use this seller for ${firstName(person)}`}
+                              </button>
+                           ) : null}
+                           {startError ? <MoneyNote tone="bad">{startError}</MoneyNote> : null}
                            {payingIn ? (
                               <CopyButton testid="abroad-copy" text={messageFor(person, best, sellers.fiat, cost)}>
                                  {`Copy the message for ${firstName(person)}`}

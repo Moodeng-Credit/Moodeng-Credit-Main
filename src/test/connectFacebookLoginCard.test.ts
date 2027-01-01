@@ -198,6 +198,27 @@ describe('ConnectFacebookLoginCard', () => {
       expect(isPhoneOnlyAccount(null)).toBe(false);
    });
 
+   it('isPhoneOnlyAccount: the placeholder address from a Messenger sign-in link is not a way in', () => {
+      const placeholder = { provider: 'email', identity_data: { email: 'phone_1b2c3d4e000040008000123456789abc@moodeng.app' } };
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }, placeholder])).toBe(true);
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }, placeholder, { provider: 'facebook' }])).toBe(false);
+      // A real address is a way in, and so is one that only looks similar.
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }, { provider: 'email', identity_data: { email: 'someone@example.com' } }])).toBe(
+         false
+      );
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }, { provider: 'email', identity_data: { email: 'phone_abc@moodeng.app' } }])).toBe(
+         false
+      );
+      expect(
+         isPhoneOnlyAccount([
+            { provider: 'phone' },
+            { provider: 'google', identity_data: { email: 'phone_1b2c3d4e000040008000123456789abc@moodeng.app' } }
+         ])
+      ).toBe(false);
+      // The placeholder alone is no account we know how to help.
+      expect(isPhoneOnlyAccount([placeholder])).toBe(false);
+   });
+
    it('usePhoneOnlyAccount: null until the server answers, then true or false; false when it cannot say', async () => {
       const seen: Array<boolean | null> = [];
       const Probe = () => {

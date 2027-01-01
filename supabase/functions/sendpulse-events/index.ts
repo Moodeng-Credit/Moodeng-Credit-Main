@@ -44,6 +44,7 @@ import { currentNoSendPulseMode, type NoSendPulseMode, ownOnlyCovers } from '../
 import { type ReadSaveResult, runMetaReads } from '../_shared/metaReads.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
+import { runSigninInbound, signinInboundDeps } from '../_shared/messengerSignin.ts';
 import { metaTaps, quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
 import { handleStillInterested } from '../_shared/stillInterestedCall.ts';
@@ -600,6 +601,17 @@ async function runOwnRoute(svc: Svc, metaBody: unknown, rawBody: string, signatu
    }
 }
 
+// A sign-in link for someone who asked for one on the sign-in screen and now writes to us (messengerSignin.ts;
+// switch messenger_signin, off by default). Apart from the bot handlers: their "hi" is also a normal message. Never throws.
+async function runSigninRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      const outcome = await runSigninInbound(metaBody, signinInboundDeps(svc, rawBody, signatureHeader));
+      if (outcome.messages) console.log(`[messenger-signin] messages=${outcome.messages} sent=${outcome.sent} | ${outcome.notes.join(' | ')}`);
+   } catch (err) {
+      console.error('[messenger-signin] failed', err instanceof Error ? err.message : err);
+   }
+}
+
 // The ☰ menu and Get Started on our own app (metaMenu.ts; switch messenger_own_menu, off by default). Never throws.
 async function runOwnMenuRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
    try {
@@ -770,7 +782,8 @@ serve(async (req) => {
          runOwnMenuRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
          runReadsRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
          runTapsRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
-         runEchoesRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
+         runEchoesRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
+         runSigninRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
       ]);
       const metaRt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
       if (metaRt?.waitUntil) metaRt.waitUntil(ownInbound);

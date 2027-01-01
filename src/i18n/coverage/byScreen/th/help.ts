@@ -26,12 +26,12 @@ export const thHelp: Record<string, string> = {
       'ชำระคืนตรงเวลา การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
    'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.':
       'หากต้องการเลื่อนระดับ ให้ยืม Credit-Building Loan — เงินกู้เต็มวงเงินปัจจุบันของคุณ — แล้วชำระคืนให้ครบและตรงเวลา',
-   'A referral code tells us who invited you — entered at the start of the loan application.':
-      'โค้ดแนะนำเพื่อนบอกเราว่าใครชวนคุณมา — กรอกตอนเริ่มใบคำขอเงินกู้',
-   'The first step of the application asks for a referral code — type it and tap "Apply code". (This step only appears for verified borrowers.)':
-      'ขั้นตอนแรกของใบคำขอจะถามหาโค้ดแนะนำเพื่อน — พิมพ์โค้ดแล้วแตะ "ใช้โค้ด" (ขั้นตอนนี้จะแสดงเฉพาะผู้ยืมที่ยืนยันตัวตนแล้ว)',
-   'No code? Just tap "Continue to application" — the code is optional and there is no penalty for skipping it.':
-      'ไม่มีโค้ดใช่ไหม? แตะ "ไปยังใบคำขอ" ได้เลย — ไม่บังคับใส่โค้ด และการข้ามไม่มีผลเสียใด ๆ',
+   'A referral code tells us who invited you. Add it in Account settings, under “Invite code”.':
+      'โค้ดแนะนำบอกเราว่าใครชวนคุณ เพิ่มได้ในการตั้งค่าบัญชี ที่ “โค้ดเชิญ”',
+   'Tap “Invite code”, type the code and tap “Apply code”.':
+      'แตะ “โค้ดเชิญ” พิมพ์โค้ด แล้วแตะ “ใช้โค้ด”',
+   'Do it before your first loan request. After that a code can’t be added, and the row is gone. No code? That is fine, you don’t need one.':
+      'ทำก่อนส่งคำขอกู้ครั้งแรก หลังจากนั้นเพิ่มโค้ดไม่ได้และแถวนี้จะหายไป ไม่มีโค้ด? ไม่เป็นไร ไม่จำเป็นต้องมี',
    'Where is my request?': 'คำขอของฉันอยู่ขั้นไหนแล้ว?',
    'The 4 steps, and whose turn it is': '4 ขั้นตอน และตอนนี้ถึงตาใคร',
    'Look for "Your request" on the Request Board or your Dashboard. It shows your step.':

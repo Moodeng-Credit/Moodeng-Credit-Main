@@ -27,12 +27,12 @@ export const idHelp: Record<string, string> = {
       'Bayar kembali tepat waktu. Pembayaran tepat waktu menghasilkan poin Pandesal, dan setelah pinjaman sebesar limit penuh dibayar tepat waktu, limitmu kemungkinan akan naik.',
    'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.':
       'Untuk naik level, ambil Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini — lalu bayar kembali secara penuh dan tepat waktu.',
-   'A referral code tells us who invited you — entered at the start of the loan application.':
-      'Kode referal memberi tahu kami siapa yang mengundangmu — diisi di awal pengajuan pinjaman.',
-   'The first step of the application asks for a referral code — type it and tap "Apply code". (This step only appears for verified borrowers.)':
-      'Langkah pertama pengajuan menanyakan kode referal — ketik kodenya, lalu ketuk "Pakai kode". (Langkah ini hanya muncul untuk peminjam yang sudah terverifikasi.)',
-   'No code? Just tap "Continue to application" — the code is optional and there is no penalty for skipping it.':
-      'Tidak punya kode? Ketuk saja "Lanjut ke pengajuan" — kodenya opsional, dan tidak ada ruginya kalau dilewati.',
+   'A referral code tells us who invited you. Add it in Account settings, under “Invite code”.':
+      'Kode referal memberi tahu kami siapa yang mengundangmu. Tambahkan di Pengaturan akun, bagian “Kode undangan”.',
+   'Tap “Invite code”, type the code and tap “Apply code”.':
+      'Ketuk “Kode undangan”, ketik kodenya, lalu ketuk “Pakai kode”.',
+   'Do it before your first loan request. After that a code can’t be added, and the row is gone. No code? That is fine, you don’t need one.':
+      'Lakukan sebelum pengajuan pinjaman pertamamu. Setelah itu kode tidak bisa ditambahkan dan barisnya hilang. Tidak punya kode? Tidak apa-apa, kamu tidak membutuhkannya.',
    'Where is my request?': 'Di mana permintaanku?',
    'The 4 steps, and whose turn it is': '4 langkahnya, dan sekarang giliran siapa',
    'Look for "Your request" on the Request Board or your Dashboard. It shows your step.':

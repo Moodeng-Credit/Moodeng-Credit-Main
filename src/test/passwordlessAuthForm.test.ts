@@ -18,7 +18,8 @@ const h = vi.hoisted(() => ({
    startGuestSignup: vi.fn((args: unknown) => ({ type: 'startGuestSignup', args })),
    unwrap: vi.fn(),
    rpc: vi.fn(),
-   inPh: true
+   inPh: true,
+   messengerSigninOn: false
 }));
 vi.mock('posthog-js', () => ({ default: { capture: h.capture } }));
 vi.mock('react-redux', () => ({ useDispatch: () => () => ({ unwrap: h.unwrap }) }));
@@ -31,6 +32,10 @@ vi.mock('@/store/slices/authSlice', () => ({
 }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: h.rpc }) }));
 vi.mock('@/lib/isLikelyPhilippines', () => ({ isLikelyPhilippines: () => h.inPh }));
+vi.mock('@/lib/messengerSignin', async (original) => ({
+   ...(await original<typeof import('@/lib/messengerSignin')>()),
+   useMessengerSigninOn: () => h.messengerSigninOn
+}));
 
 const { PasswordlessAuthForm, pickInitialChannel } = await import('@/components/auth/PasswordlessAuthForm');
 
@@ -255,6 +260,64 @@ describe('PasswordlessAuthForm', () => {
       await submit();
       expect(input().type).toBe('email');
       expect(h.capture).toHaveBeenCalledWith('sms_non_ph_redirected', { source: 'hook', mode: 'signup', in_app_browser: null });
+   });
+
+   describe('a sign-in text that cannot be sent: the link on Messenger', () => {
+      const offer = () => [...container.querySelectorAll('a')].find((a) => a.textContent === 'Get a sign-in link on Messenger');
+      const noText = { message: 'Text codes are not available right now. Use your email instead.', status: 500 };
+      afterEach(() => {
+         h.messengerSigninOn = false;
+      });
+
+      it('switched on: offered, and it opens the Messenger page', async () => {
+         h.messengerSigninOn = true;
+         h.unwrap.mockRejectedValue(noText);
+         await render({ mode: 'signin' });
+         expect(offer()).toBeUndefined();
+         await type('09171234567');
+         await submit();
+         expect(offer()?.getAttribute('href')).toBe('/auth/messenger');
+      });
+
+      it('switched off: not offered', async () => {
+         h.unwrap.mockRejectedValue(noText);
+         await render({ mode: 'signin' });
+         await type('09171234567');
+         await submit();
+         expect(offer()).toBeUndefined();
+      });
+
+      it('never at sign-up, for a number with no account, or for a number from another country', async () => {
+         h.messengerSigninOn = true;
+         h.unwrap.mockRejectedValue(noText);
+         await render({ mode: 'signup' });
+         await type('09171234567');
+         await submit();
+         expect(offer()).toBeUndefined();
+
+         h.unwrap.mockRejectedValue({ message: 'Signups not allowed for otp', code: 'otp_disabled', status: 422 });
+         await render({ mode: 'signin' });
+         await type('09171234567');
+         await submit();
+         expect(offer()).toBeUndefined();
+
+         h.unwrap.mockRejectedValue({ message: 'SMS codes work for Philippine numbers only. Use your email instead.', status: 400 });
+         await render({ mode: 'signin', initialChannel: 'sms' });
+         await type('09171234567');
+         await submit();
+         expect(offer()).toBeUndefined();
+      });
+
+      it('typing something else takes the offer away', async () => {
+         h.messengerSigninOn = true;
+         h.unwrap.mockRejectedValue({ message: 'Wait a minute before asking for another code.', status: 429 });
+         await render({ mode: 'signin' });
+         await type('09171234567');
+         await submit();
+         expect(offer()).toBeDefined();
+         await type('0917123456');
+         expect(offer()).toBeUndefined();
+      });
    });
 
    it('emails a code (lower-cased), tracks new_user from email_exists, and goes to the code screen', async () => {

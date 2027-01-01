@@ -101,7 +101,7 @@ export const messageFor = (
            `- The money changer's rate: ${usd(cost.sellerUsd)}`,
            `- Binance's sending fee: ${usd(cost.sendFeeUsd)}`,
            ...(cost.keptUsd > 0 ? [`- ${usd(cost.keptUsd)} extra so nothing arrives short. It stays in your Moodeng wallet.`] : []),
-           'Moodeng itself takes no fee.'
+           "As always, Moodeng's fees are 0."
         ]
       : [];
    return [
@@ -111,4 +111,105 @@ export const messageFor = (
       'After sending, please send me a screenshot of the receipt. Leave the note of the payment empty.',
       ...costs
    ].join('\n');
+};
+
+// --- The order: what goes between the team member who bought and the borrower who pays --------------------------------
+
+export type OrderState = 'picked' | 'open' | 'sent' | 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'expired';
+export type TeamOrder = {
+   id: string;
+   user_id: string;
+   loan_id: string;
+   status: OrderState;
+   fiat: string;
+   local_amount: number | string;
+   usdt: number | string;
+   owed_usd: number | string;
+   seller: string;
+   adv_no: string;
+   pay_apps: string[] | null;
+   pay_minutes: number | null;
+   pay_to_name: string | null;
+   pay_to_number: string | null;
+   pay_to_note: string | null;
+   name: string;
+   wallet: string | null;
+   receiptUrl: string | null;
+   secondsLeft: number | null;
+};
+export type Shot = { name: string; number: string; bank: string; amount: number | null; currency: string; minutesLeft: number | null };
+
+/** Why an order step did not go through, in words for the page. */
+const ORDER_WHY: Record<string, string> = {
+   no_loan: 'That loan was not found.',
+   loan_closed: 'That loan is already paid or closed.',
+   order_running: 'An order for this loan is already running. Finish or stop it first.',
+   seller_gone: 'That seller is no longer on the list for this amount. Find sellers again.',
+   seller_refuses: 'That seller’s terms refuse a payment from another person’s account.',
+   binance_down: 'Binance did not answer. Try again in a minute.',
+   no_rate: 'No bank rate for this currency today. Try again in a few minutes.',
+   no_order: 'That order was not found.',
+   order_over: 'That order is over. Start a new one.',
+   no_yes: 'Tick that the seller said yes first.',
+   no_name: 'The seller’s name is missing.',
+   no_number: 'The seller’s number is missing or too short.',
+   not_allowed: 'That step does not come next for this order.',
+   changed: 'The order changed meanwhile. Look at it again.',
+   not_a_picture: 'Use a JPG, PNG or WebP screenshot.',
+   too_big: 'That picture is too big. Take a plain screenshot.',
+   not_read: 'The screenshot could not be read. Type the name and number by hand.'
+};
+const orderError = (got: unknown) => new Error(ORDER_WHY[(got as { why?: string })?.why ?? ''] ?? 'That did not work. Try again.');
+
+export const loadOrders = async (): Promise<TeamOrder[]> => {
+   const got = await call<{ orders?: TeamOrder[] }>({ payAbroad: 'orders' });
+   if (!Array.isArray(got?.orders)) throw new Error('The orders could not be read. Try again.');
+   return got.orders;
+};
+
+export const startOrder = async (loanId: string, fiat: string, advNo: string): Promise<void> => {
+   const got = await call<{ ok: boolean }>({ payAbroad: 'order_start', loanId, fiat, advNo });
+   if (got?.ok !== true) throw orderError(got);
+};
+
+const asBase64 = (file: File): Promise<string> =>
+   new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+      reader.onerror = () => reject(new Error('The picture could not be opened.'));
+      reader.readAsDataURL(file);
+   });
+
+/** A screenshot of the Binance order, read for the team to check. The picture is not kept. */
+export const readOrderShot = async (
+   orderId: string,
+   file: File
+): Promise<{ shot: Shot; fits: 'fits' | 'other_amount' | 'other_currency' | 'not_checked' }> => {
+   const got = await call<{ ok: boolean; shot: Shot; fits: 'fits' | 'other_amount' | 'other_currency' | 'not_checked' }>({
+      payAbroad: 'order_shot',
+      orderId,
+      mime: file.type,
+      image: await asBase64(file)
+   });
+   if (got?.ok !== true) throw orderError(got);
+   return { shot: got.shot, fits: got.fits };
+};
+
+export const openOrder = async (
+   orderId: string,
+   payTo: { sellerSaidYes: boolean; name: string; number: string; note: string; minutesLeft: number | null }
+): Promise<void> => {
+   const got = await call<{ ok: boolean }>({ payAbroad: 'order_open', orderId, ...payTo });
+   if (got?.ok !== true) throw orderError(got);
+};
+
+export const moveOrder = async (orderId: string, to: 'told_seller' | 'arrived' | 'done' | 'cancelled'): Promise<void> => {
+   const got = await call<{ ok: boolean }>({ payAbroad: 'order_move', orderId, to });
+   if (got?.ok !== true) throw orderError(got);
+};
+
+/** "12:40" from seconds; "0:00" when none are left. */
+export const clock = (seconds: number): string => {
+   const s = Math.max(0, Math.floor(seconds));
+   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };

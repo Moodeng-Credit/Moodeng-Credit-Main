@@ -115,7 +115,7 @@ export const joinPrescreenPath = async (): Promise<boolean> => {
 // Team codes on the pre-screening link (moodeng.app/screen/MAHJID, /screen/irish — George 2026-11-18).
 // A personal invite code (6 letters + 5 digits) goes through /invite/CODE as before. Anything else is a
 // team code (referral_codes): parked here when the link opens, then attached to the new account right
-// after sign-up with redeem_referral_code — the same thing as typing it in the loan form's code box.
+// after sign-up with redeem_referral_code — the same thing as typing it in the code box of Account settings.
 export const TEAM_CODE_STORAGE_KEY = 'md_team_code';
 const TEAM_KEY = TEAM_CODE_STORAGE_KEY;
 const PERSONAL_CODE = /^[A-Z]{6}[0-9]{5}$/;

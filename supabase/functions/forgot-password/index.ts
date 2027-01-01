@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 import { sendEmail } from '../_shared/email.ts'
+import { askForSigninLink, openLinkDeps, openSigninLink } from '../_shared/messengerSignin.ts'
 
 // Two jobs (the project is at Supabase's edge-function limit, so related account-recovery work
 // shares this function):
@@ -10,6 +11,10 @@ import { sendEmail } from '../_shared/email.ts'
 //     is waiting on this email: mail an 8-digit code that signs into THAT account (the app checks it
 //     with verifyOtp type 'email_change'), instead of the app creating a second, empty account.
 //     Answers { guest: false } when no guest is waiting, so the app sends its normal sign-in code.
+//   * { action: 'messenger_signin', phone }        — an account whose only way in is a text code asks
+//     for a sign-in link in its Messenger chat. Always answers { ok: true }, account or not.
+//   * { action: 'messenger_signin_open', token }   — that link was opened: one use, 10 minutes; answers
+//     the session. Both: _shared/messengerSignin.ts, switch telegram_bot_settings.messenger_signin.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -51,16 +56,40 @@ serve(async (req) => {
   }
 
   try {
-    const { email, action } = await req.json()
-
-    if (!email || typeof email !== 'string') {
-      return json({ error: 'Email is required' }, 400)
-    }
+    const { email, action, phone, token } = await req.json()
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
+
+    if (action === 'messenger_signin') {
+      // The same answer for every number: nobody learns here whether a number has an account. A link
+      // that can go at once is sent after the answer, so the answer takes the same time either way.
+      const asked = await askForSigninLink(supabase, typeof phone === 'string' ? phone.slice(0, 40) : '')
+      if (asked.sendNow) {
+        const sending = asked.sendNow().then(
+          (outcome) => console.log(`[messenger-signin] link at once: ${outcome}`),
+          (err) => console.error('[messenger-signin] link at once failed', err instanceof Error ? err.message : err)
+        )
+        const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime
+        if (rt?.waitUntil) rt.waitUntil(sending)
+        else await sending
+      } else {
+        console.log(`[messenger-signin] ask: ${asked.reason}`)
+      }
+      return json({ ok: true })
+    }
+
+    if (action === 'messenger_signin_open') {
+      const opened = await openSigninLink(token, openLinkDeps(supabase))
+      console.log(`[messenger-signin] open: ${opened.ok ? 'signed in' : opened.reason}`)
+      return opened.ok ? json({ ok: true, session: opened.session }) : json({ ok: false, reason: opened.reason })
+    }
+
+    if (!email || typeof email !== 'string') {
+      return json({ error: 'Email is required' }, 400)
+    }
 
     if (action === 'guest_code') {
       const address = email.trim().toLowerCase()

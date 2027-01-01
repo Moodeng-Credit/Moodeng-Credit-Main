@@ -152,5 +152,45 @@ export const filRepay: Record<string, string> = {
    'Payment sent': 'Naipadala na ang bayad',
    'Sent. Our team will check it.': 'Na-send na. Titingnan ito ng team namin.',
    "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
-      'Natanggap namin ang bayad mo, huwag nang magbayad ulit. Galing ito sa ibang wallet, hindi sa wallet na pinadalhan namin ng loan mo, kaya titingnan ito ng team namin at mamarkahan nilang bayad na ang loan mo, kadalasan sa loob ng ilang oras.'
+      'Natanggap namin ang bayad mo, huwag nang magbayad ulit. Galing ito sa ibang wallet, hindi sa wallet na pinadalhan namin ng loan mo, kaya titingnan ito ng team namin at mamarkahan nilang bayad na ang loan mo, kadalasan sa loob ng ilang oras.',
+   // Repay from abroad (PayAbroadCard.tsx), added 2027-01-01. Needs a native check.
+   'We are setting up your payment': 'Inihahanda namin ang bayad mo',
+   'Keep this page open. In a few minutes it shows who to send your money to.':
+      'Huwag isara ang page na ito. Sa ilang minuto, makikita mo rito kung kanino ipapadala ang pera mo.',
+   'You will send': 'Ipapadala mo',
+   'Do not send anything yet.': 'Huwag ka munang magpadala.',
+   'The time ran out': 'Naubos na ang oras',
+   'Do not send money now. Message us and we set it up again.': 'Huwag nang magpadala ngayon. I-message mo kami at aayusin namin ulit.',
+   'I already sent it. Add my receipt': 'Naipadala ko na. Ilagay ang resibo ko',
+   'We got your receipt': 'Natanggap namin ang resibo mo',
+   'Your money is on its way to your loan. This can take up to an hour.':
+      'Papunta na ang pera mo sa loan mo. Puwedeng umabot ito ng isang oras.',
+   'Do not pay again.': 'Huwag nang magbayad ulit.',
+   'Your loan is paid': 'Bayad na ang loan mo',
+   'Thank you. Your payment arrived.': 'Salamat. Dumating na ang bayad mo.',
+   'Send your payment': 'Ipadala ang bayad mo',
+   'Send exactly': 'Eksaktong ipadala',
+   with: 'gamit ang',
+   'Send it to': 'Ipadala kay',
+   'left to send it': 'na lang para maipadala',
+   'Leave the note of the payment empty.': 'Huwag lagyan ng note ang padala.',
+   'What is in that amount': 'Ano ang kasama sa halagang iyan',
+   'You borrowed': 'Hiniram mo',
+   'Lender’s fee': 'Fee ng nagpahiram',
+   'Money changer’s rate': 'Palitan ng money changer',
+   '(theirs)': '(sa kanila)',
+   'Sending fee': 'Fee sa pagpapadala',
+   '(Binance’s)': '(sa Binance)',
+   'Stays in your wallet': 'Maiiwan sa wallet mo',
+   'You send': 'Ipapadala mo',
+   'As always, Moodeng’s fees are 0.': 'Gaya ng dati, 0 ang fee ng Moodeng.',
+   'That file is too big. Send a screenshot of the receipt.': 'Masyadong malaki ang file. Screenshot ng resibo ang ipadala.',
+   'Send a photo or screenshot of the receipt.': 'Litrato o screenshot ng resibo ang ipadala.',
+   'The time ran out. Do not send money now. Message us and we set it up again.':
+      'Naubos na ang oras. Huwag nang magpadala ngayon. I-message mo kami at aayusin namin ulit.',
+   'That did not go through. Check your connection and try again.': 'Hindi natuloy. I-check ang connection mo at subukan ulit.',
+   'Sending your receipt…': 'Ipinapadala ang resibo mo…',
+   'I sent it. Add my receipt': 'Naipadala ko na. Ilagay ang resibo ko',
+   'Copy the amount': 'Kopyahin ang halaga',
+   'Copy the number': 'Kopyahin ang numero'
 };
