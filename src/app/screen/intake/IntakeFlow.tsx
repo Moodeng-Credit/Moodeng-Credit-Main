@@ -325,7 +325,7 @@ export default function IntakeFlow({
    });
    // Typed or tapped on a card and not sent: by card, kept for this tab (a reload, or Back, loses nothing).
    const draftsKey = token ? `intake:${token}` : null;
-   const [drafts] = useState(() => {
+   const drafts = useMemo(() => {
       const held = new Map(readKept<Array<[CardId, unknown]>>(draftsKey) ?? []);
       const keep = () => writeKept(draftsKey, held.size ? [...held] : null);
       return {
@@ -341,7 +341,7 @@ export default function IntakeFlow({
             keep();
          }
       };
-   });
+   }, [draftsKey]);
    const [started, setStarted] = useState(() => Object.keys(boot.answers ?? {}).length > 0 || drafts.size() > 0);
    // EVIDENCE read-then-ask (switch evidence_signup): the follow-up questions about the document just read, shown one at
    // a time when its card is answered (then the card's answer goes on); the answers given on this phone, by ask id.
