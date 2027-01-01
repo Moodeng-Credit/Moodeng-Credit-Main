@@ -3,6 +3,7 @@ import { act, createElement as h } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync } from 'node:fs';
+import posthog from 'posthog-js';
 import { createRoot, type Root } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
@@ -102,7 +103,8 @@ afterEach(async () => {
    box.remove();
 });
 
-describe('Repay, step 2', () => {
+describe('Repay, the apps under the amount', () => {
+   // 'source' was the app list on its own until 2027-01-02: an old link or a saved step opens the one screen.
    const PAGE = '/repay-preview?country=PH&step=source';
 
    it('nothing known: the full list, as before', async () => {
@@ -162,6 +164,115 @@ describe('Repay, step 2', () => {
    });
 });
 
+describe('Repay, the amount and the app on one screen', () => {
+   const PAGE = '/repay-preview?country=PH';
+   const KEY = 'moodeng-repay:preview-loan-1';
+   const saved = () => JSON.parse(window.localStorage.getItem(KEY) ?? 'null')?.value;
+   const less = () => box.querySelector<HTMLInputElement>('#repay-less');
+   const type = (value: string) =>
+      act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(less(), value);
+         less()?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   const pdax = () => rowOf('PDAX')[0];
+
+   it('the full amount is set and the apps are under it: one tap goes on with all of it, and there is no Next', async () => {
+      await open(Repay, PAGE);
+      expect(box.textContent).toContain('How much to pay');
+      expect(box.querySelector('[data-testid="repay-money-box"]')?.textContent).toContain('$121.00');
+      expect(box.textContent).toContain('Which app do you use?');
+      expect(button('Next')).toBeFalsy();
+      expect(box.querySelectorAll('ol[aria-label^="Step 1 of 3"] li')).toHaveLength(3);
+      await tap(pdax());
+      expect(box.textContent).toContain('Get USDC in PDAX');
+      expect(saved()).toEqual({ step: 'send', source: 'pdax', amount: '121.00', picked: true });
+      // 18.40 is there already in the preview: what is still to add, as before.
+      expect(box.querySelector('[data-testid="wallet-so-far"]')?.textContent).toContain('$102.60');
+   });
+
+   it('a part: seen, changed, kept on Back and on a reload', async () => {
+      await open(Repay, PAGE);
+      await tap(button('Pay less'));
+      await type('40.5');
+      expect(box.querySelector('[data-testid="repay-money-box"]')?.textContent).toContain('$40.50');
+      await tap(pdax());
+      expect(saved()).toMatchObject({ step: 'send', amount: '40.5' });
+      expect(box.querySelector('[data-testid="wallet-so-far"]')?.textContent).toContain('$22.10');
+      // Back by the mark and by the arrow: the same amount.
+      await tap(box.querySelector('ol button') ?? undefined);
+      expect(less()?.value).toBe('40.5');
+      await act(async () => root.unmount());
+      box.remove();
+      await open(Repay, PAGE);
+      expect(box.querySelector('[data-testid="repay-money-box"]')?.textContent).toContain('$40.50');
+   });
+
+   it.each([
+      ['', 'Enter an amount greater than 0.'],
+      ['0', 'Enter an amount greater than 0.'],
+      ['121.01', 'Maximum repayment is $121.00.']
+   ])('with "%s" in the box no app opens, and it says why', async (value, why) => {
+      await open(Repay, PAGE);
+      await tap(button('Pay less'));
+      await type(value);
+      await tap(pdax());
+      expect(box.textContent).not.toContain('Get USDC in');
+      expect(box.querySelector('[role=alert]')?.textContent).toBe(why);
+      expect(saved()).toMatchObject({ step: 'amount', picked: false });
+   });
+
+   it('the same with the app she used last time', async () => {
+      know({ repay: 'gcrypto' });
+      await open(Repay, PAGE);
+      await tap(button('Pay less'));
+      await type('');
+      await tap(button('Continue with GCash'));
+      expect(box.textContent).not.toContain('Get USDC in');
+      await type('50');
+      await tap(button('Continue with GCash'));
+      expect(saved()).toMatchObject({ step: 'send', source: 'gcrypto', amount: '50' });
+   });
+
+   it('left on the old app list: back on the one screen, with the amount from then', async () => {
+      window.localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), value: { step: 'source', source: 'pdax', amount: '33.00', picked: false } }));
+      await open(Repay, PAGE);
+      expect(box.querySelector('[data-testid="repay-money-box"]')?.textContent).toContain('$33.00');
+      await tap(rowOf('Buy USDC in GCrypto, inside GCash.')[0]);
+      expect(saved()).toEqual({ step: 'send', source: 'gcrypto', amount: '33.00', picked: true });
+   });
+
+   it('enough in the wallet: the one-tap Pay, with no apps', async () => {
+      await open(Repay, `${PAGE}&funded=1`);
+      expect(box.textContent).not.toContain('Which app do you use?');
+      expect([...box.querySelectorAll('button')].some((b) => /^Pay ₱/.test(b.textContent ?? ''))).toBe(true);
+   });
+
+   it('a payment is on its way and the wallet reads less already: its wait, never the apps', async () => {
+      await open(Repay, `${PAGE}&paying=1`);
+      expect(box.textContent).toMatch(/Sending…|Confirming…/);
+      expect(box.textContent).not.toContain('Which app do you use?');
+      expect(rowOf('PDAX')).toHaveLength(0);
+   });
+
+   it('both steps are counted when the screen shows; only the amount on the one-tap Pay', async () => {
+      vi.stubEnv('PROD', true);
+      const capture = vi.spyOn(posthog, 'capture').mockImplementation(() => undefined as never);
+      const steps = () => capture.mock.calls.filter(([name]) => name === 'repay_step').map(([, props]) => (props as { step: string }).step);
+      await open(Repay, PAGE);
+      expect(steps()).toEqual(['amount', 'source']);
+      await tap(pdax());
+      expect(steps()).toEqual(['amount', 'source', 'send']);
+      await act(async () => root.unmount());
+      box.remove();
+      window.localStorage.clear();
+      capture.mockClear();
+      await open(Repay, `${PAGE}&funded=1`);
+      expect(steps()).toEqual(['amount']);
+      capture.mockRestore();
+      vi.unstubAllEnvs();
+   });
+});
+
 describe('What Repay remembers', () => {
    const pay = async () => {
       const go = [...box.querySelectorAll('button')].filter((b) => /^Pay \D*\d/.test(b.textContent ?? ''));
@@ -179,8 +290,11 @@ describe('What Repay remembers', () => {
    });
 
    it('the app they picked, once the payment went through', async () => {
-      await open(Repay, '/repay-preview?country=PH&step=source&funded=1');
-      await tap(rowOf('Buy USDC in GCrypto, inside GCash.')[0]);
+      window.localStorage.setItem(
+         'moodeng-repay:preview-loan-1',
+         JSON.stringify({ at: Date.now(), value: { step: 'send', source: 'gcrypto', amount: '121.00', picked: true } })
+      );
+      await open(Repay, '/repay-preview?country=PH&funded=1');
       await tap(button('Next · Pay'));
       expect(readMyApps('preview')).toEqual({});
       await pay();

@@ -268,6 +268,7 @@ export const viRepay: Record<string, string> = {
    '. Add': '. Nạp thêm',
    '~$0.25 fee': 'phí ~$0.25',
    'How much': 'Bao nhiêu',
+   'Amount and app': 'Số tiền và ứng dụng',
    'Pick an app': 'Chọn ứng dụng',
    'Get USDC': 'Lấy USDC',
    'Step 1 of 4: How much': 'Bước 1/4: Bao nhiêu',

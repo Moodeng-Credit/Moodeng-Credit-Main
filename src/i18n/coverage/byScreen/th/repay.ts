@@ -266,6 +266,7 @@ export const thRepay: Record<string, string> = {
    '. Add': ', เติมอีก',
    '~$0.25 fee': 'ค่าธรรมเนียม ~$0.25',
    'How much': 'เท่าไหร่',
+   'Amount and app': 'จำนวนเงินและแอป',
    'Pick an app': 'เลือกแอป',
    'Get USDC': 'รับ USDC',
    'Step 1 of 4: How much': 'ขั้นตอนที่ 1 จาก 4: เท่าไหร่',

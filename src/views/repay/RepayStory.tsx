@@ -8,13 +8,13 @@ import { WHATSAPP_BUSINESS_NUMBER } from '@/config/contactVerification';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 
 // The Repay "story" look (owner 2026-12-05): a painted scene of the tiny hippo on top, the words in a cream
-// caption under it (nothing on the picture), and a small 1-2-3-4 trail in the caption row.
+// caption under it (nothing on the picture), and a small 1-2-3 trail in the caption row.
 // World: "tiny borrower" (a giant lamplit kitchen table, olive and honey), kept apart from registration's
 // green summer. Art in public/repay-story/.
 
-export type StoryStep = 'amount' | 'source' | 'send' | 'pay';
-const STEPS: StoryStep[] = ['amount', 'source', 'send', 'pay'];
-const LABELS: Record<StoryStep, string> = { amount: 'How much', source: 'Pick an app', send: 'Get USDC', pay: 'Pay' };
+export type StoryStep = 'amount' | 'send' | 'pay';
+const STEPS: StoryStep[] = ['amount', 'send', 'pay'];
+const LABELS: Record<StoryStep, string> = { amount: 'Amount and app', send: 'Get USDC', pay: 'Pay' };
 
 function Trail({ step, onPick }: { step: StoryStep; onPick: (step: StoryStep) => void }) {
    const index = STEPS.indexOf(step);
@@ -89,7 +89,7 @@ export function RepayStoryHead({
                alt=""
                aria-hidden="true"
                draggable={false}
-               className="block h-[min(164px,22vh)] w-full select-none object-cover [@media(max-height:700px)]:h-[92px]"
+               className="block h-[min(164px,22vh)] w-full select-none object-cover [@media(max-height:700px)]:hidden"
             />
          ) : band ? (
             <img
@@ -111,7 +111,7 @@ export function RepayStoryHead({
                />
             ) : null}
             <div className="min-w-0 flex-1">
-               <h2 className="text-[21px] font-extrabold leading-[25px] tracking-[-0.015em] text-[#2a1d0e] dark:text-[#f5efe3]">{title}</h2>
+               <h2 className="text-balance text-[21px] font-extrabold leading-[25px] tracking-[-0.015em] text-[#2a1d0e] dark:text-[#f5efe3]">{title}</h2>
                {subtitle ? (
                   <p className="mt-1 text-[14px] font-semibold leading-[19px] text-[#6f5f40] dark:text-[#bfb29a]">{subtitle}</p>
                ) : null}
