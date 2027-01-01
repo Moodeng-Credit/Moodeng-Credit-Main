@@ -19,9 +19,9 @@ const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 
 t('the reader says it is no paper and what it is: a wrong paper, not "send a clearer one"; a blurred paper stays unreadable', () => {
    const unread = (unreadable_reason: string, doc_type = 'other') => photoUnread({ readable: false, unreadable_reason, doc_type }, false, true);
-   for (const why of ['Not proof of income: blurry avatar or abstract graphic, not a financial document', 'Selfie-style picture of a person (blurry head and shoulders), no document and no text', 'Blurry logo, not a financial document', 'Not proof of income: company ID card, too blurry to read'])
+   for (const why of ['Not proof of income: blurry avatar or abstract graphic, not a financial document', 'Selfie-style picture of a person (blurry head and shoulders), no document and no text', 'Blurry logo, not a financial document', 'Not proof of income: company ID card, too blurry to read', 'Not a financial document: blurry abstract graphic', 'Not a financial document; abstract or blurred illustration of a person'])
       assertEquals(unread(why), false, why);
-   for (const why of ['Not proof of income: too blurry to read', 'Image is too blurry, not a financial document', 'Blurry, possibly a logo, not a financial document', 'Not proof of income: blurry document', 'Not proof of income: a blurry page of text', 'Too blurry to read'])
+   for (const why of ['Not proof of income: too blurry to read', 'Image is too blurry, not a financial document', 'Blurry, possibly a logo, not a financial document', 'Not proof of income: blurry document', 'Not proof of income: a blurry page of text', 'Not a financial document: too blurry to read', 'Not a financial document: possibly a logo, blurred', 'Too blurry to read'])
       assertEquals([unread(why), saidNoPaper(why)], [true, false], why);
    for (const why of ['Too blurry: it looks like a payslip, but no name, date or amount can be read', 'Image is too blurry to read text and numbers clearly', 'Not proof of income: blurry avatar, not a financial document']) assertEquals(unread(why, 'payslip'), true, why);
 });
