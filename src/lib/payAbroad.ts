@@ -101,7 +101,7 @@ export const messageFor = (
            `- The money changer's rate: ${usd(cost.sellerUsd)}`,
            `- Binance's sending fee: ${usd(cost.sendFeeUsd)}`,
            ...(cost.keptUsd > 0 ? [`- ${usd(cost.keptUsd)} extra so nothing arrives short. It stays in your Moodeng wallet.`] : []),
-           'Moodeng itself takes no fee.'
+           "As always, Moodeng's fees are 0."
         ]
       : [];
    return [

@@ -98,8 +98,9 @@ describe('the borrower’s card', () => {
       expect(cost).toContain('Sending fee (Binance’s)$0.20');
       expect(cost).toContain('Stays in your wallet$0.10');
       expect(cost).toContain('You send$34.87 = MOP$ 281.72');
-      expect(cost).toContain('Moodeng itself takes no fee.');
-      expect(box.textContent).not.toMatch(/Moodeng’s fee|Moodeng's fee|our fee|BitRepo/i);
+      expect(text('[data-testid="pay-abroad-zero"]')).toBe('As always, Moodeng’s fees are 0.');
+      // The only thing said about a fee of ours is that it is 0: the loan's fee is never called ours, and the lender is not named.
+      expect(box.textContent).not.toMatch(/Moodeng[’']s fee(?!s are 0)|our fee|BitRepo/i);
    });
 
    it('says plainly what to do in every other state, and never shows the seller then', async () => {

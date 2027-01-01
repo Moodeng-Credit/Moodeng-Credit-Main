@@ -259,7 +259,10 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
                   {usd(card.cost.paysUsd)} = {sign} {amount}
                </span>
             </div>
-            <p className="mt-2 text-[14px] text-[#7a6a52] dark:text-[#b8aac9]">Moodeng itself takes no fee.</p>
+            {/* George, 2027-01-01: "as always, Moodeng fees are 0". Said in full ink, not small and grey: it is the one line about us. */}
+            <p className="mt-3 text-[16px] font-extrabold" data-testid="pay-abroad-zero">
+               As always, Moodeng’s fees are 0.
+            </p>
          </div>
 
          {problem ? (
