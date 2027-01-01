@@ -3,7 +3,7 @@
 // This stops the build check when one of them grows past its budget. Run it after a build:
 //
 //   pnpm exec vite build && node scripts/check-first-load.mjs          (or: node scripts/check-first-load.mjs <dist folder>)
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -26,6 +26,34 @@ export const firstFiles = (dist) => {
          scripts.add(`assets/${m[1]}`);
    const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"/g)].map((m) => m[1]);
    return { scripts: [...scripts], styles };
+};
+
+/**
+ * What keeps the files of the first load the same from release to release (scripts/stableChunks.ts), on the built files. Every line is one thing wrong.
+ */
+export const wrongTies = (dist) => {
+   const wrong = [];
+   const { scripts } = firstFiles(dist);
+   const named = (file) =>
+      scripts.filter((other) => other !== file && readFileSync(path.join(dist, file), 'utf8').includes(`"./${path.basename(other)}"`));
+   const start = scripts[0];
+   for (const file of readdirSync(path.join(dist, 'assets')))
+      if (
+         file.endsWith('.js') &&
+         `assets/${file}` !== start &&
+         readFileSync(path.join(dist, 'assets', file), 'utf8').includes(path.basename(start))
+      )
+         wrong.push(
+            `${file} names the start file ${path.basename(start)}: it gets a new name in every release, and so does everything that names it`
+         );
+   // Two files that need each other: one of them runs before the other is ready.
+   const needs = new Map(scripts.map((file) => [file, named(file)]));
+   const walk = (file, way) => {
+      if (way.includes(file)) wrong.push(`a circle: ${[...way.slice(way.indexOf(file)), file].map((f) => path.basename(f)).join(' > ')}`);
+      else for (const next of needs.get(file)) walk(next, [...way, file]);
+   };
+   for (const file of scripts) walk(file, []);
+   return [...new Set(wrong)];
 };
 
 export const measure = (dist) => {
@@ -62,5 +90,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
             `\n   The first ${kind} is ${(now[kind] - BUDGET[kind]).toFixed(1)} KB over its budget: every page opens later for everyone.\n   ${WHAT[kind]}\n   Only when it is really needed before the first screen: raise BUDGET in scripts/check-first-load.mjs, and say why in the pull request.\n`
          );
    }
-   process.exit(failed ? 1 : 0);
+   const ties = wrongTies(dist);
+   for (const line of ties) console.error(`✗ ${line}`);
+   if (ties.length) console.error('   See scripts/stableChunks.ts: which file each part of the first load goes into.');
+   else console.log('✓ no file names the start file, and no two of the first files need each other');
+   process.exit(failed || ties.length ? 1 : 0);
 }
