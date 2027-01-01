@@ -6,8 +6,8 @@
 import { classifyAnswer } from './intakeInterviewAi.ts';
 
 const CASES: Array<{ fact: string; question: string; answer: string }> = [
-   { fact: 'kept', question: 'About how much money do you keep each month?', answer: 'minimum lang po sa NCR, buo ko naiuuwi' },
-   { fact: 'kept', question: 'About how much money do you keep each month?', answer: 'sakto lang po pang gastos' },
+   { fact: 'kept', question: 'In a normal month, how much money reaches you, after deductions and costs?', answer: 'minimum lang po sa NCR, buo ko naiuuwi' },
+   { fact: 'kept', question: 'In a normal month, how much money reaches you, after deductions and costs?', answer: 'sakto lang po pang gastos' },
    { fact: 'source', question: 'Where does your money come from?', answer: 'tuwing a-trenta po dumadating' },
    { fact: 'payday', question: 'When does your money usually come in?', answer: 'pag may byahe lang po' },
    { fact: 'household', question: 'Who else lives on this money?', answer: 'kami ng lola ko tsaka yung dalawang pamangkin' },

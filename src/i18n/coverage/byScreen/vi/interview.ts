@@ -213,7 +213,8 @@ export const viInterview: Record<string, string> = {
    'One week': 'Một tuần',
    '15 days (kinsenas)': '15 ngày (kinsenas)',
    'One month': 'Một tháng',
-   'About how much money do you keep each month?': 'Mỗi tháng bạn thực nhận khoảng bao nhiêu tiền?',
+   'In a normal month, how much money reaches you, after deductions and costs?':
+      'Trong một tháng bình thường, bạn nhận được bao nhiêu tiền, sau khi trừ các khoản khấu trừ và chi phí?',
    'No need to be exact. In one month, how many pesos come to you? Example: 12000':
       'Không cần chính xác. Trong một tháng, bạn nhận được bao nhiêu peso? Ví dụ: 12000',
    'Tap the one closest to what you keep in a month.': 'Nhấn vào mức gần nhất với số tiền bạn thực nhận trong một tháng.',

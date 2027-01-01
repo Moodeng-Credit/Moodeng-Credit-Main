@@ -608,6 +608,39 @@ describe('the decision', () => {
       expect(d).toMatchObject({ tier: 4, tierName: 'GROWTH', route: 'person' });
       expect(d.personWhy).toContain('Shows over ₱25,000 — a person can move them to tier 5');
    });
+   it('"The proof is right" keeps what they said first beside the papers’ figure; the tier follows the papers as before', () => {
+      const e = { ...proven(9_000), hasHistory: true, hasBill: true };
+      const answers = (v?: 'proof_right'): IntakeAnswers => ({ work: 'job', payday: 'd1530', band: 'b20', ...(v ? { mismatch: { v } } : {}) });
+      const LINE = 'Said: ₱20,001 · Papers: ₱9,000 · Agreed the papers are right';
+      // On the income card, and as the answer to the interview's own question.
+      const card = seedState(answers('proof_right'), e);
+      let asked = seedState(answers(), e);
+      for (let i = 0; i < 20 && asked.facts.gap.status === null; i += 1) {
+         const q = ask(asked, e);
+         asked = applyAnswer(asked, e, q.contra === 'said_vs_shown' ? tap('proof_right') : q.options.length ? tap(q.options[0].id) : text('ok'));
+      }
+      for (const s of [card, asked]) {
+         expect(s.story).toMatchObject({ saidMonthly: 9_000, saidFirst: 20_001 });
+         const d = decide(s, e);
+         expect(d).toMatchObject({ tier: 1, usedPhp: 9_000, saidPhp: 9_000, agreed: LINE });
+         expect(teamCardLines(d).filter((l) => l.startsWith(LINE))).toHaveLength(1);
+         // No rule reads it: without it, everything but the line is the same.
+         const { saidFirst: _, ...story } = s.story;
+         const { agreed, summary, ...rest } = decide({ ...s, story }, e);
+         const { agreed: with_, summary: lines, ...same } = d;
+         expect(rest).toEqual(same);
+         expect([agreed, summary[0], summary[1]]).toEqual([null, lines[0], lines[1]]);
+         expect(with_).toBe(LINE);
+      }
+   });
+   it('the line is there also when something else does not add up', () => {
+      const e = proven(9_000);
+      const s = seedState({ work: 'job', payday: 'd1530', band: 'b20', mismatch: { v: 'proof_right' } }, e);
+      s.contras.pay_pattern = { tries: 1, status: 'unresolved', line: 'Something else', answer: null };
+      const lines = teamCardLines(decide(s, e)).join('\n');
+      expect(lines).toContain('Does not add up: Something else');
+      expect(lines).toContain('Said: ₱20,001 · Papers: ₱9,000 · Agreed the papers are right.');
+   });
    it('the lower of said and shown; said ≥ 2× shown after the card = a person', () => {
       const s = emptyState();
       s.story.saidMonthly = 12_000;

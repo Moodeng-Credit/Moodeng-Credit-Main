@@ -192,6 +192,11 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
             <p data-testid="household-who">{whoText(h)}</p>
             {h.familyChanged ? <p className="ev-note">{h.familyChanged}</p> : null}
          </TileBox>
+         {h.payPick && !h.payPick.ask ? (
+            <TileBox art="pay" name="pay-pick" title="Two numbers for their pay" tone="rice">
+               <p data-testid="household-pay-pick">{h.payPick.text}</p>
+            </TileBox>
+         ) : null}
          {loans || h.pay?.advance ? (
             <StatGroup name="taken" title="Already taken from the pay">
                <StatGrid>
@@ -247,9 +252,10 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                />
             </AnswerPair>
          ) : null}
-         {h.payGap || h.flag ? (
+         {h.payGap || h.flag || h.payPick?.ask ? (
             <TileBox art="ask" name="ask" title="To ask" tone="butter">
                <div className="space-y-2">
+                  {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
                   {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
                   {h.flag ? (
                      <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />

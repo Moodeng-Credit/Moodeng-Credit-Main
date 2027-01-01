@@ -3,22 +3,34 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { payPickOf } from '@/app/admin/scorecard/payRouteView';
 import PayRouteStep from '@/components/aboutYou/PayRouteStep';
-import type { PayRoute } from '@/lib/payRoute';
+import { indonesianByScreen } from '@/i18n/coverage/byScreen/id';
+import { thaiByScreen } from '@/i18n/coverage/byScreen/th';
+import { vietnameseByScreen } from '@/i18n/coverage/byScreen/vi';
+import { eachFromMonth, payApart, type PayRoute } from '@/lib/payRoute';
 
 const fake = vi.hoisted(() => ({
    save: (_: unknown): Promise<boolean> => Promise.resolve(true),
    ask: (): Promise<string | null> => Promise.resolve('2026-11-30'),
    send: (): Promise<{ ok: boolean; error?: string }> => Promise.resolve({ ok: true }),
    saved: [] as unknown[],
+   state: { show: true, net: null, days: [] } as object,
+   picks: [] as unknown[],
+   pickOk: [] as boolean[],
+   events: [] as unknown[][],
    changed: [] as unknown[]
 }));
-vi.mock('posthog-js', () => ({ default: { capture: () => undefined } }));
+vi.mock('posthog-js', () => ({ default: { capture: (...e: unknown[]) => void fake.events.push(e) } }));
 vi.mock('@/i18n/LocalizationProvider', () => ({ useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/papersApi', () => ({ sendPaper: () => fake.send() }));
 vi.mock('@/lib/payRoute', async (real) => ({
    ...(await real<typeof import('@/lib/payRoute')>()),
-   payRouteState: () => Promise.resolve({ show: true, net: null, days: [] }),
+   payRouteState: () => Promise.resolve(fake.state),
+   savePayPick: (pick: unknown) => {
+      fake.picks.push(pick);
+      return Promise.resolve(fake.pickOk.shift() ?? true);
+   },
    savePayRoute: (route: PayRoute) => {
       fake.saved.push(route);
       return fake.save(route);
@@ -37,7 +49,7 @@ const done = vi.fn();
 
 beforeEach(async () => {
    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-   Object.assign(fake, { save: () => Promise.resolve(true), ask: () => Promise.resolve('2026-11-30'), send: () => Promise.resolve({ ok: true }), saved: [], changed: [] });
+   Object.assign(fake, { save: () => Promise.resolve(true), ask: () => Promise.resolve('2026-11-30'), send: () => Promise.resolve({ ok: true }), saved: [], changed: [], picks: [], pickOk: [], events: [], state: { show: true, net: null, days: [] } });
    done.mockClear();
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
@@ -206,5 +218,109 @@ describe('the "How do you get paid?" card', () => {
       const card = box.querySelector('[data-testid="pay-route-step"]')!;
       expect(card.classList.contains('ph-no-capture')).toBe(true);
       expect(card.getAttribute('data-clarity-mask')).toBe('true');
+   });
+});
+
+describe('her two numbers for a month of pay', () => {
+   const again = async (state: object) => {
+      fake.state = { show: true, net: 13500, days: [], ...state };
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      await act(async () => root.render(createElement(PayRouteStep, { onDone: done })));
+   };
+   const toTwice = async (each: string) => {
+      for (const t of ['GCash', 'Continue', 'Twice a month', '15', '30']) await tap(t);
+      await type('pay-route-amount', each);
+      await tap('Continue');
+   };
+   const finish = async () => {
+      await tap('My customers');
+      await tap('Continue');
+   };
+   const names = () => fake.events.map(([, p]) => p as Record<string, unknown>).filter((p) => String(p.action).startsWith('apart'));
+
+   it('more than 10 % apart: one question with both numbers; her pick of the month puts the right amount in this box', async () => {
+      await again({});
+      await toTwice('8000');
+      expect(box.querySelector('[data-testid="pay-route-apart"]')?.textContent).toBe(
+         'You said ₱8,000 each time, twice a month. That is ₱16,000 a month. Earlier you said ₱13,500 a month.'
+      );
+      expect(box.textContent).not.toContain('Yes, that’s right');
+      await tap('₱13,500 a month');
+      await finish();
+      expect(fake.picks).toEqual([{ when: 'twice', each: 8000, said: 13500, picked: 'month', currency: null }]);
+      expect(fake.saved).toMatchObject([{ when: 'twice', amount: 6750 }]);
+      expect(names()).toEqual([{ action: 'apart_shown', when: 'twice' }, { action: 'apart_picked', when: 'twice', picked: 'month' }]);
+   });
+
+   it('her pick of each time keeps this box; Back and on again never asks the same pair twice', async () => {
+      await again({});
+      await toTwice('8000');
+      await tap('₱16,000 a month');
+      await tap('Back');
+      expect(field('pay-route-amount').value).toBe('8,000');
+      await tap('Continue');
+      expect(box.textContent).toContain('Who sends it?');
+      await finish();
+      expect(fake.saved).toMatchObject([{ amount: 8000 }]);
+      expect(fake.picks).toHaveLength(1);
+   });
+
+   it('the same pair after a reload is not asked again: her pick stands', async () => {
+      await again({ pick: { when: 'twice', each: 8000, said: 13500, picked: 'month', currency: null } });
+      await toTwice('8000');
+      await finish();
+      expect(fake.saved).toMatchObject([{ amount: 6750 }]);
+      expect(names()).toEqual([]);
+   });
+
+   it('inside 10 %, or nothing said before: the question from before, never this one', async () => {
+      await again({ net: 15000 });
+      await toTwice('8000');
+      expect(box.textContent).toContain('₱8,000 each time = ₱16,000 a month. Right?');
+      await again({ net: null });
+      await toTwice('8000');
+      expect(box.textContent).toContain('Right?');
+      expect(names()).toEqual([]);
+   });
+
+   it('neither: back to the box, empty; a pick that did not save is tried once more and never holds her', async () => {
+      await again({});
+      await toTwice('8000');
+      await tap('Neither, change it');
+      expect(field('pay-route-amount').value).toBe('');
+      fake.pickOk = [false, false];
+      await type('pay-route-amount', '9000');
+      await tap('Continue');
+      await tap('₱18,000 a month');
+      await finish();
+      expect(fake.picks).toHaveLength(2);
+      expect(done.mock.calls.length + (box.textContent!.includes('Show us your') ? 1 : 0)).toBe(1);
+   });
+});
+
+describe('the sums', () => {
+   it('over 10 % both ways, each way of being paid', () => {
+      expect(payApart({ when: 'twice', amount: 8000 }, 13500)).toBe(16000);
+      expect(payApart({ when: 'twice', amount: 4000 }, 13500)).toBe(8000);
+      expect(payApart({ when: 'once', amount: 11000 }, 10000)).toBeNull();
+      expect(payApart({ when: 'once', amount: 11001 }, 10000)).toBe(11001);
+      expect(payApart({ when: 'weekly', amount: 4000 }, 13500)).toBe(17333);
+      expect(payApart({ when: 'once', amount: 9000 }, null)).toBeNull();
+      for (const when of ['once', 'twice', 'weekly', 'changes'] as const)
+         expect(payApart({ when, amount: eachFromMonth(13500, when) }, 13500)).toBeNull();
+   });
+   it('the team line: corrected, or over the pay before deductions', () => {
+      const pick = { pay_when: 'twice', each_php: 8000, month_php: 16000, said_php: 13500, gross_php: 18000, picked: 'each', corrected: true };
+      expect(payPickOf({ pay_pick: pick })).toMatchObject({ ask: false });
+      expect(payPickOf({ pay_pick: pick })?.text).toContain('they picked ₱16,000 a month');
+      const over = payPickOf({ pay_pick: { ...pick, gross_php: 15000, corrected: false } });
+      expect(over?.ask).toBe(true);
+      expect(over?.text).toMatch(/^They say ₱16,000 a month lands; their pay before deductions is typed as ₱15,000\. /);
+      expect(payPickOf({})).toBeNull();
+   });
+   it('the new words are there in Indonesian, Thai and Vietnamese', () => {
+      for (const list of [indonesianByScreen, thaiByScreen, vietnameseByScreen] as Record<string, string>[])
+         for (const text of ['Which is right?', 'Neither, change it']) expect(list[text], text).toBeTruthy();
    });
 });

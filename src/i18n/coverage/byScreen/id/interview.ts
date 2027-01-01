@@ -213,7 +213,8 @@ export const idInterview: Record<string, string> = {
    'One week': 'Satu minggu',
    '15 days (kinsenas)': '15 hari (kinsenas)',
    'One month': 'Satu bulan',
-   'About how much money do you keep each month?': 'Kira-kira berapa uang bersih yang kamu terima setiap bulan?',
+   'In a normal month, how much money reaches you, after deductions and costs?':
+      'Dalam bulan biasa, berapa uang yang sampai ke kamu, setelah potongan dan biaya?',
    'No need to be exact. In one month, how many pesos come to you? Example: 12000':
       'Tidak perlu pasti. Dalam sebulan, berapa peso yang masuk ke kamu? Contoh: 12000',
    'Tap the one closest to what you keep in a month.': 'Ketuk yang paling mendekati uang bersih yang kamu terima dalam sebulan.',

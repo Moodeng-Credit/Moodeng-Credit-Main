@@ -2,7 +2,7 @@ import { type BillKind, billMonthOf, type BillPhoto } from '@/app/admin/scorecar
 import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDeductions';
 import { type IncomePicture, type PayslipsMonth, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
-import { type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
+import { payPickOf, type PayPickView, type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
@@ -55,6 +55,8 @@ export type HouseholdUser = {
    pay_route?: unknown;
    pay_route_at?: string | null;
    pay_route_check?: unknown;
+   /** Which of their two numbers for a month of pay is right (payPickOf). */
+   pay_pick?: unknown;
    /** The papers the server counted; here only its look for the payslip's pay (payRouteView.ts). */
    screening_papers?: unknown;
 };
@@ -178,6 +180,8 @@ export type HouseholdBudget = {
    payAbout: boolean;
    /** "How do you get paid?": what they said and what their history shows; null = not answered. */
    route: PayRouteView | null;
+   /** Their two numbers for a month of pay did not agree, and which one they picked; null = never asked. */
+   payPick: PayPickView | null;
    /** The "Your pay" card, as they answered it; null = not answered. */
    pay: PayAnswers | null;
    /** Money sent to family plus paluwagan, a month, as they said; 0 when none or not answered. */
@@ -393,6 +397,7 @@ export function buildHouseholdBudget(input: {
       paySource,
       payAbout,
       route,
+      payPick: payPickOf(input.user),
       pay,
       sendsPhp,
       // The rates are the Philippines': no figure for a person whose papers are in another currency.
