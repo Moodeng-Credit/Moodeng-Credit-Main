@@ -169,6 +169,59 @@ describe('the blocks', () => {
    it('no month of pay, no box', () => expect(boxOf({ about_kids: 1 })).toBeNull());
 });
 
+describe('what they said they earn, next to what the paper shows', () => {
+   // SLIP lands ₱17,000: the band ₱14,001 to 20,000.
+   const see = (intake: object | null, over: HouseholdUser = {}, income: IncomePicture | null = SLIP) =>
+      payBoxOf(buildHouseholdBudget({ user: { about_kids: 0, ...over }, income, goes: null, intake })!)!;
+   const said = (...a: Parameters<typeof see>) => see(...a).landsSaid?.text ?? null;
+   it('the same band: nothing, whatever they typed later', () => {
+      expect(said({ band: 'b14' })).toBeNull();
+      expect(said({ band: 'b14' }, { pay_answers: pay(40000, 30000) })).toBeNull();
+   });
+   it.each([
+      ['u10', 'They said under ₱10,000 a month.'],
+      ['b10', 'They said ₱10,000 to ₱14,000 a month.'],
+      ['b20', 'They said ₱20,000 to ₱25,000 a month.'],
+      ['b25', 'They said more than ₱25,000 a month.']
+   ])('outside the band %s: one line', (band, text) => {
+      expect(see({ band }).landsSaid).toEqual({ text, from: 'interview' });
+   });
+   it('the edges are those of the tiers', () => {
+      const lands = (php: number) => slip(php + 1000, [['government', [['SSS', 1000]]]]);
+      expect(said({ band: 'b10' }, {}, lands(14000))).toBeNull();
+      expect(said({ band: 'b10' }, {}, lands(14001))).toBe('They said ₱10,000 to ₱14,000 a month.');
+      expect(said({ band: 'u10' }, {}, lands(10000))).toBe('They said under ₱10,000 a month.');
+   });
+   it.each([
+      ['proof_right', ', then agreed the papers are right.'],
+      ['other_account', '; they say the rest is in another account.'],
+      ['cash', '; they say the rest comes in cash.'],
+      ['not_right', '.']
+   ])('what they answered to the difference: %s', (v, end) => {
+      expect(said({ band: 'b20', mismatch: { v } })).toBe(`They said ₱20,000 to ₱25,000 a month${end}`);
+   });
+   it('asked once more after the other account: the newer answer', () => {
+      expect(said({ band: 'b20', mismatch: { v: 'other_account' }, mismatch2: { v: 'cash' } })).toContain('the rest comes in cash');
+   });
+   it('no band: the amount typed on "Your pay", when it is more than 10% off', () => {
+      const typed = (net: number) => see(null, { pay_answers: pay(40000, net) }).landsSaid;
+      expect(typed(18800)).toBeNull();
+      expect(typed(15500)).toBeNull();
+      expect(typed(19000)).toEqual({ text: 'They said ₱19,000 a month.', from: 'Your pay' });
+      expect(typed(15400)?.text).toBe('They said ₱15,400 a month.');
+   });
+   it('the cards did not load: the band of the sign-up answers, without what came after', () => {
+      expect(said(null, { loan_checkin: { answers: {}, sign_up: { band: 'b20' } } })).toBe('They said ₱20,000 to ₱25,000 a month.');
+   });
+   it('no paper: as before, and the sum never changes', () => {
+      const own = see({ band: 'b25' }, { pay_answers: pay(20000, 17000) }, null);
+      expect(own).toMatchObject({ landsSource: 'they said', landsSaid: null });
+      const { landsSaid: _a, ...with_ } = see({ band: 'b25' });
+      const { landsSaid: _b, ...without } = see(null);
+      expect(with_).toEqual(without);
+   });
+});
+
 describe('a loan on the payslip they did not tell us about', () => {
    const loans = (...ls: Array<[string, number]>) =>
       slip(24000, [
@@ -294,6 +347,21 @@ describe('the picture', () => {
       const over = host.querySelector<HTMLElement>('[data-testid="pay-box-over"]');
       expect(over?.textContent).toBe('Up to ₱2,100 more than their payOnly if the family costs the most we think it can.');
       expect(over?.dataset.maybe).toBe('true');
+   });
+   it('what they said stands on "What lands", with where it is from', () => {
+      const h1 = buildHouseholdBudget({
+         user: { about_kids: 0 },
+         income: SLIP,
+         goes: null,
+         intake: { band: 'b20', mismatch: { v: 'proof_right' } }
+      })!;
+      act(() => root.render(h(PayBoxView, { box: payBoxOf(h1)! })));
+      expect(host.querySelector('.pb-lands')?.textContent).toContain('₱17,000');
+      expect(host.querySelector('[data-testid="pay-box-stated"]')?.textContent).toBe(
+         'They said ₱20,000 to ₱25,000 a month, then agreed the papers are right.interview'
+      );
+      act(() => root.render(h(PayBoxView, { box: boxOf({ about_kids: 0 }, SLIP)! })));
+      expect(host.querySelector('[data-testid="pay-box-stated"]')).toBeNull();
    });
    it('past the edge is said in words, with what to do', () => {
       const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;
