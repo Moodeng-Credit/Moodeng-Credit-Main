@@ -189,7 +189,8 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    // While the "Call today" page is on (switch call_queue): the count is the last line of the list, its button opens the page.
    // Nobody to call, or the count unreadable: no line. Nothing is marked as listed (the page keeps its own "tried today").
    const queueOn = await callQueueOn(supabase);
-   const calls = (queueOn ? await loadCallQueueCount(supabase) : null) ?? 0;
+   const callCount = queueOn ? await loadCallQueueCount(supabase) : null;
+   const calls = callCount ?? 0;
    const list = calls > 0 ? `${built.text}\n\n📞 ${calls} ${calls === 1 ? 'call' : 'calls'} not made today` : built.text;
    const withBilling = billing ? `${list}\n\n${billing}` : list;
    // A long due list leaves no room: then the balances go as their own message right after.
@@ -217,6 +218,10 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
       }
    }
    await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_day', value: today.key }, { onConflict: 'key' });
+   // The number of calls this list said: the afternoon line (call_queue_nudge) only comes when it is another one by then.
+   if (callCount !== null) {
+      await supabase.from('telegram_bot_settings').upsert({ key: 'call_queue_morning', value: JSON.stringify({ day: today.key, n: callCount }) }, { onConflict: 'key' });
+   }
    // Then, once a week, the "what predicts repayment" report to the same chat. Never breaks the due list.
    let signalReport: boolean | null = null;
    if (setting('loans_due_last_week') !== week.key) {

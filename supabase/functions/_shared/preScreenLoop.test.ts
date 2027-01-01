@@ -136,6 +136,8 @@ Deno.test('daily report buckets', () => {
    assertEquals(bucketOf(row({ followup_sent_at: new Date(T10 - HOUR).toISOString() }), T10), 'asking');
    assertEquals(bucketOf(row({ followup_sent_at: new Date(T10 - HOUR).toISOString(), asks: { _loop: { stopped: 'red flag' } } }), T10), 'missed');
    const text = dailyText([row({}), row({ status: 'open' })], T10);
-   assertEquals(text.includes('Nobody decided yet (1)'), true);
-   assertEquals(dailyText([], T10).includes('Nobody missed'), true);
+   // Who waits is counted here and named in the queue post, nowhere twice.
+   assertEquals(text?.split('\n')[1], "2 started · 0 good fit · 0 not a fit · 0 decided by the AI · 1 didn't finish · 1 waits for a yes or no (names in the queue)");
+   assertEquals(text?.split('\n').length, 2);
+   assertEquals(dailyText([], T10), null);
 });

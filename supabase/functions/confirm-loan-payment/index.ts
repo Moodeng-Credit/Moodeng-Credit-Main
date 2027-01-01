@@ -9,6 +9,7 @@ import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
+import { sendMoneyNote } from '../_shared/moneyNote.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
 import { fundingIsAboveRequest, isVault, lenderSender, repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
 import { findVaultRepay, getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
@@ -41,7 +42,8 @@ const jsonResponse = (body: Record<string, unknown>, status = 200) =>
 const REQUEST_EXPIRATION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Where notes about a payment go. The second is the team's busy channel, so a note is still seen when the first one
-// is not set up.
+// is not set up. One that asks a person to do something also goes to the team's Repayments & Ops group on Telegram
+// (sendMoneyNote); one about a payment that was recorded, and only wants a look, stays on Discord.
 const PAYMENT_NOTE_KEYS = ['DISCORD_REPAY_WEBHOOK_URL', 'DISCORD_KYC_WEBHOOK_URL'];
 
 // --- Repayment browser feed (Discord) --------------------------------------------------------
@@ -312,6 +314,15 @@ serve(async (req) => {
                },
                { prefer: PAYMENT_NOTE_KEYS }
             );
+            await sendMoneyNote(admin, {
+               kind: 'payment',
+               loan: `loan ${String(loanId).slice(0, 8)}`,
+               userId: callerId,
+               amount: Number(orphan.micros) / 1e6,
+               what: 'They funded a request that no longer exists. The money was sent and is NOT recorded.',
+               todo: 'Check it on Basescan, then give it back.',
+               tx: orphan.txHash ?? hash
+            });
             return jsonResponse({ error: 'This request no longer exists. Contact support for a refund.' }, 409);
          } catch (err) {
             if (err instanceof PaymentNotConfirmedError) return jsonResponse({ error: err.message, retry: true }, 202);
@@ -471,6 +482,15 @@ serve(async (req) => {
          // Remembered under the loan: edited when the loan is refunded / repaid / deleted.
          { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
+      await sendMoneyNote(admin, {
+         kind: 'payment',
+         loan: loan.tracking_id ?? loan.id,
+         userId: loan.borrower_user_id ?? callerId,
+         amount: Number(transfer.micros) / 1e6,
+         what: `The money arrived but is NOT recorded: ${what}.`,
+         todo: next,
+         tx: recordHash
+      });
       return refusal;
    };
 
@@ -504,6 +524,17 @@ serve(async (req) => {
             },
             { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
          );
+         await sendMoneyNote(admin, {
+            kind: 'payment',
+            loan: loan.tracking_id ?? loan.id,
+            userId: loan.borrower_user_id ?? callerId,
+            amount: Number(transfer.micros) / 1e6,
+            what: `${action === 'fund' ? 'Funding' : 'Returned interest'} HELD, not recorded: ${heldBecause}.${action === 'fund' ? ' The request still shows as open: nobody should fund it again.' : ''}`,
+            todo: aboveRequest
+               ? 'Settle the difference with the borrower and the lender first, then record it for the lender.'
+               : 'Check who paid. If they confirm it in the app it is recorded by itself, else record it for them.',
+            tx: recordHash
+         });
       }
       return jsonResponse({ held: true, error: 'Sent. Our team will check it.' }, 409);
    }
@@ -548,6 +579,17 @@ serve(async (req) => {
                },
                { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
             );
+            await sendMoneyNote(admin, {
+               kind: 'payment',
+               loan: loan.tracking_id ?? loan.id,
+               userId: loan.borrower_user_id ?? callerId,
+               amount: Number(transfer.micros) / 1e6,
+               what: `Repayment HELD, not recorded: ${why}.`,
+               todo: alreadyListed
+                  ? 'It is probably counted already: do NOT record it again unless Basescan shows a second transfer from them.'
+                  : 'Check on Basescan that they really sent it. If so, record it or mark the loan settled in Admin.',
+               tx: recordHash
+            });
          }
          return jsonResponse(
             {
@@ -637,6 +679,15 @@ serve(async (req) => {
          },
          { prefer: PAYMENT_NOTE_KEYS }
       );
+      await sendMoneyNote(admin, {
+         kind: 'payment',
+         loan: loan.tracking_id ?? loan.id,
+         userId: loan.borrower_user_id ?? callerId,
+         amount: overpaidMicros / 1e6,
+         what: 'They paid this much MORE than was left. The loan is closed.',
+         todo: senderIsKnown ? 'Send the extra back to the wallet it came from.' : 'It came from a wallet we do not know: ask them for their own wallet first, then send the extra back.',
+         tx: recordHash
+      });
    }
    const updatedLoan = await withFeeDiscount(admin, (recorded as { loan?: Record<string, unknown> } | null)?.loan);
    if (!updatedLoan) {
@@ -677,6 +728,15 @@ serve(async (req) => {
             { content: `⚠️ ${loan.tracking_id} was funded after its due day (${String(loan.due_date).slice(0, 10)}), so it starts overdue. The payment is recorded; extend the due date in admin.` },
             { prefer: PAYMENT_NOTE_KEYS }
          );
+         await sendMoneyNote(admin, {
+            kind: 'payment',
+            loan: loan.tracking_id ?? loan.id,
+            userId: loan.borrower_user_id ?? callerId,
+            amount: Number(transfer.micros) / 1e6,
+            what: `Funded after its due day (${String(loan.due_date).slice(0, 10)}), so the loan starts overdue. The payment is recorded.`,
+            todo: 'Extend the due date in Admin.',
+            tx: recordHash
+         });
       }
       sideEffectErrors.push(...(await awardFundingPoints(admin, updatedLoan)));
       const { error: notifyError } = await admin.functions.invoke('loan-funded-notification', { body: { loanId } });

@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { catchUpKind, type CatchUpRow, MAX_TRIES } from './preScreenCatchUp.ts';
-import { dailyText, type DailyRow, gotFrom } from './preScreenDaily.ts';
+import { dailyText, type DailyRow, gotFrom, isTryOut } from './preScreenDaily.ts';
 
 const MIN = 60_000;
 const NOW = Date.parse('2026-12-02T03:00:00Z');
@@ -62,40 +62,35 @@ const daily = (o: Partial<DailyRow>): DailyRow => ({
    ...o
 });
 
-Deno.test('nightly list: earlier days, gave-up and caught-up sections', () => {
-   const text = dailyText([], NOW, {
-      older: [daily({ id: 'old1', name: 'Older One' })],
-      gaveUp: [daily({ id: 'gu1', name: 'Gave Up', status: 'sent' })],
-      caughtUp: [daily({ id: 'cu1', name: 'Caught Up', team_decision: 'good' })]
-   });
-   assertEquals(text.includes('Still undecided from earlier days (1)'), true);
-   assertEquals(text.includes('Older One'), true);
-   assertEquals(text.includes('tried 3 times'), true);
-   assertEquals(text.includes('Caught Up'), true);
-   assertEquals(text.includes('now ✅ good fit'), true);
-   // Someone in the gave-up list isn't listed twice under "earlier days".
-   const twice = dailyText([], NOW, { older: [daily({ id: 'x' })], gaveUp: [daily({ id: 'x' })], caughtUp: [] });
-   assertEquals(twice.includes('earlier days'), false);
-   // No extras: the old message.
-   assertEquals(dailyText([], NOW).includes('earlier days'), false);
+Deno.test('nightly list: what the AI gave up on is named, a day with nothing to say is no post', () => {
+   const text = dailyText([], NOW, { gaveUp: [daily({ id: 'gu1', name: 'Gave Up', status: 'sent' })] }) ?? '';
+   assertEquals(text.includes('tried 3 times') && text.includes('Gave Up'), true);
+   assertEquals(dailyText([], NOW), null);
+});
+
+Deno.test('nightly list: test cards and our own accounts are left out', () => {
+   const ours = new Set(['tester']);
+   assertEquals(isTryOut({ user_id: null, name: 'TEST CARD - please ignore' }, ours), true);
+   assertEquals(isTryOut({ user_id: 'tester', name: 'Maria Santos' }, ours), true);
+   // A person with an account is never left out for a name, and a name that only looks like it is a name.
+   assertEquals(isTryOut({ user_id: 'u1', name: 'Joe Sample' }, ours), false);
+   assertEquals(isTryOut({ user_id: null, name: 'Testa Cruz' }, ours), false);
 });
 
 Deno.test('nightly list: Messenger senders, not-picked-up first, unlinked counted', () => {
    const text = dailyText([], NOW, {
-      older: [],
       gaveUp: [],
-      caughtUp: [],
       messenger: [
          { userId: 'u1', name: 'Filed One', sent: 2, got: 'answer', standing: 'undecided', last: ago(60 * MIN) },
          { userId: 'u2', name: 'Missed One', sent: 1, got: 'missed', standing: 'open', last: ago(30 * MIN) }
       ],
       unlinkedSenders: 2
-   });
+   }) ?? '';
    assertEquals(text.includes('(2, 1 not picked up by the AI)'), true);
    assertEquals(text.indexOf('Missed One') < text.indexOf('Filed One'), true);
    assertEquals(text.includes('NOT picked up'), true);
    assertEquals(text.includes('+ 2 senders with no Moodeng account linked'), true);
-   assertEquals(dailyText([], NOW, { older: [], gaveUp: [], caughtUp: [], messenger: [], unlinkedSenders: 0 }).includes('📎'), false);
+   assertEquals(dailyText([], NOW, { gaveUp: [], messenger: [], unlinkedSenders: 0 }), null);
 });
 
 Deno.test('nightly list: where Messenger photos ended up', () => {

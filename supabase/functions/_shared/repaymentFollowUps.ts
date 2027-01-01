@@ -18,6 +18,7 @@ import type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
 import { postDiscord } from './discord.ts';
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { withFeeDiscount } from './feeDiscountRows.ts';
+import { limitNote, sendMoneyNote } from './moneyNote.ts';
 import { notifyBorrowerPartialRepayment } from './partialRepaymentNotice.ts';
 import { applyRepayPlusOne, type RepayGrowth } from './repayPlusOne.ts';
 import { postPartialRepaymentToTeam } from './teamLoanFeed.ts';
@@ -29,10 +30,11 @@ export type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
 export type { RepayGrowth } from './repayPlusOne.ts';
 
 // On a fully-repaid full-limit loan, level up the borrower's credit limit (or, low income, save their
-// Limit Spin). The rules live in _shared/creditProgression.ts; here it only gets the team's Discord alert.
+// Limit Spin). The rules live in _shared/creditProgression.ts; here it only gets the team's alert: on
+// Discord, and since 2027-01-01 on Telegram, because that Discord channel is not set up and nobody was told.
 export const applyCreditProgression = (admin: Admin, loan: Record<string, unknown>) =>
    applyCreditProgressionWith(admin, loan, {
-      alert: (content) => postDiscord({ content }, { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] })
+      alert: (content) => Promise.all([postDiscord({ content }, { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }), sendMoneyNote(admin, limitNote(content, loan))])
    });
 
 // Posts one repayment line to a Discord channel via DISCORD_REPAY_WEBHOOK_URL; no-ops when unset.
