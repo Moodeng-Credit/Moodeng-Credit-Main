@@ -64,6 +64,27 @@ function CostLine({ label, whose, amount }: { label: string; whose?: string; amo
 const BOX =
    'rounded-[22px] border border-[#f0e6c8] bg-white p-5 text-[#2b2116] shadow-[0_2px_0_#f0e6c8] dark:border-[#3a2f4d] dark:bg-[#1a1524] dark:text-[#f5efe3] dark:shadow-none';
 
+/**
+ * The picture of this card, in the look of the app's other card pictures: Moodeng holds out her notes and the coins fly
+ * into a purse with a tick on its tag. Shown while that is what is happening (sending, and on its way), never before money
+ * is handed over. `small` keeps it low on the step with the amount, so the amount stays near the top of the screen. The band
+ * behind it has the picture's own cream, so the picture has no edge.
+ */
+function Scene({ small = false }: { small?: boolean }) {
+   return (
+      <div className="mb-4 overflow-hidden rounded-[16px] bg-[#fdf7eb]" data-testid="pay-abroad-scene">
+         <img
+            alt=""
+            className={small ? 'mx-auto h-[124px] w-auto' : 'h-auto w-full'}
+            decoding="async"
+            height={540}
+            src="/pay-abroad/sending.webp"
+            width={960}
+         />
+      </div>
+   );
+}
+
 export default function PayAbroadCard({ preview }: { preview?: Card }) {
    const [card, setCard] = useState<Card | null>(preview ?? null);
    const [left, setLeft] = useState<number | null>(null);
@@ -160,6 +181,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
    if (card.state === 'checking') {
       return (
          <section aria-live="polite" className={BOX} data-state="checking" data-testid="pay-abroad-card">
+            <Scene />
             <h2 className="text-[20px] font-extrabold">We got your receipt</h2>
             <p className="mt-2 text-[16px]">Your money is on its way to your loan. This can take up to an hour.</p>
             <p className="mt-2 text-[16px] font-bold">Do not pay again.</p>
@@ -181,6 +203,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
    const seconds = left ?? card.secondsLeft;
    return (
       <section className={BOX} data-state="pay" data-testid="pay-abroad-card">
+         <Scene small />
          <h2 className="text-[20px] font-extrabold">Send your payment</h2>
 
          <p className="mt-3 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]">Send exactly</p>
@@ -236,7 +259,10 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
                   {usd(card.cost.paysUsd)} = {sign} {amount}
                </span>
             </div>
-            <p className="mt-2 text-[14px] text-[#7a6a52] dark:text-[#b8aac9]">Moodeng itself takes no fee.</p>
+            {/* George, 2027-01-01: "as always, Moodeng fees are 0". Said in full ink, not small and grey: it is the one line about us. */}
+            <p className="mt-3 text-[16px] font-extrabold" data-testid="pay-abroad-zero">
+               As always, Moodeng’s fees are 0.
+            </p>
          </div>
 
          {problem ? (
