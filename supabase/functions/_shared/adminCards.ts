@@ -32,6 +32,9 @@
 import { type DiscordPayload, editDiscordMessage, renderDiscordStamped } from './discord.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
+// The site's type check reads this file too, and it does not know Deno.
+declare const Deno: { env: { get(name: string): string | undefined } };
+
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
 
@@ -57,7 +60,27 @@ export type AdminCardKind =
    | 'reminder_answer'
    // Telegram, never stamped: where a post stands that a later read answers or edits (_shared/postedCard.ts).
    | 'income_first'
-   | 'proof_read';
+   | 'proof_read'
+   // Telegram: posts that ask for someone. The database closes them (app_private.team_post_outcome says when, closePosts.ts edits).
+   | AskingKind;
+
+/** What a post that asks for someone is about. The same words stand in app_private.team_post_outcome: change both together. */
+export type AskingKind =
+   | 'paper' // ref = income_documents id
+   | 'prescreen_card' // ref = pre_screenings id
+   | 'proof_link' // ref = proof_requests id
+   | 'request_open' // ref = loan id, extra.link = the proof link it waits for
+   | 'requests_wait' // ref = 'all', extra.loans. Posted by the database (tell_requests_waiting)
+   | 'call_soon' // ref = user id, extra.starts
+   | 'in_call' // ref = user id, extra.starts
+   | 'help' // ref = user id
+   | 'cashout_help' // ref = user id
+   | 'person_decide' // ref = user id
+   | 'bets' // ref = proof_requests id or receipt_bets id
+   | 'file_find' // ref = the file's etag
+   | 'id_declined' // ref = user id
+   | 'money' // ref = loan id:tx, extra.waits = booked | due | limit
+   | 'security'; // ref = source: title
 
 export type CardLink = { text: string; url: string };
 
