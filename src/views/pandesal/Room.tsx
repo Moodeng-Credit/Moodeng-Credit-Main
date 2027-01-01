@@ -13,7 +13,8 @@ import { PurseButton } from '@/views/pandesal/Purse';
 import { manilaTime, playPrizes, ROOM_ART, roomName, roomPieceArt, roomRows, shortList, trophies } from '@/views/pandesal/roomModel';
 import { bt, ht, type PdlLang } from '@/views/pandesal/strings';
 import { onlyLine } from '@/views/pandesal/things';
-import type { PlayPrizes, RoomId, RoomItem, WardrobeState } from '@/views/pandesal/types';
+import type { PlayPrizes, RoomId, RoomItem, WardrobeState, ZooGift } from '@/views/pandesal/types';
+import { ZooKeepsake, ZooLine } from '@/views/pandesal/zoo/ZooShelf';
 
 export type RoomState = WardrobeState & { room: RoomItem[] };
 
@@ -284,7 +285,7 @@ export function RoomList({ lang, state, onBought }: { lang: PdlLang; state: Room
 }
 
 /** The trophies: earned ones stand on the shelf; the next one is faint, with how to earn it. Never sold. */
-export function TrophyShelf({ lang, best }: { lang: PdlLang; best: number }) {
+export function TrophyShelf({ lang, best, zoo = null }: { lang: PdlLang; best: number; zoo?: ZooGift | null }) {
    const list = trophies(best, lang);
    return (
       <section className="tro-s" aria-labelledby="trophy-shelf" data-trophies>
@@ -298,8 +299,10 @@ export function TrophyShelf({ lang, best }: { lang: PdlLang; best: number }) {
                   <b>{t.name}</b>
                </li>
             ))}
+            {zoo ? <ZooKeepsake zoo={zoo} lang={lang} /> : null}
          </ul>
          {list.some((t) => !t.earned) ? <p>{ht(lang, 'troNext')}</p> : null}
+         {zoo ? <ZooLine zoo={zoo} lang={lang} /> : null}
       </section>
    );
 }

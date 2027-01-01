@@ -1,5 +1,10 @@
 // Indonesian for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idScreen: Record<string, string> = {
+   'Your pay in a month, before deductions': 'Gajimu dalam sebulan, sebelum potongan',
+   'The bigger number on your payslip. Your best guess is fine.': 'Angka yang lebih besar di slip gajimu. Perkiraanmu saja sudah cukup.',
+   'Do you still pay any loan, lending app or pay-later?': 'Apakah kamu masih membayar pinjaman, aplikasi pinjaman, atau paylater?',
+   'Money you owe family, a friend or a store counts too.': 'Uang yang kamu utang ke keluarga, teman, atau toko juga dihitung.',
+   'After your costs, how much is left for you in a month?': 'Setelah biaya-biayamu, berapa yang tersisa untukmu dalam sebulan?',
    'Your answers are saved. Press Back again to leave.': 'Jawabanmu tersimpan. Tekan Kembali lagi untuk keluar.',
    'This answer is not sent yet. Press Back again to go back without it.': 'Jawaban ini belum terkirim. Tekan Kembali lagi untuk kembali tanpanya.',
    'Could not start. Check your connection and tap Start again.': 'Tidak bisa mulai. Cek koneksimu lalu ketuk Mulai lagi.',
@@ -337,8 +342,6 @@ export const idScreen: Record<string, string> = {
    'Electricity, water, internet, phone.': 'Listrik, air, internet, telepon.',
    'Who pays the bills where you live?': 'Siapa yang membayar tagihan di rumahmu?',
    'Is any bill late right now?': 'Ada tagihan yang telat sekarang?',
-   'Do you owe money to anyone right now?': 'Apakah kamu punya utang ke orang lain sekarang?',
-   'So your loan fits you.': 'Supaya pinjamanmu cocok untukmu.',
    'Show one bill': 'Tunjukkan satu tagihan',
    'Any recent bill with your name or address.': 'Tagihan terbaru apa saja dengan nama atau alamatmu.',
    'Show your last 30 days in GCash': 'Tunjukkan 30 hari terakhirmu di GCash',
@@ -470,7 +473,6 @@ export const idScreen: Record<string, string> = {
    'From 0 to 1,000': 'Dari 0 sampai 1,000',
    'Sales each month': 'Penjualan setiap bulan',
    'After costs, about how much is left for you?': 'Setelah dikurangi biaya, kira-kira berapa sisanya untukmu?',
-   'About how much do you keep each month?': 'Kira-kira berapa yang tersisa untukmu setiap bulan?',
    'Add the other account': 'Tambahkan rekening lainnya',
    'Other lending apps': 'Aplikasi pinjaman lain',
    'Why add Moodeng?': 'Kenapa mau pakai Moodeng juga?',

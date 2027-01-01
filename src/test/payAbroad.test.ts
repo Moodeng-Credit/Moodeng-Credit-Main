@@ -18,6 +18,13 @@ import { CURRENCY_OF_COUNTRY } from '../../supabase/functions/_shared/payAbroadR
 
 const io = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ functions: { invoke: io.invoke } }) }));
+// The float panel on this page reads the connected wallet; these tests are about the rest of the page.
+vi.mock('wagmi', () => ({ useAccount: () => ({ address: undefined }) }));
+vi.mock('@rainbow-me/rainbowkit', () => ({ useConnectModal: () => ({ openConnectModal: vi.fn() }) }));
+vi.mock('@wagmi/core', () => ({ readContract: vi.fn(), waitForTransactionReceipt: vi.fn(), writeContract: vi.fn() }));
+vi.mock('@/config/wagmiConfig', () => ({ config: {}, ALLOWED_CHAIN_ID: 8453 }));
+vi.mock('@/config/loanFundingConfig', () => ({ USDC_ADDRESS: '0x00000000000000000000000000000000000000dc' }));
+vi.mock('@/lib/web3/loanManager/abi', () => ({ ERC20_ABI: [] }));
 
 const BANK = 8.078;
 const offer = (advNo: string, seller: string, price: number, apps: string[], terms: string, more: Partial<Offer> = {}): Offer => ({

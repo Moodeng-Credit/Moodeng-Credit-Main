@@ -6,6 +6,7 @@
 // both-halves payslip words, checked word by word against the old one; nothing else changed.
 // And one by hand (2026-12-27, George): g1.html no longer names betting and lost its line below. Nothing else in it changed.
 // people.html re-captured once (2027-01-02): "Who do you support?" asks with the two rows of "About you" (FamilyPick.tsx), not three answers.
+// And two by hand (2027-01-02): band.html (somebody with a job) and debts.html have the new title and the line under it. Nothing else changed.
 // The "original photos only" line (2026-12-22, George) is newer than the fixtures: it is checked for on the cards that
 // ask for a paper, then left out, and everything else is still compared byte for byte.
 import { act, createElement as h } from 'react';

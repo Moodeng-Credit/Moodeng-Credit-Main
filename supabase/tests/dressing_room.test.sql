@@ -1,4 +1,6 @@
 -- Behaviour tests for 20270102160000_dressing_room.sql, on ONE throwaway local database. Never against production.
+-- RUN IT ON 20270102160000 ALONE. After 20270103030000_photo_booth.sql nine of its checks no longer fit (60 pieces instead of 50, the
+-- answers carry colours, the wear functions have one more argument): the newer behaviour is tested in photo_booth.test.sql.
 -- The REAL ledger, races, Morning Rush and wardrobe stand under it. Order (M = supabase/migrations; fn FILE NAME = that
 -- function's own text, from "create or replace function app_private.NAME" to its closing line):
 --   1. supabase/tests/points_and_prizes.test.sql (no variables)                     the stand-ins for what is older
