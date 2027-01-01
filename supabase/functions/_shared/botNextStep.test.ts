@@ -30,7 +30,7 @@ Deno.test('stage follows the app journey', () => {
 });
 
 const STAGES: BotStage[] = [
-   'unlinked', 'lender', 'wallet', 'messenger', 'about', 'book_call', 'call_booked', 'apply',
+   'unlinked', 'lender', 'wallet', 'messenger', 'about', 'answers_wait', 'book_call', 'call_booked', 'apply',
    'id_processing', 'id_review', 'id_unfinished', 'id_declined', 'id_no_tries', 'id_duplicate', 'verified'
 ];
 
@@ -190,4 +190,46 @@ Deno.test('a person read from the database: switch off, on, down, and the Indone
    assertEquals((await loadNextStep(fakeBotDb({ user, gated: true, settings: on, settingsDown: true }).svc, 'c', 'en')).stage, 'wallet');
    const indo = await loadPerson(fakeBotDb({ user: { ...user, market: 'ID' }, gated: true, settings: on }).svc, 'c', 'en');
    assertEquals([indo.stage, indo.walletLast], ['wallet', false]);
+});
+
+// ── the interview is with the team (interviewWait.ts) ───────────────────────────────────────────────────────────────
+
+Deno.test('interview sent, no yes or no yet: "the team is looking at your answers", never the call or the wallet', async () => {
+   const user = { ...borrower(), id: 'u', is_test: false, prescreen_path: true };
+   const sent = { status: 'graded', team_decision: null };
+   for (const wallet_last of ['off', 'on'])
+      for (const wallet_address of [null, '0x1'])
+         for (const locale of ['en', 'fil'] as const) {
+            const db = () => fakeBotDb({ user: { ...user, wallet_address }, gated: true, interview: sent, settings: { wallet_last, prescreen: 'on', messenger_booking_bot: 'on' } }).svc;
+            const next = await loadNextStep(db(), 'c', locale);
+            assertEquals(next.stage, 'answers_wait');
+            assert(next.reply.text.includes(locale === 'en' ? 'The team is looking at your answers. We’ll message you on Messenger' : 'Tinitingnan na ng team ang mga sagot mo.'));
+            assert(next.reply.buttons[0].url.includes('/screen?lang='));
+            const steps = await loadBorrowSteps(db(), 'c', locale);
+            assert(steps.reply.text.includes('👉 2. ') && steps.reply.text.includes('▫️ 3. 15-min video call'));
+            for (const text of [next.reply.text, steps.reply.text.split('\n\n').slice(2).join()]) assert(!/BOOK|book|wallet/.test(text), text);
+         }
+});
+
+Deno.test('passed, turned down, a call booked, nothing sent, not on the path, switched off or down: as before', async () => {
+   const user = { ...borrower(), id: 'u', is_test: false, prescreen_path: true };
+   const on = { prescreen: 'on', messenger_booking_bot: 'on' };
+   const sent = { status: 'graded', team_decision: null as string | null };
+   const stage = async (over: Record<string, unknown>, db: Parameters<typeof fakeBotDb>[0] = {}) =>
+      (await loadNextStep(fakeBotDb({ user: { ...user, ...over }, gated: true, settings: on, interview: sent, ...db }).svc, 'c', 'en')).stage;
+   assertEquals(await stage({}), 'answers_wait');
+   assertEquals(await stage({}, { interview: { ...sent, team_decision: 'good' } }), 'book_call');
+   assertEquals(await stage({}, { interview: { ...sent, team_decision: 'not_fit' } }), 'book_call');
+   assertEquals(await stage({ loan_access_status: 'rejected' }), 'rejected');
+   assertEquals(await stage({ loan_access_status: 'pending' }), 'call_booked');
+   assertEquals(await stage({}, { interview: undefined }), 'book_call');
+   assertEquals(await stage({ income_type: null }, { interview: undefined }), 'about');
+   assertEquals(await stage({ prescreen_path: false }), 'book_call');
+   assertEquals(await stage({ messenger_verified_at: null }), 'messenger');
+   assertEquals(await stage({}, { gated: false }), 'apply');
+   assertEquals(await stage({}, { settings: { ...on, prescreen: 'off' } }), 'book_call');
+   assertEquals(await stage({}, { interviewDown: true }), 'book_call');
+   assertEquals(await stage({ user_role: 'lender' }), 'lender');
+   const passed = await loadNextStep(fakeBotDb({ user, gated: true, settings: on, interview: { ...sent, team_decision: 'good' } }).svc, 'c', 'en');
+   assert(passed.reply.text.includes('book your 15-min video call') && passed.reply.text.includes('type BOOK'));
 });
