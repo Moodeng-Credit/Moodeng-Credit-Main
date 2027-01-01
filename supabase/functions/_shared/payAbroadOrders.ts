@@ -82,6 +82,9 @@ export type OrderRow = {
    /** When the borrower last tapped "I'm ready now". */
    ready_at?: string | null;
    problem?: string | null;
+   /** The order on Binance that is this one, once Binance's own history showed it (payAbroadBinance.ts), and its state there. */
+   binance_order_no?: string | null;
+   binance_status?: string | null;
    created_at: string;
    updated_at: string;
 };

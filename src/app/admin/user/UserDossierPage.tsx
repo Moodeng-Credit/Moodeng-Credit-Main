@@ -22,6 +22,7 @@ import {
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import { pickedPurpose } from '@/app/admin/scorecard/emmaChecklist';
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
 import { isClosedOldLoan } from '@/app/admin/adminStatus';
@@ -610,6 +611,8 @@ function Loans({ d }: { d: Dossier }) {
    // "Move my due date": the moves the borrower made themselves, under that loan's due day.
    const dueMoves = useLoanDueMoves(d.user.id);
    const extensionContracts = useExtensionContracts(d.user.id);
+   const picked = pickedPurpose(d.user);
+   const newest = loans.reduce<DossierLoan | null>((a, l) => (!a || l.created_at > a.created_at ? l : a), null)?.id;
    const chart = useMemo(
       () =>
          [...loans]
@@ -733,7 +736,15 @@ function Loans({ d }: { d: Dossier }) {
                                        ? `${usd(l.repaid)} so far`
                                        : '—'}
                            </td>
-                           <td className="max-w-[260px] text-[13px] text-[#a89bb8]">{l.reason ?? ''}</td>
+                           <td className="max-w-[260px] text-[13px] text-[#a89bb8]">
+                              {l.reason ?? ''}
+                              {/* The pick belongs to the newest request: it was asked once. */}
+                              {picked && l.id === newest ? (
+                                 <span className="mt-0.5 block text-[#cfc6dd]" data-testid="loan-picked-purpose">
+                                    {picked.src} they picked: {picked.text}
+                                 </span>
+                              ) : null}
+                           </td>
                         </tr>
                      );
                   })}

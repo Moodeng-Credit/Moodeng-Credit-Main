@@ -1,7 +1,7 @@
 // The bill photo on the evidence card and in the money-left sum. Made-up people; company names as printed on real bills.
 import { describe, expect, it } from 'vitest';
 
-import { billKindOf, billMonthOf, billOverSaid, billPhotosOf } from '@/app/admin/scorecard/billPhoto';
+import { billKindOf, billMonthOf, billPhotosOf } from '@/app/admin/scorecard/billPhoto';
 import { billPhotoText } from '@/app/admin/scorecard/evidenceRows';
 import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 
@@ -105,26 +105,14 @@ describe('billKindOf', () => {
 });
 
 describe('the sum', () => {
-   it('takes the electricity bill when it is more than they typed for water and electricity', () => {
-      const h = sum(1000);
-      expect(h).toMatchObject({ billsUsed: { php: 1800, photo: 'electricity' }, billOver: true, leftAfterBills: 15000 - 3000 - 1800 });
-      // what they typed stays what they typed
-      expect(h?.costs.billsPhp).toBe(1000);
-   });
-   it('keeps what they typed when the one bill is less: it was for water and electricity together', () => {
-      expect(sum(2500)).toMatchObject({ billsUsed: { php: 2500, photo: null }, billOver: false, leftAfterBills: 15000 - 3000 - 2500 });
-      expect(sum(1800)?.billsUsed).toEqual({ php: 1800, photo: null });
-   });
-   it('a little more is used, and is nothing to ask about', () => {
-      expect(sum(1600)).toMatchObject({ billsUsed: { php: 1800, photo: 'electricity' }, billOver: false });
-   });
-   it('"someone else pays", but the bill is there: used, and asked about', () => {
-      expect(sum('none')).toMatchObject({ billsUsed: { php: 1800, photo: 'electricity' }, billOver: true });
+   it('what they typed is for several bills together: one bill never replaces it, higher or lower', () => {
+      for (const typed of [1000, 1600, 1800, 2500])
+         expect(sum(typed)).toMatchObject({ billsUsed: { php: typed, photo: null }, leftAfterBills: 15000 - 3000 - typed });
+      expect(sum('none')).toMatchObject({ billsUsed: { php: 0, photo: null }, leftAfterBills: 12000 });
    });
    it('never asked: taken off as far as we know, and still said as not asked', () => {
       expect(sum(null)).toMatchObject({
          billsUsed: { php: 1800 },
-         billOver: false,
          notAsked: 'the other bills',
          leftAfterBills: null,
          leftAfterNeeds: 15000 - 1900 - 3000 - 1800
@@ -148,22 +136,19 @@ describe('the sum', () => {
       expect(at(2500, net)).toMatchObject({
          billsUsed: { php: 2500, photo: null },
          internetPhp: null,
-         billOver: false,
          leftAfterBills: 9500
       });
       expect(at(500, net)).toMatchObject({
-         billsUsed: { php: 1500, photo: 'internet' },
+         billsUsed: { php: 500, photo: null },
          internetPhp: null,
-         billOver: true,
-         leftAfterBills: 10500
+         leftAfterBills: 11500
       });
-      expect(at(500, {})).toMatchObject({ billsUsed: { php: 1800, photo: 'electricity' }, internetPhp: null, leftAfterBills: 10200 });
+      expect(at(500, {})).toMatchObject({ billsUsed: { php: 500, photo: null }, internetPhp: null, leftAfterBills: 11500 });
    });
    it('internet is a cost of its own, next to what they typed', () => {
       expect(sum(5000, { biller: 'Converge ICT Solutions Inc.', amount_due: 1094.03 })).toMatchObject({
          billsUsed: { php: 5000, photo: null },
          internetPhp: 1094,
-         billOver: false,
          leftAfterBills: 15000 - 3000 - 5000 - 1094
       });
    });
@@ -180,14 +165,13 @@ describe('the sum', () => {
       ['an odd amount', { amount_due: 'a lot' }]
    ])('never counts: %s', (_why, over) => {
       const h = sum(1000, over);
-      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, internetPhp: null, billOver: false, leftAfterBills: 11000 });
+      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, internetPhp: null, leftAfterBills: 11000 });
    });
    it('older months in the bill: only its own month goes into the sum, when the bill prints it', () => {
       const old = { amount_due: 9400, months_late: 3, this_month: 1900.4, unpaid_before: 7499.6 };
       expect(photos(old)[0]).toMatchObject({ behind: true, monthly: true, parts: { month: 1900, before: 7500 } });
-      // what they said a month is about right, and the bill is still far higher
-      expect(sum(1800, old)).toMatchObject({ billsUsed: { php: 1900, photo: 'electricity' }, billOver: false });
-      expect(sum(1000, old)).toMatchObject({ billsUsed: { php: 1900, photo: 'electricity' }, billOver: true });
+      expect(sum(null, old)).toMatchObject({ billsUsed: { php: 1900, photo: 'electricity' } });
+      expect(sum(1000, old)).toMatchObject({ billsUsed: { php: 1000, photo: null } });
    });
    it.each([
       ['the two parts do not make the total', { this_month: 1900, unpaid_before: 2000 }],
@@ -196,16 +180,16 @@ describe('the sum', () => {
    ])('never trusts a part when %s: overdue is still said, nothing is added up', (_why, over) => {
       const bad = { amount_due: 9400, months_late: 3, ...over };
       expect(photos(bad)[0]).toMatchObject({ behind: true, monthly: false, parts: null });
-      expect(sum(1000, bad)).toMatchObject({ billsUsed: { php: 1000, photo: null }, billOver: false });
+      expect(sum(1000, bad)).toMatchObject({ billsUsed: { php: 1000, photo: null } });
    });
    it('only page 2 was sent: this month was read as the whole amount, so the older months are added', () => {
       const two = { amount_due: 1900.4, months_late: 2, this_month: 1900.4, unpaid_before: 7499.6 };
       expect(photos(two)[0]).toMatchObject({ amountPhp: 9400, behind: true, monthly: true, parts: { month: 1900, before: 7500 } });
       expect(photos({ ...two, months_late: null })[0]).toMatchObject({ amountPhp: 9400, behind: true });
       // the sum still takes only the bill's own month
-      expect(sum(1800, two)).toMatchObject({ billsUsed: { php: 1900, photo: 'electricity' }, billOver: false });
+      expect(sum(null, two)).toMatchObject({ billsUsed: { php: 1900, photo: 'electricity' } });
       expect(billPhotoText(photos(two)[0])).toBe(
-         'Electricity bill (Meralco): ₱9,400, due 20 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
+         'One electricity bill (Meralco): ₱9,400, due 20 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
       );
    });
    it('nothing is added when the total is already whole, or the bill says nothing is late', () => {
@@ -228,7 +212,7 @@ describe('the sum', () => {
    });
    it('without a photo the sum is what it was', () => {
       const h = buildHouseholdBudget({ user: said({ none: false, amount: 1000 }), income: null, goes: null });
-      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, billOver: false, leftAfterBills: 11000, leftAfterNeeds: 9100 });
+      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, leftAfterBills: 11000, leftAfterNeeds: 9100 });
    });
 });
 
@@ -260,20 +244,13 @@ describe('billPhotosOf', () => {
 
 describe('words', () => {
    it('says what is on the photo', () => {
-      expect(billPhotoText(photos()[0])).toBe('Electricity bill (Meralco): ₱1,800, due 20 Dec');
-      expect(billPhotoText(photos({ amount_due: 0, due_date: null })[0])).toBe('Electricity bill (Meralco): shows ₱0 to pay');
-      expect(billPhotoText(photos({ amount_due: null })[0])).toBe('Electricity bill (Meralco): no amount read, due 20 Dec');
+      expect(billPhotoText(photos()[0])).toBe('One electricity bill (Meralco): ₱1,800, due 20 Dec');
+      expect(billPhotoText(photos({ amount_due: 0, due_date: null })[0])).toBe('One electricity bill (Meralco): shows ₱0 to pay');
+      expect(billPhotoText(photos({ amount_due: null })[0])).toBe('One electricity bill (Meralco): no amount read, due 20 Dec');
       expect(billPhotoText(photos({ months_late: 1 })[0])).toContain('1 month overdue');
       expect(billPhotoText(photos({ amount_due: 9400, months_late: 3, this_month: 1900, unpaid_before: 7500 })[0])).toBe(
-         'Electricity bill (Meralco): ₱9,400, due 20 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
+         'One electricity bill (Meralco): ₱9,400, due 20 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
       );
-   });
-   it('more than they typed needs both a real gap and a real share', () => {
-      expect(billOverSaid(1299, 1000)).toBe(false);
-      expect(billOverSaid(1300, 1000)).toBe(true);
-      expect(billOverSaid(5600, 5000)).toBe(false);
-      expect(billOverSaid(null, 0)).toBe(false);
-      expect(billOverSaid(900, null)).toBe(false);
    });
 });
 

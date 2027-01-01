@@ -15,7 +15,7 @@ import { GlanceTiles } from '@/app/admin/scorecard/GlanceTiles';
 import { MissedByChecks } from '@/app/admin/scorecard/MissedByChecks';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
-import { doubtInput, videoInput, withJobDoubt, withSender } from '@/app/admin/scorecard/notAddingUpInput';
+import { displayNameNote, doubtInput, videoInput, withJobDoubt, withSender } from '@/app/admin/scorecard/notAddingUpInput';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 import { buildScorecard, withMetrics } from '@/app/admin/scorecard/scorecardModel';
@@ -358,7 +358,7 @@ export default function BorrowerScorecard({
       <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
          {glanceSlot && card !== 'failed' ? createPortal(<GlanceTiles onGo={goToRow} tiles={tiles} />, glanceSlot) : null}
          <div data-attention={evidence ? needsAttention(evidence) : undefined} data-part="evidence" id="part-evidence">
-            {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
+            {doubts ? <NotAddingUpBlock doubts={doubts} nameNote={displayNameNote(loaded?.dossier)} narrow={narrow} /> : null}
             {doubts ? <MissedByChecks key={`missed-${userId}`} userId={userId} /> : null}
             <div data-part-head="">
                {!card ? (
