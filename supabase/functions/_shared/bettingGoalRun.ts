@@ -64,6 +64,7 @@ import type { PageMessage } from './metaConversation.ts';
 import { isMore, type More, moreNow } from './moreQuestions.ts';
 import { daytimeBetween } from './preScreenLoop.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { sendAsking } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -159,15 +160,21 @@ const real: GoalDeps = {
    post: async (svc, text, userId, username, approved) => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
       const url = adminUserUrl(userId, username);
-      if (data?.value)
-         await sendTelegramMessage(data.value, text.slice(0, 3900), {
+      if (data?.value) {
+         const options = {
             inlineKeyboard: [
                [
                   approved ? { text: '✅ Their request', url: REQUESTS_URL } : { text: '✅ Approve or reject', url: SORT_URL },
                   { text: '👤 Open in admin', url }
                ]
             ]
-         }).catch((err) => console.error('[betting goal] team post failed', err instanceof Error ? err.message : err));
+         };
+         // "Your yes or no now" / "Your call": closed when somebody says it (closePosts.ts).
+         await (/Your (yes or no now|call)$/.test(text.split('\n', 1)[0])
+            ? sendAsking(svc, { kind: 'person_decide', ref: userId, user: userId }, data.value, text.slice(0, 3900), options)
+            : sendTelegramMessage(data.value, text.slice(0, 3900), options)
+         ).catch((err) => console.error('[betting goal] team post failed', err instanceof Error ? err.message : err));
+      }
       const [title, ...rest] = text.split('\n');
       await postDiscord(
          { embeds: [{ title: title.slice(0, 250), description: `${rest.join('\n').slice(0, 3800)}\n${url}`, color: 0x6b55f7 }] },

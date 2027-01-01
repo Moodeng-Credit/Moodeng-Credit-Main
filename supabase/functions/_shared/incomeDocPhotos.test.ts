@@ -314,6 +314,12 @@ e2e('whole read, Gemini down: told to the team, not approved, nobody turned down
    assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['warn', 'not_checked', [GAMBLING_UNCHECKED_FLAG]]);
    assertEquals([w.doc().decision ?? null, w.doc().verdict, w.user().loan_access_status], [null, 'needs_review', 'pending']);
    assert(/couldn’t be checked for gambling/.test(toTeam(sent)));
+   // The card waits for a yes or no: kept, so a decision made anywhere closes it. One that approved itself is not kept.
+   const papers = (from: typeof w) => (from.tables.admin_message_refs ?? []).filter((r: Any) => r.kind === 'paper').map((r: Any) => [r.ref_id, r.user_id, r.asks, r.original_payload.name, r.original_payload.links.length > 0]);
+   assertEquals(papers(w), [[D(1), U, true, 'Ana Cruz', true]]);
+   const clean = world();
+   await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(clean.svc, D(1), 'key'));
+   assertEquals(papers(clean), []);
    assert(!/No gambling ✅|✅ No gambling/.test(toTeam(sent)));
 });
 

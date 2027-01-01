@@ -5,7 +5,7 @@
 // The two first lines below have a rule in public.team_post_rules (NEEDS YOU, with sound, also at night): change one here
 // and its pattern there together.
 import { adminUserUrl } from './adminCards.ts';
-import { sendTelegramMessage } from './telegram.ts';
+import { sendAsking } from './postedCard.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -24,6 +24,14 @@ export type MoneyNote = {
    todo: string;
    /** The payment on Base. */
    tx?: string | null;
+   loanId?: string | null;
+   /**
+    * What ends it, so the post stops asking (app_private.team_post_outcome, kind money): the payment is booked, the due date
+    * is moved, the limit went up. None = nothing in the database says it: only a person closes it, and it never runs out.
+    */
+   waits?: 'booked' | 'due' | 'limit';
+   /** Every key this payment would spend in used_payment_hashes: a smart wallet's payment does not spend its transaction hash. */
+   spends?: string[];
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -52,7 +60,19 @@ export const sendMoneyNote = async (svc: Svc, note: MoneyNote): Promise<boolean>
       const chat = (chatRow?.value as string | undefined)?.trim() || Deno.env.get('TEAM_TELEGRAM_CHAT_ID');
       if (!chat) return false;
       const who = user?.username ? `@${user.username}` : user?.display_name?.trim() || null;
-      await sendTelegramMessage(chat, moneyNoteText(note, who), note.userId ? { aboutUserIds: [note.userId] } : {});
+      await sendAsking(
+         svc,
+         {
+            kind: 'money',
+            ref: `${note.loanId ?? note.loan}:${note.tx ?? note.kind}`,
+            user: note.userId,
+            name: user?.display_name?.trim() || who,
+            extra: { ...(note.waits ? { waits: note.waits } : {}), ...(note.tx ? { tx: note.tx } : {}), ...(note.spends?.length ? { spends: note.spends.map((h) => h.toLowerCase()) } : {}) }
+         },
+         chat,
+         moneyNoteText(note, who),
+         note.userId ? { aboutUserIds: [note.userId] } : {}
+      );
       return true;
    } catch (err) {
       console.error('money note: not posted', err instanceof Error ? err.message : err);
@@ -72,6 +92,8 @@ export const limitNote = (said: string, loan: { tracking_id?: unknown; id?: unkn
    return {
       kind: 'limit',
       loan: tag,
+      loanId: typeof loan.id === 'string' ? loan.id : null,
+      waits: 'limit',
       userId: typeof loan.borrower_user_id === 'string' ? loan.borrower_user_id : null,
       what: at > 0 ? body.slice(0, at) : body,
       todo: at > 0 ? body.slice(at) : 'Open their page in Admin and look at Limit growth.'

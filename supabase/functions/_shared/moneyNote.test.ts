@@ -25,6 +25,7 @@ Deno.test('a limit that did not grow: the sentence of the growth step, taken apa
    ]);
    assertEquals(text(`⏸️ T-12: Growth is paused for this borrower. It would have grown $20 to $30. Unpause growth on their user page in admin, then: ${RERUN_HINT}`)[2], `👉 Unpause growth on their user page in admin, then: ${RERUN_HINT}`);
    // Words nobody foresaw: said whole, with something to do.
+   assertEquals([limitNote('x', loan).waits, limitNote('x', loan).loanId], ['limit', 'l1']);
    assertEquals(text('something else'), ['🛑 Limit did not grow · @maria · T-12', 'Something else', '👉 Open their page in Admin and look at Limit growth.']);
 });
 

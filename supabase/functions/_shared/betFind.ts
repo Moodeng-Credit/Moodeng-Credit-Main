@@ -5,6 +5,9 @@ import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { asideBets } from './photoGambling.ts';
 import { isWebPayFind } from './webPays.ts';
 
+/** The first words of a post that asks the team to look (team_post_rules has them too: change both together). */
+export const MAYBE_TITLE = '🎰 May be betting, please look: ';
+
 /** proof_requests.bet_find, written by proofBets.ts. `counts` = the rule applies to it (app_private.betting_finds reads it). */
 export type BetFind = {
    /** When this find was first seen: the same find on a later read keeps it. */

@@ -7,7 +7,9 @@ import { postForDatabase } from '../_shared/databasePost.ts';
 import { buildHeartbeat, HeartbeatInput } from '../_shared/securityHeartbeat.ts';
 import { recordJobRun } from '../_shared/securityJobRuns.ts';
 import { deliverSecurityAlert, resolveSecurityChatId } from '../_shared/securityAlerts.ts';
-import { adminUserUrl } from '../_shared/adminCards.ts';
+import { adminUserUrl, type AskingKind } from '../_shared/adminCards.ts';
+import { closePosts, readCloseIds } from '../_shared/closePosts.ts';
+import { sendAsking } from '../_shared/postedCard.ts';
 import { assessOldWallets, type OldWalletWatchState, pickOldWallets } from '../_shared/oldWalletWatch.ts';
 import { readOpenLoanBorrowers, readUsdcBalances } from '../_shared/oldWalletWatchRead.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
@@ -49,9 +51,19 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    // An alert the database sends itself (private.telegram_outbox), posted with this function's bot key.
    if (body?.action === 'team_post') {
-      const posted = await postForDatabase(body, Deno.env.get('ADMIN_API_TOKEN'), ({ chatId, text }) => sendTelegramMessage(chatId, text));
+      const posted = await postForDatabase(body, Deno.env.get('ADMIN_API_TOKEN'), async ({ chatId, text, about }) => {
+         if (!about) return await sendTelegramMessage(chatId, text);
+         // It asks for someone: kept, so it can be closed when that is done.
+         return await sendAsking(supabase, { ...about, kind: about.kind as AskingKind }, chatId, text, about.user ? { aboutUserIds: [about.user] } : {});
+      });
       if (!posted.body.ok) console.warn('team_post failed', posted.status, posted.body.description);
       return new Response(JSON.stringify(posted.body), { status: posted.status, headers: corsHeaders });
+   }
+   // Posts that asked for someone, and the thing is done (app_private.close_team_posts). The same lock as the door above.
+   if (body?.action === 'close_posts') {
+      if (!Deno.env.get('ADMIN_API_TOKEN')?.trim()) return new Response(JSON.stringify({ ok: false }), { status: 503, headers: corsHeaders });
+      const done = await closePosts(supabase, readCloseIds(body));
+      return new Response(JSON.stringify(done), { status: done.ok ? 200 : 502, headers: corsHeaders });
    }
    // Every 5 minutes (cron vault-watch-5min): BitRepo vault vs our recorded Vault Lend loans (_shared/vaultWatch.ts).
    if (body?.action === 'vault_watch') return await runVaultWatch(supabase, startedAt);

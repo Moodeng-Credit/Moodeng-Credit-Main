@@ -10,6 +10,7 @@
 // set on this project, so alertTeam names the KYC channel.
 import { postDiscord } from './discord.ts';
 import { getAdminChatId } from './loanAccess.ts';
+import { sendAsking } from './postedCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -55,10 +56,13 @@ export const pingTeam = async (svc: Svc, text: string, keyboard?: TelegramInline
 
 // Something the team must see (a ticket that couldn't be posted, a reply that wasn't delivered): the
 // admin Telegram chat, and Discord too where a webhook is configured.
-export const alertTeam = async (svc: Svc, text: string, keyboard?: TelegramInlineKeyboard) => {
+// `about` = somebody has to answer this person: kept, and closed when one of the team did (closePosts.ts).
+export const alertTeam = async (svc: Svc, text: string, keyboard?: TelegramInlineKeyboard, about?: { user: string; name?: string | null }) => {
    try {
       const chat = await getAdminChatId(svc);
-      if (chat) await sendTelegramMessage(chat, text, keyboard ? { inlineKeyboard: keyboard } : {});
+      const options = keyboard ? { inlineKeyboard: keyboard } : {};
+      if (chat && about) await sendAsking(svc, { kind: 'help', ref: about.user, user: about.user, name: about.name }, chat, text, options);
+      else if (chat) await sendTelegramMessage(chat, text, options);
    } catch (err) {
       console.error('supportTickets: telegram alert failed', err instanceof Error ? err.message : err);
    }

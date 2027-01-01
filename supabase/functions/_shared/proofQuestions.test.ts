@@ -5,7 +5,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import { loadPaperAnswers, paperAnswerLine, paperAnswersForAi } from './paperAnswers.ts';
 import { nextRound, parseProofQuestions, plainReadyAsks, type ProofAsk, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
-import { pingProofRequest, readProofAnswers, recheckProof, rereadProof } from './proofRequests.ts';
+import { pingProofRequest, answersNote, readProofAnswers, recheckProof, rereadProof } from './proofRequests.ts';
 
 const ID = '00000000-0000-0000-0000-0000000000b1';
 const ITEMS = [
@@ -242,7 +242,7 @@ Deno.test('sign-up answers in plain words, and nothing at all when there are non
    assertEquals(await loadPaperAnswers({ from: () => { throw new Error('no table'); } }, 'x'), []);
 });
 
-t('the same send read twice: one post. Nothing new = silence, a new colour = that post is edited, their answers or a new send = a new post', async () => {
+t('the same send read twice: one post. Nothing new = silence, a new colour = that post is edited, their answers = a short reply, a new send = a new post', async () => {
    const refs: Array<Record<string, unknown>> = [];
    const told = (w: { posts: string[] }) => w.posts.filter((p) => p.includes('"chat_id":"-100"')).map((p) => JSON.parse(p) as { message_id?: number; text: string });
    const first = told(await world({}, (s) => pingProofRequest(s, ID), { refs }));
@@ -256,12 +256,22 @@ t('the same send read twice: one post. Nothing new = silence, a new colour = tha
    assertEquals([refs.length, String(refs[0].original_text).startsWith('🔴')], [1, true]);
    // A read that fails afterwards does not take the good one back.
    assertEquals(told(await world({}, (s) => rereadProof(s as never, ID), { refs, geminiDown: true })).length, 0);
-   // They answered: a post of its own. Read again after that: the answers stay on it.
-   const answers = told(await world({ ai_ask: ANSWERED }, (s) => readProofAnswers(s, ID), { refs, worry: 'serious' }));
-   assertEquals([answers.length, answers[0].message_id, refs.length], [1, undefined, 2]);
-   const after = told(await world({ ai_ask: ANSWERED }, (s) => rereadProof(s as never, ID), { refs, worry: 'none' }));
-   assert(after.length === 1 && after[0].message_id === 1 && after[0].text.includes('My sister Liza'), JSON.stringify(after));
+   // They answered, the read is the same: one short reply under the first read, nothing else.
+   const answers = told(await world({ ai_ask: ANSWERED }, (s) => readProofAnswers(s, ID), { refs, worry: 'serious' })) as Array<{ message_id?: number; text: string; reply_to_message_id?: number }>;
+   assertEquals([answers.length, answers[0].message_id, answers[0].reply_to_message_id, refs.length], [1, undefined, 1, 1]);
+   assert(answers[0].text.startsWith('💬 They answered: Ana R\n') && answers[0].text.includes('My sister Liza'), answers[0].text);
+   // They answered and the read changed: the reply, and the first read itself is edited. Never a second read.
+   const after = told(await world({ ai_ask: ANSWERED }, (s) => readProofAnswers(s, ID), { refs, worry: 'none' }));
+   assertEquals([after.length, after[0].message_id, after[1].message_id, after[1].text.split('\n')[0]], [2, undefined, 1, "🟢 AI read of Ana R's proof (not a decision)"]);
+   assertEquals([refs.length, after[1].text.includes('My sister Liza')], [1, false]);
    // A new send: its own post.
    const second = told(await world({ submit_count: 2 }, (s) => pingProofRequest(s, ID), { refs }));
    assertEquals([second.length, second[1].message_id, refs.at(-1)?.ref_id], [2, undefined, `${ID}:2`]);
+});
+
+Deno.test('their answers under the read: at most 6 lines', () => {
+   assertEquals(answersNote(['Who is it?\nMy sister'], 'Ana'), '💬 They answered: Ana\nWho is it?\nMy sister');
+   const long = answersNote(Array.from({ length: 9 }, (_, i) => `line ${i} ${'x'.repeat(300)}`), 'Ana').split('\n');
+   assertEquals([long.length, long.at(-1)], [6, '… and 5 more lines, see 👀 Review']);
+   assert(long.every((l) => l.length <= 221));
 });
