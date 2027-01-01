@@ -598,3 +598,61 @@ describe('the float refills itself', () => {
       expect(run.match(/refillOrder\(svc, orderId, \{ begin: true \}\)/g)?.length).toBe(1);
    });
 });
+
+describe('straight from Binance to the borrower', () => {
+   const withOrder = (o: TeamOrder) =>
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders'
+            ? {
+                 data: { orders: [o], binance: { linked: true, ok: true, at: null, why: null, move: { linked: true, address: null } } },
+                 error: null
+              }
+            : { data: { ok: true }, error: null }
+      );
+   const direct = (refill: Record<string, unknown>) =>
+      order({
+         status: 'arrived',
+         payout: { state: 'direct', amount: 33.1, txHash: null, why: null, needsPerson: false },
+         refill: { usdc: null, why: null, needsPerson: false, tx: null, direct: true, ...refill } as TeamOrder['refill']
+      });
+
+   it('says Binance pays them straight, and that it takes a few minutes', async () => {
+      withOrder(direct({ state: 'withdrawing', usdc: 33.29 }));
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-payout"]')).toContain('Binance pays Maria straight');
+      expect(text('[data-testid="order-refill"]')).toContain('Binance is sending the USDC to their wallet.');
+      // Nothing to tap: no float button, no by-hand steps while it is going well.
+      expect(box.querySelector('[data-testid="order-payout-again"]')).toBeNull();
+      expect(box.querySelector('[data-testid="order-by-hand"]')).toBeNull();
+   });
+
+   it('never reads as paid before Binance has sent it, and gives the by-hand steps when it is stuck', async () => {
+      withOrder(direct({ state: 'converted', usdc: 33.29, why: 'no_usdc' }));
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-refill"]')).toContain('They are not paid yet.');
+      expect(text('[data-testid="order-by-hand"]')).toContain('send all of it on Base to their Moodeng wallet');
+   });
+
+   it('says paid once Binance shows the withdrawal completed', async () => {
+      withOrder(direct({ state: 'withdrawn', usdc: 33.29, tx: `0x${'b'.repeat(64)}` }));
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-refill"]')).toContain('Paid: $33.29 USDC went from Binance straight to their wallet.');
+   });
+
+   it('an order is paid by Binance OR by the float, decided once in the database', () => {
+      const sql = readFileSync('supabase/migrations/20270103140000_pay_abroad_straight_from_binance.sql', 'utf8');
+      // Straight: only when nobody has paid or is paying, and it makes the order's one payout row itself.
+      expect(sql).toContain("if v_paid then return jsonb_build_object('error', 'float_has_it'); end if;");
+      expect(sql).toMatch(/values \(o\.id, o\.loan_id, o\.user_id, v_amount, v_dest, 'direct', 'paid straight from Binance'\);/);
+      // Back into the float: only for an order the float took.
+      expect(sql).toContain("if not v_paid then return jsonb_build_object('error', 'float_did_not_pay'); end if;");
+      // The same amount and wallet rules as the float's.
+      expect(sql).toContain('v_amount := round(o.usdt - 0.20, 2);');
+      expect(sql).toContain('v_amount < o.owed_usd or v_amount > o.owed_usd + 0.50');
+      expect(sql).toContain("v_dest := lower(coalesce(v_loan.borrower_wallet, ''));");
+      const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
+      expect(run).toMatch(
+         /payFrom\(svc\)\) === 'binance' && refillLinked\(\)[\s\S]*refillOrder\(svc, orderId, \{ begin: true, direct: true \}\)[\s\S]*if \(direct\.state !== 'none'\) return;/
+      );
+   });
+});
