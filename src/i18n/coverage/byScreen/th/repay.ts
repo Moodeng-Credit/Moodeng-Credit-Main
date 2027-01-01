@@ -1,5 +1,6 @@
 // Thai for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thRepay: Record<string, string> = {
+   'Here to borrow instead?': 'จริง ๆ แล้วอยากกู้เงินใช่ไหม',
    'We could not load your loans': 'โหลดเงินกู้ของคุณไม่ได้',
    'Nothing here': 'ไม่มีรายการที่นี่',
    'Show all': 'แสดงทั้งหมด',

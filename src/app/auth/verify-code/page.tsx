@@ -29,7 +29,7 @@ import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { requestOtpCode, verifyOtpCode } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 
-// New accounts go to the account-created step; ?new=1 lets it ask "New to Moodeng?" first.
+// New accounts: ?new=1 lets it ask "Have you used Moodeng before?" first, then borrow or lend.
 const CREATED_PATH = '/auth-success?type=created&new=1';
 
 // Waiting help for a code that hasn't arrived: tips after 30s, then at 60s (when Resend opens) the way out
@@ -173,8 +173,8 @@ export default function AuthVerifyCodePage(): JSX.Element {
          }
          sessionStorage.removeItem(PENDING_VERIFICATION_EMAIL_KEY);
          clearPendingCode();
-         // A brand-new account → account created. An existing one → where they were going, or the
-         // role screen if they never picked one (not "Account created" again).
+         // A brand-new account → the question above. An existing one → where they were going, or the
+         // role screen if they never picked one.
          const next = isNewUser ? CREATED_PATH : user.userRole ? await getPostSignInPath(user) : '/onboarding/role';
          navigate(next, { replace: true });
       } catch (err) {

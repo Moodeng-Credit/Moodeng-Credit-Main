@@ -191,20 +191,20 @@ function PasswordSignUpPage({ onInviteCode }: { onInviteCode?: () => void }) {
             return;
          }
          if (data.user?.id) {
-            navigate(data.user.userRole ? '/dashboard' : '/auth-success?type=created', { replace: true });
+            navigate(data.user.userRole ? '/dashboard' : '/onboarding/role', { replace: true });
             return;
          }
          navigateToEmailConfirmation(email);
          return;
       }
       if (data?.user) {
-         navigate(data.user.userRole ? '/dashboard' : '/auth-success?type=created', { replace: true });
+         navigate(data.user.userRole ? '/dashboard' : '/onboarding/role', { replace: true });
          return;
       }
       setUsername('');
       setEmail('');
       setPassword('');
-      navigate('/auth-success?type=created', { replace: true });
+      navigate('/onboarding/role', { replace: true });
    };
 
    const handleFormRegister = async () => {

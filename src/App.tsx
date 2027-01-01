@@ -249,7 +249,9 @@ const RushPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/rush/Rush
 const PRELOAD_NEXT = {
    '/sign-in': [AuthVerifyCode, DashboardV2],
    '/sign-up': [AuthVerifyCode, ConnectBeforeKycPage],
-   '/auth/verify-code': [DashboardV2],
+   '/auth/verify-code': [DashboardV2, RoleSelection],
+   '/auth-success': [RoleSelection],
+   '/onboarding/role': [OnboardingWelcome],
    '/onboarding/connect': [DashboardV2],
    '/dashboard': [RequestBoard, RepayRoute, TransactionHistory, Account],
    '/request-board': [DashboardV2, RepayRoute, Account],

@@ -88,7 +88,7 @@ export default function PasswordlessSignUpScreen({
 
    const processAuthResult = (result: unknown) => {
       const data = result as { user?: { id?: string; userRole?: string | null } };
-      navigate(data?.user?.userRole ? '/dashboard' : '/auth-success?type=created', { replace: true });
+      navigate(data?.user?.userRole ? '/dashboard' : '/onboarding/role', { replace: true });
    };
 
    const handleProviderError = (errorMsg: string) => {

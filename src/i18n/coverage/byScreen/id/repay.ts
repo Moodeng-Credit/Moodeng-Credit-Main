@@ -1,5 +1,6 @@
 // Indonesian for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idRepay: Record<string, string> = {
+   'Here to borrow instead?': 'Sebenarnya mau meminjam?',
    'We could not load your loans': 'Pinjamanmu tidak bisa dimuat',
    'Nothing here': 'Tidak ada di sini',
    'Show all': 'Tampilkan semua',
