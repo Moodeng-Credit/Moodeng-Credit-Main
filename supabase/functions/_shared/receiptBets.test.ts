@@ -90,8 +90,10 @@ Deno.test('on the person’s page: yellow, never the big one, the photo in the p
 type Saved = { id: string; user_id: string; hashes: string[]; told_at: string | null };
 const db = (opts: { rows?: Saved[]; broken?: boolean } = {}) => {
    const rows = opts.rows ?? [];
-   const from = (_table: string) => {
+   const kept: Array<Record<string, unknown>> = [];
+   const from = (table: string) => {
       if (opts.broken) throw new Error('down');
+      if (table === 'admin_message_refs') return { insert: (v: Record<string, unknown>) => (kept.push(v), Promise.resolve({ error: null })) };
       const f: { user?: string; hashes?: string[]; id?: string; insert?: Partial<Saved>; update?: Partial<Saved> } = {};
       const run = () => {
          if (f.insert) {
@@ -119,7 +121,7 @@ const db = (opts: { rows?: Saved[]; broken?: boolean } = {}) => {
       };
       return q;
    };
-   return { svc: { from }, rows };
+   return { svc: { from }, rows, kept };
 };
 /** Every web call the code makes, answered here: nothing leaves the test. */
 const withFetch = async (ok: boolean, run: (calls: string[]) => Promise<void>) => {
@@ -139,9 +141,11 @@ const look = () => receiptFind({ words: WORDS, photos: seenOnPhoto }, FROM);
 const SEND = { userId: 'u1', who: 'Ana', chat: '-100', hashes: ['h1'], uploads: [{ name: 'a.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1]) }] };
 
 Deno.test('told once, with the photo; the same photo again is not told again', async () => {
-   const { svc, rows } = db();
+   const { svc, rows, kept } = db();
    await withFetch(true, async (calls) => {
       assertEquals(await tellReceiptBets(svc, look, SEND), 'told');
+      // Its place is kept; a sure find asks for nobody (only "May be betting, please look" does).
+      assertEquals([kept.length, kept[0].kind, kept[0].asks], [1, 'bets', undefined]);
       assertEquals([rows.length, rows[0].hashes, typeof rows[0].told_at], [1, ['h1'], 'string']);
       assert(calls.some((u) => u.endsWith('/sendMessage')) && calls.some((u) => u.endsWith('/sendPhoto')));
       const before = calls.length;

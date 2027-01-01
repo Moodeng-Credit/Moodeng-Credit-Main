@@ -63,6 +63,7 @@ import {
    SITUATION_PROMPT,
    STORY_CHECK_PROMPT
 } from './prescreenV2.ts';
+import { askingExtra, keepPosted } from './postedCard.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
@@ -781,6 +782,11 @@ async function tellTeam(
    if (decide && card) {
       // Where the ⏰ team reminder and the AI's notes reply (preScreeningSweep).
       await svc.from('pre_screenings').update({ team_card: card, team_reminded_at: null }).eq('id', id);
+      // Kept with its text before anything decides: the decision closes it, wherever it is made (closePosts.ts).
+      await keepPosted(svc, 'prescreen_card', id, card.chat, { message_id: card.msg }, text, askingExtra({}, preScreeningLinkRows(id, intake, profileUserId)), {
+         asks: true,
+         user: profileUserId
+      });
       const { autoDecideOrAsk } = await import('./preScreeningAsk.ts');
       await autoDecideOrAsk(svc, id, card);
    }

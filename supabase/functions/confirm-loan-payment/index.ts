@@ -485,8 +485,10 @@ serve(async (req) => {
       await sendMoneyNote(admin, {
          kind: 'payment',
          loan: loan.tracking_id ?? loan.id,
+         loanId: loan.id,
          userId: loan.borrower_user_id ?? callerId,
          amount: Number(transfer.micros) / 1e6,
+         waits: 'booked',
          what: `The money arrived but is NOT recorded: ${what}.`,
          todo: next,
          tx: recordHash
@@ -527,8 +529,10 @@ serve(async (req) => {
          await sendMoneyNote(admin, {
             kind: 'payment',
             loan: loan.tracking_id ?? loan.id,
+            loanId: loan.id,
             userId: loan.borrower_user_id ?? callerId,
             amount: Number(transfer.micros) / 1e6,
+            waits: 'booked',
             what: `${action === 'fund' ? 'Funding' : 'Returned interest'} HELD, not recorded: ${heldBecause}.${action === 'fund' ? ' The request still shows as open: nobody should fund it again.' : ''}`,
             todo: aboveRequest
                ? 'Settle the difference with the borrower and the lender first, then record it for the lender.'
@@ -582,8 +586,10 @@ serve(async (req) => {
             await sendMoneyNote(admin, {
                kind: 'payment',
                loan: loan.tracking_id ?? loan.id,
+               loanId: loan.id,
                userId: loan.borrower_user_id ?? callerId,
                amount: Number(transfer.micros) / 1e6,
+               waits: 'booked',
                what: `Repayment HELD, not recorded: ${why}.`,
                todo: alreadyListed
                   ? 'It is probably counted already: do NOT record it again unless Basescan shows a second transfer from them.'
@@ -682,6 +688,7 @@ serve(async (req) => {
       await sendMoneyNote(admin, {
          kind: 'payment',
          loan: loan.tracking_id ?? loan.id,
+         loanId: loan.id,
          userId: loan.borrower_user_id ?? callerId,
          amount: overpaidMicros / 1e6,
          what: 'They paid this much MORE than was left. The loan is closed.',
@@ -731,8 +738,10 @@ serve(async (req) => {
          await sendMoneyNote(admin, {
             kind: 'payment',
             loan: loan.tracking_id ?? loan.id,
+            loanId: loan.id,
             userId: loan.borrower_user_id ?? callerId,
             amount: Number(transfer.micros) / 1e6,
+            waits: 'due',
             what: `Funded after its due day (${String(loan.due_date).slice(0, 10)}), so the loan starts overdue. The payment is recorded.`,
             todo: 'Extend the due date in Admin.',
             tx: recordHash

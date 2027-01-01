@@ -380,7 +380,7 @@ const maybeAlertStuck = async (svc: Svc, conversationId: string, borrower: Borro
    await alertTeam(svc, `🆘 ${who} says something isn't working:\n> ${body.slice(0, 300)}\n\nWhere they are:\n${journey}`, [
       [{ text: '👤 Borrower in admin', url: adminUserUrl(borrower.id, borrower.username) }],
       [{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]
-   ]);
+   ], { user: borrower.id, name: borrower.display_name });
 };
 
 const RECENT_REPLY_MS = 30 * 60 * 1000;

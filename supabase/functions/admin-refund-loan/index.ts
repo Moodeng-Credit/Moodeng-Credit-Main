@@ -286,6 +286,7 @@ serve(async (req) => {
       await sendMoneyNote(admin, {
          kind: 'payment',
          loan: loan.tracking_id ?? loanId,
+         loanId,
          userId: loan.lender_user_id,
          amount: Number(transfer.micros) / 1e6,
          what: 'A second refund reached this lender after the loan was refunded already: they were paid twice.',
@@ -351,6 +352,7 @@ serve(async (req) => {
          await sendMoneyNote(admin, {
             kind: 'payment',
             loan: loan.tracking_id ?? loanId,
+            loanId,
             userId: borrowerId,
             amount: Number(transfer.micros) / 1e6,
             what: 'The lender was paid in full, but the payment-plan loan for the borrower was NOT created.',
