@@ -1,6 +1,6 @@
 import { type BillKind, billMonthOf, type BillPhoto, utilityBills } from '@/app/admin/scorecard/billPhoto';
-import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDeductions';
-import { type IncomePicture, type PayslipsMonth, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
+import { expectedGov } from '@/app/admin/scorecard/govDeductions';
+import { type BarKey, type IncomePicture, type PayslipsMonth, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { payPickOf, type PayPickView, type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { FAMILY_WHO, type FamilyPeople, familyPeopleFrom, familyTotals, type FamilyWho, type HelperShare } from '@/lib/familyPeople';
@@ -48,15 +48,18 @@ export const basicsAfterHelp = (people: number, share: HelperShare | null | unde
  * School for one child, a month, as a low and a high (fare, food there, things to buy, fees). A STARTING figure, not a measured
  * one; the owner sets it. Derived, for want of a figure per child: the PSA's 2023 family survey has families spend about
  * ₱258,050 a year, about 4% of it on education, so about ₱860 a month for a whole family. Replace it when a measured figure per
- * child exists. No official figure sets sons apart from daughters, so neither do we. Nobody has asked the children's ages: every
- * child is counted as in school, and the box says so (PayBox.tsx).
+ * child exists. No official figure sets sons apart from daughters, so neither do we. Only for the children who are in school; not asked
+ * (everyone before 2027-01-02) = anything from nothing to all of them, so nobody is asked about on a guess.
  */
 export const SCHOOL_PHP = { low: 300, high: 900 } as const;
-/** Basics for the people, and school for the children among them. Pure. */
-export const familyPhp = (people: number, kids: number): { low: number; high: number } => {
+/** Basics for the people, and school for the children who go; `inSchool` null = not asked. Pure. */
+export const familyPhp = (people: number, kids: number, inSchool: number | null): { low: number; high: number } => {
    const basics = basicsPhp(people);
-   return { low: basics.low + kids * SCHOOL_PHP.low, high: basics.high + kids * SCHOOL_PHP.high };
+   return { low: basics.low + (inSchool ?? 0) * SCHOOL_PHP.low, high: basics.high + (inSchool ?? kids) * SCHOOL_PHP.high };
 };
+/** The family figure has the starting figure for school in it. Never with the "Your family" card: there school is their own figure. Pure. */
+export const withSchool = (h: Pick<HouseholdBudget, 'kids' | 'kidsInSchool' | 'family'>): boolean =>
+   !h.family && Boolean(h.kids) && h.kidsInSchool !== 0;
 /** Money out within this share of the pay counts as "all of it goes out". */
 export const ALL_OUT_SHARE = 0.95;
 /** The flag needs at least this much pay beyond one person's basics: below it, nothing left is no surprise. */
@@ -75,6 +78,9 @@ export type HouseholdUser = {
    family?: unknown;
    /** What they had said before the card, each time the card's numbers were other ones (save_family_people): [{kids, others, at}]. */
    family_before?: unknown;
+   /** How many of the kids are in school, and when they said so. */
+   about_kids_in_school?: number | null;
+   about_kids_in_school_at?: string | null;
    family_changes?: unknown;
    pay_answers?: unknown;
    /** "Your money now" or sign-up answers (admin_user_dossier user.loan_checkin): rent, bills, debts. */
@@ -170,14 +176,51 @@ export function payGapOf(
    };
 }
 
+/** What a month of payslips shows was taken, kind by kind. The pay box and the hidden-loan question both read this one. */
+export type SlipTaken = {
+   gross: number;
+   /** What lands: the month of pay of the sum. */
+   net: number;
+   parts: Array<{ key: Exclude<BarKey, 'left'>; php: number; lines: Array<{ label: string; php: number }> }>;
+   /** 'total' = the payslips do not say what it was taken for. */
+   detail: 'lines' | 'total';
+   /** The payslips we hold are not this month exactly: brought to it. */
+   scaled: boolean;
+};
+
+/** The payslips' own kinds, brought to the month that lands; null = no payslip in pesos with a pay on it. Pure. */
+export function slipTakenOf(income: IncomePicture | null, lands: number): SlipTaken | null {
+   if (!income || income.currency !== 'PHP') return null;
+   const src = income.payslipsMonth ?? income.payslip;
+   if (!src) return null;
+   // Without a 13th month or a bonus, as the month that lands is.
+   const net = src.oneTime?.normalNet ?? src.net;
+   if (!(net > 0)) return null;
+   const by = lands / net;
+   const parts = src.bar.flatMap((b) => {
+      const php = round(b.php * by);
+      return b.key === 'left' || php <= 0 ? [] : [{ key: b.key, php, lines: b.lines.map((l) => ({ label: l.label, php: l.php * by })) }];
+   });
+   return { gross: lands + parts.reduce((n, b) => n + b.php, 0), net: lands, parts, detail: src.detail, scaled: Math.abs(by - 1) > 0.01 };
+}
+
 /**
- * Attendance and company deductions the payslips themselves name, when they are the month the hidden-loan question is
- * asked on: the same money taken. That month leaves out one-time pay, so its gross can be lower, never higher. Pure.
+ * The same question on payslips that name their lines: only what stands on them with no name we know, and not the loans they
+ * told us about that no line names. A loan the payslip shows is in the pay box already: never asked about again. Pure.
  */
-function explainedOn(month: PayslipsTotal | null | undefined, slips: { gross: number; net: number } | null): number {
-   if (!month || !slips || month.detail !== 'lines') return 0;
-   if (Math.abs(month.gross - month.net - (slips.gross - slips.net)) > 1 || slips.gross > month.gross + 1) return 0;
-   return month.bar.filter((b) => b.key === 'attendance' || b.key === 'company').reduce((n, b) => n + b.php, 0);
+export function slipGapOf(pay: PayAnswers | null, slip: SlipTaken): PayGap | null {
+   if (!pay) return null;
+   const php = (key: BarKey) => slip.parts.find((p) => p.key === key)?.php ?? 0;
+   const namedPhp = pay.loan_month + pay.advance;
+   const gapPhp = round(php('unexplained') - Math.max(0, namedPhp - php('loans')));
+   if (gapPhp < Math.max(GAP_MIN_PHP, slip.gross * GAP_MIN_SHARE)) return null;
+   const names = slip.parts.find((p) => p.key === 'unexplained')?.lines.map((l) => l.label) ?? [];
+   return {
+      takenPhp: slip.gross - slip.net,
+      namedPhp,
+      gapPhp,
+      text: `About ${peso(gapPhp)} a month is taken on the payslip and we do not know for what${names.length ? ` (${names.join(', ')})` : ''}. Most often this is a loan they did not mention. Ask what it is.`
+   };
 }
 
 export type HouseholdFlag = {
@@ -192,6 +235,8 @@ export type HouseholdBudget = {
    /** As they said; null = never asked or not answered. A card's "5+" is 5: read it as "5 or more". */
    kids: number | null;
    others: number | null;
+   /** How many of the kids are in school; null = never asked, or the number of kids changed since. */
+   kidsInSchool: number | null;
    /** "Sign-up: 2 kids. Interview: nobody." when they changed it there; null = one answer only. */
    familyChanged: string | null;
    /** Them plus kids plus others; null until both are answered. */
@@ -214,7 +259,11 @@ export type HouseholdBudget = {
    pay: PayAnswers | null;
    /** Money sent to family plus paluwagan, a month, as they said; 0 when none or not answered. */
    sendsPhp: number;
-   /** The hidden-loan question on their own numbers; null = nothing to ask. */
+   /** What the payslips show was taken; null = the pay is not from a payslip, or its lines are not here. */
+   slip: SlipTaken | null;
+   /** Without that: the month before and after deductions, from payslips added up elsewhere or from their own word. */
+   askedOn: { gross: number; net: number } | null;
+   /** The hidden-loan question, on the same numbers as the pay box; null = nothing to ask. */
    payGap: PayGap | null;
    /**
     * Basics for people (else peopleMin), the low end; leftAfterNeeds is worked out with this one. With the "Your family" card: less the
@@ -270,6 +319,18 @@ const count = (v: unknown): number | null => {
    return Number.isInteger(n) && n >= 0 && n <= 20 ? n : null;
 };
 const round = (n: number) => Math.round(n);
+
+/** The answer, when it still fits: more than the kids they have now, or another number of kids since, and it is open again. */
+function inSchoolOf(user: HouseholdUser | null | undefined, kids: number | null): number | null {
+   const n = count(user?.about_kids_in_school);
+   if (n == null || !kids || n > kids) return null;
+   const at = Date.parse(user?.about_kids_in_school_at ?? '');
+   const changed = (Array.isArray(user?.family_changes) ? user.family_changes : []).some((c) => {
+      const o = objOf(c);
+      return o != null && o.kids !== o.kids_was && Date.parse(String(o.at)) > at;
+   });
+   return changed ? null : n;
+}
 
 export { slipsPerMonth };
 
@@ -397,6 +458,7 @@ export function buildHouseholdBudget(input: {
    const card = familyPeopleFrom(input.user?.family);
    const kids = card ? card.home.kids : count(input.user?.about_kids);
    const others = card ? card.home.partner + card.home.parents + card.home.others : count(input.user?.about_others);
+   const kidsInSchool = inSchoolOf(input.user, kids);
    const people = kids != null && others != null ? 1 + kids + others : null;
    const peopleMin = people ?? (kids != null ? 1 + kids : null);
 
@@ -439,6 +501,9 @@ export function buildHouseholdBudget(input: {
                  ? `their own number, ${slip || input.income?.payslipUnreadable ? 'no month from the payslip' : 'no payslip yet'}`
                  : null;
    if (people == null && payMonth == null && kids == null) return null;
+   // One set of numbers for the pay box and for what we ask: the payslips first, then what they said.
+   const slipTaken = payFrom === 'payslip' && payMonth ? slipTakenOf(input.income, payMonth) : null;
+   const askedOn = slipTaken ? null : (slips ?? (pay ? { gross: pay.gross, net: pay.net } : null));
 
    const family = card ? familyCosts(card, pay?.remit ?? 0, familyBefore(input.user?.family_before)) : null;
    const sendsPhp = (family ? family.sentPhp : (pay?.remit ?? 0)) + (pay?.paluwagan ?? 0);
@@ -455,9 +520,10 @@ export function buildHouseholdBudget(input: {
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoCounts);
    // With the "Your family" card somebody else at home may pay a part of the food and the home, and school is their own figure from
-   // the card (schoolPhp above): the starting figure per child is not added on top, so school never counts twice. Without the card:
-   // the basics and the starting figure.
-   const basics = peopleMin == null ? null : card ? basicsAfterHelp(peopleMin, card.helper?.share) : familyPhp(peopleMin, kids ?? 0);
+   // the card (schoolPhp above): the starting figure per child in school is not added on top, so school never counts twice. Without
+   // the card: the basics and the starting figure.
+   const basics =
+      peopleMin == null ? null : card ? basicsAfterHelp(peopleMin, card.helper?.share) : familyPhp(peopleMin, kids ?? 0, kidsInSchool);
    const needsPhp = basics?.low ?? null;
    const needsHighPhp = basics?.high ?? null;
    // Not sure what family costs: no figure for what is left, neither after bills nor after basics.
@@ -492,6 +558,7 @@ export function buildHouseholdBudget(input: {
    return {
       kids,
       others,
+      kidsInSchool,
       familyChanged: familyChangeLine(input.user?.family_changes),
       people,
       peopleMin,
@@ -503,10 +570,10 @@ export function buildHouseholdBudget(input: {
       payPick: payPickOf(input.user),
       pay,
       sendsPhp,
+      slip: slipTaken,
+      askedOn,
       // The rates are the Philippines': no figure for a person whose papers are in another currency.
-      payGap: php
-         ? payGapOf(pay, slips, explainedOn(newestMonth, slips), { gsis: newestMonth != null && namesGsis(govLabels(newestMonth)) })
-         : null,
+      payGap: !php ? null : slipTaken?.detail === 'lines' ? slipGapOf(pay, slipTaken) : payGapOf(pay, slipTaken ?? slips),
       needsPhp,
       needsHighPhp,
       needsAtLeast: needsPhp != null && people == null,

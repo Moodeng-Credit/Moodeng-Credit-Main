@@ -9,15 +9,17 @@ import {
    notKnown,
    householdMoney as peso,
    SCHOOL_PHP,
-   signedMoney
+   signedMoney,
+   type SlipTaken,
+   withSchool
 } from '@/app/admin/scorecard/householdBudget';
-import type { BarPart, IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import type { BarPart } from '@/app/admin/scorecard/incomePicture';
 import { shortName, shortNames } from '@/app/admin/scorecard/lineNames';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 
 // "Where their pay goes" (George 2027-01-02: "imagine a box"): a month of pay before deductions as one box, cut from the top into
 // what is taken before it lands, what lands, their home, debts, family, and what is left. This file turns the figures of
-// householdBudget.ts and incomePicture.ts into blocks and their heights; PayBox.tsx draws them.
+// householdBudget.ts into blocks and their heights; PayBox.tsx draws them.
 //
 // It works out no amount of its own but one: what an answer without a payslip leaves for government deductions, by the official
 // rates. Team only, display only: no stored number, rule, limit or decision reads it. Pure: no I/O, no clock.
@@ -38,6 +40,8 @@ export type Block = {
    notes: string[];
    /** Said on the block itself, under its name. */
    small?: string;
+   /** What inside it was never asked: on the block, in the outline of everything not asked. */
+   open?: string[];
 };
 
 export type Person = { key: string; who: string; kind: 'self' | 'adult' | 'kid'; low: number; high: number };
@@ -62,6 +66,12 @@ export type PayBox = {
 };
 
 const LOAN_NAME = { sss: 'SSS loan', pagibig: 'Pag-IBIG loan', company: 'company loan', coop: 'co-op loan' } as const;
+const LEFT_TEXT = {
+   lt4: 'under 4 months left',
+   '4to12': '4 to 12 months left',
+   gt12: 'over a year left',
+   unsure: 'not sure how long is left'
+} as const;
 const NO_RENT: Record<RentHome, string> = {
    own: 'rent (owns their home)',
    family: 'rent (lives with family)',
@@ -82,22 +92,24 @@ const BAR_BLOCK: Record<Exclude<BarPart['key'], 'left'>, { key: BlockKey; label:
 /** From the top: loans, government, then the rest. */
 const TAKEN_ORDER = ['loans', 'government', 'attendance', 'company', 'unexplained'] as const;
 
-/** From a payslip: its own kinds, brought to the month that lands. */
-function fromSlip(income: IncomePicture | null, lands: number): { blocks: Block[]; scaled: boolean } | null {
-   if (!income || income.currency !== 'PHP') return null;
-   const src = income.payslipsMonth ?? income.payslip;
-   if (!src) return null;
-   // Without a 13th month or a bonus, as the month that lands is.
-   const net = src.oneTime?.normalNet ?? src.net;
-   if (!(net > 0)) return null;
-   const by = lands / net;
-   const scaled = Math.abs(by - 1) > 0.01;
-   const blocks = TAKEN_ORDER.flatMap((kind): Block[] => {
-      const part = src.bar.find((b) => b.key === kind);
-      const php = Math.round((part?.php ?? 0) * by);
-      if (!part || php <= 0) return [];
+/** The loans and the advance they named on "Your pay", in one sentence; null = none. */
+export function namedText(h: HouseholdBudget): string | null {
+   const pay = h.pay;
+   if (!pay || !(pay.loan_month + pay.advance)) return null;
+   const loans = pay.loans.length
+      ? `${pay.loans.map((l) => LOAN_NAME[l]).join(', ')}, ${peso(pay.loan_month)} a month${pay.months_left ? `, ${LEFT_TEXT[pay.months_left]}` : ''}`
+      : null;
+   return `They told us: ${[loans, pay.advance ? `cash advance, ${peso(pay.advance)} this month` : null].filter(Boolean).join('; ')}.`;
+}
+
+/** From a payslip: its own kinds. */
+function fromSlip(h: HouseholdBudget, slip: SlipTaken): Block[] {
+   return TAKEN_ORDER.flatMap((kind): Block[] => {
+      const part = slip.parts.find((b) => b.key === kind);
+      if (!part) return [];
       const names = shortNames(part.lines.map((l) => l.label));
-      const totalOnly = kind === 'unexplained' && src.detail === 'total';
+      const totalOnly = kind === 'unexplained' && slip.detail === 'total';
+      const named = kind === 'loans' ? namedText(h) : null;
       return [
          {
             key: BAR_BLOCK[kind].key,
@@ -107,25 +119,25 @@ function fromSlip(income: IncomePicture | null, lands: number): { blocks: Block[
                   : totalOnly
                     ? 'Taken, the payslip does not say for what'
                     : BAR_BLOCK[kind].label,
-            php,
+            php: part.php,
             source: 'payslip',
-            lines: part.lines.map((l) => ({ label: shortName(l.label), text: peso(l.php * by) })),
-            notes: scaled ? ['The payslips we hold, brought to one month.'] : []
+            lines: part.lines.map((l) => ({ label: shortName(l.label), text: peso(l.php) })),
+            notes: [...(named ? [named] : []), ...(slip.scaled ? ['The payslips we hold, brought to one month.'] : [])]
          }
       ];
    });
-   return { blocks, scaled };
 }
 
-/** From "Your pay": their two numbers, the loans they named, and the official rates for the rest. */
+/** No payslip lines: the pay before and after, the loans they named, and the official rates for the rest. */
 function fromWord(h: HouseholdBudget): Block[] | null {
    const pay = h.pay;
-   if (!pay) return null;
-   const taken = Math.max(0, Math.round(pay.gross - pay.net));
+   const month = h.askedOn;
+   if (!pay || !month) return null;
+   const taken = Math.max(0, Math.round(month.gross - month.net));
    const named = pay.loan_month + pay.advance;
    const loans = Math.min(named, taken);
    const rest = taken - loans;
-   const gov = expectedGov(pay.gross);
+   const gov = expectedGov(month.gross);
    const open = rest - gov.totalPhp;
    // Close to the rates, or under them: all of it is the government block. Well over them: the difference is not explained.
    const govPhp = open >= SMALL_REST_PHP ? gov.totalPhp : rest;
@@ -138,7 +150,14 @@ function fromWord(h: HouseholdBudget): Block[] | null {
          php: loans,
          source: 'they said',
          lines: [
-            ...(pay.loan_month ? [{ label: 'Loans, all together', text: `${peso(pay.loan_month)} a month` }] : []),
+            ...(pay.loan_month
+               ? [
+                    {
+                       label: 'Loans, all together',
+                       text: `${peso(pay.loan_month)} a month${pay.months_left ? `, ${LEFT_TEXT[pay.months_left]}` : ''}`
+                    }
+                 ]
+               : []),
             ...(pay.advance ? [{ label: 'Cash advance', text: `${peso(pay.advance)} this month` }] : [])
          ],
          notes: named > taken ? [`They named ${peso(named)}, but their two numbers leave only ${peso(taken)}.`] : []
@@ -156,7 +175,7 @@ function fromWord(h: HouseholdBudget): Block[] | null {
             { label: 'Tax', text: peso(gov.taxPhp) }
          ],
          notes: [
-            `By the official rates on ${peso(pay.gross)}: about ${peso(gov.totalPhp)}.${govPhp === gov.totalPhp ? '' : ` Their own two numbers leave ${peso(govPhp)}.`}`
+            `By the official rates on ${peso(month.gross)}: about ${peso(gov.totalPhp)}.${govPhp === gov.totalPhp ? '' : ` Their own two numbers leave ${peso(govPhp)}.`}`
          ]
       });
    if (open >= SMALL_REST_PHP)
@@ -167,7 +186,7 @@ function fromWord(h: HouseholdBudget): Block[] | null {
          source: 'they said',
          lines: [],
          notes: [
-            `They say ${peso(pay.gross)} before and ${peso(pay.net)} after. Government${loans ? ' and the loans' : ''} do not make up the difference.`
+            `${peso(month.gross)} before and ${peso(month.net)} after. Government${loans ? ' and the loans' : ''} do not make up the difference.`
          ]
       });
    return blocks;
@@ -180,9 +199,9 @@ function peopleOf(h: HouseholdBudget): Person[] {
       low: BASICS_FIRST_PHP.low * BASICS_FURTHER_SHARE,
       high: BASICS_FIRST_PHP.high * BASICS_FURTHER_SHARE
    };
-   const some = (n: number, kind: 'adult' | 'kid', who: string, school: { low: number; high: number }): Person[] =>
+   const some = (n: number, kind: 'adult' | 'kid', who: string, school: { low: number; high: number }, from = 0): Person[] =>
       Array.from({ length: n }, (_, i) => ({
-         key: `${kind}${i}`,
+         key: `${kind}${from + i}`,
          who,
          kind,
          low: Math.round(further.low + school.low),
@@ -192,8 +211,16 @@ function peopleOf(h: HouseholdBudget): Person[] {
    const all: Person[] = [
       { key: 'self', who: 'Them', kind: 'self', ...BASICS_FIRST_PHP },
       ...some(h.others ?? 0, 'adult', 'Adult', none),
-      // With the "Your family" card school is their own figure, said on the block: no starting figure on each child.
-      ...some(h.kids ?? 0, 'kid', 'Child', h.family ? none : SCHOOL_PHP)
+      ...(h.family
+         ? // With the "Your family" card school is their own figure, said on the block: no starting figure on a child.
+           some(h.kids ?? 0, 'kid', 'Child', none)
+         : h.kidsInSchool == null
+           ? // Not asked: school is anything from nothing to the high figure.
+             some(h.kids ?? 0, 'kid', 'Child', { low: 0, high: SCHOOL_PHP.high })
+           : [
+                ...some(h.kidsInSchool, 'kid', 'In school', SCHOOL_PHP),
+                ...some((h.kids ?? 0) - h.kidsInSchool, 'kid', 'Child', none, h.kidsInSchool)
+             ])
    ];
    // Somebody else at home pays a part (the card): each figure is lowered by the same share, so they add up to the block.
    if (!h.family?.people.helper || h.needsPhp == null || h.needsHighPhp == null) return all;
@@ -212,15 +239,22 @@ function familyLabel(h: HouseholdBudget): string {
    return who.length ? `Basics for them, ${who.join(', ')}` : 'Basics for them';
 }
 
+/** "School costs for 2 of 3 children". */
+const schoolText = (kids: number, inSchool: number): string =>
+   inSchool === 0
+      ? kids === 1
+         ? 'Their child is not in school'
+         : 'None of the children is in school'
+      : `School costs for ${inSchool} of ${more(kids, 'child', 'children')}`;
+
 /** The box, or null when no month of pay is known. Pure. */
-export function payBoxOf(h: HouseholdBudget, income: IncomePicture | null): PayBox | null {
+export function payBoxOf(h: HouseholdBudget): PayBox | null {
    const lands = h.payMonth;
    if (lands == null || lands <= 0) return null;
-   const slip = h.payFrom === 'payslip' ? fromSlip(income, lands) : null;
-   const word = slip ? null : fromWord(h);
    const nothing: string[] = [];
-   const taken: Block[] = slip?.blocks ??
-      word ?? [{ key: 'gov', label: 'Taken from the pay before it lands', php: null, source: null, lines: [], notes: [] }];
+   const taken: Block[] = (h.slip ? fromSlip(h, h.slip) : fromWord(h)) ?? [
+      { key: 'gov', label: 'Taken from the pay before it lands', php: null, source: null, lines: [], notes: [] }
+   ];
    if (!taken.length) nothing.push('taken before the pay lands');
 
    const { costs } = h;
@@ -290,32 +324,31 @@ export function payBoxOf(h: HouseholdBudget, income: IncomePicture | null): PayB
       ...(h.needsHighPhp == null ? {} : { high: h.needsHighPhp + school }),
       source: asked ? 'estimate' : null,
       lines: [],
-      small:
-         [
-            h.needsAtLeast ? 'Other people: not asked.' : null,
-            card
-               ? school
-                  ? `With school, ${peso(school)} a month, they say.`
-                  : null
-               : h.kids
-                 ? 'School costs assumed for each child; we have not asked their ages.'
-                 : null
-         ]
-            .filter(Boolean)
-            .join(' ') || undefined,
+      ...(card
+         ? school
+            ? { small: `With school, ${peso(school)} a month, they say` }
+            : {}
+         : h.kids && h.kidsInSchool != null
+           ? { small: schoolText(h.kids, h.kidsInSchool) }
+           : {}),
+      open: [
+         ...(h.needsAtLeast ? ['Other people: not asked'] : []),
+         ...(!card && h.kids && h.kidsInSchool == null
+            ? [`School: up to ${peso(SCHOOL_PHP.high)} a child; we have not asked who is in school`]
+            : []),
+         ...(card?.unsure ? [`Not sure: ${card.unsure}`] : [])
+      ],
       notes: asked
          ? [
               `Food, fares and load: ${peso(BASICS_FIRST_PHP.low)} to ${peso(BASICS_FIRST_PHP.high)} a month for one person, ${BASICS_FURTHER_SHARE * 100}% of that for each further one.`,
               ...(helper ? [`${upFirst(helper)} of the food and the home, they say: the basics are lowered by that share.`] : []),
-              ...(card
-                 ? school
-                    ? [`School: ${peso(school)} a month, their own figure from the “Your family” card.`]
-                    : []
-                 : h.kids
-                   ? [
-                        `School: ${peso(SCHOOL_PHP.low)} to ${peso(SCHOOL_PHP.high)} a month for each child. A starting figure, nobody measured it.`
-                     ]
-                   : [])
+              ...(card && school ? [`School: ${peso(school)} a month, their own figure from the “Your family” card.`] : []),
+              ...(withSchool(h)
+                 ? [
+                      `School: ${peso(SCHOOL_PHP.low)} to ${peso(SCHOOL_PHP.high)} a month for each child in school. A starting figure, nobody measured it.`
+                   ]
+                 : []),
+              ...(h.familyChanged ? [h.familyChanged] : [])
            ]
          : []
    });
@@ -328,7 +361,7 @@ export function payBoxOf(h: HouseholdBudget, income: IncomePicture | null): PayB
       lands,
       landsSource: h.payFrom === 'payslip' ? 'payslip' : h.payFrom === 'seen' ? 'history' : 'they said',
       landsFrom: h.paySource,
-      about: h.payAbout || slip?.scaled === true,
+      about: h.payAbout || h.slip?.scaled === true,
       taken,
       out,
       people: peopleOf(h),

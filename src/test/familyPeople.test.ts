@@ -62,8 +62,8 @@ describe('the sum of what is left', () => {
 
    it('without the card it is the same as before, whatever else is in its place', () => {
       const asBefore = sum(person(before));
-      // After basics: less the starting figure for school, 2 kids at 300 to 900 each.
-      expect(left(person(before))).toEqual([11_800, 700, 5310]);
+      // After basics: nobody asked who is in school, so school is anything from nothing to 900 for each of the 2 kids.
+      expect(left(person(before))).toEqual([11_800, 700, 5910]);
       for (const family of [undefined, null, {}, [], 'x', { ...card(), v: 2 }])
          expect(sum(person({ ...before, family }))).toEqual(asBefore);
       expect('family' in asBefore).toBe(false);
@@ -158,7 +158,7 @@ describe('the pay box with the card', () => {
    });
    const boxOf = (u: HouseholdUser) => {
       const h = sum(u);
-      const box = payBoxOf(h, null);
+      const box = payBoxOf(h);
       if (!box) throw new Error('no box');
       return { h, box, block: (key: string) => box.out.find((b) => b.key === key) };
    };
@@ -167,7 +167,7 @@ describe('the pay box with the card', () => {
       const fam = block('family');
       expect([fam?.php, fam?.high]).toEqual([(h.needsPhp ?? 0) + 1000, (h.needsHighPhp ?? 0) + 1000]);
       expect([box.left.low, box.left.high]).toEqual([h.leftAfterNeedsLow, h.leftAfterNeeds]);
-      expect(fam?.small).toBe('With school, ₱1,000 a month, they say.');
+      expect(fam?.small).toBe('With school, ₱1,000 a month, they say');
       const notes = fam?.notes.join(' ') ?? '';
       expect(notes).toContain('School: ₱1,000 a month, their own figure');
       expect(notes).toContain('Partner pays about half of the food and the home');
@@ -188,12 +188,13 @@ describe('the pay box with the card', () => {
    it('not sure about school: it is still to come off, and said so', () => {
       const { box } = boxOf(person({ pay: 20_000, family: { ...family, school: { php: null } } }));
       expect(box.left.before).toContain('school costs');
+      expect(box.out.find((b) => b.key === 'family')?.open).toEqual(['Not sure: school costs']);
    });
    it('without the card the box is as before: the starting figure for each child', () => {
       const { h, box, block } = boxOf(person({ pay: 20_000, kids: 2, others: 1 }));
       expect(block('family')?.php).toBe(h.needsPhp);
       expect(block('family')?.notes.join(' ')).toContain('starting figure');
-      expect(box.people.find((p) => p.kind === 'kid')?.low).toBeGreaterThan(box.people.find((p) => p.kind === 'adult')?.low ?? 0);
+      expect(box.people.find((p) => p.kind === 'kid')?.high).toBeGreaterThan(box.people.find((p) => p.kind === 'adult')?.high ?? 0);
    });
 });
 
@@ -339,15 +340,15 @@ describe('the opened rows', () => {
       expect(text).toContain('₱2,945 to ₱4,650');
       expect(text).toContain(basicsNote(h));
    });
-   it('money left: a range, and with "not sure" two boxes that say why', () => {
+   it('money left: the pay box has the range, and says what they were not sure of', () => {
       const known = words(createElement(MoneyLeftBlock, { household: sum(person({ pay: 20_000, family })) }));
       expect(known).toContain('₱14,350 to ₱16,055');
-      expect(known).toContain('Left after basics');
+      // Their own school figure is off before the box's family block, and the tile above it says so.
+      expect(known).toContain('after school, before the basics');
       const open = words(
          createElement(MoneyLeftBlock, { household: sum(person({ pay: 20_000, family: { ...family, school: { php: null } } })) })
       );
-      expect(open.match(/Not worked out: not sure about school costs/g)).toHaveLength(2);
-      const kids = words(createElement(MoneyLeftBlock, { household: sum(person({ pay: 20_000 })) }));
-      expect(kids).toContain('Not worked out: kids not asked yet');
+      expect(open).toContain('Not sure: school costs');
+      expect(open).not.toContain('before the basics');
    });
 });

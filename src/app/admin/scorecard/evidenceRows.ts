@@ -1,7 +1,16 @@
 import { type BillPhoto, utilityBills } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { familyFact, familyQuestions } from '@/app/admin/scorecard/familyView';
-import { afterBasicsText, andList, basicsFor, billsWords, fromPay, householdMoney, notKnown } from '@/app/admin/scorecard/householdBudget';
+import {
+   afterBasicsText,
+   andList,
+   basicsFor,
+   billsWords,
+   fromPay,
+   householdMoney,
+   notKnown,
+   withSchool
+} from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
@@ -519,7 +528,7 @@ function leftRow(card: Scorecard): EvidenceRow {
       ...(h.sendsPhp > 0 ? ['money to family'] : [])
    ]);
    const range = afterBasicsText(h);
-   const basics = range ? `${upFirst(range)} after basics${h.kids && !h.family ? ' and school' : ''} for ${basicsFor(h)}` : null;
+   const basics = range ? `${upFirst(range)} after basics${withSchool(h) ? ' and school' : ''} for ${basicsFor(h)}` : null;
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it${basics ? `. ${basics}` : ''}`, {
          word: 'Nothing left',

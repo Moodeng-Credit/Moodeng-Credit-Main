@@ -95,6 +95,8 @@ export interface DossierUser {
    about_kids: string | number | null;
    /** Other people who live on their money, besides kids (20261214180000). Missing on an older server. */
    about_others?: string | number | null;
+   about_kids_in_school?: number | null;
+   about_kids_in_school_at?: string | null;
    about_others_at?: string | null;
    /** The "Your family" card (20270103123000), read with familyPeopleFrom. Missing on an older server; null = not answered. */
    family?: unknown;

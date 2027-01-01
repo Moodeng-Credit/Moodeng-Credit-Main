@@ -137,6 +137,17 @@ describe('the page', () => {
       box.remove();
    });
 
+   it('shows only people who asked; everyone else abroad is in a closed fold, for when they asked in a chat', () => {
+      // Maria did not ask in the app: the page says nobody is waiting, and she is one tap away in the fold.
+      expect(text('[data-testid="abroad-nobody"]')).toContain('Nobody is waiting.');
+      expect(box.querySelector('[data-testid="abroad-people"] h2')?.textContent).toContain('Asked to pay this way');
+      const fold = box.querySelector<HTMLDetailsElement>('[data-testid="abroad-others"]');
+      expect(fold?.open).toBe(false);
+      expect(fold?.querySelector('summary')?.textContent).toContain('Start it for them (1)');
+      expect(fold?.querySelector('[data-person]')).not.toBeNull();
+      expect(box.querySelectorAll('[data-testid="abroad-people"] > ul [data-person]').length).toBe(0);
+   });
+
    it('lists who is abroad with what they owe', () => {
       const row = text('[data-person]');
       expect(row).toContain('Maria Santos');
@@ -187,6 +198,10 @@ describe('the page', () => {
       await act(async () => root.render(h(MemoryRouter, { key: 'asked' }, h(PayAbroadSection))));
       await settle();
       expect(text('[data-person]')).toContain('Asked to pay with Bank Transfer');
+      // She asked: she is in the list itself, not in the fold, and nothing says "nobody is waiting".
+      expect(box.querySelectorAll('[data-testid="abroad-people"] > ul [data-person]').length).toBe(1);
+      expect(box.querySelector('[data-testid="abroad-others"]')).toBeNull();
+      expect(box.querySelector('[data-testid="abroad-nobody"]')).toBeNull();
       const button = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Find a seller for Maria');
       await act(async () => button?.click());
       await settle();

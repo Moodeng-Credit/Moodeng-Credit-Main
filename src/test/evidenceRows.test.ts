@@ -463,7 +463,7 @@ describe('money left each month', () => {
       const r = view({ user: { ...costs(12000), about_kids: 3 }, income: income({ payslip: slip() }) }).row('left');
       expect(r).toMatchObject({ state: 'ask', word: 'Ask about it' });
       expect(r.fact).toMatch(
-         /^About −₱8,000 to −₱2,790 after basics and school for 4 people\. About ₱4,000 of about ₱16,000 a month \(on the payslip\), after rent, bills and debts$/
+         /^About −₱8,000 to −₱1,890 after basics and school for 4 people\. About ₱4,000 of about ₱16,000 a month \(on the payslip\), after rent, bills and debts$/
       );
       // The one more they looked after was not asked: the number is the least it can be.
       const some = view({ user: { ...costs(12000), about_kids: 3, about_others: null }, income: income({ payslip: slip() }) }).row('left');
@@ -472,7 +472,7 @@ describe('money left each month', () => {
    it('a range on both sides of zero is shown, and is nothing to ask about', () => {
       const r = view({ user: { ...costs(9000), about_kids: 3 }, income: income({ payslip: slip() }) }).row('left');
       expect(r).toMatchObject({ state: 'covered', word: 'Worked out' });
-      expect(r.fact).toMatch(/^About −₱5,000 to ₱210 after basics and school for 4 people\. /);
+      expect(r.fact).toMatch(/^About −₱5,000 to ₱1,110 after basics and school for 4 people\. /);
    });
    it('below zero, with pay they only said and costs not asked: still ask, and nothing is hidden', () => {
       const user = { ...costs(9000), about_kids: 3, loan_checkin: { answers: { rent: { mode: 'pay', amount: 9000 } } }, ...routed(null) };
