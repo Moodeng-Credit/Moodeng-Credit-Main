@@ -19,6 +19,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
+import FamilyPeopleStep, { useFamilyPeople } from '@/components/aboutYou/FamilyPeopleStep';
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import { FirstQuestionStep } from '@/components/aboutYou/FirstQuestions';
 import LimitChoiceStep from '@/components/aboutYou/LimitChoiceStep';
@@ -117,6 +118,7 @@ import { clearVerifyFlow, readVerifyFlow, type VerifyMethod } from '@/lib/verify
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
+import { familyTotals } from '@/lib/familyPeople';
 import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { buildPaydaySplit, type NoDueDay, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
@@ -1903,6 +1905,10 @@ function RequestBoard$() {
    // "Your family" card (switch family_card, default off): a borrower who never said who else lives on their
    // money answers once, over the request form, the first time they open it.
    const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
+   // The whole answer (switch family_people, default off): who lives there, who helps, what family costs a month. When it is on
+   // it takes the place of the card above.
+   const familyPeople = useFamilyPeople(Boolean(user?.id) && isBorrower);
+   const familyWanted = familyPeople.on ? familyPeople.show : familyPeople.ready && familyCard.show === true;
    // "Your pay" card (switch pay_card, default off): pay, loans taken from it and other money out, asked once,
    // after the family card.
    const payCard = usePayCard(Boolean(user?.id) && isBorrower);
@@ -1926,7 +1932,7 @@ function RequestBoard$() {
    // one must not wipe out what they are typing.
    const cardsWanted = [
       firstQuestions.step !== null ? 'first' : null,
-      familyCard.show === true ? 'family' : null,
+      familyWanted ? 'family' : null,
       payCard.show === true ? 'pay' : null,
       payRouteCard.show === true ? 'route' : null,
       reachCard.show === true ? 'reach' : null,
@@ -3358,9 +3364,19 @@ function RequestBoard$() {
             )
          ) : null}
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
-            <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
+            familyPeople.on ? (
+               <FamilyPeopleStep onDone={familyPeople.done} state={familyPeople} />
+            ) : (
+               <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
+            )
          ) : null}
-         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep offered={payCard.currency} onDone={payCard.done} /> : null}
+         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            <PayStep
+               familyPhp={familyPeople.on && familyPeople.saved ? familyTotals(familyPeople.saved).awayPhp : null}
+               offered={payCard.currency}
+               onDone={payCard.done}
+            />
+         ) : null}
          {formOpen && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
          {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             // "Not now" (only when the card cannot be finished, e.g. the one number they have is marked wrong): the form

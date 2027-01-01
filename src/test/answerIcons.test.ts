@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { ChoiceChips } from '@/components/aboutYou/moneyParts';
 
 import IntakeCard from '@/app/screen/intake/IntakeCard';
+import { HELPER_SHARES, HELPERS } from '@/lib/familyPeople';
 import { BIZ_TYPES } from '@/lib/intake/business';
 import { backupOptions, cardById, type CardId, type IntakeAnswers, OPTIONS, paybackOptions } from '@/lib/intake/cards';
 import { ANSWER_ICONS, type AnswerIcons, answerIconSrc, BACKUP_ICONS, cardIcons, INCOME_ICONS, paybackIcons } from '@/lib/intake/icons';
@@ -49,6 +50,8 @@ describe('the pictures before the income answers', () => {
       ['payWhen', PAY_WHEN, ANSWER_ICONS.payWhen],
       ['payWho', PAY_WHO, ANSWER_ICONS.payWho],
       ['payWhere', PAY_WHERE, ANSWER_ICONS.lands],
+      ['familyHelper', ['me', ...HELPERS], ANSWER_ICONS.familyHelper],
+      ['familyShare', HELPER_SHARES, ANSWER_ICONS.familyShare],
       ['payLoans', [...PAY_LOANS, 'none'], ANSWER_ICONS.payLoans],
       ['banks', [...PAY_BANKS, 'other'], ANSWER_ICONS.banks]
    ];

@@ -148,6 +148,7 @@ const PrivacyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy/page'))
 const PrivacyPolicyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy-policy/page'));
 const Profile = /* @__PURE__ */ walletPage(() => import('@/app/profile/page'));
 const ProofPreview = /* @__PURE__ */ lazyPage(() => import('@/app/proof/ProofPreview'));
+const MyFamilyPage = /* @__PURE__ */ lazyPage(() => import('@/app/family/page'));
 const MyPapersPage = /* @__PURE__ */ lazyPage(() => import('@/app/papers/page'));
 const ProofRequestPage = /* @__PURE__ */ lazyPage(() => import('@/app/proof/page'));
 const PublicGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/learn/[slug]/page'));
@@ -778,6 +779,17 @@ export default function App() {
                   <ProtectedRoute>
                      <RoleGuard>
                         <MyPapersPage />
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The link to send someone before Emma's call: the "Your family" card, with their answer in it when there is one. */}
+            <Route
+               path="/family"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <MyFamilyPage />
                      </RoleGuard>
                   </ProtectedRoute>
                }
