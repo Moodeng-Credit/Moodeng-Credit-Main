@@ -356,7 +356,16 @@ describe('MoneyLeftBlock', () => {
       expect(payBox()).toContain('about ₱21,800One half-month payslip, doubled');
    });
    it('what the box cannot show is one tap further: only the other people answered, loans no payslip line names', () => {
-      const pay_answers = { gross: 25000, net: 20000, loans: ['sss'], loan_month: 1200, months_left: 'lt4', advance: 0, paluwagan: 0, remit: 0 };
+      const pay_answers = {
+         gross: 25000,
+         net: 20000,
+         loans: ['sss'],
+         loan_month: 1200,
+         months_left: 'lt4',
+         advance: 0,
+         paluwagan: 0,
+         remit: 0
+      };
       draw({ about_others: 2, pay_answers });
       openMore();
       expect(text('household-who')).toBe('Them + 2 others. Kids: not asked yet');

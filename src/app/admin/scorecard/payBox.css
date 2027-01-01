@@ -271,6 +271,17 @@ button.pb-slice:focus-visible {
 .pb-over .pb-band [data-half] {
    background: repeating-linear-gradient(135deg, #ffe9ab 0 8px, var(--bento-butter) 8px 16px);
 }
+/* Only the high end of our estimate is past the edge: pale, not the colour of a question. */
+.pb-over[data-maybe] {
+   border-color: var(--bento-rice-edge);
+   background: #fffcf5;
+}
+.pb-over[data-maybe] > p {
+   color: var(--bento-ink);
+}
+.pb-over[data-maybe] .pb-band [data-half] {
+   background: repeating-linear-gradient(135deg, #d8ebfe 0 8px, #fffcf5 8px 16px);
+}
 .pb .pb-none {
    margin: 6px 2px 0;
    font-size: 13px;

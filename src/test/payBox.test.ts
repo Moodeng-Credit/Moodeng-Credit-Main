@@ -159,7 +159,10 @@ describe('the blocks', () => {
       // Typed: ₱7,000 taken and no loan named. The payslip: the same kind of hole, and it is loans by name.
       expect(ask(null)?.gapPhp).toBe(boxOf(user)!.taken.find((b) => b.key === 'unknown')!.php);
       expect(ask(SLIP)).toBeNull();
-      const odd = slip(20000, [['government', [['SSS', 1500]]], ['unexplained', [['SC-023', 1800]]]]);
+      const odd = slip(20000, [
+         ['government', [['SSS', 1500]]],
+         ['unexplained', [['SC-023', 1800]]]
+      ]);
       expect(ask(odd)?.gapPhp).toBe(boxOf(user, odd)!.taken.find((b) => b.key === 'unknown')!.php);
    });
    it('no month of pay, no box', () => expect(boxOf({ about_kids: 1 })).toBeNull());
@@ -234,6 +237,13 @@ describe('the picture', () => {
       act(() => part('rent').click());
       expect(host.querySelectorAll('.pb-behind')).toHaveLength(1);
       expect(host.textContent).not.toMatch(/null|undefined|NaN/);
+   });
+   it('only the high end of the estimate is past the edge: said, and nothing to ask about', () => {
+      const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(6000, 1000, 1000) }, SLIP)!;
+      act(() => root.render(h(PayBoxView, { box })));
+      const over = host.querySelector<HTMLElement>('[data-testid="pay-box-over"]');
+      expect(over?.textContent).toBe('Up to ₱2,100 more than their payOnly if the family costs the most we think it can.');
+      expect(over?.dataset.maybe).toBe('true');
    });
    it('past the edge is said in words, with what to do', () => {
       const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;

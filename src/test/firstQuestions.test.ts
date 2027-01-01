@@ -189,7 +189,10 @@ describe('a new borrower', () => {
       });
       await tap((b) => b.textContent === 'I agree');
       expect(w.saves).toEqual([['save_household_pledge', { p_declared: true, p_who: 'Ana Santos' }]]);
-      expect(w.events.at(-1)).toEqual(['household_pledge_step', { action: 'answered', source: 'signup', where: 'connect', has_account: true, declared: true }]);
+      expect(w.events.at(-1)).toEqual([
+         'household_pledge_step',
+         { action: 'answered', source: 'signup', where: 'connect', has_account: true, declared: true }
+      ]);
       expect(text()).toContain('the connect page');
    });
 

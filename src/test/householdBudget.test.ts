@@ -165,7 +165,9 @@ describe('buildHouseholdBudget', () => {
       expect(of({ about_kids_in_school: 0, ...at })).toMatchObject({ kidsInSchool: 0, needsPhp: 5890, needsHighPhp: 9300 });
       // More than the kids they have, or another number of kids since: open again, as if never asked.
       expect(of({ about_kids_in_school: 4, ...at })).toMatchObject({ kidsInSchool: null, needsPhp: 5890, needsHighPhp: 9300 + 2700 });
-      const change = (day: string, kids_was: number) => ({ family_changes: [{ kids_was, others_was: 0, kids: 3, others: 1, at: `2027-01-${day}T00:00:00Z` }] });
+      const change = (day: string, kids_was: number) => ({
+         family_changes: [{ kids_was, others_was: 0, kids: 3, others: 1, at: `2027-01-${day}T00:00:00Z` }]
+      });
       expect(of({ about_kids_in_school: 2, ...at, ...change('07', 2) })?.kidsInSchool).toBeNull();
       expect(of({ about_kids_in_school: 2, ...at, ...change('07', 3) })?.kidsInSchool).toBe(2);
       expect(of({ about_kids_in_school: 2, ...at, ...change('03', 2) })?.kidsInSchool).toBe(2);
@@ -558,7 +560,13 @@ describe('their payslips added up to a month', () => {
       expect(payGapOf(typed, { gross: 24000, net: 15000 })?.text).toContain('(₱24,000 pay, ₱15,000 received on the payslips)');
    });
    it('asks on the payslips the pay box shows: never about a loan that stands on them', () => {
-      const part = (key: BarPart['key'], php: number, lines: BarPart['lines'] = []): BarPart => ({ key, label: key, php, share: php / 24000, lines });
+      const part = (key: BarPart['key'], php: number, lines: BarPart['lines'] = []): BarPart => ({
+         key,
+         label: key,
+         php,
+         share: php / 24000,
+         lines
+      });
       const month = (unexplained: number, over: Partial<PayslipsTotal> = {}): PayslipsTotal => ({
          count: 2,
          days: 30,
@@ -592,7 +600,10 @@ describe('their payslips added up to a month', () => {
       // They named a loan no line names: that is the one.
       expect(gap(month(5500), { loans: ['company'], loan_month: 5000, months_left: 'lt4' })).toBeNull();
       // The payslips give only a total: the rates and the loans they named, on the payslips' own numbers.
-      expect(gap(month(0, { detail: 'total', bar: [part('unexplained', 9000), part('left', 15000)] }))).toMatchObject({ takenPhp: 9000, gapPhp: 6825 });
+      expect(gap(month(0, { detail: 'total', bar: [part('unexplained', 9000), part('left', 15000)] }))).toMatchObject({
+         takenPhp: 9000,
+         gapPhp: 6825
+      });
       // Another currency: the rates say nothing about it.
       expect(gap(month(1600), {}, 'IDR')).toBeNull();
    });

@@ -111,6 +111,8 @@ export function PayBoxView({
    const perRow = narrow ? 3 : 6;
    const { taken, above, below } = slicesOf(box, 40 + Math.ceil(box.people.length / perRow) * 56);
    const over = overText(box.over);
+   // Only the high end of a guess runs over: said, and nothing to ask about.
+   const maybe = box.over.low === 0;
    const about = box.about ? 'about ' : '';
 
    const draw = (s: Slice) => {
@@ -216,12 +218,12 @@ export function PayBoxView({
             {above.map(draw)}
          </div>
          {over ? (
-            <div className="pb-over" data-testid="pay-box-over">
+            <div className="pb-over" data-maybe={maybe || undefined} data-testid="pay-box-over">
                <p>
-                  <TriangleAlert aria-hidden="true" strokeWidth={2.6} />
+                  {maybe ? null : <TriangleAlert aria-hidden="true" strokeWidth={2.6} />}
                   <span>
                      <Peso>{over}</Peso>
-                     <small>Ask how they cover it.</small>
+                     <small>{maybe ? 'Only if the family costs the most we think it can.' : 'Ask how they cover it.'}</small>
                   </span>
                </p>
                {below.map(draw)}
