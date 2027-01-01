@@ -7,6 +7,7 @@ import { useCallComesFirst } from '@/hooks/useCallComesFirst';
 import { useCallLesson } from '@/hooks/useCallLesson';
 import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
 import { useVideoQuestions } from '@/hooks/useVideoQuestions';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { callLessonDue } from '@/lib/callLesson';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
@@ -143,6 +144,7 @@ export default function ConnectBeforeKyc() {
 
    // Indonesia track: its own, longer onboarding (/id/onboarding) replaces this one.
    const idTrack = useIdTrackStatus();
+   const walletAtSend = useWalletMadeAtSend();
 
    // "3 things to know before your call" (switch call_lesson): once per person, right before the booking.
    // Off (or the switch RPC failing) = this screen exactly as before.
@@ -177,10 +179,12 @@ export default function ConnectBeforeKyc() {
    // Journey v2: proof of income + the 3 videos (and the AI check) come before onboarding.
    if (!isPreview && needsJourneyV2(gate.v2) && !isPending) return <Navigate replace to={JOURNEY_V2_PATH} />;
    // Pre-screening path (affiliate link): Facebook first (the contact page below), then the pre-screening,
-   // then the team's ✅. After the ✅, the wallet comes before the rest (about you, goal, call).
+   // then the team's ✅. After the ✅, the wallet comes before the rest (about you, goal, call), unless it is made for
+   // them when they send their request (switch wallet_last).
    if (!isPreview && !isPending && !isRejected) {
       if (needsPrescreen(gate.prescreen) && user.hasVerifiedContact) return <Navigate replace to={PRESCREEN_PATH} />;
-      if (gate.prescreen?.on_path && gate.prescreen.done && !hasWalletAddressOnAccount(user)) {
+      if (gate.prescreen?.on_path && gate.prescreen.done && !hasWalletAddressOnAccount(user) && !walletAtSend.later) {
+         if (walletAtSend.isLoading) return <ConnectLoading />;
          return <Navigate replace state={{ returnTo: 'connect' }} to="/onboarding/wallet" />;
       }
    }

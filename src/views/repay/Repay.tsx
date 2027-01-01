@@ -42,6 +42,7 @@ import { FilmSparkles } from '@/components/waiting/FilmSparkles';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { LIMIT_CLAIMS_QUERY_KEY } from '@/hooks/useLimitClaims';
@@ -1138,6 +1139,7 @@ export default function Repay() {
    const { modal: verifyModal } = useVerifyYourself('repay');
    const journey = useVerificationJourney();
    const hasCompletedBaseWalletSetup = baseWalletLock.isConfirmedBorrowerWallet;
+   const walletAtSend = useWalletMadeAtSend();
    const hasPaidBefore = usePreviewLoans ? previewAllPaid : paidLoans(repayLoans, user.id).length > 0;
    // Nothing to pay and never had a loan: their next step in the words home uses, not in words of this page.
    const nextInstead = useNextStepInstead(
@@ -1174,7 +1176,7 @@ export default function Repay() {
                     journey.title
                  )
            }
-         : !hasCompletedBaseWalletSetup
+         : !hasCompletedBaseWalletSetup && !walletAtSend.later
            ? {
                 actionLabel: 'Add Wallet',
                 body: 'You are verified. Set up your Instant Wallet (or connect a Base Account) so loans and repayments can stay tied to your Moodeng account.',

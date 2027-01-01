@@ -11,8 +11,11 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  * up by the request board's usual "no wallet" path, so nobody gets stuck either way.
  */
 export const fetchWalletLast = async (): Promise<boolean> => {
-   const { data, error } = await getSupabaseBrowserClient().rpc('get_wallet_last');
-   return !error && data === true;
+   const ask = () => getSupabaseBrowserClient().rpc('get_wallet_last');
+   let answer = await ask();
+   // One blip must not send a new borrower to the wallet page: asked once more before it counts as "off".
+   if (answer.error) answer = await ask();
+   return !answer.error && answer.data === true;
 };
 
 export function useWalletLast(): { walletLast: boolean; isLoading: boolean } {

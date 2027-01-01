@@ -17,6 +17,7 @@ import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder'
 import { SetPasswordForm } from '@/components/auth/SetPasswordForm';
 
 import { useAuthProvider } from '@/hooks/useAuthProvider';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useNotificationPrefs } from '@/hooks/useNotificationPrefs';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
@@ -1565,6 +1566,7 @@ export default function AccountSettings() {
 
    const instantWallet = useCreateInstantWallet('account-settings');
    const hasWallet = Boolean(user?.walletAddress);
+   const walletAtSend = useWalletMadeAtSend();
    const isInstantWallet = user?.walletProvider === OPENFORT_WALLET_PROVIDER;
    // Borrowers can now create an Instant Wallet as well as connect a Base Account, so the old
    // "Connect Base Account" label misdescribed the screen it opens.
@@ -1886,7 +1888,7 @@ export default function AccountSettings() {
               ? 'Password & sign-in'
               : 'Sign in with a code'
            : 'Sign-in',
-      wallet: hasWallet ? `${walletLabel} · ${truncateAddress(user?.walletAddress || '')}` : 'No wallet connected',
+      wallet: hasWallet ? `${walletLabel} · ${truncateAddress(user?.walletAddress || '')}` : walletAtSend.later ? 'No wallet yet' : 'No wallet connected',
       notifications: `${activeNotificationCount} of 3 preferences enabled`
    };
 
@@ -2272,6 +2274,11 @@ export default function AccountSettings() {
                                        </button>
                                     )}
                                  </>
+                              ) : walletAtSend.later ? (
+                                 <div className="min-w-0 flex-1">
+                                    <p className="text-md-b1 font-semibold text-md-heading">No wallet yet</p>
+                                    <p className="text-md-b2 font-medium text-md-neutral-1200">We make it when you send a loan request.</p>
+                                 </div>
                               ) : (
                                  <>
                                     <div className="min-w-0 flex-1">
@@ -2294,6 +2301,7 @@ export default function AccountSettings() {
                                someone discovers they have no wallet app to reconnect with, and
                                before this the only offer was "connect one you already own". */}
                            {!hasWallet &&
+                           !walletAtSend.later &&
                            instantWallet.isConfigured &&
                            (!isBorrower || (WALLET_FACE_GATE_ENABLED && isLikelyPhilippines(locale))) ? (
                               <div className="flex flex-col gap-md-2 border-t border-md-neutral-300 px-md-3 py-md-3">

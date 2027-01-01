@@ -32,6 +32,13 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Your wallet is not ready yet': 'Hindi pa handa ang wallet mo', // FIL: native check
+   'Your request is saved.': 'Naka-save ang request mo.', // FIL: native check
+   'This is taking too long. Your request is saved.': 'Masyado nang matagal. Naka-save ang request mo.', // FIL: native check
+   'Still working. Keep this page open.': 'Ginagawa pa. Huwag isara ang page na ito.', // FIL: native check
+   'No wallet yet': 'Wala pang wallet', // FIL: native check
+   'We make it when you send a loan request.': 'Ginagawa namin ito kapag nag-send ka ng loan request.', // FIL: native check
+   'Your loan shows here when it arrives': 'Makikita rito ang loan mo kapag dumating na', // FIL: native check
    'Here to borrow instead?': 'Gusto mo palang humiram?', // FIL: native check
    'We could not load your loans': 'Hindi namin ma-load ang mga loan mo', // FIL: native check
    'Nothing here': 'Walang laman dito', // FIL: native check

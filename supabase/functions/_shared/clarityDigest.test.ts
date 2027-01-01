@@ -3,6 +3,8 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import {
    cleanPath,
    composeDigest,
+   DIGEST_PROMPT,
+   digestPrompt,
    frictionLines,
    frictionRows,
    funnelLines,
@@ -249,4 +251,19 @@ Deno.test('request outcomes: who cancelled, open requests wait on the team, canc
    // Waiting people aren't also listed as "stopped partway".
    assertEquals(stuckLines([open, teamCancelled].map((p) => p), NOW), []);
    assertEquals(waitingLines([], NOW), []);
+});
+
+Deno.test('wallet last: "connect wallet" is never what a person is missing, and the AI is not told it is a step', () => {
+   const at = Date.parse('2026-12-30T00:00:00Z');
+   const people: Person[] = [
+      { username: 'maria', method: 'Facebook', browser: 'Chrome', os: 'android', locale: 'fil', steps: [{ step: 'Signed up', at: new Date(at).toISOString() }], request: null }
+   ];
+   const run = (walletLast?: boolean) => composeDigest({ now: at + 5 * 3600000, days: 3, people, clarity: null, prev: null, walletLast }).lines.join('\n');
+   assertEquals(run(), run(false));
+   assertEquals(run().includes("hasn't: connect Messenger, connect wallet, ask to borrow"), true);
+   assertEquals(run().includes('Turned on push, Wallet connected, Asked'), true);
+   assertEquals(run(true).includes("hasn't: connect Messenger, ask to borrow"), true);
+   assertEquals(/wallet/i.test(run(true)), false);
+   assertEquals(digestPrompt(false), DIGEST_PROMPT);
+   assertEquals(digestPrompt(true).includes('turn on push reminders, ask to borrow'), true);
 });

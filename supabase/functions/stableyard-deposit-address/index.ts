@@ -1,12 +1,14 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { handlePayAbroad, isPayAbroadAction } from './payAbroad.ts';
 import { handleRelay, isRelayAction } from './relay.ts';
 
 // The Relay bridge for cash-outs and repayments that leave Base: Walt (Indonesia track, BNB Chain)
 // and Send to Maya (Philippines, Solana). See ./relay.ts.
 //
 // POST { relay: 'cashout_quote' | 'cashout_sent' | 'repay_quote' | 'status' | 'latest' | 'maya_save' | ... }
+// POST { payAbroad: 'people' | 'sellers', ... } → Admin → Repay from abroad, team only. See ./payAbroad.ts.
 //
 // The name is historical: this function used to serve Stableyard (deposit addresses, bank and bank-QR
 // cash-out, their webhook). Stableyard was removed on 2026-12-11; the name stays because the app calls
@@ -33,6 +35,13 @@ serve(async (req) => {
    if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
    const body = await req.json().catch(() => ({}));
+
+   if (isPayAbroadAction(body?.payAbroad)) {
+      const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+      if (!token) return json({ error: 'Missing authorization token' }, 401);
+      return handlePayAbroad(admin, token, body, json);
+   }
 
    if (isRelayAction(body?.relay)) {
       const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

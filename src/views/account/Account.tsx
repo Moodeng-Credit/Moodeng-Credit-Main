@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import ReservedSlot from '@/components/ReservedSlot';
 import UserAvatar from '@/components/UserAvatar';
 import GoVerifyButton from '@/components/verification/GoVerifyButton';
@@ -304,6 +305,7 @@ export default function Account() {
 
    const displayName = user?.displayName || user?.username || 'User';
    const hasWallet = Boolean(user?.walletAddress);
+   const walletAtSend = useWalletMadeAtSend();
    const isLender = user?.userRole === 'lender';
    // The wallet card below needs to know if a borrower owes (Add money → /repay); this page doesn't read loans otherwise.
    useLoanToRepay({ fetchIfMissing: !isLender && hasWallet });
@@ -415,7 +417,7 @@ export default function Account() {
                   </button>
                </div>
                {/* Its own full-width row: next to Help it squeezed the name and badge on phones. */}
-               {!hasWallet ? (
+               {!hasWallet && !walletAtSend.later && !walletAtSend.isLoading ? (
                   <button
                      type="button"
                      onClick={() => navigate('/onboarding/wallet')}

@@ -19,9 +19,12 @@ import { checkCoinbaseKeysReachability } from '@/lib/coinbaseReachability';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { isStaleChunkError, reloadOnceForStaleChunk } from '@/lib/staleChunkReload';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
+import { PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 import { getBaseAccountConnector, getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { useCreateInstantWallet, useOpenfort, type WalletSetupPhase } from '@/lib/web3/openfort';
 import type { RootState } from '@/store/store';
+import ConnectLoading from '@/views/onboarding/ConnectLoading';
 import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import WalletConnectHelp from '@/views/onboarding/WalletConnectHelp';
@@ -50,6 +53,7 @@ export default function ConnectWallet() {
    const { showToast } = useToast();
    const { locale } = useLocalization();
    const openfort = useOpenfort();
+   const walletAtSend = useWalletMadeAtSend();
    const [pendingKey, setPendingKey] = useState<WalletConnectorKey | null>(null);
    const [selectedKey, setSelectedKey] = useState<WalletConnectorKey | null>(null);
    const [userInitiatedConnection, setUserInitiatedConnection] = useState(false);
@@ -181,6 +185,13 @@ export default function ConnectWallet() {
    // again — offering "create" against an existing wallet only produces errors and confusion.
    if (!isPreview && role === 'borrower' && getBaseWalletLockStatus(user).isConfirmedBorrowerWallet) {
       return <Navigate to="/onboarding/wallet/connected" replace state={{ returnTo }} />;
+   }
+
+   // Wallet last: hers is made when she sends her loan request. An old link or a typed address leads to her real next step.
+   // Only someone who came here to repay still sets one up now.
+   if (!isPreview && returnTo !== 'repay') {
+      if (walletAtSend.isLoading) return <ConnectLoading />;
+      if (walletAtSend.later) return <Navigate to={PRE_KYC_CONNECT_PATH} replace state={{ returnTo }} />;
    }
 
    if (role === 'borrower') {

@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type BotStage, type BotUserRow, borrowReply, borrowStep, botStage, type LoanState, NO_LOANS, nextStepReply, withBookHere } from './botNextStep.ts';
+import { type BotStage, type BotUserRow, borrowReply, borrowStep, botStage, loadBorrowSteps, loadNextStep, loadPerson, type LoanState, NO_LOANS, nextStepReply, withBookHere } from './botNextStep.ts';
+import { fakeBotDb } from './testBotDb.ts';
 
 const borrower = (over: Partial<BotUserRow> = {}): BotUserRow => ({
    user_role: 'borrower',
@@ -104,4 +105,89 @@ Deno.test('botStage: a rejected borrower gets no borrower steps', () => {
    const reply = nextStepReply('rejected', 'en');
    assertEquals(reply.buttons.length, 0);
    assertEquals(borrowReply('rejected', NO_LOANS, 'en').buttons.length, 0);
+});
+
+// ── wallet last (walletLast.ts) ─────────────────────────────────────────────────────────────────────────────────────
+
+const noWallet = (over: Partial<BotUserRow> = {}) => borrower({ wallet_address: null, ...over });
+const WALLET = /wallet/i;
+
+Deno.test('wallet last: no wallet is no step, she is where she would be with one', () => {
+   const people: [Partial<BotUserRow>, boolean][] = [
+      [{}, true],
+      [{ messenger_verified_at: null }, true],
+      [{ messenger_verified_at: null, whatsapp_verified_at: '2026-10-01T00:00:00Z' }, true],
+      [{ income_type: null }, true],
+      [{ loan_access_status: 'pending' }, true],
+      [{ loan_access_status: 'approved' }, false],
+      [{ didit_id_status: 'In Review' }, false],
+      [{ didit_submitted_at: '2026-10-20T00:00:00Z' }, false]
+   ];
+   for (const [over, gated] of people) {
+      assertEquals(botStage(noWallet(over), gated, 3), 'wallet');
+      assertEquals(botStage(noWallet(over), gated, 3, true), botStage(borrower(over), gated, 3));
+   }
+   // Lenders and people we turned down: the same either way.
+   assertEquals(botStage(noWallet({ user_role: 'lender' }), true, 3, true), 'lender');
+   assertEquals(botStage(noWallet({ loan_access_status: 'rejected' }), true, 3, true), 'rejected');
+});
+
+Deno.test('wallet last: no reply names the wallet, and every one still fits Messenger', () => {
+   const states: LoanState[] = [NO_LOANS, { ...NO_LOANS, requested: true }, active, { ...NO_LOANS, repaidCount: 3 }];
+   for (const stage of STAGES.filter((s) => s !== 'wallet'))
+      for (const locale of ['en', 'fil'] as const) {
+         const texts = [nextStepReply(stage, locale, 'Maria', 2, true), ...states.map((s) => borrowReply(stage, s, locale, 'Maria', 2, true))];
+         for (const r of texts) {
+            assert(!WALLET.test(JSON.stringify(r)), `${stage}/${locale}: ${r.text}`);
+            assert(r.text.length <= 640);
+         }
+      }
+});
+
+Deno.test('switch off: the words are the ones of before', () => {
+   const has = (text: string, part: string) => assert(text.includes(part), text);
+   has(nextStepReply('wallet', 'en').text, '📍 Your next step (1 of 3): set up your wallet. It takes a few seconds, and your loan arrives there.');
+   has(nextStepReply('wallet', 'fil').text, '📍 Susunod mong hakbang (1 sa 3): i-set up ang wallet mo. Ilang segundo lang, at doon papasok ang loan mo.');
+   has(nextStepReply('unlinked', 'en').text, '2. In the app: set up your wallet → connect Messenger → tell us about you → book a 15-min video call.\n3. After');
+   has(nextStepReply('unlinked', 'fil').text, '2. Sa app: i-set up ang wallet → i-connect ang Messenger → magkuwento tungkol sa iyo → mag-book ng 15-min video call.\n3. Pag');
+   has(nextStepReply('messenger', 'en').text, '(2 of 3): connect Messenger');
+   has(nextStepReply('about', 'fil').text, '(2 sa 3): magkuwento');
+   has(nextStepReply('book_call', 'en').text, '(3 of 3): book your 15-min video call');
+   has(borrowReply('wallet', NO_LOANS, 'en').text, '👉 2. Set up your wallet, connect Messenger, tell us about you');
+   has(borrowReply('wallet', NO_LOANS, 'en').text, 'Now: set up your wallet. It takes a few seconds.');
+   has(borrowReply('book_call', NO_LOANS, 'fil').text, '✅ I-set up ang wallet, i-connect ang Messenger, magkuwento tungkol sa iyo');
+});
+
+Deno.test('switch on: the same replies without the wallet', () => {
+   const has = (text: string, part: string) => assert(text.includes(part), text);
+   has(nextStepReply('unlinked', 'en', null, 0, true).text, '2. In the app: connect Messenger → tell us about you → book a 15-min video call.');
+   has(nextStepReply('unlinked', 'fil', null, 0, true).text, '2. Sa app: i-connect ang Messenger → magkuwento tungkol sa iyo → mag-book');
+   has(nextStepReply('messenger', 'en', null, 0, true).text, '(1 of 2): connect Messenger');
+   has(nextStepReply('about', 'fil', null, 0, true).text, '(1 sa 2): magkuwento');
+   has(nextStepReply('book_call', 'en', null, 0, true).text, '(2 of 2): book your 15-min video call');
+   has(borrowReply('about', NO_LOANS, 'en', null, 0, true).text, '👉 2. Connect Messenger, tell us about you');
+   has(borrowReply('about', NO_LOANS, 'fil', null, 0, true).text, '👉 2. I-connect ang Messenger, magkuwento tungkol sa iyo');
+});
+
+Deno.test('a person read from the database: switch off, on, down, and the Indonesia track', async () => {
+   const user = { ...noWallet(), id: 'u', is_test: false, display_name: 'Maria Santos' };
+   const bot = { messenger_booking_bot: 'on' };
+   const off = fakeBotDb({ user, gated: true, settings: bot });
+   const was = await loadNextStep(off.svc, 'c', 'en');
+   assertEquals(was.stage, 'wallet');
+   assert(!was.reply.text.includes('type BOOK'));
+   assertEquals(off.reads.filter((r) => r.endsWith(':wallet_last')).length, 1);
+
+   const on = { ...bot, wallet_last: 'on' };
+   const now = await loadNextStep(fakeBotDb({ user, gated: true, settings: on }).svc, 'c', 'en');
+   assertEquals(now.stage, 'book_call');
+   assert(now.reply.text.includes('type BOOK') && !WALLET.test(JSON.stringify(now.reply)));
+   const steps = await loadBorrowSteps(fakeBotDb({ user, gated: true, settings: on }).svc, 'c', 'fil');
+   assert(steps.reply.text.includes('👉 3. 15-min video call') && !WALLET.test(JSON.stringify(steps.reply)));
+   // Nobody yet: the sign-up words.
+   assert(!WALLET.test((await loadNextStep(fakeBotDb({ settings: on }).svc, 'c', 'en')).reply.text));
+
+   assertEquals((await loadNextStep(fakeBotDb({ user, gated: true, settings: on, settingsDown: true }).svc, 'c', 'en')).stage, 'wallet');
+   const indo = await loadPerson(fakeBotDb({ user: { ...user, market: 'ID' }, gated: true, settings: on }).svc, 'c', 'en');
+   assertEquals([indo.stage, indo.walletLast], ['wallet', false]);
 });

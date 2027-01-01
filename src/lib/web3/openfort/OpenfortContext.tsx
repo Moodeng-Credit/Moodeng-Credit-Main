@@ -48,9 +48,9 @@ interface OpenfortContextValue {
    gateCode: string | null;
    /**
     * Provision (or recover) the wallet from a user tap, lock it to the account, resolve to the address.
-    * `onPhase` hears each real stage so the screen can show progress.
+    * `onPhase` hears each real stage so the screen can show progress. `quiet`: the screen shows `error` itself, no toast over it.
     */
-   connect: (onPhase?: (phase: WalletSetupPhase) => void) => Promise<string | null>;
+   connect: (onPhase?: (phase: WalletSetupPhase) => void, options?: { quiet?: boolean }) => Promise<string | null>;
    /** Clear the local signer + Openfort auth (does not unlock or delete the wallet). */
    disconnect: () => Promise<void>;
    /** Send USDC as a sponsored, gasless userOp. Returns the tx/userOp hash. */
@@ -95,7 +95,7 @@ export function OpenfortProvider({ children }: { children: ReactNode }) {
       };
    }, [configured, storedWalletProvider]);
 
-   const connect = useCallback(async (onPhase?: (phase: WalletSetupPhase) => void): Promise<string | null> => {
+   const connect = useCallback(async (onPhase?: (phase: WalletSetupPhase) => void, { quiet = false }: { quiet?: boolean } = {}): Promise<string | null> => {
       if (!configured) {
          setError('The Instant Wallet is not available right now.');
          return null;
@@ -135,7 +135,7 @@ export function OpenfortProvider({ children }: { children: ReactNode }) {
             setAddress(null);
             setError(message);
             setStatus('error');
-            showToast(TOAST_TYPES.ERROR, "Couldn't finish setting up your wallet", message);
+            if (!quiet) showToast(TOAST_TYPES.ERROR, "Couldn't finish setting up your wallet", message);
             return null;
          }
 
@@ -160,7 +160,7 @@ export function OpenfortProvider({ children }: { children: ReactNode }) {
          setStatus('error');
          // Inline message + an active toast, so a struggling borrower can't miss that it failed
          // and what to do next.
-         showToast(TOAST_TYPES.ERROR, "Couldn't create your wallet", message);
+         if (!quiet) showToast(TOAST_TYPES.ERROR, "Couldn't create your wallet", message);
          return null;
       }
    }, [configured, dispatch, showToast]);

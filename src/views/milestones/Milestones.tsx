@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 
 import { useRecordedMilestonesState } from '@/hooks/useRecordedMilestones';
 
@@ -413,7 +414,8 @@ export default function Milestones() {
    const hasUnlockedMilestones = milestones.some((milestone) => milestone.status === 'unlocked');
    const isVerified = isUserVerified(user) || isPreview;
    const baseWalletLock = getBaseWalletLockStatus(user);
-   const hasCompletedBaseWalletSetup = isPreview || baseWalletLock.isConfirmedBorrowerWallet;
+   const walletAtSend = useWalletMadeAtSend();
+   const hasCompletedBaseWalletSetup = isPreview || baseWalletLock.isConfirmedBorrowerWallet || walletAtSend.later;
    const hasFinishedBorrowerSetup = isVerified && hasCompletedBaseWalletSetup;
    const { modal: verifyModal } = useVerifyYourself('milestones');
    // Not verified yet: their next step on the way to a first loan, same as everywhere else.
