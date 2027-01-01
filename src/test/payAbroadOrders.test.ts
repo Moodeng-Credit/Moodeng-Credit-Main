@@ -176,6 +176,31 @@ describe('the team’s box for an order', () => {
       expect(open?.disabled).toBe(true);
    });
 
+   it('reads a screenshot that is pasted, and leaves pasted text alone', async () => {
+      list([order()]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const form = box.querySelector('[data-testid="abroad-payto"]') as HTMLElement;
+      const paste = (files: File[]) => {
+         const event = new Event('paste', { bubbles: true, cancelable: true });
+         Object.defineProperty(event, 'clipboardData', { value: { files } });
+         return event;
+      };
+      // Text on the clipboard (a name typed over): nothing is sent anywhere.
+      await act(async () => void form.dispatchEvent(paste([])));
+      expect(io.invoke.mock.calls.filter(([, a]) => a.body.payAbroad === 'order_shot')).toHaveLength(0);
+      const shot = paste([new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' })]);
+      await act(async () => void form.dispatchEvent(shot));
+      for (let i = 0; i < 20; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+      expect(shot.defaultPrevented).toBe(true);
+      const sent = io.invoke.mock.calls.find(([, a]) => a.body.payAbroad === 'order_shot')?.[1].body;
+      expect(sent).toMatchObject({
+         payAbroad: 'order_shot',
+         orderId: '33333333-3333-4333-8333-333333333333',
+         mime: 'image/png',
+         image: 'AQID'
+      });
+   });
+
    it('when the receipt is in, shows it and the one tap that is the team’s', async () => {
       list([
          order({ status: 'sent', pay_to_name: 'Lei Wai Keong', pay_to_number: '6600 0001', receiptUrl: 'https://example.test/receipt.jpg' })
