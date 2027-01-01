@@ -8,6 +8,7 @@ import mkcert from 'vite-plugin-mkcert';
 import { libraryFilesPlugin } from './scripts/libraryFiles';
 import { routePreloadsPlugin } from './scripts/routePreloads';
 import { stableChunks, wordsApartPlugin } from './scripts/stableChunks';
+import { steadyNamesPlugin } from './scripts/steadyNames';
 
 const require = createRequire(import.meta.url);
 
@@ -110,6 +111,7 @@ export default defineConfig(() => {
          isLocal ? mkcert() : null,
          routePreloadsPlugin(() => readFileSync(path.resolve(__dirname, 'src/App.tsx'), 'utf8')),
          libraryFilesPlugin(__dirname),
+         steadyNamesPlugin(),
          wordsApartPlugin(__dirname),
          forceExitAfterBuildPlugin()
       ].filter(Boolean),
