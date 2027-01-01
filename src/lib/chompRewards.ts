@@ -181,6 +181,9 @@ export function parseLevelReward(data: unknown): LevelReward | null {
    return reward.points > 0 || reward.bonus || reward.lucky || reward.pandesal ? reward : null;
 }
 
+/** The server counts a level only when it comes at least 3 seconds after the start or the level before it: this long, to be sure. */
+export const PROOF_GAP_MS = 3200;
+
 // A new run of the game (Play / Play again). null when signed out or anything fails: the game plays on.
 export async function startChompSession(): Promise<string | null> {
    if (!isSupabaseBrowserConfigured()) return null;

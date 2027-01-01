@@ -9,6 +9,7 @@ import { pdlLang } from '@/views/pandesal/strings';
 import { useTansanCopy } from '@/views/tansan/context';
 import { Felt, FeltStill, Hand } from '@/views/tansan/Felt';
 import type { RushResult, RushState } from '@/views/tansan/rush/api';
+import { HowPic } from '@/views/tansan/rush/HowPic';
 import { type News, resultOf } from '@/views/tansan/rush/model';
 import { BITS } from '@/views/tansan/rush/more';
 import { BreadPic, GuestPic, GuestPlay, StarPic } from '@/views/tansan/rush/Pic';
@@ -42,17 +43,8 @@ const Guest = ({
    </span>
 );
 
-const NewsPic = ({ n }: { n: News }) => {
-   if (n.pic === 'how')
-      return (
-         <>
-            <Guest who="pio" want={['pandesal']} />
-            <span className="pan demo">
-               <BreadPic b="pandesal" style={{ left: '31%', top: '-2%' }} />
-               <Hand />
-            </span>
-         </>
-      );
+const NewsPic = ({ n, rm }: { n: News; rm: boolean }) => {
+   if (n.pic === 'how') return <HowPic rm={rm} />;
    if (n.pic === 'two')
       return (
          <>
@@ -80,6 +72,7 @@ export function NewsCard({
    news,
    title,
    t,
+   rm,
    busy,
    onGo,
    onClose
@@ -87,6 +80,7 @@ export function NewsCard({
    news: News[];
    title: string;
    t: RushT;
+   rm: boolean;
    busy: boolean;
    onGo: () => void;
    onClose: () => void;
@@ -114,10 +108,15 @@ export function NewsCard({
             {news.map((n) => (
                <div key={n.key + (n.bread ?? '')} className="newsrow">
                   <div className="npic" aria-hidden="true">
-                     <NewsPic n={n} />
+                     <NewsPic n={n} rm={rm} />
                   </div>
                   <p className="line">{t(n.key, n.vars)}</p>
-                  {n.pic === 'how' ? <p className="line sm">{t('how2')}</p> : null}
+                  {n.pic === 'how' ? (
+                     <>
+                        <p className="line sm">{t('how2')}</p>
+                        <p className="line sm">{t('how3')}</p>
+                     </>
+                  ) : null}
                </div>
             ))}
             <div className="ft">

@@ -5,7 +5,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { QueryClientContext } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { PANDESAL_KEYS } from '@/views/pandesal/apiContext';
 import { pdlLang } from '@/views/pandesal/strings';
@@ -14,7 +14,7 @@ import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/co
 import { type RushRun, type RushState, useRushApi } from '@/views/tansan/rush/api';
 import { type Ended, NewsCard, ResultCard } from '@/views/tansan/rush/Cards';
 import Level, { type RushOutcome } from '@/views/tansan/rush/Level';
-import { afterFinish, type News, newsMark, newsOf, newsSeen } from '@/views/tansan/rush/model';
+import { afterFinish, HOW_NEWS, type News, newsMark, newsOf, newsSeen } from '@/views/tansan/rush/model';
 import { crowdOf } from '@/views/tansan/rush/poses';
 import '@/views/tansan/rush/rush.css';
 import { openShop } from '@/views/tansan/rush/scene';
@@ -38,6 +38,10 @@ export default function RushPage() {
    const [collected, setCollected] = useState(0);
    const [came, setCame] = useState<number | null>(null);
    const [news, setNews] = useState<{ which: number; list: News[] } | null>(null);
+   // "How to play": the card of before level 1, opened by her
+   const [how, setHow] = useState(false);
+   // from a tile that said "Today's rush is ready"
+   const today = useSearchParams()[0].get('today') === '1';
    const [run, setRun] = useState<RushRun | null>(null);
    const [ended, setEnded] = useState<Ended | null>(null);
    const [busy, setBusy] = useState(false);
@@ -169,6 +173,8 @@ export default function RushPage() {
                      collected={collected}
                      came={came}
                      error={error}
+                     today={today && came === null}
+                     onHow={() => setHow(true)}
                      onPlay={play}
                      onDaily={() => void start('daily')}
                      onSpend={onSpend}
@@ -216,8 +222,20 @@ export default function RushPage() {
                onSpend={onSpend}
             />
          ) : null}
+         {how ? (
+            <NewsCard
+               news={HOW_NEWS}
+               title={t('name')}
+               t={t}
+               rm={rm}
+               busy={false}
+               onGo={() => setHow(false)}
+               onClose={() => setHow(false)}
+            />
+         ) : null}
          {news ? (
             <NewsCard
+               rm={rm}
                news={news.list}
                title={t('level', { n: news.which })}
                t={t}
