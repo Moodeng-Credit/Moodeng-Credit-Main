@@ -20,6 +20,7 @@ import {
    STATES
 } from './payAbroadOrders.ts';
 import {
+   callText,
    openText,
    orderButton,
    problemText,
@@ -358,6 +359,13 @@ Deno.test('the button to the order in Binance is there once Binance showed which
    assertEquals(orderButton(order({ binance_order_no: '20700000000000000001' })), [
       [{ text: 'Open the order in Binance', url: 'https://c2c.binance.com/en/fiatOrderDetail?orderNo=20700000000000000001' }]
    ]);
+});
+
+Deno.test('asked to come: the borrower never gets a name or a number in the chat', () => {
+   const msg = callText('Maria Santos', 15);
+   assertEquals(msg.startsWith('Hi Maria!'), true);
+   assertEquals(msg.includes('right now') && msg.includes('in the next 15 minutes') && msg.includes('"I\'m ready now"'), true);
+   assertEquals(msg.includes('show only in the app'), true);
 });
 
 Deno.test('a cancelled seller: the post names who is next', () => {

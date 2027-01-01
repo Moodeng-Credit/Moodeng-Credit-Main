@@ -10,6 +10,7 @@
 // POST { payAbroad: 'order_shot', orderId, mime, image (base64) }  → a screenshot of the Binance order, read for the team to check
 // POST { payAbroad: 'order_open', orderId, sellerSaidYes, name, number, note, minutesLeft } → the borrower's card opens
 // POST { payAbroad: 'order_move', orderId, to, problem? }          → told_seller | arrived | done | cancelled | problem
+// POST { payAbroad: 'order_call', orderId }                        → "I'm at Binance now": the borrower is asked to come
 //      (with problem: seller_waits | amount | receipt)
 //
 // POST { payAbroad: 'float' }                                     → the float: its wallet, what is approved and in it, its payouts
@@ -44,6 +45,7 @@ import { floatNumbers } from '../_shared/payAbroadFloat.ts';
 import {
    borrowerReady,
    borrowerSent,
+   callBorrower,
    floatSendNow,
    floatTick,
    moveOrder,
@@ -70,6 +72,7 @@ const ACTIONS = new Set([
    'order_shot',
    'order_open',
    'order_move',
+   'order_call',
    'float',
    'float_send',
    'cash_orders',
@@ -129,6 +132,7 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
    }
    if (body.payAbroad === 'order_open') return json(await openOrder(svc, body.orderId, body));
    if (body.payAbroad === 'order_move') return json(await moveOrder(svc, body.orderId, body.to, body.problem));
+   if (body.payAbroad === 'order_call') return json(await callBorrower(svc, body.orderId));
    if (body.payAbroad === 'float') {
       const { data, error: readError } = await svc.rpc('pay_abroad_float_overview');
       if (readError || !data) return json({ error: 'The float could not be read.' }, 500);

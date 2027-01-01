@@ -237,6 +237,19 @@ describe('the team’s box for an order', () => {
       expect(box.querySelector('a[href^="https://c2c.binance.com"]')).not.toBeNull();
    });
 
+   it('the team picks the moment: "I’m at Binance now" asks the borrower to come', async () => {
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders'
+            ? { data: { orders: [order()] }, error: null }
+            : { data: { ok: true, told: body.payAbroad === 'order_call' }, error: null }
+      );
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const ask = [...box.querySelectorAll('button')].find((b) => b.textContent === 'I’m at Binance now: ask Maria to come');
+      await act(async () => ask?.click());
+      expect(io.invoke.mock.calls.some(([, { body }]) => body.payAbroad === 'order_call' && body.orderId === order().id)).toBe(true);
+      expect(text('[data-testid="order-called"]')).toContain('You get a Telegram post the moment Maria taps');
+   });
+
    it('says when the message did not reach them, so the team tells them by hand', async () => {
       list([order({ toldReady: false })]);
       await show(h(PayAbroadOrders, { version: 0 }));

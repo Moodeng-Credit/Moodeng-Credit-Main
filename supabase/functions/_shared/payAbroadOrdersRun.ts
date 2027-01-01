@@ -85,6 +85,16 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'there';
 export const readyAskText = (name: string, minutes: number): string =>
    `Hi ${firstName(name)}! 🦛 We can take your payment now. Open the Moodeng app, tap Repay, and tap "I'm ready now" when you have ${minutes} minutes with your phone. The name and number to send to show only in the app. We never send them in a chat.`;
 
+/**
+ * The team is at Binance NOW and asks the borrower to come: the hurry is not the team's. Before this, the borrower's tap
+ * started a 20-minute window in which a team member had to drop everything and open Binance. Pure.
+ */
+export const callText = (name: string, minutes: number): string =>
+   `Hi ${firstName(name)}! 🦛 We are ready for your payment right now. Open the Moodeng app, tap Repay, and tap "I'm ready now" in the next ${minutes} minutes. The name and number to send to show only in the app. We never send them in a chat.`;
+
+/** How long the team waits at Binance after asking the borrower to come. */
+export const CALL_MINUTES = 15;
+
 /** The seller's details are in: the clock runs. Pure. */
 export const openText = (name: string, minutesLeft: number): string =>
    `${firstName(name)}, your payment details are in the Moodeng app now, on Repay. You have ${minutesLeft} minutes to send. They show only in the app, never in a chat.`;
@@ -679,6 +689,27 @@ export const readOrderShot = async (
       console.warn('payAbroad shot', err instanceof Error ? err.message.slice(0, 160) : err);
       return { ok: false, why: 'not_read' };
    }
+};
+
+/**
+ * "I'm at Binance now: ask them to come." One Messenger message to the borrower of an order that waits for their ready
+ * tap. At most one every 10 minutes an order, however often it is tapped. `told` false = it did not go out (no Messenger
+ * linked, or asked a moment ago): the team tells them another way.
+ */
+export const callBorrower = async (
+   svc: Svc,
+   orderId: unknown,
+   now = Date.now()
+): Promise<{ ok: true; told: boolean } | { ok: false; why: 'no_order' | 'not_now' }> => {
+   const order = await oneOrder(svc, orderId);
+   if (!order) return { ok: false, why: 'no_order' };
+   if (order.status !== 'picked') return { ok: false, why: 'not_now' };
+   const key = `pay_abroad_call:${order.id}:${Math.floor(now / (10 * 60_000))}`;
+   const { data: before } = await svc.from('messenger_said').select('key').eq('key', key).maybeSingle();
+   if (before) return { ok: true, told: true };
+   await tell(svc, order.user_id, key, callText(await nameOfUser(svc, order.user_id), CALL_MINUTES));
+   const { data: after } = await svc.from('messenger_said').select('key').eq('key', key).maybeSingle();
+   return { ok: true, told: Boolean(after) };
 };
 
 /** The team bought and the seller said yes: save where to pay, start the borrower's clock. Also opens a card again. */

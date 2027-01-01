@@ -9,6 +9,7 @@ import { MoneyNote } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import {
    type BinanceLink,
+   callBorrower,
    clock,
    closePayoutByHand,
    floatSendNow,
@@ -369,12 +370,24 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
    const [again, setAgain] = useState(false);
    const [anyway, setAnyway] = useState(false);
    const [byHand, setByHand] = useState(false);
+   const [called, setCalled] = useState<boolean | null>(null);
    const move = async (to: 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'problem', problem?: OrderProblem) => {
       setBusy(true);
       setError(null);
       try {
          await moveOrder(order.id, to, problem);
          onChange();
+      } catch (err) {
+         setError((err as Error).message);
+      } finally {
+         setBusy(false);
+      }
+   };
+   const call = async () => {
+      setBusy(true);
+      setError(null);
+      try {
+         setCalled(await callBorrower(order.id));
       } catch (err) {
          setError((err as Error).message);
       } finally {
@@ -414,6 +427,20 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
                ) : (
                   <p className="abroad-order-line">{who} got a message asking to open the app.</p>
                )}
+               {/* Not a step: a quiet way to nudge them, for when a team member happens to be at Binance. */}
+               <button className="bento-link" disabled={busy} onClick={() => void call()} type="button">
+                  I’m at Binance now: ask {who} to come
+               </button>
+               {called === true ? (
+                  <MoneyNote testid="order-called" tone="good">
+                     Asked. You get a Telegram post the moment {who} taps “I’m ready now”.
+                  </MoneyNote>
+               ) : null}
+               {called === false ? (
+                  <MoneyNote testid="order-not-called" tone="warn">
+                     The message did not reach {who} on Messenger. Tell them yourself.
+                  </MoneyNote>
+               ) : null}
                <button className="bento-link" onClick={() => setAnyway(true)} type="button">
                   {who} told me they are ready
                </button>

@@ -13,6 +13,7 @@
 //   - the team's post says which account was shown (its last digits): another account on the Binance order = add its
 //     screenshot, the card changes and the file is dropped;
 //   - a seller with details on file is preferred only while they cost at most NEAR_SHARE more than the cheapest one.
+//   - the same small price room goes to a seller who gives 30 minutes or more to pay, over one who gives 15.
 //
 // Pure. The rows and the doing are payAbroadOrdersRun.ts.
 import type { Choice } from './payAbroad.ts';
@@ -72,17 +73,25 @@ export const fileMinutes = (binanceCreateMs: number, payMinutes: number | null, 
 export const binanceFresh = (orderStatus: string): boolean =>
    !['BUYER_PAYED', 'DISTRIBUTING', 'COMPLETED', 'IN_APPEAL', 'CANCELLED', 'CANCELLED_BY_SYSTEM'].includes(orderStatus.toUpperCase());
 
+/** A seller who gives at least this many minutes to pay leaves nobody in a hurry. */
+export const ROOMY_MINUTES = 30;
+
 /**
- * The seller for one app out of the usable ones, cheapest first (`usable` = the caller's rule, already applied). A seller
- * on file wins while they cost at most NEAR_SHARE more than the cheapest: a few cents of the borrower's money for an
- * order that needs one tap of the team instead of three.
+ * The seller for one app out of the usable ones (`usable` = the caller's rule, already applied). The cheapest, with two
+ * things that beat a price difference of at most NEAR_SHARE, a few cents of the borrower's money:
+ *   1. a seller whose account is on file: the team then only taps Buy;
+ *   2. else, when the cheapest gives less than ROOMY_MINUTES to pay, one who gives that much: with a seller we have not
+ *      been through it with, the team still has to ask, take a screenshot and open the card inside the seller's clock.
  */
 export const pickSeller = (usable: Choice[], app: string, onFile: ReadonlySet<string>): Choice | null => {
    const fits = usable.filter((c) => c.apps.includes(app)).sort((a, b) => a.local - b.local);
    const cheapest = fits[0] ?? null;
    if (!cheapest) return null;
-   const known = fits.find((c) => onFile.has(c.seller) && c.local <= cheapest.local * (1 + NEAR_SHARE));
-   return known ?? cheapest;
+   const near = fits.filter((c) => c.local <= cheapest.local * (1 + NEAR_SHARE));
+   const known = near.find((c) => onFile.has(c.seller));
+   if (known) return known;
+   if ((cheapest.payMinutes ?? 15) >= ROOMY_MINUTES) return cheapest;
+   return near.find((c) => (c.payMinutes ?? 15) >= ROOMY_MINUTES) ?? cheapest;
 };
 
 /** The end of an account number, for the team to compare with the Binance order. Never the whole number in a chat. */

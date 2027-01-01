@@ -427,6 +427,13 @@ export const moveOrder = async (
    if (got?.ok !== true) throw orderError(got);
 };
 
+/** "I'm at Binance now": the borrower is asked to open the app and tap ready. False = the message did not go out. */
+export const callBorrower = async (orderId: string): Promise<boolean> => {
+   const got = await call<{ ok: boolean; told?: boolean }>({ payAbroad: 'order_call', orderId });
+   if (got?.ok !== true) throw orderError(got);
+   return got.told === true;
+};
+
 /** "12:40" from seconds; "0:00" when none are left. */
 export const clock = (seconds: number): string => {
    const s = Math.max(0, Math.floor(seconds));

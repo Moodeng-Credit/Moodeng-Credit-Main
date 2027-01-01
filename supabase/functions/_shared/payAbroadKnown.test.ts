@@ -109,6 +109,21 @@ Deno.test('a seller on file is taken while they cost at most half a percent more
    assertEquals(pickSeller(list, 'Alipay', new Set(['near'])), null);
 });
 
+Deno.test('nobody in a hurry: a seller who gives 30 minutes wins over one who gives 15, at next to the same price', () => {
+   const quick = { ...offer('11111111111111111111', 'quick', 8.46, ['M Pay']), payMinutes: 15 };
+   const roomy = { ...offer('22222222222222222222', 'roomy', 8.5, ['M Pay']), payMinutes: 30 };
+   const dear = { ...offer('33333333333333333333', 'dear-roomy', 8.6, ['M Pay']), payMinutes: 60 };
+   const list = choose([quick, roomy, dear], 33.3, 8.078);
+   assertEquals(pickSeller(list, 'M Pay', new Set())?.seller, 'roomy');
+   // More time never costs the borrower more than half a percent.
+   assertEquals(pickSeller(choose([quick, dear], 33.3, 8.078), 'M Pay', new Set())?.seller, 'quick');
+   // An account on file beats more time: with it the team has nothing to do inside the clock.
+   assertEquals(pickSeller(list, 'M Pay', new Set(['quick']))?.seller, 'quick');
+   // The cheapest already gives the time: nothing to trade.
+   const calm = { ...quick, payMinutes: 45 };
+   assertEquals(pickSeller(choose([calm, roomy], 33.3, 8.078), 'M Pay', new Set())?.seller, 'quick');
+});
+
 Deno.test('a seller on file never gets past the usual rules: one who refuses a friend stays out', () => {
    const list = choose(
       [
