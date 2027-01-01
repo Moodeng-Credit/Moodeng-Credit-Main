@@ -146,10 +146,9 @@ export function readMessengerSigninOn(): Promise<boolean> {
    if (switchAnswer) return switchAnswer;
    try {
       if (!isSupabaseBrowserConfigured()) return Promise.resolve(false);
-      switchAnswer = Promise.resolve(getSupabaseBrowserClient().rpc('get_messenger_signin_on')).then(
-         ({ data }) => data === true,
-         () => false
-      );
+      switchAnswer = Promise.resolve(getSupabaseBrowserClient().rpc('get_messenger_signin_on'))
+         .then((answer) => (answer as { data?: unknown } | null | undefined)?.data === true)
+         .catch(() => false);
       return switchAnswer;
    } catch {
       return Promise.resolve(false);

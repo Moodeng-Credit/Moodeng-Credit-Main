@@ -45,6 +45,11 @@ describe('is the Messenger sign-in offer shown?', () => {
       });
       expect(await (await load()).readMessengerSigninOn()).toBe(false);
 
+      // A test double that answers nothing at all.
+      rpc.mockReset();
+      rpc.mockReturnValue(undefined);
+      expect(await (await load()).readMessengerSigninOn()).toBe(false);
+
       configured.mockReturnValue(false);
       rpc.mockReset();
       expect(await (await load()).readMessengerSigninOn()).toBe(false);
