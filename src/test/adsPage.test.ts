@@ -143,10 +143,10 @@ describe('Admin → Facebook ads', () => {
       const rows = () => [...clock().querySelectorAll('.spend-clock-row')].map((li) => li.textContent!);
       await press('Everyone');
       expect(rows()).toHaveLength(6);
-      expect(rows()[4]).toContain('6 to 9 pmMost got our yes30 people11 got our yes (37%)');
-      expect(rows().filter((text) => text.includes('Most got our yes'))).toHaveLength(1);
+      expect(rows()[4]).toContain('6 to 9 pmBest share so far30 people11 got our yes (37%)');
+      expect(rows().filter((text) => text.includes('Best share so far'))).toHaveLength(1);
       expect(clock().querySelector('.spend-say')?.textContent).toMatch(
-         /^Ads start at 6 pm, not at midnight, since Mar 10\. Since then \d+ of \d+ people got our yes \(\d+%\); before, \d+ of \d+ \(\d+%\)\.$/
+         /^Ads start at 6 pm, not at midnight, since Mar 10\. Since then \d+ of \d+ people got our yes \(\d+%\); before, \d+ of \d+ \(\d+%\)\. New people have had less time to get our yes, so the newest days look weaker at first\.$/
       );
       const everybody = rows().join();
       await press('Since Mar 10');

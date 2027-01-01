@@ -68,7 +68,7 @@ export function AdsClock({ report, scope }: { report: AdsReport; scope: AdsScope
                <p className="spend-say">
                   {mark.words}, since {dayWords(mark.day)}. Since then {count(sides.since.yes)} of {people(sides.since.people)} got our yes
                   {shareWords(sides.since)}; before, {count(sides.before.yes)} of {count(sides.before.people)}
-                  {shareWords(sides.before)}.
+                  {shareWords(sides.before)}. New people have had less time to get our yes, so the newest days look weaker at first.
                   {sides.since.people < FEW || sides.before.people < FEW ? (
                      <>
                         {' '}
@@ -108,13 +108,13 @@ function PartRow({ part, best }: { part: ClockPart; best: boolean }) {
       [part.finished, 'finished sign-up'],
       [part.funded, 'got a loan'],
       [part.repaid, 'paid back'],
-      [part.saidNo, 'said no']
+      [part.saidNo, 'got our no']
    ].filter(([n]) => n);
    return (
       <li className="spend-row spend-clock-row">
          <div className="spend-row-name">
             <b>{part.label}</b>
-            {best ? <strong className="spend-clock-best">Most got our yes</strong> : null}
+            {best ? <strong className="spend-clock-best">Best share so far</strong> : null}
          </div>
          {part.people ? (
             <>
