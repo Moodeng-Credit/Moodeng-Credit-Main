@@ -103,7 +103,7 @@ export interface DossierUser {
    pay_route?: unknown;
    pay_route_at?: string | null;
    pay_route_check?: unknown;
-   /** Her two numbers for a month of pay and which one is right (20270103050000), read with payPickOf. Missing on an older server. */
+   /** Her two numbers for a month of pay and which one is right (20270103080000), read with payPickOf. Missing on an older server. */
    pay_pick?: unknown;
    /**
     * "Your money now" (20261215205000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by

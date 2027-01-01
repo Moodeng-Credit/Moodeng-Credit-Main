@@ -1,4 +1,4 @@
--- Tests for 20270103050000_which_pay_is_right.sql on a throwaway local Postgres, made-up people only. From the repo root:
+-- Tests for 20270103080000_which_pay_is_right.sql on a throwaway local Postgres, made-up people only. From the repo root:
 --   createdb wpr && psql -X -v ON_ERROR_STOP=1 -d wpr -f supabase/tests/which_pay_is_right.test.sql && dropdb wpr
 \set QUIET 1
 set client_min_messages = warning;
@@ -29,8 +29,8 @@ insert into public.users (id, pay_answers) values
   ('00000000-0000-4000-8000-000000000003', '{"gross": 91000, "net": 70000, "loans": [], "loan_month": 0, "advance": 0, "paluwagan": 0, "remit": 0, "months_left": null, "currency": "JPY", "typed": {"gross": 260000, "net": 200000}}'),
   ('00000000-0000-4000-8000-000000000004', null);
 
-\i supabase/migrations/20270103050000_which_pay_is_right.sql
-\i supabase/migrations/20270103050000_which_pay_is_right.sql
+\i supabase/migrations/20270103080000_which_pay_is_right.sql
+\i supabase/migrations/20270103080000_which_pay_is_right.sql
 
 do $$
 declare v jsonb; a jsonb; failed boolean;

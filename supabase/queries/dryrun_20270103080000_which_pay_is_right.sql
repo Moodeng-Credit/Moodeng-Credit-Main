@@ -1,4 +1,4 @@
--- DRY RUN of 20270103050000_which_pay_is_right. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is
+-- DRY RUN of 20270103080000_which_pay_is_right. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is
 -- rolled back and the answer comes back in the error text. Only counts, never a name or an amount.
 --
 -- It runs the whole migration and then, as real people who answered both pay cards, asks the new function for each pick. "people" = how many answered
