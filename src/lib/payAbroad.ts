@@ -21,6 +21,8 @@ export type PersonAbroad = {
    wallet: string | null;
    /** They asked on their Repay screen to pay in local money, with this payment app. */
    asked?: { app: string; at: string } | null;
+   /** Auto-pay closes their loan by itself when the USDC lands; false = they still have to tap Repay. */
+   closes?: boolean;
 };
 
 export type Sellers = { fiat: string; side: Side; usdt: number; bankRate: number; choices: Choice[]; listed: number };
@@ -84,7 +86,8 @@ export type Cost = {
  * The first message to the borrower once a seller is picked. Every cost is named with whose it is (George, 2027-01-01:
  * "break it down for them so we are transparent"). The loan's fee is the LENDER's: Moodeng itself charges nothing, so it is
  * never called "our fee" or "Moodeng's fee". The lender is not named. No seller name or account number in it: those come from the order
- * itself, after the seller has said yes to a payment from the borrower's account.
+ * itself and show ONLY in the borrower's app, after the seller has said yes: "send money to this number" in a chat is
+ * exactly what a scammer writes, so the team never does.
  */
 export const messageFor = (
    person: Pick<PersonAbroad, 'name' | 'loanUsd'> | null,
@@ -109,15 +112,18 @@ export const messageFor = (
    return [
       `Hi${first ? ` ${first}` : ''}! Your payment is ready to go.`,
       `Please get ${localMoney(choice.local, fiat)} ready in ${app}.`,
-      `In my next message I send you the name and number to send it to. From then you have ${choice.payMinutes ?? 15} minutes.`,
-      'After sending, please send me a screenshot of the receipt. Leave the note of the payment empty.',
+      `Open the Moodeng app and tap Repay. Tap "I'm ready now" when you have ${choice.payMinutes ?? 15} minutes with your phone.`,
+      'The name and number to send it to show only in the app. We never send them in a chat.',
+      'After sending, add your receipt in the app. Leave the note of the payment empty.',
       ...costs
    ].join('\n');
 };
 
 // --- The order: what goes between the team member who bought and the borrower who pays --------------------------------
 
-export type OrderState = 'picked' | 'open' | 'sent' | 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'expired';
+export type OrderState = 'picked' | 'open' | 'sent' | 'told_seller' | 'arrived' | 'problem' | 'done' | 'cancelled' | 'expired';
+/** What is wrong after "I sent it": the seller has not confirmed, the amount is not the order's, the receipt cannot be read. */
+export type OrderProblem = 'seller_waits' | 'amount' | 'receipt';
 export type TeamOrder = {
    id: string;
    user_id: string;
@@ -138,6 +144,13 @@ export type TeamOrder = {
    wallet: string | null;
    receiptUrl: string | null;
    secondsLeft: number | null;
+   /** Seconds the borrower's "I'm ready now" still counts for; 0 = they have not said so, or it ran out. */
+   readySeconds?: number;
+   /** Auto-pay closes the loan by itself when the USDC lands; false = the borrower still has to tap Repay. */
+   closes?: boolean;
+   problem?: OrderProblem | null;
+   /** The "say you are ready" message went out on Messenger; false = the team has to tell them. */
+   toldReady?: boolean;
 };
 export type Shot = { name: string; number: string; bank: string; amount: number | null; currency: string; minutesLeft: number | null };
 
@@ -156,6 +169,7 @@ const ORDER_WHY: Record<string, string> = {
    no_name: 'The seller’s name is missing.',
    no_number: 'The seller’s number is missing or too short.',
    not_allowed: 'That step does not come next for this order.',
+   no_problem: 'Say what is wrong first.',
    changed: 'The order changed meanwhile. Look at it again.',
    not_a_picture: 'Use a JPG, PNG or WebP screenshot.',
    too_big: 'That picture is too big. Take a plain screenshot.',
@@ -205,8 +219,12 @@ export const openOrder = async (
    if (got?.ok !== true) throw orderError(got);
 };
 
-export const moveOrder = async (orderId: string, to: 'told_seller' | 'arrived' | 'done' | 'cancelled'): Promise<void> => {
-   const got = await call<{ ok: boolean }>({ payAbroad: 'order_move', orderId, to });
+export const moveOrder = async (
+   orderId: string,
+   to: 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'problem',
+   problem?: OrderProblem
+): Promise<void> => {
+   const got = await call<{ ok: boolean }>({ payAbroad: 'order_move', orderId, to, ...(problem ? { problem } : {}) });
    if (got?.ok !== true) throw orderError(got);
 };
 

@@ -108,7 +108,14 @@ describe('the borrower’s card', () => {
       const says: Array<[Card, string]> = [
          [{ state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'] }, 'Do not send anything yet.'],
          [{ state: 'time_up', id: 'o1' }, 'Do not send money now.'],
-         [{ state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72 }, 'Do not pay again.'],
+         [
+            { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 },
+            'Tap only when you are at your phone'
+         ],
+         [{ state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: false }, 'Do not pay again.'],
+         [{ state: 'problem', id: 'o1', kind: 'seller_waits' }, 'Do not pay again.'],
+         [{ state: 'problem', id: 'o1', kind: 'amount' }, 'Do not pay again.'],
+         [{ state: 'problem', id: 'o1', kind: 'receipt' }, 'Do not pay again.'],
          [{ state: 'done', id: 'o1' }, 'Your loan is paid']
       ];
       for (const [card, words] of says) {
@@ -127,7 +134,9 @@ describe('the borrower’s card', () => {
       expect(picture()?.getAttribute('src')).toBe('/pay-abroad/sending.webp');
       // It says nothing the words do not say: a screen reader skips it.
       expect(picture()?.getAttribute('alt')).toBe('');
-      await show(h(PayAbroadCard, { preview: { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72 }, key: 'checking' }));
+      await show(
+         h(PayAbroadCard, { preview: { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: false }, key: 'checking' })
+      );
       expect(picture()).not.toBeNull();
       // Not before the money is handed over, and not when nothing moves.
       const still: Card[] = [
@@ -155,6 +164,53 @@ describe('the borrower’s card', () => {
    });
 });
 
+describe('the ready check, the scam guard and a payment that needs a look', () => {
+   const READY: Card = { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 };
+
+   it('asks if they are at their phone before anything is bought, and tells the team on the tap', async () => {
+      io.invoke.mockResolvedValue({ data: { ok: true }, error: null });
+      await show(h(PayAbroadCard, { preview: READY }));
+      expect(box.textContent).toContain('Ready to send your payment?');
+      expect(box.textContent).toContain('MOP$ 281.72');
+      expect(box.textContent).toContain('15');
+      const ready = box.querySelector<HTMLButtonElement>('[data-testid="pay-abroad-ready"]');
+      expect(ready?.textContent).toBe('I’m ready now');
+      // Not the gold button: nothing is paid by this tap.
+      expect(ready?.className).not.toContain('#ffd23f');
+      await act(async () => ready?.click());
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroadMine: 'ready', orderId: 'o1' } });
+   });
+
+   it('says on every step with a name and number that they show only in the app, never in a chat', async () => {
+      for (const card of [READY, { state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'] } as Card, PAY]) {
+         await show(h(PayAbroadCard, { preview: card, key: card.state }));
+         expect(text('[data-testid="pay-abroad-only-here"]'), card.state).toContain('We never send them in a chat.');
+      }
+   });
+
+   it('says that one tap on Repay is still theirs, only when their loan does not close by itself', async () => {
+      await show(h(PayAbroadCard, { preview: { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: true } }));
+      expect(text('[data-testid="pay-abroad-needs-tap"]')).toContain('tap Repay to close your loan');
+      await show(h(PayAbroadCard, { preview: { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: false }, key: 'auto' }));
+      expect(box.querySelector('[data-testid="pay-abroad-needs-tap"]')).toBeNull();
+   });
+
+   it('names what is wrong in plain words, and takes a clearer receipt only when that is what is wrong', async () => {
+      const says = {
+         seller_waits: 'has not confirmed your payment yet',
+         amount: 'is not the amount of your payment',
+         receipt: 'could not read your receipt'
+      };
+      for (const kind of ['seller_waits', 'amount', 'receipt'] as const) {
+         await show(h(PayAbroadCard, { preview: { state: 'problem', id: 'o1', kind }, key: kind }));
+         expect(box.textContent, kind).toContain(says[kind]);
+         expect(Boolean(box.querySelector('[data-testid="pay-abroad-clearer"]')), kind).toBe(kind === 'receipt');
+         // Never a word that the payment failed or is lost: a person is looking.
+         expect(box.textContent, kind).not.toMatch(/failed|lost|scam|cancel/i);
+      }
+   });
+});
+
 describe('the team’s box for an order', () => {
    const list = (orders: TeamOrder[]) =>
       io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
@@ -167,18 +223,40 @@ describe('the team’s box for an order', () => {
       expect(box.querySelector('[data-testid="abroad-orders"]')).toBeNull();
    });
 
-   it('after a seller is picked, asks for the seller’s details and will not open the card without the seller’s yes', async () => {
+   it('after a seller is picked, waits for the borrower to say they are ready, and says not to buy yet', async () => {
       list([order()]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-waits-ready"]')).toContain('Do not buy yet');
+      // No Binance link and no form while they are not at their phone: the seller's clock starts when you buy.
+      expect(box.querySelector('a[href^="https://c2c.binance.com"]')).toBeNull();
+      expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'Show Maria where to pay')).toBe(false);
+      expect(box.querySelector('[data-testid="order-not-told"]')).toBeNull();
+      // Told another way (a call, a chat): one tap goes on without the ready tap.
+      const anyway = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Maria told me they are ready');
+      await act(async () => anyway?.click());
+      expect(box.querySelector('a[href^="https://c2c.binance.com"]')).not.toBeNull();
+   });
+
+   it('says when the message did not reach them, so the team tells them by hand', async () => {
+      list([order({ toldReady: false })]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-not-told"]')).toContain('Tell them yourself');
+   });
+
+   it('once they are ready, says so with the time left, asks for the seller’s details and will not open the card without the seller’s yes', async () => {
+      list([order({ readySeconds: 1130 })]);
       await show(h(PayAbroadOrders, { version: 0 }));
       expect(box.textContent).toContain('Maria Santos');
       expect(box.textContent).toContain('MOP$ 281.72');
       expect(box.querySelector('a[href="https://c2c.binance.com/en/adv?code=33333333333333333333"]')).not.toBeNull();
+      expect(text('[data-testid="order-ready"]')).toContain('Maria is at their phone now (18:50 left)');
+      expect(box.querySelector('[data-order]')?.getAttribute('data-tone')).toBe('butter');
       const open = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Show Maria where to pay');
       expect(open?.disabled).toBe(true);
    });
 
    it('reads a screenshot that is pasted, and leaves pasted text alone', async () => {
-      list([order()]);
+      list([order({ readySeconds: 900 })]);
       await show(h(PayAbroadOrders, { version: 0 }));
       const form = box.querySelector('[data-testid="abroad-payto"]') as HTMLElement;
       const paste = (files: File[]) => {
@@ -312,5 +390,65 @@ describe('a payment on its way does not make the loan late', () => {
    it('cannot be called from a browser', () => {
       expect(sql).toContain('revoke all on function public.pay_abroad_keep_on_time(uuid) from public, anon, authenticated;');
       expect(sql).toContain('grant execute on function public.pay_abroad_keep_on_time(uuid) to service_role;');
+   });
+});
+
+describe('the team says what is wrong, and sees which loans close by themselves', () => {
+   const list = (orders: TeamOrder[]) =>
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders' ? { data: { orders }, error: null } : { data: { ok: true }, error: null }
+      );
+
+   it('"Something is wrong" asks which of the three it is and saves that one', async () => {
+      list([order({ status: 'told_seller' })]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="order-wrong"]')?.click());
+      const kinds = [...box.querySelectorAll('[data-testid="order-wrong-kinds"] button')].map((b) => b.textContent);
+      expect(kinds).toEqual(['The seller has not released', 'The amount is not right', 'I can’t read the receipt']);
+      await act(async () => (box.querySelectorAll('[data-testid="order-wrong-kinds"] button')[1] as HTMLButtonElement).click());
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
+         body: { payAbroad: 'order_move', orderId: '33333333-3333-4333-8333-333333333333', to: 'problem', problem: 'amount' }
+      });
+   });
+
+   it('a problem stands out, says what their card says, and has a way on', async () => {
+      list([order({ status: 'problem', problem: 'receipt' })]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-problem"]')).toContain('Their card asks for a clearer picture');
+      expect(box.querySelector('[data-order]')?.getAttribute('data-tone')).toBe('butter');
+      const way = [...box.querySelectorAll('button')].map((b) => b.textContent);
+      for (const label of ['Solved: the USDT arrived', 'Solved: I told the seller', 'Open their card again', 'Stop this order'])
+         expect(way).toContain(label);
+   });
+
+   it('says when a loan will NOT close by itself, so nobody waits for it', async () => {
+      list([order({ status: 'arrived', closes: false })]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-no-auto"]')).toContain('Maria has to tap Repay');
+      list([order({ status: 'arrived', closes: true })]);
+      await show(h(PayAbroadOrders, { version: 1, key: 'auto' }));
+      expect(text('[data-testid="order-auto"]')).toContain('closes by itself');
+      expect(box.querySelector('[data-testid="order-no-auto"]')).toBeNull();
+   });
+});
+
+describe('the rules behind the ready check and the problem state', () => {
+   const sql = readFileSync('supabase/migrations/20270103040000_pay_abroad_ready_and_problems.sql', 'utf8');
+
+   it('a problem keeps the order alive: one live order a loan, and the loan is still kept on time', () => {
+      expect(sql).toMatch(/pay_abroad_orders_one_live_per_loan[\s\S]*'problem'/);
+      expect(sql).toMatch(/status in \('sent', ?'told_seller', ?'arrived', ?'problem'\)/);
+      expect(sql).toMatch(/check \(problem is null or problem in \('seller_waits', ?'amount', ?'receipt'\)\)/);
+   });
+
+   it('the team post for "ready" has its rule, so it is not held back as an unknown post', () => {
+      expect(sql).toContain('^✋ Ready to pay from abroad · ');
+   });
+
+   it('the message the team copies never promises the name and number by chat', () => {
+      const lib = readFileSync('src/lib/payAbroad.ts', 'utf8');
+      expect(lib).not.toContain('In my next message I send you the name and number');
+      expect(lib).toContain('We never send them in a chat.');
+      expect(readFileSync('src/app/admin/PayAbroadSection.tsx', 'utf8')).not.toContain('the seller’s name and number from the order');
    });
 });
