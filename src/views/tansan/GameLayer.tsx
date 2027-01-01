@@ -9,8 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { biteInput } from '@/views/tansan/biteInput';
 import { DT, type GameId, RACES } from '@/views/tansan/config';
 import { debugHook } from '@/views/tansan/debug';
+import { CourseHead, Hand } from '@/views/tansan/Felt';
 import FinishCardView from '@/views/tansan/FinishCard';
-import { CourseHead } from '@/views/tansan/Pix';
 import { clamp } from '@/views/tansan/render/draw';
 import { bangkaRenderer, biteRenderer, FIELD_H, fitField, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
 import { createBangka, type Side } from '@/views/tansan/sims/bangka';
@@ -187,7 +187,8 @@ export default function GameLayer({
       const cv = cvRef.current;
       const wrap = wrapRef.current;
       if (!layer || !cv || !wrap) return;
-      const x = cv.getContext('2d');
+      // nothing shows through the play area: an opaque canvas is cheaper to put on the screen
+      const x = cv.getContext('2d', { alpha: false });
       const words: Words = { go: t('gogo'), time: t('time'), oops: t('oops'), you: t('you') };
       const live = makeLive(start, tapMode, rm, words);
       liveRef.current = live;
@@ -496,11 +497,7 @@ export default function GameLayer({
             {coach ? (
                <div className="coach" data-coach={game} data-tapmode={tapMode ? 1 : 0}>
                   <b>{coachText}</b>
-                  {game !== 'bangka' && !tapMode ? (
-                     <span className="finger" aria-hidden="true">
-                        👆
-                     </span>
-                  ) : null}
+                  {game !== 'bangka' && !tapMode ? <Hand /> : null}
                </div>
             ) : null}
             <div className="gfoot">

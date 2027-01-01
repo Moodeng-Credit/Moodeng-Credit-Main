@@ -1,4 +1,4 @@
-// What the two race scenes (Tug of War, Bangka) share: scenery drawn by code (banded sunset skies, clouds,
+// Scenery for Bangka Race, drawn by code (banded sunset skies, clouds,
 // palms, bushes, a bangka). It is made once as a Grid and then only copied. The characters live in
 // src/games/pixel/chars.
 import { type Frame, frame, Grid, shadeOf } from '@/games/pixel/grid';
