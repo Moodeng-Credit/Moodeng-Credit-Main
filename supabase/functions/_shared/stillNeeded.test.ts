@@ -191,7 +191,7 @@ const BILL_ASK = 'Your electric bill has the name Maria Cruz on it. Who is that,
 const PAY_ASK = 'Please send your GCash history, Dec 5 to Dec 12. It should show your pay arriving.';
 const q = (en: string, over: Record<string, unknown> = {}) => ({ ready: null, team: 't', en, local: null, kind: 'file', item: null, ...over });
 type Input = Parameters<typeof writeProofQuestions>[1];
-/** What the writer returns when the AI answers `questions` ('down' = it can't be reached), and what the AI was given. */
+/** What the writer returns when the AI answers `questions` ('down' = it can't be reached), what it kept for the team (`wanted`), and what the AI was given. */
 const ask = async (questions: unknown[] | 'down', over: Partial<Input> = {}) => {
    const real = globalThis.fetch;
    let sent: { messages: Array<{ content: string }> } | null = null;
@@ -205,9 +205,10 @@ const ask = async (questions: unknown[] | 'down', over: Partial<Input> = {}) => 
    }) as typeof fetch;
    try {
       const read = { lines: ['x'], worry: 'some', why: [], checks: [{ tone: 'warn', text: 'open', ask: BILL_ASK }] } as never;
-      const got = await writeProofQuestions('k', { items: [WALLET, BILL], answers: {}, read, market: null, ...over });
+      const wanted: string[] = [];
+      const got = await writeProofQuestions('k', { items: [WALLET, BILL], answers: {}, read, market: null, wanted, ...over });
       const body = sent as { messages: Array<{ content: string }> } | null;
-      return { got, system: body?.messages[0].content ?? '', input: body ? JSON.parse(body.messages[1].content) : null };
+      return { got, wanted, system: body?.messages[0].content ?? '', input: body ? JSON.parse(body.messages[1].content) : null };
    } finally {
       globalThis.fetch = real;
    }
@@ -217,10 +218,11 @@ const t = (name: string, fn: () => Promise<void>) => Deno.test({ name, sanitizeO
 t('the scans may not be saved yet (daysReady not given): no history sentence, and no day of the list reaches the AI', async () => {
    const answer = [q('Can you send the rest of your GCash history?', { item: 'wallet' }), q('Who is Maria Cruz?', { kind: 'text', item: 'papers_bill' })];
    const w = await ask(answer, { needed: list() });
-   assertEquals(w.got.map((x) => [x.id, x.en]), [['q1', 'Can you send the rest of your GCash history?'], ['q2', 'Who is Maria Cruz?']]);
+   // The AI's own ask for a paper is for the team: the list asks for what is missing.
+   assertEquals([w.got.map((x) => [x.id, x.en]), w.wanted], [[['q1', 'Who is Maria Cruz?']], ['Can you send the rest of your GCash history?']]);
    // Each question says which paper it asks about: the database counts the ask by it.
-   assertEquals(w.got.map((x) => x.paper), ['papers_history', 'papers_bill']);
-   assertEquals((await ask([q('Please send your payslips for November')], { needed: list() })).got.map((x) => [x.item, x.paper]), [[null, 'papers_payslips']]);
+   assertEquals(w.got.map((x) => x.paper), ['papers_bill']);
+   assertEquals((await ask([q('Please send your payslips for November')], { needed: list() })).wanted, ['Please send your payslips for November']);
    assertEquals(w.input.on_file, []);
    assert(!('still_missing' in w.input));
    assertEquals(w.input.asked_today, [{ by: 'team', words: 'Please send the last 2 months', paper: 'Two months of GCash or bank history' }]);
@@ -325,8 +327,11 @@ t('a paper that came in another way and waits with us is not asked for; one sent
    const read = { lines: ['x'], worry: 'some' } as never;
    const file = (item: string) => [{ item, path: 'a.jpg' }];
    const SEND_HISTORY = q('Please send your GCash history', { item: 'wallet' });
-   const asked = async (question: unknown, needed: unknown, files: unknown, over: Partial<Input> = {}) =>
-      (await ask([question], { needed: needed as never, files, read, ...over })).got.length;
+   // (1 = not held back: an ask for a paper is then the AI's wish, for the team)
+   const asked = async (question: unknown, needed: unknown, files: unknown, over: Partial<Input> = {}) => {
+      const r = await ask([question], { needed: needed as never, files, read, ...over });
+      return r.got.length + r.wanted.length;
+   };
    const received = { at: '2026-01-02T03:04:05Z', door: 'documents', files: 1, unsure: true };
    for (const over of [{ state: 'waiting_team' }, { state: 'reading' }, { state: 'missing', received }]) {
       assertEquals(await asked(SEND_HISTORY, list(over), []), 0);
@@ -363,7 +368,7 @@ t('typed in the chat: the AI hears of every paper it asked for', async () => {
 t('no list: the same questions and the same words to the AI as before; forbidden words stay out with a list too', async () => {
    const answer = [q('Please send 2 months of history', { item: 'wallet' }), q('Was this edited?')];
    const before = await ask(answer);
-   assertEquals(before.got.map((x) => x.en), ['Please send 2 months of history']);
+   assertEquals([before.got.map((x) => x.en), before.wanted], [[BILL_ASK], ['Please send 2 months of history']]);
    assertEquals(await ask(answer, { needed: parseStillNeeded({ papers: 'x' }), notAsked: [] }), before);
    assert(!before.system.includes('still_missing') && !('on_file' in before.input));
    assertEquals((await ask([q('Is this from betting?', { kind: 'text' })], { daysReady: true, needed: list(), read: { lines: ['x'], worry: 'some' } as never })).got.map((x) => x.en), [EN]);
@@ -380,10 +385,12 @@ t('we hold it, complete: nobody is asked to send it again, whatever the AI write
       WHO
    ];
    const words = async (...a: Parameters<typeof ask>) => (await ask(...a)).got.map((x) => x.en);
+   const wanted = async (...a: Parameters<typeof ask>) => (await ask(...a)).wanted;
    assertEquals((await ask(again, { needed: done })).got.map((x) => [x.id, x.en]), [['q1', 'Who is Maria Cruz?']]);
-   // Not complete, or no list: asked as before.
-   assertEquals(await words(again, { needed: list() }), [again[0].en, again[1].en]);
-   assertEquals(await words(again), [again[0].en, again[1].en]);
+   // Not complete, or no list: the team hears of it, the person gets the real question.
+   const four = again.slice(0, 4).map((x) => x.en);
+   assertEquals([await words(again, { needed: list() }), await wanted(again, { needed: list() }), await wanted(again, { needed: done })], [[WHO.en], four, []]);
+   assertEquals([await words(again), await wanted(again)], [[WHO.en], four]);
    // What is IN a paper we hold may still be asked, also when it is about money they sent.
    for (const en of ['Is the ₱5,000 on Nov 14 in your history from your employer?', 'Who did you send the ₱5,000 to on Nov 14?', 'Why do you often send money to Maria Cruz?'])
       assertEquals(await words([q(en, { kind: 'text', item: 'wallet' })], { needed: done }), [en]);
@@ -391,7 +398,9 @@ t('we hold it, complete: nobody is asked to send it again, whatever the AI write
    const own = (ask: string) => ({ lines: ['x'], worry: 'some', checks: [{ tone: 'warn', text: 'o', ask }] }) as never;
    const PAGE = 'Please send the page of your BDO history with your ₱12,000 pay again, with the date showing above it.';
    assertEquals(await words('down', { needed: done, read: own(PAGE) }), []);
-   assertEquals(await words('down', { needed: list(), read: own(PAGE) }), [PAGE]);
+   // A row that asks for it: only the row does. The file is with us, or nobody else asks: our check's words go out.
+   assertEquals(await words('down', { needed: list(), read: own(PAGE) }), []);
+   for (const needed of [list({ state: 'waiting_team' }), parseStillNeeded({ papers: [] }), null]) assertEquals(await words('down', { needed, read: own(PAGE) }), [PAGE]);
    // The pay arriving is a paper of its own: judged by its own row.
    assertEquals(await words('down', { needed: done, read: own(PAY_ASK) }), [PAY_ASK]);
    const lands = list({ done: true, missing: [] }, [{ id: 'papers_pay_lands', label: 'Where your pay arrives', done: true, have: [], missing: [], asked: 0 }]);
@@ -403,7 +412,7 @@ t('we hold the prescription or hospital bill, complete: not asked again, also wh
    const rx = (done: boolean) => list({}, [{ id: 'papers_bill', label: RX.label, kind: 'medical', done, have: [], missing: [], asked: 1 }]);
    const plain = list({}, [{ id: 'papers_bill', label: 'The bill', done: true, have: [], missing: [], asked: 1 }]);
    const asked = async (en: string, item: string | null, needed: Input['needed'], row: Input['items'][number] = RX) =>
-      (await ask([q(en, { item })], { items: [row], needed })).got.some((x) => x.en === en);
+      (await ask([q(en, { item })], { items: [row], needed })).wanted.includes(en);
    const again: Array<[string, string | null]> = [
       ['Please send a clear photo of your hospital bill again.', 'papers_bill'],
       ['Could you send the hospital bill or the prescription?', null],
@@ -434,7 +443,7 @@ t('a row with a file the reader did not get: nothing is asked about it', async (
    ];
    assertEquals((await ask(answer, { read: unseen })).got.map((x) => [x.id, x.en]), [['q1', 'Who is Maria Cruz?']]);
    assertEquals((await ask('down', { read: unseen })).got, []);
-   assertEquals((await ask(answer, { read: read([{ item: 'wallet', mark: 'missing' }]) })).got.map((x) => x.en), [answer[0].en, answer[1].en]);
+   assertEquals((await ask(answer, { read: read([{ item: 'wallet', mark: 'missing' }]) })).wanted, [answer[0].en, answer[1].en, answer[2].en]);
 });
 
 Deno.test('the team line is a quiet note on the read we loaded, once for each paper', async () => {
@@ -459,6 +468,10 @@ Deno.test('the team line is a quiet note on the read we loaded, once for each pa
    ]);
    assertEquals(saved[0].eqs, [['id', 'l1'], ['ai_read->>at', 'then']]);
    assert(isNotAskedLine(saved[0].payload.ai_read.checks[1].text));
+   // What the AI would like: a note of its own, and never read as a check by an AI that writes to them.
+   await noteNotAsked(svc, 'l1', [], ['Can you send the first page?', 'Can you send the first page?'].slice(0, 1));
+   const note = saved[1].payload.ai_read.checks.at(-1)!;
+   assertEquals([note.tone, note.text.includes('“Can you send the first page?”'), isNotAskedLine(note.text), saved[1].payload.ai_read.checks.length], ['note', true, true, 3]);
 });
 
 Deno.test('askMissing: a part of the history is asked by its exact days; without the list a person asks', async () => {

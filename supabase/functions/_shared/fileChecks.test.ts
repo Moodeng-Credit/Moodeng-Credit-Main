@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { DRAWN_LOOKS, fileResults, saveFileChecks, type SendFile, type SendRead, withDrawn } from './fileChecks.ts';
+import { DRAWN_LOOKS, DRAWN_MS, fileResults, saveFileChecks, type SendFile, type SendRead, withDrawn } from './fileChecks.ts';
 import type { Printed } from './paperFake.ts';
 import type { PaperPrint, SampleFound } from './samplePaper.ts';
 
@@ -188,6 +188,18 @@ Deno.test('at most 3 pictures of a send are opened, and only the opened ones cou
    const named = shot('n.png', await drawnPage('Midjourney'));
    const page = shot('p.png', drawn);
    assertEquals(await drawnIn([stamped, named, stamped, page, page, page]), [undefined, undefined, undefined, true, true, true]);
+});
+
+Deno.test('the looks stop when the time is used up: the pictures after that are left as they are', async () => {
+   const drawn = await drawnPage();
+   const flat = await flatPage();
+   const files = [shot('a.png', flat), shot('b.png', drawn), shot('c.png', drawn)];
+   // The clock jumps past the limit after it was read three times: at the start, before the first and before the second file.
+   let reads = 0;
+   const clock = () => (reads++ < 3 ? 0 : DRAWN_MS);
+   assertEquals((await withDrawn(sendOf(files), clock)).files.map((f) => f.drawn), [undefined, true, undefined]);
+   // With time left, both are found.
+   assertEquals((await withDrawn(sendOf(files), () => 0)).files.map((f) => f.drawn), [undefined, true, true]);
 });
 
 Deno.test('saving a drawn picture: the row says look, with the words', async () => {

@@ -5,6 +5,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
    afterRead,
    fetchInfoNeeded,
+   incomeDays,
    INFO_NEEDED_COPY,
    type InfoNeeded,
    infoNeededCount,
@@ -15,7 +16,9 @@ import {
    type PaperTitle,
    sendLinkScreenshots
 } from '@/lib/infoNeeded';
-import { paperText } from '@/lib/papersStep';
+import { loadWithRetry } from '@/lib/lazyPage';
+import { otherLanguage } from '@/lib/otherLanguages';
+import { type MyPapers, paperText } from '@/lib/papersStep';
 
 // "We need 2 things from you": each thing we still wait for, by name, with the button or box that sends it. The same
 // block on their parked request (ParkedForInfo), the home screen and the /proof link (George, 2026-12-15).
@@ -70,11 +73,13 @@ export function useInfoNeeded(enabled = true, preview?: InfoNeeded) {
    return { ...state, refresh, onOpened };
 }
 
+type HomeFaults = typeof import('@/components/papersGuide/HomeFaults').default;
+
 const rowClass = 'flex flex-col gap-3 rounded-[16px] bg-[#f8f1ff] px-4 py-3.5 dark:bg-[#221a31]';
 const labelClass = 'text-[16px] font-bold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]';
 const hintClass = 'mt-0.5 break-words text-[14px] leading-[19px] text-[#6b5c7c] dark:text-[#b9abcc]';
 const buttonClass =
-   'flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white transition-transform duration-150 active:scale-[0.98] disabled:opacity-50';
+   'flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white transition-transform duration-150 active:scale-[0.98] disabled:opacity-50 aria-busy:!opacity-100';
 
 /** Straight to the upload screen (a plain ?again=1 lands on the password card again). */
 const SCREENSHOTS_HREF = '/documents?again=1&send=bank_statement';
@@ -217,7 +222,7 @@ export function LockedPdfBox({
          ) : (
             <p className="text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.privacy}</p>
          )}
-         <button className={buttonClass} disabled={!password.trim() || busy} type="submit">
+         <button aria-busy={busy || undefined} className={buttonClass} disabled={!password.trim() || busy} type="submit">
             {busy ? copy.opening : copy.open}
          </button>
          {shotsButton(
@@ -235,7 +240,8 @@ export function InfoNeededRows({
    onDone,
    onOpened,
    gold = false,
-   onSend
+   onSend,
+   papers
 }: {
    info: InfoNeeded;
    language?: InfoNeededLanguage;
@@ -245,32 +251,71 @@ export function InfoNeededRows({
    gold?: boolean;
    /** They tapped Send / Answer. */
    onSend?: () => void;
+   /** Preview: their list. */
+   papers?: MyPapers;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    const locale = useOptionalLocalization()?.locale;
+   // What was wrong with the paper they sent, where their list has it (@/lib/doorFault); else its name. Its words are English and Filipino.
+   const asksPapers = Boolean(info.token) && info.items.some((item) => item.kind !== 'question') && !otherLanguage(locale);
+   // Until its file is here, or when the connection fails on it: the plain lines, as before.
+   const [faults, setFaults] = useState<HomeFaults | null>(null);
+   const Faults = faults;
+   useEffect(() => {
+      if (!asksPapers) return undefined;
+      let alive = true;
+      void loadWithRetry(() => import('@/components/papersGuide/HomeFaults')).then(
+         (file) => alive && setFaults(() => file.default),
+         () => undefined
+      );
+      return () => {
+         alive = false;
+      };
+   }, [asksPapers]);
+   const plain = (item: InfoNeeded['items'][number]) => (
+      <div className="min-w-0" key={item.label}>
+         <p className={labelClass}>
+            {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
+         </p>
+         {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
+      </div>
+   );
+   const send = () => {
+      onSend?.();
+      window.location.assign(`/proof/${info.token}`);
+   };
    return (
       <div className="flex flex-col gap-3">
          {info.items.length ? (
             <div className={rowClass}>
-               {info.items.map((item) => (
-                  <div className="min-w-0" key={item.label}>
-                     <p className={labelClass}>
-                        {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
-                     </p>
-                     {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
-                  </div>
-               ))}
+               {asksPapers && Faults ? (
+                  <Faults info={info} language={language === 'fil' ? 'fil' : 'en'} onSend={send} papers={papers} plain={plain} />
+               ) : (
+                  info.items.map(plain)
+               )}
                {/* A button, not a link: Clarity records where every link on the page goes, and this one is the key to their page. */}
-               <button
-                  className={gold ? 'ns-btn' : buttonClass}
-                  onClick={() => {
-                     onSend?.();
-                     window.location.assign(`/proof/${info.token}`);
-                  }}
-                  type="button"
-               >
+               <button className={gold ? 'ns-btn' : buttonClass} onClick={send} type="button">
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
                </button>
+            </div>
+         ) : null}
+         {info.income ? (
+            <div className={rowClass} data-testid="income-again">
+               <div className="min-w-0">
+                  <p className={labelClass}>{copy.income}</p>
+                  <p className={hintClass}>{copy.incomeWhy[info.income.why]}</p>
+                  <p className={`${hintClass} !mt-2`}>{copy.incomeSend}</p>
+                  <p className="mt-1 text-[15px] font-semibold leading-[20px] tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]">
+                     {incomeDays(info.income.days)}
+                  </p>
+               </div>
+               <a
+                  className={gold ? 'ns-btn' : buttonClass}
+                  href={`/documents?again=1${info.amount ? `&amount=${info.amount}` : ''}`}
+                  onClick={onSend}
+               >
+                  {copy.send}
+               </a>
             </div>
          ) : null}
          {info.locked ? (
@@ -290,7 +335,15 @@ export function InfoNeededRows({
 }
 
 /** The home screen's card. Renders nothing when we need nothing. */
-export default function InfoNeededCard({ language = 'en', preview }: { language?: InfoNeededLanguage; preview?: InfoNeeded }) {
+export default function InfoNeededCard({
+   language = 'en',
+   preview,
+   papers
+}: {
+   language?: InfoNeededLanguage;
+   preview?: InfoNeeded;
+   papers?: MyPapers;
+}) {
    const { info, refresh, pdfOpened, onOpened } = useInfoNeeded(true, preview);
    const count = infoNeededCount(info);
    if (!info || !count) {
@@ -312,7 +365,7 @@ export default function InfoNeededCard({ language = 'en', preview }: { language?
             {info.amount ? <p className="mt-0.5 text-[14px] text-[#70617F] dark:text-[#A89BB8]">{copy.waiting(info.amount)}</p> : null}
          </div>
          {pdfOpened ? <PdfOpenedLine language={language} /> : null}
-         <InfoNeededRows info={info} language={language} onDone={() => void refresh()} onOpened={onOpened} />
+         <InfoNeededRows info={info} language={language} onDone={() => void refresh()} onOpened={onOpened} papers={papers} />
       </section>
    );
 }

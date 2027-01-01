@@ -17,7 +17,7 @@
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { askTwice, hideLongNumbers, readChat } from './chatAnswers.ts';
 import type { PageMessage } from './metaConversation.ts';
-import { preScreeningChat } from './preScreening.ts';
+import { preScreeningChat } from './preScreeningChat.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 

@@ -112,7 +112,9 @@ export function SignPromise({
                {error}
             </p>
          ) : null}
-         <PrimaryButton onClick={() => void sign()}>{busy ? copy.busy : copy.button}</PrimaryButton>
+         <PrimaryButton busy={busy} onClick={() => void sign()}>
+            {busy ? copy.busy : copy.button}
+         </PrimaryButton>
       </section>
    );
 }

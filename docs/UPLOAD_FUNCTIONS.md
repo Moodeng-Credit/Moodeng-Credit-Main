@@ -54,10 +54,10 @@ of live from before, and writes one line per upload to `~/.claude/moodeng-upload
 **"My change does not fit on what is live"** (exit 4). Live and you changed the same lines. The script says where
 live's version comes from:
 
-- *"staging's version from before #2907, #2892"*: those merges are not live in this function, and your change
+- _"staging's version from before #2907, #2892"_: those merges are not live in this function, and your change
   was written on top of them. Either fix the file by hand, or, if they should go live here too, run again with
   `--with-earlier _shared/<file>`. Look at what those merges do first, and at their chats.
-- *"on no staging commit (put there by hand)"*: somebody patched live by hand. `--with-earlier` is refused here,
+- _"on no staging commit (put there by hand)"_: somebody patched live by hand. `--with-earlier` is refused here,
   because staging's version would wipe the patch. Open the file in the build folder, look for `<<<<<<<`, keep
   **both** sides, then `scripts/upload-function.sh --resume <folder>`. If live already has your change in other
   words, keep the live side: the script then says there is nothing to upload.
@@ -109,6 +109,27 @@ What the script takes care of, so nobody has to remember it:
 The 20 MB is counted on the packed function, with the outside packages it uses (PDF reader, wallet code) inside.
 Measured 2026-12-30, packed and compressed: `kyc-cross-check` about 7 to 8 MB, `telegram-webhook` about 14 to
 19 MB. So `telegram-webhook` has little room left also this way.
+
+## When Supabase does not give a function back
+
+Seen on 2026-12-30: for hours Supabase answered `500 Failed to retrieve function bundle` to every download of one
+live version of `kyc-cross-check`, while the function itself ran fine. The script needs a copy of live to build
+on, so nobody could upload that function.
+
+Since then the script keeps its own record of every upload in `~/.claude/moodeng-uploads/sent/<function>/v<N>/`
+(last 3): the files it sent, and the version and fingerprint (`ezbr_sha256`) Supabase showed right after.
+The same record is written a second time to `~/.moodeng-upload-records/`: for a function that cannot be
+downloaded the record is the only copy of what is live, so it must not depend on one folder.
+
+- **The download fails at the start.** If the record has the version and the fingerprint live has now, the
+  record is what is live, and the script builds on it. It says so with `LOOK`. No record, or another
+  fingerprint (live was changed by something else), and it stops. Nothing is uploaded.
+- **The read back fails after an upload** (exit 8, journal `ok-unread`). The upload went through, the script
+  could not compare it. What speaks for it: the version went up by exactly one while the script held the lock.
+  Check that the function answers. Do not upload by hand: the next run builds on the record.
+- **No record at all** (a version uploaded before this existed, or by hand): `--live-copy <function>@<version>=<folder>`
+  builds on a copy a person vouches for. The script cannot check it, uses it only when the download fails and
+  live has exactly that version, and writes it to the journal. Only with George's yes.
 
 ## What it never does
 

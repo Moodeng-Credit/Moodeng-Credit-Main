@@ -50,7 +50,8 @@ const fake = (o: Opts) => {
       if (table === 'kyc_identities') return { full_name: 'Ana Sample' };
       if (table === 'document_scans') return [{ id: 's1', doc_type: 'gcash_history', paths: ['t/a.pdf'], holder_name: o.holder ?? null, rows: o.rows ?? null, ...o.copy }];
       if (table === 'users') return { username: 'ana_sample', display_name: 'Ana', loan_access_status: 'approved' };
-      if (table === 'loans') return { loan_amount: 29 };
+      // The rule asks for every loan of theirs, the post for the one that waits.
+      if (table === 'loans') return filters.some((f) => String(f[1]).includes('repayment_status')) ? [] : { loan_amount: 29 };
       return null;
    };
    const from = (table: string) => {

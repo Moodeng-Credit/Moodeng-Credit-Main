@@ -9,6 +9,7 @@ import { unreadPapers } from './unreadPapers.ts';
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
 const { analyseIncomeDocument } = await import('./incomeDocs.ts');
 const { awake, lateRead, retryPapers, sortPapers } = await import('./paperRetry.ts');
+const { setLineStore } = await import('./claudeLine.ts');
 
 const U = '00000000-0000-4000-8000-000000000001';
 const D1 = '00000000-0000-4000-8000-0000000000d1';
@@ -124,7 +125,7 @@ const setup = (o: { on?: boolean; docs?: Any[]; who?: Any; files?: Record<string
 };
 const deps = (svc: Any, more: Any = {}) => {
    const calls = { again: 0 };
-   return { calls, now: noon, up: () => Promise.resolve(true), read: (id: string, tries: number, teamOnly = false) => analyseIncomeDocument(svc, id, 'key', { retry: tries, teamOnly }), again: () => void calls.again++, ...more };
+   return { calls, now: noon, up: () => Promise.resolve(true), read: (id: string, tries: number, teamOnly = false, closed = false) => analyseIncomeDocument(svc, id, 'key', { retry: tries, teamOnly, closed }), again: () => void calls.again++, ...more };
 };
 const t = (name: string, fn: () => Promise<void> | void) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn: async () => await fn() });
 
@@ -150,8 +151,9 @@ t('no credit: it waits, the team is told once, then the result comes without a s
    const ok = await withAi('up', () => retryPapers(svc, {}, deps(svc)));
    assertEquals([ok.out.status, doc.status, doc.read_retry_at], ['done', 'done', null]);
    assertEquals(ok.posts.filter((p) => /^send(Document|Photo|MediaGroup)/.test(p)).length, 0);
-   assertEquals(ok.posts.filter((p) => /read now \(our first read did not work/.test(p)).length, 1);
-   assertEquals(ok.posts.filter((p) => /Proof of income from/.test(p)).length, 1);
+   // The result names the person in its first line (proofPost.ts), once: it stands alone, with no first post above it.
+   assertEquals(ok.posts.filter((p) => /· Ana Cruz/.test(p.split('\n')[0])).length, 1);
+   assertEquals(ok.posts.filter((p) => /Proof of income from/.test(p)).length, 0);
 });
 
 t('a paper that will not read: three more tries, then the team opens it', async () => {
@@ -280,6 +282,96 @@ t('words and times', () => {
    const now = Date.now();
    assertEquals(waitAfter({ error: 'read failed: DeepSeek 402', tries: 9, createdAt: new Date(now - 8 * 1440 * MIN).toISOString(), now }), null);
    assertEquals([awake(Date.parse('2026-12-21T22:59:00Z')), awake(Date.parse('2026-12-21T23:00:00Z')), awake(Date.parse('2026-12-21T14:00:00Z'))], [false, true, false]);
+});
+
+// ---- The same with the real line (claudeLine.ts) kept in memory, and the photo reader on as on live ----
+const lineSetup = (o: { who?: Any; note?: string | null; retry?: string; docs?: Any[] } = {}) => {
+   const rows = new Map<string, Any>();
+   setLineStore({
+      on: () => Promise.resolve(true),
+      find: (hash) => Promise.resolve(rows.get(hash) ?? null),
+      add: (q) => (rows.set(q.hash, { status: 'waiting', answer: null, asked_at: new Date().toISOString() }), Promise.resolve())
+   });
+   const s = setup({ who: { messenger_psid: 'psid', preferred_locale: 'en', ...o.who }, docs: o.docs ?? [send(D1, { note: o.note ?? null })] });
+   s.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' });
+   if (o.retry) s.tables.telegram_bot_settings.find((r: Any) => r.key === 'paper_retry').value = o.retry;
+   const svc = fake(s.tables, { [`${U}/a.png`]: PNG }, 'k');
+   /** The batch answers everything that waits. */
+   // (more than a row or two: a photo nobody asked for with less is taken for a receipt)
+   const long = { ...HISTORY, transactions: [...HISTORY.transactions, ...[8, 9, 10, 11].map((d) => ({ date: `2026-11-${String(d).padStart(2, '0')}`, description: 'Sent to Lola', amount: -100, balance: null, page: 1, source_text: `Nov ${d} -100.00` }))] };
+   const answer = () => rows.forEach((r) => Object.assign(r, { status: 'answered', answer: long }));
+   const due = () => s.tables.income_documents.forEach((d: Any) => d.read_retry_at && (d.read_retry_at = new Date(0).toISOString()));
+   return { ...s, svc, rows, answer, due };
+};
+const lineTest = (name: string, fn: () => Promise<void>) => t(name, async () => {
+   try {
+      await fn();
+   } finally {
+      setLineStore(null);
+   }
+});
+/** What a paper looks like while it waits: the app knows it by these (paper_states "wait": "claude", admin_claude_line). */
+const waitsNow = (d: Any) => [d.status, Boolean(d.read_retry_at), /waits for Claude/.test(d.error ?? ''), /^read failed, our AI will try again by itself:/.test(d.error ?? ''), d.read_tries];
+
+lineTest('waits for Claude: the loan form and Messenger, asked or not, all wait; read once the batch has answered', async () => {
+   for (const note of [null, 'Sent on Messenger', 'Sent on Messenger · unasked']) {
+      const s = lineSetup({ note });
+      const first = await withAi('up', () => analyseIncomeDocument(s.svc, D1, 'key'));
+      assertEquals([waitsNow(s.doc), first.reads.length, s.rows.size], [['failed', true, true, true, 0], 0, 1], String(note));
+      // Nobody of the team has to do anything, and the person hears nothing yet.
+      assertEquals([first.posts.some((p) => /couldn’t read|Not read yet/.test(p)), first.told.length], [false, 0], String(note));
+      // Looked at again before the batch: it still waits, no try is used up.
+      s.due();
+      await withAi('up', () => retryPapers(s.svc, {}, deps(s.svc)));
+      assertEquals(waitsNow(s.doc), ['failed', true, true, true, 0], String(note));
+      s.answer();
+      s.due();
+      const then = await withAi('up', () => retryPapers(s.svc, {}, deps(s.svc)));
+      assertEquals([s.doc.status, s.doc.model, s.doc.read_retry_at, then.reads.length], ['done', 'claude-batch', null, 0], String(note));
+   }
+});
+
+lineTest('no batch for 20 hours: Gemini reads it', async () => {
+   const s = lineSetup({ note: 'Sent on Messenger' });
+   await withAi('up', () => analyseIncomeDocument(s.svc, D1, 'key'));
+   for (const r of s.rows.values()) r.asked_at = new Date(Date.now() - 21 * 60 * MIN).toISOString();
+   s.due();
+   const { reads } = await withAi('up', () => retryPapers(s.svc, {}, deps(s.svc)));
+   assertEquals([s.doc.status, s.doc.model, reads.length], ['done', 'gemini-3.8-flash', 1]);
+});
+
+lineTest('their account is closed while the paper waits: it is read for the team, and the person hears nothing', async () => {
+   for (const who of [{ loan_access_status: 'rejected' }, { blocked_for_good_at: '2026-12-28T00:00:00Z' }])
+      for (const [what, history] of [['fine', HISTORY], ['a selfie', { ...HISTORY, readable: false, doc_type: 'other', transactions: [], unreadable_reason: 'a selfie' }]] as const) {
+         const s = lineSetup({ note: 'Sent on Messenger' });
+         await withAi('up', () => analyseIncomeDocument(s.svc, D1, 'key'));
+         Object.assign(s.tables.users[0], who);
+         s.rows.forEach((r) => Object.assign(r, { status: 'answered', answer: history }));
+         s.due();
+         const { posts, told, out } = await withAi('up', () => retryPapers(s.svc, {}, deps(s.svc)));
+         assertEquals([out.dropped, out.read, told.length], [[], D1.slice(0, 8), 0], what);
+         assert(s.doc && !/waits for Claude/.test(s.doc.status === 'done' ? '' : (s.doc.error ?? '')), what);
+         assertEquals([s.doc.read_retry_at, s.doc.decision, s.doc.verdict === 'resend'], [null, null, false], what);
+         assert(posts.some((p) => /Rejected \/ blocked borrower/.test(p)) && !posts.some((p) => /They sent another paper/.test(p)), what);
+      }
+});
+
+lineTest('papers can not wait (the switch paper_retry is off): straight to Gemini, never left as "waits for Claude"', async () => {
+   const s = lineSetup({ retry: 'off' });
+   const { reads } = await withAi('up', () => analyseIncomeDocument(s.svc, D1, 'key'));
+   assertEquals([s.doc.status, s.doc.model, reads.length, s.rows.size], ['done', 'gemini-3.8-flash', 1, 0]);
+});
+
+t('the same files sent again: only a newer send that was read, or will be, takes the place of the older one', () => {
+   const row = (id: string, day: number, more: Any = {}) => ({ id, user_id: U, status: 'failed', error: CLAUDE_WAIT, file_hashes: ['a'], read_tries: 0, created_at: new Date(noon() - day * 86_400_000).toISOString(), ...more });
+   const kept = (newer: Any) => sortPapers([row(D1, 2)], [row(D1, 2), row(D2, 1, newer)], new Set(), noon()).read.length;
+   assertEquals([kept({ status: 'done' }), kept({ status: 'pending' }), kept({ read_retry_at: new Date().toISOString() }), kept({ verdict: 'resend' })], [0, 0, 0, 0]);
+   // Failed for good, or dropped: nobody reads those files, so this one is read.
+   assertEquals(kept({ verdict: 'needs_review', read_retry_at: null }), 1);
+   // A closed account: only what our own AI failed on is dropped.
+   const both = [row(D1, 2, { file_hashes: ['x'] }), row(D2, 1, { file_hashes: ['y'], error: 'read failed: DeepSeek 402' })];
+   const todo = sortPapers(both, both, new Set([U]), noon());
+   assertEquals([todo.read.map((p) => p.id), todo.drop.map((p) => p.id)], [[D1], [D2]]);
 });
 
 // ---- A history with its amount columns cut off (paperCutOff.ts), with the photos read by Gemini as on live ----

@@ -1,8 +1,17 @@
 import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { inTime, LIST_LIMIT_MS, SAVE_LIMIT_MS } from '@/lib/inTime';
 import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
+import {
+   type MyPapers,
+   type PaperId,
+   paperRoute,
+   parseMyPapers,
+   parsePaperNotes,
+   type PayslipPaid,
+   SKIPPED_ANSWER
+} from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The loan form's papers step talking to the server (pure logic: @/lib/papersStep). Every send goes through a
@@ -13,7 +22,20 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 /** "I'm paid in cash" on the "Where your pay arrives" row (say_paid_in_cash): true when the server saved it. Never throws. */
 export async function sayPaidInCash(): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('say_paid_in_cash' as never);
+      const { data, error } = await inTime(getSupabaseBrowserClient().rpc('say_paid_in_cash' as never), SAVE_LIMIT_MS);
+      return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+   } catch {
+      return false;
+   }
+}
+
+/** How often they are paid, tapped on the payslips card: true when the server saved it. Never throws. */
+export async function savePaidOften(paid: PayslipPaid): Promise<boolean> {
+   try {
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('save_paid_often' as never, { p_paid: paid } as never),
+         SAVE_LIMIT_MS
+      );
       return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
    } catch {
       return false;
@@ -26,9 +48,9 @@ export async function sayPaidInCash(): Promise<boolean> {
  */
 export async function fetchMyPapers(reason: string, amount?: number | null): Promise<MyPapers | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc(
-         'my_papers_for' as never,
-         { p_reason: reason ?? '', p_amount: amount || null } as never
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('my_papers_for' as never, { p_reason: reason ?? '', p_amount: amount || null } as never),
+         LIST_LIMIT_MS
       );
       return error ? null : parseMyPapers(data);
    } catch {
@@ -38,9 +60,9 @@ export async function fetchMyPapers(reason: string, amount?: number | null): Pro
 
 /** Their words for one question about a paper. Returns how many the form still asks about it, or null when it did not save. */
 const savePaperAnswer = async (doc: string, questionId: string, answer: string): Promise<number | null> => {
-   const { data, error } = await getSupabaseBrowserClient().rpc(
-      'answer_my_paper_question' as never,
-      { p_doc: doc, p_qid: questionId, p_answer: answer } as never
+   const { data, error } = await inTime(
+      getSupabaseBrowserClient().rpc('answer_my_paper_question' as never, { p_doc: doc, p_qid: questionId, p_answer: answer } as never),
+      SAVE_LIMIT_MS
    );
    return error || typeof data !== 'number' || data < 0 ? null : data;
 };
@@ -56,6 +78,11 @@ export async function answerPaperQuestion(doc: string, questionId: string, answe
    } catch {
       return false;
    }
+}
+
+/** The request goes out with these left open: saved as skipped, one after the other (the last one starts the read of their answers). Never throws. */
+export async function skipPaperQuestions(open: ReadonlyArray<{ doc: string; id: string }>): Promise<void> {
+   for (const q of open) await answerPaperQuestion(q.doc, q.id, SKIPPED_ANSWER);
 }
 
 /** The notes they can still change (my_paper_notes), by paper. Nothing on any error: the box just starts empty. */
@@ -108,7 +135,8 @@ export async function savePaperNote(id: PaperId, note: string, who: string | nul
 }
 
 export type PaperSendResult =
-   | { ok: true }
+   /** id = the send, as the row's `doc` will name it. */
+   | { ok: true; id?: string | null }
    | {
         ok: false;
         error: 'too_many' | 'too_many_files' | 'too_big' | 'failed' | 'signin' | 'limit';
@@ -120,7 +148,10 @@ export type PaperSendResult =
 /** "I don't have one" on the electric bill row, with how they pay for it (say_no_electric_bill): true when saved. Never throws. */
 export async function sayNoElectricBill(how: string): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('say_no_electric_bill' as never, { p_how: how } as never);
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('say_no_electric_bill' as never, { p_how: how } as never),
+         SAVE_LIMIT_MS
+      );
       return !error && (data as { ok?: boolean } | null)?.ok === true;
    } catch {
       return false;
@@ -133,7 +164,10 @@ export async function sayNoElectricBill(how: string): Promise<boolean> {
  */
 export async function sayCantGetPaper(id: PaperId, why: string): Promise<string | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('say_cant_get_paper' as never, { p_paper: id, p_why: why } as never);
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc('say_cant_get_paper' as never, { p_paper: id, p_why: why } as never),
+         SAVE_LIMIT_MS
+      );
       const said = data as { ok?: boolean; note?: string } | null;
       return !error && said?.ok === true ? (said.note ?? `Can't get this: ${why}`) : null;
    } catch {
@@ -144,9 +178,12 @@ export async function sayCantGetPaper(id: PaperId, why: string): Promise<string 
 /** Who the name on a bill is to them (say_bill_name): true when saved. Never throws. */
 export async function sayBillName(key: string, answer: BillNameAnswer): Promise<boolean> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc(
-         'say_bill_name' as never,
-         { p_key: key, p_who: answer.who, p_name: answer.name ?? null, p_words: answer.words ?? null } as never
+      const { data, error } = await inTime(
+         getSupabaseBrowserClient().rpc(
+            'say_bill_name' as never,
+            { p_key: key, p_who: answer.who, p_name: answer.name ?? null, p_words: answer.words ?? null } as never
+         ),
+         SAVE_LIMIT_MS
       );
       return !error && (data as { ok?: boolean } | null)?.ok === true;
    } catch {
@@ -171,7 +208,7 @@ export async function sendPaper(
          repay: terms.repay ?? null,
          onFileDone: terms.onFileDone
       });
-      return result.ok ? { ok: true } : result;
+      return result.ok ? { ok: true, id: result.id } : result;
    }
    // The bill / GScore read takes one file at a time: read each until one is good.
    let last: SendReply | null = null;

@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { closedText, fetchClosedAccount } from '@/app/documents/closedAccount';
 import FirstLoanLine from '@/app/screen/deal/FirstLoanLine';
 import CallClockFilm from '@/components/waiting/CallClockFilm';
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import HeroFilm from '@/components/waiting/HeroFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
@@ -498,7 +499,12 @@ export default function ConnectStep({
                </p>
             ) : null}
 
-            {error ? <p className="text-center text-md-b3 font-normal text-md-red-500" role="alert">{error}</p> : null}
+            {/* A label of the box: tapping "Tell us a little about what you need." puts them in it. */}
+            {error ? (
+               <label className="block text-center text-md-b3 font-normal text-md-red-500" htmlFor="connect-reason" role="alert">
+                  {error}
+               </label>
+            ) : null}
 
             <div className="mt-auto flex flex-col gap-1 pt-1">
                <PrimaryButton
@@ -762,6 +768,17 @@ export function LoanAccessPendingCard({
                      </a>
                   ) : null}
                </div>
+
+               {/* Moving the call is done by a person: before, nothing on this screen said how. */}
+               {callOver ? null : (
+                  <a
+                     {...messengerSupportLinkProps('call_other_time')}
+                     className="-my-1 flex min-h-[44px] items-center justify-center text-[15px] font-semibold text-[#6b55f7] underline underline-offset-4 dark:text-[#b4a6ff]"
+                     data-testid="call-other-time"
+                  >
+                     Can’t make it? Message us for a new time
+                  </a>
+               )}
 
                {/* Shark Chomp: a little game while they wait (src/app/chomp), with the call countdown + Join. */}
                {callOver ? null : (

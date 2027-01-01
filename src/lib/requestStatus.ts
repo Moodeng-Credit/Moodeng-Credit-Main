@@ -2,27 +2,65 @@
 // (George, 2026-12-21). Facts: public.my_request_status (migration 20261221170000, switch request_status_card),
 // public.my_papers and public.my_info_needed. This file is the pure part: reading the answer and choosing the ONE state.
 // The words: @/lib/requestStatusCopy. The card: @/views/dashboard/components/RequestStatusCard.
-import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
+import { CLEARER_PROOF, type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
+import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { NO_DUE_MAX_MOVE_DAYS } from '@/lib/paydayDates';
 import type { LoanRequestDraft, LoanRequestTerms } from '@/lib/loanRequestDraft';
-import { type MyPapers, type Paper, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
+import { type MyPapers, type Paper, paperMustAnswer, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
+import type { AppliedReferralCode } from '@/views/dashboard/components/LoanRequestModal';
 
 export type RequestHold = 'info' | 'amount' | 'call' | 'missed_call' | 'checking';
 const HOLDS: readonly RequestHold[] = ['info', 'amount', 'call', 'missed_call', 'checking'];
 
 type RequestBase = { amount: number; repay: number | null; reason: string; at: string };
 /** Filled in, stopped on the papers or the video questions: it is not on the board and nobody else sees it. */
-export type DraftRequest = RequestBase & { stage: 'draft'; dueDate: string | null; step: 'papers' | 'video_answers' };
+export type DraftRequest = RequestBase & { stage: 'draft'; dueDate: string | null; step: 'papers' | 'video_answers' } & DraftKept;
+/**
+ * What the team's copy keeps besides the terms (migration 20261231083000), for a phone that has no copy of its own. An older database
+ * sends none of it. `payInParts` null = not known.
+ */
+type DraftKept = {
+   payInParts?: boolean | null;
+   referral?: AppliedReferralCode | null;
+   stepsDone?: { contacts?: boolean; video_call?: boolean; about_you?: boolean };
+};
+/** An unsent request that stopped on any other screen: no card, only to compare with before a kept one goes out by itself. */
+export type UnshownDraft = Omit<DraftRequest, 'step'>;
 /** Sent, waiting for a moo-lender or for one of our checks. */
-export type SentRequest = RequestBase & { stage: 'sent'; loanId: string; hold: RequestHold | null };
+export type SentRequest = RequestBase & {
+   stage: 'sent';
+   loanId: string;
+   hold: RequestHold | null;
+   /** Held only because we have not read their papers yet: our turn, and it goes up by itself (migration 20261231235500). */
+   reading?: true;
+};
 export type RequestInMotion = DraftRequest | SentRequest;
 /** off: the card does not exist for them and every screen is as before. */
-export type MyRequestStatus = { on: false } | { on: true; request: RequestInMotion | null };
+/** `unshown` is next to `request`, never in it, so everything that shows a card sees nothing new. */
+export type MyRequestStatus = { on: false } | { on: true; request: RequestInMotion | null; unshown?: UnshownDraft };
 
 const amountOf = (v: unknown): number | null => {
    const n = v == null || v === '' ? Number.NaN : Number(v);
    return Number.isFinite(n) && n > 0 ? n : null;
 };
 const textOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+const draftKept = (r: Record<string, unknown>): DraftKept => {
+   const c = r.referral && typeof r.referral === 'object' ? (r.referral as Record<string, unknown>) : null;
+   const s = r.steps_done && typeof r.steps_done === 'object' ? (r.steps_done as Record<string, unknown>) : {};
+   const done = {
+      ...(s.contacts === true ? { contacts: true } : {}),
+      ...(s.video_call === true ? { video_call: true } : {}),
+      ...(s.about_you === true ? { about_you: true } : {})
+   };
+   return {
+      ...(typeof r.pay_in_parts === 'boolean' ? { payInParts: r.pay_in_parts } : {}),
+      ...(c && textOf(c.id) && textOf(c.code)
+         ? { referral: { id: textOf(c.id), code: textOf(c.code), boostAmount: Number(c.boost_amount) || 0 } }
+         : {}),
+      ...(Object.keys(done).length ? { stepsDone: done } : {})
+   };
+};
 
 /** The server's answer, or null when it can't be read (keep what is on the screen). Pure. */
 export function parseMyRequestStatus(raw: unknown): MyRequestStatus | null {
@@ -33,17 +71,26 @@ export function parseMyRequestStatus(raw: unknown): MyRequestStatus | null {
    const amount = amountOf(r.amount);
    if (r.stage == null || amount === null) return { on: true, request: null };
    const base: RequestBase = { amount, repay: amountOf(r.repay), reason: textOf(r.reason), at: textOf(r.at) };
-   if (r.stage === 'draft' && (r.stopped_at === 'papers' || r.stopped_at === 'video_answers')) {
-      return { on: true, request: { ...base, stage: 'draft', dueDate: textOf(r.due_date) || null, step: r.stopped_at } };
+   if (r.stage === 'draft') {
+      const draft: UnshownDraft = { ...base, stage: 'draft', dueDate: textOf(r.due_date) || null, ...draftKept(r) };
+      return r.card !== false && (r.stopped_at === 'papers' || r.stopped_at === 'video_answers')
+         ? { on: true, request: { ...draft, step: r.stopped_at } }
+         : r.card === false
+           ? { on: true, request: null, unshown: draft }
+           : { on: true, request: null };
    }
    if (r.stage === 'sent' && textOf(r.loan_id)) {
       const hold = r.hold == null ? null : (HOLDS as readonly unknown[]).includes(r.hold) ? (r.hold as RequestHold) : 'checking';
-      return { on: true, request: { ...base, stage: 'sent', loanId: textOf(r.loan_id), hold } };
+      return {
+         on: true,
+         request: { ...base, stage: 'sent', loanId: textOf(r.loan_id), hold, ...(hold === 'info' && r.reading === true ? { reading: true } : {}) }
+      };
    }
    return { on: true, request: null };
 }
 
-export type RequestCardKey = 'needs_you' | 'checking' | 'ready' | 'team' | 'amount' | 'call' | 'missed_call' | 'on_board';
+/** reading: sent, and it waits for the next time we read papers (hours). checking: a read that ends in a moment. */
+export type RequestCardKey = 'needs_you' | 'checking' | 'reading' | 'ready' | 'team' | 'amount' | 'call' | 'missed_call' | 'on_board';
 /** Papers · Check · On the board · Funded. `now` is the step they are on; everything before it is done. */
 export type RequestStepIndex = 0 | 1 | 2 | 3;
 /** What we still need, or what a person is looking at: a paper by its server name, or one of these. */
@@ -63,7 +110,7 @@ export type RequestCard = {
 export const paperNeedsBorrower = (p: Paper, park: boolean): boolean =>
    p.state === 'missing' ||
    p.state === 'not_enough' ||
-   Boolean(p.ask?.open.length) ||
+   paperMustAnswer(p) ||
    Boolean(p.whose && !p.whose.who) ||
    // With the proof guard off, a send we couldn't read has to be sent again (PapersStep heldBack).
    (p.state === 'waiting_team' && !park && !paperOnlySaid(p));
@@ -115,12 +162,15 @@ export function requestCard(
       case null:
          return asks ? asked : { key: 'on_board', now: 3, items: [] };
       case 'info': {
+         // Before anything else is asked: the server looked at everything, and nobody has to do anything.
+         if (request.reading) return { key: 'reading', now: 1, items: [] };
          // Unread: the board falls back to the plain "paused" line rather than guess whose move it is.
          if (!info) return null;
          if (infoNeededCount(info)) {
             const items: RequestItem[] = info.items.map((i) => ({ kind: 'info', label: i.label }));
             if (info.locked) items.push({ kind: 'pdf_password' });
             if (info.lockedLink) items.push({ kind: 'pdf_password' });
+            if (info.income) items.push({ kind: 'info', label: CLEARER_PROOF });
             if (asks) items.push({ kind: 'question' });
             return { key: 'needs_you', now: 0, items };
          }
@@ -149,53 +199,100 @@ export const cardOnlyAsks = (card: RequestCard | null): boolean => cardAsks(card
 /** Keep looking by itself only while our reader is on it; everything else changes when they come back. Pure. */
 export const requestCardPolls = (card: RequestCard | null): boolean => card?.key === 'checking';
 
-/** The day they picked has not started yet in Manila (yyyy-mm-dd). Pure. */
-const dueStillAhead = (day: string | null, now: number): boolean => {
-   const m = /^\d{4}-\d{2}-\d{2}/.exec(day ?? '');
-   return Boolean(m) && m![0] > new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+/** The day they picked can still be sent: as many days from today (Manila) as the form lets them pick. Pure. */
+const dueStillFits = (day: string, now: number): boolean => {
+   const due = /^\d{4}-\d{2}-\d{2}/.exec(day)?.[0];
+   if (!due) return false;
+   const today = new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+   const ahead = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
+   // Up to a week later than usual when their payday asks for it, and a few days more past a holiday (lastPickDay): the form
+   // knows their paydays and those days, and looks again.
+   return ahead >= PICK_MIN_DAYS && ahead <= PICK_MAX_DAYS + PICK_MIN_DAYS + NO_DUE_MAX_MOVE_DAYS;
 };
 
 /**
- * What the form opens with when they tap the card of an unsent request. This phone's own copy brings back everything
- * (parts, referral, the steps they finished) when it is the same request. Another browser or phone (Messenger's own
- * browser, then Chrome): the team's copy fills the form and opens on the papers too; a step we can't tell they finished
- * is asked again on the way out. A pay-back day that has passed: no steps, they pick a new day on the first screen. Pure.
+ * Before a kept request goes out by itself: what the team's copy says when it was changed on another phone or in another
+ * browser, or this same request was sent there. Null = nothing we know of (also when the answer did not come). A copy that
+ * stopped on another screen counts only when it is newer than this phone's (`keptAt`): this phone writes its own on the way out
+ * to the ID check, and when that write is lost the older one there is not a change. Pure.
+ */
+export function changedElsewhere(
+   status: MyRequestStatus | null,
+   mine: LoanRequestTerms,
+   keptAt: number | null = null
+): LoanRequestTerms | null {
+   const newer = status?.on && status.unshown && keptAt !== null && Date.parse(status.unshown.at) > keptAt ? status.unshown : null;
+   const request = status?.on ? (status.request ?? newer) : null;
+   if (!request) return null;
+   const isSameRequest = request.amount === Number(mine.loanAmount) && request.reason === mine.reason.trim();
+   if (request.stage === 'sent') return isSameRequest ? mine : null;
+   const isSameRepay = request.repay === null || Math.abs(request.repay - Number(mine.totalRepaymentAmount)) < 0.005;
+   const isSameDay = !request.dueDate || request.dueDate.slice(0, 10) === mine.days.slice(0, 10);
+   const isSameParts = typeof request.payInParts !== 'boolean' || request.payInParts === Boolean(mine.payInParts);
+   if (isSameRequest && isSameRepay && isSameDay && isSameParts) return null;
+   const parts = request.payInParts ?? (request.amount === Number(mine.loanAmount) && mine.payInParts);
+   return {
+      loanAmount: String(request.amount),
+      totalRepaymentAmount: request.repay === null ? mine.totalRepaymentAmount : String(request.repay),
+      reason: request.reason || mine.reason,
+      days: request.dueDate || mine.days,
+      ...(parts ? { payInParts: true } : {})
+   };
+}
+
+/** What no longer holds, so the form opens on it first: over their limit today, or a pay-back day they can't pick any more. */
+export type ContinueCheck = { amount?: true; date?: true };
+
+/**
+ * What the form opens with when they tap the card of an unsent request. Amount, pay back, reason and day: the team's copy,
+ * which every phone writes; this phone's only where that has none. Parts (only for the same amount), referral and the steps they
+ * finished: this phone's own copy, else the team's, so nothing is asked twice; a step done on either phone is done. "About you"
+ * is only on this phone, and asked again on another one unless the account has it. `check`: they look at that first, with what
+ * they had still in it, and the papers come after. limit = what they can borrow today (null = not known). Pure.
  */
 export function continueRequest(
    request: DraftRequest,
    local: LoanRequestDraft | null,
-   now = Date.now()
-): { terms: LoanRequestTerms; draft: LoanRequestDraft | null } {
-   const same = local !== null && Number(local.terms.loanAmount) === request.amount && local.terms.reason.trim() === request.reason;
-   if (same && dueStillAhead(local.terms.days, now)) return { terms: local.terms, draft: local };
-   const isDueAhead = dueStillAhead(request.dueDate, now);
+   now = Date.now(),
+   limit: number | null = null
+): { terms: LoanRequestTerms; draft: LoanRequestDraft; check: ContinueCheck | null } {
+   const isSameAmount = local !== null && Number(local.terms.loanAmount) === request.amount;
+   const days = request.dueDate || local?.terms.days || '';
    const terms: LoanRequestTerms = {
       loanAmount: String(request.amount),
-      totalRepaymentAmount: request.repay === null ? '' : String(request.repay),
-      reason: request.reason,
-      days: isDueAhead ? request.dueDate! : '',
-      ...(same && local.terms.payInParts ? { payInParts: true } : {})
+      totalRepaymentAmount: request.repay !== null ? String(request.repay) : isSameAmount ? local.terms.totalRepaymentAmount : '',
+      reason: request.reason || local?.terms.reason || '',
+      days,
+      ...((isSameAmount ? (local.terms.payInParts ?? request.payInParts) : request.payInParts) ? { payInParts: true } : {})
    };
-   if (!isDueAhead || request.repay === null) return { terms, draft: null };
+   const isOver = limit !== null && limit > 0 && request.amount > limit;
+   const isDueFine = dueStillFits(days, now);
+   const check: ContinueCheck | null =
+      isOver || !isDueFine ? { ...(isOver ? { amount: true } : {}), ...(isDueFine ? {} : { date: true }) } : null;
+   const flow = {
+      showReferralStep: false,
+      showBorrowerContextStep: false,
+      bioPage: 1,
+      showContactsStep: false,
+      showVideoCallStep: false,
+      contactsStepDone: Boolean(local?.flow.contactsStepDone || request.stepsDone?.contacts),
+      videoCallStepDone: Boolean(local?.flow.videoCallStepDone || request.stepsDone?.video_call),
+      // The answers are on the account as soon as the step is finished (LoanRequestModal), and the form skips the step when they are there.
+      // "about_you" alone is not enough: if that save did not get through, the send would stop on "Your info is missing". So another
+      // phone goes by the account, and asks only when it has none.
+      borrowerContextPromptSeen: local?.flow.borrowerContextPromptSeen ?? false,
+      showPapersStep: check === null
+   } as const;
    return {
       terms,
       draft: {
          terms,
-         referral: null,
-         flow: {
-            showReferralStep: false,
-            showBorrowerContextStep: false,
-            bioPage: 1,
-            showContactsStep: false,
-            showVideoCallStep: false,
-            contactsStepDone: false,
-            videoCallStepDone: false,
-            borrowerContextPromptSeen: false,
-            showPapersStep: true
-         },
-         borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
-         profileName: ''
-      }
+         referral: local?.referral ?? request.referral ?? null,
+         flow,
+         borrowerContext: local?.borrowerContext ?? { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+         profileName: local?.profileName ?? ''
+      },
+      check
    };
 }
 

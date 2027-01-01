@@ -52,6 +52,7 @@ export const STATEMENT_STRINGS = {
    h_add: { en: 'Add your pages', fil: 'Ilagay ang mga page' },
    // NEW 2026-12-21 (file first; Taglish needs the native check): the file steps' gold, the way out to screenshots,
    // and what screenshots must show (the whole month; no column cropped off).
+   h_opening: { en: 'Opening your photos…', fil: 'Binubuksan ang photos mo…' }, // FIL: native check
    h_add_file: { en: 'Add the file', fil: 'Ilagay ang file' },
    h_nofile: { en: 'My app can’t make a file', fil: 'Walang file sa app ko' },
    sh_need1: { en: 'All of the last 30 days', fil: 'Buong huling 30 araw' },

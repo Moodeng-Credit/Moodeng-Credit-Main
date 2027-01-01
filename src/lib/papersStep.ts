@@ -7,6 +7,7 @@ import { type BillWhose, parseBillWhose } from '@/lib/billName';
 import { dayMonthWords, type OtherLanguage, otherLanguage } from '@/lib/otherLanguages';
 import {
    addNowIn,
+   type DayRange,
    daysToSend,
    type HistoryWindow,
    isTwoMonths,
@@ -55,9 +56,13 @@ const CODES: readonly PaperCode[] = [
 ];
 
 /** One question our AI has about what they sent: typed, a screenshot, or "can you add more?" (a new send, or typed). */
-export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo' };
+/** optional = it shows, and the request goes out without an answer (the two payslip questions, George 2026-11-20). */
+export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo'; optional?: true; items?: QuestionItem[] };
+/** One loan or deduction the question is about: its name on the paper, the amount there, and what we want to know. The server's AskItem. */
+export type QuestionItem = { label: string; amount: number; want: 'left' | 'what' };
 /** The questions still open about the newest send for a paper. total = with the answered ones. */
-export type PaperAsk = { doc: string; total: number; open: PaperQuestion[] };
+/** again = they sent this paper again and left the question on the one before open: said once, nothing has to be sent. */
+export type PaperAsk = { doc: string; total: number; open: PaperQuestion[]; again?: true };
 
 export type Paper = {
    id: PaperId;
@@ -83,8 +88,109 @@ export type Paper = {
    checking?: boolean;
    /** A bill in another name: who that is to them (migration 20261218020000). */
    whose?: BillWhose;
-   /** Two months of history (over $20): the days we have so far, from every file they sent. */
+   /** The days of history we have so far, from every file that counts together: of the two months, or of the last 30 days. */
    window?: HistoryWindow;
+   /**
+    * not_enough: what we saw on the send with the fault (app_private.paper_saw). An older database does not send it: then the fix
+    * card says what `days`, `from` and `window` already tell.
+    */
+   saw?: PaperSaw;
+   /**
+    * "Payslips for the whole month": how they are paid, from their own answer, else from a payslip we hold
+    * (app_private.payslip_ask). Not there = we do not know: never guess.
+    */
+   paid?: PayslipPaid;
+   /** `paid` is their own tap on this card (save_paid_often), so it can be changed there. */
+   paidTap?: true;
+   /** Not done: the payslips that make the month, the newest first; `have` = we hold that one. Not there = not sure which. */
+   want?: PayslipWant[];
+   /** A file for this paper came in by another door (a link, Messenger, Documents) and is not read yet. */
+   received?: PaperReceived;
+};
+/** unsure = the file may be another paper. */
+export type PaperReceived = { at: string; files?: number; unsure?: true };
+export type PayslipPaid = 'twice' | 'month' | 'week' | 'day';
+export type PayslipWant = DayRange & { have?: true };
+
+/**
+ * The apps `saw.provider` can name (app_private.bank_id has the same list): the ids of @/lib/statement/howto with the names it
+ * gives them, but for MariBank, which is `seabank` there.
+ */
+export const SAW_APPS = {
+   gcash: 'GCash',
+   maya: 'Maya',
+   bpi: 'BPI',
+   bdo: 'BDO',
+   unionbank: 'UnionBank',
+   landbank: 'Landbank',
+   gotyme: 'GoTyme',
+   cimb: 'CIMB',
+   maribank: 'MariBank',
+   metrobank: 'Metrobank',
+   securitybank: 'Security Bank'
+} as const;
+export type SawApp = keyof typeof SAW_APPS;
+/** The days one account of a send shows; last4 = the end of its number, when it is printed. */
+export type AccountDays = DayRange & { days: number; last4?: string };
+
+/**
+ * What we saw on the newest send, for the fix card (@/lib/paperFaults). Fixed values only: never the model's own words, a name
+ * or an amount. Every field is optional; without it the card says what the row already tells.
+ */
+export type PaperSaw = {
+   /** The app or bank it comes from (a history, a locked PDF). */
+   provider?: SawApp;
+   /** A history: how it was sent, by whatever door. One PDF among the files = pdf. */
+   as?: 'photos' | 'pdf';
+   /** Its photos show the newest end of the list, or start in the middle of it; and the date the screen prints for it (`as_of`: no card says it yet). */
+   top?: 'shown' | 'not_shown';
+   as_of?: string;
+   /** wrong_paper: what it is. `orders`: short_earnings. */
+   kind?:
+      | 'payslip'
+      | 'history'
+      | 'receipt'
+      | 'home_screen'
+      | 'orders'
+      | 'id_card'
+      | 'credit_card'
+      | 'loan_schedule'
+      | 'chat'
+      | 'photo'
+      | 'other';
+   /** First and last day on it, YYYY-MM-DD. */
+   from?: string;
+   to?: string;
+   /** old_history: a second list of this account stops on the same old day, so it most likely has nothing newer. That day. */
+   quiet_since?: string;
+   /** The newest file and the ones before it are counted together, so only the missing days are asked. Two months always are. */
+   adds_up?: boolean;
+   /** half_month: the days of each payslip we hold for that month. */
+   slips?: DayRange[];
+   /** half_month: the same payslip twice. */
+   same?: true;
+   shape?: 'one_screen' | 'one_day';
+   /** short_history: `pages` = its last pages are not in the file, and `to` is the last day we have. */
+   cut?: 'amounts' | 'top' | 'corners' | 'pages';
+   /** short_history: one send with this many accounts of one bank or app, and the days of each. One month of ONE of them is needed. */
+   accounts?: number;
+   account_days?: AccountDays[];
+   /** half_month: the payslips are of this many employers, and the days and number of payslips of each. A month of ONE of them is needed. */
+   employers?: number;
+   employer_slips?: Array<DayRange & { n: number }>;
+   /** cut_off: the page numbers that are not in the file, out of how many. */
+   pages?: { missing: number[]; of: number };
+   /** no_money: `no_rows` = the page has its dates but no list of transactions. */
+   /** unreadable: `covered` = the net pay on a payslip is covered or cut off; `low_res` = the picture is tiny, a copy. */
+   why?: 'blur' | 'dark' | 'glare' | 'small' | 'file' | 'no_rows' | 'covered' | 'low_res';
+   flow?: 'out_only' | 'small' | 'empty';
+   /** Only when the own-name check already says so. */
+   other_name?: true;
+   /** garbled_print: it is a file, not a photo. */
+   is_file?: true;
+   /** locked_pdf: how many files are locked, and how many passwords were tried. */
+   files?: number;
+   tries?: number;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -124,6 +230,28 @@ const dayOf = (v: unknown): string | null => {
 /** "25 Nov" from 2026-11-25, as the server's hint says it (to_char FMDD Mon). Pure. */
 export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
+/** "3 Dec" stays on one line on a narrow card: the space in it does not break. For the screen only. Pure. */
+export const keepDates = (text: string): string =>
+   text
+      .replace(/(\d{1,2}) (?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1\u00a0')
+      // "i-send", "mag-add": one word in Filipino, so a line never ends on "I-".
+      .replace(/(?<![\p{L}\p{N}])((?:i|mag|nag|na|pag|paki|maka|naka)-)(?=\p{L})/giu, '$1\u2060')
+      // "1 to 15 Dec": the first day never stands alone at the end of a line.
+      .replace(/(\d{1,2}) (?=(?:to|hanggang) \d)/g, '$1\u00a0');
+
+/** All of them as they should be, or none: then the question is answered in words. Pure. */
+export const parseQuestionItems = (raw: unknown): QuestionItem[] | undefined => {
+   if (!Array.isArray(raw) || !raw.length || raw.length > 6) return undefined;
+   const items = raw.flatMap((x: unknown): QuestionItem[] => {
+      const i = x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
+      const label = typeof i.label === 'string' ? i.label.trim() : '';
+      return label && typeof i.amount === 'number' && i.amount > 0 && (i.want === 'left' || i.want === 'what')
+         ? [{ label, amount: i.amount, want: i.want }]
+         : [];
+   });
+   return items.length === raw.length ? items : undefined;
+};
+
 /** The open questions of one paper, or null when there are none we can show. Pure. */
 export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
@@ -131,11 +259,134 @@ export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
    const open = r.open.flatMap((item): PaperQuestion[] => {
       const q = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
       if (typeof q.id !== 'string' || !q.id || typeof q.q !== 'string' || !q.q.trim()) return [];
-      return [{ id: q.id, q: q.q.trim(), kind: q.kind === 'photo' || q.kind === 'file' ? q.kind : 'text' }];
+      const items = parseQuestionItems(q.items);
+      return [
+         {
+            id: q.id,
+            q: q.q.trim(),
+            kind: q.kind === 'photo' || q.kind === 'file' ? q.kind : 'text',
+            ...(q.optional === true ? { optional: true as const } : {}),
+            ...(items ? { items } : {})
+         }
+      ];
    });
    if (!open.length) return null;
-   return { doc: r.doc, total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length, open };
+   return {
+      doc: r.doc,
+      total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length,
+      open,
+      ...(r.again === true ? { again: true as const } : {})
+   };
 };
+
+const SAW_KINDS = [
+   'payslip',
+   'history',
+   'receipt',
+   'home_screen',
+   'orders',
+   'id_card',
+   'credit_card',
+   'loan_schedule',
+   'chat',
+   'photo',
+   'other'
+] as const;
+const SAW_SHAPES = ['one_screen', 'one_day'] as const;
+const SAW_CUTS = ['amounts', 'top', 'corners', 'pages'] as const;
+const SENT_AS = ['photos', 'pdf'] as const;
+const LIST_TOPS = ['shown', 'not_shown'] as const;
+const SAW_WHYS = ['blur', 'dark', 'glare', 'small', 'file', 'no_rows', 'covered', 'low_res'] as const;
+/** Why a paper was refused, in one word: `saw.why` on a row, and beside the reason on /documents and a send link (server 20261231210000). */
+export type SawWhy = (typeof SAW_WHYS)[number];
+/** The server's word, or null: none, an older server, or one we do not know yet. Pure. */
+export const sawWhy = (raw: unknown): SawWhy | null => oneOf(SAW_WHYS, raw) ?? null;
+const SAW_FLOWS = ['out_only', 'small', 'empty'] as const;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v);
+const countOf = (v: unknown, max = 50): number | undefined =>
+   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : undefined;
+
+/** What we saw: the values we know, everything else is dropped. Undefined = nothing to say. Pure. */
+export function parsePaperSaw(raw: unknown): PaperSaw | undefined {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+   const r = raw as Record<string, unknown>;
+   const [from, to] = [dayOf(r.from), dayOf(r.to)];
+   const slips = (Array.isArray(r.slips) ? r.slips : []).map((s: unknown) => {
+      const x = s && typeof s === 'object' ? (s as Record<string, unknown>) : {};
+      const [a, b] = [dayOf(x.from), dayOf(x.to)];
+      return a && b && a <= b ? { from: a, to: b } : null;
+   });
+   const accounts = countOf(r.accounts, 10);
+   const employers = countOf(r.employers, 5);
+   const employerSlips = (Array.isArray(r.employer_slips) ? r.employer_slips : []).flatMap((a: unknown) => {
+      const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
+      const [first, last, n] = [dayOf(x.from), dayOf(x.to), countOf(x.n)];
+      return first && last && first <= last && n ? [{ from: first, to: last, n }] : [];
+   });
+   const accountDays = (Array.isArray(r.account_days) ? r.account_days : []).flatMap((a: unknown): AccountDays[] => {
+      const x = a && typeof a === 'object' ? (a as Record<string, unknown>) : {};
+      const [first, last, days] = [dayOf(x.from), dayOf(x.to), countOf(x.days, 1100)];
+      if (!first || !last || first > last || !days) return [];
+      return [{ from: first, to: last, days, ...(typeof x.last4 === 'string' && /^\d{4}$/.test(x.last4) ? { last4: x.last4 } : {}) }];
+   });
+   const p = r.pages && typeof r.pages === 'object' ? (r.pages as Record<string, unknown>) : {};
+   const of = countOf(p.of, 200);
+   const missing = (Array.isArray(p.missing) ? p.missing : []).map((n: unknown) => countOf(n, of ?? 0));
+   const saw: PaperSaw = {
+      provider: oneOf(Object.keys(SAW_APPS) as SawApp[], r.provider),
+      kind: oneOf(SAW_KINDS, r.kind),
+      ...(from && to && from > to ? {} : { from: from ?? undefined, to: to ?? undefined }),
+      quiet_since: dayOf(r.quiet_since) ?? undefined,
+      adds_up: r.adds_up === true || undefined,
+      // One payslip we can't read the days of = the others alone would be the wrong ask.
+      slips: slips.length && slips.length <= 10 && slips.every((s) => s !== null) ? (slips as DayRange[]) : undefined,
+      same: r.same === true || undefined,
+      shape: oneOf(SAW_SHAPES, r.shape),
+      cut: oneOf(SAW_CUTS, r.cut),
+      accounts: accounts && accounts > 1 ? accounts : undefined,
+      // One account we can't read the days of = the list is not whole: only how many there are.
+      employers: employers && employers > 1 ? employers : undefined,
+      employer_slips: employers && employers > 1 && employerSlips.length === employers ? employerSlips : undefined,
+      account_days: accounts && accounts > 1 && accountDays.length === accounts ? accountDays : undefined,
+      pages: of && missing.length && missing.every((n) => n !== undefined) ? { missing: missing as number[], of } : undefined,
+      why: oneOf(SAW_WHYS, r.why),
+      flow: oneOf(SAW_FLOWS, r.flow),
+      other_name: r.other_name === true || undefined,
+      is_file: r.is_file === true || undefined,
+      as: oneOf(SENT_AS, r.as),
+      top: oneOf(LIST_TOPS, r.top),
+      as_of: dayOf(r.as_of) ?? undefined,
+      files: countOf(r.files),
+      tries: countOf(r.tries)
+   };
+   const known = Object.fromEntries(Object.entries(saw).filter(([, v]) => v !== undefined)) as PaperSaw;
+   return Object.keys(known).length ? known : undefined;
+}
+
+const PAID = ['twice', 'month', 'week', 'day'] as const;
+/** The payslips to send: all of them as they should be, or nothing (one alone would be the wrong ask). Pure. */
+export function parsePayslipWant(raw: unknown): PayslipWant[] | undefined {
+   if (!Array.isArray(raw) || !raw.length || raw.length > 2) return undefined;
+   const want = raw.map((w: unknown): PayslipWant | null => {
+      const x = w && typeof w === 'object' ? (w as Record<string, unknown>) : {};
+      const [from, to] = [dayOf(x.from), dayOf(x.to)];
+      return from && to && from < to ? { from, to, ...(x.have === true ? { have: true as const } : {}) } : null;
+   });
+   return want.every((w): w is PayslipWant => w !== null) ? want.sort((a, b) => (a.from < b.from ? 1 : -1)) : undefined;
+}
+
+/** When it came, how many files, and nothing else of it. A time we cannot read = nothing came. Pure. */
+export function parsePaperReceived(raw: unknown): PaperReceived | undefined {
+   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+   const { at } = r;
+   const count = countOf(r.files);
+   if (typeof at !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[\d:.+Z-]*$/.test(at) || Number.isNaN(Date.parse(at))) return undefined;
+   return {
+      at,
+      ...(count ? { files: count } : {}),
+      ...(r.unsure === true ? { unsure: true as const } : {})
+   };
+}
 
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
@@ -156,6 +407,12 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            : 'missing';
       const ask = parsePaperAsk(p.ask);
       const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
+      const from = window && oneOf(Object.keys(SAW_APPS) as SawApp[], (p.window as Record<string, unknown>).app);
+      const as = window && oneOf(SENT_AS, (p.window as Record<string, unknown>).as);
+      const saw = state === 'not_enough' ? parsePaperSaw(p.saw) : undefined;
+      const paid = p.id === 'papers_payslips' ? oneOf(PAID, p.paid) : undefined;
+      const want = (paid === 'twice' || paid === 'month') && state !== 'done' ? parsePayslipWant(p.want) : undefined;
+      const received = parsePaperReceived(p.received);
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -171,7 +428,12 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
          ...(whose ? { whose } : {}),
-         ...(window ? { window } : {}),
+         ...(window ? { window: { ...window, ...(from ? { app: from } : {}), ...(as ? { as } : {}) } } : {}),
+         ...(saw ? { saw } : {}),
+         ...(paid ? { paid } : {}),
+         ...(paid && p.paid_tap === true ? { paidTap: true as const } : {}),
+         ...(want ? { want } : {}),
+         ...(received ? { received } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }
@@ -184,9 +446,22 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
    };
 }
 
+/**
+ * The two questions on every payslip: one answer, or one skip, is enough for a month (fileAsks.ts answeredBefore). Saved as an answer, so
+ * the next payslip does not bring them back. The team reads it as it is.
+ */
+export const SKIPPED_ANSWER = '[Not the borrower’s words: they skipped this question.]';
+export const SKIP_IS_AN_ANSWER: ReadonlySet<string> = new Set(['p1', 'p2']);
+
+/** Its open questions that need an answer before the request can go out. Pure. */
+export const paperMustAnswer = (x: Pick<Paper, 'ask'>): boolean => Boolean(x.ask?.open.some((q) => !q.optional));
+/** The ones they may leave: with the request sent they count as skipped. Pure. */
+export const paperMaySkip = (papers: readonly Paper[]): Array<{ doc: string; id: string }> =>
+   papers.flatMap((p) => (p.ask ? p.ask.open.filter((q) => q.optional).map((q) => ({ doc: p.ask!.doc, id: q.id })) : []));
+
 /** A question about it is open, or a newer send is still being read and may bring one. Pure. */
 const paperAsks = (x: Pick<Paper, 'ask' | 'checking' | 'whose'>): boolean =>
-   Boolean(x.ask?.open.length) || x.checking === true || Boolean(x.whose && !x.whose.who);
+   paperMustAnswer(x) || x.checking === true || Boolean(x.whose && !x.whose.who);
 
 /** True when the form must stop on the papers step: the rule is on and some paper is not done, or we have a question. Pure. */
 export const papersStepNeeded = (p: MyPapers | null | undefined): boolean =>
@@ -206,6 +481,16 @@ export function papersCanSend(p: MyPapers | null | undefined): boolean {
 
 /** They told us they have nothing to send for it: a person decides, nothing is being read. Pure. */
 export const paperOnlySaid = (p: Pick<Paper, 'cash' | 'none'>): boolean => p.cash === 'said' || p.none === 'said';
+
+/** With the proof guard off a send we could not read holds the request back, so they can send it again. */
+export const paperHeldBack = (paper: Pick<Paper, 'state' | 'checking' | 'cash' | 'none'>, park: boolean | undefined): boolean =>
+   paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
+/** The row has an upload button now (while nothing of it is being sent). */
+export const paperTakesUpload = (paper: Pick<Paper, 'state' | 'checking' | 'cash' | 'none'>, park: boolean | undefined): boolean =>
+   paper.state !== 'done' &&
+   paper.state !== 'reading' &&
+   paper.checking !== true &&
+   (paper.state !== 'waiting_team' || paperHeldBack(paper, park));
 
 /**
  * The papers we hold from them: done, or sent and with us. Not "I'm paid in cash" or "I don't have one": nothing was
@@ -256,8 +541,20 @@ export const PAPERS_COPY = {
       cantGetWhy: 'Why can’t you get it?',
       cantGetExample: 'Example: My boss doesn’t give payslips',
       cantGetSend: 'Tell the team',
-      cantGetSaved: 'Thank you. Our team can read this now.',
-      cantGetStill: 'If you get it later, you can still send it here.',
+      // What is true after they told us (src/lib/cantGet.ts). Never "we will write to you": nothing sends that.
+      cantGetStill: 'You still need this paper to send your request.',
+      cantGetRead: 'Our team can read why you can’t get it.',
+      cantGetGuide: 'Here is how to get it, step by step.',
+      cantGetGoes: 'Your request can go out without it.',
+      cantGetLook: 'Our team looks at it first.',
+      cantGetOthers: 'The other papers are still needed.',
+      cantGetTold: 'You told us you can’t get it.',
+      cantGetChat: 'Tell us there which paper you can’t get. It is still needed here.',
+      cashTold: 'You told us you’re paid in cash.',
+      cashShot: 'You told us you’re paid in cash. We still need one thing:',
+      noBillTold: 'You told us how you pay for electricity.',
+      notNeeded: 'Not needed now',
+      keptLimit: 'You keep your limit. No papers needed now.',
       cantGetFacebook: 'Message us on Facebook',
       otherTitle: 'Send something else',
       otherHint: {
@@ -287,7 +584,7 @@ export const PAPERS_COPY = {
       back: 'Change my request',
       tooMany: 'Too many sends today. Try again tomorrow.',
       sendFailed: 'That didn’t send. Try again.',
-      tooManyFiles: 'Too many files at once. Send up to 20, then the rest.',
+      tooManyFiles: 'Too many files at once. Send up to 100, then the rest.',
       uploadingOf: (n: number, total: number) => `Sending ${n} of ${total}…`,
       tooBig: 'That file is too big. Send one under 10 MB.',
       password: 'GCash number or password',
@@ -300,7 +597,6 @@ export const PAPERS_COPY = {
       wrongPassword: (left: number) =>
          left > 0 ? `That didn’t open it. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That didn’t open it. Send screenshots instead.',
       platformPay: 'Paid on Deel or Upwork? Send 2–3 months of payments.',
-      questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
       answerLabel: 'Your answer',
       answerHint: 'Type your answer',
       answerHintFile: 'Can’t send it? Tell us why',
@@ -327,8 +623,20 @@ export const PAPERS_COPY = {
       cantGetWhy: 'Bakit hindi mo ito makuha?',
       cantGetExample: 'Halimbawa: Hindi nagbibigay ng payslip ang boss ko',
       cantGetSend: 'Sabihin sa team',
-      cantGetSaved: 'Salamat. Mababasa na ito ng team namin.',
-      cantGetStill: 'Kung makuha mo ito mamaya, pwede mo pa rin itong i-send dito.',
+      // FIL: native check, these thirteen
+      cantGetStill: 'Kailangan mo pa rin ito para ma-send ang request mo.',
+      cantGetRead: 'Mababasa ng team namin kung bakit hindi mo ito makuha.',
+      cantGetGuide: 'Ito ang paraan para makuha ito, isa-isang hakbang.',
+      cantGetGoes: 'Puwedeng matuloy ang request mo kahit wala ito.',
+      cantGetLook: 'Titingnan muna ito ng team namin.',
+      cantGetOthers: 'Kailangan pa rin ang ibang papers.',
+      cantGetTold: 'Sinabi mo na hindi mo ito makuha.',
+      cantGetChat: 'Sabihin doon kung aling papel ang hindi mo makuha. Kailangan pa rin ito dito.',
+      cashTold: 'Sinabi mo na cash ang sahod mo.',
+      cashShot: 'Sinabi mo na cash ang sahod mo. May isa pa kaming kailangan:',
+      noBillTold: 'Sinabi mo kung paano mo binabayaran ang kuryente.',
+      notNeeded: 'Hindi na kailangan ngayon',
+      keptLimit: 'Pareho pa rin ang limit mo. Wala nang kailangang papers ngayon.',
       cantGetFacebook: 'I-message kami sa Facebook',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
       otherTitle: 'Mag-send ng iba',
@@ -359,7 +667,7 @@ export const PAPERS_COPY = {
       back: 'Baguhin ang request',
       tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
       sendFailed: 'Hindi na-send. Subukan ulit.',
-      tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 20, tapos ang natitira.',
+      tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 100, tapos ang natitira.',
       uploadingOf: (n: number, total: number) => `Sine-send ang ${n} sa ${total}…`,
       tooBig: 'Masyadong malaki ang file. Mag-send ng mas maliit sa 10 MB.',
       password: 'GCash number o password',
@@ -372,7 +680,6 @@ export const PAPERS_COPY = {
       wrongPassword: (left: number) =>
          left > 0 ? `Hindi nabuksan. ${left} na subok pa.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
       platformPay: 'Sa Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
-      questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} sa ${total}` : 'Isang tanong'),
       answerLabel: 'Sagot mo',
       answerHint: 'I-type ang sagot mo',
       answerHintFile: 'Hindi ma-send? Sabihin kung bakit',
@@ -405,6 +712,7 @@ const FIL_TEXT: Record<string, string> = {
    'A photo of what this loan will pay for': 'Photo ng babayaran ng loan na ito',
    'A photo of the bill this loan will pay': 'Photo ng bill na babayaran ng loan na ito',
    'Your electric bill': 'Ang electric bill mo',
+   'A clearer proof of income': 'Mas malinaw na proof of income',
    'The newest one, whole page. Another name on it is fine': 'Ang pinakabago, buong page. Okay lang kung ibang pangalan ang nakalagay',
    'The newest one, whole page': 'Ang pinakabago, buong page',
    'Your latest payslip': 'Ang pinakabagong payslip mo',
@@ -439,6 +747,8 @@ const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{
 // your pay for 30 Nov".
 // FIL: native check
 const PAY_SCREENSHOT = /^A screenshot of your (.{2,40}) showing your pay for (\d{1,2} [A-Z][a-z]{2})$/;
+/** The "Where your pay arrives" row asks for that one screenshot now. Pure. */
+export const asksPayScreenshot = (hint: string): boolean => PAY_SCREENSHOT.test(hint);
 // Over $20 the history is two months. Signed a betting limit: from the same app as last time.
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
@@ -555,6 +865,10 @@ export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 
    p.label === 'Payslips for the whole month' &&
    (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
 
+/** Many small holes: the whole of it says it better than a list of dates. Pure. */
+export const fewRanges = (ranges: DayRange[]): DayRange[] =>
+   ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+
 /** "Now add 23 Oct to 22 Nov.": two months are asked and we have some of them. Null = nothing seen yet. Pure. */
 export function missingDaysLine(
    paper: Pick<Paper, 'id' | 'label' | 'hint' | 'from' | 'window'>,
@@ -565,20 +879,164 @@ export function missingDaysLine(
    const { ranges, today, rest } = daysToSend(paper);
    if (!rest) return null;
    const and = lang === 'fil' ? ' at ' : ' and ';
-   // Many small holes: the whole of it says it better than a list of dates.
-   const list = ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+   const list = fewRanges(ranges);
    const other = lang === 'fil' ? null : otherLanguage(locale);
    if (other) return addNowIn(list, today, sameApp(paper.hint), other);
    return TWO_MONTHS_COPY[lang].addNow(list.map((r) => rangeWords(r, today, lang)).join(and), sameApp(paper.hint));
 }
 
+/**
+ * What we saw on a history that says more than "too few days" or "no money" (server 20261231150000, found with made-up test papers), or
+ * null. In this order: several accounts in one send are never a month, whatever their days; then pages that are not in the file; then
+ * screenshots that start below the top of the list, while the newest days are among the missing ones. summary = a page without its
+ * list. And from the second set (20261231160000): payslips of several employers, never a month together, whatever their days; and two
+ * reasons a paper could not be read that ask for something else than "a clearer one". The card (paperFaults) and the one-line fix
+ * (paperFixLine) read this same rule. Pure.
+ */
+export type SawFind = 'accounts' | 'pages' | 'middle' | 'summary' | 'employers' | 'covered' | 'low_res';
+export function sawFind(paper: Pick<Paper, 'id' | 'code' | 'saw' | 'window'>): SawFind | null {
+   const { id, code, saw, window: held } = paper;
+   if (!saw) return null;
+   if (code === 'unreadable') return saw.why === 'covered' || saw.why === 'low_res' ? saw.why : null;
+   if (code === 'half_month') return id === 'papers_payslips' && saw.employers ? 'employers' : null;
+   if (id !== 'papers_history') return null;
+   if (code === 'no_money') return saw.why === 'no_rows' ? 'summary' : null;
+   if (code !== 'short_history') return null;
+   if (saw.accounts) return 'accounts';
+   if (saw.cut === 'pages' && saw.to) return 'pages';
+   const newest = held?.seen
+      .map((r) => r.to)
+      .sort()
+      .at(-1);
+   return saw.top === 'not_shown' && (!held || !newest || newest < held.to) ? 'middle' : null;
+}
+/** The same in one line, for a row without its card. Whole sentences without numbers: the pages in other languages translate them. */
+const SAW_LINE: Record<SawFind, Record<PapersLanguage, string>> = {
+   employers: {
+      en: 'These payslips are from more than one employer. Send the other one of the job you have now.',
+      fil: 'Magkaibang employer ang mga payslip na ito. I-send ang isa pa ng trabaho mo ngayon.' // FIL: native check
+   },
+   covered: {
+      en: 'Part of this is covered. Take the photo again with nothing over the numbers.',
+      fil: 'May natatakpan dito. Kunan ulit nang walang takip ang mga numero.' // FIL: native check
+   },
+   low_res: {
+      en: 'This picture is too small to read. Send the screenshot itself, not a copy.',
+      fil: 'Masyadong maliit ang picture na ito. I-send ang mismong screenshot, hindi kopya.' // FIL: native check
+   },
+   accounts: {
+      en: 'This is more than one account. Send the rest of the one you use most.',
+      fil: 'Higit sa isang account ito. I-send ang kulang ng account na pinakagamit mo.' // FIL: native check
+   },
+   pages: {
+      en: 'Some pages are missing. Send every page.',
+      fil: 'May kulang na page. I-send ang lahat ng page.' // FIL: native check
+   },
+   middle: {
+      en: 'Your screenshots start in the middle. Scroll to the top and start there.',
+      fil: 'Wala ang itaas ng listahan mo. Pumunta sa pinakataas at doon magsimula.' // FIL: native check
+   },
+   summary: {
+      en: 'This page has no list of transactions. Send every page.',
+      fil: 'Walang listahan sa page na ito. I-send ang lahat ng page.' // FIL: native check
+   }
+};
+
+/**
+ * Five things that are never the one we asked for, whatever the row (server 20261231170000; `photo`, no paper at all, 20261231200000): the card says what it is, why it cannot
+ * stand in, and what the row asks. null = any other wrong paper, or a row whose own words already fit (a bill, a GScore). Pure.
+ */
+export type WrongKind = 'id_card' | 'credit_card' | 'loan_schedule' | 'chat' | 'photo';
+const WRONG_KINDS: ReadonlySet<string | undefined> = new Set<WrongKind>(['id_card', 'credit_card', 'loan_schedule', 'chat', 'photo']);
+const MONEY_ROWS: ReadonlySet<PaperId> = new Set<PaperId>(['papers_history', 'papers_payslips', 'papers_pay_lands']);
+export const wrongKind = ({ id, code, saw }: Pick<Paper, 'id' | 'code' | 'saw'>): WrongKind | null =>
+   code === 'wrong_paper' && MONEY_ROWS.has(id) && WRONG_KINDS.has(saw?.kind) ? (saw?.kind as WrongKind) : null;
+/** What it is. `id_card` is any ID (the server gives a company, school or national ID the same word). FIL: native check */
+const WRONG_KIND_IS: Record<WrongKind, Record<PapersLanguage, string>> = {
+   id_card: { en: 'This is an ID', fil: 'ID ito' },
+   credit_card: { en: 'This is a credit card bill', fil: 'Credit card bill ito' },
+   loan_schedule: { en: 'This is a loan schedule', fil: 'Schedule ito ng loan' },
+   chat: { en: 'This is a chat', fil: 'Chat ito' },
+   // Never who or what is on it, and never as if photos were not allowed: most papers come as a photo.
+   photo: { en: 'There’s no paper in this picture', fil: 'Walang papel sa picture na ito' }
+};
+/** The title, the card's line (why it cannot stand in, then what to send), and only what to send, for a row without its card. Pure. */
+export function wrongKindWords(
+   kind: WrongKind,
+   { id, label }: { id: PaperId; label?: string },
+   lang: PapersLanguage
+): { title: string; line: string; send: string } {
+   const fil = lang === 'fil';
+   const earnings = label === 'Proof of what you earn';
+   const send =
+      id === 'papers_history'
+         ? fil
+            ? 'I-send ang GCash o bank history mo.' // FIL: native check
+            : 'Send your GCash or bank history.'
+         : id === 'papers_pay_lands'
+           ? fil
+              ? 'I-send ang account kung saan pumapasok ang sahod mo.' // FIL: native check
+              : 'Send the account your pay goes into.'
+           : earnings
+             ? fil
+                ? 'I-send ang earnings o sales mo.'
+                : 'Send your earnings or sales.'
+             : fil
+               ? 'I-send ang payslips mo.'
+               : 'Send your payslips.';
+   const money = id === 'papers_history';
+   if (kind === 'photo') {
+      const payslip = id === 'papers_payslips' && !earnings;
+      const take = fil ? 'Kunan ng photo ang payslip mo, o i-send ang file.' : 'Take a photo of your payslip, or send the file.'; // FIL: native check
+      return { title: WRONG_KIND_IS.photo[lang], line: payslip ? take : send, send };
+   }
+   const why = {
+      id_card: money
+         ? fil
+            ? 'Hindi nito pinapakita ang pera mo.' // FIL: native check
+            : 'It doesn’t show your money.'
+         : earnings
+           ? fil
+              ? 'Hindi nito pinapakita ang kita mo.' // FIL: native check
+              : 'It doesn’t show what you earn.'
+           : fil
+             ? 'Hindi nito pinapakita ang sahod mo.' // FIL: native check
+             : 'It doesn’t show your pay.',
+      credit_card: fil
+         ? 'Gastos mo ang nandito, hindi ang kita mo.' // FIL: native check
+         : 'It shows what you spent, not what you earn.',
+      loan_schedule: fil
+         ? 'Babayaran mo ang nandito, hindi ang kita mo.' // FIL: native check
+         : 'It shows what you owe, not what you earn.',
+      chat: money
+         ? fil
+            ? 'Hindi makikita sa chat ang pera mo.' // FIL: native check
+            : 'A chat can’t show your money.'
+         : earnings
+           ? fil
+              ? 'Hindi makikita sa chat ang kita mo.' // FIL: native check
+              : 'A chat can’t show what you earn.'
+           : fil
+             ? 'Hindi makikita sa chat ang sahod mo.' // FIL: native check
+             : 'A chat can’t show your pay.'
+   }[kind];
+   return { title: WRONG_KIND_IS[kind][lang], line: `${why} ${send}`, send };
+}
+
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(
-   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window'> & { label?: string; hint?: string },
+   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window' | 'saw'> & { label?: string; hint?: string },
    lang: PapersLanguage,
    locale?: string | null
 ): string {
    const fil = lang === 'fil';
+   const find = sawFind(paper);
+   if (find) return SAW_LINE[find][lang];
+   const wrong = wrongKind(paper);
+   if (wrong) {
+      const { title, send } = wrongKindWords(wrong, paper, lang);
+      return `${title}. ${send}`;
+   }
    // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
    switch (paper.code) {
@@ -653,7 +1111,9 @@ export function paperFixLine(
                ? 'Hindi nito pinapakita ang kita mo. I-send ang earnings o sales mo.'
                : 'This doesn’t show what you earn. Send your earnings or sales.';
          if (paper.id === 'papers_payslips')
-            return fil ? 'Hindi ito payslip. I-send ang payslips mo.' : 'This isn’t a payslip. Send your payslips.';
+            return fil
+               ? 'Hindi ito payslip. I-send ang payslips mo, o COE na may sahod mo.' // FIL: native check
+               : 'This isn’t a payslip. Send your payslips, or a COE with your pay on it.';
          if (paper.id === 'papers_bill' && paper.kind === 'medical')
             return fil ? 'Hindi ito reseta o hospital bill. I-send iyon.' : 'This isn’t a prescription or hospital bill. Send that.';
          if (paper.id === 'papers_electric')
@@ -662,8 +1122,8 @@ export function paperFixLine(
          return fil ? 'Hindi ito ang GScore mo. I-send ang screenshot nito.' : 'This isn’t your GScore. Send a screenshot of it.';
       case 'cut_off':
          return fil
-            ? 'Putol ang mga halaga. I-send ang PDF file mismo, o ang buong page.' // FIL: native check
-            : 'The amounts are cut off. Send the PDF file itself, or the whole page.';
+            ? 'Putol ang mga halaga. I-send ulit, kita ang halaga. Pwede ang screenshots.' // FIL: native check
+            : 'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.';
       case 'garbled_print':
          return fil
             ? 'Hindi namin magamit ang photo na ito. I-message kami sa Facebook para makapagpatuloy.' // FIL: native check

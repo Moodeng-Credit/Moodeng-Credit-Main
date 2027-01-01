@@ -269,12 +269,37 @@ describe('the first splash, before the app is there (index.html)', () => {
       box.innerHTML = splash;
       const [still, film] = [...box.querySelectorAll('img')];
       expect([still.getAttribute('src'), film.getAttribute('src')]).toEqual([grow.first, grow.src]);
-      expect(film.getAttribute('onload')).toBe("this.parentNode.parentNode.className='f on'");
+      expect(film.getAttribute('onload')).toBe("(this.closest('.f')||{}).className='f on'");
       expect(film.parentElement!.parentElement!.className).toBe('f');
       // Motion off: one still, and the sheet is never asked for.
       const calm = [...box.querySelectorAll('source')];
       expect(calm.map((source) => source.getAttribute('srcset'))).toEqual([grow.still, grow.still]);
       expect(calm.every((source) => source.getAttribute('media') === '(prefers-reduced-motion: reduce)')).toBe(true);
+   });
+
+   it('the picture may come after the app took the shell away: nothing to turn on, and no error', () => {
+      const film = () => {
+         const box = document.createElement('div');
+         box.innerHTML = splash;
+         const img = box.querySelector<HTMLImageElement>('img.film')!;
+         const loaded = () => new Function(img.getAttribute('onload')!).call(img);
+         return { img, loaded, frame: box.querySelector('.f')! };
+      };
+      const there = film();
+      there.loaded();
+      expect(there.frame.className).toBe('f on');
+
+      const alone = film();
+      alone.img.remove();
+      expect(alone.img.parentNode).toBeNull();
+      expect(alone.loaded).not.toThrow();
+      expect(alone.frame.className).toBe('f');
+
+      const inPicture = film();
+      inPicture.img.parentElement!.remove();
+      expect(inPicture.img.parentNode!.parentNode).toBeNull();
+      expect(inPicture.loaded).not.toThrow();
+      expect(inPicture.frame.className).toBe('f');
    });
 
    it('weighs no more than the four pictures it had (65 KB)', () => {

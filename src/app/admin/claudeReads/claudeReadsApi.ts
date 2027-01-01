@@ -34,6 +34,8 @@ export interface ClaudeLine {
    oldest_waiting: string | null;
    last_answer_at: string | null;
    answered_last_day: number;
+   /** Of those, by the Claude API (the first backup). Missing before migration 20270101110000. */
+   answered_by_api_last_day?: number;
    given_to_gemini_last_day: number;
    papers_waiting: Array<{ id: string; user_id: string; name: string; sent_at: string }>;
 }

@@ -9,9 +9,10 @@ import { fromBase64 } from './base64.ts';
 import { allRows } from './docAccounts.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import type { DryPictures } from './changedNumbers.ts';
 import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
-import { type Extracted, cutOffRefused, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { type Extracted, cutOffRefused, normalizeExtracted, notePicturePdfs, photosForWords, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { dateDoubt } from './historyDates.ts';
 import { chatPasswords, openPathOf } from './lockedPdfs.ts';
@@ -19,6 +20,7 @@ import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { STATEMENT_NOTE } from './statementRead.ts';
 import { photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs } from './pdfUnlock.ts';
+import { pageTop } from './listTop.ts';
 import { makePhotoReader, PHOTO_READER_KEY, photoReaderOnValue } from './photoReader.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -107,7 +109,17 @@ const savedFiles = async (svc: SupabaseClient, id: string): Promise<{ files: Dry
       }
       files.push({ name, mime, bytes });
    }
+   await notePicturePdfs(files);
    return files.length ? { files, passwords } : no(404, 'no files');
+};
+
+/** The pictures of a saved send, for {"numbers_look_dry": …} (changedNumbers.ts). */
+export const dryPictures: DryPictures = async (svc, id) => {
+   if (!UUID_RE.test(id)) return no(400, 'bad id');
+   const saved = await savedFiles(svc, id);
+   if ('status' in saved) return saved;
+   const { data } = await svc.from('income_documents').select('doc_type, model, decided_by, decision').eq('id', id).maybeSingle();
+   return { photos: photosForWords(saved.files), of: { id: id.slice(0, 8), ...(data as Record<string, unknown> | null) } };
 };
 
 export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiKey: string | undefined, read: typeof readIncomeDoc = readIncomeDoc): Promise<Out> {
@@ -160,6 +172,10 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       // null = the usual reader.
       read_by: out.doc?.read_by ?? null,
       money_cut_off: out.doc?.money_cut_off === true,
+      // Is the newest end of the list in the photos (listTop.ts): the whole send, then what each photo says.
+      list_top: out.doc?.list_top ?? null,
+      as_of: out.doc?.as_of ?? null,
+      tops: answers.filter((a) => !a.text).map((a) => pageTop(a.raw)),
       ...dryRows(answers),
       would_refuse_cut_off: wouldRefuse(answers),
       switch_on: switchOn,

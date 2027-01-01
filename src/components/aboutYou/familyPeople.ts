@@ -47,23 +47,18 @@ const OTHERS: readonly (readonly [PersonKey, number])[] = [
    ['tita', 142]
 ];
 
+// The same people when we do know who is at home. Each one keeps their side, as above; a side has no gaps, so someone
+// new close to you pushes the ones behind them outwards.
+const RIGHT_OF_YOU: readonly PersonKey[] = ['lola', 'ate', 'tita'];
+const FROM_YOU = [56, 100, 142] as const;
+
 /** The narrowest stage (a 320 px phone, less a little air at both ends): a group that fits here fits everywhere. */
 export const STAGE_ROOM = 236;
 
-/**
- * Who stands where. Without a gender the woman's figure still holds the middle (the stage draws it as a silhouette).
- * `x` is already shifted so that the whole group is centred; `scale` is under 1 only when the group is too wide.
- */
-export function familyOnStage({ gender, kids, others }: { gender: AboutGender | null; kids: number | null; others: number | null }): {
-   people: OnStage[];
-   scale: number;
-} {
-   const you: PersonKey = gender === 'male' ? 'you-man' : 'you-woman';
-   const people = [
-      { key: you, x: 0, row: 'you' as const },
-      ...KIDS.slice(0, kids ?? 0).map(([key, x]) => ({ key, x, row: 'front' as const })),
-      ...OTHERS.slice(0, others ?? 0).map(([key, x]) => ({ key, x, row: 'back' as const }))
-   ];
+/** The group: `x` shifted so that everybody together is centred, `scale` under 1 only when they are too wide. */
+export type Group = { people: OnStage[]; scale: number };
+
+const centred = (people: readonly Omit<OnStage, 'order'>[]): Group => {
    const half = (key: PersonKey) => (PEOPLE[key].height * PEOPLE[key].ratio) / 2;
    const left = Math.min(...people.map(({ key, x }) => x - half(key)));
    const right = Math.max(...people.map(({ key, x }) => x + half(key)));
@@ -72,6 +67,45 @@ export function familyOnStage({ gender, kids, others }: { gender: AboutGender | 
       people: people.map((person, order) => ({ ...person, x: Math.round(person.x - middle), order })),
       scale: Math.min(1, STAGE_ROOM / (right - left))
    };
+};
+const youAre = (gender: AboutGender | null): PersonKey => (gender === 'male' ? 'you-man' : 'you-woman');
+const kidsInFront = (kids: number | null) => KIDS.slice(0, kids ?? 0).map(([key, x]) => ({ key, x, row: 'front' as const }));
+
+/**
+ * Who stands where. Without a gender the woman's figure still holds the middle (the stage draws it as a silhouette).
+ */
+export function familyOnStage({ gender, kids, others }: { gender: AboutGender | null; kids: number | null; others: number | null }): Group {
+   return centred([
+      { key: youAre(gender), x: 0, row: 'you' },
+      ...kidsInFront(kids),
+      ...OTHERS.slice(0, others ?? 0).map(([key, x]) => ({ key, x, row: 'back' as const }))
+   ]);
+}
+
+/** Who lives at home, counted apart. */
+export type Home = { kids: number | null; partner: number | null; parents: number | null; otherFamily: number | null };
+
+/**
+ * The same stage for a card that asks who is who: partner, parents (at most 2), other family (at most 3), then the kids.
+ * The partner is the other one of the two "you" figures, so without a gender there is none.
+ */
+export function familyFromHome({ gender, kids, partner, parents, otherFamily }: Home & { gender: AboutGender | null }): Group {
+   const back: PersonKey[] = [
+      ...(gender && partner ? [youAre(gender === 'male' ? 'female' : 'male')] : []),
+      ...(['lola', 'lolo'] as const).slice(0, parents ?? 0),
+      ...(['ate', 'kuya', 'tita'] as const).slice(0, otherFamily ?? 0)
+   ];
+   const right = back.filter((key) => RIGHT_OF_YOU.includes(key));
+   const left = back.filter((key) => !RIGHT_OF_YOU.includes(key));
+   return centred([
+      { key: youAre(gender), x: 0, row: 'you' },
+      ...back.map((key) => ({
+         key,
+         x: right.includes(key) ? FROM_YOU[right.indexOf(key)] : -FROM_YOU[left.indexOf(key)],
+         row: 'back' as const
+      })),
+      ...kidsInFront(kids)
+   ]);
 }
 
 /** Someone the stage draws: standing there, or on the way out. `wait`: how many newcomers hop in before this one. */

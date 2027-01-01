@@ -204,12 +204,16 @@ Deno.test('a scanned PDF: its page photos are read for gambling, not counted as 
    assert(gamblingRedFlag(g)?.includes('×3'));
 });
 
-Deno.test('a scanned PDF whose pages cannot be taken out: the team is told, and auto ✅ is blocked', async () => {
-   const g = await scanForGambling({ files: [{ name: 'scan.pdf', mime: 'application/pdf', bytes: scannedPdf(2, false) }], geminiKey: 'k', merchants: GAMBLING_SEED });
-   assertEquals(g?.count, 0);
-   assertEquals(g?.checked.unread_scans, 1);
-   assert(gamblingNotCheckedLine(g)?.includes('scanned PDF'));
-   assert(plainRedFlags({ answers: [], gambling: g } as never).some((f) => f.startsWith('🎰')));
+// Up to 60 pages without text are looked at one by one since 2026-12-31 (picturePdf.test.ts).
+Deno.test('a scanned PDF with more pages than we look at: the first ones are looked at, the team is told, and auto ✅ is blocked', async () => {
+   let g: Awaited<ReturnType<typeof scanForGambling>> = null;
+   const calls = await withGemini(['Payment to Jollibee'], async () => {
+      g = await scanForGambling({ files: [{ name: 'scan.pdf', mime: 'application/pdf', bytes: scannedPdf(61, false) }], geminiKey: 'k', merchants: GAMBLING_SEED });
+   });
+   const got = g as unknown as NonNullable<Awaited<ReturnType<typeof scanForGambling>>>;
+   assertEquals([calls >= 60, got.count, got.checked.unread_scans], [true, 0, 1]);
+   assert(gamblingNotCheckedLine(got)?.includes('scanned PDF'));
+   assert(plainRedFlags({ answers: [], gambling: got } as never).some((f) => f.startsWith('🎰')));
 });
 
 Deno.test('scannedPdfNames: listed names from every page photo; a PDF with text is not a scan', async () => {

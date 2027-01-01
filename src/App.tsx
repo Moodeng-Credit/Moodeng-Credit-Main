@@ -101,7 +101,7 @@ const DataDeletionPage = /* @__PURE__ */ lazyPage(() => import('@/app/data-delet
 const DiditVerification = /* @__PURE__ */ lazyPage(() => import('@/app/verify-didit/page'));
 const DirectRepay = /* @__PURE__ */ lazyPage(() => import('@/views/repay/DirectRepay'));
 const DocumentsPage = /* @__PURE__ */ lazyPage(() => import('@/app/documents/page'));
-const DocumentsPreview = /* @__PURE__ */ lazyPage(() => import('@/app/documents/page').then((m) => ({ default: m.DocumentsPreview })));
+const DocumentsPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/DocumentsAskPreview'));
 const FollowUpPage = /* @__PURE__ */ lazyPage(() => import('@/app/follow-up/page'));
 const RecruitPage = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/page'));
 const RecruitTeamPreview = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/TeamPreview'));

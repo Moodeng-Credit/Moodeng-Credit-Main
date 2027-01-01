@@ -91,7 +91,7 @@ export const idAboutYou: Record<string, string> = {
    '4/5 · What you owe.': '4/5 · Utangmu.',
    '5/5 · This loan.': '5/5 · Pinjaman ini.',
    'Still the same?': 'Masih sama?',
-   'What do you do?': 'Apa pekerjaanmu?',
+   'What is your main income?': 'Apa penghasilan utamamu?',
    'I sell things': 'Aku berjualan',
    'No work now': 'Sedang tidak bekerja',
    'How long in this job?': 'Sudah berapa lama di pekerjaan ini?',

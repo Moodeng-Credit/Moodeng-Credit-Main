@@ -229,6 +229,13 @@ describe('Cash out, the app list', () => {
       expect(box.textContent).toContain('Cash out with PDAX');
    });
 
+   it('"All" says so when it is all already: a tap on it changed nothing (12 dead taps in 30 days)', () => {
+      const source = readFileSync('src/views/withdraw/Withdraw.tsx', 'utf8');
+      expect(source).toContain('const allIn = spendable != null && spendable > 0 && amtNum === spendable;');
+      expect(source).toContain("{allIn ? <span>All ✓</span> : 'All'}");
+      expect(source).toContain('disabled={spendable == null || allIn}');
+   });
+
    it('remembers the app only after the send came back, next to where the cash-out is recorded', () => {
       const source = readFileSync('src/views/withdraw/Withdraw.tsx', 'utf8');
       expect(source.split('rememberCashout(').length).toBe(2);

@@ -12,12 +12,17 @@
 //              a Gemini answer, so everything after it (rules, flags, questions, posts) is the code that ran before.
 //   failed     Claude could not answer it: Gemini is asked, as before.
 //   waiting for more than 20 hours (no batch ran): Gemini is asked, so nobody's paper waits on a Mac that is off.
+//   closed     their account was closed meanwhile: the paper is still read, for the team only (paperRetry.ts sortPapers).
+//   no wait    where a paper can't wait (the switch paper_retry is off) the line is not asked at all: Gemini, at once.
 //   broken     the line can't be reached: Gemini is asked, as before.
+//   new words  a question that was asked before the newest words in it were there keeps its place and its answer (hashesBefore).
 //   only for   a call that names its line (geminiFetch's last argument). Videos, sound and chat never do, and a
 //              question with a video or a sound in it is never taken.
 //
 // Claude never decides about a person here. It answers the question it is given, which is what Gemini did.
 import { fromBase64 } from './base64.ts';
+import { GCASH_ROW_NOTE } from './gcashRow.ts';
+import { LIST_TOP_NOTE } from './listTop.ts';
 
 // The website's type check also reads this file and does not know Deno.
 declare const Deno: { env: { get(name: string): string | undefined } };
@@ -119,6 +124,24 @@ export const questionOf = async (feature: string, body: string): Promise<LineQue
    };
 };
 
+/** Words that were put into a question later, the newest first: LIST_TOP_NOTE 2026-12-31, GCASH_ROW_NOTE 2027-01-01. */
+const NEW_WORDS = [GCASH_ROW_NOTE, LIST_TOP_NOTE];
+/**
+ * The same question before the newest words were in it, the last one first; none when it never had them. New words change the hash, so without this
+ * every paper in the line at the moment of the upload would be asked a second time and wait for one more batch, with its answer lying there. Such an
+ * answer only lacks what the new words ask for, as every older read. A line can go once no question from before is left in claude_line.
+ */
+export const hashesBefore = async (q: Pick<LineQuestion, 'system' | 'turns'>): Promise<string[]> => {
+   const out: string[] = [];
+   let system = q.system;
+   for (const words of NEW_WORDS) {
+      if (!system.includes(words)) continue;
+      system = system.replace(words, '');
+      out.push(await sha256(JSON.stringify({ s: await sha256(system), t: q.turns })));
+   }
+   return out;
+};
+
 /** Claude's answer in the shape of a Gemini generateContent answer. Pure. */
 export const answeredAs = (answer: unknown): Response =>
    new Response(
@@ -214,20 +237,27 @@ export const setLineStore = (store: LineStore | null): void => {
 };
 
 /**
+ * Inside a try of a made-up paper (paperTry.ts) the line is a list in memory: paperTryNet.ts hands it out there, and only there. Outside of a
+ * try there is none, and the real line is asked. By a name on globalThis, as geminiAlert.ts does: this file may not import that one.
+ */
+const tryStore = (): LineStore | null => (globalThis as { paperTryLine?: () => LineStore | null }).paperTryLine?.() ?? null;
+
+/**
  * The door. Null = ask Gemini as before (reader is Gemini, not a question for Claude, Claude failed on it, or the line
  * is broken). Else the answer: Claude's, or "waits for Claude". Never throws.
  */
 export const claudeInstead = async (
    feature: string,
    body: string,
-   store: LineStore | null = testStore ?? realStore()
+   store: LineStore | null = tryStore() ?? testStore ?? realStore()
 ): Promise<Response | null> => {
    if (!store) return null;
    try {
       if (!(await store.on())) return null;
       const q = await questionOf(feature, body);
       if (!q) return null;
-      const row = await store.find(q.hash);
+      let row = await store.find(q.hash);
+      if (!row) for (const before of await hashesBefore(q)) if ((row = await store.find(before))) break;
       if (row?.status === 'answered') return answeredAs(row.answer);
       if (row?.status === 'failed') return null;
       // No batch came for it: Gemini reads it now. The question stays in the line, so a late batch can still answer it.

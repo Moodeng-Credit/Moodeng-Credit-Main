@@ -38,6 +38,7 @@ vi.mock('@/hooks/usePreKycGate', () => ({
    needsPrescreen: () => false,
    PRESCREEN_PATH: '/screen',
    fetchPrescreenPath: async () => ({ on_path: false }),
+   readPrescreenPath: async () => ({ on_path: false }),
    usePreKycGate: () => ({ isGated: false, isLoading: false, v2: null, prescreen: null })
 }));
 
@@ -55,6 +56,8 @@ vi.mock('@/hooks/useIncomeDocRequirement', () => ({
 vi.mock('@/hooks/useIncomeAsk', () => ({
    useIncomeAsk: () => ({ dashboard: false, loanRequest: false, reason: 'signed_out' })
 }));
+// "Which do you use most?" (second_contact_question switch): not asked here, for the same reason as below.
+vi.mock('@/hooks/useSecondContactAsk', () => ({ useSecondContactAsk: () => false }));
 // Surprise video questions (video_questions switch): none due in these tests (it fetches through React Query).
 vi.mock('@/hooks/useVideoQuestions', () => ({
    useVideoQuestions: () => ({ due: false, isLoading: false, markDone: () => undefined })

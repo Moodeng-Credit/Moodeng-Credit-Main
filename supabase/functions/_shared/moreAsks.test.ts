@@ -18,7 +18,7 @@ const find = (docs: Parameters<typeof otherAccountMissing>[0], phones = ['+63 91
 Deno.test('their other wallet is seen in a transfer, and asked for by its last 4 digits', () => {
    const m = find([wallet([...base, into(3400, OTHER), out(110, OTHER)])]);
    assertEquals(m, { key: 'other_account', last4: '0002', moneyIn: 3400, moneyOut: 110, unsure: false });
-   const q = missingPaperQuestion(m!, 'Philippines');
+   const q = missingPaperQuestion(m!, 'Philippines', '2026-12-31');
    assertEquals([q.id, q.kind], ['p7', 'file']);
    assert(q.en.includes('0002') && q.local!.includes('0002'));
    assert(!q.en.includes(OTHER) && !q.local!.includes(OTHER));
@@ -54,7 +54,7 @@ const deel = (from: string, to: string) => ({ doc_type: 'freelance_earnings' as 
 Deno.test('half a month of Deel pay: the other payments are asked for; a whole month is not', () => {
    const m = restOfPayMissing(deel('2026-11-17', '2026-12-01'), []);
    assertEquals(m?.days, 15);
-   const q = missingPaperQuestion(m!, 'Philippines');
+   const q = missingPaperQuestion(m!, 'Philippines', '2026-12-31');
    assertEquals([q.id, q.kind], ['p6', 'file']);
    assert(q.en.includes('Nov 17 to Dec 1') && q.en.includes('2 months'));
    assertEquals(restOfPayMissing(deel('2026-11-17', '2026-12-16'), []), null);
@@ -82,7 +82,7 @@ Deno.test('typed words never lift the hold: the flag stays, with what they said;
    assert(heldForPaper([flag]));
    assertEquals(saidBefore('other_account', [{ answers: [{ id: 'p6', a: 'x' }] }, {}]), null);
    const note = `MAYBE (lend, lend, lend): ${holdLend(ai('LEND'), [missingPaperName(m)])!.note}`;
-   const p6 = missingPaperQuestion(m, 'Philippines');
+   const p6 = missingPaperQuestion(m, 'Philippines', '2026-12-31');
    const q1 = { ...p6, id: 'q1' };
    const row = { flags: [flag, { code: 'other', severity: 'info', detail: '' }], ai_note: note, questions: [p6, q1], answers: [] as unknown[] };
    // Still missing: nothing to change. The paper came in: flag, "wait" and the open ask go; the other question stays.
@@ -130,7 +130,7 @@ const T1 = '2026-12-14T03:24:39Z';
 const T2 = '2026-12-14T03:24:40Z';
 Deno.test('two halves of the pay saved in the same second: both are put right, neither keeps the ask', async () => {
    const m = restOfPayMissing(deel('2026-11-16', '2026-12-06'), [])!;
-   const held = { flags: [missingPaperFlag(m)], questions: [missingPaperQuestion(m, 'Philippines')] };
+   const held = { flags: [missingPaperFlag(m)], questions: [missingPaperQuestion(m, 'Philippines', '2026-12-31')] };
    const { svc: s, saved } = db([send('b', T2, deel('2026-11-16', '2026-12-06'), held), send('a', T1, deel('2026-10-26', '2026-11-15'), held)]);
    await restateSends(s, 'u');
    for (const id of ['a', 'b']) assertEquals([saved[id].questions, (saved[id].flags as unknown[]).length], [null, 0]);

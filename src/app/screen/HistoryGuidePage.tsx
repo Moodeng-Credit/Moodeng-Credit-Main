@@ -9,29 +9,34 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { APP_GUIDE_COPY } from '@/lib/papersHowTo';
 import { FIRST_LIST, HOWTO, type HowToRoute, MORE_LIST, type ProviderId } from '@/lib/statement/howto';
 
 type Lang = 'en' | 'fil';
 export const GUIDE_COPY = {
    title: { en: 'How to send your money history', fil: 'Paano i-send ang money history mo' },
    sub: { en: 'The last 30 days. Every page.', fil: 'Huling 30 araw. Bawat page.' },
-   which: { en: 'Which app does your money come into?', fil: 'Saang app pumapasok ang pera mo?' },
-   other: { en: 'Another app', fil: 'Ibang app' },
+   // The same words as the guides on the loan form.
+   which: { en: APP_GUIDE_COPY.en.ask.app, fil: APP_GUIDE_COPY.fil.ask.app },
+   other: { en: APP_GUIDE_COPY.en.otherApp, fil: APP_GUIDE_COPY.fil.otherApp },
    more: { en: 'More apps', fil: 'Iba pang apps' },
    shots: { en: 'Screenshots', fil: 'Screenshots' },
    file: { en: 'A file (PDF)', fil: 'File (PDF)' },
-   easiest: { en: 'Easiest', fil: 'Pinakamadali' },
+   best: {
+      en: 'Best: one file for the whole month. Nothing gets skipped.',
+      fil: 'Pinakasigurado: isang file para sa buong buwan. Walang nalalaktawan.'
+   }, // FIL: native check
+   or: { en: 'Or take screenshots: every screen, no skipping.', fil: 'O screenshots: bawat screen, walang laktaw.' }, // FIL: native check
    add: { en: 'Add it now', fil: 'Ilagay na ngayon' },
-   stuck: {
-      en: 'Still stuck? Reply in our Messenger chat. A person will help.',
-      fil: 'May problema pa rin? Mag-reply sa Messenger chat natin. May taong tutulong.'
-   }
+   stuck: { en: APP_GUIDE_COPY.en.stuck, fil: APP_GUIDE_COPY.fil.stuck }
 } as const;
 
-/** The routes in the order shown: the one to try first on top, then screenshots (what the chat asked for). Pure. */
+/** A PDF we are sure of: it shows the whole month nearly every time, screenshots do not. */
+const surePdf = (r: HowToRoute): boolean => r.verified && r.output !== 'screenshots';
+/** The routes in the order shown: the PDF first, then screenshots; a PDF we could not confirm keeps its place. Pure. */
 export const guideRoutes = (id: ProviderId): HowToRoute[] => {
    const routes = [...(HOWTO[id].routes as readonly HowToRoute[])];
-   const rank = (r: HowToRoute) => (r.try_first ? 0 : r.output === 'screenshots' ? 1 : 2);
+   const rank = (r: HowToRoute) => (surePdf(r) || r.try_first ? 0 : r.output === 'screenshots' ? 1 : 2);
    return routes.sort((a, b) => rank(a) - rank(b));
 };
 /** The guide's language: ?lang=fil from the link, else the phone's. Pure. */
@@ -90,14 +95,14 @@ export default function HistoryGuidePage() {
                data-testid={`guide-route-${r.id}`}
                key={r.id}
             >
-               <h2 className="flex items-center gap-2 text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
+               <h2 className="text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {GUIDE_COPY[r.output === 'screenshots' ? 'shots' : 'file'][lang]}
-                  {routes.length > 1 && i === 0 && r.try_first ? (
-                     <span className="rounded-full bg-[#fff6e5] px-2 py-0.5 text-[12px] font-semibold text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]">
-                        {GUIDE_COPY.easiest[lang]}
-                     </span>
-                  ) : null}
                </h2>
+               {surePdf(r) || (i > 0 && surePdf(routes[0])) ? (
+                  <p className="-mt-2 text-[16px] font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid={`guide-say-${r.id}`}>
+                     {GUIDE_COPY[surePdf(r) ? 'best' : 'or'][lang]}
+                  </p>
+               ) : null}
                <HowToSteps lang={lang} steps={r.steps} />
                {[r.note, r.password_note].map((n) =>
                   n ? (

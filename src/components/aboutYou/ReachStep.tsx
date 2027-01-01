@@ -618,7 +618,7 @@ export default function ReachStep({
                ))}
             </ul>
             {alert}
-            <PrimaryButton disabled={busy} onClick={() => void agree()}>
+            <PrimaryButton busy={busy} disabled={busy} onClick={() => void agree()}>
                {busy ? spin : copy.agree}
             </PrimaryButton>
          </>
@@ -662,10 +662,11 @@ export default function ReachStep({
 
    const tick = (text: string, value: string, testId: string) => (
       <li
-         className="flex min-h-[48px] items-center gap-3 rounded-[14px] border-2 border-[#e2dcee] px-4 dark:border-[#3a2d4f]"
+         // Large text: the two words go on two lines, never over each other.
+         className="flex min-h-[48px] flex-wrap items-center gap-x-3 rounded-[14px] border-2 border-[#e2dcee] px-4 py-1 dark:border-[#3a2d4f]"
          data-testid={testId}
       >
-         <span className="min-w-0 flex-1 text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{text}</span>
+         <span className="min-w-min flex-1 text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{text}</span>
          <span className="flex items-center gap-1 text-[13px] font-bold text-[#15803d] dark:text-emerald-300">
             <BadgeCheck aria-hidden="true" size={18} />
             {value}
@@ -712,7 +713,7 @@ export default function ReachStep({
                      {codeError}
                   </p>
                ) : null}
-               <PrimaryButton disabled={code.length < SMS_CODE_LENGTH || busy} onClick={() => void confirmCode()}>
+               <PrimaryButton busy={busy} disabled={code.length < SMS_CODE_LENGTH || busy} onClick={() => void confirmCode()}>
                   {busy ? spin : copy.confirm}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : link(copy.change, changeNumber)}
@@ -745,7 +746,7 @@ export default function ReachStep({
                   </span>
                </label>
                {alert}
-               <PrimaryButton disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
+               <PrimaryButton busy={busy} disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
                   {busy ? spin : signInPhone ? copy.next : copy.send}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : null}

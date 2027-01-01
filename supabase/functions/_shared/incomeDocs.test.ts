@@ -1436,3 +1436,29 @@ Deno.test('pay cashed out the same day is "in and out", and still their pay', ()
    assertEquals(m.not_income?.map((x) => x.kind), ['in_and_out']);
    assertEquals([m.pay?.monthly, m.pay?.refs], [12000, ['T1', 'T3']]);
 });
+
+Deno.test('running balance: honest rows in another order are explained and changed numbers are not, on many made-up lists', () => {
+   let seed = 11;
+   const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+   const pick = <T,>(list: T[]): T => list[Math.floor(next() * list.length)];
+   const cents = (n: number) => Math.round(n * 100) / 100;
+   let missed = 0;
+   for (let n = 0; n < 120; n++) {
+      let balance = 900.26;
+      let rows = Array.from({ length: 80 }, (_, i) => {
+         let amount = pick([20, 50, 100, 135, 152, 250, 500, 18]) * (next() < 0.45 ? 1 : -1) + (next() < 0.3 ? 0.35 : 0);
+         if (balance + amount < 0) amount = Math.abs(amount) + 500;
+         balance = cents(balance + amount);
+         return tx(`2026-11-${String(1 + Math.floor(i / 6)).padStart(2, '0')}`, cents(amount), balance);
+      });
+      // One pair in seven the other way round, one amount in seven with the wrong sign.
+      for (let i = 0; i < rows.length - 1; i++) if (next() < 0.14 && rows[i].date === rows[i + 1].date) rows.splice(i, 2, rows[i + 1], rows[i++]);
+      rows = rows.map((r) => (next() < 0.14 ? { ...r, amount: -r.amount } : r));
+      if (n % 2) rows.reverse();
+      assertEquals(balanceBreakRefs(signsFromBalance(rows).transactions), [], `list ${n}`);
+      const at = 5 + Math.floor(next() * 70);
+      const edited = rows.map((r, i) => (i === at ? { ...r, balance: cents((r.balance as number) + pick([1000, 3000, 777])) } : r));
+      if (!balanceBreakRefs(signsFromBalance(edited).transactions).length) missed++;
+   }
+   assertEquals(missed, 0);
+});

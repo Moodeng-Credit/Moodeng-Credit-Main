@@ -1,10 +1,49 @@
 // Indonesian for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'Tidak bisa? Kirim pesan untuk jadwal baru',
+   'Go to my dashboard': 'Ke dasbor saya',
+   'This code is too old': 'Kode ini sudah lama',
+   'We took the first 6. Message us to send the rest.': 'Kami ambil 6 yang pertama. Kirim pesan untuk mengirim sisanya.',
+   'We took the first 6. Please add the rest too.': 'Kami ambil 6 yang pertama. Tambahkan sisanya juga.',
+   // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
+   'Add everything at once': 'Tambahkan semuanya sekaligus',
+   'All your screenshots, any order. We sort them.': 'Semua screenshot kamu, urutan bebas. Kami yang mengurutkan.',
+   'Choose pictures': 'Pilih gambar',
+   'Sorting 1 of 2': 'Mengurutkan 1 dari 2',
+   'You can add more while we sort.': 'Kamu bisa menambah lagi sambil kami mengurutkan.',
+   'Only 1 day is missing': 'Tinggal 1 hari yang kurang',
+   'Only 2 days are missing': 'Tinggal 2 hari yang kurang',
+   '2 pictures are in. Don’t add them again.': '2 gambar sudah masuk. Jangan ditambahkan lagi.',
+   '1 picture is in. Don’t add it again.': '1 gambar sudah masuk. Jangan ditambahkan lagi.',
+   'Everything is here': 'Semuanya sudah ada',
+   'You don’t need more pictures.': 'Tidak perlu gambar lagi.',
+   '1 picture': '1 gambar',
+   '2 pictures': '2 gambar',
+   'Not yet': 'Belum ada',
+   'Still to add:': 'Masih perlu ditambahkan:',
+   '2 left out:': '2 tidak dimasukkan:',
+   '2 sent twice': '2 terkirim dua kali',
+   '2 we don’t need': '2 tidak kami perlukan',
+   'See them': 'Lihat',
+   'Use these too': 'Pakai ini juga',
+   '1 picture didn’t go up.': '1 gambar gagal diunggah.',
+   '2 pictures didn’t go up.': '2 gambar gagal diunggah.',
+   'That’s 100, the most at one time. Send these, then add the rest.':
+      'Sudah 100, paling banyak untuk sekali kirim. Kirim ini dulu, lalu tambahkan sisanya.',
+   'One file is over 10 MB. Add the screenshots themselves instead.': 'Ada file lebih dari 10 MB. Tambahkan screenshot-nya langsung saja.',
+   'Start over': 'Mulai ulang',
+   'Add more pictures': 'Tambah gambar lagi',
+   'Send everything': 'Kirim semuanya',
+   'Send what I have': 'Kirim yang ada saja',
+   'Too many files at once. Send up to 100, then the rest.': 'Terlalu banyak file sekaligus. Kirim maksimal 100, lalu sisanya.',
    // A paper that waits to be read: /documents and /send (2026-12-28).
    'We got your paper 💜': 'Dokumenmu sudah kami terima 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban. Tidak perlu mengirimnya lagi.',
-   'You can go back and send your request now.': 'Kamu bisa kembali dan mengirim permintaanmu sekarang.',
+   'You can send your request now. We will read your paper after that.':
+      'Kamu bisa mengirim permintaanmu sekarang. Setelah itu kami membaca dokumenmu.',
+   'We read new papers a few times a day. No need to send it again.':
+      'Kami membaca dokumen baru beberapa kali sehari. Tidak perlu dikirim lagi.',
    'You can finish your loan request after we read it.': 'Kamu bisa menyelesaikan permintaan pinjamanmu setelah kami membacanya.',
    'You can close this page.': 'Kamu boleh tutup halaman ini.',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
@@ -64,6 +103,10 @@ export const idPapers: Record<string, string> = {
    'From your employer': 'Dari tempat kerjamu',
    'Screenshot from the My.SSS app': 'Screenshot dari aplikasi My.SSS',
    'GCash or Maya history': 'Riwayat GCash atau Maya',
+   'Your GCash history as a PDF, last 30 days': 'Riwayat GCash kamu dalam PDF, 30 hari terakhir',
+   'Some payments don’t show who got the money': 'Sebagian pembayaran tidak menunjukkan siapa penerima uangnya',
+   'Send your GCash history as a PDF, last 30 days.': 'Kirim riwayat GCash kamu dalam PDF, 30 hari terakhir.',
+   'Add the PDF': 'Tambahkan PDF',
    'Your GCash or Maya, last 30 days': 'GCash atau Maya kamu, 30 hari terakhir',
    'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
       'Kami perlu ini juga, selain riwayat bankmu. Tidak punya GCash atau Maya? Ketuk “Aku tidak punya ini” dan beri tahu kami.',
@@ -122,6 +165,16 @@ export const idPapers: Record<string, string> = {
    '1 file': '1 file',
    '2 files': '2 file',
    'You told us you can’t get this': 'Kamu bilang tidak bisa dapat ini',
+   'We need a bit more from you': 'Kami masih perlu sedikit lagi darimu',
+   'One paper is not complete yet. You can add the rest right here.': 'Satu dokumen belum lengkap. Kamu bisa menambahkan sisanya di sini.',
+   'Some papers are not complete yet. You can add the rest right here.':
+      'Beberapa dokumen belum lengkap. Kamu bisa menambahkan sisanya di sini.',
+   'One paper is not complete yet.': 'Satu dokumen belum lengkap.',
+   'Some papers are not complete yet.': 'Beberapa dokumen belum lengkap.',
+   '1 file · not complete yet': '1 file · belum lengkap',
+   '2 files · not complete yet': '2 file · belum lengkap',
+   '1 file · reading it now': '1 file · sedang kami baca',
+   '2 files · reading it now': '2 file · sedang kami baca',
    'Only if the team asked you for one more.': 'Hanya jika tim memintamu mengirim satu lagi.',
    'Added ✓': 'Sudah ditambahkan ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
@@ -342,8 +395,8 @@ export const idPapers: Record<string, string> = {
       'Kami tidak bisa membuka jenis foto itu. Tolong kirim screenshot atau foto JPG/PNG.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Kami tidak bisa membacanya dengan jelas. Tolong foto ulang di tempat terang, 4 sudutnya terlihat dan angkanya tajam.',
-   'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.':
-      'Jumlahnya tidak terlihat utuh di sini. Tolong kirim file PDF langsung dari aplikasimu, bukan screenshot-nya. Tidak ada PDF? Kirim halaman penuh, dengan jumlah dan saldo terlihat di setiap baris.',
+   'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.':
+      'Jumlah uangnya terpotong di sini. Tolong kirim lagi halaman lengkapnya, dengan jumlah dan saldo terlihat di setiap baris. Screenshot boleh, file PDF dari aplikasimu juga boleh.',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'Beberapa tulisan cetak di foto ini tampil salah. Tolong kirim pesan ke kami di Facebook untuk lanjut.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
@@ -677,7 +730,6 @@ export const idPapers: Record<string, string> = {
    'How do you pay for electricity, and how much a month?': 'Bagaimana kamu membayar listrik, dan berapa sebulan?',
    'Example: I pay my landlord ₱800': 'Contoh: Aku bayar ke pemilik kontrakan ₱800',
    'Change my request': 'Ubah permintaanku',
-   'Too many files at once. Send up to 20, then the rest.': 'Terlalu banyak file sekaligus. Kirim maksimal 20, lalu sisanya.',
    'A note for our team': 'Catatan untuk tim kami',
    'Example: My pay was late this month': 'Contoh: Gajiku terlambat bulan ini',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'Dibayar lewat Deel atau Upwork? Kirim riwayat pembayaran 2–3 bulan.',
@@ -744,19 +796,67 @@ export const idPapers: Record<string, string> = {
    'We see 12 days so far. Send it from 23 Dec to today.': 'Baru 12 hari yang kami lihat. Kirim dari 23 Des sampai hari ini.',
    'This is one half. Send the other payslip too.': 'Ini baru setengah. Kirim juga slip gaji yang satunya.',
    'We need 2–3 months of payments. Send the older ones too.': 'Kami butuh riwayat pembayaran 2–3 bulan. Kirim juga yang lebih lama.',
+   'This is more than one account. Send the rest of the one you use most.':
+      'Ini lebih dari satu rekening. Kirim sisa dari yang paling sering kamu pakai.',
+   'These payslips are from more than one employer. Send the other one of the job you have now.':
+      'Slip gaji ini dari lebih dari satu perusahaan. Kirim yang satunya lagi dari pekerjaanmu sekarang.',
+   'Part of this is covered. Take the photo again with nothing over the numbers.':
+      'Sebagian tertutup. Foto lagi tanpa ada yang menutupi angkanya.',
+   'This picture is too small to read. Send the screenshot itself, not a copy.':
+      'Gambar ini terlalu kecil untuk dibaca. Kirim screenshot aslinya, bukan salinan.',
+   'This is an ID. Send your GCash or bank history.': 'Ini kartu identitas. Kirim riwayat GCash atau bankmu.',
+   'This is an ID. Send the account your pay goes into.': 'Ini kartu identitas. Kirim rekening tempat gajimu masuk.',
+   'This is an ID. Send your earnings or sales.': 'Ini kartu identitas. Kirim penghasilan atau penjualanmu.',
+   'This is an ID. Send your payslips.': 'Ini kartu identitas. Kirim slip gajimu.',
+   'This is a credit card bill. Send your GCash or bank history.': 'Ini tagihan kartu kredit. Kirim riwayat GCash atau bankmu.',
+   'This is a credit card bill. Send the account your pay goes into.': 'Ini tagihan kartu kredit. Kirim rekening tempat gajimu masuk.',
+   'This is a credit card bill. Send your earnings or sales.': 'Ini tagihan kartu kredit. Kirim penghasilan atau penjualanmu.',
+   'This is a credit card bill. Send your payslips.': 'Ini tagihan kartu kredit. Kirim slip gajimu.',
+   'This is a loan schedule. Send your GCash or bank history.': 'Ini jadwal cicilan pinjaman. Kirim riwayat GCash atau bankmu.',
+   'This is a loan schedule. Send the account your pay goes into.': 'Ini jadwal cicilan pinjaman. Kirim rekening tempat gajimu masuk.',
+   'This is a loan schedule. Send your earnings or sales.': 'Ini jadwal cicilan pinjaman. Kirim penghasilan atau penjualanmu.',
+   'This is a loan schedule. Send your payslips.': 'Ini jadwal cicilan pinjaman. Kirim slip gajimu.',
+   'This is a chat. Send your GCash or bank history.': 'Ini percakapan chat. Kirim riwayat GCash atau bankmu.',
+   'This is a chat. Send the account your pay goes into.': 'Ini percakapan chat. Kirim rekening tempat gajimu masuk.',
+   'This is a chat. Send your earnings or sales.': 'Ini percakapan chat. Kirim penghasilan atau penjualanmu.',
+   'This is a chat. Send your payslips.': 'Ini percakapan chat. Kirim slip gajimu.',
+   'There’s no paper in this picture. Send your GCash or bank history.':
+      'Tidak ada dokumen di gambar ini. Kirim riwayat GCash atau bankmu.',
+   'There’s no paper in this picture. Send the account your pay goes into.':
+      'Tidak ada dokumen di gambar ini. Kirim rekening tempat gajimu masuk.',
+   'There’s no paper in this picture. Send your earnings or sales.': 'Tidak ada dokumen di gambar ini. Kirim penghasilan atau penjualanmu.',
+   'There’s no paper in this picture. Send your payslips.': 'Tidak ada dokumen di gambar ini. Kirim slip gajimu.',
+   'This page has no list of transactions. Send the whole statement, with every page.':
+      'Halaman ini tidak memuat daftar transaksi. Kirim seluruh rekening koran, dengan semua halamannya.',
+   'Part of your paper is covered. Take the photo again with nothing over the numbers: no finger, no glare.':
+      'Sebagian dokumenmu tertutup. Foto lagi tanpa ada yang menutupi angkanya: jangan ada jari atau pantulan cahaya.',
+   'This picture is too small to read. Send the screenshot itself, not a copy from a chat or a photo of a screen.':
+      'Gambar ini terlalu kecil untuk dibaca. Kirim screenshot aslinya, bukan salinan dari chat atau foto layar.',
+   'Your paper is blurry. Hold the phone still and take it again.': 'Foto dokumenmu buram. Pegang HP dengan stabil dan foto lagi.',
+   'Your paper is too dark. Take it near a window or a light.': 'Foto dokumenmu terlalu gelap. Foto di dekat jendela atau lampu.',
+   'There’s a glare on your paper. Take a screenshot, not a photo of the screen.':
+      'Ada pantulan cahaya di dokumenmu. Ambil screenshot, bukan foto layar.',
+   'The words on your paper are too small. Come closer. One page a photo.':
+      'Tulisan di dokumenmu terlalu kecil. Foto lebih dekat. Satu halaman per foto.',
+   'We can’t open this file. Send a screenshot or a photo.': 'Kami tidak bisa membuka file ini. Kirim screenshot atau foto.',
+   'Some pages are missing. Send every page.': 'Ada halaman yang kurang. Kirim semua halaman.',
+   'Your screenshots start in the middle. Scroll to the top and start there.':
+      'Screenshot-mu mulai dari tengah. Gulir ke paling atas dan mulai dari sana.',
+   'This page has no list of transactions. Send every page.': 'Halaman ini tidak punya daftar transaksi. Kirim semua halaman.',
    'No money comes in here. Send the account you use most.':
       'Tidak ada uang masuk di sini. Kirim riwayat rekening yang paling sering kamu pakai.',
    'Your pay isn’t on this. Send the account it goes into.': 'Gajimu tidak ada di sini. Kirim riwayat rekening tempat gajimu masuk.',
    'This isn’t a GCash or bank history. Send that.': 'Ini bukan riwayat GCash atau bank. Kirim riwayatnya, ya.',
    'This doesn’t show what you earn. Send your earnings or sales.':
       'Ini tidak menunjukkan penghasilanmu. Kirim bukti penghasilan atau penjualanmu.',
+   'This isn’t a payslip. Send your payslips, or a COE with your pay on it.':
+      'Ini bukan slip gaji. Kirim slip gajimu, atau surat keterangan kerja yang mencantumkan gajimu.',
    'This isn’t a payslip. Send your payslips.': 'Ini bukan slip gaji. Kirim slip gajimu.',
    'This isn’t a prescription or hospital bill. Send that.': 'Ini bukan resep atau tagihan rumah sakit. Kirim resep atau tagihannya.',
    'This isn’t an electric bill. Send your electric bill.': 'Ini bukan tagihan listrik. Kirim tagihan listrikmu.',
    'This isn’t a bill. Send the bill.': 'Ini bukan tagihan. Kirim tagihannya.',
    'This isn’t your GScore. Send a screenshot of it.': 'Ini bukan GScore kamu. Kirim screenshot-nya.',
-   'The amounts are cut off. Send the PDF file itself, or the whole page.':
-      'Jumlahnya tidak terlihat utuh. Kirim file PDF-nya langsung, atau halaman penuh.',
+   'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.': 'Jumlah uangnya terpotong. Kirim lagi dengan jumlahnya terlihat. Screenshot boleh.',
    'We can’t use this photo. Message us on Facebook to continue.':
       'Kami tidak bisa memakai foto ini. Kirim pesan ke kami di Facebook untuk lanjut.',
    'We can’t read this. Send a clearer one.': 'Kami tidak bisa membaca ini. Kirim yang lebih jelas.',
@@ -859,6 +959,20 @@ export const idPapers: Record<string, string> = {
    'Why can’t you get it?': 'Kenapa tidak bisa kamu dapatkan?',
    'Example: My boss doesn’t give payslips': 'Contoh: Bosku tidak memberi slip gaji',
    'Tell the team': 'Beri tahu tim',
+   'You still need this paper to send your request.': 'Kamu masih perlu dokumen ini untuk mengirim permintaanmu.',
+   'Our team can read why you can’t get it.': 'Tim kami bisa membaca alasanmu.',
+   'Here is how to get it, step by step.': 'Ini caranya, langkah demi langkah.',
+   'Your request can go out without it.': 'Permintaanmu bisa dikirim tanpa ini.',
+   'Our team looks at it first.': 'Tim kami melihatnya dulu.',
+   'The other papers are still needed.': 'Dokumen lainnya masih diperlukan.',
+   'You told us you can’t get it.': 'Kamu bilang tidak bisa mendapatkannya.',
+   'Tell us there which paper you can’t get. It is still needed here.':
+      'Beri tahu kami di sana dokumen mana yang tidak bisa kamu dapatkan. Di sini dokumen itu masih diperlukan.',
+   'You told us you’re paid in cash.': 'Kamu bilang gajimu dibayar tunai.',
+   'You told us you’re paid in cash. We still need one thing:': 'Kamu bilang gajimu dibayar tunai. Kami masih perlu satu hal:',
+   'You told us how you pay for electricity.': 'Kamu sudah memberi tahu cara kamu membayar listrik.',
+   'Not needed now': 'Tidak diperlukan sekarang',
+   'You keep your limit. No papers needed now.': 'Limitmu tetap sama. Sekarang tidak perlu dokumen.',
    'Thank you. Our team can read this now.': 'Terima kasih. Tim kami bisa membacanya sekarang.',
    'If you get it later, you can still send it here.': 'Kalau nanti kamu mendapatkannya, kamu tetap bisa mengirimnya di sini.',
    'But your sign-up is not finished yet.': 'Tapi pendaftaranmu belum selesai.',
@@ -919,5 +1033,37 @@ export const idPapers: Record<string, string> = {
    'Keep my limit': 'Pertahankan limitku',
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Jaga dirimu baik-baik.',
-   'Delete my account': 'Hapus akunku'
+   'Delete my account': 'Hapus akunku',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'Seret dokumenmu ke dalam folder',
+   'Drag your papers into the folder': 'Seret semua dokumenmu ke dalam folder',
+   'Slide to send to the team': 'Geser untuk kirim ke tim',
+   // The answers to tap under a question about a paper (src/lib/paperQuestionCard.ts)
+   Yes: 'Ya',
+   No: 'Tidak',
+   Skip: 'Lewati',
+   'Skip for now': 'Lewati dulu',
+   'It’s mine': 'Punyaku',
+   'My employer': 'Tempat kerjaku',
+   'They know, and it’s OK': 'Mereka tahu, dan setuju',
+   'They don’t know yet': 'Mereka belum tahu',
+   'They know, but it’s not OK': 'Mereka tahu, tapi tidak setuju',
+   'Something else': 'Yang lain',
+   'Another one': 'Yang lain',
+   Lowest: 'Terendah',
+   'Highest, if it changes': 'Tertinggi, kalau berubah',
+   'All paid': 'Sudah lunas',
+   Daily: 'Harian',
+   Weekly: 'Mingguan',
+   Monthly: 'Bulanan',
+   'Nobody helps me': 'Tidak ada yang membantu',
+   'Only me': 'Hanya aku',
+   'No side income': 'Tidak ada penghasilan tambahan',
+   'Answer in words': 'Jawab dengan kata-kata',
+   'A loan': 'Pinjaman',
+   'What is it for?': 'Untuk apa?',
+   'How much is left?': 'Berapa sisanya?',
+   'Who is it, and why this paper?': 'Siapa, dan kenapa dokumen ini?',
+   'No need to send it again. One question about it:': 'Tidak perlu kirim lagi. Satu pertanyaan tentang ini:',
+   'No need to send it again. A few questions about it:': 'Tidak perlu kirim lagi. Hanya beberapa pertanyaan tentang ini:'
 };

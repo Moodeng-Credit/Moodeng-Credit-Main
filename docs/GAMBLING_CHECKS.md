@@ -74,9 +74,13 @@ the next two parts.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | New person (not approved, no loan)  | Rejected. Told the application is closed, not why.                                                              |
 | Approved, or already has a loan     | No new loans. Told we can't offer a new loan, not why. An open loan is not touched: they are asked to repay it. |
+| Paid us back before (since 2027-01-01) | Nothing by itself. Their request waits off the board, they are asked who it was for, and a person decides.   |
 | Let back in by the team (`/reopen`) | Nothing automatic. The team's card gets a ⚠️ line.                                                              |
 | Already rejected or blocked         | Nothing.                                                                                                        |
 
+- "Paid us back before" = one repaid loan of theirs or more (George 2027-01-01: a month sent as one PDF counts whole, the same month in
+  screenshots counts paper by paper, so a good borrower's next loan hung on how they sent it). A signed limit they went over stays a no.
+- Every line to the team ends with a link: their request on Admin → Requests when one waits, else the evidence on their page.
 - Undo: `/reopen @user`.
 - Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
 - Only a find made now counts. Nobody already in is looked at again by this rule.
@@ -336,15 +340,19 @@ elsewhere), `maybe` (the same without betting by name), `few`, `named` (all trac
 page asks, nothing is saved. For the team only, it decides nothing. What settles an open one is the PDF of their GCash history.
 Measured on 2026-12-30: all 11 payments that could be traced went to betting sites, but they are from two people only.
 
-**Asking them for one of those payments** (`_shared/webPayAsk.ts`, `webPayAskRun.ts`, `public.start_web_pay_proof`, job
-`web-pay-ask-30min`). They get one proof link, made by "Web Pay check", that asks for a screenshot of one of the payments of the
-day with the most of them: that screen names who got the money. The page lists up to five of them. Fixed words that never name
-betting. Every 30 minutes from 8:00 to 21:00 in Manila, for papers of the last 7 days, once in 60 days, 5 people a run. Only when
-the days with 3 or more add up to ₱1,000 or more in one paper. Not to a closed account, not when betting was already found by
-name, not while the team is in the chat, and not while a loan request or another link of theirs is waiting. The link never puts a
-request on hold and never removes one (`proof_hold_needed` and `proof_guard_rows` leave it out). Switch
-`telegram_bot_settings.web_pay_ask` = `on`; no row = off. `{"web_pay_ask": true, "dry": true}` to kyc-cross-check shows who and
-the words and sends nothing.
+**Asking them for the PDF** (`_shared/webPayAsk.ts`, `webPayAskRun.ts`, `public.start_web_pay_proof`, job
+`web-pay-ask-30min`). They get one proof link, made by "Web Pay check", that asks for their GCash history of the last 30 days as
+a PDF: a GCash screenshot does not say who got the money, the PDF does. Fixed words that never name betting. Anybody with a run
+(3 on one day, or 3 within 7 days), whatever the amounts, in a paper of the last 7 days; a run that started more than 25 days
+ago is left out, because the PDF would not show it. Every 30 minutes from 8:00 to 21:00 in Manila, once in 60 days, 5 people a
+run. Not to a closed account, not when betting was already found by name, not while the team is in the chat, and not while a loan
+request or another link of theirs is waiting. Not either (`app_private.web_pay_ask_stop`, 2026-12-30) when we hold a GCash PDF
+that shows those days, when a PDF of theirs waits for its password, when they were asked for a history 3 times in a day, or when
+a file of theirs is not read yet. The row (`web_pay_pdf`) is a history row for the one list, but "looks good" on it never stands for the
+month of history. The PDF by another door closes the link (`web_pay_settle`). The link never puts a request on hold and never
+removes one (`proof_hold_needed`, `proof_guard_rows`), and the papers rule looks past it. Switch
+`telegram_bot_settings.web_pay_ask` = `on`; no row = off. `{"web_pay_ask": true, "dry": true}` to kyc-cross-check shows who, why
+and the words, and who is not asked and why. It sends nothing.
 
 ## Transfers with no name
 

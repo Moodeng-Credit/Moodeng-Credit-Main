@@ -1,4 +1,5 @@
 import { answerIncomeDocQuestion, answerIncomeDocQuestionWithPhoto } from '@/app/documents/incomeDocUpload';
+import { inTime, SAVE_LIMIT_MS } from '@/lib/inTime';
 import { answerPaperQuestion } from '@/lib/papersApi';
 import { type PaperAsk, parsePaperAsk } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -109,14 +110,17 @@ export const answerLinkQuestion = async (token: string, questionId: string, answ
       const supabase = getSupabaseBrowserClient();
       const files = typeof answer === 'string' ? [] : await uploadToLink(token, 'answers', answer);
       if (!files) return false;
-      const { data, error } = await supabase.rpc(
-         'answer_proof_question' as never,
-         {
-            p_token: token,
-            p_question: questionId,
-            p_answer: typeof answer === 'string' ? answer : null,
-            p_files: files.length ? files : null
-         } as never
+      const { data, error } = await inTime(
+         supabase.rpc(
+            'answer_proof_question' as never,
+            {
+               p_token: token,
+               p_question: questionId,
+               p_answer: typeof answer === 'string' ? answer : null,
+               p_files: files.length ? files : null
+            } as never
+         ),
+         SAVE_LIMIT_MS
       );
       return !error && typeof data === 'number' && data >= 0;
    } catch {

@@ -1088,8 +1088,8 @@ export const thaiCoverageB: Record<string, string> = {
       'ค้นหาด้านล่าง หรือเลือกดูตามหัวข้อ ทุกคำตอบมีทีมงานตัวจริงพร้อมช่วยเหลือเพียงแตะเดียว',
    'Search help — wallet, cash out, verify…': 'ค้นหาความช่วยเหลือ — กระเป๋าเงิน ถอนเป็นเงินสด ยืนยันตัวตน…',
    'Message the Moodeng team': 'ส่งข้อความหาทีม Moodeng',
-   'Payouts, verification, wallets, repayments — anything. We answer here and by email, so you will not miss the reply.':
-      'การรับเงิน การยืนยันตัวตน กระเป๋าเงิน การชำระคืน — ถามได้ทุกเรื่อง เราตอบทั้งที่นี่และทางอีเมล คุณจึงไม่พลาดคำตอบ',
+   'Payouts, verification, wallets, repayments — anything. A real person answers you on Messenger.':
+      'การรับเงิน การยืนยันตัวตน กระเป๋าเงิน การชำระคืน — ถามได้ทุกเรื่อง คนจริง ๆ จะตอบคุณทาง Messenger',
    'Start a conversation': 'เริ่มการสนทนา',
    'We usually reply within a few hours.': 'เรามักตอบกลับภายในไม่กี่ชั่วโมง',
    Results: 'ผลการค้นหา',

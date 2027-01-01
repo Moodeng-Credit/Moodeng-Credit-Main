@@ -367,7 +367,7 @@ export const RULES: Rule[] = [
       name: 'Betting, ₱1,000 or more',
       when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
       effect: 'no',
-      then: 'The answer is no by itself. If a person approved their betting before, they are asked for proof instead (see When they ask for a loan).',
+      then: 'The answer is no by itself. Somebody who paid us back before is held instead, and a person decides. If a person approved their betting before, they are asked for proof instead (see When they ask for a loan).',
       mark: /gambling in their (statement|history)/,
       on: (s) =>
          !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') &&
@@ -380,7 +380,7 @@ export const RULES: Rule[] = [
       name: 'Betting, ₱1,000 or more: no, unless they look like an agent',
       when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
       effect: 'no',
-      then: `The answer is no by itself. Only who looks like an agent of a betting site is held: a lot of money comes in from other people, and nothing comes back from the sites or most of it is from one person. If they say they are an agent, one of these is enough. Also held: we can't read enough to tell. They are asked who it was for. Who says they are an agent then shows their agent page and receipts, and a person decides.`,
+      then: `The answer is no by itself. Somebody who paid us back before is never stopped: their request waits and a person decides. A new person is only held when they look like an agent of a betting site: a lot of money comes in from other people, and nothing comes back from the sites or most of it is from one person. If they say they are an agent, one of these is enough. Also held: we can't read enough to tell. They are asked who it was for. Who says they are an agent then shows their agent page and receipts, and a person decides.`,
       mark: /gambling in their (statement|history)/,
       on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_unless_agent === true
    },
@@ -584,7 +584,7 @@ export const RULES: Rule[] = [
          [
             'papers_history',
             'GCash or bank history',
-            '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
+            '$20 or less: one month (28 days or more), in one file or several of the same account. Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
          ],
          [
             'papers_payslips',
@@ -924,7 +924,7 @@ export const RULES: Rule[] = [
       name: 'Asking for missing days of a history',
       when: 'Part of a two-month history is on file.',
       effect: 'ask',
-      then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month no days are named: the month must be in one file.'
+      then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month too, when the files are of one account we can name. If not, no days are named: we ask for one file with the whole month.'
    },
    {
       id: 'w_same_link',

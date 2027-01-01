@@ -178,8 +178,17 @@
    align-items: center;
    gap: 8px;
 }
+/* On a phone a long line breaks inside the button instead of making the page wider. */
+.bento-alert li {
+   min-width: 0;
+   max-width: 100%;
+}
 .bento-alert .bento-btn {
-   gap: 7px;
+   max-width: 100%;
+   flex-wrap: wrap;
+   gap: 0 7px;
+   padding-block: 6px;
+   white-space: normal;
 }
 .bento-alert-dim {
    color: var(--bento-ink2);

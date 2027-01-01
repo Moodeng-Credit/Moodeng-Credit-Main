@@ -20,6 +20,7 @@ import type { PhotoCheck } from './statementGambling.ts';
 import { brokenPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
+const { setLineStore } = await import('./claudeLine.ts');
 const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
 const { GAMBLING_DECIDED_BY } = await import('./incomeDocGambling.ts');
 const { incomePost } = await import('./incomePost.ts');
@@ -248,6 +249,8 @@ const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: An
       sent.push(`${url} ${body}`);
       if (url.includes('generativelanguage')) {
          if (body.includes('Copy the lines this paper prints')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: printedLines }) }] } }] }));
+         // The photo reader (switch on): the history itself.
+         if (body.includes('You read proof-of-income documents')) return Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(history) }] } }], usageMetadata: {} }));
          if (body.includes('Proofread this paper')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(proofread) }] } }] }));
          if (!gemini) return Promise.resolve(new Response('{"error":{"code":402,"message":"credit"}}', { status: 402 }));
          return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: gemini }) }] } }] })));
@@ -284,6 +287,25 @@ e2e('whole read, clean photos: checked, and it can still approve itself', async 
    assertEquals(gemini(sent).length, 1);
    assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['pass', 'checked', []]);
    assertEquals(w.doc().decision, 'approved');
+});
+
+e2e('whole read, the top of the list (listTop.ts): one line for the team, and nothing that counts moves', async () => {
+   const read = async (more: Any) => {
+      const w = world();
+      w.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' });
+      const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...HISTORY, ...more });
+      const { extracted, checks, ...rest } = w.doc();
+      const top = (checks as Any[]).filter((c) => c.key === 'list_top');
+      return { top, said: toTeam(sent), asked: toBorrower(sent), saved: extracted.list_top ?? null, same: [rest.decision, rest.verdict, rest.score, rest.risk, rest.flags, rest.memo, rest.metrics, rest.questions ?? null, (checks as Any[]).filter((c) => c.key !== 'list_top')] };
+   };
+   const plain = await read({});
+   assertEquals([plain.top, plain.saved], [[], null]);
+   for (const [list_top, words] of [['shown', 'nothing newer than 5 Dec'], ['not_shown', 'there may be rows after 5 Dec']] as const) {
+      const got = await read({ list_top });
+      assertEquals([got.saved, got.top.length, got.top[0]?.status, got.top[0]?.notes[0].includes(words)], [list_top, 1, 'skip', true]);
+      assertEquals(got.same, plain.same);
+      assert(got.said.includes(words) && !got.asked.includes(words));
+   }
 });
 
 e2e('whole read, Gemini down: told to the team, not approved, nobody turned down', async () => {
@@ -559,7 +581,7 @@ e2e('still open after their answers: asked again in the app, up to three rounds,
 // They say "one time", and more than one payslip took it. The re-read alone says nothing.
 e2e('an answer their payslips speak against: the team is told and proof is asked for, on a paper approved by itself too', async () => {
    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
-   const q = { id: 'd_debts_payslip', team: 'They say they owe nobody.', en: 'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay, and when is the last payment?', local: null, kind: 'text' };
+   const q = { id: 'd_debts_payslip', team: 'They say they owe nobody.', en: 'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay?', local: null, kind: 'text' };
    const doc = (a: string, over: Any = {}) => ({
       ...send(1), status: 'done', verdict: 'looks_good', doc_type: 'payslip', extracted: { ...SLIP, holder_name: 'Ben Demo Santos' }, metrics: {}, checks: [], score: 80, flags: [],
       decision: 'approved', decided_by: 'auto (AI lend)', questions: [q], answers: [{ id: q.id, a, at: '', via: 'page' }], ...over
@@ -916,4 +938,65 @@ e2e('a payslip: the screenshot is asked once for all payslips, and the history n
    const cash = withId('Ana Demo Cruz', { docs: [send(1), earlier([{ id: 'p3', a: 'cash' }])] });
    await run(null, () => analyseIncomeDocument(cash.svc, D(1), 'key'), DATED_SLIP);
    assertEquals(ids(cash.doc()), ['p1', 'p2']);
+});
+
+e2e('our database does not say whether another account sent it: no automatic yes, the team is told, they are not', async () => {
+   proofread = {};
+   const good = world();
+   await readIt(good);
+   assertEquals([good.doc().decision, flagCodes(good.doc()).includes('other_accounts_not_checked')], ['approved', false]);
+   const w = world();
+   const from = w.svc.from.bind(w.svc);
+   const none: Any = new Proxy({}, { get: (_t, k) => (k === 'then' ? (ok: Any) => ok({ data: null, error: { message: 'timeout' } }) : () => none) });
+   const svc = { ...w.svc, rpc: w.svc.rpc, storage: w.svc.storage, from: (table: string) => {
+      const q = from(table);
+      return new Proxy(q, { get: (t, k: string) => (k === 'select' ? (...a: Any[]) => {
+         const next = t.select(...a);
+         return new Proxy(next, { get: (n, j: string) => (j === 'overlaps' ? () => none : typeof n[j] === 'function' ? n[j].bind(n) : n[j]) });
+      } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+   } } as Any;
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(svc, D(1), 'key'));
+   const d = w.doc();
+   assertEquals([d.decision ?? null, flagCodes(d).includes('other_accounts_not_checked')], [null, true]);
+   assertEquals(d.checks.find((c: Any) => c.key === 'unique').status, 'skip');
+   assert(!/another account|other account/i.test(toBorrower(sent)));
+});
+
+e2e('their answers would approve it, and nobody looked for changed numbers yet: the yes waits for that look', async () => {
+   proofread = {};
+   const photos = CLEAN.map((t) => line(t));
+   for (const on of [true, false]) {
+      const w = world();
+      await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+      assertEquals(w.doc().decision, 'approved', 'the switch was off then');
+      Object.assign(w.doc(), { decision: null, decided_by: null, questions: [{ id: 'q1', en: 'Who pays you?' }], answers: [{ id: 'q1', a: 'Test Employer' }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+      if (on) w.tables.telegram_bot_settings.push({ key: 'changed_numbers', value: 'on' });
+      const sent = await run(photos, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      const d = w.doc();
+      assertEquals([d.decision ?? null, flagCodes(d).includes('numbers_not_checked'), d.checks.some((c: Any) => c.held_yes)], [on ? null : 'approved', on, on]);
+      if (on) assert(!/look changed|not looked at/i.test(toBorrower(sent)));
+   }
+});
+
+e2e('Claude is the reader, and the pictures were read by the backup reader: a person looks, they are told nothing; read by Claude it approves itself', async () => {
+   proofread = {};
+   const photos = CLEAN.map((t) => line(t));
+   try {
+      // failed = Claude could not; 21 hours = no batch came; answered = Claude read it; null = Gemini is the reader.
+      const old = new Date(Date.now() - 21 * 3_600_000).toISOString();
+      for (const [row, marked] of [[{ status: 'failed', answer: null }, true], [{ status: 'waiting', answer: null, asked_at: old }, true], [{ status: 'answered', answer: HISTORY }, false], [null, false]] as Any[]) {
+         const w = world();
+         w.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' }, ...(row ? [{ key: 'paper_reader', value: 'claude' }, { key: 'paper_retry', value: 'on' }] : []));
+         setLineStore({ on: () => Promise.resolve(!!row), find: () => Promise.resolve(row), add: () => Promise.resolve() });
+         const sent = await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+         const d = w.doc();
+         const label = JSON.stringify(row?.status ?? 'gemini');
+         assertEquals([d.decision ?? null, flagCodes(d).includes('backup_reader_only'), d.extracted.backup_read ?? false, d.checks.some((c: Any) => c.held_yes)], [marked ? null : 'approved', marked, marked, false], label);
+         assertEquals([d.verdict, d.checks.find((c: Any) => c.key === 'authentic').status], marked ? ['needs_review', 'skip'] : ['looks_good', 'pass'], label);
+         assert(!/backup reader|changed number/i.test(toBorrower(sent) + toOpinion(sent)), label);
+         if (marked) assert(/backup reader, which does not see changed numbers/.test(toTeam(sent)), label);
+      }
+   } finally {
+      setLineStore(null);
+   }
 });

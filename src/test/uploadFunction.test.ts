@@ -18,7 +18,8 @@ import {
    parseChange,
    reach,
    resolveRelative,
-   typeErrors
+   typeErrors,
+   withoutCopyFolder
 } from '../../scripts/upload-function/plan';
 
 describe('upload script: which files a function uses', () => {
@@ -117,6 +118,58 @@ describe('upload script: what happens to a file my change touched', () => {
       expect(newErrors(before, after)).toEqual([`_shared/callFollowups.ts|TS2305|Module has no exported member 'surelyTheirs'.`]);
    });
 
+   // What deno prints for one error, in a copy that sits in `folder`. For some errors it writes the whole address
+   // of the copy INTO the message. The copy to upload sits in …/build, the live copy next to it in …/check-live.
+   const denoSays = (folder: string, code: string, message: (functions: string) => string, file: string): string =>
+      `${code} [ERROR]: ${message(`file://${folder}/supabase/functions`)}\nimport { x } from "../_shared/x.ts";\n         ~\n    at file://${folder}/supabase/functions/${file}:3:10\n\n`;
+   const BUILD = '/private/tmp/work/hello/build';
+   const LIVE = '/private/tmp/work/hello/check-live';
+   const noMember = (name: string) => (functions: string) => `Module '"${functions}/_shared/x.ts"' has no exported member '${name}'.`;
+
+   it('the same error is not new only because deno wrote the folder of each copy into it', () => {
+      const before = typeErrors(denoSays(LIVE, 'TS2305', noMember('gone'), 'hello/index.ts'));
+      const after = typeErrors(denoSays(BUILD, 'TS2305', noMember('gone'), 'hello/index.ts'));
+      expect(after).toEqual([`hello/index.ts|TS2305|Module '"_shared/x.ts"' has no exported member 'gone'.`]);
+      expect(before).toEqual(after);
+      expect(newErrors(before, after)).toEqual([]);
+      // The folder in other places of a message: a module that is not there, a type from another file, a plain path.
+      const others: Array<[string, (functions: string) => string]> = [
+         ['TS2307', (f) => `Cannot find module '${f}/_shared/nofile.ts'.`],
+         ['TS2694', (f) => `Namespace '"${f}/_shared/x.ts"' has no exported member 'Q'.`],
+         ['TS2345', (f) => `Argument of type 'import("${f}/_shared/x.ts").A' is not assignable to 'import("${f}/_shared/y.ts").A'.`],
+         ['TS6053', (f) => `File '${f.replace('file://', '')}/_shared/x.ts' not found.`]
+      ];
+      const all = (folder: string): string => others.map(([code, message]) => denoSays(folder, code, message, '_shared/a.ts')).join('');
+      expect(typeErrors(all(BUILD))).toHaveLength(4);
+      expect(newErrors(typeErrors(all(LIVE)), typeErrors(all(BUILD)))).toEqual([]);
+      expect(typeErrors(all(BUILD)).join('\n')).not.toContain('/private/tmp');
+   });
+
+   it('another missing name in the same module is still a new error', () => {
+      const before = typeErrors(denoSays(LIVE, 'TS2305', noMember('gone'), 'hello/index.ts'));
+      const after = typeErrors(
+         denoSays(BUILD, 'TS2305', noMember('gone'), 'hello/index.ts') + denoSays(BUILD, 'TS2305', noMember('alsoGone'), 'hello/index.ts')
+      );
+      expect(newErrors(before, after)).toEqual([`hello/index.ts|TS2305|Module '"_shared/x.ts"' has no exported member 'alsoGone'.`]);
+      // The same name missing from another module, or the same message in another file, is new too.
+      const elsewhere = typeErrors(
+         denoSays(BUILD, 'TS2305', (f) => `Module '"${f}/_shared/y.ts"' has no exported member 'gone'.`, 'hello/index.ts') +
+            denoSays(BUILD, 'TS2305', noMember('gone'), '_shared/a.ts')
+      );
+      expect(newErrors(before, elsewhere)).toHaveLength(2);
+   });
+
+   it('an error with no folder in its text is read as before', () => {
+      const plain = () => `Type 'string' is not assignable to type 'number'.`;
+      const before = typeErrors(denoSays(LIVE, 'TS2322', plain, '_shared/a.ts'));
+      const after = typeErrors(denoSays(BUILD, 'TS2322', plain, '_shared/a.ts') + denoSays(BUILD, 'TS2322', plain, '_shared/b.ts'));
+      expect(before).toEqual([`_shared/a.ts|TS2322|Type 'string' is not assignable to type 'number'.`]);
+      expect(newErrors(before, after)).toEqual([`_shared/b.ts|TS2322|Type 'string' is not assignable to type 'number'.`]);
+      // Only the folder of a copy is cut: an address on the web and a path inside the functions stay as they are.
+      const web = `Cannot find module 'https://esm.sh/pkg/supabase/functions/x.ts' used in ./supabase/functions/a.ts and a/b.`;
+      expect(withoutCopyFolder(web)).toBe(web);
+   });
+
    it('small things', () => {
       expect(hasConflictMarkers('a\n<<<<<<< live now\nb')).toBe(true);
       expect(hasConflictMarkers('const s = "<<<<<<< not at line start";')).toBe(false);
@@ -175,6 +228,8 @@ const liveMeta = (w: World, fn: string): { version: number; verify_jwt: boolean 
 const NO_DOCKER = { UPLOAD_DOCKER_CMD: '["false"]', UPLOAD_COLIMA_CMD: '["false"]' };
 const DOCKER_ANSWERS = { UPLOAD_DOCKER_CMD: '["true"]', UPLOAD_COLIMA_CMD: '["false"]' };
 let extraEnv: Record<string, string> = {};
+// The type check is left out of most tests (--no-check). With a path here it runs, with this program as `deno`.
+let denoBin = '';
 const deployCalls = (w: World): string[] =>
    fs
       .readFileSync(path.join(w.state, 'calls.log'), 'utf8')
@@ -182,7 +237,8 @@ const deployCalls = (w: World): string[] =>
       .filter((line) => line.startsWith('functions deploy hello'));
 
 function upload(w: World, ...args: string[]): { code: number; text: string } {
-   const r = spawnSync(NODE[0], [...NODE.slice(1), path.join(TOOL, 'upload-function.ts'), '--no-check', '--work', w.work, ...args], {
+   const check = denoBin ? [] : ['--no-check'];
+   const r = spawnSync(NODE[0], [...NODE.slice(1), path.join(TOOL, 'upload-function.ts'), ...check, '--work', w.work, ...args], {
       cwd: w.repo,
       encoding: 'utf8',
       env: {
@@ -192,9 +248,11 @@ function upload(w: World, ...args: string[]): { code: number; text: string } {
          UPLOAD_MAIN_REF: 'main',
          MOODENG_UPLOAD_HOME: w.home,
          UPLOAD_RETRY_WAIT_MS: '0',
+         UPLOAD_DOWNLOAD_RETRY_WAIT_MS: '0',
          UPLOAD_SKIP_PS: '1',
          UPLOAD_WAY: 'auto',
          ...NO_DOCKER,
+         ...(denoBin ? { UPLOAD_DENO_BIN: denoBin } : {}),
          ...extraEnv
       }
    });
@@ -206,6 +264,7 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
 
    beforeEach(() => {
       extraEnv = {};
+      denoBin = '';
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-test-'));
       w = {
          dir,
@@ -481,6 +540,149 @@ describe('upload script: the real thing against a stand-in for live', { timeout:
       const r = upload(w, '--change', w.mine, '--dry-run', 'hello');
       expect(r.text).toMatch(/size: 0\.00 MB of source in 4 files\n/);
       expect(r.text).not.toContain('Docker');
+   });
+
+   // Seen 2026-12-30: Supabase answered 500 to every download of one live version for hours, while the function ran.
+   describe('Supabase does not give the live function back', () => {
+      const second = (): string =>
+         commit(w.repo, 'my second change', { 'supabase/functions/_shared/b.ts': `export const b = 'second';\n` });
+      const journalText = (): string => fs.readFileSync(path.join(w.home, 'journal.tsv'), 'utf8');
+
+      it('after an upload: says it went live but could not be read back, and keeps its own record', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.code).toBe(8);
+         expect(r.text).toContain('UPLOADED, v5 -> v6');
+         expect(r.text).toContain('read back could NOT be made');
+         expect(liveMeta(w, 'hello').version).toBe(6);
+         expect(journalText()).toMatch(/hello\t5\t6\t\w+\tok-unread\t/);
+         const record = JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v6', 'record.json'), 'utf8'));
+         expect(record.version).toBe(6);
+         expect(record.sha).toMatch(/^[0-9a-f]{64}$/);
+         expect(record.proof).toBe('version went up by one under the lock');
+      });
+
+      it('the next change is built on that record, and both changes end up live', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(8);
+         const r = upload(w, '--change', second(), 'hello');
+         expect(r.text).toContain("Building on this script's own record of v6");
+         expect(r.code).toBe(0);
+         expect(liveMeta(w, 'hello').version).toBe(7);
+         expect(liveFile(w, 'hello', '_shared/b.ts')).toContain('second');
+         expect(liveFile(w, 'hello', '_shared/other.ts')).toBe(OTHER0); // the other chat's unuploaded work did not ride along
+         expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;'); // the first change was not lost
+         // v7 could be read back: its record says so.
+         expect(JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v7', 'record.json'), 'utf8')).proof).toBe('read back');
+      });
+
+      it('the record is written twice: with the first folder gone, the next change is built on the second copy', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         extraEnv = { MOODENG_UPLOAD_MIRROR: path.join(w.dir, 'second') };
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(8);
+         expect(fs.existsSync(path.join(w.dir, 'second', 'sent', 'hello', 'v6', 'record.json'))).toBe(true);
+         fs.rmSync(path.join(w.home, 'sent'), { recursive: true, force: true }); // somebody cleaned up the script's folder
+         const r = upload(w, '--change', second(), 'hello');
+         expect(r.text).toContain("Building on this script's own record of v6");
+         expect(r.code).toBe(0);
+         expect(liveFile(w, 'hello', '_shared/b.ts')).toContain('second');
+         expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;');
+      });
+
+      it('no record of its own: stops, uploads nothing, and names the way that needs George', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello' } }));
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.code).toBe(1);
+         expect(r.text).toContain('no record of its own of v5');
+         expect(r.text).toContain('--live-copy hello@5=');
+         expect(liveMeta(w, 'hello').version).toBe(5);
+         expect(deployCalls(w)).toHaveLength(0);
+      });
+
+      it('a record whose fingerprint is not live’s any more is not used: someone else changed live', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [6] } }));
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(8);
+         // Somebody changes live by hand without the version showing it (same number, other bytes).
+         put(path.join(w.state, 'fns', 'hello', 'files'), '_shared/other.ts', `export const other = 'by hand';\n`);
+         const r = upload(w, '--change', second(), 'hello');
+         expect(r.code).toBe(1);
+         expect(r.text).toContain('its fingerprint is not the one live has now');
+         expect(liveMeta(w, 'hello').version).toBe(6);
+         expect(liveFile(w, 'hello', '_shared/other.ts')).toContain('by hand');
+      });
+
+      it('--live-copy: a copy a person vouches for is used only for the version live has, and written to the journal', () => {
+         put(w.state, 'hooks.json', JSON.stringify({ downloadFails: { fn: 'hello', versions: [5] } }));
+         const kept = path.join(w.dir, 'kept');
+         for (const f of ['hello/index.ts', '_shared/a.ts', '_shared/other.ts'])
+            put(kept, `supabase/functions/${f}`, liveFile(w, 'hello', f));
+         const wrongVersion = upload(w, '--change', w.mine, '--live-copy', `hello@4=${kept}`, 'hello');
+         expect(wrongVersion.code).toBe(1);
+         expect(wrongVersion.text).toContain('--live-copy was given for v4, live is v5');
+         expect(deployCalls(w)).toHaveLength(0);
+         const r = upload(w, '--change', w.mine, '--live-copy', `hello@5=${kept}`, 'hello');
+         expect(r.code).toBe(0);
+         expect(r.text).toContain('Building on the copy a person gave with --live-copy');
+         expect(liveMeta(w, 'hello').version).toBe(6);
+         expect(liveFile(w, 'hello', '_shared/a.ts')).toContain('export const bottom = b;');
+         expect(journalText()).toMatch(/hello\t5\t5\t\tLIVE-COPY-GIVEN\tsha [0-9a-f]{64}\t/);
+      });
+
+      it('a normal upload keeps a record too, proven by the read back', () => {
+         expect(upload(w, '--change', w.mine, 'hello').code).toBe(0);
+         const record = JSON.parse(fs.readFileSync(path.join(w.home, 'sent', 'hello', 'v6', 'record.json'), 'utf8'));
+         expect(record.proof).toBe('read back');
+         expect(fs.existsSync(path.join(w.home, 'sent', 'hello', 'v6', 'files', 'hello', 'index.ts'))).toBe(true);
+      });
+   });
+
+   describe('the type check: only errors that live does not have stop an upload', () => {
+      // Lines the stand-in for deno (fake-deno.ts) reports as type errors. Like the real deno, it writes the whole
+      // address of the copy into the first one: …/build/… for the copy to upload, …/check-live/… for the live copy.
+      const missing = (name: string): string =>
+         `// FAKE-TYPE-ERROR TS2305: Module '"<functions>/_shared/types.ts"' has no exported member '${name}'.\n`;
+      const OLD_ERRORS = `${missing('Gone')}// FAKE-TYPE-ERROR TS2322: Type 'Timeout' is not assignable to type 'number'.\n`;
+
+      beforeEach(() => {
+         denoBin = path.join(w.dir, 'deno');
+         const call = [...NODE, path.join(TOOL, 'fake-deno.ts')].map((part) => `'${part}'`).join(' ');
+         fs.writeFileSync(denoBin, `#!/bin/sh\nexec ${call} "$@"\n`, { mode: 0o755 });
+      });
+
+      it('no errors at all: says clean and uploads', () => {
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.text).toContain('types: clean');
+         expect(r.code).toBe(0);
+         expect(liveMeta(w, 'hello').version).toBe(6);
+      });
+
+      it('errors that live has too do not stop it, also one with the folder of the copy in its text, and the count is right', () => {
+         setLive(w, 'hello', 5, false, { 'hello/index.ts': INDEX, '_shared/a.ts': A0, '_shared/other.ts': OTHER0 + OLD_ERRORS });
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.text).not.toContain('NEW type error');
+         expect(r.text).toContain('types: no new errors (2 old ones, the same as live)');
+         expect(r.code).toBe(0);
+         expect(liveMeta(w, 'hello').version).toBe(6);
+      });
+
+      it('one old error is counted as one', () => {
+         setLive(w, 'hello', 5, false, { 'hello/index.ts': INDEX, '_shared/a.ts': A0, '_shared/other.ts': OTHER0 + missing('Gone') });
+         const r = upload(w, '--change', w.mine, 'hello');
+         expect(r.text).toContain('types: no new errors (1 old one, the same as live)');
+         expect(r.code).toBe(0);
+      });
+
+      it('a new error stops the upload and is named without the folder, the old ones are not listed', () => {
+         setLive(w, 'hello', 5, false, { 'hello/index.ts': INDEX, '_shared/a.ts': A0, '_shared/other.ts': OTHER0 + OLD_ERRORS });
+         const mistake = commit(w.repo, 'my change with a mistake', { 'supabase/functions/hello/index.ts': INDEX + missing('AlsoGone') });
+         const r = upload(w, '--change', mistake, 'hello');
+         expect(r.code).toBe(6);
+         expect(r.text).toContain('1 NEW type error that live does not have. Nothing uploaded.');
+         expect(r.text).toContain(`hello/index.ts  TS2305  Module '"_shared/types.ts"' has no exported member 'AlsoGone'.`);
+         expect(r.text).not.toContain(`'Gone'`);
+         expect(r.text).not.toContain('Timeout');
+         expect(liveMeta(w, 'hello').version).toBe(5);
+      });
    });
 
    it('refuses code that is not merged', () => {

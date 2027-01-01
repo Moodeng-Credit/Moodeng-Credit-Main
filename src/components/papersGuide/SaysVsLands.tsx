@@ -47,9 +47,7 @@ export default function SaysVsLands({
                <Icon aria-hidden="true" className="mt-px shrink-0 text-[#6b55f7]" size={14} strokeWidth={2.5} />
                {h.name}
             </span>
-            <span className="self-start rounded-[8px] bg-[#f3ecff] px-[7px] py-0.5 text-[13px] font-bold leading-[17px] text-[#6b55f7] dark:bg-[#2a1740] dark:text-[#b4a6ff]">
-               {h.job}
-            </span>
+            <span className="text-[13px] font-semibold leading-[17px] text-[#594d65] dark:text-[#d9cfe8]">{h.job}</span>
          </div>
       );
    };

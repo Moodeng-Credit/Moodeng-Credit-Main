@@ -7,7 +7,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type LastMove, LIFT, MOVE, moveBox, moveSrc, nextMove, nextNewcomers } from '@/components/aboutYou/familyMoves';
-import { familyOnStage, nextCast, PEOPLE, type PersonKey, PLACEHOLDER, STAGE_ROOM } from '@/components/aboutYou/familyPeople';
+import {
+   familyFromHome,
+   familyOnStage,
+   type Home,
+   nextCast,
+   PEOPLE,
+   type PersonKey,
+   PLACEHOLDER,
+   STAGE_ROOM
+} from '@/components/aboutYou/familyPeople';
 import FamilyStage from '@/components/aboutYou/FamilyStage';
 
 import type { AboutGender } from '@/lib/aboutYou';
@@ -52,6 +61,57 @@ describe('familyOnStage', () => {
                expect(Math.abs(left + right), `${gender} ${kids} ${others}`).toBeLessThanOrEqual(2);
                expect((right - left) * scale).toBeLessThanOrEqual(STAGE_ROOM + 2);
             }
+   });
+});
+
+describe('familyFromHome', () => {
+   const home = (kids: number, partner = 0, parents = 0, otherFamily = 0): Home => ({ kids, partner, parents, otherFamily });
+   const who = (gender: AboutGender | null, at: Home) => familyFromHome({ gender, ...at }).people.map(({ key }) => key);
+
+   it('starts with you alone, also before anything is tapped', () => {
+      const none = { kids: null, partner: null, parents: null, otherFamily: null };
+      expect(familyFromHome({ gender: null, ...none })).toEqual({ people: [{ key: 'you-woman', x: 0, row: 'you', order: 0 }], scale: 1 });
+      expect(who('male', home(0))).toEqual(['you-man']);
+   });
+
+   it('gives you the other figure as a partner, right beside you in the back row; without a gender nobody', () => {
+      expect(who('female', home(0, 1))).toEqual(['you-woman', 'you-man']);
+      expect(who('male', home(0, 1))).toEqual(['you-man', 'you-woman']);
+      expect(who(null, home(1, 1, 1))).toEqual(['you-woman', 'lola', 'kid1']);
+      const { people } = familyFromHome({ gender: 'female', ...home(5, 1, 2, 3) });
+      expect(people[1].row).toBe('back');
+      const nearest = Math.min(...people.filter(({ row }) => row === 'back').map(({ x }) => Math.abs(x - people[0].x)));
+      expect(Math.abs(people[1].x - people[0].x)).toBe(nearest);
+   });
+
+   it('lets them in as partner, parents, other family, kids, and stops at the caps', () => {
+      const all = ['you-woman', 'you-man', 'lola', 'lolo', 'ate', 'kuya', 'tita', 'kid1', 'kid2', 'kid3', 'kid4', 'kid5'];
+      expect(who('female', home(5, 1, 2, 3))).toEqual(all);
+      expect(who('female', home(9, 4, 9, 9))).toEqual(all);
+   });
+
+   it('stands everybody where "About you" does when there is no partner', () => {
+      const place = ({ people }: ReturnType<typeof familyOnStage>) => Object.fromEntries(people.map(({ key, x }) => [key, x]));
+      expect(place(familyFromHome({ gender: 'male', ...home(5, 0, 2, 3) }))).toEqual(
+         place(familyOnStage({ gender: 'male', kids: 5, others: 5 }))
+      );
+   });
+
+   it('keeps every group in the middle, inside the narrowest stage, nobody on the same spot or changing sides', () => {
+      for (const gender of ['female', 'male', null] as const)
+         for (let kids = 0; kids <= 5; kids++)
+            for (let partner = 0; partner <= 1; partner++)
+               for (let parents = 0; parents <= 2; parents++)
+                  for (let other = 0; other <= 3; other++) {
+                     const { people, scale } = familyFromHome({ gender, ...home(kids, partner, parents, other) });
+                     const name = [gender, kids, partner, parents, other].join(' ');
+                     const [left, right] = edges(people);
+                     expect(Math.abs(left + right), name).toBeLessThanOrEqual(2);
+                     expect((right - left) * scale, name).toBeLessThanOrEqual(STAGE_ROOM + 2);
+                     const back = people.filter(({ row }) => row === 'back');
+                     expect(new Set(back.map(({ x }) => x)).size, name).toBe(back.length);
+                     for (const { key, x } of back) expect(x > people[0].x, `${name} ${key}`).toBe(['lola', 'ate', 'tita'].includes(key));
+                  }
    });
 });
 
@@ -169,6 +229,20 @@ describe('FamilyStage', () => {
       expect(host.querySelector('[data-person="kid1"] img')?.className).toContain('is-out');
       act(() => vi.advanceTimersByTime(200));
       expect(there()).toEqual(['you-man', 'lola']);
+   });
+
+   it('takes who is at home instead of the two numbers', () => {
+      const at = (gender: AboutGender | null, home: Home) => act(() => root.render(createElement(FamilyStage, { gender, home })));
+      at('female', { kids: 1, partner: null, parents: null, otherFamily: null });
+      expect(there()).toEqual(['you-woman', 'kid1']);
+      at('female', { kids: 1, partner: 1, parents: 1, otherFamily: 1 });
+      expect(there()).toEqual(['you-woman', 'you-man', 'lola', 'ate', 'kid1']);
+      at('female', { kids: 1, partner: 0, parents: 1, otherFamily: 1 });
+      act(() => vi.advanceTimersByTime(200));
+      expect(there()).toEqual(['you-woman', 'lola', 'ate', 'kid1']);
+      at(null, { kids: 1, partner: 1, parents: 0, otherFamily: 0 });
+      act(() => vi.advanceTimersByTime(200));
+      expect(there()).toEqual(['kid1']);
    });
 
    it('keeps the silhouette until the picture of you is there', () => {

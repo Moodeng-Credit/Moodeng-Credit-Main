@@ -15,7 +15,7 @@ const Mark = ({ n }: { n: number }) => (
 export function DocExample({ spec, mustShow = EXAMPLE_MUST_SHOW }: { spec: DocExampleSpec; mustShow?: string[] }) {
    return (
       <div className="flex flex-col gap-2.5">
-         <figure className="relative flex flex-col gap-2 rounded-[16px] border-2 border-b-4 border-[#4aa256] bg-white px-3.5 pb-3 pt-3 dark:bg-[#1b1526]">
+         <figure className="relative flex flex-col gap-2 [-webkit-text-size-adjust:100%] [text-size-adjust:100%] rounded-[16px] border-2 border-b-4 border-[#4aa256] bg-white px-3.5 pb-3 pt-3 dark:bg-[#1b1526]">
             <figcaption className="absolute -top-3 left-3 flex items-center gap-1 rounded-full bg-[#4aa256] px-2.5 py-0.5 text-[13px] font-bold text-white">
                <Check aria-hidden="true" className="size-3.5" strokeWidth={4} />
                Like this

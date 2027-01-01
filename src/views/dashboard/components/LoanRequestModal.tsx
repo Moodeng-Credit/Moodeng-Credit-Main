@@ -12,7 +12,7 @@ import {
    useState
 } from 'react';
 
-import { CalendarDays, Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Ticket, TriangleAlert, X } from 'lucide-react';
+import { Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Loader2, Ticket, TriangleAlert, X } from 'lucide-react';
 import posthog from 'posthog-js';
 import { DayPicker } from 'react-day-picker';
 import { useDispatch } from 'react-redux';
@@ -22,10 +22,14 @@ import { FeeDiscountLine, useFeeDiscountForRequest } from '@/components/feeDisco
 import { FlipFace, useTapFlip } from '@/components/motion/TapDelight';
 import OldLoanLine from '@/components/OldLoanLine';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+import SlideAcross from '@/components/slide/SlideAcross';
 import AskSupportButton from '@/components/support/AskSupportButton';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import SendingCover from '@/components/waiting/SendingCover';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
@@ -33,11 +37,14 @@ import { useMyPapersAtOpen } from '@/hooks/useMyPapers';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useSecondContactAsk } from '@/hooks/useSecondContactAsk';
 import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
-import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
+import { useRepayDayWords } from '@/i18n/repayDayWords';
+import { currentSentences } from '@/i18n/sentences';
+import { LettersLeftLabel, LettersMissingLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
 import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
 import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
@@ -47,7 +54,7 @@ import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
-import { type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
+import { dayMonthOf, type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
 import {
    approxIdr,
    clipRepayIdr,
@@ -59,10 +66,14 @@ import {
    idRepayIdrChoices,
    idUsdForIdr
 } from '@/lib/loanMarket';
-import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import {
    buildPaydaySplit,
+   freeDueDay,
    lastPickDay,
+   movedFrom,
+   type NoDueDay,
+   noDueReason,
    paydayBefore,
    paydayDueDay,
    paydayDueOptions,
@@ -84,8 +95,17 @@ import { withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushSupported } from '@/lib/push/webPushClient';
 import { type QuickQuestion } from '@/lib/quickQuestions';
-import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
-import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import {
+   checkReasonQuality,
+   looksNotEnglish,
+   REASON_MAX_LENGTH,
+   reasonLeft,
+   reasonLength,
+   reasonMissing
+} from '@/lib/reasonQuality';
+import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
+import type { ContinueCheck } from '@/lib/requestStatus';
+import { saveSecondContact, type SecondContactApp } from '@/lib/secondContact';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
 // HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
 // my_statement_state() says required and stale (switch statement_required). Off / failing → nothing changes.
@@ -118,9 +138,12 @@ import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 import PapersWeHave from '@/views/dashboard/components/PapersWeHave';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
-import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
+import RepayDateField from '@/views/dashboard/components/RepayDateField';
+import RepayDaySheet, { CALENDAR_SETTLE_MS } from '@/views/dashboard/components/RepayDaySheet';
 import JobStep from '@/views/dashboard/components/JobStep';
+import LockedFormTap from '@/views/dashboard/components/LockedFormTap';
+import SecondContactStep from '@/views/dashboard/components/SecondContactStep';
 import SickStep from '@/views/dashboard/components/SickStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
@@ -189,9 +212,11 @@ interface LoanRequestModalProps {
     */
    onVerifyToSend?: (done?: LoanRequestStepsDone) => void;
    /** "Send proof of income" leaves for /documents: keep what they typed for when they come back. */
-   onLeaveForDocuments?: () => void;
+   onLeaveForDocuments?: (seen: boolean) => void;
    /** Back from the ID check, verified, with saved terms: send the request without another tap. */
    autoSubmit?: boolean;
+   /** The request was changed or sent on another phone since: never sent by itself, they look at it first. */
+   changedElsewhere?: boolean;
    /** The "Your request" card is on: closing while papers are read loses nothing, so the papers step offers it. */
    keepsChecking?: boolean;
    /** Fired once when the auto-submit is triggered, so the parent can stop asking for it. */
@@ -207,6 +232,8 @@ interface LoanRequestModalProps {
    whyNowQuestion?: QuickQuestion | null;
    /** Switch sick_questions: ask how serious it is when the reason mentions illness. Default false: never asked. */
    sickQuestions?: boolean;
+   /** The developer preview only: show "Which do you use most?" without asking the server. */
+   previewSecondContact?: boolean;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -223,12 +250,12 @@ interface LoanRequestModalProps {
    setPayInParts?: (value: boolean) => void;
    /**
     * The payday the due date comes after, 'YYYY-MM-DD' ('' = none, 'none' = no fixed pay day). Owned by RequestBoard,
-    * saved on the loan (loans.salary_day). The form fills it from their payday (PaydayPicker): due = payday + 1.
+    * saved on the loan (loans.salary_day). The form fills it from their payday (PaydayPicker): due = payday + 2.
     */
    salaryDay?: string;
    setSalaryDay?: (value: string) => void;
-   /** Their payday day(s) of the month when the form uses them ([] = none), for RequestBoard's 2-part schedule. */
-   onPaydaysChange?: (paydays: number[]) => void;
+   /** Their payday day(s) of the month when the form uses them ([] = none) and the days nobody repays on, for RequestBoard's 2-part schedule. */
+   onPaydaysChange?: (paydays: number[], noDays: NoDueDay[]) => void;
    isUsdIdrRateLoading?: boolean;
 }
 
@@ -240,6 +267,8 @@ export interface LoanRequestResume {
    referral: AppliedReferralCode | null;
    borrowerContext: BorrowerContextState;
    profileName: string;
+   /** From their card: what no longer holds, shown on the first screen before the papers. */
+   check?: ContinueCheck | null;
    /** The screen they're on, for the team's "Started, not sent" list. Not used to resume. */
    stopStep?: LoanRequestStopStep;
 }
@@ -287,6 +316,8 @@ const parseIsoDate = (value: string) => {
 
    return new Date(year, month - 1, day);
 };
+
+const NO_DAYS: NoDueDay[] = [];
 
 const formatDateInputValue = (date: Date) => {
    const year = date.getFullYear();
@@ -814,7 +845,7 @@ function IdLoanTermsFields({
 // contact step only when they have no verified line yet, and — in the 'open' flow only — the
 // video call when there's no referral code. (In the call/approval flows, PART 1 · Connect happens
 // before any of this; see ConnectStep.)
-type RequestStepKey = 'terms' | 'bio1' | 'bio2' | 'job' | 'contacts' | 'social' | 'videocall' | 'income';
+type RequestStepKey = 'terms' | 'bio1' | 'bio2' | 'job' | 'contacts' | 'social' | 'videocall' | 'income' | 'second_contact';
 
 // Human labels for each possible step key, used by the progress rail below.
 const STEP_KEY_LABEL: Record<RequestStepKey, string> = {
@@ -825,7 +856,8 @@ const STEP_KEY_LABEL: Record<RequestStepKey, string> = {
    contacts: 'Contact',
    social: 'Instagram / TikTok',
    videocall: 'Meet the team',
-   income: 'Proof of income'
+   income: 'Proof of income',
+   second_contact: 'WhatsApp or Viber'
 };
 
 // Progress rail shown at the bottom of the multi-step request flow. Path-aware: the number of
@@ -915,12 +947,14 @@ export default function LoanRequestModal({
    onVerifyToSend,
    onLeaveForDocuments,
    autoSubmit = false,
+   changedElsewhere = false,
    keepsChecking = false,
    onAutoSubmitStarted,
    onBackdropPress,
    whyNowCard = false,
    whyNowQuestion = null,
    sickQuestions = false,
+   previewSecondContact = false,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -960,10 +994,14 @@ export default function LoanRequestModal({
    // open, with the same steps as everyone (papers and video questions too), and the ID check comes last.
    // Indonesia track: they did ID + liveness, contacts, bio and the call in /id/onboarding, so only a
    // missing Moodeng wallet locks the form, and the ID check never runs at the end of a request.
+   const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
    const formLocked = !isPending && journey.onboarding && (!isIdLoan || journey.stage === 'wallet');
    const verifyAtSubmit = !isIdLoan && !isPending && !journey.onboarding && journey.stage === 'apply';
    // Pre-KYC gate, call booked or done but no ✅ yet: say plainly they're not approved (not "finish setting up").
    const awaitingApproval = formLocked && journey.stage === 'call_booked';
+   const lockedWhy = awaitingApproval
+      ? "You're not approved yet, so you can't send a request. The team approves you after your call."
+      : `Finish setting up first to send a request — you're on step ${journey.step} of 3.`;
    const formRef = useRef<HTMLFormElement | null>(null);
    const reasonTextareaRef = useRef<HTMLTextAreaElement | null>(null);
    const dismissGestureRef = useRef<{ x: number; y: number; mode: DismissGestureMode } | null>(null);
@@ -1069,6 +1107,11 @@ export default function LoanRequestModal({
    const papersAtOpen = useMyPapersAtOpen(isOpen && !isIdLoan);
    const overTwoMonths = papersAtOpen.twoMonthsOver !== null && Number(loanAmount) > papersAtOpen.twoMonthsOver;
    const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
+   const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
+   // Reopened to go back to the papers step, and the server has not said yet what is on it (slow or no signal).
+   const [papersBack, setPapersBack] = useState(false);
+   // The day they had picked before, when it can't be picked any more: said next to the new one.
+   const [oldDay, setOldDay] = useState<string | null>(null);
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
    const papersCheckingRef = useRef(false);
@@ -1085,6 +1128,10 @@ export default function LoanRequestModal({
    // Their reason mentions illness: who, how serious, more costs, who else pays (@/lib/sickReason). Asked after the
    // terms; the answers wait on the phone with this exact reason until the request is created (RequestBoard saves them).
    const [showSickStep, setShowSickStep] = useState(false);
+   // "Which do you use most?" (WhatsApp or Viber): the last question, once, and never in the way of the request.
+   const secondContactAsked = useSecondContactAsk(isOpen && !isIdLoan ? user?.id : null) || previewSecondContact;
+   const [showSecondContact, setShowSecondContact] = useState(false);
+   const secondContactDoneRef = useRef(false);
    // "Why now?" (switch why_now_card, default off): one card before the terms for a re-request within 48h
    // of repaying. The server decides (why_now_card_state); off / loading / error = not shown, modal unchanged.
    const [whyNowAnswered, setWhyNowAnswered] = useState(false);
@@ -1138,16 +1185,12 @@ export default function LoanRequestModal({
       const key = `${loanAmount}|${totalRepaymentAmount}|${days}`;
       return returnAckRef.current === key ? null : { ...min, key };
    };
-   const nudgeLockedForm = () => {
-      setVerifyNudge(true);
-      window.setTimeout(() => setVerifyNudge(false), 1200);
-      document.getElementById('loan-verify-top')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-   };
    // Live verdict from the DeepSeek effort check on the reason field. 'idle' = nothing worth
    // checking yet, 'checking' = call in flight, 'weak' = it came back with a hint,
    // 'unavailable' = the check couldn't run, so we stay silent rather than praise unchecked text.
    // `suggestion` is a ready-to-post English rewrite built from their text (the translation when
    // it wasn't in English); `category` says why it was flagged, or 'tip' for a pass with advice.
+   const dayWords = useRepayDayWords();
    const reasonLocale = (useOptionalLocalization()?.locale ?? 'en') as ReasonCheckLocale;
    // HOOK statement step: required and stale → the step first; the form can't be sent until it is done (or
    // they took the "a person decides" way). Indonesia is never asked (the server says so too).
@@ -1174,6 +1217,8 @@ export default function LoanRequestModal({
    // lets a reason through that really is fine, or explains exactly what's still missing.
    const flaggedAttemptsRef = useRef<ReasonAttempt[]>([]);
    const blockedReasonSubmitsRef = useRef(0);
+   /** The last tap the reason stopped: which rule, and how long it was (never the words). */
+   const lastReasonStopRef = useRef<{ rule: string; length: number; tries: number } | null>(null);
    const currentReasonRef = useRef('');
    const noteFlagged = useCallback((text: string, hint: string) => {
       const trimmed = text.trim();
@@ -1263,7 +1308,7 @@ export default function LoanRequestModal({
       setTermErrors((prev) => ({ ...prev, amount: undefined }));
    };
    const selectedDate = days ? days.slice(0, 10) : '';
-   // Payday + 1 (George, 2026-12-13; 20261213190000_payday_plus_one): the loan is due the day after their payday.
+   // Payday + 2 (George, 2026-12-13; 20261213190000_payday_plus_one): the loan is due 2 days after their payday (1 until 2026-12-31).
    // The server says what it knows (exact day(s), or the pre-screening's 15th/last day); without an exact answer
    // the form asks "Your payday?" once (PaydayPicker) and saves it to users.payday_days. null info = switch off.
    const paydayRead = usePaydayDue(isOpen && !isIdLoan);
@@ -1278,32 +1323,30 @@ export default function LoanRequestModal({
    const paydays = asksPayday ? (pickedPaydays ?? paydayInfo?.paydays ?? []) : [];
    const paydayNoFixed = asksPayday && (pickedPaydays ? pickedPaydays.length === 0 : paydayInfo?.exact === true && !paydayInfo.paydays.length);
    const paydayKnown = asksPayday && paydays.length > 0 && (pickedPaydays !== null || paydayInfo?.exact === true);
-   const paydayDue = paydayDueDay(paydays, today);
-   // They may pick another day; a day that is not a payday + 1 gets one suggestion (George, 2026-12-13).
-   const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today) : [];
-   const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate) : null;
+   // Big holidays and their birthday: never a repayment day (George, 2026-12-31). The server says which.
+   const noDays = paydayInfo?.noDays ?? NO_DAYS;
+   const paydayDue = paydayDueDay(paydays, today, noDays);
+   // They may pick another day; a day that is not a payday + 2 gets one suggestion (George, 2026-12-13).
+   const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today, noDays) : [];
+   const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate, noDays) : null;
    const paydaysKey = paydayDue ? paydays.join(',') : '';
    useEffect(() => {
-      onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : []);
-   }, [paydaysKey, onPaydaysChange]);
-   // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back on a payday + 1 near halfway, half on the date.
-   // With a payday on file, only when that first part can go on a payday + 1 too (splitFitsPaydays).
+      onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : [], noDays);
+   }, [paydaysKey, noDays, onPaydaysChange]);
+   // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back on a payday + 2 near halfway, half on the date.
+   // With a payday on file, only when that first part can go on a payday + 2 too (splitFitsPaydays).
    const splitAvailable =
       !isIdLoan &&
       Boolean(setPayInParts) &&
       canSplitRepayment(Number(loanAmount), today, selectedDate) &&
-      splitFitsPaydays(paydays, today, selectedDate);
+      splitFitsPaydays(paydays, today, selectedDate, noDays);
    const splitOn = splitAvailable && payInParts;
-   const splitPreview = (() => {
-      const total = Number(totalRepaymentAmount);
-      if (!splitAvailable || !Number.isFinite(total) || total <= 0) return null;
-      return buildPaydaySplit(total, today, selectedDate, paydays);
-   })();
    const selectedCalendarDate = parseIsoDate(selectedDate);
+   // A draft can hold anything: only a real day is shown.
+   const shownDay = selectedCalendarDate ? selectedDate : '';
    const todayDate = parseIsoDate(today) ?? new Date();
    const maxLoanDate = addDays(todayDate, idLoanRules ? idLoanRules.maxTermDays : 120);
    const allowYearEditing = shouldAllowDateYearEditing(todayDate);
-   const selectedDateLabel = selectedCalendarDate ? formatDateLabel(selectedCalendarDate) : '';
    const selectedDateDigits = selectedCalendarDate ? formatDateDigits(selectedCalendarDate, allowYearEditing) : '';
    const [typedDateDigits, setTypedDateDigits] = useState(selectedDateDigits);
    const [calendarMonth, setCalendarMonth] = useState(selectedCalendarDate ?? todayDate);
@@ -1422,23 +1465,27 @@ export default function LoanRequestModal({
       ...(needsJobStep || jobStepDone ? (['job'] as const) : []),
       ...(needsVideoCallStep ? (['videocall'] as const) : []),
       // Last, because it's the one step that leaves the form (see handleLoanFormSubmit).
-      ...(needsIncomeStep ? (['income'] as const) : [])
+      ...(needsIncomeStep ? (['income'] as const) : []),
+      // Not behind the proof of income: from there the request goes out by itself.
+      ...(secondContactAsked && !needsIncomeStep ? (['second_contact'] as const) : [])
    ];
-   const currentStepKey: RequestStepKey = showIncomeGate
-      ? 'income'
-      : showSocialStep
-        ? 'social'
-        : showJobStep
-          ? 'job'
-          : showContactsStep
-            ? 'contacts'
-            : showVideoCallStep
-              ? 'videocall'
-              : showBorrowerContextStep
-                ? bioPage === 1
-                   ? 'bio1'
-                   : 'bio2'
-                : 'terms';
+   const currentStepKey: RequestStepKey = showSecondContact
+      ? 'second_contact'
+      : showIncomeGate
+        ? 'income'
+        : showSocialStep
+          ? 'social'
+          : showJobStep
+            ? 'job'
+            : showContactsStep
+              ? 'contacts'
+              : showVideoCallStep
+                ? 'videocall'
+                : showBorrowerContextStep
+                  ? bioPage === 1
+                     ? 'bio1'
+                     : 'bio2'
+                  : 'terms';
    const currentStep = Math.max(1, requestSteps.indexOf(currentStepKey) + 1);
    // Show the rail whenever the borrower is inside the request flow (verified, approved, past the
    // optional referral step) and the journey is more than a single screen.
@@ -1446,7 +1493,7 @@ export default function LoanRequestModal({
 
    useEffect(() => {
       setTypedDateDigits(selectedDateDigits);
-   }, [selectedDateLabel, selectedDateDigits]);
+   }, [selectedDateDigits]);
 
    useEffect(() => {
       setCalendarMonth(selectedCalendarDate ?? todayDate);
@@ -1488,6 +1535,7 @@ export default function LoanRequestModal({
          papersRuleOnRef.current = false;
          setShowVideoAnswers(false);
          videoAnswersDoneRef.current = false;
+         setShowSecondContact(false);
          setShowJobStep(false);
          setShowReferralStep(resume.flow.showReferralStep);
          setShowBorrowerContextStep(resume.flow.showBorrowerContextStep);
@@ -1509,8 +1557,22 @@ export default function LoanRequestModal({
          setIsApplyingReferralCode(false);
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
+         // Something to look at first: they are still on their way to the papers.
+         setPapersBack((resume.flow.showPapersStep === true || Boolean(resume.check)) && !isIdLoan);
+         // Their own day stays, while it is one they can pick.
+         datePickedRef.current = true;
+         if (resume.check) {
+            if (resume.check.amount) setTermErrors({ amount: overLimitText });
+            const first = resume.check.amount ? 'borrow-amount' : 'repaymentDate';
+            window.requestAnimationFrame(() => document.getElementById(first)?.scrollIntoView?.({ block: 'center' }));
+         }
          if (resume.flow.showPapersStep && !isIdLoan) {
+            // On a slow line the terms are on the screen first: "Checking…" on their button, or they send from there meanwhile.
+            look(true);
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
+               look(false);
+               // No answer: still the place to come back to, so the draft keeps it.
+               if (res) setPapersBack(false);
                if (res && res.on && papersStepNeeded(res)) {
                   papersRuleOnRef.current = true;
                   setPapersStep(res);
@@ -1531,10 +1593,12 @@ export default function LoanRequestModal({
       setShowIncomeAsk(false);
       incomeAskSkippedRef.current = false;
       setPapersStep(null);
+      setPapersBack(false);
       papersPassRef.current = false;
       papersRuleOnRef.current = false;
       setShowVideoAnswers(false);
       videoAnswersDoneRef.current = false;
+      setShowSecondContact(false);
       setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
@@ -1576,15 +1640,41 @@ export default function LoanRequestModal({
    // on screen). Once per open; waits a frame so the restored terms are on the form first. Also before the
    // ID check (back from /documents, or "Send my request" on their card): the same path ends at the ID check.
    const autoSubmittedRef = useRef(false);
+   // It was going to send itself, and something in it is not what they saw: the first screen instead, and their own tap sends.
+   const autoStoppedRef = useRef(false);
+   // The note about their old day has been on the screen (not under the cover).
+   const oldDaySeenRef = useRef(false);
+   const oldDayNote = useRef<HTMLParagraphElement>(null);
    // Always the newest submit handler: the one captured by the effect's render can carry stale
    // derived state (the typed date is synced from `days` by an effect, one render later).
    const submitHandlerRef = useRef<((event: FormEvent<HTMLFormElement>) => void) | null>(null);
+   // A wait of ours between the tap and the next screen (their papers, their statement): it used to show nothing at all,
+   // with the button still live, so people tapped it again and again.
+   const [looking, setLooking] = useState(false);
+   const lookingRef = useRef(false);
+   const look = (on: boolean) => {
+      // A ref too: a second tap in the same moment already finds it on.
+      lookingRef.current = on;
+      setLooking(on);
+   };
+   // They sent from a later step (papers, video, "Not now") and the form goes on by itself: the terms must not come back
+   // on screen with a live button meanwhile. Off again as soon as a step or the form needs them.
+   const [goingOn, setGoingOn] = useState(false);
+   // Runs the submit handler again by itself. A frame or a tick later: the state it needs is on by then.
+   const goOn = (wait: (run: () => void) => void = (run) => window.requestAnimationFrame(run)) =>
+      wait(() => {
+         look(false);
+         submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>);
+      });
+   const soon = (run: () => void) => window.setTimeout(run, 0);
    useEffect(() => {
       if (!isOpen) {
          autoSubmittedRef.current = false;
+         autoStoppedRef.current = false;
+         oldDaySeenRef.current = false;
          return;
       }
-      if (!autoSubmit || !(isVerified || verifyAtSubmit) || autoSubmittedRef.current) return;
+      if (!autoSubmit || !(isVerified || verifyAtSubmit) || autoSubmittedRef.current || autoStoppedRef.current) return;
       if (!loanAmount || !totalRepaymentAmount || !reason) return;
       // Wait until the restored date is on the form, or validation says "Choose when you will repay."
       if (!isRepaymentDateFilled) return;
@@ -1593,12 +1683,23 @@ export default function LoanRequestModal({
       if (!incomeDocFacts.fresh) return;
       // And for their payday (the due date and the first of 2 parts come from it).
       if (paydayPending) return;
+      // Never with terms they did not see: a day that had to change, an amount over today's limit, or changed on another phone.
+      const isOver = !isIdLoan && Number(loanAmount) > limitAmount;
+      const isDayFine = isIdLoan || (Boolean(parseIsoDate(selectedDate)) && canPickDay(selectedDate));
+      if (changedElsewhere || oldDay || !isDayFine || isOver) {
+         autoStoppedRef.current = true;
+         onAutoSubmitStarted?.();
+         lookAtTermsFirst(isOver);
+         return;
+      }
       autoSubmittedRef.current = true;
       onAutoSubmitStarted?.();
       // They answered the "a little low" question before the ID check (or weren't asked) — don't
       // ask again. And call the submit handler directly: requestSubmit() isn't on older iOS Safari.
       returnAckRef.current = `${loanAmount}|${totalRepaymentAmount}|${days}`;
-      window.requestAnimationFrame(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>));
+      setGoingOn(true);
+      look(true);
+      goOn();
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [
       autoSubmit,
@@ -1614,6 +1715,24 @@ export default function LoanRequestModal({
       verifyAtSubmit
    ]);
 
+   /** The first screen, on what changed; everything else they answered stays, and their own tap sends it from there. */
+   const lookAtTermsFirst = (isOver: boolean) => {
+      papersPassRef.current = false;
+      setPapersStep(null);
+      setShowVideoAnswers(false);
+      setShowSecondContact(false);
+      setShowBorrowerContextStep(false);
+      setShowContactsStep(false);
+      setShowVideoCallStep(false);
+      setPapersBack(!isIdLoan);
+      setGoingOn(false);
+      look(false);
+      if (isOver) setTermErrors({ amount: overLimitText });
+      trackLoanFormRule('loan_form_look_first', { over: isOver, changed: changedElsewhere });
+      const first = isOver || changedElsewhere ? 'borrow-amount' : 'repaymentDate';
+      window.requestAnimationFrame(() => document.getElementById(first)?.scrollIntoView?.({ block: 'center' }));
+   };
+
    // "OK" on "We have your paper" (their paper waits to be read): the filled request is kept the same way as when they
    // leave for /documents (3 days), so it goes on by itself when they come back after the read. They land on Home, which
    // says it is our turn. Without a parent that keeps it (the preview), OK only closes.
@@ -1623,7 +1742,7 @@ export default function LoanRequestModal({
          onClose();
          return;
       }
-      onLeaveForDocuments();
+      onLeaveForDocuments(true);
       navigate('/dashboard');
    };
 
@@ -1663,7 +1782,7 @@ export default function LoanRequestModal({
             videoCallStepDone,
             borrowerContextPromptSeen,
             // The video questions come after the papers: the same draft rule (kept for the day, nothing sent by itself).
-            showPapersStep: papersStep !== null || showVideoAnswers
+            showPapersStep: papersStep !== null || showVideoAnswers || papersBack
          },
          referral: appliedReferral,
          borrowerContext,
@@ -1678,8 +1797,9 @@ export default function LoanRequestModal({
             showVideoCallStep,
             showBorrowerContextStep,
             bioPage,
-            showPapersStep: papersStep !== null,
+            showPapersStep: papersStep !== null || papersBack,
             showVideoAnswers,
+            showSecondContact,
             showSickStep
          })
       });
@@ -1700,7 +1820,9 @@ export default function LoanRequestModal({
       videoCallStepDone,
       borrowerContextPromptSeen,
       papersStep,
+      papersBack,
       showVideoAnswers,
+      showSecondContact,
       showSickStep,
       appliedReferral,
       borrowerContext,
@@ -1777,8 +1899,9 @@ export default function LoanRequestModal({
    // runs on RequestBoard's amount/repayment/date state (drafts, auto-submit and the /documents return
    // all read it), so the terms are written into that state instead of being typed. The amount starts
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
-   // Payday + 1 (above): the latest payday + 1 they can pick, else 30 days.
-   const fixedTermDate = paydayDue ?? formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
+   // Payday + 2 (above): the latest payday + 2 they can pick, else 30 days.
+   const plainTermDate = formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
+   const fixedTermDate = paydayDue ?? freeDueDay(plainTermDate, formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS)), noDays);
    const fixedTermTotal = isIdLoan ? null : withOldLoanExtra(fixedRepayment(Number(loanAmount), { split: splitOn }), oldLoanExtra, splitOn);
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
    const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
@@ -1792,22 +1915,56 @@ export default function LoanRequestModal({
    // Borrowers pick the date again (George, 2026-12-03): any day 7..31 days out (lastPickDay), still 10%. The suggestion above
    // fills the field until they pick a day themselves; a stale or out-of-range date goes back to the suggestion.
    const pickMinDate = formatDateInputValue(addDays(todayDate, PICK_MIN_DAYS));
-   const pickMaxDate = lastPickDay(paydays, today);
+   const pickMaxDate = lastPickDay(paydays, today, noDays);
+   const canPickDay = (day: string) => day >= pickMinDate && day <= pickMaxDate && !noDueReason(day, noDays);
    const datePickedRef = useRef(false);
+   const [justFilled, setJustFilled] = useState(0);
    useEffect(() => {
-      if (!isOpen) datePickedRef.current = false;
+      if (isOpen) return;
+      datePickedRef.current = false;
+      setOldDay(null);
    }, [isOpen]);
    useEffect(() => {
+      // The day they picked there is theirs too.
+      if (!changedElsewhere) return;
+      datePickedRef.current = true;
+      setOldDay(null);
+   }, [changedElsewhere]);
+   useEffect(() => {
       if (!isOpen || isIdLoan) return;
-      const inRange = selectedDate >= pickMinDate && selectedDate <= pickMaxDate;
-      if (datePickedRef.current && inRange) return;
-      if (selectedDate !== fixedTermDate) selectCalendarDate(parseIsoDate(fixedTermDate) ?? undefined);
+      // Their own day from before may be a payday + 2 past the usual last day: only once we know their paydays.
+      if (datePickedRef.current && selectedDate && paydayPending) return;
+      if (datePickedRef.current && canPickDay(selectedDate)) return;
+      if (datePickedRef.current && parseIsoDate(selectedDate)) setOldDay(selectedDate);
+      datePickedRef.current = false;
+      if (selectedDate === fixedTermDate) return;
+      selectCalendarDate(parseIsoDate(fixedTermDate) ?? undefined);
+      setJustFilled((count) => count + 1);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- selectCalendarDate is recreated every render
-   }, [isOpen, isIdLoan, selectedDate, fixedTermDate, pickMinDate, pickMaxDate]);
-   const pickDate = (date: Date | undefined) => {
-      if (date) datePickedRef.current = true;
-      selectCalendarDate(date);
+   }, [isOpen, isIdLoan, selectedDate, fixedTermDate, pickMinDate, pickMaxDate, noDays, paydayPending]);
+   // The form has just set the date by itself: the row of days shows the way there, for a second.
+   useEffect(() => {
+      if (!justFilled) return undefined;
+      const timer = window.setTimeout(() => setJustFilled(0), 1000);
+      return () => window.clearTimeout(timer);
+   }, [justFilled]);
+   const pickDay = (day: string) => {
+      datePickedRef.current = true;
+      setOldDay(null);
+      setJustFilled(0);
+      selectCalendarDate(parseIsoDate(day));
+      setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
    };
+   // Both ways to pay, on the two tiles: in 2 parts the total is a little lower.
+   const tiles = (() => {
+      const amount = Number(loanAmount);
+      const once = withOldLoanExtra(fixedRepayment(amount), oldLoanExtra, false);
+      const inParts = fixedRepayment(amount, { split: true });
+      if (!splitAvailable || once === null || inParts === null) return null;
+      const parts = buildPaydaySplit(inParts, today, selectedDate, paydays, noDays);
+      const halfway = paydays.length ? undefined : buildTwoPartSchedule(inParts, today, selectedDate)[0].due;
+      return { once: once - feeDiscount, parts, part1Moved: movedFrom(parts[0].due, paydays, noDays, halfway) };
+   })();
    // Their payday answer (PaydayPicker): saved for next time, and the date follows it unless they pick one later.
    const pickPaydays = (next: number[]) => {
       setPickedPaydays(next);
@@ -1829,17 +1986,18 @@ export default function LoanRequestModal({
    // loans.salary_day: the payday the due date comes after ('none' = it changes, '' = not on a payday).
    useEffect(() => {
       if (!isOpen || !asksPayday) return;
-      const next = paydayNoFixed ? 'none' : paydayDueDays.includes(selectedDate) ? paydayBefore(selectedDate) : '';
+      const next = paydayNoFixed ? 'none' : paydayDueDays.includes(selectedDate) ? paydayBefore(selectedDate, paydays) : '';
       if (next !== salaryDay) setSalaryDay?.(next);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- paydayDueDays is rebuilt every render; paydaysKey stands for it
    }, [isOpen, asksPayday, paydayNoFixed, paydayKnown, paydaysKey, today, selectedDate, salaryDay, setSalaryDay]);
+   // A second quick tap lands on the calendar that has just opened: it must not close it again, nor pick a day.
+   const calendarOpenedAt = useRef(0);
    const openDateCalendar = () => {
+      calendarOpenedAt.current = Date.now();
       setCalendarMonth(selectedCalendarDate ?? todayDate);
       setIsCalendarOpen(true);
    };
-   const pickedDays = selectedCalendarDate
-      ? Math.round((selectedCalendarDate.getTime() - todayDate.getTime()) / 86400000)
-      : FIXED_TERM_DAYS;
+   const closeDateCalendar = useCallback(() => setIsCalendarOpen(false), []);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
       const next = fixedTermTotal === null ? '' : fixedTermTotal.toFixed(2);
@@ -1873,6 +2031,22 @@ export default function LoanRequestModal({
    useEffect(() => {
       resizeReasonTextarea(reasonTextareaRef.current);
    }, [reason, isOpen]);
+   // The hint in the empty box can grow without a letter typed: it is translated after the form is drawn, and a phone's
+   // big text or a turned phone makes it longer. Then the box is measured again, or the hint is cut off.
+   useEffect(() => {
+      const box = reasonTextareaRef.current;
+      const shell = box?.parentElement;
+      if (!isOpen || !box || !shell || typeof ResizeObserver === 'undefined') return undefined;
+      const again = () => resizeReasonTextarea(box);
+      const size = new ResizeObserver(again);
+      size.observe(shell);
+      const words = new MutationObserver(again);
+      words.observe(box, { attributes: true, attributeFilter: ['placeholder'] });
+      return () => {
+         size.disconnect();
+         words.disconnect();
+      };
+   }, [isOpen]);
 
    // Clear the date error as soon as a valid repayment date is entered (typed or picked).
    useEffect(() => {
@@ -2071,7 +2245,6 @@ export default function LoanRequestModal({
    // terms step before the borrower can advance to the bio step or submit — so a missing
    // reason (the #1 confusion) is caught right here, under the field, not via a toast that
    // hides behind the next card.
-   const REASON_MIN_LENGTH = 40;
    const MAX_LIVE_REASON_CHECKS = 12;
    // Per-field "valid" flags — drive the green success border so each box confirms when it's
    // correctly filled (feedback the borrower can see), separate from the red error state.
@@ -2088,7 +2261,7 @@ export default function LoanRequestModal({
    //   2. check-loan-input (DeepSeek) — the same judge that runs on submit, pulled forward so
    //      the tick means what it says instead of appearing and then being contradicted.
    // Both only withhold the tick; neither blocks. The submit gate stays the enforcement point.
-   const reasonMeetsLength = reason.trim().length >= REASON_MIN_LENGTH;
+   const reasonMeetsLength = reasonMissing(reason) === 0;
    const reasonQuality = checkReasonQuality(reason);
    const reasonShapeOk = reasonMeetsLength && reasonQuality.ok;
    const reasonValid = reasonShapeOk && liveReasonCheck.status === 'ok';
@@ -2263,8 +2436,8 @@ export default function LoanRequestModal({
       if (!trimmedReason) {
          errors.reason = 'Please add a reason so moo-lenders know what the loan is for.';
          rules.reason = 'missing';
-      } else if (trimmedReason.length < REASON_MIN_LENGTH) {
-         errors.reason = `Please add a little more — at least ${REASON_MIN_LENGTH} characters (${trimmedReason.length}/${REASON_MIN_LENGTH}).`;
+      } else if (reasonMissing(reason) > 0) {
+         errors.reason = currentSentences().lettersMissingEnglish(reasonMissing(reason));
          rules.reason = 'too_short';
       } else if (reasonQuality.code === 'not-english') {
          // Lenders are in the US/EU: a request they can't read can't be funded. The AI's hint says it in
@@ -2290,8 +2463,26 @@ export default function LoanRequestModal({
          noteFlagged(trimmedReason, errors.reason ?? '');
          if (isStuck() && !liveReasonCheck.escalated) void runSecondOpinion(trimmedReason);
       }
+      const length = reasonLength(reason);
+      const last = lastReasonStopRef.current;
+      if (last) {
+         trackLoanFormRule('loan_reason_next_try', {
+            passed: !rules.reason,
+            before: last.rule,
+            length_before: last.length,
+            reason: rules.reason ?? null,
+            length,
+            tries: last.tries + 1
+         });
+      }
+      lastReasonStopRef.current = rules.reason ? { rule: rules.reason, length, tries: (last?.tries ?? 0) + 1 } : null;
       if (Object.keys(rules).length > 0) {
-         trackLoanFormRule('loan_form_validation_error', { ...rules, fields: Object.keys(rules), locale: reasonLocale });
+         trackLoanFormRule('loan_form_validation_error', {
+            ...rules,
+            fields: Object.keys(rules),
+            locale: reasonLocale,
+            ...(rules.reason ? { reason_length: length, reason_try: (last?.tries ?? 0) + 1 } : {})
+         });
       }
 
       // Make sure the first problem is actually seen: if the borrower tapped submit from the
@@ -2301,6 +2492,13 @@ export default function LoanRequestModal({
          .filter((key) => errors[key])
          .map((key) => ({ amount: 'borrow-amount', repayment: 'repayment-amount', salary: 'paydayPicker', date: 'repaymentDate', reason: 'reason' })[key])[0];
       if (firstInvalidId) {
+         // The reason is the one to write: the box is ready to type in, after what is there. Right in the tap, or an
+         // iPhone keeps its keyboard down. Not while our own check is still looking at it.
+         const box = reasonTextareaRef.current;
+         if (firstInvalidId === 'reason' && box && rules.reason !== 'reviewing') {
+            box.focus({ preventScroll: true });
+            box.setSelectionRange(box.value.length, box.value.length);
+         }
          window.requestAnimationFrame(() => {
             document.getElementById(firstInvalidId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          });
@@ -2310,8 +2508,14 @@ export default function LoanRequestModal({
    };
 
    const handleLoanFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-      if (isSubmitting) {
+      if (isSubmitting || lookingRef.current) {
          event.preventDefault();
+         return;
+      }
+      // Their day had to change while a later step was on the screen: they see the new one before anything goes out.
+      if (oldDay && !oldDaySeenRef.current) {
+         event.preventDefault();
+         lookAtTermsFirst(false);
          return;
       }
       // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included). While
@@ -2322,9 +2526,11 @@ export default function LoanRequestModal({
       }
       if (statementGate.loading) {
          event.preventDefault();
-         void statementGate
-            .refresh()
-            .then(() => window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0));
+         look(true);
+         void statementGate.refresh().then(
+            () => goOn(soon),
+            () => look(false)
+         );
          return;
       }
 
@@ -2442,15 +2648,18 @@ export default function LoanRequestModal({
             event.preventDefault();
             if (papersCheckingRef.current) return;
             papersCheckingRef.current = true;
+            look(true);
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
+               setPapersBack(false);
                papersRuleOnRef.current = res?.on === true;
                // "Send my request" on their card, back from the ID check, or a second tap on it: they sent from the papers
                // step already and nothing on it is left for them, so it isn't shown again.
                // Or their paper waits to be read and nothing on the step is left for them: it would only show a "Send request"
                // that cannot send, so the form goes straight to "We have your paper".
-               const alreadySent = (autoSubmittedRef.current || idCheckReached || paperWaitsRef.current) && papersCanSend(res);
+               const alreadySent = (autoSubmittedRef.current || autoStoppedRef.current || idCheckReached || paperWaitsRef.current) && papersCanSend(res);
                if (res && res.on && papersStepNeeded(res) && !alreadySent) {
+                  look(false);
                   setShowBorrowerContextStep(false);
                   setShowContactsStep(false);
                   setShowVideoCallStep(false);
@@ -2459,7 +2668,7 @@ export default function LoanRequestModal({
                   return;
                }
                papersPassRef.current = true;
-               window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0);
+               goOn(soon);
             });
             return;
          }
@@ -2497,6 +2706,17 @@ export default function LoanRequestModal({
          return;
       }
 
+      // "Which do you use most?" (WhatsApp or Viber): the very last question, before the ID check or the send. Not when the
+      // form is sending by itself (back from the ID check or /documents): that request goes out without another tap.
+      if (secondContactAsked && !secondContactDoneRef.current && !autoSubmittedRef.current && !autoStoppedRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowSecondContact(true);
+         return;
+      }
+
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
       const bioDone = showBorrowerContextStep || borrowerContextPromptSeen;
@@ -2513,6 +2733,39 @@ export default function LoanRequestModal({
       handleSubmit(event, bioDone ? borrowerContext : undefined);
    };
    submitHandlerRef.current = handleLoanFormSubmit;
+
+   // Every question above is answered or not asked: the next thing that happens is the request going out. Only then is the
+   // button a slide ("Slide to send your request"). Anything we don't know yet, and it stays the button.
+   const sendsNow =
+      isVerified &&
+      !isIdLoan &&
+      papersAtOpen.off &&
+      !statementGate.loading &&
+      !showStatement &&
+      (!needsContactsStep || contactsStepDone) &&
+      !(sickQuestions && (mentionsSickness(reason) || isVagueReason(reason)) && !keptSickAnswers(user.id, reason)) &&
+      !(Number(loanAmount) >= SOCIAL_HANDLES_MIN_USD && needsSocialHandles(socialHandles) && !socialStepDone) &&
+      !(requireBorrowerContextStep && !user.incomeType && !borrowerContextPromptSeen) &&
+      (!needsJobStep || jobStepDone) &&
+      (!needsVideoCallStep || videoCallStepDone) &&
+      incomeDocGate(Number(loanAmount), incomeDocFacts).ok &&
+      !(incomeAsk.loanRequest && !incomeAskSkippedRef.current) &&
+      !videoQuestions.due &&
+      !(secondContactAsked && !secondContactDoneRef.current);
+   // Still a question of ours between the papers step and the send.
+   const askedAfterPapers =
+      (videoQuestions.due && !videoAnswersDoneRef.current) || (secondContactAsked && !secondContactDoneRef.current);
+   const working = isSubmitting || looking || isCheckingBeforeVerify;
+   // The cover: from the moment it really goes out, or while the form goes on by itself after a later step.
+   const covered = isSubmitting || (goingOn && working);
+   useEffect(() => {
+      if (goingOn && !working) setGoingOn(false);
+   }, [goingOn, working]);
+   useEffect(() => {
+      if (!oldDay) oldDaySeenRef.current = false;
+      else if (oldDayNote.current && !covered && !looking) oldDaySeenRef.current = true;
+   });
+   usePreloadFilms([WAIT_FILMS.send], isOpen && isVerified && !working);
 
    // Synchronous guard — prevents double-tap on "Save bio info" from firing twice
    // before isSavingProfile state has a chance to re-render and disable the button.
@@ -2612,6 +2865,13 @@ export default function LoanRequestModal({
          const isProfileSaved = await saveBorrowerProfile();
          if (!isProfileSaved) return;
 
+         // On the account now, not only with the request: another phone has them and does not ask again. Never waited for: if it does
+         // not get through, they still go with the request, as before.
+         if (!isPreviewUser) {
+            const mapped = mapBorrowerContextForSave(borrowerContext);
+            // Saving an empty job would wipe the one on the account.
+            void dispatch(updateBorrowerContext({ ...mapped, profession: mapped.profession ?? user.profession ?? undefined }));
+         }
          setBorrowerContextPromptSeen(true);
          // Call handleLoanFormSubmit directly — requestSubmit() silently fails on older iOS Safari
          handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
@@ -2624,6 +2884,19 @@ export default function LoanRequestModal({
       keepSickAnswers(user.id, reason, answers);
       setShowSickStep(false);
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
+   };
+
+   // Saved or not, the request goes on: this number is only a second way to reach them.
+   const handleSecondContactAnswer = async (app: SecondContactApp | 'none', digits: string | null) => {
+      const saved = isPreviewUser || (await saveSecondContact(app, digits));
+      trackLoanFormRule('loan_form_second_contact', { app, saved });
+      secondContactDoneRef.current = true;
+      setShowSecondContact(false);
+      // The papers were already checked on the way here.
+      papersPassRef.current = true;
+      setGoingOn(true);
+      look(true);
+      goOn();
    };
 
    const handleSocialStepContinue = (saved: SocialHandles) => {
@@ -2886,9 +3159,10 @@ export default function LoanRequestModal({
             ) : null}
             <div className="pointer-events-none absolute left-1/2 top-2 z-20 h-1 w-11 -translate-x-1/2 rounded-full bg-[#cec6d7] sm:hidden" />
             <header
-               className={`flex touch-none cursor-grab select-none items-center justify-between px-5 active:cursor-grabbing ${
-                  isLoanAccessGated || showContactsStep || showJobStep || showSocialStep
-                     ? 'bg-[#f3ecff] pb-0 pt-5 sm:pt-3'
+               // Above the cover: they can still close it.
+               className={`${covered ? 'relative z-[31] ' : ''}flex touch-none cursor-grab select-none items-center justify-between px-5 active:cursor-grabbing ${
+                  isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showSecondContact
+                     ? 'bg-[#f3ecff] pb-0 pt-5 dark:bg-[#211735] sm:pt-3'
                      : 'border-b border-[#e7e0ec] pb-4 pt-6 sm:pt-4'
                }`}
                onPointerDown={(event) => startDismissGesture(event, 'down')}
@@ -2896,9 +3170,13 @@ export default function LoanRequestModal({
                onPointerUp={endDismissGesture}
                onPointerCancel={endDismissGesture}
             >
-               <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {papersStep || showVideoAnswers ? (
-                     <h2 className="sr-only">Before you send</h2>
+               <div className={`flex min-w-0 items-center gap-md-1 pr-3${papersStep ? ' flex-1' : ''}`}>
+                  {papersStep || showVideoAnswers || showSecondContact ? (
+                     <>
+                        <h2 className="sr-only">Before you send</h2>
+                        {/* The papers step puts its progress here, above the swipe strip on the left edge: all of it takes a tap. */}
+                        {papersStep ? <div className="relative z-[11] min-w-0 flex-1" ref={setPillSlot} /> : null}
+                     </>
                   ) : showPaydayFirst &&
                   !shouldShowReferralStep &&
                   !isLoanAccessGated &&
@@ -3145,18 +3423,22 @@ export default function LoanRequestModal({
                   amount={Number(loanAmount) || null}
                   repay={Number(totalRepaymentAmount) || null}
                   initial={papersStep}
+                  person={user.id}
+                  pillSlot={pillSlot}
                   onBack={() => setPapersStep(null)}
                   onKeepChecking={keepsChecking ? onClose : undefined}
                   // Only when the ID check really is what comes next.
-                  verifyNext={verifyAtSubmit && !(videoQuestions.due && !videoAnswersDoneRef.current)}
+                  verifyNext={verifyAtSubmit && !askedAfterPapers}
+                  // The slide only where this really sends the request.
+                  sendsNow={isVerified && !askedAfterPapers}
                   onSend={() => {
                      setPapersStep(null);
+                     setGoingOn(true);
+                     look(true);
                      // The income gate after this step reads the proof just sent, not the read from before it.
                      void papersAtOpen.refreshIncomeFacts().then(() => {
                         papersPassRef.current = true;
-                        window.requestAnimationFrame(() =>
-                           submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
-                        );
+                        goOn();
                      });
                   }}
                />
@@ -3171,11 +3453,13 @@ export default function LoanRequestModal({
                      setShowVideoAnswers(false);
                      // The papers were already checked on the way here.
                      papersPassRef.current = true;
-                     window.requestAnimationFrame(() =>
-                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
-                     );
+                     setGoingOn(true);
+                     look(true);
+                     goOn();
                   }}
                />
+            ) : showSecondContact ? (
+               <SecondContactStep onAnswer={handleSecondContactAnswer} onBack={() => setShowSecondContact(false)} />
             ) : showIncomeAsk ? (
                <IncomeAskStep
                   language={reasonLocale === 'fil' ? 'fil' : 'en'}
@@ -3183,7 +3467,7 @@ export default function LoanRequestModal({
                   required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
                   fresh={incomeAsk.reason === 'refresh'}
                   onAdd={() => {
-                     onLeaveForDocuments?.();
+                     onLeaveForDocuments?.(true);
                      navigate(
                         `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
                      );
@@ -3191,9 +3475,9 @@ export default function LoanRequestModal({
                   onSkip={() => {
                      incomeAskSkippedRef.current = true;
                      setShowIncomeAsk(false);
-                     window.requestAnimationFrame(() =>
-                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
-                     );
+                     setGoingOn(true);
+                     look(true);
+                     goOn();
                   }}
                />
             ) : showIncomeGate ? (
@@ -3233,7 +3517,7 @@ export default function LoanRequestModal({
                         <>
                            <PrimaryButton
                               onClick={() => {
-                                 onLeaveForDocuments?.();
+                                 onLeaveForDocuments?.(true);
                                  navigate(
                                     `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
                                  );
@@ -3268,7 +3552,7 @@ export default function LoanRequestModal({
                   className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4 text-md-b2 text-md-heading"
                   data-testid="loan-payday-step"
                >
-                  <p className="text-md-b2 font-normal text-md-neutral-1200">Your loan is due the day after, so your salary is in.</p>
+                  <p className="text-md-b2 font-normal text-md-neutral-1200">Your loan is due 2 days after, so your salary is in.</p>
                   <PaydayPicker known={false} noFixedDay={false} onNoFixedDay={() => pickPaydays([])} onPick={pickPaydays} paydays={[]} />
                </div>
             ) : showWhyNowStep ? (
@@ -3300,7 +3584,7 @@ export default function LoanRequestModal({
                         required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
                         fresh={incomeAsk.reason === 'refresh'}
                         onAdd={() => {
-                           onLeaveForDocuments?.();
+                           onLeaveForDocuments?.(false);
                            navigate(
                               `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
                            );
@@ -3326,6 +3610,17 @@ export default function LoanRequestModal({
                      <WhichLoanCard view={whichLoanView} onChoose={chooseWhichLoan} />
                   ) : (
                      <>
+                        {changedElsewhere ? (
+                           <p
+                              className="text-pretty text-[15px] font-[590] leading-[20px] text-md-heading"
+                              data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
+                              data-testid="loan-changed-elsewhere"
+                           >
+                              {reasonLocale === 'fil'
+                                 ? 'Nabago o na-send na ang request na ito sa ibang phone o browser. I-check muna bago i-send.' // FIL: native check
+                                 : 'This request was changed or sent on another phone or browser. Check it before you send.'}
+                           </p>
+                        ) : null}
                         {whichLoanView && whichLoanChoice ? (
                            <button
                               type="button"
@@ -3337,7 +3632,7 @@ export default function LoanRequestModal({
                         ) : null}
                         {showVerify ? (
                            <div
-                              className={`flex items-center gap-md-2 overflow-hidden rounded-md-lg border border-md-neutral-400 bg-[#fff6d0] px-md-3 py-md-2 ${
+                              className={`flex shrink-0 items-center gap-md-2 overflow-hidden rounded-md-lg border border-md-neutral-400 bg-[#fff6d0] px-md-3 py-md-2 ${
                                  verifyNudge ? 'blocked-tap-attention' : ''
                               }`}
                               data-tour-target="loan-verification-card"
@@ -3390,7 +3685,7 @@ export default function LoanRequestModal({
                         {topNotice}
 
                         {/* Locked until verified: visible (so they see what they're working toward) but
-                            greyed out; a tap anywhere on it points them at the card above. */}
+                            greyed out; a tap anywhere on it says why, right there, with the button to their next step. */}
                         <div className="relative">
                            <div
                               aria-disabled={formLocked || undefined}
@@ -3558,44 +3853,38 @@ export default function LoanRequestModal({
                                        <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repaymentDate">
                                           Set Repayment Date
                                        </label>
-                                       <div
-                                          className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
+                                       <RepayDateField
+                                          bestDays={paydayDueDays}
+                                          day={shownDay}
+                                          filledDay={fixedTermDate}
+                                          id="repaymentDate"
+                                          invalid={Boolean(termErrors.date)}
+                                          justFilled={justFilled > 0}
+                                          noDays={noDays}
+                                          onOpen={openDateCalendar}
+                                          onUse={pickDay}
+                                          paydays={paydayKnown ? paydays : []}
+                                          suggestion={paydaySuggestion}
+                                          todayDay={today}
+                                          usualDay={!paydayDue && selectedDate === fixedTermDate ? plainTermDate : undefined}
                                        >
-                                          {/* Tap the date or the calendar to pick another day (7..31 days out). */}
-                                          <input
-                                             readOnly
-                                             aria-label="Repayment date"
-                                             id="repaymentDate"
-                                             onClick={openDateCalendar}
-                                             type="text"
-                                             value={selectedDateLabel}
-                                             className="min-w-0 flex-1 cursor-pointer bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
-                                          />
-                                          <button
-                                             aria-label="Choose repayment date"
-                                             className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100 transition duration-150 ease-out active:scale-95"
-                                             onClick={openDateCalendar}
-                                             type="button"
-                                          >
-                                             <CalendarDays aria-hidden="true" className="h-6 w-6" strokeWidth={1.6} />
-                                          </button>
-                                       </div>
-                                       {termErrors.date ? <FieldError message={termErrors.date} /> : null}
-                                       {paydaySuggestion ? (
-                                          <PaydayDateAdvice
-                                             paydays={paydays}
-                                             suggestion={paydaySuggestion}
-                                             todayDay={today}
-                                             onUse={(day) => {
-                                                pickDate(parseIsoDate(day));
-                                                setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
-                                             }}
-                                          />
-                                       ) : (
+                                          {termErrors.date ? <FieldError message={termErrors.date} /> : null}
+                                          {oldDay ? (
+                                             <p
+                                                className="text-pretty text-[14px] font-[590] leading-[19px] text-md-heading"
+                                                data-i18n-skip={reasonLocale === 'fil' ? true : undefined}
+                                                data-testid="loan-old-day"
+                                                ref={oldDayNote}
+                                             >
+                                                {reasonLocale === 'fil'
+                                                   ? `${dayMonthOf(oldDay)} ang pinili mo dati. Hindi na puwede ang araw na iyon, kaya bago na ito.` // FIL: native check
+                                                   : `You picked ${dayMonthOf(oldDay)} before. That day no longer works, so this is a new one.`}
+                                             </p>
+                                          ) : null}
+                                       </RepayDateField>
+                                       {paydaySuggestion ? null : (
                                           <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                             {paydayKnown && paydayDueDays.includes(selectedDate)
-                                                ? `${pickedDays} days to pay: the day after your payday. On time = probably a bigger limit next time.`
-                                                : `${pickedDays} days to pay. On time = probably a bigger limit next time.`}
+                                             On time = probably a bigger limit next time.
                                           </p>
                                        )}
                                     </div>
@@ -3612,16 +3901,14 @@ export default function LoanRequestModal({
                                                 {
                                                    on: false,
                                                    title: 'All at once',
-                                                   detail: selectedDateLabel ? `By ${selectedDateLabel}` : ''
+                                                   lines: tiles ? [`$${tiles.once.toFixed(2)} · ${dayWords.day(selectedDate)}`] : []
                                                 },
                                                 {
                                                    on: true,
                                                    title: 'In 2 parts',
-                                                   detail: splitPreview
-                                                      ? splitPreview
-                                                           .map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`)
-                                                           .join(' + ')
-                                                      : 'Half each time'
+                                                   lines: tiles
+                                                      ? tiles.parts.map((part) => `$${part.amount.toFixed(2)} · ${dayWords.day(part.due)}`)
+                                                      : []
                                                 }
                                              ].map((option) => {
                                                 const active = payInParts === option.on;
@@ -3643,15 +3930,28 @@ export default function LoanRequestModal({
                                                       >
                                                          {option.title}
                                                       </span>
-                                                      {option.detail ? (
-                                                         <span className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                                            {option.detail}
+                                                      {option.lines.map((line) => (
+                                                         <span
+                                                            className="text-md-b3 font-normal tabular-nums leading-[18px] text-md-neutral-1200"
+                                                            data-i18n-skip
+                                                            key={line}
+                                                         >
+                                                            {line}
                                                          </span>
-                                                      ) : null}
+                                                      ))}
                                                    </button>
                                                 );
                                              })}
                                           </div>
+                                          {payInParts && tiles?.part1Moved ? (
+                                             <p
+                                                className="text-pretty text-md-b2 font-medium text-md-heading"
+                                                data-i18n-skip
+                                                data-testid="repay-part-1"
+                                             >
+                                                {dayWords.movedPart1(tiles.part1Moved, tiles.parts[0].due)}
+                                             </p>
+                                          ) : null}
                                        </div>
                                     ) : null}
                                  </>
@@ -3666,7 +3966,9 @@ export default function LoanRequestModal({
                                  >
                                     <textarea
                                        ref={reasonTextareaRef}
-                                       maxLength={200}
+                                       aria-describedby="reason-count"
+                                       aria-invalid={termErrors.reason ? true : undefined}
+                                       maxLength={REASON_MAX_LENGTH}
                                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
                                           setReason(e.target.value);
                                           if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
@@ -3680,26 +3982,15 @@ export default function LoanRequestModal({
                                     />
                                     {/* The verdict arrives asynchronously, so announce it — a screen-reader
                                   user would otherwise never learn the reason was flagged. */}
-                                    <div
-                                       aria-live="polite"
-                                       className="mt-md-2 flex items-start justify-between gap-md-2 text-md-b3 font-normal leading-[18px] text-md-neutral-1200 select-none"
-                                    >
+                                    <div className="mt-md-2 flex items-start justify-between gap-md-2 text-md-b3 font-normal leading-[18px] text-md-neutral-1200 select-none">
+                                       <div aria-live="polite" className="min-w-0">
                                        {(() => {
-                                          const trimmedLength = reason.trim().length;
-                                          const remaining = REASON_MIN_LENGTH - trimmedLength;
                                           // A red error below is already saying it — don't say it twice in
-                                          // two colours. The counter keeps its place on the right.
+                                          // two colours.
                                           if (termErrors.reason) return <span />;
-                                          // Guide live: while short, show how many more characters are needed; once the
-                                          // minimum is met, confirm it — so they learn before submitting, not after.
-                                          if (trimmedLength > 0 && remaining > 0) {
-                                             return (
-                                                <span className="font-medium text-md-primary-1200">
-                                                   <MoreCharactersLabel count={remaining} toGo />
-                                                </span>
-                                             );
-                                          }
-                                          if (trimmedLength >= REASON_MIN_LENGTH) {
+                                          // While short, the count on the right says what is missing; this keeps the other half of the rule.
+                                          if (reasonLength(reason) > 0 && !reasonMeetsLength) return <span>Write in English.</span>;
+                                          if (reasonMeetsLength) {
                                              // Offline shape check first (instant), then whatever the
                                              // effort check came back with. The tick only appears once
                                              // both have actually passed it.
@@ -3752,7 +4043,22 @@ export default function LoanRequestModal({
                                              </span>
                                           );
                                        })()}
-                                       <span className="shrink-0">{reason.length}/200</span>
+                                       </div>
+                                       {/* What is missing, then a quiet tick (gone once the real one or a hint shows), then what still fits. */}
+                                       <span className="shrink-0 font-medium tabular-nums" id="reason-count">
+                                          {reasonLength(reason) === 0 || termErrors.reason ? null : !reasonMeetsLength ? (
+                                             <span className="text-md-primary-1200">
+                                                <LettersMissingLabel count={reasonMissing(reason)} />
+                                             </span>
+                                          ) : reasonLeft(reason) !== null ? (
+                                             <LettersLeftLabel count={reasonLeft(reason) ?? 0} />
+                                          ) : reasonQuality.ok && liveReasonCheck.status !== 'weak' && liveReasonCheck.status !== 'ok' ? (
+                                             <>
+                                                <Check aria-hidden="true" className="size-4" strokeWidth={2.2} />
+                                                <span className="sr-only">Long enough</span>
+                                             </>
+                                          ) : null}
+                                       </span>
                                     </div>
                                     {termErrors.reason ? (
                                        <div
@@ -3801,8 +4107,7 @@ export default function LoanRequestModal({
                                                       ? 'Message us to help write this in English'
                                                       : 'Message us for help wording this'
                                                 }
-                                                context={{ page: 'Loan request', step: 'loan-reason' }}
-                                                topic={`Loan reason flagged (${liveReasonCheck.category || reasonQuality.code || 'weak'}): "${reason}"`}
+                                                topic={`Please help me word my loan reason: "${reason}"`}
                                              />
                                           </div>
                                        );
@@ -3849,15 +4154,28 @@ export default function LoanRequestModal({
                                        return null;
                                     })()}
                                  </div>
+                                 {/* An example to read, never a button: nothing is written for them. English in every language, because the answer is. */}
+                                 {reason || formLocked ? null : (
+                                    <p className="text-md-b3 leading-[18px] text-md-neutral-1200" data-testid="reason-example">
+                                       <span>Like this:</span>{' '}
+                                       <span data-i18n-skip lang="en">
+                                          I need {inPhilippines ? '₱800' : '$15'} for my son’s school fees due on Friday.
+                                       </span>
+                                    </p>
+                                 )}
                               </div>
                            </div>
                            {formLocked ? (
-                              <button
-                                 aria-label="Finish setting up first to request a loan"
-                                 className="absolute inset-0 z-10 cursor-not-allowed rounded-md-lg"
-                                 onClick={nudgeLockedForm}
-                                 type="button"
-                              />
+                              <LockedFormTap onTap={() => trackLoanFormRule('loan_form_locked_tap', { stage: journey.stage })} why={lockedWhy}>
+                                 <button
+                                    className="min-h-[44px] w-fit rounded-[12px] bg-md-primary-1200 px-md-3 text-md-b2 font-semibold text-md-neutral-100 transition duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
+                                    onClick={journey.go}
+                                    type="button"
+                                 >
+                                    {journey.cta}
+                                    <span aria-hidden="true"> →</span>
+                                 </button>
+                              </LockedFormTap>
                            ) : null}
                         </div>
 
@@ -3878,9 +4196,7 @@ export default function LoanRequestModal({
                                        ? verifyPendingNote
                                        : verifyAtSubmit
                                          ? "When you send this, you'll verify your ID (about 2 minutes). What you typed is kept."
-                                         : awaitingApproval
-                                           ? "You're not approved yet, so you can't send a request. The team approves you after your call."
-                                           : `Finish setting up first to send a request — you're on step ${journey.step} of 3.`}
+                                         : lockedWhy}
                                  </span>
                               </div>
                               {verifyAtSubmit ? null : (
@@ -3912,24 +4228,46 @@ export default function LoanRequestModal({
                         ) : null}
                         {/* Deliberately not aria-disabled: the button *does* act — it explains why it
                             can't submit yet. Point screen readers at that explanation instead. */}
+                        {/* Stays on the screen: on a small phone it was under the fold and nothing said so. Not while the keyboard is up. */}
+                        <div
+                           className="sticky -bottom-5 z-10 -mx-5 -mb-5 bg-md-neutral-100 px-5 pb-4 pt-3 [@media(max-height:430px)]:static"
+                           data-testid="loan-form-main"
+                        >
+                        {sendsNow ? (
+                           <SlideAcross
+                              busy={working}
+                              button="Send request"
+                              doing="Sending your request…"
+                              label="Slide to send your request"
+                              onGo={() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)}
+                              onTry={(end) => trackLoanFormRule('loan_send_slide', { at: 'terms', end })}
+                              testId="loan-send"
+                           />
+                        ) : (
                         <button
                            aria-describedby={idNoRate ? 'loan-id-no-rate' : isVerified ? undefined : 'loan-verify-blocker'}
                            className={`w-full rounded-md-lg px-md-4 py-md-3 text-md-b1 font-medium text-md-neutral-100 ${
-                              (isVerified || verifyAtSubmit) && !isSubmitting && !idNoRate
+                              (isVerified || verifyAtSubmit) && !idNoRate
                                  ? 'bg-md-primary-1200 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2'
                                  : 'bg-md-neutral-600'
                            } ${verifyNudge ? 'blocked-tap-shake' : ''}`}
                            type="submit"
-                           disabled={isSubmitting || idNoRate}
+                           aria-busy={working || undefined}
+                           disabled={working || idNoRate}
                         >
-                           {isSubmitting
-                              ? 'Submitting...'
-                              : isCheckingBeforeVerify
-                                ? 'Checking...'
-                                : verifyAtSubmit && idCheckReached
-                                  ? 'Verify ID & send request'
-                                  : 'Make Your Request'}
+                           {working ? (
+                              <span className="flex items-center justify-center gap-2">
+                                 <Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
+                                 <span>{isSubmitting ? 'Sending your request…' : 'Checking...'}</span>
+                              </span>
+                           ) : verifyAtSubmit && idCheckReached ? (
+                              'Verify ID & send request'
+                           ) : (
+                              'Make Your Request'
+                           )}
                         </button>
+                        )}
+                        </div>
                      </>
                   )}
                </form>
@@ -3939,13 +4277,32 @@ export default function LoanRequestModal({
                   <StepDots steps={requestSteps} current={currentStep} />
                </div>
             ) : null}
+            {covered ? <SendingCover doing={isSubmitting ? 'Sending your request…' : 'Getting your request ready…'} /> : null}
          </section>
-         {isCalendarOpen ? (
+         {isIdLoan ? null : (
+            <RepayDaySheet
+               bestDays={paydayDueDays}
+               fieldId="repaymentDate"
+               maxDay={pickMaxDate}
+               minDay={pickMinDate}
+               noDays={noDays}
+               onClose={closeDateCalendar}
+               onUse={pickDay}
+               open={isCalendarOpen}
+               paydays={paydayKnown ? paydays : []}
+               selected={shownDay}
+               todayDay={today}
+            />
+         )}
+         {isIdLoan && isCalendarOpen ? (
             <div
                aria-label="Choose repayment date"
                aria-modal="true"
                className="fixed inset-0 z-[90] flex items-center justify-center bg-[#1f1b29]/20 px-[21px]"
                onClick={() => setIsCalendarOpen(false)}
+               onClickCapture={(event) => {
+                  if (Date.now() - calendarOpenedAt.current < CALENDAR_SETTLE_MS) event.stopPropagation();
+               }}
                onMouseDown={(event) => event.stopPropagation()}
                role="dialog"
             >
@@ -3980,16 +4337,10 @@ export default function LoanRequestModal({
                      month={calendarMonth}
                      onMonthChange={setCalendarMonth}
                      selected={selectedCalendarDate}
-                     onSelect={isIdLoan ? selectCalendarDate : pickDate}
-                     disabled={
-                        isIdLoan
-                           ? { before: todayDate, after: maxLoanDate }
-                           : { before: addDays(todayDate, PICK_MIN_DAYS), after: parseIsoDate(pickMaxDate) ?? todayDate }
-                     }
+                     onSelect={selectCalendarDate}
+                     disabled={{ before: todayDate, after: maxLoanDate }}
                      fixedWeeks
                      showOutsideDays
-                     modifiers={isIdLoan ? undefined : { payday: paydayDueDays.map((day) => parseIsoDate(day)).filter((d): d is Date => Boolean(d)) }}
-                     modifiersClassNames={{ payday: '[&>button]:ring-2 [&>button]:ring-inset [&>button]:ring-md-yellow-700 [&>button]:font-semibold' }}
                      components={{ Nav: EmptyCalendarNav }}
                      classNames={{
                         root: 'text-md-heading',
@@ -4008,12 +4359,6 @@ export default function LoanRequestModal({
                         disabled: '[&>button]:cursor-not-allowed [&>button]:text-md-neutral-600 [&>button]:opacity-40'
                      }}
                   />
-                  {!isIdLoan && paydayDueDays.length ? (
-                     <p className="mt-md-1 flex items-center gap-md-1 text-md-b3 text-md-neutral-1200" data-testid="payday-calendar-key">
-                        <span aria-hidden="true" className="inline-block h-4 w-4 rounded-md-md ring-2 ring-inset ring-md-yellow-700" />
-                        Day after your payday
-                     </p>
-                  ) : null}
                </div>
             </div>
          ) : null}

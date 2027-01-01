@@ -114,7 +114,7 @@ Deno.test('nobody is told it was asked when it was not', async () => {
 
 Deno.test('about help with paying: the next question only on a paper that asked one, and it keeps its name', () => {
    const line = (key: string, en: string) => doubts({ key, topic: 'help', text: key, borrower: { en, local: 'x' } }).lines[0];
-   const agree = line('help_agree', 'Do they know about this loan, and are they OK with helping?');
+   const agree = line('help_agree', 'Are they OK with helping you pay this loan?');
    const found: Doubts = { lines: [line('help_any', 'Any other money?'), agree, ...doubts().lines], clear: [], unread: [] };
    const partner = q('About how much do they earn, and how often are they paid?', { id: 'd_help_partner' });
    assertEquals(followUps(found, [partner]).map((l) => l.key), ['help_agree']);

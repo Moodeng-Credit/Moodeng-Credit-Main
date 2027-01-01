@@ -32,7 +32,21 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Can’t make it? Message us for a new time': 'Hindi ka puwede? I-message kami para sa bagong oras', // FIL: native check
+   'Go to my dashboard': 'Pumunta sa dashboard ko', // FIL: native check
+   'Your answers are saved. Press Back again to leave.': 'Naka-save ang mga sagot mo. Pindutin ulit ang Back para umalis.', // FIL: native check
+   'This answer is not sent yet. Press Back again to go back without it.': 'Hindi pa naipapadala ang sagot na ito. Pindutin ulit ang Back para bumalik nang wala ito.', // FIL: native check
+   'This code is too old': 'Luma na ang code na ito', // FIL: native check
+   'We took the first 6. Message us to send the rest.': 'Kinuha namin ang unang 6. I-message kami para ipadala ang iba.', // FIL: native check
+   'We took the first 6. Please add the rest too.': 'Kinuha namin ang unang 6. Paki-add din ang iba.', // FIL: native check
 
+   // The interview: no signal, a browser that can't record, a file that is not a video, too many papers (2027-01-01)
+   'Could not start. Check your connection and tap Start again.': 'Hindi nakapagsimula. Tingnan ang internet mo at i-tap ulit ang Start.', // FIL: native check
+   'This browser can’t record. Use your phone’s camera, or type your answer.': 'Hindi makapag-record ang browser na ito. Gamitin ang camera ng phone mo, o i-type ang sagot mo.', // FIL: native check
+   'That is not a video. Please record one.': 'Hindi ito video. Mag-record ng isa.', // FIL: native check
+   'That video is empty. Please record it again.': 'Walang laman ang video. I-record ulit.', // FIL: native check
+   'We can’t open that video. Please record it again.': 'Hindi namin mabuksan ang video. I-record ulit.', // FIL: native check
+   'You can add 6 files here. We took the first 6.': '6 files lang ang puwede rito. Kinuha namin ang unang 6.', // FIL: native check
    // Sign in with Google from inside another app
    'at the top right, choose': 'sa kanang itaas, piliin ang',
    ', then tap Google there. Or use email below.': ', tapos i-tap ang Google doon. O gamitin ang email sa ibaba.',
@@ -70,8 +84,6 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'Edit your request': 'I-edit ang request mo',
    'Close edit request': 'Isara',
    'How much (USDC)': 'Magkano (USDC)',
-   '30 days to pay': '30 araw para magbayad',
-   '7 to 31 days away': '7 hanggang 31 araw mula ngayon',
    "What it's for": 'Para saan ito',
    'Borrow $20.00, pay back': 'Hihiram ng $20.00, magbabayad ng',
    'in 2 parts:': 'sa 2 hati:',
@@ -90,8 +102,6 @@ export const filipinoCoverageAccount: Record<string, string> = {
       'na ibabalik, mga 10% kada buwan. Bihirang mapondohan ang mas mababa roon.',
    'Use $24.00': 'Gamitin ang $24.00',
    'Keep $24.00 and send': 'Hayaan sa $24.00 at i-send',
-   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
-      '30 araw para magbayad: isang araw pagkatapos ng sahod mo. On time = malamang mas mataas na limit sa susunod.',
 
    // The proof link
    'Please sign your promise first, above.': 'Pirmahan muna ang pangako mo sa itaas.',

@@ -78,7 +78,8 @@ select pg_temp.check('only their own', pg_temp.at_user(2)->>'stage' is null);
 update public.loan_request_drafts set stopped_at = 'video_answers' where user_id = pg_temp.u(1);
 select pg_temp.check('the video questions count', pg_temp.at_user(1)->>'stopped_at' = 'video_answers');
 update public.loan_request_drafts set stopped_at = 'terms' where user_id = pg_temp.u(1);
-select pg_temp.check('stopped on the first screen: no card', pg_temp.at_user(1)->>'stage' is null);
+-- (since 20261231083000 it comes back with "card": false)
+select pg_temp.check('stopped on the first screen: no card', pg_temp.at_user(1)->>'stage' is null or pg_temp.at_user(1)->>'card' = 'false');
 update public.loan_request_drafts set stopped_at = 'papers', updated_at = now() - interval '8 days' where user_id = pg_temp.u(1);
 select pg_temp.check('a week old: no card', pg_temp.at_user(1)->>'stage' is null);
 update public.loan_request_drafts set updated_at = now() - interval '1 hour', amount = null where user_id = pg_temp.u(1);

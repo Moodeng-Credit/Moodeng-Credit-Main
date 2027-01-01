@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InfoNeeded } from '@/lib/infoNeeded';
 import {
@@ -12,6 +12,7 @@ import type { MyPapers, Paper } from '@/lib/papersStep';
 import {
    cardAsks,
    cardOnlyAsks,
+   changedElsewhere,
    continueRequest,
    type DraftRequest,
    parseMyRequestStatus,
@@ -132,7 +133,15 @@ describe('the one state of an unsent request', () => {
       expect(requestCard(draft(), papers([paper({ state: 'waiting_team' })]), null)).toEqual({ key: 'ready', now: 1, items: [] });
       expect(requestCard(draft(), { on: false }, null)?.key).toBe('ready');
       // Nobody has read the paper yet, so the form would stop it: with us, never "Send my request".
-      expect(requestCard(draft(), papers([paper({}), paper({ id: 'papers_payslips', label: 'Payslips', state: 'waiting_team' })]), null, false, true)).toEqual({
+      expect(
+         requestCard(
+            draft(),
+            papers([paper({}), paper({ id: 'papers_payslips', label: 'Payslips', state: 'waiting_team' })]),
+            null,
+            false,
+            true
+         )
+      ).toEqual({
          key: 'team',
          now: 1,
          items: [{ kind: 'paper', label: 'Payslips' }],
@@ -263,25 +272,199 @@ describe('going on from the card', () => {
    const now = Date.parse('2026-12-21T07:00:00Z');
    it('this phone’s own copy brings everything back', () => {
       const l = local();
-      expect(continueRequest(draft(), l, now)).toEqual({ terms: l.terms, draft: l });
+      expect(continueRequest(draft(), l, now)).toEqual({ terms: l.terms, draft: l, check: null });
    });
-   it('another phone or browser, or another request: the team’s copy, straight to the papers', () => {
-      const terms = { loanAmount: '20', totalRepaymentAmount: '23', reason: 'Electric bill', days: '2027-01-10' };
-      for (const other of [null, local({ terms: { ...local().terms, loanAmount: '40' } })]) {
-         const back = continueRequest(draft(), other, now);
-         expect(back.terms).toEqual(terms);
-         expect(back.draft?.flow).toMatchObject({ showPapersStep: true, contactsStepDone: false, borrowerContextPromptSeen: false });
-         expect(back.draft?.referral).toBeNull();
+   it('another phone or browser: the team’s copy, straight to the papers', () => {
+      const back = continueRequest(draft(), null, now);
+      expect(back.terms).toEqual({ loanAmount: '20', totalRepaymentAmount: '23', reason: 'Electric bill', days: '2027-01-10' });
+      expect(back.draft.flow).toMatchObject({ showPapersStep: true, contactsStepDone: false, borrowerContextPromptSeen: false });
+      expect(back.draft.referral).toBeNull();
+   });
+   it('changed on another phone since: amount, pay back, reason and day are the team’s copy; what only this phone has stays', () => {
+      const referral = { id: 'r1', code: 'SAMPLE', boostAmount: 5 };
+      const old = local({
+         referral,
+         terms: { loanAmount: '80', totalRepaymentAmount: '88', reason: 'Rent', days: '2027-01-05', payInParts: true }
+      });
+      const back = continueRequest(draft(), old, now);
+      // "In 2 parts" was chosen for another amount.
+      expect(back.terms).toEqual({ loanAmount: '20', totalRepaymentAmount: '23', reason: 'Electric bill', days: '2027-01-10' });
+      expect(back.draft).toMatchObject({
+         referral,
+         profileName: 'Sample',
+         flow: { contactsStepDone: true, borrowerContextPromptSeen: true }
+      });
+      expect(back.check).toBeNull();
+   });
+   it('the team’s copy has no day or pay back: this phone’s', () => {
+      expect(continueRequest(draft({ dueDate: null, repay: null }), local(), now).terms).toEqual(local().terms);
+   });
+   it.each([
+      ['passed', '2026-12-20'],
+      ['too close', '2026-12-27'],
+      ['too far', '2027-02-10']
+   ])('a pay-back day that is %s: only that is asked again, the old one still in it', (_name, day) => {
+      const back = continueRequest(draft({ dueDate: day }), local(), now);
+      expect(back.check).toEqual({ date: true });
+      expect(back.terms).toMatchObject({ days: day, loanAmount: '20', payInParts: true });
+      expect(back.draft.flow).toMatchObject({ showPapersStep: false, contactsStepDone: true, borrowerContextPromptSeen: true });
+   });
+   it('days are counted in Manila', () => {
+      // 22:00 UTC on the 21st is already the 22nd there: the 28th is 6 days away, one too few.
+      expect(continueRequest(draft({ dueDate: '2026-12-28' }), null, now).check).toBeNull();
+      expect(continueRequest(draft({ dueDate: '2026-12-28' }), null, Date.parse('2026-12-21T22:00:00Z')).check).toEqual({ date: true });
+   });
+   it('over their limit today: the amount first; no limit known is no reason to stop', () => {
+      expect(continueRequest(draft(), local(), now, 15)).toMatchObject({
+         check: { amount: true },
+         draft: { flow: { showPapersStep: false } }
+      });
+      for (const limit of [20, 0, null]) expect(continueRequest(draft(), local(), now, limit).check).toBeNull();
+   });
+});
+
+// Migration 20261231083000: the team's copy also keeps "in 2 parts", the code and the finished steps, wherever they stopped.
+describe('what the team’s copy keeps for another phone', () => {
+   const now = Date.parse('2026-12-21T07:00:00Z');
+   const CODE = { id: 'r1', code: 'SAMPLE', boostAmount: 0 };
+   const answer = (over: Record<string, unknown> = {}) => ({
+      on: true,
+      stage: 'draft',
+      amount: 20,
+      repay: 23,
+      reason: 'Electric bill',
+      at: '2026-12-21T06:00:00Z',
+      due_date: '2027-01-10',
+      stopped_at: 'papers',
+      card: true,
+      pay_in_parts: true,
+      steps_done: { contacts: true, video_call: false, wallet: true },
+      referral: { id: 'r1', code: 'SAMPLE', boost_amount: 0 },
+      ...over
+   });
+   const read = (over: Record<string, unknown> = {}) =>
+      parseMyRequestStatus(answer(over)) as { on: true; request: DraftRequest | null; unshown?: unknown };
+   it('is read, and only what we know of it', () => {
+      expect(read().request).toMatchObject({ step: 'papers', payInParts: true, referral: CODE, stepsDone: { contacts: true } });
+      expect(read().request?.stepsDone).toEqual({ contacts: true });
+      const bare = read({ pay_in_parts: null, steps_done: null, referral: null }).request!;
+      expect(['payInParts', 'stepsDone', 'referral'].filter((k) => k in bare)).toEqual([]);
+   });
+   it('stopped on another screen: no card anywhere, only to compare with', () => {
+      const other = read({ stopped_at: 'left_for_id_check', card: false });
+      expect(other.request).toBeNull();
+      expect(other.unshown).toMatchObject({ stage: 'draft', amount: 20 });
+      expect(other.unshown).not.toHaveProperty('step');
+   });
+   it('a phone with no copy of its own is filled from it', () => {
+      const { terms, draft: opened } = continueRequest(read().request!, null, now);
+      expect(terms.payInParts).toBe(true);
+      expect(opened).toMatchObject({
+         referral: CODE,
+         flow: { contactsStepDone: true, videoCallStepDone: false, borrowerContextPromptSeen: false }
+      });
+   });
+   it('"About you" done on another phone: asked here, because the answers are not', () => {
+      const { draft: opened } = continueRequest(read({ steps_done: { contacts: true, about_you: true } }).request!, null, now);
+      expect(opened.flow).toMatchObject({ contactsStepDone: true, borrowerContextPromptSeen: false });
+   });
+   it('what this phone has wins; a step done on either phone is done', () => {
+      const mine = local({ referral: { id: 'r2', code: 'MINE', boostAmount: 0 }, terms: { ...local().terms, payInParts: false } });
+      const { terms, draft: opened } = continueRequest(read({ steps_done: { video_call: true } }).request!, mine, now);
+      expect(terms.payInParts).toBeUndefined();
+      expect(opened).toMatchObject({
+         referral: { code: 'MINE' },
+         flow: { contactsStepDone: true, videoCallStepDone: true, borrowerContextPromptSeen: true }
+      });
+   });
+   it('parts this phone picked for another amount say nothing: the team’s copy does', () => {
+      const old = local({ terms: { ...local().terms, loanAmount: '80', payInParts: false } });
+      expect(continueRequest(read().request!, old, now).terms.payInParts).toBe(true);
+   });
+   it('before it goes out by itself: a newer copy from another screen counts, an older one is a write that got lost', () => {
+      const mine = local().terms;
+      const elsewhere = parseMyRequestStatus(answer({ stopped_at: 'terms', card: false, amount: 35, repay: 40, pay_in_parts: null }));
+      const at = Date.parse('2026-12-21T06:00:00Z');
+      expect(changedElsewhere(elsewhere, mine, at - 60_000)).toMatchObject({ loanAmount: '35', totalRepaymentAmount: '40' });
+      expect(changedElsewhere(elsewhere, mine, at + 60_000)).toBeNull();
+      expect(changedElsewhere(elsewhere, mine)).toBeNull();
+      // This phone's own write, a second after it kept its copy: the same terms, so it goes.
+      expect(changedElsewhere(parseMyRequestStatus(answer({ stopped_at: 'left_for_id_check', card: false })), mine, at - 1000)).toBeNull();
+   });
+   it('"in 2 parts" changed elsewhere is a change they look at first', () => {
+      const status = parseMyRequestStatus(answer({ pay_in_parts: false }));
+      expect(changedElsewhere(status, local().terms)).toMatchObject({ loanAmount: '20' });
+      expect(changedElsewhere(status, local().terms)).not.toHaveProperty('payInParts');
+      expect(changedElsewhere(parseMyRequestStatus(answer({ pay_in_parts: null })), local().terms)).toBeNull();
+   });
+});
+
+describe('before a kept request goes out by itself', () => {
+   const mine = local().terms;
+   it('the same, no answer, the card off, or nothing there: it goes', () => {
+      for (const status of [null, { on: false } as const, { on: true, request: null } as const, { on: true, request: draft() } as const])
+         expect(changedElsewhere(status, mine)).toBeNull();
+      expect(changedElsewhere({ on: true, request: draft({ dueDate: '2027-01-10T00:00:00.000Z', repay: 23.0 }) }, mine)).toBeNull();
+   });
+   it.each([
+      ['amount', { amount: 15, repay: 16.5 }, { loanAmount: '15', totalRepaymentAmount: '16.5' }],
+      ['pay back', { repay: 22 }, { totalRepaymentAmount: '22' }],
+      ['reason', { reason: 'Rent' }, { reason: 'Rent' }],
+      ['day', { dueDate: '2027-01-15' }, { days: '2027-01-15' }]
+   ])('another %s on another phone: that one, and it stops', (_name, over, terms) => {
+      expect(changedElsewhere({ on: true, request: draft(over) }, mine)).toMatchObject(terms);
+   });
+   it('this request was sent from another phone: it stops; another request on the board is no reason to', () => {
+      const status = (reason: string) =>
+         ({ on: true, request: { ...draft({ reason }), stage: 'sent', loanId: 'l1', hold: null } }) as never;
+      expect(changedElsewhere(status('Electric bill'), mine)).toEqual(mine);
+      expect(changedElsewhere(status('Rent'), mine)).toBeNull();
+   });
+});
+
+describe('left on the papers step without closing the form', () => {
+   const referral = { id: 'r1', code: 'SAMPLE', boostAmount: 5 };
+   const at = (iso: string) => vi.setSystemTime(new Date(iso));
+   beforeEach(() => {
+      window.localStorage.clear();
+      vi.useFakeTimers({ now: new Date('2026-12-21T07:00:00Z'), toFake: ['Date'] });
+      saveLoanRequestDraft('u1', local({ referral }));
+   });
+   afterEach(() => {
+      vi.useRealTimers();
+      window.localStorage.clear();
+   });
+   it('the same day it opens by itself, as before', () => {
+      at('2026-12-21T15:30:00Z');
+      const back = loadLoanRequestDraft('u1');
+      expect(back).toEqual(local({ referral }));
+      expect(draftIsResumable(back!)).toBe(true);
+   });
+   it('the next day, and to the end of the week: the card brings all of it back, the form does not open by itself', () => {
+      for (const day of ['2026-12-22T01:00:00Z', '2026-12-28T06:00:00Z']) {
+         at(day);
+         const back = loadLoanRequestDraft('u1');
+         expect(back).toEqual(local({ referral, closedOnPapers: true }));
+         expect(draftIsResumable(back!)).toBe(false);
+         const { terms, draft: opened, check } = continueRequest(draft(), back, Date.now(), 20);
+         expect(check).toBeNull();
+         expect(terms).toEqual(local().terms);
+         expect(opened).toEqual(local({ referral }));
       }
    });
-   it('a pay-back day that has passed is picked again', () => {
-      const l = local({ terms: { ...local().terms, days: '2026-12-20' } });
-      expect(continueRequest(draft({ dueDate: '2026-12-20' }), l, now)).toEqual({
-         terms: { loanAmount: '20', totalRepaymentAmount: '23', reason: 'Electric bill', days: '', payInParts: true },
-         draft: null
-      });
-      // 22:00 UTC on the 21st is already the 22nd in Manila.
-      expect(continueRequest(draft({ dueDate: '2026-12-22' }), null, Date.parse('2026-12-21T22:00:00Z')).terms.days).toBe('');
+   it('day 8: gone, and cleared', () => {
+      at('2026-12-28T07:00:01Z');
+      expect(loadLoanRequestDraft('u1')).toBeNull();
+      expect(window.localStorage.length).toBe(0);
+   });
+   it('two people, one phone: the next day the other one never gets it, the owner still does', () => {
+      at('2026-12-22T01:00:00Z');
+      expect(loadLoanRequestDraft('u2')).toBeNull();
+      expect(loadLoanRequestDraft('u1')?.referral).toEqual(referral);
+      // The other one starts a request of their own: there is one place on a phone, and it is theirs now.
+      saveLoanRequestDraft('u2', local({ profileName: 'Other' }));
+      expect(loadLoanRequestDraft('u1')).toBeNull();
+      expect(loadLoanRequestDraft('u2')?.profileName).toBe('Other');
    });
 });
 

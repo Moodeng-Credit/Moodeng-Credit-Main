@@ -16,7 +16,11 @@ import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
-import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
+import { paperTry } from '../_shared/paperTry.ts';
+import { apart } from '../_shared/paperTryNet.ts';
+import { numbersLookDry } from '../_shared/changedNumbers.ts';
+import { dryPictures, incomeDocReadDry } from '../_shared/incomeDocDry.ts';
+import { geminiKeyOf } from '../_shared/incomeDocPapers.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import {
    ackUnaskedProof,
@@ -32,6 +36,7 @@ import {
 } from '../_shared/incomeDocs.ts';
 import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { runLastCheck, startLastChecks } from '../_shared/lastCheck.ts';
+import { lateLook, startLateLooks } from '../_shared/lateLooks.ts';
 import { latePaperDeps, readLatePaper, startLatePaperPhotos, startOneLatePaper } from '../_shared/latePaperPhotos.ts';
 import { readLatePapers } from '../_shared/latePapersRead.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
@@ -40,10 +45,12 @@ import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
 import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
-import { checkPapersOnFile, trySamplePapers } from '../_shared/paperChecksRun.ts';
+import { checkPapersOnFile, formBalanceDry, linkNumbersDry, trySamplePapers } from '../_shared/paperChecksRun.ts';
 import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { retryPapers, wakeClaudePapers } from '../_shared/paperRetry.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '../_shared/payLanding.ts';
+import { tryPictureLook } from '../_shared/pictureKindTry.ts';
+import { tryPicturePdfs } from '../_shared/picturePdfTry.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
@@ -52,6 +59,7 @@ import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { checkProofBets } from '../_shared/proofBets.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
+import { tellRequestRead } from '../_shared/requestRead.ts';
 import {
    pingProofRequest,
    readProofAnswers,
@@ -385,7 +393,7 @@ const findMatches = (identities: Identity[]): Finding[] => {
    return findings;
 };
 
-serve(async (req) => {
+const handle = async (req: Request): Promise<Response> => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
    if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
 
@@ -402,6 +410,10 @@ serve(async (req) => {
       ask_only?: boolean;
       /** An income_documents id, or { files: [{ mime, base64 }] }. */
       income_doc_read_dry?: unknown;
+      /** The look for changed numbers on the pictures of one paper, always dry (_shared/changedNumbers.ts). */
+      numbers_look_dry?: unknown;
+      /** One made-up paper through the whole flow, nothing kept (_shared/paperTry.ts). */
+      paper_try?: unknown;
       prescreen_payslip?: string;
       photos?: unknown[];
       keep?: boolean;
@@ -411,6 +423,10 @@ serve(async (req) => {
       income_whose_paper?: string;
       income_names?: unknown;
       sample_papers?: { ids?: unknown };
+      /** Copies off proof links of the last so many days whose numbers do not follow, or look changed (_shared/paperChecksRun.ts). Read only. */
+      link_numbers_dry?: unknown;
+      /** The same for papers sent on the form: which would lose or keep their balance flag today. Read only. */
+      form_balance_dry?: unknown;
       paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
@@ -445,12 +461,17 @@ serve(async (req) => {
       proof_bets?: string;
       /** A photo in income-docs: the betting look a Messenger receipt gets (receiptBets.ts). Saves and sends nothing. */
       receipt_bets_try?: string;
+      /** Saved files as "bucket/path": what the drawn-picture look says and how long it takes (pictureKindTry.ts). Reads only. */
+      picture_look_try?: unknown;
+      picture_pdf_try?: unknown;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
       refresh_checks?: boolean;
       proof_fund_anyway?: string;
       proof_back_on_board?: string;
       papers_waiting?: string;
+      request_up?: string;
+      request_needs?: string;
       pay_landing_backfill?: boolean;
       after?: string;
       prescreen?: string;
@@ -477,6 +498,8 @@ serve(async (req) => {
       statement_photo_recheck?: string;
       /** 'run', or one income_documents or proof_requests id: the same for its photos (latePaperPhotos.ts). */
       late_paper_photos?: unknown;
+      /** 'run', or one income_documents id: its photos whose look for "SAMPLE" or garbled print got no answer (lateLooks.ts). */
+      late_looks?: unknown;
       /** With one of these two: the next photos of a paper a run just read some of. */
       again?: boolean;
       /** With one of these two and an id: start it and answer at once. */
@@ -761,6 +784,15 @@ serve(async (req) => {
       if (body.start === true && !dry) return jsonResponse(await startOneLatePaper(latePaperDeps(svc), id));
       return jsonResponse(await readLatePaper(latePaperDeps(svc), id, { dry, again: body.again === true }));
    }
+   // Looks at a paper's photos that got no answer when it was read, made again (_shared/lateLooks.ts; the sweep starts it). Nothing is decided
+   // and nobody but the team is told. Anything else under this name is refused here, as above.
+   if (body.late_looks !== undefined) {
+      const id = body.late_looks;
+      if (typeof id !== 'string' || (id !== 'run' && !UUID_RE.test(id))) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      return jsonResponse(id === 'run' ? { started: await startLateLooks(svc, { dry }) } : await lateLook(svc, id, { dry }));
+   }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
    // (dry = read and show, save nothing). "force": true reads a file again.
@@ -997,6 +1029,14 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_fund_anyway ? await postFundAnyway(svc, id) : await postBackOnBoard(svc, id));
    }
+   // {"request_up": loan id} / {"request_needs": loan id}: a request that was sent before we had read its papers is on the board now, or
+   // needs one more thing (called by app_private.request_read_up and read_wait_tell, 20261231235500).
+   if (body.request_up || body.request_needs) {
+      const id = body.request_up ?? body.request_needs ?? '';
+      if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad loan id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tellRequestRead(svc, id, body.request_up ? 'up' : 'needs'));
+   }
    // {"papers_waiting": id}: papers they sent wait for a person to look (called by app_private.papers_ask).
    if (body.papers_waiting) {
       if (!UUID_RE.test(body.papers_waiting)) return jsonResponse({ error: 'bad proof request id' }, 400);
@@ -1050,6 +1090,21 @@ serve(async (req) => {
          })
       );
    }
+   if (body.form_balance_dry !== undefined) {
+      // A number = that many days at once; {"days": 30, "from": 0, "count": 30} = a slice of them, and "next" says where the next one starts.
+      const o = typeof body.form_balance_dry === 'object' && body.form_balance_dry ? (body.form_balance_dry as Record<string, unknown>) : { days: body.form_balance_dry };
+      const days = Number(o.days);
+      if (!(days >= 1 && days <= 90)) return jsonResponse({ error: 'form_balance_dry: 1 to 90 days' }, 400);
+      const part = o.from === undefined && o.count === undefined ? null : { from: Number(o.from ?? 0), count: Number(o.count ?? 30) };
+      if (part && !(Number.isInteger(part.from) && part.from >= 0 && Number.isInteger(part.count) && part.count >= 1 && part.count <= 500))
+         return jsonResponse({ error: 'form_balance_dry: from 0, count 1 to 500' }, 400);
+      return jsonResponse(await formBalanceDry(createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''), days, part));
+   }
+   if (body.link_numbers_dry !== undefined) {
+      const days = Number(body.link_numbers_dry);
+      if (!(days >= 1 && days <= 90)) return jsonResponse({ error: 'link_numbers_dry: 1 to 90 days' }, 400);
+      return jsonResponse(await linkNumbersDry(createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''), days));
+   }
    // Saved papers looked at for "this is a sample" (_shared/samplePaper.ts): {"sample_papers": {"ids": [document_scans ids]}}.
    // Only shows what it finds: nothing is saved, nobody is messaged or turned down.
    if (body.sample_papers && typeof body.sample_papers === 'object') {
@@ -1058,6 +1113,18 @@ serve(async (req) => {
          : [];
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse({ ok: true, dry: true, papers: await trySamplePapers(svc, ids) });
+   }
+   // {"picture_look_try": ["income-docs/<path>"]}: what the drawn-picture look says for saved files, and how long it took here.
+   if (Array.isArray(body.picture_look_try)) {
+      const list = body.picture_look_try.filter((x): x is string => typeof x === 'string');
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse({ ok: true, files: await tryPictureLook(svc, list) });
+   }
+   // {"picture_pdf_try": ["income-docs/<path>"]}: what the checks say about the wrapper of saved PDFs, before and after (_shared/picturePdfTry.ts).
+   if (Array.isArray(body.picture_pdf_try)) {
+      const list = body.picture_pdf_try.filter((x): x is string => typeof x === 'string');
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse({ ok: true, files: await tryPicturePdfs(svc, list) });
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
@@ -1085,6 +1152,18 @@ serve(async (req) => {
    if (body.income_doc_read_dry !== undefined) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const { status, ...out } = await incomeDocReadDry(svc, body.income_doc_read_dry, Deno.env.get('DEEPSEEK_API_KEY'));
+      return jsonResponse(out, status);
+   }
+   if (body.numbers_look_dry !== undefined) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { status, ...out } = await numbersLookDry(svc, body.numbers_look_dry, dryPictures, () => geminiKeyOf(svc));
+      return jsonResponse(out, status);
+   }
+   // Read-only: one made-up paper through the whole flow (the read, the checks, the questions, the words to everybody), with a stand-in
+   // person in memory. Nothing saved, posted or sent. See _shared/paperTry.ts.
+   if (body.paper_try !== undefined) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { status, ...out } = await paperTry(body.paper_try, { svc, apiKey: Deno.env.get('DEEPSEEK_API_KEY') });
       return jsonResponse(out, status);
    }
    // A finished 30-day statement (trigger borrower_statements_finished_card, migration 20261206180000): its card in
@@ -1294,4 +1373,6 @@ serve(async (req) => {
       red,
       orange
    });
-});
+};
+// Each request on its own: a paper that is only tried (paperTry.ts) must never reach into another one.
+serve((req) => apart(() => handle(req)));

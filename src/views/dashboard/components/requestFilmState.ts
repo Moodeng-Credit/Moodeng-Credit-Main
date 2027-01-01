@@ -7,7 +7,7 @@ import type { RequestCardKey } from '@/lib/requestStatus';
  * when the next move is theirs (needs_you, ready, call, missed_call): waiting beside "Your turn" would say "wait".
  */
 export const requestFilm = (key: RequestCardKey): 'cover' | 'open' | null =>
-   key === 'checking' || key === 'team' || key === 'amount' ? 'cover' : key === 'on_board' ? 'open' : null;
+   key === 'checking' || key === 'reading' || key === 'team' || key === 'amount' ? 'cover' : key === 'on_board' ? 'open' : null;
 
 // The cloth comes off once for each request, on this phone. Without storage or without the request's id: never.
 const seenKey = (requestId: string) => `moodeng_request_unveiled_${requestId}`;

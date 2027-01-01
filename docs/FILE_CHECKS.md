@@ -4,8 +4,9 @@ George, 2026-12-29: "for every photo now in the system, every pdf, when I tap on
 address or numbers 3) not fake due dates."
 
 They stand above the paper in the big view (`FileViewer.tsx`) and above each file of a paper that drops down under a row
-(`PaperInline.tsx`). Admins only. **They decide nothing**: no score, limit, hold, approval or message reads them, and no
-borrower sees them.
+(`PaperInline.tsx`). The list "Files they sent" (`FilesSection.tsx`) names every file with a line to look at, has a "To look at"
+filter, and on the call sheet the "Files" chip of the section bar gets its dot. Admins only. **They decide nothing**: no score,
+limit, hold, approval or message reads them, and no borrower sees them.
 
 | | Tick: nothing found | Look | Can't be real |
 | --- | --- | --- | --- |
@@ -16,9 +17,13 @@ borrower sees them.
 - **A tick says what we did not find.** It never says "not AI" or "real": there is no way to prove that.
 - **"Can't tell"** = looked at, not readable. A photo that came through Messenger always says it for AI, because Messenger takes the stamp out.
 - **"Not checked yet"** = nobody looked. Never a tick. The checks could not be loaded = it says so, with "Try again".
-- **A drawn picture:** in a real screenshot large parts are one exact colour, in a drawn one none is. A photo enhancer gives the same, so it is only ever "look", with "ask for the original". PNG only for now, at most 3 pictures of a send are opened, and a picture re-saved at lower quality (Messenger) no longer shows it. Code: `_shared/pictureKind.ts`; try it on real files with `scripts/picture-kind/trial.ts`.
+- **A drawn picture:** in a real screenshot large parts are one exact colour, in a drawn one none is. A photo enhancer gives the same, so it is only ever "look", with "ask for the original". PNG, and JPEG saved at high quality (a camera photo is left alone), at most 3 pictures of a send are opened (and never more than 0.6 seconds in all), and a picture re-saved at lower quality (Messenger) no longer shows it. Code: `_shared/pictureKind.ts`; try it on real files with `scripts/picture-kind/trial.ts`. `kyc-cross-check {"picture_look_try": ["income-docs/<path>"]}` shows what it says for a saved file and how long it took, and changes nothing.
 - A **due date still to come is normal** and never a find.
 - The same file from another account, and papers that contradict each other, are about more than one file. They stay warnings on the paper (docs/SAMPLE_PAPERS.md) and are not in the three lines.
+
+## The team's post
+
+A **new** file with an AI find (look or can't be real) or any other "can't be real" find also gets one short post in the team's chat: whose file, what was found, a button to their page. Never twice for the same file, not for old files that are read again, and at most 3 posts about one person in a day. It decides nothing either. Switch `file_find_posts` in `telegram_bot_settings` (`off` stops it at once), code `_shared/fileFindPosts.ts`, every 15 minutes in `loan-weekly-digest`. Try it with `loan-weekly-digest {"event":"file_finds"}`: it only shows what it would post (with `"dry": false` it posts now).
 
 ## Where the answers come from
 
@@ -45,4 +50,4 @@ check out = not checked. Instead of `etag` a row can have `path` (and `bucket`).
 - A locked PDF also shows what was found on its copy without the password.
 - A rule in the code that must take back what the app said before: raise `FILE_CHECKS_VERSION`, else its old answers stay. A rule that only finds more (the drawn picture) needs no raise: the worse answer is kept anyway, and a raise would let a re-read clean an old find.
 
-Tests: `_shared/fileChecks.test.ts`, `src/test/fileChecks.test.ts`, `supabase/tests/file_checks.test.sql`.
+Tests: `_shared/fileChecks.test.ts`, `_shared/fileFindPosts.test.ts`, `src/test/fileChecks.test.ts`, `supabase/tests/file_checks.test.sql`.

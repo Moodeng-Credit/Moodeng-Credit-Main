@@ -5,10 +5,12 @@ import posthog from 'posthog-js';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
+import DoorFault from '@/components/papersGuide/DoorFault';
 import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import DropToSend from '@/components/slide/DropToSend';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
@@ -17,7 +19,10 @@ import { READING_FILMS } from '@/components/waiting/waitFilms';
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { linkCard } from '@/lib/doorFault';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import { otherLanguage } from '@/lib/otherLanguages';
+import { whyLine } from '@/lib/paperFaults';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
@@ -199,7 +204,10 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    // The page has no sign-in: only that there is a question, never the question. It is on the home screen.
    const questions = stage === 'got' && !more ? (link?.last?.questions ?? 0) : 0;
    // A clear photo of the wrong thing: the real reason, not "add a clearer photo".
-   const wrong = stage === 'unclear' && needsDifferentPaper(link?.last?.reason) ? RESEND_FIX[link?.last?.reason ?? ''] : null;
+   const { reason = null, why = null } = link?.last ?? {};
+   const wrong = stage === 'unclear' && needsDifferentPaper(reason) ? RESEND_FIX[reason ?? ''] : null;
+   // What is the matter with it, in the card's own words (the languages without cards; English here, the page translates it).
+   const matter = stage === 'unclear' ? whyLine(reason, why) : null;
    const says =
       !stage || more
          ? null
@@ -208,8 +216,22 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
            : slow
              ? SAYS.got
              : wrong
-               ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: wrong }
-               : SAYS[stage];
+               ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: matter ?? wrong }
+               : matter
+                 ? { ...SAYS.unclear, subtitle: matter }
+                 : SAYS[stage];
+   // The same card as everywhere: with no sign-in only the check's reason is known, and the paper the link is for (@/lib/doorFault).
+   const refused =
+      !more && (stage === 'unclear' || stage === 'locked') && !otherLanguage(appLocale)
+         ? linkCard(
+              stage === 'locked' ? 'password_protected' : reason,
+              link?.paper ?? null,
+              language,
+              params.get('m') === '2',
+              undefined,
+              why
+           )
+         : null;
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
    const adding = !says || stage === 'unclear' || stage === 'locked';
    usePreloadFilms(READING_FILMS, phase === 'ready' && adding && !busy);
@@ -260,18 +282,28 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                   </>
                ) : (
                   <>
-                     <ConnectHero
-                        // With us, and nothing to do for them. With questions it is their turn, and `says` is another one.
-                        film={says === SAYS.got ? <KeepFilm /> : undefined}
-                        image={says?.image ?? CONNECT_HIPPOS.hello}
-                        subtitle={
-                           says?.subtitle ??
-                           (heroSub === undefined
-                              ? 'A photo, screenshot or PDF. Like your payslip or GCash history.'
-                              : (heroSub ?? undefined))
-                        }
-                        title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
-                     />
+                     {refused ? (
+                        <DoorFault
+                           card={refused}
+                           language={language}
+                           onSend={() => picker.open(input.current)}
+                           place="send_link"
+                           preview={Boolean(preview)}
+                        />
+                     ) : (
+                        <ConnectHero
+                           // With us, and nothing to do for them. With questions it is their turn, and `says` is another one.
+                           film={says === SAYS.got ? <KeepFilm /> : undefined}
+                           image={says?.image ?? CONNECT_HIPPOS.hello}
+                           subtitle={
+                              says?.subtitle ??
+                              (heroSub === undefined
+                                 ? 'A photo, screenshot or PDF. Like your payslip or GCash history.'
+                                 : (heroSub ?? undefined))
+                           }
+                           title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
+                        />
+                     )}
                      {stage === 'checking' && !more && !slow ? (
                         <ReadingWait lang={language} note={WAIT_COPY.again[language]} since={Date.parse(sentAt) || null} />
                      ) : null}
@@ -325,7 +357,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                                  ))}
                               </ul>
                            ) : null}
-                           {picked.length < MAX_FILES ? (
+                           {picked.length < MAX_FILES && !busy ? (
                               <button
                                  className="flex min-h-[64px] w-full items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#b9a9f5] bg-[#f8f5ff] px-4 text-[17px] font-bold text-[#6b55f7] dark:border-[#5a4a8a] dark:bg-[#1c1430] dark:text-[#b4a6ff]"
                                  disabled={busy}
@@ -370,10 +402,25 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                                  {problem}
                               </p>
                            ) : null}
-                           {good.length ? (
-                              <PrimaryButton busy={busy} disabled={busy} onClick={() => void send()}>
-                                 {busy ? `Sending ${Math.min(sending + 1, good.length)} of ${good.length}…` : 'Send'}
-                              </PrimaryButton>
+                           {busy ? (
+                              // The same box as after it: papers into the letter box, how many are in, "no need to send again".
+                              <div ref={(box) => box?.scrollIntoView?.({ block: 'nearest' })}>
+                                 <ReadingWait
+                                    game={false}
+                                    lang={language}
+                                    progress={{ done: sending, total: good.length }}
+                                    stage="sending"
+                                 />
+                              </div>
+                           ) : good.length ? (
+                              <DropToSend
+                                 button="Send"
+                                 count={good.length}
+                                 doing="Sending your papers…"
+                                 label={good.length === 1 ? 'Drag your paper into the folder' : 'Drag your papers into the folder'}
+                                 onGo={send}
+                                 onTry={(end) => track('papers_drop', { at: 'send_link', end, files: good.length })}
+                              />
                            ) : null}
                            {/* Under the button: nothing here is required, and the button stays on the first screen. */}
                            {guideOn ? (

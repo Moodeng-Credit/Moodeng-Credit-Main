@@ -26,6 +26,8 @@ interface DashboardV2HeroProps {
    /** Moodeng's wardrobe: the outfit she wears (whole dressed art, same box and spot); unset = unchanged. Shown on
     *  their own Moodeng only: browsing the other stages with the arrows shows the stage art as before. */
    outfit?: { src: string; alt: string } | null;
+   /** Moodeng's place: with it, their own Moodeng (stages folded) is a link there; unset = she is only petted, as before. */
+   door?: { to: string; label: string; onVisit: () => void } | null;
    /** The four Moodeng stages, folded behind the chip under the name. The page holds it (the guided tour opens it). */
    tiersOpen: boolean;
    onTiersOpenChange: (open: boolean) => void;
@@ -142,6 +144,7 @@ export default function DashboardV2Hero({
    onVerify,
    pandesalEarnedLabel = null,
    outfit = null,
+   door = null,
    tiersOpen,
    onTiersOpenChange
 }: DashboardV2HeroProps) {
@@ -177,6 +180,22 @@ export default function DashboardV2Hero({
    const panelId = useId();
    const chipRef = useRef<HTMLButtonElement>(null);
    const browsedTier = MOODENG_TIERS[browsedTierIndex] ?? MOODENG_TIERS[0];
+   // An arrow with nothing behind it was dimmed and dead, and got tapped again and again. It shakes and says why instead.
+   const [end, setEnd] = useState<{ n: number; side: 'first' | 'last' } | null>(null);
+   useEffect(() => {
+      if (!end) return undefined;
+      const timer = window.setTimeout(() => setEnd(null), 3000);
+      return () => window.clearTimeout(timer);
+   }, [end]);
+   const browse = (step: -1 | 1) => {
+      const next = browsedTierIndex + step;
+      if (next < 0 || next >= MOODENG_TIERS.length) {
+         setEnd((had) => ({ n: (had?.n ?? 0) + 1, side: step < 0 ? 'first' : 'last' }));
+         return;
+      }
+      setEnd(null);
+      setBrowsedTierIndex(next);
+   };
    const markerX = getPandesalMarkerX(model.pandesal);
    const dressed = outfit && browsedTierIndex === currentTierIndex ? outfit : null;
    const moodengBox = tiersOpen ? MOODENG_BOX.open : MOODENG_BOX.closed;
@@ -252,7 +271,7 @@ export default function DashboardV2Hero({
          <div className="absolute right-0 top-7 flex items-center gap-[11px]">
             <Link to="/help" className="flex w-[38px] flex-col items-center transition duration-150 hover:opacity-80 active:scale-90">
                <DesignImage src={DASHBOARD_V2_ASSETS.help} className="-mb-1 h-7 w-7" />
-               <span className="whitespace-nowrap text-[14px] leading-[18px] tracking-[-0.56px] text-[#594d65]">Help</span>
+               <span className="whitespace-nowrap text-[14px] leading-[18px] tracking-[-0.56px] [-webkit-text-size-adjust:100%] [text-size-adjust:100%] text-[#594d65]">Help</span>
             </Link>
             <Link
                to="/"
@@ -260,19 +279,48 @@ export default function DashboardV2Hero({
             >
                <span className="flex w-[38px] flex-col items-center">
                   <DesignImage src={DASHBOARD_V2_ASSETS.home} className="-mb-1 h-7 w-7" />
-                  <span className="whitespace-nowrap text-[14px] leading-[18px] tracking-[-0.56px] text-white">Home</span>
+                  <span className="whitespace-nowrap text-[14px] leading-[18px] tracking-[-0.56px] [-webkit-text-size-adjust:100%] [text-size-adjust:100%] text-white">Home</span>
                </span>
             </Link>
          </div>
 
-         <PettableMoodeng
-            src={dressed ? dressed.src : getMoodengAsset(browsedTier.id, model.mood)}
-            alt={dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
-            mood={model.mood}
-            isLocked={browsedTierIndex > currentTierIndex}
-            top={moodengBox.top}
-            size={moodengBox.size}
-         />
+         {door && !tiersOpen ? (
+            <Link
+               to={door.to}
+               onClick={door.onVisit}
+               data-testid="place-door"
+               className="absolute left-1/2 flex -translate-x-1/2 touch-manipulation select-none flex-col items-center rounded-2xl"
+               // Her outfits stand on the bottom edge of their picture: smaller, so the label never covers her feet.
+               style={{ top: moodengBox.top - (dressed ? 6 : 12) }}
+            >
+               <DesignImage
+                  src={dressed ? dressed.src : getMoodengAsset(model.tier, model.mood)}
+                  alt=""
+                  className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
+                  style={{ width: moodengBox.size - (dressed ? 20 : 8), height: moodengBox.size - (dressed ? 20 : 8) }}
+               />
+               <span
+                  className={clsx(
+                     dressed ? '-mt-2' : '-mt-3.5',
+                     'inline-flex h-[26px] items-center gap-0.5 whitespace-nowrap rounded-full bg-white pl-3 pr-1.5 text-[14px] font-semibold text-[#4f36ef] shadow-[0_2px_5px_rgba(40,30,80,0.16)]'
+                  )}
+               >
+                  {door.label}
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} aria-hidden="true" />
+               </span>
+            </Link>
+         ) : (
+            <PettableMoodeng
+               src={dressed ? dressed.src : getMoodengAsset(browsedTier.id, model.mood)}
+               alt={
+                  dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`
+               }
+               mood={model.mood}
+               isLocked={browsedTierIndex > currentTierIndex}
+               top={moodengBox.top}
+               size={moodengBox.size}
+            />
+         )}
 
          {/* The four stages, folded behind the chip */}
          <div id={panelId}>
@@ -290,22 +338,40 @@ export default function DashboardV2Hero({
                   </button>
                   <button
                      type="button"
-                     onClick={() => setBrowsedTierIndex((index) => Math.max(index - 1, 0))}
-                     disabled={browsedTierIndex === 0}
-                     className="absolute left-0 top-[130px] h-16 w-16 transition-transform duration-150 enabled:hover:-translate-x-0.5 enabled:hover:scale-105 enabled:active:scale-90 disabled:opacity-40"
+                     onClick={() => browse(-1)}
+                     aria-disabled={browsedTierIndex === 0}
+                     className="absolute left-0 top-[130px] h-16 w-16 touch-manipulation transition-transform duration-150 active:scale-90 aria-disabled:opacity-40"
                      aria-label="Previous Moodeng tier"
                   >
-                     <DesignImage src={DASHBOARD_V2_ASSETS.arrowLeft} className="h-16 w-16" />
+                     <span className={end?.side === 'first' ? 'blocked-tap-shake block' : 'block'} key={end?.side === 'first' ? end.n : 0}>
+                        <DesignImage src={DASHBOARD_V2_ASSETS.arrowLeft} className="h-16 w-16" />
+                     </span>
                   </button>
                   <button
                      type="button"
-                     onClick={() => setBrowsedTierIndex((index) => Math.min(index + 1, MOODENG_TIERS.length - 1))}
-                     disabled={browsedTierIndex === MOODENG_TIERS.length - 1}
-                     className="absolute right-0 top-[130px] h-16 w-16 transition-transform duration-150 enabled:hover:translate-x-0.5 enabled:hover:scale-105 enabled:active:scale-90 disabled:opacity-40"
+                     onClick={() => browse(1)}
+                     aria-disabled={browsedTierIndex === MOODENG_TIERS.length - 1}
+                     className="absolute right-0 top-[130px] h-16 w-16 touch-manipulation transition-transform duration-150 active:scale-90 aria-disabled:opacity-40"
                      aria-label="Next Moodeng tier"
                   >
-                     <DesignImage src={DASHBOARD_V2_ASSETS.arrowRight} className="h-16 w-16" />
+                     <span className={end?.side === 'last' ? 'blocked-tap-shake block' : 'block'} key={end?.side === 'last' ? end.n : 0}>
+                        <DesignImage src={DASHBOARD_V2_ASSETS.arrowRight} className="h-16 w-16" />
+                     </span>
                   </button>
+
+                  <div aria-live="polite">
+                     {end ? (
+                        <p
+                           className={clsx(
+                              'absolute top-[186px] z-10 max-w-[112px] rounded-[12px] bg-white px-2.5 py-1.5 text-[14px] font-semibold leading-[18px] text-[#3b2f4a] shadow-[0_2px_8px_rgba(40,30,80,0.18)]',
+                              end.side === 'first' ? 'left-3' : 'right-3'
+                           )}
+                           data-testid="tier-end"
+                        >
+                           {end.side === 'first' ? copy.firstStage(MOODENG_TIERS[0].label) : copy.lastStage(MOODENG_TIERS[MOODENG_TIERS.length - 1].label)}
+                        </p>
+                     ) : null}
+                  </div>
 
                   <DesignImage src={getTierTrackAsset(model.tier)} className="absolute left-0 top-[236px] h-7 w-full" />
                   {/* Designer: the dot of the tier being browsed with the arrows lights up red and slides along the track. */}

@@ -214,7 +214,7 @@ export default function AgreementCard({
                </p>
             ) : null}
             <div className="flex flex-col">
-               <PrimaryButton aria-busy={busy} className={FOCUS} data-testid="agreement-sign" disabled={!ready || busy} type="submit">
+               <PrimaryButton busy={busy} className={FOCUS} data-testid="agreement-sign" disabled={!ready || busy} type="submit">
                   {busy ? copy.busy : (button?.[lang] ?? copy.button)}
                </PrimaryButton>
                <GhostButton className={`mt-1 ${FOCUS}`} data-testid="agreement-back" disabled={busy} onClick={onBack}>

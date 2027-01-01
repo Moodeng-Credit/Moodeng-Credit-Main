@@ -4,6 +4,8 @@ import posthog from 'posthog-js';
 // people stop. Which things were asked (our own short codes) and how many files, never a name, a file name, an amount,
 // the words they type. PostHog adds the page's address by itself: secretAddress.ts takes the token out of it.
 export type ProofLinkEvent =
+   // The slide that sends: pushed over, tapped, let go early.
+   | 'proof_send_slide'
    | 'proof_link_shown'
    | 'proof_link_pick'
    | 'proof_link_cant'
@@ -11,6 +13,9 @@ export type ProofLinkEvent =
    | 'proof_link_send'
    | 'proof_link_sent'
    | 'proof_link_more_opened'
+   // After a send: how many papers are enough, need more, are being read, or they can't get; and a tap on "add" of one that needs more.
+   | 'proof_rows_seen'
+   | 'proof_row_more_tap'
    | 'proof_link_failed';
 
 const KNOWN_Q = new Set(['q_job', 'q_payday', 'q_abroad', 'q_company', 'q_contact']);

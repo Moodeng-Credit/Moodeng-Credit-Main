@@ -2,8 +2,8 @@
 // "Build it"). Before this a link with something missing waited for a person to tap "Ask again" and type what to send.
 //
 // Which links: app_private.links_ask_missing (every 30 minutes, 8 am to 9 pm in Manila) picks the links that
-// app_private.link_mark calls "missing". Never a link with a problem found, about betting, or where they say they can't
-// get the paper: a person decides those.
+// app_private.link_mark calls "missing". Never a link with a problem found or about betting, and never a paper they say
+// they can't get: a person decides those. The other papers on that link are still asked for (2027-01-01).
 // The words: fixed sentences only (missingNote below), never the AI's own words, so they can be read and approved once.
 // What goes out is the "Ask again" message the team's tap sends today ("We need a bit more from you"), with our sentence
 // in the place of the note a person typed. At most twice for one link (public.link_ask_again_by_app); then a person.
@@ -109,6 +109,10 @@ const twoAtMost = (sentences: string[]): string => {
 
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
+/** "I don't have this" on the row: a person decides that one, the app asks only for the rest. Pure. */
+const cantGet = (answers: unknown, i: Item): boolean =>
+   ((answers && typeof answers === 'object' ? answers : {}) as Record<string, Answer>)[i.id]?.missing === true;
+
 /** The rows of the link an ask for this code would be about. Pure. */
 export const rowsAsked = (
    row: { items: unknown; answers?: unknown; files?: unknown; marks?: unknown },
@@ -119,11 +123,11 @@ export const rowsAsked = (
    const hasFile = (i: Item) => files.some((f) => f?.item === i.id && f.path);
    if (code === 'read') {
       const missing = list<ItemMark>(row.marks).filter((m) => m?.mark === 'missing');
-      return items.filter((i) => missing.some((m) => m.item === i.id));
+      return items.filter((i) => !cantGet(row.answers, i) && missing.some((m) => m.item === i.id));
    }
    if (code === 'nothing') {
       const answers = (row.answers && typeof row.answers === 'object' ? row.answers : {}) as Record<string, Answer>;
-      return items.filter((i) => !hasFile(i) && !(answers[i.id]?.text ?? '').trim());
+      return items.filter((i) => !cantGet(row.answers, i) && !hasFile(i) && !(answers[i.id]?.text ?? '').trim());
    }
    if (code === 'history') return items.filter((i) => paperOf(i) === HISTORY);
    if (code === 'payslips') return items.filter((i) => paperOf(i) === PAYSLIPS);
@@ -203,8 +207,10 @@ export const missingNote = (
       return twoAtMost(names.map((n) => SENTENCE.nothing(n!)));
    }
    // Only the link's own papers: a mark on the answer to one of the AI's own questions (ai_1_q1) is not one, and
-   // link_mark does not count it either.
-   const missing = list<ItemMark>(row.marks).filter((m) => m?.mark === 'missing' && items.some((i) => i.id === m.item && open(i)));
+   // link_mark does not count it either. Never the one they say they can't get.
+   const missing = list<ItemMark>(row.marks).filter(
+      (m) => m?.mark === 'missing' && items.some((i) => i.id === m.item && open(i) && !cantGet(row.answers, i))
+   );
    if (!missing.length) return null;
    const out: string[] = [];
    for (const m of missing) {
@@ -218,7 +224,7 @@ export const missingNote = (
             ? days
             : m.need === 'part' && isPayslipRow(item) && more.payslips
               ? more.payslips
-              : m.need === 'other_paper' && isHistory
+              : m.need === 'other_paper' && isHistory && item.id !== 'web_pay_pdf' // its own name says it: the PDF
                 ? otherHistory(item, days, more.months ?? null)
                 : m.need === 'other_paper' && isPayslipRow(item)
                   ? OTHER_PAYSLIPS

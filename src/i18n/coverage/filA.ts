@@ -414,8 +414,8 @@ export const filipinoCoverageA: Record<string, string> = {
 
    // src/components/support/SupportContactsModal.tsx
    'Contact us via': 'Kontakin kami sa',
-   'Live chat': 'Live chat',
-   'Fastest — we reply here and by email': 'Pinakamabilis — sasagot kami rito at sa email',
+   'Open our Page and tap Message': 'Buksan ang Page namin at i-tap ang Message',
+   'Or email': 'O mag-email sa',
    'Support contacts': 'Mga contact ng support',
    'Here are support contacts. Choose a channel and we will help you with your Moodeng account.':
       'Narito ang mga contact ng support. Pumili ng channel at tutulungan ka namin sa Moodeng account mo.',

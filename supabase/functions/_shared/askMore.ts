@@ -11,6 +11,7 @@
 // Switches (telegram_bot_settings): ask_rounds = 1 to 4 (no row = 3; 1 = as before) · request_questions = on | off (no row = on).
 // Pure, except askOnRequest at the end.
 import type { Doubts } from './notAddingUp.ts';
+import { splitAsks, wantedLine, withWanted } from './paperAskWords.ts';
 
 export const ASK_ROUNDS_SWITCH = 'ask_rounds';
 export const REQUEST_QUESTIONS_SWITCH = 'request_questions';
@@ -23,8 +24,23 @@ export const askRounds = (value: string | null | undefined): number => {
 };
 export const requestQuestionsOn = (value: string | null | undefined): boolean => String(value ?? '').trim().toLowerCase() !== 'off';
 
+/**
+ * One thing a question is about, when it is about several (or about one loan): its name as the paper prints it, the amount next to it, and
+ * what we want to know. left = how much is still owed · what = what it is for. The page shows one small box for each; the question's words say
+ * the same for everywhere else (Messenger, an older page). The answer comes back in words, like every other: "SSS Loan (₱905): ₱4,500 left".
+ */
+export type AskItem = { label: string; amount: number; want: 'left' | 'what' };
+/** More than this is asked in words. */
+export const ASK_ITEMS_MAX = 6;
+/** Names of at most 36 letters: six answers have to fit in the 500 letters of one. Every one of them, or none: a list that leaves something out would look complete. Pure. */
+export const askItems = (lines: ReadonlyArray<{ label: string; php: number }>, want: AskItem['want']): { items?: AskItem[] } =>
+   lines.length >= 1 && lines.length <= ASK_ITEMS_MAX && lines.every((l) => l.label.trim() && l.php > 0)
+      ? { items: lines.map((l) => ({ label: cut(l.label), amount: Math.round(l.php), want })) }
+      : {};
+const cut = (s: string) => (s.trim().length > 36 ? `${s.trim().slice(0, 35).trimEnd()}…` : s.trim());
+
 /** Same shape as incomeDocs.ts BorrowerQuestion; not imported, so this file stays light. */
-export type AskQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' | 'photo' };
+export type AskQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' | 'photo'; items?: AskItem[] };
 type Asked = { id: string; en?: string | null; team?: string | null };
 
 /** The round these questions are in: 1, or the highest rN_ among their ids. Pure. */
@@ -112,7 +128,7 @@ export const requestQuestions = (doubts: Doubts | null, ai: readonly AskQuestion
 /** A send we can still ask about: read, undecided or approved by itself, and recent enough to count for a loan. The app shows
  *  what was asked for two weeks after asking (questions_asked_at). Pure. */
 export const OPEN_DAYS = 90;
-export type OpenDoc = { id: string; created_at: string; status: string | null; verdict: string | null; decision: string | null; decided_by: string | null; questions: unknown; answers: unknown };
+export type OpenDoc = { id: string; created_at: string; status: string | null; verdict: string | null; decision: string | null; decided_by: string | null; questions: unknown; answers: unknown; checks?: unknown };
 export const openForQuestions = (d: OpenDoc, now: number): boolean =>
    d.status === 'done' &&
    d.verdict !== 'resend' &&
@@ -133,12 +149,14 @@ export const shownDocs = <D extends { id: string }>(docs: readonly D[], sends: r
    });
 };
 
-export type RequestAsk = { asked: AskQuestion[]; why: 'asked' | 'off' | 'nothing' | 'no_open_paper' | 'failed' };
+/** `wanted` = papers the AI would like: for the team, never asked (paperAskWords.ts). */
+export type RequestAsk = { asked: AskQuestion[]; wanted?: AskQuestion[]; why: 'asked' | 'off' | 'nothing' | 'no_open_paper' | 'failed' };
 /** The lines under the risk check: what was asked, or what the team has to ask because the app could not. Pure. */
 export const requestAskLines = (r: RequestAsk): string[] => {
-   if (!r.asked.length) return [];
+   const wanted = wantedLine(r.wanted ?? []);
+   if (!r.asked.length) return wanted ? [wanted] : [];
    const head = r.why === 'asked' ? '💬 Asked them in the app (their answers come here):' : '💬 Not asked: no open paper of theirs to ask it on. Please ask them:';
-   return [head, ...r.asked.map((q) => `• ${q.en}`)];
+   return [head, ...r.asked.map((q) => `• ${q.en}`), ...(wanted ? [wanted] : [])];
 };
 
 // deno-lint-ignore no-explicit-any
@@ -156,7 +174,7 @@ export const askOnRequest = async (
          svc.from('telegram_bot_settings').select('value').eq('key', REQUEST_QUESTIONS_SWITCH).maybeSingle(),
          svc
             .from('income_documents')
-            .select('id, created_at, status, verdict, decision, decided_by, questions, answers')
+            .select('id, created_at, status, verdict, decision, decided_by, questions, answers, checks')
             .eq('user_id', input.userId)
             .order('created_at', { ascending: false })
             .limit(12)
@@ -169,17 +187,19 @@ export const askOnRequest = async (
          : { data: [], error: null };
       if (sendsError) throw new Error(sendsError.message);
       const before = docs.flatMap((d) => (Array.isArray(d.questions) ? (d.questions as AskQuestion[]) : []));
-      const asked = requestQuestions(input.doubts, input.ai, before);
-      if (!asked.length) return { asked, why: 'nothing' };
+      const { ask: ai, team } = splitAsks(input.ai);
+      const more = team.length ? { wanted: team } : {};
+      const asked = requestQuestions(input.doubts, ai, before);
+      if (!asked.length) return { asked, ...more, why: 'nothing' };
       const doc = shownDocs(docs, (sends ?? []) as PaperSend[]).find((d) => openForQuestions(d, input.now ?? Date.now()));
-      if (!doc) return { asked, why: 'no_open_paper' };
-      if (input.dry) return { asked, why: 'asked' };
+      if (!doc) return { asked, ...more, why: 'no_open_paper' };
+      if (input.dry) return { asked, ...more, why: 'asked' };
       const own = Array.isArray(doc.questions) ? (doc.questions as AskQuestion[]) : [];
-      const save = svc.from('income_documents').update({ questions: [...own, ...asked], answers_reviewed_at: null }).eq('id', doc.id);
+      const save = svc.from('income_documents').update({ questions: [...own, ...asked], answers_reviewed_at: null, ...(team.length ? { checks: withWanted(doc.checks as never, team) } : {}) }).eq('id', doc.id);
       // Decided meanwhile = closed: the team has it.
       const { data: saved, error: saveError } = await (doc.decision == null ? save.is('decision', null) : save.eq('decision', 'approved')).select('id').maybeSingle();
       if (saveError) throw new Error(saveError.message);
-      return { asked, why: saved ? 'asked' : 'no_open_paper' };
+      return { asked, ...more, why: saved ? 'asked' : 'no_open_paper' };
    } catch (err) {
       console.error('request questions failed', err instanceof Error ? err.message : err);
       return { asked: [], why: 'failed' };

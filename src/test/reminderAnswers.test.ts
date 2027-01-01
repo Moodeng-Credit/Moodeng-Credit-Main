@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
-import { reachTeamView } from '@/lib/reach';
 import type * as ReminderAnswersModule from '@/lib/reminderAnswers';
+import { reachTeamView } from '@/lib/reach';
 import {
    ANSWER_COPY,
    answerLang,
-   type AnswerStatus,
-   answerStateFrom,
    ANSWERS_OFF,
+   answerStateFrom,
+   type AnswerStatus,
    cantPayPreviewFrom,
    daysToDueDay,
    devCantPayPreview,
@@ -96,11 +96,13 @@ describe('rules', () => {
       const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
       const loud = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      db.rpc = () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.reminder_answer_state' } });
+      db.rpc = () =>
+         Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.reminder_answer_state' } });
       expect(await real.loadReminderAnswerState()).toEqual(ANSWERS_OFF);
       db.rpc = () => Promise.reject(new Error('network down'));
       expect(await real.loadReminderAnswerState()).toEqual(ANSWERS_OFF);
-      db.rpc = () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.answer_reminder' } });
+      db.rpc = () =>
+         Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.answer_reminder' } });
       expect(await real.answerReminder('l', 'call')).toBe('error');
       expect(loud).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
@@ -118,8 +120,8 @@ describe('rules', () => {
          expect(c.moreDays.length).toBeLessThanOrEqual(30);
          // The paid extension's own words (switch paid_extension) name the extension and its fee on purpose; every
          // other word never promises one.
-         const { needLonger, paidWeek, paidMonth, extendTo, paidLine, extended, includesFee, extendDue, ...rest } = c;
-         void [needLonger, paidWeek, paidMonth, extendTo, paidLine, extended, includesFee, extendDue];
+         const { needLonger, paidWeek, paidMonth, readSign, paidLine, extended, includesFee, extendDue, moreTime, ...rest } = c;
+         void [needLonger, paidWeek, paidMonth, readSign, paidLine, extended, includesFee, extendDue, moreTime];
          expect(JSON.stringify(rest).toLowerCase()).not.toMatch(/extension|extended|guarantee|tier|limit (?:goes|grows)/);
          expect(JSON.stringify(c).toLowerCase()).not.toMatch(/guarantee|tier|limit (?:goes|grows)/);
       }
@@ -150,7 +152,9 @@ const render = async (props: { loanId?: string; daysToDue: number | null; testAc
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
    await act(async () =>
-      root.render(createElement(CantPayCard, { loanId: props.loanId ?? 'loan-1', daysToDue: props.daysToDue, testAccount: props.testAccount }))
+      root.render(
+         createElement(CantPayCard, { loanId: props.loanId ?? 'loan-1', daysToDue: props.daysToDue, testAccount: props.testAccount })
+      )
    );
 };
 const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
@@ -232,7 +236,12 @@ describe('the card', () => {
       await click(byText('Close'));
       act(() => root.unmount());
       box.remove();
-      fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }], numberWrong: true };
+      fake.state = {
+         on: true,
+         phone: '+639170000000',
+         open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }],
+         numberWrong: true
+      };
       await render({ daysToDue: 1 });
       expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We’ll message you today.');
    });
@@ -287,7 +296,11 @@ describe('the card', () => {
       expect(byText('I need more days')).toBeTruthy();
    });
    it('an open answer shows as its state', async () => {
-      fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }] };
+      fake.state = {
+         on: true,
+         phone: '+639170000000',
+         open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }]
+      };
       await render({ daysToDue: 1 });
       expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We call you today.');
    });
@@ -310,9 +323,19 @@ describe('the card', () => {
       fake.state = { on: true, phone: '+639170000000', open: [] };
       await render({ daysToDue: 10, testAccount: true });
       expect(q('cant-pay-card')).toBe(null);
-      expect(real.answerStateFrom({ on: true, phone: null, open: [], any_day: true })).toEqual({ on: true, phone: null, open: [], anyDay: true });
+      expect(real.answerStateFrom({ on: true, phone: null, open: [], any_day: true })).toEqual({
+         on: true,
+         phone: null,
+         open: [],
+         anyDay: true
+      });
       expect(real.answerStateFrom({ on: true, phone: null, open: [] })).toEqual({ on: true, phone: null, open: [] });
-      expect(real.answerStateFrom({ on: true, phone: null, open: [], number_wrong: true })).toEqual({ on: true, phone: null, open: [], numberWrong: true });
+      expect(real.answerStateFrom({ on: true, phone: null, open: [], number_wrong: true })).toEqual({
+         on: true,
+         phone: null,
+         open: [],
+         numberWrong: true
+      });
    });
    it('3 a day: says so; a failed send says try again', async () => {
       fake.status = 'limit';

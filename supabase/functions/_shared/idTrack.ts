@@ -164,12 +164,13 @@ const RESEND_ID: Record<string, string> = {
    scanned_pdf: 'PDF-mu tidak bisa kami baca. Kirim screenshot riwayat transaksimu saja.',
    unsupported_file: 'Jenis foto itu tidak bisa dibuka. Kirim screenshot atau foto JPG/PNG.',
    unreadable: 'Dokumennya kurang jelas. Foto ulang di tempat terang, 4 sudut terlihat dan angkanya tajam.',
-   cut_off: 'Jumlah uangnya terpotong. Kirim file PDF-nya langsung, bukan screenshot-nya. Tidak ada PDF? Kirim halaman lengkap, dengan jumlah dan saldo terlihat di setiap baris.', // ID: native check
+   cut_off: 'Jumlah uangnya terpotong. Kirim lagi halaman lengkapnya, dengan jumlah dan saldo terlihat di setiap baris. Screenshot boleh, file PDF dari aplikasimu juga boleh.', // ID: native check
    garbled_print: 'Foto ini tidak bisa kami pakai: beberapa kata cetaknya salah. Hubungi kami di Facebook untuk lanjut.', // ID: native check
    not_financial: 'Ini bukan mutasi rekening, riwayat e-wallet, atau slip gaji. Kirim salah satunya.',
    old_document: 'Dokumen ini lebih dari 2 bulan. Kirim yang terbaru.',
    short_history: 'Riwayatnya terlalu pendek. Kirim 2–3 bulan terakhir.',
-   no_income: 'Kami tidak melihat uang masuk. Kirim riwayat yang menunjukkan penghasilanmu.'
+   no_income: 'Kami tidak melihat uang masuk. Kirim riwayat yang menunjukkan penghasilanmu.',
+   no_rows: 'Halaman ini tidak berisi daftar uang masuk dan keluar. Kirim rekening koran lengkap, semua halamannya.' // ID: native check
 };
 
 export type IdEvent =

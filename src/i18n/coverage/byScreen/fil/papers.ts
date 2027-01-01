@@ -4,7 +4,10 @@ export const filPapers: Record<string, string> = {
    'We got your paper 💜': 'Natanggap na namin ang papel mo 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Magme-message kami sa iyo kapag may sagot na. Hindi na kailangang i-send ulit.',
-   'You can go back and send your request now.': 'Puwede ka nang bumalik at i-send ang request mo ngayon.',
+   'You can send your request now. We will read your paper after that.':
+      'Puwede mo nang i-send ang request mo ngayon. Babasahin namin ang papel mo pagkatapos.',
+   'We read new papers a few times a day. No need to send it again.':
+      'Ilang beses sa isang araw kami nagbabasa ng bagong papers. Hindi na kailangang i-send ulit.',
    'You can finish your loan request after we read it.': 'Matatapos mo ang loan request mo pagkatapos naming basahin ito.',
    'You can close this page.': 'Puwede mo nang isara ang page na ito.',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
@@ -99,5 +102,9 @@ export const filPapers: Record<string, string> = {
       'Galing sa app o site ang perang ito. I-send ang resibong nagpapakita na ibinigay mo ito sa taong dapat makatanggap.',
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Ingat ka palagi.',
-   'Delete my account': 'I-delete ang account ko'
+   'Delete my account': 'I-delete ang account ko',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'I-drag ang papel mo papunta sa folder',
+   'Drag your papers into the folder': 'I-drag ang mga papel mo papunta sa folder',
+   'Slide to send to the team': 'I-slide para ipadala sa team'
 };

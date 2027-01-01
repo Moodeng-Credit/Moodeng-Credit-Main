@@ -7,7 +7,7 @@ import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
-import { loadDecline, observeLine, runRequestDecline, teamCheckNote } from '../_shared/requestDecline.ts';
+import { loadDecline, observeLine, requestButton, runRequestDecline, teamCheckNote } from '../_shared/requestDecline.ts';
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { postDueMovedLine } from '../_shared/dueMove.ts';
 import { postPaidExtendedLine } from '../_shared/paidExtension.ts';
@@ -27,7 +27,7 @@ import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { sendIdTelegram } from '../_shared/idTrack.ts';
-import { holdCardNote } from '../_shared/requestHoldWords.ts';
+import { holdCardNote, readWaitCardNote } from '../_shared/requestHoldWords.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -322,7 +322,16 @@ serve(async (req) => {
       const loanUrl = buildLoanUrl(loan.id);
       // A request on hold isn't shown to lenders yet: tell the team why, and don't broadcast it.
       const cap = loan.borrower_user_id ? await capStatus(supabase, loan.id).catch(() => null) : null;
+      // Sent before we had read their papers: our software's turn, not "they have not sent the info".
+      const readWait =
+         loan.on_hold_since && loan.on_hold_reason === 'awaiting_proof'
+            ? await supabase.rpc('request_read_message', { p_loan: loan.id, p_kind: 'state' }).then(
+                 ({ data }) => readWaitCardNote((data as { state?: unknown } | null)?.state),
+                 () => null
+              )
+            : null;
       const holdNote =
+         readWait ? readWait :
          loan.on_hold_since && loan.on_hold_reason === 'over_cap'
             ? `🚧 OVER THEIR CAP: cap $${cap?.cap ?? '?'}, $${cap?.inUse ?? '?'} already in use, asking $${loan.loan_amount}.` +
               (cap?.note ? ` Cap note: ${cap.note}` : '') +
@@ -401,7 +410,11 @@ serve(async (req) => {
          const sent = await sendTelegramMessage(adminChatId, adminMessage, {
             // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
             inlineKeyboard: withProfileButton(
-               [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]],
+               [
+                  // Waits for one of us: their request on the dashboard first, with every day and paper.
+                  ...(loan.on_hold_since && loan.on_hold_reason === 'team_check' && loan.borrower_user_id ? [[requestButton(loan.borrower_user_id)]] : []),
+                  [{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]
+               ],
                loan.borrower_user_id
             )
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));

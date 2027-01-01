@@ -34,6 +34,7 @@
 import { gifToPng, isGif } from './gifToPng.ts';
 import { inGroups } from './inGroups.ts';
 import { langOf, questionsOpen } from './messengerIncomeDocReply.ts';
+import { APP_NAMES, daysOnThem, daysWords, lookAtPicture, type PictureLook } from './pictureLook.ts';
 import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
@@ -63,6 +64,8 @@ const START_CHECK_AFTER_MS = 40_000;
 // (2026-12-23). The income_documents trigger (fg_income_documents) keeps the same number.
 export const MAX_FILES = 30;
 const AT_ONCE = 5;
+const LOOKS_AT_ONCE = 8;
+const LOOKS_LIMIT_MS = 45_000;
 const MAX_BYTES = 10 * 1024 * 1024;
 const DOCS_RE = /^\s*docs?\s*[.!]*\s*$/i;
 
@@ -92,8 +95,38 @@ const proofRequiredOn = async (svc: Svc): Promise<boolean> => {
  * The reply to their photos; `waiting`: their pre-screening is open and waits for proof (adds the way back, one link
  * only); otherwise `url`, their website link, says where the next paper goes. Pure.
  */
-export const photoReply = (lang: Lang, n: number, kind: 'photo' | 'file', waiting: boolean, url: string | null = null) =>
-   [REPLY[lang](n, kind), waiting ? BACK_TO_APP[lang] : url ? nextTimeLine(lang, url) : null].filter(Boolean).join('\n\n');
+export const photoReply = (lang: Lang, n: number, kind: 'photo' | 'file', waiting: boolean, url: string | null = null, looks: readonly PictureLook[] = []) =>
+   [REPLY[lang](n, kind), gotDays(lang, looks), waiting ? BACK_TO_APP[lang] : url ? nextTimeLine(lang, url) : null].filter(Boolean).join('\n\n');
+
+/**
+ * A history sent as many screenshots: which days arrived (2026-12-31: a borrower sent 80 pictures in one evening and had to be told by hand,
+ * three times, what we already had). Only what is on these pictures; what is missing is on the loan form's calendar.
+ * FIL + ID: native check. Pure.
+ */
+const gotDays = (lang: Lang, looks: readonly PictureLook[]): string | null => {
+   const got = daysOnThem(looks);
+   if (!got) return null;
+   const app = got.app && APP_NAMES[got.app];
+   const days = daysWords(got.days, lang);
+   return {
+      en: `We got your ${app ? `${app} ` : ''}history for ${days}. No need to send those days again, unless we ask.`,
+      fil: `Nasa amin na ang ${app ? `${app} ` : ''}history mo para sa ${days}. Hindi na kailangang i-send ulit ang mga araw na iyon, maliban kung hingin namin.`,
+      id: `Riwayat ${app ? `${app} ` : ''}kamu untuk ${days} sudah kami terima. Tidak perlu kirim hari-hari itu lagi, kecuali kami minta.`
+   }[lang];
+};
+/** One small look at each picture, for the reply only. Never throws, and never holds the reply up for long. */
+const looksFor = async (svc: Svc, files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): Promise<PictureLook[]> => {
+   try {
+      const { data } = await svc.rpc('gemini_api_key');
+      const key = typeof data === 'string' ? data : null;
+      if (!key) return [];
+      const looks = inGroups([...files], LOOKS_AT_ONCE, (f) => lookAtPicture(key, f));
+      return await Promise.race([looks, new Promise<PictureLook[]>((r) => setTimeout(() => r([]), LOOKS_LIMIT_MS))]);
+   } catch (err) {
+      console.error('messenger photo intake: looks failed', err instanceof Error ? err.message : err);
+      return [];
+   }
+};
 
 const REPLY: Record<Lang, (n: number, kind?: 'photo' | 'file') => string> = {
    en: (n, kind = 'photo') =>
@@ -372,6 +405,7 @@ export async function intakeMessengerPhotos(
    // The payslip screenshot question: the first photo is the answer (no new document).
    if (reason === 'payslip_screenshot') return await answerPayslipScreenshot(svc, userId, contactId, urls);
    const note = reason === 'unasked' ? NOTE_UNASKED : NOTE;
+   const pictures: Array<{ mime: string; bytes: Uint8Array }> = [];
    const kept = await inGroups(urls.slice(0, MAX_FILES), AT_ONCE, async (url) => {
       const img = await downloadProof(url);
       if (!img) return null;
@@ -382,6 +416,7 @@ export async function intakeMessengerPhotos(
          console.error('messenger photo intake: upload failed', error.message);
          return null;
       }
+      pictures.push(img);
       return { path, name: `messenger-${ext === 'pdf' ? 'file' : 'photo'}.${ext}`, mime: img.mime, size: img.bytes.length };
    });
    const saved = kept.filter((f) => f !== null);
@@ -434,7 +469,7 @@ export async function intakeMessengerPhotos(
       .gte('created_at', new Date(Date.now() - 7 * DAY).toISOString())
       .limit(1)
       .maybeSingle();
-   const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open), open ? null : await sendLinkFor(svc, userId)), answers: true });
+   const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open), open ? null : await sendLinkFor(svc, userId), await looksFor(svc, pictures)), answers: true });
    if (!sent.ok) console.error('messenger photo intake: reply failed', sent.reason);
 
    // No team post here: the check posts under their pre-screening card once the AI has seen it, and a photo

@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { pickText } from '@/components/mecha/stepContext';
 
-import { identifySupport, isSupportChatEnabled, openSupportChat } from '@/lib/support/liveChat';
+import { openSupportChat } from '@/lib/support/liveChat';
 import type { HelpTopic } from '@/views/help/helpTopics';
 import { SUPPORT_FACEBOOK_URL, TELEGRAM_URL } from '@/views/support/constants';
 
@@ -14,13 +14,12 @@ import { SUPPORT_FACEBOOK_URL, TELEGRAM_URL } from '@/views/support/constants';
 // The row is the whole point of the redesign. Answering in place fixes the
 // common case, but a canned answer that does not fit your situation is worse
 // than no answer if it dead-ends — so every topic ends with three live ways out,
-// and each one carries the question with it:
+// and each one carries the question with it where it can:
 //
-//   Ask us   → opens the chat with the topic attached; a ticket opens in the
-//              Discord #web-support forum and the team is pinged, and the reply
-//              comes back here in the same chat thread.
+//   Ask us   → our Messenger chat. On an iPhone the question is already written
+//              in the message box; Android and computer links can't carry it.
 //   Telegram → t.me deep link with the question pre-filled as the message.
-//   Facebook → Messenger cannot pre-fill, so we copy the question to the
+//   Facebook → our Page. It cannot pre-fill, so we copy the question to the
 //              clipboard first and say so, which is the closest honest thing.
 
 interface HelpTopicCardProps {
@@ -39,10 +38,7 @@ export default function HelpTopicCard({ topic, locale }: HelpTopicCardProps): JS
    const steps = topic.steps ? ((locale === 'fil' ? topic.steps.fil : topic.steps.en) ?? topic.steps.en) : [];
    const panelId = `help-topic-${topic.id}`;
 
-   const askUs = () => {
-      identifySupport({ data: { from_page: 'Help hub', help_topic: topic.id } });
-      openSupportChat(question);
-   };
+   const askUs = () => openSupportChat(question);
 
    const openFacebook = async () => {
       // Best-effort: if the clipboard is unavailable (older Safari, insecure
@@ -75,7 +71,9 @@ export default function HelpTopicCard({ topic, locale }: HelpTopicCardProps): JS
                <span className="block text-[14px] leading-snug font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">
                   {pickText(topic.title, locale)}
                </span>
-               <span className="line-clamp-2 text-[13px] leading-snug text-[#5b5470] dark:text-[#B5ACBE]">{pickText(topic.subtitle, locale)}</span>
+               <span className="line-clamp-2 text-[13px] leading-snug text-[#5b5470] dark:text-[#B5ACBE]">
+                  {pickText(topic.subtitle, locale)}
+               </span>
             </span>
             <ChevronDown
                className={`h-4 w-4 shrink-0 text-[#8b8299] transition-transform ${isOpen ? 'rotate-180' : ''}`}
@@ -125,16 +123,14 @@ export default function HelpTopicCard({ topic, locale }: HelpTopicCardProps): JS
                         : "Take this question to a person — we'll get back to you."}
                   </p>
                   <div className="mt-2.5 flex flex-wrap gap-2">
-                     {isSupportChatEnabled ? (
-                        <button
-                           type="button"
-                           onClick={askUs}
-                           className="inline-flex items-center gap-1.5 rounded-full bg-[#6c3fe0] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#5c33c8]"
-                        >
-                           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                           {locale === 'fil' ? 'Tanungin kami' : 'Ask us'}
-                        </button>
-                     ) : null}
+                     <button
+                        type="button"
+                        onClick={askUs}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#6c3fe0] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#5c33c8]"
+                     >
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        {locale === 'fil' ? 'Tanungin kami' : 'Ask us'}
+                     </button>
                      <a
                         href={telegramHref}
                         target="_blank"

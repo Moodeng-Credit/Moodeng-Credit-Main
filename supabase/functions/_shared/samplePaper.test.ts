@@ -144,7 +144,8 @@ Deno.test('a photo file that names ChatGPT next to the AI stamp counts as fake; 
    // It stands in the file: no reader is asked, and none is needed.
    const noKey = () => Promise.reject(new Error('not asked'));
    assertEquals((await sampleIn([GPT], [], noKey))?.sample?.words, ['Made with ChatGPT']);
-   assertEquals(await sampleIn([inFile('plain')], [], noKey), { sample: null, printed: [], photos: [], texts: [] });
+   // No key = nobody looked at it: said, never taken for clean.
+   assertEquals(await sampleIn([inFile('plain')], [], noKey), { sample: null, printed: [], photos: [{ read: false, sample: null, printed: null }], texts: [] });
 });
 
 Deno.test('ChatGPT: the team reads it in plain words, not as printed on the paper', () => {

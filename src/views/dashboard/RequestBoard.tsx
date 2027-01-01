@@ -104,6 +104,7 @@ import {
    draftShowsAStep,
    loadKeptLoanTerms,
    loadLoanRequestDraft,
+   loanRequestDraftSavedAt,
    type LoanRequestStepsDone,
    saveKeptLoanTerms,
    saveLoanRequestDraft
@@ -117,10 +118,19 @@ import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
 import { familyTotals } from '@/lib/familyPeople';
 import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
-import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
+import { buildPaydaySplit, type NoDueDay, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
-import { continueRequest, dismissedRequestCard, dismissRequestCard, requestCardId, sentPopupCard, sentRequestCard } from '@/lib/requestStatus';
+import {
+   changedElsewhere,
+   continueRequest,
+   dismissedRequestCard,
+   dismissRequestCard,
+   requestCardId,
+   sentPopupCard,
+   sentRequestCard
+} from '@/lib/requestStatus';
+import { fetchMyRequestStatus } from '@/lib/requestStatusApi';
 import { clearSickAnswers, keptSickAnswers } from '@/lib/sickReason';
 import { saveSickAnswers, useSickQuestions } from '@/lib/sickReasonApi';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
@@ -184,6 +194,8 @@ const LENDER_NOTE_STORAGE_KEY = 'moodeng_lender_note_dismissed';
 const REQUEST_BOARD_PREVIEW_REQUESTS_STORAGE_KEY = 'moodeng-request-board-preview-requests';
 const IS_BORROWER_BASE_WALLET_GATE_ENABLED = true;
 const VERIFIED_REQUEST_BOARD_TOUR_STEP_COUNT = 5;
+/** How long a request that sends itself waits for the look at what changed meanwhile. */
+const AUTO_SEND_LOOK_MS = 3000;
 const UNVERIFIED_REQUEST_BOARD_TOUR_STEP_COUNT = 4;
 const GUEST_REQUEST_BOARD_TOUR_STEP_COUNT = 8;
 const DASHBOARD_TOUR_STEP_COUNT = 3;
@@ -550,6 +562,8 @@ function RequestBoard$() {
    const { locale } = useLocalization();
    const [isSubmitting, setIsSubmitting] = useState(false);
    const [isCheckingReason, setIsCheckingReason] = useState(false);
+   // The whole send, from the first check to the saved request: between two checks nothing said so, and the button was live.
+   const [isSendingRequest, setIsSendingRequest] = useState(false);
    const [reasonWarning, setReasonWarning] = useState('');
    // Synchronous guard — prevents a second click from slipping through before
    // setIsSubmitting(true) has a chance to re-render and disable the button.
@@ -718,11 +732,14 @@ function RequestBoard$() {
    const [payInParts, setPayInParts] = useState(false);
    // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
    const [salaryDay, setSalaryDay] = useState('');
-   // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 1.
+   // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 2.
    // A ref, set as soon as the form knows: the automatic send can run before a state update would re-render here.
    const paydaysRef = useRef<number[]>([]);
-   const setPaydays = useCallback((next: number[]) => {
+   // The days nobody repays on (holidays, their birthday), for that first part.
+   const noDaysRef = useRef<NoDueDay[]>([]);
+   const setPaydays = useCallback((next: number[], noDays: NoDueDay[]) => {
       paydaysRef.current = next;
+      noDaysRef.current = noDays;
    }, []);
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
@@ -739,6 +756,9 @@ function RequestBoard$() {
    // Back from the ID check and now verified, back from proof of income, or "Send my request" on their card: the
    // modal sends the saved request itself.
    const [autoSendLoanRequest, setAutoSendLoanRequest] = useState(false);
+   // First we look whether it was changed or sent somewhere else meanwhile, and what they can borrow now.
+   const [autoSendLooked, setAutoSendLooked] = useState(false);
+   const [requestChanged, setRequestChanged] = useState(false);
    const handleLoanRequestFlowStateChange = useCallback((state: LoanRequestResume) => {
       setLoanRequestFlowState(state);
    }, []);
@@ -1036,7 +1056,26 @@ function RequestBoard$() {
       }
       // Back from proof of income (the last step): send it. The modal waits for fresh income facts,
       // and the gate still runs, so nothing goes out until a document is actually on file.
-      if (draft.sendAfterVerify || draft.sendAfterDocs) setAutoSendLoanRequest(true);
+      if (draft.sendAfterVerify || draft.sendAfterDocs) {
+         setAutoSendLoanRequest(true);
+         const keptAt = loanRequestDraftSavedAt(effectiveUser.id);
+         void Promise.race([
+            Promise.all([fetchMyRequestStatus(), paceState.refresh()]).then(([status]) => status),
+            // No answer: it goes on with what they filled in on this phone, as it always did.
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), AUTO_SEND_LOOK_MS))
+         ]).then((status) => {
+            const changed = changedElsewhere(status, draft.terms, keptAt);
+            if (changed) {
+               setLoanAmount(changed.loanAmount);
+               setTotalRepaymentAmount(changed.totalRepaymentAmount);
+               setReason(changed.reason);
+               setDays(changed.days);
+               setPayInParts(Boolean(changed.payInParts));
+               setRequestChanged(true);
+            }
+            setAutoSendLooked(true);
+         });
+      }
       // Verified and shown the filled-in form once: that's what the kept terms were for. Use them up
       // now, so dismissing the form any way (backdrop, leaving the page) doesn't reopen it on every
       // visit for the next 3 days.
@@ -1084,6 +1123,13 @@ function RequestBoard$() {
       if (!formOpen) void refreshMyRequestRef.current();
    }, [formOpen]);
    const currentStopStep: LoanRequestStopStep = loanRequestFlowState?.stopStep ?? 'terms';
+   const referralCode = (loanRequestFlowState?.referral ?? appliedReferral)?.code ?? null;
+   // Only these three, so typing on a later screen does not put the write off.
+   const { contactsStepDone = false, videoCallStepDone = false, borrowerContextPromptSeen = false } = loanRequestFlowState?.flow ?? {};
+   const stepsDone = useMemo(
+      () => ({ contactsStepDone, videoCallStepDone, borrowerContextPromptSeen }),
+      [contactsStepDone, videoCallStepDone, borrowerContextPromptSeen]
+   );
    // Set once the form hands them off the page (left_for_documents / left_for_id_check), so a last
    // re-render on the way out can't overwrite that with the screen underneath. Reset on the next open.
    const teamDraftHandedOffRef = useRef(false);
@@ -1093,10 +1139,10 @@ function RequestBoard$() {
    useEffect(() => {
       // Not before their loans are in: until then we don't know they have anything left to borrow.
       if (!formOpen || !hasLoadedRequestBoardLoans || !canMirrorTeamDraft || teamDraftHandedOffRef.current) return;
-      pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step: currentStopStep };
+      pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step: currentStopStep, payInParts, referralCode, stepsDone };
       if (teamDraftTimerRef.current !== null) window.clearTimeout(teamDraftTimerRef.current);
       teamDraftTimerRef.current = window.setTimeout(flushTeamDraft, 4000);
-   }, [formOpen, hasLoadedRequestBoardLoans, canMirrorTeamDraft, loanAmount, totalRepaymentAmount, reason, days, currentStopStep, flushTeamDraft]);
+   }, [formOpen, hasLoadedRequestBoardLoans, canMirrorTeamDraft, loanAmount, totalRepaymentAmount, reason, days, currentStopStep, payInParts, referralCode, stepsDone, flushTeamDraft]);
    // Leaving the page (or the form closing) mustn't drop the last few seconds of typing.
    useEffect(() => flushTeamDraft, [flushTeamDraft]);
    useEffect(() => {
@@ -1105,13 +1151,13 @@ function RequestBoard$() {
       else if (!formOpen) flushTeamDraft();
    }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst, requestIn]);
    const writeTeamDraftNow = useCallback(
-      (step: LoanRequestStopStep) => {
+      (step: LoanRequestStopStep, done?: LoanRequestStepsDone) => {
          if (!canMirrorTeamDraft) return;
          teamDraftHandedOffRef.current = true;
-         pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step };
+         pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step, payInParts, referralCode, stepsDone: done ?? stepsDone };
          flushTeamDraft();
       },
-      [canMirrorTeamDraft, days, flushTeamDraft, loanAmount, reason, totalRepaymentAmount]
+      [canMirrorTeamDraft, days, flushTeamDraft, loanAmount, payInParts, reason, referralCode, stepsDone, totalRepaymentAmount]
    );
 
    // The ID check leaves for /verify and Didit, which unmounts this page and the form. Save the terms now (the
@@ -1121,7 +1167,7 @@ function RequestBoard$() {
    const handleVerifyToSend = useCallback((done?: LoanRequestStepsDone) => {
       // Nothing typed yet (e.g. "View status" on an empty form): nothing to keep or send.
       if (!effectiveUser?.id || (!loanAmount && !reason)) return;
-      writeTeamDraftNow('left_for_id_check');
+      writeTeamDraftNow('left_for_id_check', done);
       const flow = done ?? loanRequestFlowState?.flow;
       // Their "About you" answers go on the account now, not with the request: the ID check often ends in another
       // browser (from inside Messenger to Chrome), where this draft isn't, and they'd answer it all again.
@@ -1168,7 +1214,8 @@ function RequestBoard$() {
    // WhatsApp, job, bio and the call are all done by now, so keep the request and send it by itself
    // once they're back with a document sent — they used to come back to a refilled form and had to
    // find Send again (and were told "you don't need to do anything").
-   const handleLeaveForDocuments = useCallback(() => {
+   // `seen` = they went through the terms. Left before that screen: kept and filled in, but they send it themselves.
+   const handleLeaveForDocuments = useCallback((seen: boolean) => {
       if (!effectiveUser?.id || (!loanAmount && !reason)) return;
       writeTeamDraftNow('left_for_documents');
       const flow = loanRequestFlowState?.flow;
@@ -1188,7 +1235,7 @@ function RequestBoard$() {
          },
          borrowerContext: loanRequestFlowState?.borrowerContext ?? { incomeSetup: '', paydayWindow: '', cashGaps: [] },
          profileName: loanRequestFlowState?.profileName ?? '',
-         sendAfterDocs: true
+         ...(seen ? { sendAfterDocs: true } : { prefillOnly: true })
       });
    }, [appliedReferral, days, effectiveUser?.id, loanAmount, loanRequestFlowState, payInParts, reason, totalRepaymentAmount, writeTeamDraftNow]);
 
@@ -1321,7 +1368,7 @@ function RequestBoard$() {
    };
 
    /** Every check the "Apply" button makes, then the form. `beforeOpen` runs only when the form really opens. */
-   const openLoanForm = async (beforeOpen?: () => void) => {
+   const openLoanForm = async (beforeOpen?: (available: number) => void) => {
       if (isOpeningLoanRequest) return;
       if (idNeedsOnboarding) {
          navigate(ID_PATHS.onboarding);
@@ -1344,7 +1391,7 @@ function RequestBoard$() {
 
          // Not ID-checked yet: that is the last step of sending, so the request they started opens filled in here too.
          if (!isWorldIdVerified) {
-            beforeOpen?.();
+            beforeOpen?.(freshAvailable);
             setShowModal(true);
             return;
          }
@@ -1365,7 +1412,7 @@ function RequestBoard$() {
          if (!(await ensureCanCreateLoanRequest())) {
             return;
          }
-         beforeOpen?.();
+         beforeOpen?.(freshAvailable);
          setShowModal(true);
       } finally {
          window.setTimeout(() => setIsOpeningLoanRequest(false), 180);
@@ -1379,23 +1426,28 @@ function RequestBoard$() {
       const request = myRequest.read?.request;
       if (request?.stage !== 'draft' || !effectiveUser?.id) return;
       const isReady = myRequest.card?.key === 'ready' || myRequest.card?.items.some((item) => item.kind === 'video') === true;
-      await openLoanForm(() => {
-         const { terms, draft } = continueRequest(request, loadLoanRequestDraft(effectiveUser.id));
+      await openLoanForm((available) => {
+         const { terms, draft, check } = continueRequest(request, loadLoanRequestDraft(effectiveUser.id), Date.now(), available);
          setLoanAmount(terms.loanAmount);
          setTotalRepaymentAmount(terms.totalRepaymentAmount);
          setReason(terms.reason);
          setDays(terms.days);
          setPayInParts(Boolean(terms.payInParts));
          setSkipWhichLoan(true);
-         if (!draft) return;
          setAppliedReferral(draft.referral);
          setLoanRequestResume({
-            flow: { ...draft.flow, showPapersStep: !isReady },
+            flow: { ...draft.flow, showPapersStep: !isReady && !check },
+            check,
             referral: draft.referral,
             borrowerContext: draft.borrowerContext,
             profileName: draft.profileName
          });
-         if (isReady) setAutoSendLoanRequest(true);
+         // Never by itself with an amount or a day that no longer holds.
+         // The card shows the team's copy, read just now.
+         if (isReady && !check) {
+            setAutoSendLooked(true);
+            setAutoSendLoanRequest(true);
+         }
       });
    };
    const continueMyRequestRef = useRef(continueMyRequest);
@@ -1421,6 +1473,7 @@ function RequestBoard$() {
 
    const handleLoanModalBackdropPress = useCallback(() => {
       keepForCard();
+      setRequestChanged(false);
       setShowModal(false);
    }, [keepForCard]);
    const handleCloseModal = useCallback(() => {
@@ -1430,6 +1483,7 @@ function RequestBoard$() {
       setLoanRequestResume(null);
       setLoanRequestFlowState(null);
       setAutoSendLoanRequest(false);
+      setRequestChanged(false);
       // Terms already sent off to the ID check, closed while the ID is still being checked: keep
       // them so the form comes back filled in once verified — but no longer send it by itself.
       const draft = effectiveUser?.id ? loadLoanRequestDraft(effectiveUser.id) : null;
@@ -2028,6 +2082,7 @@ function RequestBoard$() {
       // This closes the window where a second click can slip through while the first is in-flight.
       if (isSubmittingRef.current || isSubmitting) return;
       isSubmittingRef.current = true;
+      setIsSendingRequest(true);
 
       try {
          const borrowerWallet = walletOverrideRef.current ?? effectiveUser.walletAddress?.trim();
@@ -2172,13 +2227,13 @@ function RequestBoard$() {
          }
          setReasonWarning('');
 
-         // "In 2 parts": half back on a payday + 1 near halfway (else halfway), half on the date. Only where the form offered it.
+         // "In 2 parts": half back on a payday + 2 near halfway (else halfway), half on the date. Only where the form offered it.
          const repaymentSchedule =
             payInParts &&
             !isIdPegged &&
             canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10)) &&
-            splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10))
-               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)
+            splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10), noDaysRef.current)
+               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current, noDaysRef.current)
                : undefined;
 
          // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
@@ -2271,6 +2326,7 @@ function RequestBoard$() {
          // Always release the synchronous guard when handleSubmit finishes.
          // doCreateLoan manages isSubmitting state separately for the loading UI.
          isSubmittingRef.current = false;
+         setIsSendingRequest(false);
       }
    };
 
@@ -2320,6 +2376,7 @@ function RequestBoard$() {
          clearKeptLoanTerms();
          setLoanRequestResume(null);
          setLoanRequestFlowState(null);
+         setRequestChanged(false);
          setSearchLoan('');
          setCustomAmount('');
          setFilters(getDefaultRequestFilters());
@@ -3346,7 +3403,7 @@ function RequestBoard$() {
                         handleSubmit={handleSubmit}
                         onReferralApplied={setAppliedReferral}
                         onReferralRedeemed={handleReferralRedeemed}
-                        isSubmitting={isSubmitting || isCheckingReason}
+                        isSubmitting={isSubmitting || isCheckingReason || isSendingRequest}
                         availableCreditLimit={availableCreditLimit}
                         extraAgreed={!oldLoan?.extra}
                         oldLoanExtra={oldLoanExtra}
@@ -3364,7 +3421,8 @@ function RequestBoard$() {
                         onFlowStateChange={handleLoanRequestFlowStateChange}
                         onVerifyToSend={handleVerifyToSend}
                         onLeaveForDocuments={handleLeaveForDocuments}
-                        autoSubmit={autoSendLoanRequest}
+                        autoSubmit={autoSendLoanRequest && autoSendLooked}
+                        changedElsewhere={requestChanged}
                         onAutoSubmitStarted={handleAutoSubmitStarted}
                         onBackdropPress={handleLoanModalBackdropPress}
                         keepsChecking={myRequest.on === true}

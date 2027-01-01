@@ -91,7 +91,7 @@ export const viAboutYou: Record<string, string> = {
    '4/5 · What you owe.': '4/5 · Khoản bạn đang nợ.',
    '5/5 · This loan.': '5/5 · Khoản vay này.',
    'Still the same?': 'Vẫn như cũ chứ?',
-   'What do you do?': 'Bạn làm gì?',
+   'What is your main income?': 'Thu nhập chính của bạn là gì?',
    'I sell things': 'Tôi bán hàng',
    'No work now': 'Hiện không có việc',
    'How long in this job?': 'Bạn làm việc này bao lâu rồi?',

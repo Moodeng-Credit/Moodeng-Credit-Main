@@ -1,0 +1,83 @@
+/* The repayment day: the row of days on the card (RepayWeekStrip) and the calendar sheet (RepayDaySheet).
+   Everything is in its final state without these rules, so reduced motion only leaves things out. */
+
+.repay-sheet,
+.repay-scrim {
+   animation: repay-fade 120ms ease-out backwards;
+}
+.repay-out .repay-sheet,
+.repay-out .repay-scrim {
+   animation: repay-fade-out 120ms ease-in both;
+}
+
+@keyframes repay-fade {
+   from {
+      opacity: 0;
+   }
+}
+
+/* Focus inside the day: the app's own ring for buttons sits outside it, and the scrolling part would cut it off. */
+.repay-sheet [role='gridcell'] button:focus-visible {
+   outline: 2px solid #8336f0 !important;
+   outline-offset: -2px;
+}
+.repay-sheet [data-selected] button:focus-visible {
+   outline-color: #fdfcfd !important;
+   outline-offset: -5px;
+}
+
+.repay-says {
+   animation: repay-fade 120ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+   .repay-scrim {
+      animation-duration: 260ms;
+   }
+   .repay-sheet {
+      animation: repay-rise 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+   }
+   .repay-out .repay-scrim {
+      animation-duration: 180ms;
+   }
+   .repay-out .repay-sheet {
+      animation: repay-drop 180ms ease-in both;
+   }
+
+   /* The hop from payday to the due day: each day on the way lights for 90 ms (--hop = which one), then it lands. */
+   .repay-hop {
+      animation: repay-hop 90ms linear calc(var(--hop) * 90ms) both;
+   }
+   .repay-land {
+      animation: repay-fade 120ms ease-out calc(var(--hop) * 90ms) backwards;
+   }
+   .repay-hopped .repay-says {
+      animation-delay: calc(var(--hop) * 90ms + 120ms);
+   }
+}
+
+@keyframes repay-rise {
+   from {
+      transform: translateY(100%);
+   }
+}
+@keyframes repay-drop {
+   to {
+      transform: translateY(100%);
+   }
+}
+@keyframes repay-fade-out {
+   to {
+      opacity: 0;
+   }
+}
+@keyframes repay-hop {
+   0%,
+   100% {
+      opacity: 0;
+   }
+   30%,
+   70% {
+      opacity: 1;
+   }
+}

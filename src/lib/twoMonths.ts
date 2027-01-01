@@ -2,15 +2,19 @@
 // The pure part of how the screens explain it: which days we have, which are missing, and the words.
 // Several files count together, so somebody who sent one month is asked for the missing days only, never to start over.
 import { dayMonthIn, type OtherLanguage } from '@/lib/otherLanguages';
-import type { PapersLanguage } from '@/lib/papersStep';
+import type { PapersLanguage, SawApp } from '@/lib/papersStep';
 
 export const TWO_MONTHS_LABEL = 'Two months of GCash or bank history';
 export const isTwoMonths = (p: { id: string; label: string }): boolean => p.id === 'papers_history' && p.label === TWO_MONTHS_LABEL;
 
 /** Days, first and last included, YYYY-MM-DD. */
 export type DayRange = { from: string; to: string };
-/** The 62 days that count, and the ones we have seen (my_papers_for). */
-export type HistoryWindow = DayRange & { seen: DayRange[] };
+/**
+ * The days that count, and the ones we have seen (my_papers_for): 62 up to today, or 30. The 30 end where their list ends when that is
+ * not too long ago (history_until), so `to` can be a day before today. app = one month: where those came from,
+ * as = how the newest file of them was sent.
+ */
+export type HistoryWindow = DayRange & { seen: DayRange[]; app?: SawApp; as?: 'photos' | 'pdf' };
 
 const DAY = 86_400_000;
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -32,8 +36,10 @@ export function parseHistoryWindow(raw: unknown): HistoryWindow | null {
 
 /** A hole of one or two days (a quiet weekend) is not worth asking for: 56 of the 62 days are enough. */
 const SMALL_HOLE = 2;
-/** The days still to send, oldest first. Pure. */
-export function missingDays(w: HistoryWindow): DayRange[] {
+/** One month: 28 of its 30 days are enough, so two days in all may stay out. More, and what we ask for would not finish it. */
+export const MONTH_SPARE = 2;
+/** The days still to send, oldest first. spare = how many days may be left out in all; none given = every small hole. Pure. */
+export function missingDays(w: HistoryWindow, spare = Infinity): DayRange[] {
    const out: DayRange[] = [];
    let next = w.from;
    for (const s of w.seen) {
@@ -41,12 +47,24 @@ export function missingDays(w: HistoryWindow): DayRange[] {
       if (s.to >= next) next = plus(s.to, 1);
    }
    if (next <= w.to) out.push({ from: next, to: w.to });
+   let left = spare;
+   const leaveOut = (days: number) => {
+      if (days > left) return false;
+      left -= days;
+      return true;
+   };
+   const small = new Set(
+      out
+         .filter((r) => length(r) <= SMALL_HOLE)
+         .sort((a, b) => length(a) - length(b))
+         .filter((r) => leaveOut(length(r)))
+   );
    return out
-      .filter((r) => length(r) > SMALL_HOLE)
+      .filter((r) => !small.has(r))
       .map((r) => {
          // 62 days back from 30 Nov is 30 Sep: "1 Oct to 31 Oct" is the statement they can send.
          const first = plus(r.from, 1);
-         return first.endsWith('-01') && r.from === w.from ? { ...r, from: first } : r;
+         return first.endsWith('-01') && r.from === w.from && r.from < r.to && leaveOut(1) ? { ...r, from: first } : r;
       });
 }
 
@@ -64,6 +82,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const shortDay = (day: string): string => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 /** 61 days before today in the Philippines: the first of the 62 days (papers_check says the same). Pure. */
 export const twoMonthsFrom = (now = new Date()): string => plus(new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10), -61);
+
+/** The last 30 days in the Philippines, today included. Pure. */
+export const lastMonthTo = (now = new Date()): DayRange => {
+   const to = plus(twoMonthsFrom(now), 61);
+   return { from: plus(to, -29), to };
+};
 
 /** The app they must send from (they signed a betting limit), from the server's hint. Pure. */
 export const sameApp = (hint: string): 'GCash' | 'Maya' | null =>
@@ -192,36 +216,5 @@ export const TWO_MONTHS_COPY: Record<PapersLanguage, TwoMonthsWords> = {
    }
 };
 
-/** The tray for a history: they add photos, add more, and say when that is all. */
-export const TRAY_COPY: Record<
-   PapersLanguage,
-   {
-      added: (n: number) => string;
-      more: string;
-      done: string;
-      full: (max: number) => string;
-      remove: (n: number) => string;
-      showAll: string;
-      both: string;
-   }
-> = {
-   en: {
-      added: (n) => `${n} added`,
-      more: 'Add more',
-      done: 'Done, check them',
-      full: (max) => `That’s ${max}, the most at one time. Check these first, then add the rest.`,
-      remove: (n) => `Remove file ${n}`,
-      showAll: 'Show all files',
-      both: 'We have both months'
-   },
-   // FIL: native check (all of it)
-   fil: {
-      added: (n) => `${n} na ang na-add`,
-      more: 'Mag-add pa',
-      done: 'Tapos na, i-check na',
-      full: (max) => `Hanggang ${max} lang sa isang send. I-check muna ito, tapos i-add ang iba.`,
-      remove: (n) => `Alisin ang file ${n}`,
-      showAll: 'Ipakita lahat ng file',
-      both: 'Kumpleto na ang dalawang buwan'
-   }
-};
+/** The history row once it is done. FIL: native check */
+export const BOTH_MONTHS: Record<PapersLanguage, string> = { en: 'We have both months', fil: 'Kumpleto na ang dalawang buwan' };

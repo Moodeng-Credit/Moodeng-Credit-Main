@@ -49,9 +49,10 @@ export interface LoanRequestFlowState {
    videoCallStepDone: boolean;
    borrowerContextPromptSeen: boolean;
    /**
-    * On the papers step (papers_rule): the form is filled and they are sending papers. Kept to the end of the
-    * Manila day so a reload from the photo picker, or coming back later that day, opens the step again
-    * (nothing is sent by itself: they still tap "Send request"). Missing on older drafts = no.
+    * On the papers step (papers_rule): the form is filled and they are sending papers. To the end of the Manila day a
+    * reload from the photo picker, or coming back later that day, opens the step again (nothing is sent by itself:
+    * they still tap "Send request"). After that it is kept as if they had closed the form (closedOnPapers), for the
+    * same week: the page is often thrown away while they get a paper. Missing on older drafts = no.
     */
    showPapersStep?: boolean;
 }
@@ -87,7 +88,7 @@ export interface LoanRequestDraft {
     */
    prefillOnly?: boolean;
    /**
-    * Closed on the papers step while the "Your request" card is on (@/lib/requestStatus): the form does not open by
+    * Left on the papers step on an earlier day, or closed on it while the "Your request" card is on (@/lib/requestStatus): the form does not open by
     * itself, the card on the board brings them back to the same step. Kept as long as that card shows.
     */
    closedOnPapers?: boolean;
@@ -157,9 +158,13 @@ export function loadLoanRequestDraft(userId: string): LoanRequestDraft | null {
       : record?.sendAfterVerify || record?.sendAfterDocs || record?.prefillOnly
         ? SEND_AFTER_VERIFY_TTL_MS
         : LOAN_REQUEST_DRAFT_TTL_MS;
-   const isStale =
-      typeof record?.savedAt !== 'number' ||
-      (Date.now() - record.savedAt > ttl && !(record.flow?.showPapersStep === true && Date.now() < endOfManilaDay(record.savedAt)));
+   const savedAt = typeof record?.savedAt === 'number' ? record.savedAt : null;
+   const isPast = savedAt === null || Date.now() - savedAt > ttl;
+   // Left on the papers step without closing the form: today it opens by itself, after that only their card opens it.
+   const leftOnPapers = savedAt !== null && isPast && record?.flow?.showPapersStep === true;
+   const isLeftToday = leftOnPapers && Date.now() < endOfManilaDay(savedAt);
+   const isLeftBefore = leftOnPapers && !isLeftToday && Date.now() - savedAt <= CLOSED_ON_PAPERS_TTL_MS;
+   const isStale = isPast && !isLeftToday && !isLeftBefore;
    if (!record || record.v !== SCHEMA_VERSION || record.userId !== userId || isStale || !record.flow || !record.terms) {
       // A mismatch on account or version is a good moment to drop the dead record; a fresh draft for
       // a *different* signed-in user shouldn't be wiped, so only clear when it isn't a live one.
@@ -176,8 +181,18 @@ export function loadLoanRequestDraft(userId: string): LoanRequestDraft | null {
       ...(record.sendAfterVerify ? { sendAfterVerify: true } : {}),
       ...(record.sendAfterDocs ? { sendAfterDocs: true } : {}),
       ...(record.prefillOnly ? { prefillOnly: true } : {}),
-      ...(record.closedOnPapers ? { closedOnPapers: true } : {})
+      ...(record.closedOnPapers || isLeftBefore ? { closedOnPapers: true } : {})
    };
+}
+
+/** When this phone last kept their draft, or null. For telling which copy is newer (requestStatus.ts changedElsewhere). */
+export function loanRequestDraftSavedAt(userId: string): number | null {
+   try {
+      const record = JSON.parse(getStore()?.getItem(STORAGE_KEY) ?? 'null') as Partial<StoredDraft> | null;
+      return record?.userId === userId && typeof record.savedAt === 'number' ? record.savedAt : null;
+   } catch {
+      return null;
+   }
 }
 
 /** Drop any saved draft. Called on submit, on close, and on sign-out. Never throws. */

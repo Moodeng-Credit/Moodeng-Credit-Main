@@ -35,6 +35,7 @@ const COPY = {
       private: 'Rahasia. Hanya tim Moodeng yang bisa melihatnya.',
       send: (n: number) => `Kirim ${n} file`,
       addFirst: 'Tambah dokumen dulu',
+      most: (n: number) => `Sudah ${n}, paling banyak untuk sekali kirim. Kirim ini dulu, lalu tambahkan sisanya.`, // ID: native check
       badType: 'Pakai foto atau PDF',
       tooBig: 'Maks 10 MB',
       sending: (done: number, all: number) => `Mengirim ${done}/${all}…`,
@@ -49,7 +50,6 @@ const COPY = {
       back: 'Kembali',
       next: 'Lanjut',
       questions: {
-         questionOf: (n: number, total: number) => (total > 1 ? `Pertanyaan ${n} dari ${total}` : 'Satu pertanyaan'),
          answerLabel: 'Jawabanmu',
          answerHint: 'Tulis jawabanmu',
          answerHintFile: 'Tidak bisa kirim? Tulis alasannya',
@@ -75,6 +75,7 @@ const COPY = {
       private: 'Private. Only the Moodeng team sees it.',
       send: (n: number) => `Send ${n} ${n === 1 ? 'file' : 'files'}`,
       addFirst: 'Add a document first',
+      most: (n: number) => `That’s ${n}, the most at one time. Send these first, then add the rest.`,
       badType: 'Use a photo or PDF',
       tooBig: 'Max 10 MB',
       sending: (done: number, all: number) => `Sending ${done}/${all}…`,
@@ -89,7 +90,6 @@ const COPY = {
       back: 'Back',
       next: 'Continue',
       questions: {
-         questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
          answerLabel: 'Your answer',
          answerHint: 'Type your answer',
          answerHintFile: 'Can’t send it? Tell us why',
@@ -146,6 +146,7 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
    const [status, setStatus] = useState<IncomeDocStatus | undefined>(undefined);
    const [picking, setPicking] = useState(false);
    const [picked, setPicked] = useState<Picked[]>([]);
+   const [overFull, setOverFull] = useState(false);
    const [note, setNote] = useState('');
    const [sending, setSending] = useState<{ done: number; all: number } | null>(null);
    const [error, setError] = useState('');
@@ -176,6 +177,7 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
 
    const addFiles = (list: FileList | null) => {
       if (!list?.length) return;
+      setOverFull(picked.length + list.length > MAX_FILES);
       const next = Array.from(list)
          .slice(0, MAX_FILES - picked.length)
          .map((file, i) => ({
@@ -262,6 +264,7 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
                        addFiles={{ onClick: () => setPicking(true), label: t.addMore }}
                        ask={{ doc: status.id, total: open.length, open }}
                        copy={t.questions}
+                       language={lang}
                        onAnswer={answer}
                        place="id_income_question"
                     />
@@ -315,7 +318,10 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
                      <button
                         aria-label={`× ${p.file.name}`}
                         className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"
-                        onClick={() => setPicked((prev) => prev.filter((x) => x.key !== p.key))}
+                        onClick={() => {
+                           setOverFull(false);
+                           setPicked((prev) => prev.filter((x) => x.key !== p.key));
+                        }}
                         type="button"
                      >
                         <X aria-hidden="true" className="size-4" strokeWidth={3} />
@@ -325,6 +331,11 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
             </ul>
          ) : null}
 
+         {overFull ? (
+            <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+               {t.most(MAX_FILES)}
+            </p>
+         ) : null}
          {picked.length < MAX_FILES ? (
             <label className="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#ffbe1a] bg-white px-4 text-[17px] font-bold text-[#6b4a00] active:scale-[0.99] dark:bg-transparent dark:text-[#ffd36b]">
                <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />

@@ -38,7 +38,8 @@ vi.mock('react-redux', async (real) => ({
 }));
 vi.mock('@/hooks/usePreKycGate', async (real) => ({
    ...(await real<object>()),
-   fetchPrescreenPath: async () => ({ on_path: true, status: 'open', decision: null })
+   fetchPrescreenPath: async () => ({ on_path: true, status: 'open', decision: null }),
+   readPrescreenPath: async () => ({ on_path: true, status: 'open', decision: null })
 }));
 vi.mock('@/lib/privacyConsent', () => ({ usePrivacyConsent: () => ({ needed: false, on: false, version: '', done: () => undefined }) }));
 vi.mock('@/lib/aboutYou', async (real) => ({
@@ -81,7 +82,7 @@ class FakeRecorder {
    }
 }
 
-const FAILED = 'Could not send. Check your connection and tap Next again.';
+const FAILED = 'Could not send. Check your connection and try again.';
 const FAILED_PAPERS = 'Could not send your files. Check your connection and tap Send again.';
 let container: HTMLDivElement;
 let root: Root;
@@ -187,7 +188,7 @@ describe('a video that does not go up', () => {
       await start();
       failing(/\.mp4$/, 1);
       await record();
-      await click('Next', TRIES);
+      await click('Send my video', TRIES);
       expect(text()).toContain('What is this loan for?');
       expect([paths(/\.wav$/).length, paths(/\.mp4$/).length]).toEqual([1, 2]);
       expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: paths(/\.mp4$/)[1], audio: paths(/\.wav$/)[0] });
@@ -197,10 +198,10 @@ describe('a video that does not go up', () => {
       await start();
       failing(/\.mp4$/, 2);
       await record();
-      await click('Next', TRIES);
+      await click('Send my video', TRIES);
       expect(text()).toContain(FAILED);
       expect([text().includes('What is this loan for?'), savedAnswers().length, server.invoke.mock.calls.length]).toEqual([false, 0, 0]);
-      await click('Next');
+      await click('Send my video');
       expect(text()).toContain('What is this loan for?');
       expect([paths(/\.wav$/).length, paths(/\.mp4$/).length]).toEqual([1, 3]);
       expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: paths(/\.mp4$/)[2], audio: paths(/\.wav$/)[0] });
@@ -210,9 +211,9 @@ describe('a video that does not go up', () => {
       await start();
       failing(/\.mp4$/, 99);
       await record();
-      await click('Next', TRIES);
+      await click('Send my video', TRIES);
       expect(text()).toContain(FAILED);
-      await click('Next', TRIES);
+      await click('Send my video', TRIES);
       expect(text()).toContain('What is this loan for?');
       expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: null, audio: paths(/\.wav$/)[0] });
       expect(events('video_not_sent').at(-1)).toEqual({ q: 'intro', sound: true, went_on: true });
@@ -221,13 +222,13 @@ describe('a video that does not go up', () => {
       await start();
       failing(/./, 99);
       await record();
-      await click('Next', 2 * TRIES);
+      await click('Send my video', 2 * TRIES);
       expect(text()).toContain(FAILED);
       failing(/\.mp4$/, 99);
-      await click('Next', TRIES);
+      await click('Send my video', TRIES);
       expect(text()).toContain(FAILED);
       expect(savedAnswers()).toEqual([]);
-      await click('Next', TRIES);
+      await click('Send my video', TRIES);
       expect(text()).toContain('What is this loan for?');
       expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: null, audio: paths(/\.wav$/).at(-1) });
    }, 15_000);
@@ -236,7 +237,7 @@ describe('a video that does not go up', () => {
       failing(/./, 99);
       await record();
       for (let tap = 0; tap < 2; tap += 1) {
-         await click('Next', 2 * TRIES);
+         await click('Send my video', 2 * TRIES);
          expect(text()).toContain(FAILED);
       }
       expect(savedAnswers()).toEqual([]);

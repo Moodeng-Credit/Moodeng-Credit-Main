@@ -38,7 +38,7 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefini
 import { currencyOf, PER_USD } from './foreignPay.ts';
 import { cutOffRefused, type Extracted, type IncomeProofRead, loanRows, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
-import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
+import { pictureOfNoPaper, UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { NO_LINE_NO_DATE } from './historyDates.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
@@ -239,7 +239,7 @@ export const classifyRead = (
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
       // Refused for its cut-off amounts (incomeDocs cutOffRefused, never with the switch off): the photo is clear, so the card asks for the whole page, not a clearer one.
       const cut = cutOffRefused(r.doc);
-      if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [], ...(cut ? { cut: true } : {}) };
+      if (!reason || (BLUR.test(reason) && !pictureOfNoPaper(reason)) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [], ...(cut ? { cut: true } : {}) };
       return { problem: 'wrong_doc', docWord: docWordOf(docType, reason), docKind: docKindOf(docType, reason), rows: [] };
    }
    const rows = r.doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0);

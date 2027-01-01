@@ -282,6 +282,9 @@ export default function TodayCard({
    const refresh = () => {
       void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
       void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
+      // In Moodeng's place the room and the hub show the same feed and balance.
+      void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.hub });
+      void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.wardrobe });
    };
 
    const doSpin = () =>

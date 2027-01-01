@@ -1,11 +1,12 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { postDiscord } from './discord.ts';
-import { sendEmail } from './email.ts';
 import { BETTING_RULE, PROMISE_ITEM } from './proofRequests.ts';
-import { sendPushToUser } from './pushDelivery.ts';
-import { sendMessengerMessage } from './sendpulse.ts';
-import { sendTelegramMessage } from './telegram.ts';
+import { BUTTON, emailHtml, senders, type Senders } from './proofSend.ts';
+
+// The mail look and the ways out live in proofSend.ts, a small file with nothing of the paper checks behind it,
+// so a function that only sends a message does not have to carry them. They are passed on here for old imports.
+export { emailHtml, senders };
+export type { Senders };
 
 // Proof guard (see the proof_guard migration): the team asked a borrower for info with a proof link and nothing
 // came in. public.proof_guard_sweep() decides what is due and removes the request when its time is up; this file
@@ -20,7 +21,6 @@ import { sendTelegramMessage } from './telegram.ts';
 // would do, sends and changes nothing), {"proof_fund_anyway": id} (the team's post when someone funds without it).
 
 const ADMIN_URL = 'https://moodeng.app/admin/proof-requests';
-const BUTTON = 'Send my info';
 
 /** 'elsewhere' (something came in, or our system asked for more by itself) and 'review_due' (sent, not reviewed) are for the team only. */
 export type GuardAction = 'remind' | 'last_call' | 'remove' | 'remind_funded' | 'elsewhere' | 'review_due';
@@ -126,13 +126,6 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
    return [head, ...wants, asked, told, next].filter(Boolean).join('\n');
 };
 
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const emailHtml = (title: string, body: string, url: string, button = BUTTON) =>
-   `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#100733;font-size:15px;line-height:1.55;">` +
-   `<p style="margin:0 0 16px;font-weight:700;font-size:18px;">${escapeHtml(title)}</p>` +
-   `<p style="margin:0 0 20px;">${escapeHtml(body).replace(/\n/g, '<br>')}</p>` +
-   `<p style="margin:0 0 20px;"><a href="${url}" style="display:inline-block;background:#6010d2;color:#fff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:600;">${escapeHtml(button)}</a></p>` +
-   `<p style="margin:0;">The Moodeng Credit team</p></div>`;
 
 type Borrower = {
    id: string;
@@ -144,9 +137,6 @@ type Borrower = {
    notif_account_activity: boolean | null;
 };
 
-/** The ways out, replaceable in tests. */
-export const senders = { push: sendPushToUser, messenger: sendMessengerMessage, email: sendEmail, telegram: sendTelegramMessage, discord: postDiscord };
-export type Senders = typeof senders;
 
 const personOf = (u: Pick<Borrower, 'username' | 'display_name'> | null, id: string) =>
    u?.display_name?.trim() || (u?.username ? `@${u.username}` : id.slice(0, 8));
@@ -243,7 +233,7 @@ export const postBackOnBoard = async (supabase: SupabaseClient, id: string, out:
    if (!row) return { ok: false, error: 'not found' };
    const [{ data: user }, { data: loan }, { data: next }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
-      supabase.from('loans').select('on_hold_since').eq('borrower_user_id', row.user_id).eq('loan_status', 'Requested').is('funded_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('loans').select('id, on_hold_since').eq('borrower_user_id', row.user_id).eq('loan_status', 'Requested').is('funded_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('proof_requests').select('items').eq('user_id', row.user_id).eq('status', 'open').eq('created_by', BETTING_RULE).order('created_at', { ascending: false }).limit(1).maybeSingle()
    ]);
    const byItself = row.reviewed_by === 'Papers last check';
@@ -255,6 +245,14 @@ export const postBackOnBoard = async (supabase: SupabaseClient, id: string, out:
       : byItself
         ? `✅ Last check: ${personOf(user, row.user_id)}'s papers are all in and read, and nothing is open.`
         : `✅ ${personOf(user, row.user_id)}'s info is OK${row.reviewed_by ? ` (${row.reviewed_by})` : ''}.`;
+   // Held for a proof of income Claude has not read, or that is not enough: said, so nobody looks for a mistake.
+   const { data: read } = loan?.on_hold_since
+      ? await supabase.rpc('request_read_message', { p_loan: loan.id, p_kind: 'state' }).then(
+           (r) => r,
+           () => ({ data: null })
+        )
+      : { data: null };
+   const readState = (read as { state?: string } | null)?.state;
    // It can be held again in the same moment: the promise comes after the proof, and a person looks at a little betting.
    const now = !loan?.on_hold_since
       ? 'Their loan request is back on the board.'
@@ -262,7 +260,11 @@ export const postBackOnBoard = async (supabase: SupabaseClient, id: string, out:
         ? 'Their loan request waits until they sign the promise that they don’t gamble. We sent it to them.'
         : byItself && bet
           ? `The app now asks them about ₱${Number(bet.bet?.php ?? 0).toLocaleString('en-US')} of betting. Their request waits for that answer.`
-          : 'Their loan request still waits: see Admin → Requests.';
+          : readState === 'unread'
+            ? 'Their loan request still waits until Claude has read their proof of income. It goes up by itself when it is good.'
+            : readState === 'needs' || readState === 'question'
+              ? 'Their loan request still waits for a clearer proof of income: the app asks them.'
+              : 'Their loan request still waits: see Admin → Requests.';
    const known = byItself && row.review_note ? `\nGood to know: ${row.review_note}` : '';
    await tellTeam(supabase, `${what} ${now}${known}`, out);
    return { ok: true };
@@ -292,7 +294,9 @@ export const postPapersWaiting = async (supabase: SupabaseClient, id: string, ou
    if (!row || row.status !== 'submitted') return { ok: false, error: 'not waiting' };
    // "later": a row the papers rule only keeps until it may ask (a file not read yet, the team in the chat, night). Nobody's work.
    // "enough": asked for 3 times already and still not here. The app stops asking: a person decides (20261230064000).
-   const items = ((row.items ?? []) as Array<{ id?: string; label?: string; later?: string; enough?: boolean }>).filter((i) => !i.later);
+   // "claude": in Claude's waiting line, read at the next batch. A tap on "Looks good" would let an unread paper through
+   // (20261231235500, app_private.papers_for_person: the database calls again when a person has to look).
+   const items = ((row.items ?? []) as Array<{ id?: string; label?: string; later?: string; enough?: boolean; claude?: boolean }>).filter((i) => !i.later && !i.claude);
    if (!items.length) return { ok: false, error: 'nothing to look at yet' };
    const names = (list: typeof items) =>
       list

@@ -4,6 +4,8 @@
 // same words, and nobody asks a fourth time in one day. No list (an older database, an error, a shape we don't know) =
 // null, and the caller does what it did before.
 
+import { isWantedNote } from './paperAskWords.ts';
+
 export type DayRange = { from: string; to: string };
 export type HistoryAccount = 'gcash' | 'maya' | 'bank';
 /** A file that came in and is not read yet. `door`: 'form' | 'documents' | 'messenger_file' | 'messenger'. */
@@ -152,6 +154,8 @@ export const paperOf = (item: { id: string; kind?: string | null; paper_kind?: s
       case 'cf_bank':
       case 'wallet':
       case 'bank':
+      // Their GCash history as a PDF (webPayAsk.ts).
+      case 'web_pay_pdf':
          return HISTORY;
       case 'papers_payslips':
       case 'cf_payslips':
@@ -189,7 +193,7 @@ export const historyAccount = (needed: StillNeeded | null | undefined): HistoryA
  * nor a bank statement ('bank') for a wallet's; the other history items take any. Pure.
  */
 export const itemTakes = (itemId: string, account: HistoryAccount | null): boolean =>
-   !account || (itemId === 'wallet' ? account !== 'bank' : itemId === 'bank' ? account === 'bank' : true);
+   !account || (itemId === 'wallet' ? account !== 'bank' : itemId === 'web_pay_pdf' ? account === 'gcash' : itemId === 'bank' ? account === 'bank' : true);
 
 /** Asked 3 times or more in the last 24 hours. Pure. */
 export const askedTooOften = (needed: StillNeeded | null | undefined, paper: string | null): boolean => (paperIn(needed, paper)?.asked ?? 0) >= ASKED_ENOUGH;
@@ -199,7 +203,7 @@ export const notAskedOf = (needed: StillNeeded, paper: string): NotAsked => {
 };
 const NOT_AGAIN = 'Not asked again: ';
 /** Our own line for the team below: never given to an AI that writes to them, or it becomes a question again. Pure. */
-export const isNotAskedLine = (words: string): boolean => words.startsWith(NOT_AGAIN);
+export const isNotAskedLine = (words: string): boolean => words.startsWith(NOT_AGAIN) || isWantedNote(words);
 /** For the team, on the read. Pure. */
 export const notAskedLine = (n: NotAsked): string => `${NOT_AGAIN}asked ${n.asked} times in the last 24 hours (${n.label}). A person decides.`;
 
@@ -254,6 +258,12 @@ const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'rea
 
 /** We hold it, complete, whichever door it came in by. Pure. */
 export const weHold = (needed: StillNeeded | null | undefined, paper: string | null): boolean => paperIn(needed, paper)?.done === true;
+
+/** The row itself asks for it now: nothing sent, or what they sent needs one fix. Pure. */
+export const rowAsks = (needed: StillNeeded | null | undefined, paper: string | null): boolean => {
+   const p = paperIn(needed, paper);
+   return !!p && !p.done && !waits(p);
+};
 
 /** Not complete, but they sent it or answered about it and a person or our reader has it. Pure. */
 export const waitsWithUs = (needed: StillNeeded | null | undefined, paper: string | null): boolean => {

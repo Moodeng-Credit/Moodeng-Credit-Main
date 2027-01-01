@@ -1,14 +1,9 @@
-import { type ChangeEvent, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
+
+import type { LoanFlow } from '@/hooks/useLoanFlow';
 
 import { toLocalDateString } from '@/utils/dateFormatters';
 
-import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
-import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
-import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
-import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
-import SuccessModal from '@/views/dashboard/components/SuccessModal';
-import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
-import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { loanDealSample } from '@/lib/loanDeal';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
@@ -16,6 +11,13 @@ import { openLoanFirst } from '@/lib/openLoanFirst';
 import type { RequestCard } from '@/lib/requestStatus';
 import type { LoanAccessStatus, User } from '@/types/authTypes';
 import { LoanStatus, RepaymentStatus } from '@/types/loanTypes';
+import { useBadPhone } from '@/views/dashboard-v2/badPhone';
+import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
+import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
+import LoanRequestModal, { type LoanRequestResume } from '@/views/dashboard/components/LoanRequestModal';
+import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
+import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
+import SuccessModal from '@/views/dashboard/components/SuccessModal';
 
 // DEV-only screenshot harness for the loan-request flow (terms → bio page 1 → bio page 2).
 // Mounts LoanRequestModal with a mock verified borrower that has no saved bio context, so the
@@ -66,23 +68,57 @@ const PREVIEW_STATUS: Record<string, RequestCard> = {
    two: { key: 'team', now: 1, items: [] }
 };
 
+const previewResume = (isOver: boolean): LoanRequestResume => ({
+   flow: {
+      showReferralStep: false,
+      showBorrowerContextStep: false,
+      bioPage: 1,
+      showContactsStep: false,
+      showVideoCallStep: false,
+      contactsStepDone: true,
+      videoCallStepDone: false,
+      borrowerContextPromptSeen: true,
+      showPapersStep: false
+   },
+   referral: null,
+   borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+   profileName: '',
+   check: { date: true, ...(isOver ? { amount: true } : {}) }
+});
+
 export default function LoanRequestPreview() {
+   useBadPhone();
    const clickOutsideRef = useRef<HTMLDivElement>(null);
    const successRef = useRef<HTMLDivElement>(null);
-   const [loanAmount, setLoanAmount] = useState('');
+   const [loanAmount, setLoanAmount] = useState(() => (new URLSearchParams(window.location.search).has('oldday') ? '15' : ''));
    const [totalRepaymentAmount, setTotalRepaymentAmount] = useState('');
    const [reason, setReason] = useState('');
-   const [days, setDays] = useState('');
+   // ?oldday: back from the "Your request" card with a pay-back day that has passed (&left=10: over the limit too).
+   const backWithOldDay = new URLSearchParams(window.location.search).has('oldday');
+   // One object for good: the form applies each resume once.
+   const resume = useRef(backWithOldDay ? previewResume(new URLSearchParams(window.location.search).has('left')) : null).current;
+   const [days, setDays] = useState(backWithOldDay ? '2026-12-20' : '');
    const [salaryDay, setSalaryDay] = useState('');
    // ?parts turns on "In 2 parts" (loans over $60).
    const [payInParts, setPayInParts] = useState(() => new URLSearchParams(window.location.search).has('parts'));
    // ?sent opens straight on the "Request sent" popup.
    const [submitted, setSubmitted] = useState(() => new URLSearchParams(window.location.search).has('sent'));
+   // ?slow: the send takes 5 seconds, so what the form shows meanwhile can be looked at.
+   const [sending, setSending] = useState(false);
+   const send = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!new URLSearchParams(window.location.search).has('slow')) return setSubmitted(true);
+      setSending(true);
+      window.setTimeout(() => {
+         setSending(false);
+         setSubmitted(true);
+      }, 5000);
+   };
    const today = toLocalDateString();
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const params = new URLSearchParams(window.location.search);
    // ?unverified renders the not-yet-verified state (verify blocker + inert submit button).
-   const showVerify = params.has('unverified');
+   const showVerify = params.has('unverified') || params.has('locked');
    // ?flow=open|call|approval picks the borrower flow (default open). In call/approval,
    // ?access=none|pending|rejected renders the Connect gate (PART 1 / the "reviewing" card) — a
    // gated flow defaults to 'none', i.e. a brand-new borrower. ?referral adds the referral card.
@@ -91,10 +127,16 @@ export default function LoanRequestPreview() {
    const withReferral = params.has('referral');
    // ?linked: Messenger + WhatsApp already on the account, so the flow skips the contacts step (it needs live keys).
    const linked = params.has('linked');
+   // ?second: "Which do you use most?" (WhatsApp or Viber) before the request goes out. Nothing is saved here.
+   const second = params.has('second');
+   // ?locked: still setting up (no wallet yet), so the form shows but can't be filled in.
+   const locked = params.has('locked');
    const previewUser: User = {
       ...PREVIEW_BORROWER,
+      ...(locked ? { isWorldId: 'INACTIVE', walletAddress: undefined } : {}),
       loanAccessStatus: access,
-      ...(linked ? { hasMessengerLink: true, whatsappVerified: true } : {})
+      ...(linked ? { hasMessengerLink: true, whatsappVerified: true } : {}),
+      ...(params.has('short') ? { profession: 'Cashier' } : {})
    };
 
    const owed = openLoanFirst(PREVIEW_OWED[params.get('owe') ?? ''] ?? []);
@@ -149,15 +191,20 @@ export default function LoanRequestPreview() {
                days={days}
                today={today}
                handleDays={(e: ChangeEvent<HTMLInputElement>) => setDays(e.target.value)}
-               handleSubmit={() => setSubmitted(true)}
-               isSubmitting={false}
+               handleSubmit={send}
+               isSubmitting={sending}
                availableCreditLimit={Number(params.get('left') ?? 15)}
                extraAgreed={deal !== null}
                oldLoanExtra={oldLoan ? 1 : (deal?.extra ?? 0)}
                creditInUse={params.has('left')}
                canUseReferralBoost={withReferral}
-               requireBorrowerContextStep
+               // ?short: nothing is asked after the terms, so the terms send the request.
+               requireBorrowerContextStep={!params.has('short')}
                startOnReferralStep={withReferral}
+               previewSecondContact={second}
+               resume={resume}
+               // ?changed: the request was changed on another phone before it could send itself.
+               changedElsewhere={params.has('changed')}
                loanFlow={flow}
             />
          ) : null}

@@ -18,7 +18,10 @@ import type { PandesalClaim } from '@/views/pandesal/types';
 import { wornOutfit } from '@/views/pandesal/wardrobe';
 
 export const BAKERY_PATH = '/bakery';
+/** Moodeng's place (the address keeps its old name: links to it are out there). */
 export const WAIT_HUB_PATH = '/while-you-wait';
+/** The bakery opened at Moodeng's wardrobe. */
+export const WARDROBE_HASH = 'wardrobe';
 
 /** Dashboard: the Pandesal basket chip "42 · Trade" with a "+$1 ready" / "Claim" badge ("Boost ready" while raises are hidden). */
 export function PandesalBasketChip({ className = '' }: { className?: string }) {
@@ -386,17 +389,31 @@ export function PlayEntryCard({ className = '' }: { className?: string }) {
    );
 }
 
-/** Account page: a quiet "Games" row while the games (or the hub) are on; nothing otherwise. */
+/** Dashboard hero: Moodeng is the door to her place ("Visit Moodeng") while the hub is on; null = the hero as before. */
+export const usePlaceDoor = (enabled = true): { to: string; label: string; onVisit: () => void } | null => {
+   const { locale } = useLocalization();
+   const api = usePandesalApi();
+   const entry = useEntryState(enabled);
+   if (!entry?.hub) return null;
+   return {
+      to: WAIT_HUB_PATH,
+      label: ht(pdlLang(locale), 'visit'),
+      onVisit: () => api.event('entry_tap', { from: 'dashboard_moodeng' })
+   };
+};
+
+/** Account page: a quiet "Games" row to Moodeng's place (hub on), else to the games; nothing with both off. */
 export function GamesAccountRow() {
    const { locale } = useLocalization();
    const navigate = useNavigate();
+   const hub = useEntryState()?.hub;
    const play = usePlayEntry();
    if (!play) return null;
    return (
       <button
          type="button"
          data-testid="games-account-row"
-         onClick={() => navigate(play.to)}
+         onClick={() => navigate(hub ? WAIT_HUB_PATH : play.to)}
          className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
       >
          <span className="flex items-center gap-3">

@@ -24,6 +24,7 @@ import { toBase64 } from './base64.ts';
 import { fileMarkers } from './fileForensics.ts';
 import type { WordsPhoto } from './garbledWords.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { askAgain, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
 import { MADE_WITH_CHATGPT, madeWithTool } from './paperChecks.ts';
 import { afterSecondLook, type Printed, printedInText, toPrinted, worthSecondLook } from './paperFake.ts';
 
@@ -40,8 +41,6 @@ export const sampleModeFrom = (rows: unknown): SampleMode =>
 export const SAMPLE_FLAG = 'sample_paper';
 /** Orange: one soft sign, a person looks. */
 export const SAMPLE_LOOK_FLAG = 'sample_paper_look';
-/** Photos read per send. */
-export const SAMPLE_MAX_PHOTOS = 12;
 
 const PAY_PAPER = '(?:payslip|pay slip|pay stub|paystub|payroll|salary slip|certificate of employment|employment certificate|employment record|proof of income)';
 /** On their own enough. */
@@ -60,6 +59,9 @@ const SOFT: Record<string, RegExp> = {
    no_proof: /\b(?:do not use|not to be used|not for use|must not be used)(?: \w+){0,3} (?:as|for) (?:an? )?(?:official )?(?:proof|evidence) of (?:income|employment|salary)\b/,
    changed: /\b(?:company|employer|name|names|date|dates|amount|amounts|details)\b.{0,60}\b(?:changed|edited|replaced|modified) as (?:you )?requested\b/
 };
+
+/** The strict list, for supabase/queries/sample_words_in_copies.sql: samplePaper.test.ts holds that file to it. */
+export const SAMPLE_LIST = { clear: CLEAR, soft: SOFT };
 
 const plain = (s: string): string =>
    s
@@ -131,18 +133,20 @@ Next to that, for every paper:
 Reply with JSON only: {"lines":[""],"addresses":[""],"company":null,"paid":null,"name":null,"employee_no":null}`;
 
 const READ_MS = 45_000;
+/** All looks of a send are done by then (incomeDocs.ts waits 100 s for them). */
+const LOOK_MS = 90_000;
 /** One photo: the lines about the paper itself, and what else is printed on it. */
 export type PrintRead = { lines: string[]; printed: Printed };
-type ReadPrint = (photo: WordsPhoto) => Promise<PrintRead | null>;
+type ReadPrint = (photo: WordsPhoto, ms?: number) => Promise<PrintRead | null>;
 /** One read by Gemini; null = no answer. Never throws. */
 export const readLinesWith =
    (key: string): ReadPrint =>
-   async (photo) => {
+   async (photo, ms = READ_MS) => {
       try {
          const res = await geminiFetch(key, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(READ_MS),
+            signal: AbortSignal.timeout(ms),
             body: JSON.stringify({
                systemInstruction: { parts: [{ text: SYSTEM }] },
                contents: [
@@ -183,32 +187,58 @@ export type PaperPrint = {
    sample: SampleFound | null;
    printed: Printed[];
    /** The same for each photo that was looked at, and each PDF's text, so a find can be shown on its own file (fileChecks.ts). */
-   photos?: Array<{ /** Its place in the send. */ file?: number; /** false = the reader gave no answer. */ read: boolean; sample: SampleFound | null; printed: Printed | null }>;
+   photos?: Array<{ /** Its place in the send. */ file?: number; /** false = the reader gave no answer, the first time or for the second read of a find: nobody knows what is printed on it. */ read: boolean; sample: SampleFound | null; printed: Printed | null }>;
    texts?: Array<{ words: boolean; sample: SampleFound | null; printed: Printed }>;
 };
 /** A photo of a send, or one inside a PDF of it. `file` = which file of the send it is. */
 export type PrintPhoto = WordsPhoto & { file?: number };
 /**
  * One photo. A find is read a second time: a sample must be seen by both reads, and an example address the second read
- * does not see is left out. No answer the second time: the address stays, because all it does is ask a person to look.
+ * does not see is left out. No answer the second time: the address stays, because all it does is ask a person to look, and a
+ * sample is not known: the photo counts as not looked at (notLooked.ts), never as clean and never for the automatic no.
  */
-const lookAt = async (photo: PrintPhoto, read: ReadPrint): Promise<{ file?: number; read: boolean; sample: SampleFound | null; printed: Printed | null }> => {
-   const first = await read(photo).catch(() => null);
+const lookAt = async (photo: PrintPhoto, readOnce: ReadPrint, time: LookTime): Promise<{ file?: number; read: boolean; sample: SampleFound | null; printed: Printed | null }> => {
+   const read = (p: PrintPhoto) => askAgain((ms) => readOnce(p, ms), READ_MS, time);
+   const first = await read(photo);
    const on = { ...(photo.file === undefined ? {} : { file: photo.file }), read: first !== null };
    if (!first) return { ...on, sample: null, printed: null };
    const signs = signsIn(first.lines);
    const address = worthSecondLook(first.printed);
    if (!sampleOf(signs) && !address) return { ...on, sample: null, printed: first.printed };
-   const second = await read(photo).catch(() => null);
+   // A sign is asked about until there is an answer; an example address only once more, as before.
+   const second = sampleOf(signs) ? await read(photo) : await readOnce(photo).catch(() => null);
    return {
       ...on,
+      ...(sampleOf(signs) && !second ? { read: false } : {}),
       sample: sampleOf(signs) ? sampleOf(inBoth(signs, signsIn(second?.lines ?? []))) : null,
       printed: address && second ? afterSecondLook(first.printed, second.printed) : first.printed
    };
 };
+/**
+ * The printed words our main reader copied off a paper (Extracted): its fields and its rows, never what it says about the paper
+ * (unreadable_reason, visual_anomalies). Pure.
+ */
+export const copiedWords = (extracted: unknown): string[] => {
+   const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+   const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : []);
+   const x = obj(extracted);
+   const words = [x, ...list(x.accounts)].flatMap((a) => [...list(a.fields).flatMap((f) => [f.value, f.source_text]), ...list(a.transactions).flatMap((t) => [t.description, t.source_text])]);
+   return [...new Set(words.filter((w): w is string => typeof w === 'string' && w.trim() !== ''))];
+};
+/**
+ * The same strict list over that copy. A sign there which the look did not show in both its reads is for a person, never more: the
+ * automatic no needs both reads of the look. Null = nothing, or the look has found it itself. Pure.
+ */
+export const sampleInCopy = (extracted: unknown, look: SampleFound | null): SampleFound | null => {
+   const found = look ? null : sampleOf(signsIn(copiedWords(extracted)));
+   return found && { level: 'look', words: found.words };
+};
+
 /** The worst find over all photos and PDF texts of a send, and what is printed on them. Never throws. */
-export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly string[], read: ReadPrint): Promise<PaperPrint> => {
-   const seen = await Promise.all(photos.slice(0, SAMPLE_MAX_PHOTOS).map((photo) => lookAt(photo, read)));
+export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly string[], read: ReadPrint, time: LookTime = { until: Date.now() + LOOK_MS }): Promise<PaperPrint> => {
+   // More photos than are read: those are not looked at either.
+   const over = photos.slice(LOOK_MAX_PHOTOS).map((p) => ({ ...(p.file === undefined ? {} : { file: p.file }), read: false, sample: null, printed: null }));
+   const seen = [...(await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), LOOK_SIDE_BY_SIDE, (photo) => lookAt(photo, read, time))), ...over];
    const inTexts = texts.map((t) => ({ words: t.trim().length > 0, sample: sampleOf(signsIn(t.split('\n'))), printed: printedInText(t) }));
    const found = [...inTexts, ...seen].map((s) => s.sample).filter((f): f is SampleFound => f !== null);
    return {
@@ -219,13 +249,17 @@ export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly s
    };
 };
 
-/** No key = the PDF texts only. Null = could not look at all. Never throws. */
+/** The photos nobody knows about. A look that did not come back at all = every one. A sample found = none: that decides. Pure. */
+export const openPhotos = (print: PaperPrint | null, photos: readonly PrintPhoto[]): Array<{ file?: number }> =>
+   print?.sample ? [] : print?.photos ? print.photos.filter((p) => !p.read) : [...photos];
+
+/** No key = the PDF texts only, and every photo not looked at. Null = could not look at all. Never throws. */
 export const sampleIn = async (photos: readonly PrintPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<PaperPrint | null> => {
    try {
       const made = madeWithChatGpt(photos);
       if (made) return { sample: made, printed: texts.map(printedInText) };
       const key = photos.length ? await keyOf().catch(() => null) : null;
-      return await readPrint(key ? photos : [], texts, key ? readLinesWith(key) : () => Promise.resolve(null));
+      return key ? await readPrint(photos, texts, readLinesWith(key)) : await readPrint(photos, texts, () => Promise.resolve(null), { until: 0 });
    } catch {
       return null;
    }

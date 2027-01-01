@@ -36,7 +36,8 @@ const supa = vi.hoisted(() => {
       afterChange: null as unknown,
       changeFails: false,
       noBillOk: false,
-      nameOk: true
+      nameOk: true,
+      user: null as string | null
    };
    const rpcCalls: Array<{ fn: string; args: unknown }> = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
@@ -94,6 +95,7 @@ const supa = vi.hoisted(() => {
    const client = new Proxy({} as Record<string, unknown>, {
       get(_t, p) {
          if (p === 'rpc') return rpc;
+         if (p === 'auth' && state.user) return { getUser: () => Promise.resolve({ data: { user: { id: state.user } }, error: null }) };
          return chain;
       }
    });
@@ -249,9 +251,14 @@ describe('the IncomeAskStep ("show your income", Not now)', () => {
    it('switch off: as today, at the front of the form', async () => {
       journey.done = true;
       ask.value = { dashboard: false, loanRequest: true, required: false, reason: 'no_proof' };
-      await open(modalProps());
+      const onLeaveForDocuments = vi.fn();
+      await open(modalProps({ onLeaveForDocuments }));
       expect(container.querySelector('[data-testid=income-ask-step]')).not.toBeNull();
       expect(container.textContent).toContain('Not now');
+      // Before the terms were on the screen: what they send there never makes the request go out by itself.
+      const add = [...container.querySelectorAll('[data-testid=income-ask-step] button')].find((b) => !b.textContent?.includes('Not now'));
+      await act(async () => (add as HTMLElement).click());
+      expect(onLeaveForDocuments).toHaveBeenCalledExactlyOnceWith(false);
    });
    it('switch on: replaced by the papers step (no "Not now" for these people)', async () => {
       journey.done = true;
@@ -280,8 +287,6 @@ describe('a history: add 10, add 10 more, then check them', () => {
    };
    const on = (over: object = {}) => ({ on: true, park: true, two_months: { over: 20, have: false }, papers: [{ ...HISTORY, ...over }] });
    const $ = (id: string) => container.querySelector(`[data-testid=${id}]`) as HTMLElement | null;
-   const shots = (n: number, from: string) =>
-      Array.from({ length: n }, (_, i) => new File(['x'], `${from}${i}.png`, { type: 'image/png', lastModified: 1 }));
    const choose = async (files: File[]) => {
       const input = $('paper-input-papers_history') as HTMLInputElement;
       Object.defineProperty(input, 'files', { value: files, configurable: true });
@@ -298,40 +303,119 @@ describe('a history: add 10, add 10 more, then check them', () => {
       URL.revokeObjectURL ??= () => undefined;
       supa.state.papers = on();
    });
-   it('nothing goes before "Done"; then all of it, and the tray is empty', async () => {
-      const api = await import('@/lib/papersApi');
-      const sent = vi.spyOn(api, 'sendPaper').mockResolvedValue({ ok: true });
-      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
-      await submit();
-      await choose(shots(10, 'a'));
-      expect($('file-tray')?.textContent).toContain('10 added');
-      await choose(shots(10, 'b'));
-      expect($('file-tray')?.textContent).toContain('20 added');
-      expect($('tray-all')?.textContent).toBe('+11');
-      expect(sent).not.toHaveBeenCalled();
-      await tap('tray-done');
-      expect(sent).toHaveBeenCalledTimes(1);
-      expect(sent.mock.calls[0][1]).toHaveLength(20);
-      expect($('file-tray')).toBeNull();
-      sent.mockRestore();
+   // All pictures at once, sorted (George, 2026-12-31: "so they can just mass dump as many photos as they want"). The name of a
+   // made-up file says what the look finds on it: "<kind> <app> <from> <to>".
+   const sorting = async (batches: 'ok' | 'stops' = 'ok') => {
+      const up = await import('@/app/documents/incomeDocUpload');
+      const look = await import('@/lib/pictureSortApi');
+      supa.state.user = 'u1';
+      vi.spyOn(up, 'uploadPaper').mockImplementation((_u, f) =>
+         Promise.resolve({ path: `u1/${f.name}`, name: f.name, mime: f.type, size: f.size })
+      );
+      vi.spyOn(look, 'fetchUnsent').mockResolvedValue([]);
+      const dropped = vi.spyOn(look, 'dropPictures').mockResolvedValue();
+      vi.spyOn(look, 'lookAt').mockImplementation((path, name) => {
+         const [kind, app, from, to] = name.replace(/( #\d+)?\.png$/, '').split(' ');
+         return Promise.resolve({ path, name, mime: 'image/png', size: 1, hash: name.replace(/ #\d+/, ''), kind: kind as 'money_history', app: app ?? null, from: from ?? null, to: to ?? from ?? null, have: false }); // prettier-ignore
+      });
+      const sent = vi
+         .spyOn(up, 'submitPaperBatches')
+         .mockImplementation((_p, files, _t, onIn) =>
+            batches === 'ok'
+               ? (onIn?.(0, files.length), Promise.resolve({ ok: true, count: files.length, id: 'd1' }))
+               : (onIn?.(0, 10), Promise.resolve({ ok: false, error: 'failed', sent: 10 }))
+         );
+      return { sent, dropped };
+   };
+   const addAll = async (files: File[]) => {
+      const input = $('sorter-input') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      await act(async () => {
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settle(400);
+   };
+   const dayAgo = (n: number) => new Date(Date.now() + 8 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
+   const page = (n: number, tag = '') =>
+      new File(['x'], `money_history maribank ${dayAgo(n)}${tag}.png`, { type: 'image/png', lastModified: 1 });
+   const days = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => page(from + i));
+   const over20 = { ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 };
+   afterEach(() => {
+      supa.state.user = null;
+      vi.restoreAllMocks();
    });
-   it('it stops halfway: what went in leaves the tray, the rest is one tap away', async () => {
-      const api = await import('@/lib/papersApi');
-      const sent = vi.spyOn(api, 'sendPaper').mockResolvedValue({ ok: false, error: 'failed', sent: 10 });
-      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+
+   it('41 at once from the history row: none is refused, and the button names the open days', async () => {
+      const { sent } = await sorting();
+      await open(over20);
       await submit();
-      await choose(shots(12, 'a'));
-      await tap('tray-done');
-      expect($('file-tray')?.textContent).toContain('2 added');
-      expect(container.textContent).toContain('That didn’t send. Try again.');
-      sent.mockRestore();
+      await choose([...days(0, 19), ...days(30, 50)]);
+      await settle(400);
+      expect($('paper-sorter')?.querySelector('[data-pile=papers_history]')?.getAttribute('data-pictures')).toBe('41');
+      // 10 days in the middle and the oldest 11 (10 when the oldest one is the last day of a month).
+      expect($('paper-sorter')?.textContent).toMatch(/Only 2[01] days are missing/);
+      expect($('sorter-add')?.textContent).toMatch(/^Add \d+\s\w+ to \d+\s\w+ and \d+\s\w+ to \d+\s\w+$/);
+      expect(sent).not.toHaveBeenCalled();
+      // The rest: all 62 days, one tap, one paper, oldest day first.
+      await addAll([...days(20, 29), ...days(51, 61)]);
+      expect($('paper-sorter')?.textContent).toContain('Everything is here');
+      await tap('sorter-send');
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0][0]).toBe('papers_history');
+      const names = sent.mock.calls[0][1].map((f) => f.name);
+      expect(names).toHaveLength(62);
+      expect(names).toEqual([...names].sort());
+   });
+   it('mixed papers go to their own rows; doubles and what we do not need stay out, and are taken away', async () => {
+      const { sent, dropped } = await sorting();
+      supa.state.papers = {
+         on: true,
+         park: true,
+         two_months: { over: 20, have: false },
+         papers: [
+            { ...HISTORY, state: 'missing' },
+            { ...PAYSLIPS, state: 'missing' }
+         ]
+      };
+      await open(over20);
+      await submit();
+      const paper = (name: string) => new File(['x'], `${name}.png`, { type: 'image/png', lastModified: 1 });
+      await addAll([paper('payslip'), ...days(0, 61), paper('other'), page(3, ' #2'), paper('payslip #1')]);
+      const pile = (id: string) => $('paper-sorter')?.querySelector(`[data-pile=${id}]`)?.getAttribute('data-pictures');
+      expect([pile('papers_history'), pile('papers_payslips')]).toEqual(['62', '1']);
+      expect($('paper-sorter')?.textContent).toContain('3 left out: 2 sent twice, 1 we don’t need');
+      await tap('sorter-send');
+      expect(sent.mock.calls.map((c) => [c[0], c[1].length])).toEqual([
+         ['papers_history', 62],
+         ['papers_payslips', 1]
+      ]);
+      expect(dropped).toHaveBeenCalledTimes(1);
+      expect(dropped.mock.calls[0][0]).toHaveLength(3);
+      expect($('sorter-start-over')).toBeNull();
+   });
+   it('it stops halfway: what went in is off the list, the rest is one tap away', async () => {
+      await sorting('stops');
+      await open(over20);
+      await submit();
+      await addAll(days(0, 61));
+      await tap('sorter-send');
+      expect($('paper-sorter')?.querySelector('[data-pile=papers_history]')?.getAttribute('data-pictures')).toBe('52');
+      expect($('paper-sorter')?.textContent).toContain('That didn’t send. Try again.');
+   });
+   it('"Send request" waits while pictures are on the list', async () => {
+      await sorting();
+      supa.state.papers = on({ state: 'waiting_team' });
+      await open(over20);
+      await submit();
+      expect(($('papers-send') as HTMLButtonElement | null)?.disabled ?? false).toBe(false);
    });
    it('a blurry batch and days missing: both are said', async () => {
       const window = { from: '2026-10-23', to: '2026-12-23', seen: [{ from: '2026-11-23', to: '2026-12-23' }] };
       supa.state.papers = on({ state: 'not_enough', code: 'unreadable', from: '2026-10-23', window });
       await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
       await submit();
-      expect($('paper-fix')?.textContent).toBe('We can’t read this. Send a clearer one.Now add 23 Oct to 22 Nov.');
+      expect($('paper-fault')?.textContent).toContain('We can’t read your history');
+      expect($('paper-fix')?.textContent?.replaceAll('\u00a0', ' ')).toBe('Send a clearer one.Now add 23 Oct to 22 Nov.');
    });
 });
 
@@ -426,6 +510,74 @@ describe('papers step: back after a reload (draft resume)', () => {
       expect(container.querySelector('[data-testid=paper-papers_payslips]')?.getAttribute('data-state')).toBe('reading');
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
+   it.each([
+      ['no answer (no signal): the draft and the team’s copy still say the papers step', undefined, true],
+      ['nothing left on it: they no longer do', { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] }, false]
+   ])('%s', async (_name, answer, kept) => {
+      supa.state.papers = answer as typeof supa.state.papers;
+      const onFlowStateChange = vi.fn();
+      const props = modalProps({ resume, onFlowStateChange });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      const last = onFlowStateChange.mock.calls.at(-1)![0];
+      expect(last.flow.showPapersStep).toBe(kept);
+      expect(last.stopStep === 'papers').toBe(kept);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   const missing = { on: true, park: true, papers: [{ ...HISTORY, done: false, state: 'missing' }] };
+   it('the day they had picked stays, not the suggested one', async () => {
+      supa.state.papers = missing;
+      const props = modalProps({ resume, days: '2026-12-10T00:00:00.000Z' });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(props.handleDays).not.toHaveBeenCalled();
+   });
+   it.each<[string, { amount?: true; date: true }]>([
+      ['the day', { date: true }],
+      ['over the limit', { amount: true, date: true }]
+   ])('from the card with something that no longer holds (%s): that first, then the papers', async (_name, check) => {
+      supa.state.papers = missing;
+      const onFlowStateChange = vi.fn();
+      const flow = { ...resume.flow, showPapersStep: false, contactsStepDone: true };
+      const props = modalProps({
+         resume: { ...resume, flow, check },
+         days: '2026-12-03',
+         onFlowStateChange,
+         ...(check.amount ? { availableCreditLimit: 15 } : {})
+      });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(container.querySelector('[data-testid=loan-old-day]')?.textContent).toContain('You picked 3 Dec before.');
+      expect(props.handleDays.mock.calls[0][0].target.value).toBe('2026-12-30');
+      expect(container.textContent?.includes('above your current limit of $15')).toBe(Boolean(check.amount));
+      // Leaving from here loses nothing: the draft and the team's copy still say the papers step.
+      const last = onFlowStateChange.mock.calls.at(-1)![0];
+      expect(last).toMatchObject({ stopStep: 'papers', flow: { showPapersStep: true, contactsStepDone: true } });
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]') !== null).toBe(!check.amount);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('a slow line: the terms show first, and nothing can be sent from them until we know what is on the step', async () => {
+      supa.state.slow = true;
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: false, state: 'missing' }] };
+      const props = modalProps({ resume });
+      await act(async () =>
+         root.render(
+            h(
+               QueryClientProvider,
+               { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+               h(LoanRequestModal, props as never)
+            )
+         )
+      );
+      await settle(20);
+      const form = container.querySelector('form')!;
+      expect(form.textContent).toContain('Checking');
+      await act(async () => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+      for (let i = 0; i < 15 && !container.querySelector('[data-testid=papers-step]'); i++) await settle(60);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
    it('everything done meanwhile: the filled-in form, not sent until they tap', async () => {
       supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
       const props = modalProps({ resume });
@@ -450,8 +602,21 @@ describe('papers step: switched on', () => {
       await open(props);
       await submit();
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      // Its progress is in the form's own top bar, next to the close button.
+      expect(container.querySelector('header [data-testid=papers-pill-words]')?.textContent).toBe('0 of 2 in. Next: your history');
+      // The strip on the left edge that closes the form by a swipe lies under the pill, and is still there for the rest of the edge.
+      const layer = (el: Element | null | undefined) =>
+         Number(
+            /(?:^|\s)z-(?:\[(\d+)\]|(\d+))/
+               .exec(el?.className ?? '')
+               ?.slice(1)
+               .find(Boolean)
+         );
+      const strip = container.querySelector('[aria-label="Swipe right to close loan form"]');
+      expect(layer(container.querySelector('[data-testid=papers-pill]')?.parentElement)).toBeGreaterThan(layer(strip));
+      expect(container.querySelector('[data-testid=papers-pill]')?.hasAttribute('data-no-press')).toBe(true);
       expect(container.textContent).toContain('Before you send');
-      expect(container.textContent).toContain('Send these and your request can go out.');
+      expect(container.textContent).toContain('All your screenshots, any order. We sort them.');
       expect(container.textContent).not.toContain('Not now');
       expect(container.querySelector('[data-testid=income-ask-step]')).toBeNull();
       expect(sendButton()?.disabled).toBe(true);
@@ -593,7 +758,8 @@ describe('papers step: switched on', () => {
       const props = modalProps();
       await open(props);
       await submit();
-      expect(container.textContent).toContain('This shows 12 days. Send the last 30 days, or all of last month.');
+      expect(container.textContent).toContain('Your history shows 12 days');
+      expect(container.textContent).toContain('Send the last 30 days, or all of last month.');
       expect(container.textContent).toContain('Reading…');
       expect(sendButton()?.disabled).toBe(true);
       expect(props.handleSubmit).not.toHaveBeenCalled();
@@ -661,7 +827,7 @@ describe('papers step: paid in cash (20261215250000)', () => {
       expect(supa.rpcCalls.filter((c) => c.fn === 'say_paid_in_cash')).toHaveLength(1);
       const row = container.querySelector('[data-testid=paper-papers_pay_lands]');
       expect(row?.getAttribute('data-state')).toBe('waiting_team');
-      expect(row?.textContent).toContain('Sent. Our team will check it.');
+      expect(row?.textContent).toContain('Your request can go out without it.');
       expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
       // The payslips are still missing: nothing else is loosened.
       expect(sendButton()?.disabled).toBe(true);
@@ -679,7 +845,7 @@ describe('papers step: paid in cash (20261215250000)', () => {
       const props = modalProps();
       await open(props);
       await submit();
-      expect(container.textContent).toContain('Sent. Our team will check it.');
+      expect(container.textContent).toContain('Your request can go out without it.');
       expect(container.querySelector('[data-testid=paper-papers_pay_lands] input[type=file]')).toBeNull();
       expect(sendButton()?.disabled).toBe(false);
    });

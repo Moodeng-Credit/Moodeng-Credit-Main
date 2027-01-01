@@ -1,3 +1,4 @@
+import { type SawWhy, sawWhy } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 
@@ -19,8 +20,9 @@ export type SendLink = {
    /**
     * questions = how many our AI has about it; a number only, they are asked inside Moodeng.
     * reason = why it was refused, the check's own code (paperRefusal.ts has the words); none on an older server.
+    * why = one word about the paper itself, beside the reason (sawWhy); none on an older server.
     */
-   last: { stage: SendStage; files: number; sent_at: string; questions?: number; reason?: string } | null;
+   last: { stage: SendStage; files: number; sent_at: string; questions?: number; reason?: string; why?: SawWhy } | null;
 };
 
 const TOKEN = /^[0-9a-f]{24}$/;
@@ -55,7 +57,8 @@ export const parseSendLink = (raw: unknown): SendLink | null => {
                  files: typeof l.files === 'number' ? l.files : 1,
                  sent_at: typeof l.sent_at === 'string' ? l.sent_at : '',
                  ...(typeof l.questions === 'number' && l.questions > 0 ? { questions: l.questions } : {}),
-                 ...(typeof l.reason === 'string' && /^[a-z_]{1,40}$/.test(l.reason) ? { reason: l.reason } : {})
+                 ...(typeof l.reason === 'string' && /^[a-z_]{1,40}$/.test(l.reason) ? { reason: l.reason } : {}),
+                 ...(sawWhy(l.why) ? { why: sawWhy(l.why)! } : {})
               }
             : null
    };

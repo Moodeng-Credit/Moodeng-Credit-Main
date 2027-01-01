@@ -168,7 +168,7 @@ export default function NotificationsUnblockGuide({
                   </>
                ) : (
                   <>
-                     <PrimaryButton disabled={isChecking} onClick={onCheckAgain}>
+                     <PrimaryButton busy={isChecking} disabled={isChecking} onClick={onCheckAgain}>
                         {isChecking ? 'Checking…' : 'Check again'}
                      </PrimaryButton>
                      <GhostButton onClick={onClose}>Not now</GhostButton>

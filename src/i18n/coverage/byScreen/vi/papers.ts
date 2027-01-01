@@ -1,10 +1,48 @@
 // Vietnamese for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'Bạn bận? Nhắn cho chúng tôi để đổi giờ',
+   'Go to my dashboard': 'Đến trang của tôi',
+   'This code is too old': 'Mã này đã hết hạn',
+   'We took the first 6. Message us to send the rest.': 'Chúng tôi lấy 6 tệp đầu tiên. Nhắn cho chúng tôi để gửi phần còn lại.',
+   'We took the first 6. Please add the rest too.': 'Chúng tôi lấy 6 tệp đầu tiên. Hãy thêm phần còn lại nữa.',
+   // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
+   'Add everything at once': 'Thêm tất cả một lần',
+   'All your screenshots, any order. We sort them.': 'Mọi ảnh chụp màn hình, thứ tự nào cũng được. Chúng tôi sẽ sắp xếp.',
+   'Choose pictures': 'Chọn ảnh',
+   'Sorting 1 of 2': 'Đang sắp xếp 1 trên 2',
+   'You can add more while we sort.': 'Bạn có thể thêm ảnh trong lúc chúng tôi sắp xếp.',
+   'Only 1 day is missing': 'Chỉ còn thiếu 1 ngày',
+   'Only 2 days are missing': 'Chỉ còn thiếu 2 ngày',
+   '2 pictures are in. Don’t add them again.': 'Đã nhận 2 ảnh. Đừng thêm lại.',
+   '1 picture is in. Don’t add it again.': 'Đã nhận 1 ảnh. Đừng thêm lại.',
+   'Everything is here': 'Đã đủ tất cả',
+   'You don’t need more pictures.': 'Bạn không cần thêm ảnh nữa.',
+   '1 picture': '1 ảnh',
+   '2 pictures': '2 ảnh',
+   'Not yet': 'Chưa có',
+   'Still to add:': 'Còn cần thêm:',
+   '2 left out:': 'Bỏ ra 2 ảnh:',
+   '2 sent twice': '2 ảnh gửi trùng',
+   '2 we don’t need': '2 ảnh không cần',
+   'See them': 'Xem ảnh',
+   'Use these too': 'Dùng cả những ảnh này',
+   '1 picture didn’t go up.': '1 ảnh chưa tải lên được.',
+   '2 pictures didn’t go up.': '2 ảnh chưa tải lên được.',
+   'That’s 100, the most at one time. Send these, then add the rest.':
+      'Đã đủ 100 ảnh, mức tối đa mỗi lần. Hãy gửi số này trước, rồi thêm phần còn lại.',
+   'One file is over 10 MB. Add the screenshots themselves instead.': 'Có một tệp lớn hơn 10 MB. Hãy thêm trực tiếp các ảnh chụp màn hình.',
+   'Start over': 'Làm lại từ đầu',
+   'Add more pictures': 'Thêm ảnh',
+   'Send everything': 'Gửi tất cả',
+   'Send what I have': 'Gửi những gì tôi có',
+   'Too many files at once. Send up to 100, then the rest.': 'Quá nhiều tệp cùng lúc. Gửi tối đa 100 tệp, rồi gửi phần còn lại.',
    // A paper that waits to be read: /documents and /send (2026-12-28).
    'We got your paper 💜': 'Chúng tôi đã nhận được giấy tờ của bạn 💜',
    'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
       'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời. Bạn không cần gửi lại.',
-   'You can go back and send your request now.': 'Bạn có thể quay lại và gửi yêu cầu ngay bây giờ.',
+   'You can send your request now. We will read your paper after that.':
+      'Bạn có thể gửi yêu cầu ngay bây giờ. Sau đó chúng tôi sẽ đọc giấy tờ của bạn.',
+   'We read new papers a few times a day. No need to send it again.': 'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Không cần gửi lại.',
    'You can finish your loan request after we read it.': 'Bạn có thể hoàn tất yêu cầu vay sau khi chúng tôi đọc xong.',
    'You can close this page.': 'Bạn có thể đóng trang này.',
    'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
@@ -63,6 +101,10 @@ export const viPapers: Record<string, string> = {
    'From your employer': 'Từ nơi bạn làm việc',
    'Screenshot from the My.SSS app': 'Ảnh chụp màn hình từ ứng dụng My.SSS',
    'GCash or Maya history': 'Lịch sử GCash hoặc Maya',
+   'Your GCash history as a PDF, last 30 days': 'Lịch sử GCash của bạn dạng PDF, 30 ngày gần nhất',
+   'Some payments don’t show who got the money': 'Một số khoản thanh toán không cho thấy ai đã nhận tiền',
+   'Send your GCash history as a PDF, last 30 days.': 'Gửi lịch sử GCash của bạn dạng PDF, 30 ngày gần nhất.',
+   'Add the PDF': 'Thêm tệp PDF',
    'Your GCash or Maya, last 30 days': 'GCash hoặc Maya của bạn, 30 ngày gần nhất',
    'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
       'Chúng tôi cần cả cái này, ngoài lịch sử ngân hàng của bạn. Không có GCash hay Maya? Nhấn “Tôi không có cái này” và cho chúng tôi biết.',
@@ -127,6 +169,16 @@ export const viPapers: Record<string, string> = {
    '1 file': '1 tệp',
    '2 files': '2 tệp',
    'You told us you can’t get this': 'Bạn đã cho biết bạn không lấy được cái này',
+   'We need a bit more from you': 'Chúng tôi cần thêm một chút từ bạn',
+   'One paper is not complete yet. You can add the rest right here.': 'Một giấy tờ chưa đủ. Bạn có thể thêm phần còn lại ngay tại đây.',
+   'Some papers are not complete yet. You can add the rest right here.':
+      'Một số giấy tờ chưa đủ. Bạn có thể thêm phần còn lại ngay tại đây.',
+   'One paper is not complete yet.': 'Một giấy tờ chưa đủ.',
+   'Some papers are not complete yet.': 'Một số giấy tờ chưa đủ.',
+   '1 file · not complete yet': '1 tệp · chưa đủ',
+   '2 files · not complete yet': '2 tệp · chưa đủ',
+   '1 file · reading it now': '1 tệp · đang đọc',
+   '2 files · reading it now': '2 tệp · đang đọc',
    'Only if the team asked you for one more.': 'Chỉ khi đội ngũ yêu cầu bạn gửi thêm.',
    'Added ✓': 'Đã thêm ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
@@ -349,8 +401,8 @@ export const viPapers: Record<string, string> = {
       'Chúng tôi không mở được loại ảnh đó. Vui lòng gửi ảnh chụp màn hình hoặc ảnh JPG/PNG.',
    'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.':
       'Chúng tôi không đọc rõ. Vui lòng chụp lại ở nơi đủ sáng, thấy đủ 4 góc và các con số rõ nét.',
-   'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.':
-      'Các số tiền trên này bị cắt mất. Vui lòng gửi chính tệp PDF từ ứng dụng của bạn, không phải ảnh chụp màn hình của nó. Không có PDF? Hãy gửi cả trang, thấy rõ số tiền và số dư trên từng dòng.',
+   'The amounts are cut off on this. Please send the whole page again, with the amount and the balance showing on every line. Screenshots are fine, and so is the PDF file from your app.':
+      'Số tiền trên này bị cắt mất. Hãy gửi lại cả trang, thấy rõ số tiền và số dư ở mọi dòng. Ảnh chụp màn hình cũng được, tệp PDF từ ứng dụng của bạn cũng được.',
    'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
       'Một số chữ in trên ảnh này bị sai. Vui lòng nhắn tin cho chúng tôi trên Facebook để tiếp tục.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
@@ -682,7 +734,6 @@ export const viPapers: Record<string, string> = {
    'How do you pay for electricity, and how much a month?': 'Bạn trả tiền điện thế nào, và bao nhiêu mỗi tháng?',
    'Example: I pay my landlord ₱800': 'Ví dụ: Tôi trả chủ nhà ₱800',
    'Change my request': 'Sửa yêu cầu của tôi',
-   'Too many files at once. Send up to 20, then the rest.': 'Quá nhiều tệp cùng lúc. Gửi tối đa 20 tệp, rồi gửi phần còn lại.',
    'A note for our team': 'Ghi chú cho đội ngũ của chúng tôi',
    'Example: My pay was late this month': 'Ví dụ: Tháng này lương của tôi về trễ',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'Nhận tiền qua Deel hoặc Upwork? Gửi các khoản nhận trong 2–3 tháng.',
@@ -748,17 +799,69 @@ export const viPapers: Record<string, string> = {
    'This is one half. Send the other payslip too.': 'Đây mới là một nửa. Hãy gửi cả phiếu lương còn lại.',
    'We need 2–3 months of payments. Send the older ones too.':
       'Chúng tôi cần các khoản nhận trong 2–3 tháng. Hãy gửi cả những khoản cũ hơn.',
+   'This is more than one account. Send the rest of the one you use most.':
+      'Đây là nhiều hơn một tài khoản. Gửi phần còn thiếu của tài khoản bạn dùng nhiều nhất.',
+   'These payslips are from more than one employer. Send the other one of the job you have now.':
+      'Các phiếu lương này từ nhiều hơn một công ty. Hãy gửi phiếu còn lại của công việc hiện tại.',
+   'Part of this is covered. Take the photo again with nothing over the numbers.': 'Một phần bị che. Chụp lại, đừng để gì che các con số.',
+   'This picture is too small to read. Send the screenshot itself, not a copy.':
+      'Ảnh này quá nhỏ, không đọc được. Hãy gửi chính ảnh chụp màn hình, không phải bản sao.',
+   'This is an ID. Send your GCash or bank history.':
+      'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is an ID. Send the account your pay goes into.': 'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is an ID. Send your earnings or sales.': 'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is an ID. Send your payslips.': 'Đây là thẻ căn cước hoặc thẻ nhân viên. Hãy gửi phiếu lương của bạn.',
+   'This is a credit card bill. Send your GCash or bank history.':
+      'Đây là sao kê thẻ tín dụng. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a credit card bill. Send the account your pay goes into.': 'Đây là sao kê thẻ tín dụng. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a credit card bill. Send your earnings or sales.': 'Đây là sao kê thẻ tín dụng. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a credit card bill. Send your payslips.': 'Đây là sao kê thẻ tín dụng. Hãy gửi phiếu lương của bạn.',
+   'This is a loan schedule. Send your GCash or bank history.':
+      'Đây là lịch trả nợ khoản vay. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a loan schedule. Send the account your pay goes into.': 'Đây là lịch trả nợ khoản vay. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a loan schedule. Send your earnings or sales.': 'Đây là lịch trả nợ khoản vay. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a loan schedule. Send your payslips.': 'Đây là lịch trả nợ khoản vay. Hãy gửi phiếu lương của bạn.',
+   'This is a chat. Send your GCash or bank history.': 'Đây là đoạn chat. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'This is a chat. Send the account your pay goes into.': 'Đây là đoạn chat. Hãy gửi tài khoản nhận lương của bạn.',
+   'This is a chat. Send your earnings or sales.': 'Đây là đoạn chat. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This is a chat. Send your payslips.': 'Đây là đoạn chat. Hãy gửi phiếu lương của bạn.',
+   'There’s no paper in this picture. Send your GCash or bank history.':
+      'Không có giấy tờ nào trong ảnh này. Hãy gửi lịch sử GCash hoặc ngân hàng của bạn.',
+   'There’s no paper in this picture. Send the account your pay goes into.':
+      'Không có giấy tờ nào trong ảnh này. Hãy gửi tài khoản nhận lương của bạn.',
+   'There’s no paper in this picture. Send your earnings or sales.':
+      'Không có giấy tờ nào trong ảnh này. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'There’s no paper in this picture. Send your payslips.': 'Không có giấy tờ nào trong ảnh này. Hãy gửi phiếu lương của bạn.',
+   'This page has no list of transactions. Send the whole statement, with every page.':
+      'Trang này không có danh sách giao dịch. Hãy gửi toàn bộ sao kê, đủ mọi trang.',
+   'Part of your paper is covered. Take the photo again with nothing over the numbers: no finger, no glare.':
+      'Một phần giấy tờ của bạn bị che. Chụp lại, đừng để gì che các con số: không ngón tay, không lóa sáng.',
+   'This picture is too small to read. Send the screenshot itself, not a copy from a chat or a photo of a screen.':
+      'Ảnh này quá nhỏ, không đọc được. Hãy gửi chính ảnh chụp màn hình, không phải bản sao từ đoạn chat hay ảnh chụp lại màn hình.',
+   'Your paper is blurry. Hold the phone still and take it again.': 'Ảnh giấy tờ của bạn bị mờ. Giữ yên điện thoại và chụp lại.',
+   'Your paper is too dark. Take it near a window or a light.': 'Ảnh giấy tờ của bạn quá tối. Hãy chụp gần cửa sổ hoặc đèn.',
+   'There’s a glare on your paper. Take a screenshot, not a photo of the screen.':
+      'Giấy tờ của bạn bị lóa sáng. Hãy chụp màn hình, đừng chụp lại màn hình bằng máy ảnh.',
+   'The words on your paper are too small. Come closer. One page a photo.':
+      'Chữ trên giấy tờ của bạn quá nhỏ. Chụp gần hơn. Mỗi ảnh một trang.',
+   'We can’t open this file. Send a screenshot or a photo.': 'Chúng tôi không mở được tệp này. Hãy gửi ảnh chụp màn hình hoặc ảnh chụp.',
+   'Some pages are missing. Send every page.': 'Thiếu một số trang. Hãy gửi đủ mọi trang.',
+   'Your screenshots start in the middle. Scroll to the top and start there.':
+      'Ảnh chụp màn hình bắt đầu từ giữa danh sách. Cuộn lên trên cùng và bắt đầu từ đó.',
+   'This page has no list of transactions. Send every page.': 'Trang này không có danh sách giao dịch. Hãy gửi đủ mọi trang.',
    'No money comes in here. Send the account you use most.': 'Không có tiền vào ở đây. Hãy gửi tài khoản bạn dùng nhiều nhất.',
    'Your pay isn’t on this. Send the account it goes into.': 'Giấy này không có lương của bạn. Hãy gửi tài khoản nhận lương.',
    'This isn’t a GCash or bank history. Send that.': 'Đây không phải lịch sử GCash hay ngân hàng. Hãy gửi lịch sử đó.',
    'This doesn’t show what you earn. Send your earnings or sales.':
       'Giấy này không cho thấy thu nhập của bạn. Hãy gửi thu nhập hoặc doanh số của bạn.',
+   'This isn’t a payslip. Send your payslips, or a COE with your pay on it.':
+      'Đây không phải phiếu lương. Hãy gửi phiếu lương, hoặc giấy xác nhận công việc có ghi mức lương của bạn.',
    'This isn’t a payslip. Send your payslips.': 'Đây không phải phiếu lương. Hãy gửi phiếu lương của bạn.',
    'This isn’t a prescription or hospital bill. Send that.': 'Đây không phải đơn thuốc hay hóa đơn bệnh viện. Hãy gửi giấy đó.',
    'This isn’t an electric bill. Send your electric bill.': 'Đây không phải hóa đơn tiền điện. Hãy gửi hóa đơn tiền điện của bạn.',
    'This isn’t a bill. Send the bill.': 'Đây không phải hóa đơn. Hãy gửi hóa đơn.',
    'This isn’t your GScore. Send a screenshot of it.': 'Đây không phải GScore của bạn. Hãy gửi ảnh chụp màn hình GScore.',
-   'The amounts are cut off. Send the PDF file itself, or the whole page.': 'Các số tiền bị cắt mất. Hãy gửi chính tệp PDF, hoặc cả trang.',
+   'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.': 'Các số tiền bị cắt mất. Gửi lại cho thấy rõ số tiền. Ảnh chụp màn hình cũng được.',
    'We can’t use this photo. Message us on Facebook to continue.':
       'Chúng tôi không dùng được ảnh này. Nhắn tin cho chúng tôi trên Facebook để tiếp tục.',
    'We can’t read this. Send a clearer one.': 'Chúng tôi không đọc được. Hãy gửi bản rõ hơn.',
@@ -861,6 +964,20 @@ export const viPapers: Record<string, string> = {
    'Why can’t you get it?': 'Vì sao bạn không lấy được?',
    'Example: My boss doesn’t give payslips': 'Ví dụ: Sếp tôi không phát phiếu lương',
    'Tell the team': 'Báo cho đội ngũ',
+   'You still need this paper to send your request.': 'Bạn vẫn cần giấy tờ này để gửi yêu cầu.',
+   'Our team can read why you can’t get it.': 'Đội ngũ của chúng tôi có thể đọc lý do của bạn.',
+   'Here is how to get it, step by step.': 'Đây là cách lấy, từng bước một.',
+   'Your request can go out without it.': 'Yêu cầu của bạn có thể gửi đi mà không cần giấy tờ này.',
+   'Our team looks at it first.': 'Đội ngũ của chúng tôi sẽ xem trước.',
+   'The other papers are still needed.': 'Các giấy tờ khác vẫn cần.',
+   'You told us you can’t get it.': 'Bạn đã nói là không lấy được.',
+   'Tell us there which paper you can’t get. It is still needed here.':
+      'Hãy cho chúng tôi biết ở đó giấy tờ nào bạn không lấy được. Ở đây vẫn cần giấy tờ đó.',
+   'You told us you’re paid in cash.': 'Bạn đã nói là nhận lương bằng tiền mặt.',
+   'You told us you’re paid in cash. We still need one thing:': 'Bạn đã nói là nhận lương bằng tiền mặt. Chúng tôi còn cần một thứ:',
+   'You told us how you pay for electricity.': 'Bạn đã cho biết cách bạn trả tiền điện.',
+   'Not needed now': 'Hiện không cần',
+   'You keep your limit. No papers needed now.': 'Bạn giữ nguyên hạn mức. Hiện không cần giấy tờ.',
    'Thank you. Our team can read this now.': 'Cảm ơn bạn. Đội ngũ của chúng tôi đã có thể đọc.',
    'If you get it later, you can still send it here.': 'Nếu sau này lấy được, bạn vẫn có thể gửi ở đây.',
    'But your sign-up is not finished yet.': 'Nhưng bạn chưa hoàn tất đăng ký.',
@@ -921,5 +1038,37 @@ export const viPapers: Record<string, string> = {
    // The goodbye screen (src/components/goodbye)
    'Take care of yourself.': 'Hãy giữ gìn sức khỏe nhé.',
    'Delete my account': 'Xóa tài khoản của tôi',
-   'Sign out': 'Đăng xuất'
+   'Sign out': 'Đăng xuất',
+   // Papers go into the folder, or are slid over to the team.
+   'Drag your paper into the folder': 'Kéo giấy tờ của bạn vào thư mục',
+   'Drag your papers into the folder': 'Kéo các giấy tờ của bạn vào thư mục',
+   'Slide to send to the team': 'Trượt để gửi cho đội ngũ',
+   // The answers to tap under a question about a paper (src/lib/paperQuestionCard.ts)
+   Yes: 'Có',
+   No: 'Không',
+   Skip: 'Bỏ qua',
+   'Skip for now': 'Tạm bỏ qua',
+   'It’s mine': 'Của tôi',
+   'My employer': 'Nơi tôi làm việc',
+   'They know, and it’s OK': 'Họ biết và đồng ý',
+   'They don’t know yet': 'Họ chưa biết',
+   'They know, but it’s not OK': 'Họ biết nhưng không đồng ý',
+   'Something else': 'Điều khác',
+   'Another one': 'Nơi khác',
+   Lowest: 'Thấp nhất',
+   'Highest, if it changes': 'Cao nhất, nếu thay đổi',
+   'All paid': 'Đã trả hết',
+   Daily: 'Hằng ngày',
+   Weekly: 'Hằng tuần',
+   Monthly: 'Hằng tháng',
+   'Nobody helps me': 'Không ai giúp tôi',
+   'Only me': 'Chỉ mình tôi',
+   'No side income': 'Không có thu nhập phụ',
+   'Answer in words': 'Trả lời bằng chữ',
+   'A loan': 'Khoản vay',
+   'What is it for?': 'Khoản này để làm gì?',
+   'How much is left?': 'Còn lại bao nhiêu?',
+   'Who is it, and why this paper?': 'Đó là ai, và vì sao gửi giấy này?',
+   'No need to send it again. One question about it:': 'Không cần gửi lại. Chỉ một câu hỏi về giấy này:',
+   'No need to send it again. A few questions about it:': 'Không cần gửi lại. Chỉ vài câu hỏi về giấy này:'
 };

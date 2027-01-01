@@ -96,7 +96,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Account Settings',
          loanHistory: 'View Loan Transaction History',
-         income: 'Send proof of income',
+         income: 'My papers: see or send',
          affiliate: 'Earn $5 per friend'
       },
       contactItems: {
@@ -125,7 +125,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Mga setting ng account',
          loanHistory: 'Tingnan ang history ng mga loan transaction',
-         income: 'Mag-send ng proof of income',
+         income: 'Mga papel ko: tingnan o mag-send',
          affiliate: 'Kumita ng $5 bawat kaibigan'
       },
       contactItems: {
@@ -154,7 +154,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Pengaturan akun',
          loanHistory: 'Lihat riwayat transaksi pinjaman',
-         income: 'Kirim bukti penghasilan',
+         income: 'Dokumen saya: lihat atau kirim',
          affiliate: 'Dapatkan $5 per teman'
       },
       contactItems: {
@@ -183,7 +183,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'การตั้งค่าบัญชี',
          loanHistory: 'ดูประวัติธุรกรรมเงินกู้',
-         income: 'ส่งหลักฐานรายได้',
+         income: 'เอกสารของฉัน: ดูหรือส่ง',
          affiliate: 'รับ $5 ต่อเพื่อนหนึ่งคน'
       },
       contactItems: {
@@ -212,7 +212,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Cài đặt tài khoản',
          loanHistory: 'Xem lịch sử giao dịch khoản vay',
-         income: 'Gửi bằng chứng thu nhập',
+         income: 'Giấy tờ của tôi: xem hoặc gửi',
          affiliate: 'Nhận $5 cho mỗi người bạn'
       },
       contactItems: {

@@ -225,7 +225,7 @@ export default function PayStep({
       <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-step={step} data-testid="pay-step">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-               <ConnectHero image="/hippos/about-you/family.webp" subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
+               <ConnectHero image="/hippos/about-you/your-pay.webp" subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
 
                {step === 0 ? (
                   <>
@@ -357,7 +357,7 @@ export default function PayStep({
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
-               <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+               <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
                   {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
                </PrimaryButton>
                {step > 0 ? (

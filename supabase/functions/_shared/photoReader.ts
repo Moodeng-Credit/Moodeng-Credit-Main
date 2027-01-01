@@ -15,6 +15,7 @@ import { CLAUDE_MODEL } from './claudeLine.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
+import { LIST_TOP_NOTE } from './listTop.ts';
 import { callAskingAgain, type CallOptions, callsError } from './statementCalls.ts';
 import { ARM_MAX_OUTPUT_TOKENS, type GeminiPart, geminiTry, STATEMENT_NOTE, statementRequest } from './statementGemini.ts';
 
@@ -31,6 +32,8 @@ export const PHOTO_READER_BUDGET_MS = 85_000;
 export type PagePhoto = { name: string; mime: string; data: string; note?: string };
 export type PhotoReader = {
    model: string;
+   /** Did Gemini give any of the reads so far (not the look for the dates alone)? Absent = not known. */
+   readonly byGemini?: boolean;
    /** Are the days of a history checked against what is printed (historyDates.ts)? Absent = no. */
    dates?: () => Promise<boolean>;
    /** One answer per picture, in order; or (together) one answer for all of them. Throws when any picture was not read. */
@@ -40,7 +43,7 @@ export type PhotoReader = {
 /** The tested words, said to be for a history only: payslips, bills and letters come through the same reader. */
 export const PHOTO_NOTE = `
 
-The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.`;
+The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.${LIST_TOP_NOTE}`;
 
 const picture = (p: PagePhoto): GeminiPart => ({ inlineData: { mimeType: p.mime, data: p.data } });
 const label = (p: PagePhoto, i: number, n: number): GeminiPart => ({ text: `Photo ${i + 1} of ${n} (${p.name}):${p.note ? ` ${p.note}` : ''}` });
@@ -78,10 +81,14 @@ export type PhotoReaderDeps = {
 export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
    const deadline = Date.now() + (deps.budgetMs ?? PHOTO_READER_BUDGET_MS);
    let claude = false;
+   let byGemini = false;
    return {
       /** Who read the pictures so far: Claude's batch once it gave an answer. */
       get model() {
          return claude ? CLAUDE_MODEL : GEMINI_MODEL;
+      },
+      get byGemini() {
+         return byGemini;
       },
       ...(deps.dates ? { dates: deps.dates } : {}),
       read: async (photos, { system, feature, together }) => {
@@ -99,6 +106,7 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
          );
          for (const o of outcomes) deps.onUsage?.({ input: o.input, output: o.output, tries: o.tries });
          if (outcomes.some((o) => o.by === CLAUDE_MODEL && o.raw)) claude = true;
+         if (feature !== 'history_dates' && outcomes.some((o) => o.by !== CLAUDE_MODEL && o.raw)) byGemini = true;
          const error = callsError(outcomes);
          const slow = outcomes.filter((o) => o.asks > 1).length;
          if (slow) console.warn(JSON.stringify({ evt: 'photo_reader_slow', photos: outcomes.length, asked_again: slow, ms: Date.now() - now, error }));

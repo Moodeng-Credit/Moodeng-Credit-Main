@@ -40,7 +40,7 @@ const READ = () => ({
 });
 
 const supa = vi.hoisted(() => {
-   const state = { papers: null as unknown, facts: null as unknown };
+   const state = { asked: 0, papers: null as unknown, facts: null as unknown };
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
          if (p === 'then') return (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(res);
@@ -51,7 +51,10 @@ const supa = vi.hoisted(() => {
       }
    });
    const rpc = (fn: string) => {
-      if (fn === 'my_papers' || fn === 'my_papers_for') return Promise.resolve({ data: state.papers, error: null });
+      if (fn === 'my_papers' || fn === 'my_papers_for') {
+         state.asked += 1;
+         return Promise.resolve({ data: state.papers, error: null });
+      }
       if (fn === 'get_income_doc_requirement') return Promise.resolve({ data: state.facts, error: null });
       return Promise.resolve({ data: null, error: null });
    };
@@ -135,7 +138,7 @@ const modalProps = (extra: Record<string, unknown> = {}) => ({
    setTotalRepaymentAmount: vi.fn(),
    reason: 'Rice and school fees for my two kids before the next payday',
    setReason: vi.fn(),
-   days: '30',
+   days: '2026-12-30',
    today: '2026-11-30',
    handleDays: vi.fn(),
    handleSubmit: vi.fn(),
@@ -301,5 +304,145 @@ describe('the loan form while a paper waits to be read', () => {
       supa.state.facts = { tiers: [TIER], doc: null, latest: null, last_funded_at: null };
       await open(modalProps());
       expect(container.textContent).toContain('This amount needs proof of income');
+   });
+});
+
+// George, 2026-12-31: send now, held until the papers are read (get_income_doc_requirement hold_unread).
+describe('the server holds a request until we have read its papers', () => {
+   const HELD = () => ({ ...WAITING(), hold_unread: true });
+   const sendFromPapers = async (props: ReturnType<typeof modalProps>) => {
+      await open(props);
+      await submit();
+      const send = container.querySelector('[data-testid=papers-send]') as HTMLButtonElement;
+      expect(send.disabled).toBe(false);
+      await act(async () => send.click());
+      for (let i = 0; i < 10; i++) await settle(40);
+   };
+
+   it('their paper is only not read yet: the papers step, and "Send request" sends it', async () => {
+      supa.state.papers = ALL_SENT;
+      supa.state.facts = HELD();
+      const props = modalProps();
+      await sendFromPapers(props);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      expect(okButton()).toBeNull();
+      expect(container.textContent).not.toContain('We have your paper');
+   });
+
+   it('sent a minute ago and still being read: it goes too', async () => {
+      supa.state.papers = ALL_SENT;
+      supa.state.facts = { ...HELD(), latest: { ...HELD().latest, created_at: sentAgo(1), waiting: false } };
+      const props = modalProps();
+      await sendFromPapers(props);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+
+   it('read and not enough: stopped here as before, nothing is sent', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      supa.state.facts = { ...HELD(), latest: { ...HELD().latest, read: true, waiting: false } };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      expect(container.textContent).toContain('Last step: your income');
+   });
+
+   it('nothing sent at all: stopped here as before', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      supa.state.facts = { ...HELD(), latest: null };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      expect(container.textContent).toContain('Last step: your income');
+   });
+
+   it('another paper is still missing: "Send request" stays off', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: false, state: 'missing' }, ALL_SENT.papers[1]] };
+      supa.state.facts = HELD();
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect((container.querySelector('[data-testid=papers-send]') as HTMLButtonElement).disabled).toBe(true);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('while the loan form works, it says so and takes no second send', () => {
+   const cover = () => container.querySelector('[data-testid=sending-cover]');
+   const formButton = () => container.querySelector('form button[type=submit]') as HTMLButtonElement;
+
+   it('looking up their papers: the button says "Checking..." and a second tap asks nothing again', async () => {
+      supa.state.papers = ALL_SENT;
+      supa.state.facts = WAITING();
+      await open(modalProps());
+      const form = container.querySelector('form') as HTMLFormElement;
+      const tap = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      const before = supa.state.asked;
+      act(() => {
+         tap();
+         tap();
+      });
+      expect(formButton().disabled).toBe(true);
+      expect(formButton().textContent).toBe('Checking...');
+      act(() => void tap());
+      expect(supa.state.asked - before).toBe(1);
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(container.textContent).toContain('We have your paper');
+   });
+
+   it('the request goes out: the card is covered, whatever step it was sent from', async () => {
+      await open(modalProps());
+      expect(cover()).toBeNull();
+      await open(modalProps({ isSubmitting: true }));
+      expect(cover()?.textContent).toContain('Sending your request…');
+      expect(cover()?.textContent).toContain('No need to tap again');
+      expect(formButton()?.disabled ?? true).toBe(true);
+   });
+
+   it('sent from the papers step: covered until it is out, the terms never come back with a live button', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAYSLIPS, done: false, state: 'waiting_team' }] };
+      supa.state.facts = READ();
+      const props = modalProps();
+      await open(props);
+      await submit();
+      await act(async () => (container.querySelector('[data-testid=papers-send]') as HTMLButtonElement).click());
+      if (!props.handleSubmit.mock.calls.length) expect(cover()).not.toBeNull();
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      expect(cover()).toBeNull();
+   });
+});
+
+describe('the repayment date', () => {
+   it('a second quick tap neither closes the calendar nor picks a day; later, a day and "Use" do', async () => {
+      const handleDays = vi.fn();
+      const now = vi.spyOn(Date, 'now');
+      const start = Date.now();
+      await open(modalProps({ handleDays }));
+      const sheet = () => container.querySelector('[data-testid=repay-sheet]') as HTMLElement | null;
+      const chosen = () => sheet()?.querySelector('[data-selected]')?.getAttribute('data-day');
+      const other = () => sheet()?.querySelector('[role=gridcell]:not([data-selected]) button:not([aria-disabled])') as HTMLButtonElement;
+      const use = () => sheet()?.querySelector('[data-testid=repay-day-use]') as HTMLButtonElement;
+      now.mockReturnValue(start);
+      await act(async () => (container.querySelector('#repaymentDate') as HTMLElement).click());
+      expect(sheet()).not.toBeNull();
+      const before = chosen();
+      handleDays.mockClear();
+      now.mockReturnValue(start + 180);
+      await act(async () => other().click());
+      await act(async () => use().click());
+      await act(async () => (container.querySelector('[data-testid=repay-scrim]') as HTMLElement).click());
+      expect(sheet()).not.toBeNull();
+      expect(chosen()).toBe(before);
+      expect(handleDays).not.toHaveBeenCalled();
+      now.mockReturnValue(start + 900);
+      const day = other().getAttribute('data-date');
+      await act(async () => other().click());
+      // Not in the form yet: the sheet has one button for that.
+      expect(handleDays).not.toHaveBeenCalled();
+      await act(async () => use().click());
+      expect(handleDays).toHaveBeenCalledWith({ target: { value: day } });
+      now.mockRestore();
    });
 });

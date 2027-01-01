@@ -58,7 +58,7 @@ export default function JobStep({
             {error ? <p className="text-md-b3 text-md-red-500" role="alert">{error}</p> : null}
          </div>
          <div className="flex flex-col gap-2">
-            <PrimaryButton disabled={!ready || saving} onClick={() => void save()}>
+            <PrimaryButton busy={saving} disabled={!ready || saving} onClick={() => void save()}>
                {saving ? 'Saving…' : 'Continue'}
             </PrimaryButton>
             <GhostButton onClick={onBack}>Back</GhostButton>

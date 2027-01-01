@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -19,6 +19,7 @@ const ART = {
 
 const COPY = {
    en: {
+      needed: 'Still needed:',
       title: 'About you',
       subtitle: '4 quick taps.',
       subtitle3: '3 quick taps.',
@@ -30,6 +31,7 @@ const COPY = {
       error: 'Couldn’t save. Try again.'
    },
    fil: {
+      needed: 'Kailangan pa:',
       title: 'Tungkol sa’yo',
       subtitle: '4 mabilis na tap.',
       subtitle3: '3 mabilis na tap.',
@@ -41,6 +43,7 @@ const COPY = {
       error: 'Hindi na-save. Subukan ulit.'
    },
    id: {
+      needed: 'Masih perlu diisi:',
       title: 'Tentang kamu',
       subtitle: '4 ketukan cepat.',
       subtitle3: '3 ketukan cepat.',
@@ -52,6 +55,7 @@ const COPY = {
       error: 'Gagal menyimpan. Coba lagi.'
    },
    th: {
+      needed: 'ยังขาด:',
       title: 'เกี่ยวกับคุณ',
       subtitle: 'แตะแค่ 4 ครั้ง',
       subtitle3: 'แตะแค่ 3 ครั้ง',
@@ -63,6 +67,7 @@ const COPY = {
       error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง'
    },
    vi: {
+      needed: 'Vẫn còn thiếu:',
       title: 'Về bạn',
       subtitle: '4 lần nhấn nhanh.',
       subtitle3: '3 lần nhấn nhanh.',
@@ -117,8 +122,31 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
    const tooYoung = ageText.length === 2 && age < MIN_AGE;
    const ready = gender !== null && kids !== null && (others !== null || !askOthers) && age >= MIN_AGE && age <= MAX_AGE;
 
+   const missing =
+      gender === null
+         ? `${copy.female} / ${copy.male}`
+         : !(age >= MIN_AGE && age <= MAX_AGE)
+           ? copy.age
+           : kids === null
+             ? family.kids
+             : askOthers && others === null
+               ? family.others
+               : null;
+   const [asked, setAsked] = useState(false);
+   const spots = useRef<Record<string, HTMLElement | null>>({});
+   /** The open one gets a line around it, where the tap brought them. */
+   const mark = (word: string) => (asked && missing === word ? ' rounded-[16px] outline outline-2 outline-offset-4 outline-[#c2410c]' : '');
+
    const finish = async () => {
-      if (!ready || busy) return;
+      if (busy) return;
+      if (!ready) {
+         // Never a grey button that says nothing: what is missing, and there it is.
+         setAsked(true);
+         spots.current[gender === null ? 'gender' : missing === copy.age ? 'age' : kids === null ? 'kids' : 'others']?.scrollIntoView?.({
+            block: 'center'
+         });
+         return;
+      }
       const answers = { gender, age, kids, ...(others !== null ? { others } : {}) };
       if (!signedIn) {
          parkAboutYou(answers);
@@ -157,7 +185,13 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                </div>
                <FamilyStage gender={gender} kids={kids} others={others} />
 
-               <div className="grid grid-cols-2 gap-3" role="radiogroup">
+               <div
+                  className={`grid grid-cols-2 gap-3${mark(`${copy.female} / ${copy.male}`)}`}
+                  ref={(el) => {
+                     spots.current.gender = el;
+                  }}
+                  role="radiogroup"
+               >
                   {(['female', 'male'] as const).map((g) => (
                      <button
                         aria-checked={gender === g}
@@ -173,7 +207,12 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                   ))}
                </div>
 
-               <label className="flex items-center justify-between gap-3">
+               <label
+                  className={`flex items-center justify-between gap-3${mark(copy.age)}`}
+                  ref={(el) => {
+                     spots.current.age = el;
+                  }}
+               >
                   <span className={label}>{copy.age}</span>
                   <input
                      aria-invalid={tooYoung}
@@ -191,14 +230,37 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                </label>
                {tooYoung ? <p className="-mt-3 text-right text-[13px] font-semibold text-[#c2410c]">{copy.tooYoung}</p> : null}
 
-               <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
+               <div
+                  className={mark(family.kids) || undefined}
+                  ref={(el) => {
+                     spots.current.kids = el;
+                  }}
+               >
+                  <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
+               </div>
                {askOthers ? (
-                  <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
+                  <div
+                     className={mark(family.others) || undefined}
+                     ref={(el) => {
+                        spots.current.others = el;
+                     }}
+                  >
+                     <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
+                  </div>
                ) : null}
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
-               <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+               {asked && missing ? (
+                  <p
+                     className="text-center text-[14px] font-semibold text-[#c2410c] dark:text-[#ffb38a]"
+                     data-testid="about-missing"
+                     role="alert"
+                  >
+                     <span>{copy.needed}</span> <span>{missing}</span>
+                  </p>
+               ) : null}
+               <PrimaryButton busy={busy} disabled={busy} onClick={() => void finish()}>
                   {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
                </PrimaryButton>
             </div>

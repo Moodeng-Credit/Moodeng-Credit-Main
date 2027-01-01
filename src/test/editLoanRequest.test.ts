@@ -41,6 +41,17 @@ const setValue = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => 
    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
    el.dispatchEvent(new Event('input', { bubbles: true }));
 };
+/** The day in the date field, YYYY-MM-DD. */
+const dateValue = () => container.querySelector('#editRepaymentDate [data-day]')?.getAttribute('data-day');
+const sheet = () => container.querySelector('[data-testid="repay-sheet"]');
+const sheetDay = (day: string) => sheet()?.querySelector(`[data-date="${day}"]`) as HTMLButtonElement;
+const useDay = () => sheet()?.querySelector('[data-testid="repay-day-use"]') as HTMLButtonElement;
+/** Opens the calendar, past the moment in which a second tap still counts for the field. */
+const openSheet = () => {
+   act(() => (container.querySelector('#editRepaymentDate') as HTMLButtonElement).click());
+   const later = Date.now() + 1000;
+   vi.spyOn(Date, 'now').mockReturnValue(later);
+};
 const saveButton = () => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Save')) as HTMLButtonElement;
 
 beforeEach(() => {
@@ -53,6 +64,7 @@ beforeEach(() => {
 afterEach(() => {
    act(() => root.unmount());
    container.remove();
+   vi.restoreAllMocks();
 });
 
 const render = (onSaved = vi.fn(), shown: Loan = loan) => {
@@ -66,9 +78,8 @@ describe('EditLoanRequestModal', () => {
    it('starts on the request and shows the 10% total', () => {
       render();
       const amount = container.querySelector('input[type="number"]') as HTMLInputElement;
-      const date = container.querySelector('input[type="date"]') as HTMLInputElement;
       expect(amount.value).toBe('20');
-      expect(date.value).toBe(inDays(20));
+      expect(dateValue()).toBe(inDays(20));
       expect(container.textContent).toContain('pay back $22.00');
    });
 
@@ -121,7 +132,6 @@ describe('EditLoanRequestModal', () => {
 describe('payday advice on the edit sheet', () => {
    const advice = () => container.querySelector('[data-testid="payday-date-advice"]');
    const use = () => container.querySelector('[data-testid="payday-date-use"]') as HTMLButtonElement;
-   const date = () => container.querySelector('input[type="date"]') as HTMLInputElement;
    const openWith = async (info: unknown) => {
       rpc.mockImplementation(async (name: string) => (name === 'my_payday_due' ? { data: info, error: null } : { error: null }));
       render();
@@ -131,15 +141,13 @@ describe('payday advice on the edit sheet', () => {
    /** The day of the month `n` days from now: a payday whose day after is n + 1 days out. */
    const dayOfMonth = (n: number) => Number(inDays(n).slice(8));
 
-   it('a day off their payday: says so, and one tap uses the day after payday', async () => {
+   it('a day off their payday: says so, and one tap uses 2 days after payday', async () => {
       const payday = dayOfMonth(24);
       await openWith({ on: true, due: null, days: null, paydays: [payday], exact: true });
       const wanted = paydayDueSuggestion([payday], inDays(0), inDays(20)) as string;
-      expect(advice()?.textContent).toContain('We recommend paying the day after, when your salary is in.');
-      // Not inside the date's label: a tap on the advice must not open the date field.
-      expect(advice()?.closest('label')).toBeNull();
+      expect(advice()?.textContent).toContain('Right after payday is safer.');
       act(() => use().click());
-      expect(date().value).toBe(wanted);
+      expect(dateValue()).toBe(wanted);
       expect(advice()).toBeNull();
       await act(async () => saveButton().click());
       expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: wanted }));
@@ -152,7 +160,7 @@ describe('payday advice on the edit sheet', () => {
       expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: inDays(20) }));
    });
 
-   it('nothing when the day is the day after payday, the payday changes, is only an old range, or the switch is off', async () => {
+   it('nothing when the day is 1 day after payday, the payday changes, is only an old range, or the switch is off', async () => {
       for (const info of [
          { on: true, due: null, days: null, paydays: [dayOfMonth(19)], exact: true },
          { on: true, due: null, days: null, paydays: [], exact: true },
@@ -167,10 +175,44 @@ describe('payday advice on the edit sheet', () => {
    });
 });
 
+// Holidays and their birthday (George, 2026-12-31): the calendar shows them, says what they are, and never picks them.
+describe('a holiday or their birthday on the edit sheet', () => {
+   const says = () => sheet()?.querySelector('[role="status"]')?.textContent;
+   const openWith = async (noDays: { day: string; why: string; name?: string }[]) => {
+      const info = { on: true, due: null, days: null, paydays: [], exact: true, no_days: noDays };
+      rpc.mockImplementation(async (name: string) => (name === 'my_payday_due' ? { data: info, error: null } : { error: null }));
+      render();
+      await act(async () => undefined);
+   };
+
+   it('a tap on one says which and picks nothing; a free day is used and saved', async () => {
+      await openWith([
+         { day: inDays(12), why: 'birthday' },
+         { day: inDays(15), why: 'holiday', name: 'Rizal Day' }
+      ]);
+      openSheet();
+      act(() => sheetDay(inDays(12)).click());
+      expect(says()).toContain('is your birthday. Nobody pays that day.');
+      act(() => sheetDay(inDays(15)).click());
+      expect(says()).toContain('is Rizal Day. Nobody pays that day.');
+      expect(sheet()?.querySelector('[data-selected]')?.getAttribute('data-day')).toBe(inDays(20));
+      act(() => sheetDay(inDays(17)).click());
+      act(() => useDay().click());
+      expect(dateValue()).toBe(inDays(17));
+      await act(async () => saveButton().click());
+      expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: inDays(17) }));
+   });
+
+   it('a request that is already on such a day opens on the next free one, and says why', async () => {
+      await openWith([{ day: inDays(20), why: 'holiday', name: 'Rizal Day' }]);
+      expect(dateValue()).toBe(inDays(21));
+      expect(container.querySelector('[data-testid="repay-why"]')?.textContent).toContain('is Rizal Day, so you pay on');
+   });
+});
+
 // 31 days at most (George, 2026-12-28; was 40): requests sent before that can be due later.
 describe('a request due past the new limit', () => {
    const old = { ...loan, dueDate: `${inDays(40)}T00:00:00.000Z` } as Loan;
-   const date = () => container.querySelector('input[type="date"]') as HTMLInputElement;
 
    it('opens on the day after their payday, and saves it', async () => {
       const paydays = [5, 20];
@@ -181,7 +223,7 @@ describe('a request due past the new limit', () => {
       await act(async () => undefined);
       const wanted = paydayDueDay(paydays, inDays(0)) as string;
       expect(wanted <= inDays(31)).toBe(true);
-      expect(date().value).toBe(wanted);
+      expect(dateValue()).toBe(wanted);
       expect(container.querySelector('[data-testid="payday-date-advice"]')).toBeNull();
       await act(async () => saveButton().click());
       expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: wanted }));
@@ -190,12 +232,14 @@ describe('a request due past the new limit', () => {
    it('no payday on file: opens on day 31, and a later day is refused', async () => {
       render(vi.fn(), old);
       await act(async () => undefined);
-      expect(date().value).toBe(inDays(31));
-      expect(date().max).toBe(inDays(31));
-      act(() => setValue(date(), inDays(33)));
-      await act(async () => saveButton().click());
-      expect(container.textContent).toContain('Pick a date 7 to 31 days from today.');
-      expect(rpc).not.toHaveBeenCalledWith('edit_loan_request', expect.anything());
+      expect(dateValue()).toBe(inDays(31));
+      openSheet();
+      const last = [...(sheet()?.querySelectorAll('[data-date]:not([aria-disabled])') ?? [])].pop();
+      expect(last?.getAttribute('data-date')).toBe(inDays(31));
+      act(() => sheetDay(inDays(6))?.click());
+      expect(sheet()?.querySelector('[role="status"]')?.textContent).toContain('Pick a day from');
+      act(() => useDay().click());
+      expect(dateValue()).toBe(inDays(31));
    });
 });
 

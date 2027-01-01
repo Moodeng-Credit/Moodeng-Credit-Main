@@ -202,11 +202,6 @@ export const filipinoCoverageF: Record<string, string> = {
    // src/components/tables/DataTable.tsx
    'No data available': 'Walang available na data',
 
-   // src/components/support/LiveChatHost.tsx
-   'Message from Moodeng Support': 'Mensahe mula sa Moodeng Support',
-   'The team replied to your chat. Tap to read it.': 'Sumagot na ang team sa chat mo. I-tap para mabasa.',
-   'Open chat': 'Buksan ang chat',
-
    // src/components/filters/DatePicker.tsx
    Su: 'Lin',
    Mo: 'Lun',

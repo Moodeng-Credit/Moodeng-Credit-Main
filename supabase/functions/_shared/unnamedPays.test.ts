@@ -95,7 +95,7 @@ Deno.test('the team sees days and amounts, the borrower a neutral question, and 
    const l = line(input({ docs: [history(run)] }));
    assertEquals([l?.key, l?.label, l?.file?.path], ['unnamed_pays', 'Payments with no name', 'u/history.jpg']);
    assertEquals(l?.text, 'QR payments of the same round amount again and again, with no name on them: 4 × ₱2,000 on 3 Nov.');
-   assertEquals(l?.borrower?.en, 'Your history shows 4 QR payments of ₱2,000 on Nov 3, but not who got the money. Who did you pay, and what was it for?');
+   assertEquals(l?.borrower?.en, 'Your history shows 4 QR payments of ₱2,000 on Nov 3, but not who got the money. Who did you pay?');
    // askMore.ts drops a question with a word that accuses: this one must go out.
    const runs = unnamedRuns(run);
    assert(mayAsk({ ...unnamedAsk(runs), team: `${unnamedText(runs)} ${UNNAMED_ASK}` }));

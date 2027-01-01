@@ -135,7 +135,7 @@ describe('words', () => {
          'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.'
       );
       expect(paperFixLine({ id: 'papers_history', code: 'cut_off', days: null }, 'en')).toBe(
-         'The amounts are cut off. Send the PDF file itself, or the whole page.'
+         'The amounts are cut off. Send it again, amounts showing. Screenshots are fine.'
       );
       expect(paperFixLine({ id: 'papers_payslips', code: 'wrong_paper', days: null, label: 'Proof of what you earn' }, 'en')).toBe(
          'This doesn’t show what you earn. Send your earnings or sales.'
@@ -277,13 +277,15 @@ describe('the form is kept through a reload on the papers step', () => {
       expect(endOfManilaDay(Date.parse('2026-12-15T02:00:00Z'))).toBe(Date.parse('2026-12-15T16:00:00Z'));
       expect(endOfManilaDay(Date.parse('2026-12-15T17:00:00Z'))).toBe(Date.parse('2026-12-16T16:00:00Z'));
    });
-   it('kept until the end of that Manila day, not past it; other drafts keep their 30 minutes', () => {
+   it('opens by itself until the end of that Manila day, then only from their card for a week; other drafts keep their 30 minutes', () => {
       vi.useFakeTimers({ now: new Date('2026-12-15T02:00:00Z') });
       saveLoanRequestDraft('u1', draft(true));
       vi.setSystemTime(new Date('2026-12-15T15:30:00Z'));
       expect(loadLoanRequestDraft('u1')?.terms.loanAmount).toBe('60');
       expect(loadLoanRequestDraft('u1')?.flow.showPapersStep).toBe(true);
       vi.setSystemTime(new Date('2026-12-15T16:30:00Z'));
+      expect(draftIsResumable(loadLoanRequestDraft('u1')!)).toBe(false);
+      vi.setSystemTime(new Date('2026-12-22T02:00:01Z'));
       expect(loadLoanRequestDraft('u1')).toBeNull();
 
       vi.setSystemTime(new Date('2026-12-15T02:00:00Z'));
@@ -447,5 +449,49 @@ describe('whose name is on the bill (20261218020000)', () => {
       expect(billWhoChoices(false)).toEqual([...BILL_WHO]);
       const sql = readFileSync('supabase/migrations/20261218020000_bill_whose_name.sql', 'utf8');
       expect(sql).toContain(`who in (${BILL_WHO.map((w) => `'${w}'`).join(', ')})`);
+   });
+});
+
+describe('payslips: how they are paid, and which ones to send', () => {
+   const rowOf = (extra: Record<string, unknown>) => {
+      const row = on([paper('papers_payslips', 'missing', extra)]) as { papers: Array<{ paid?: string; want?: unknown }> };
+      const { paid, want } = row.papers[0];
+      return { paid, want };
+   };
+   const newer = { from: '2026-12-01', to: '2026-12-15' };
+   const older = { from: '2026-11-16', to: '2026-11-30' };
+   it('the values we know, the newest first', () => {
+      expect(rowOf({ paid: 'twice', want: [older, { ...newer, have: true, name: 'x' }] })).toEqual({
+         paid: 'twice',
+         want: [{ ...newer, have: true }, older]
+      });
+      expect(rowOf({ paid: 'month', want: [{ from: '2026-11-01', to: '2026-11-30' }] }).want).toHaveLength(1);
+      for (const paid of ['week', 'day']) expect(rowOf({ paid, want: [newer] })).toEqual({ paid, want: undefined });
+   });
+   it('anything else is dropped; one bad payslip drops both', () => {
+      for (const paid of [undefined, null, 'changes', 'Twice', 2, {}])
+         expect(rowOf({ paid, want: [newer] })).toEqual({ paid: undefined, want: undefined });
+      for (const want of [
+         undefined,
+         null,
+         [],
+         'x',
+         [newer, null],
+         [newer, { from: older.to, to: older.from }],
+         [newer, { from: 'soon', to: '2026-12-15' }],
+         [newer, older, older]
+      ])
+         expect(rowOf({ paid: 'twice', want })).toEqual({ paid: 'twice', want: undefined });
+      expect(rowOf({ paid: 'twice', want: [{ ...newer, have: 'yes' }] }).want).toEqual([newer]);
+   });
+   it('only on the payslips, and nothing to send when they are done', () => {
+      const p = on([
+         paper('papers_history', 'missing', { paid: 'twice', want: [newer] }),
+         paper('papers_payslips', 'done', { paid: 'twice', want: [newer] })
+      ]) as {
+         papers: Array<Record<string, unknown>>;
+      };
+      expect(p.papers[0]).not.toHaveProperty('paid');
+      expect([p.papers[1].paid, p.papers[1].want]).toEqual(['twice', undefined]);
    });
 });
