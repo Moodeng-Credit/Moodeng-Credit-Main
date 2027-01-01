@@ -161,22 +161,27 @@ export type RushApi = ReturnType<typeof createRushApi>;
 export const RushApiContext = createContext<RushApi>(createRushApi());
 export const useRushApi = () => useContext(RushApiContext);
 
+/** Today's rush: waiting for her, all earned for today, or (null) not open to her yet. */
+export type RushToday = 'ready' | 'done' | null;
+export const todayOf = (s: RushState): RushToday => (!s.daily?.open ? null : s.daily.done ? 'done' : 'ready');
+
 /**
- * May this person play (the ways in on other screens)? Asked only while `games` is on for them; false until the
- * answer is there, when it fails, and with the switch off: the host screen is then exactly what it was.
+ * May this person play, and how it stands with today's rush (the ways in on other screens, from the one read they make)?
+ * Asked only while `games` is on for them; off until the answer is there, when it fails, and with the switch off: the
+ * host screen is then exactly what it was.
  */
-export function useRushOn(games: boolean): boolean {
+export function useRushTile(games: boolean): { on: boolean; today: RushToday } {
    const api = useRushApi();
-   const [on, setOn] = useState(false);
+   const [got, setGot] = useState<{ on: boolean; today: RushToday }>({ on: false, today: null });
    useEffect(() => {
       if (!games) return;
       let live = true;
       void api.state().then((s) => {
-         if (live) setOn(s.ok);
+         if (live) setGot(s.ok ? { on: true, today: todayOf(s) } : { on: false, today: null });
       });
       return () => {
          live = false;
       };
    }, [api, games]);
-   return on && games;
+   return games ? got : { on: false, today: null };
 }

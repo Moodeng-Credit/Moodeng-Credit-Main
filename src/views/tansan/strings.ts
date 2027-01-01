@@ -175,7 +175,21 @@ export const TANSAN_STRINGS = {
    shortMore: {
       en: 'You need {n} more Pandesal to race. Spin, feed Moodeng or play Morning Rush to get some.',
       fil: 'Kulang ka ng {n} Pandesal para sa karera. Mag-spin, pakainin si Moodeng o maglaro ng Morning Rush.'
-   }
+   },
+   // Shark Chomp (2027-01-02): only these lines of the game have a Filipino version yet. NATIVE CHECK NEEDED.
+   chompPlay: { en: 'Play', fil: 'Maglaro' },
+   chompUnder: {
+      en: 'Slide to swim · tap to bite · snacks give you power',
+      fil: 'I-slide para lumangoy · i-tap para kumagat · may lakas ang mga snack'
+   },
+   chompSwim: { en: 'Slide your finger to swim.', fil: 'I-slide ang daliri mo para lumangoy.' },
+   chompBite: { en: 'Tap to bite the seaweed.', fil: 'I-tap para kagatin ang damong-dagat.' },
+   chompSharks: { en: 'Now bite the sharks before they bite you.', fil: 'Ngayon kagatin ang mga pating bago ka nila makagat.' },
+   chompHow1: { en: 'Slide your finger to swim. Tap to bite.', fil: 'I-slide ang daliri para lumangoy. I-tap para kumagat.' },
+   chompHow2: { en: 'Bite every shark, then swim to the door.', fil: 'Kagatin ang lahat ng pating, tapos lumangoy sa pinto.' },
+   howFree: { en: 'Free to play.', fil: 'Libre itong laruin.' },
+   backPlace: { en: "Moodeng's place", fil: 'Bahay ni Moodeng' },
+   backOne: { en: 'Back', fil: 'Bumalik' }
 } as const;
 
 export type TansanKey = keyof typeof TANSAN_STRINGS;
