@@ -1559,7 +1559,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
    // The phone's own Back: one card back, as the Back button does. It dropped people out of the interview without a word. On the
    // first card, or with an answer that is not sent yet, it says so first and a second press does it. The income part has its own
-   // (IntakeFlow), and so has the agreement (FirstLoanDeal, on top of this one's spare entry).
+   // (IntakeFlow). Back from the agreement goes to the last question, as its own Back button does.
    const unsent = useRef(false);
    const holdAnswer = useCallback((on: boolean) => {
       unsent.current = on;
@@ -1567,10 +1567,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [backNote, setBackNote] = useState<'leave' | 'unsent' | null>(null);
    const noteAt = useRef(0);
    const guarded = stage === 'video' || stage === 'question' || stage === 'proof' || dealDue;
-   const onPhoneBack = (event: PopStateEvent) => {
+   const onPhoneBack = () => {
       const spare = () => window.history.pushState({ ...(window.history.state as object | null), screen: true }, '');
-      // Back from the agreement to the loan card: not ours.
-      if (dealDue && (event.state as { screen?: boolean } | null)?.screen) return;
       const again = Date.now() - noteAt.current < 4000;
       const say = (note: 'leave' | 'unsent') => {
          noteAt.current = Date.now();
@@ -1599,7 +1597,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (!guarded) return undefined;
       if (!(window.history.state as { screen?: boolean } | null)?.screen)
          window.history.pushState({ ...(window.history.state as object | null), screen: true }, '');
-      const onPop = (event: PopStateEvent) => phoneBack.current(event);
+      const onPop = () => phoneBack.current();
       window.addEventListener('popstate', onPop);
       return () => window.removeEventListener('popstate', onPop);
    }, [guarded]);
