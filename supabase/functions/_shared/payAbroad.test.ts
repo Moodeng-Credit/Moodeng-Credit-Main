@@ -56,10 +56,10 @@ Deno.test('the list is read as offers, and a row that is not one is dropped', ()
    assertEquals(readOffers({ data: 'no' }), []);
 });
 
-Deno.test('the debt must arrive whole: the send fee and a little spare are bought too, rounded up', () => {
-   assertEquals(usdtToBuy(33), 33.3);
-   assertEquals(usdtToBuy(22), 22.3);
-   assertEquals(usdtToBuy(12.7), 13);
+Deno.test('they buy what they owe and ten cents of room, rounded up: no sending fee, the fees on the way are the owner’s', () => {
+   assertEquals(usdtToBuy(33), 33.1);
+   assertEquals(usdtToBuy(22), 22.1);
+   assertEquals(usdtToBuy(12.7), 12.8);
    assertEquals(usdtToBuy(0), 0);
    assertEquals(usdtToBuy(-3), 0);
 });
@@ -151,7 +151,8 @@ Deno.test('the real cost, in its parts: the fee of the lender, the seller, Binan
    const usdt = usdtToBuy(33);
    const wallet = choose(offers(), usdt, BANK)[1];
    const cost = realCost(30, 33, usdt, wallet);
-   assertEquals([cost.lenderFeeUsd, cost.sellerUsd, cost.sendFeeUsd, cost.keptUsd, cost.totalUsd], [3, 1.57, 0.2, 0.1, 4.77]);
-   assertEquals([Math.round(cost.lenderShare * 100), Math.round(cost.share * 1000) / 10], [10, 15.9]);
+   // No sending fee for the borrower any more: the fees on the way are the owner's.
+   assertEquals([cost.lenderFeeUsd, cost.sellerUsd, cost.sendFeeUsd, cost.keptUsd, cost.totalUsd], [3, 1.57, 0, 0.1, 4.57]);
+   assertEquals([Math.round(cost.lenderShare * 100), Math.round(cost.share * 1000) / 10], [10, 15.2]);
    assertEquals(realCost(0, 0, 0, wallet).share, 0);
 });

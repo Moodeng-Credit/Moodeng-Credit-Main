@@ -13,8 +13,12 @@
 // owed). On the way from USDT in Binance to USDC on Base, Binance takes its send fee, and the swap can lose a cent. So the
 // team buys the debt + the send fee + a little spare, rounded UP to 0.1 USDT.
 
-/** Binance's fee for sending USDC on Base, read on its fee page 2027-01-01. */
-export const SEND_FEE_USD = 0.2;
+/**
+ * What the BORROWER pays for the sending: nothing (George, 2027-01-02: "I don't want her to add more friction. I want to
+ * cover it. Whatever is the price"). Binance's and the bridge's fees come out of the owner's own USDT when the money is
+ * sent on (payAbroadRefill.ts, cover_usd). It was 0.20 until then.
+ */
+export const SEND_FEE_USD = 0;
 /** Spare for the USDT to USDC swap: without it the debt + the send fee, bought to the cent, can land one cent short. */
 export const SPARE_USD = 0.1;
 /** A seller with fewer orders in the last 30 days than this, or finishing fewer than this share, is not offered. */

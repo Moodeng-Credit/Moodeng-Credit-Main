@@ -104,7 +104,7 @@ export const messageFor = (
            `What is in that amount, on top of the ${usd(person?.loanUsd ?? 0)} you borrowed:`,
            `- The lender's fee: ${usd(cost.lenderFeeUsd)}`,
            `- The money changer's rate: ${usd(cost.sellerUsd)}`,
-           `- Binance's sending fee: ${usd(cost.sendFeeUsd)}`,
+           ...(cost.sendFeeUsd > 0 ? [`- Binance's sending fee: ${usd(cost.sendFeeUsd)}`] : []),
            ...(cost.keptUsd > 0 ? [`- ${usd(cost.keptUsd)} extra so nothing arrives short. It stays in your Moodeng wallet.`] : []),
            "As always, Moodeng's fees are 0."
         ]
@@ -205,13 +205,15 @@ export type BinanceLink = {
 
 /** The float's refill for one order: the swap in Binance and the withdrawal to the float wallet. */
 export type RefillLine = {
-   state: 'new' | 'quoted' | 'converting' | 'converted' | 'withdrawing' | 'withdrawn' | 'by_hand';
+   state: 'new' | 'quoted' | 'converting' | 'converted' | 'withdrawing' | 'bridging' | 'withdrawn' | 'by_hand';
    usdc: number | null;
    why: string | null;
    needsPerson: boolean;
    tx: string | null;
    /** Binance pays the borrower straight; false or missing = this puts the float's money back. */
    direct?: boolean;
+   /** bsc = it leaves Binance on BNB Chain and a bridge delivers it on Base. */
+   via?: 'base' | 'bsc' | null;
 };
 
 /** One line for the team: how the refill of this order stands. Pure. */
@@ -226,8 +228,16 @@ export const refillWords = (r: RefillLine): { tone: 'good' | 'warn' | 'bad' | 'p
       if (r.state === 'withdrawn')
          return { tone: 'good', text: `Paid: ${r.usdc === null ? 'the' : usd(r.usdc)} USDC went from Binance straight to their wallet.` };
       if (r.state === 'by_hand') return { tone: 'plain', text: 'Paid by hand.' };
+      if (r.state === 'bridging')
+         return { tone: 'plain', text: 'It left Binance on BNB Chain and is being moved to their wallet on Base. About a minute.' };
       if (r.state === 'withdrawing')
-         return { tone: 'plain', text: 'Binance is sending the USDC to their wallet. This takes a few minutes.' };
+         return {
+            tone: 'plain',
+            text:
+               r.via === 'bsc'
+                  ? 'Binance is sending it on BNB Chain. This takes a few minutes.'
+                  : 'Binance is sending the USDC to their wallet. This takes a few minutes.'
+         };
       if (r.state === 'converted')
          return {
             tone: r.why ? 'warn' : 'plain',
@@ -249,6 +259,8 @@ export const refillWords = (r: RefillLine): { tone: 'good' | 'warn' | 'bad' | 'p
    if (r.state === 'withdrawn')
       return { tone: 'good', text: `The float is refilled: ${r.usdc === null ? 'the' : usd(r.usdc)} USDC came back from Binance.` };
    if (r.state === 'by_hand') return { tone: 'plain', text: 'The float was refilled by hand.' };
+   if (r.state === 'bridging')
+      return { tone: 'plain', text: 'Refilling the float: it left Binance on BNB Chain and is being moved to Base.' };
    if (r.state === 'withdrawing') return { tone: 'plain', text: 'Refilling the float: the USDC is on its way from Binance.' };
    if (r.state === 'converted')
       return {

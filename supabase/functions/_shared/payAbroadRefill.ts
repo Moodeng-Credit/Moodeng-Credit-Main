@@ -9,11 +9,14 @@
 //
 // THE RULE: a step is written down BEFORE it is asked of Binance, and a step whose answer never came is looked up at Binance
 // by our own id before anything is asked again. "No answer" is never read as "not done".
-//   new          → ask for a quote (USDT → USDC, exactly this order's USDT), save it, accept it
+//   new          → THE BNB CHAIN WAY first (cheap): a bridge address that delivers USDC on Base, then ONE withdrawal of the
+//                  order's USDT plus the owner's top-up on BNB Chain to it; else THE BASE WAY: ask for a quote (USDT → USDC,
+//                  the order's USDT plus the owner's top-up), save it, accept it
 //   quoted       → the answer to "accept" never came: once the quote has run out, ask Binance how that quote ended
 //   converting   → ask how the swap ended
 //   converted    → read USDC's Base network from Binance itself, find the wallet the USDC is in, save our id, ask to withdraw
-//   withdrawing  → look our id up in the withdrawal history: completed = done
+//   withdrawing  → look our id up in the withdrawal history: completed = done (Base), or "bridging" (BNB Chain)
+//   bridging     → ask the bridge how the delivery stands: delivered = done; sent back = a person
 // What Binance's own settings guarantee on top: the key works from our address only, and with the owner's withdrawal
 // whitelist on, Binance sends to the float wallet and nowhere else, whatever this file asks.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -24,7 +27,7 @@ const PAGE = 'https://moodeng.app/admin/pay-abroad';
 /** A swap or a withdrawal is tried this often before a person is called. */
 export const MAX_TRIES = 3;
 
-export type RefillState = 'new' | 'quoted' | 'converting' | 'converted' | 'withdrawing' | 'withdrawn' | 'by_hand';
+export type RefillState = 'new' | 'quoted' | 'converting' | 'converted' | 'withdrawing' | 'bridging' | 'withdrawn' | 'by_hand';
 export type Refill = {
    id: string;
    order_id: string;
@@ -48,9 +51,16 @@ export type Refill = {
    /** Where the USDC is withdrawn to: the float (which paid the borrower already), or the borrower's own wallet, straight. */
    dest?: 'float' | 'borrower';
    to_wallet?: string | null;
+   /** The way out of Binance: base = swap, then USDC on Base; bsc = USDT on BNB Chain to a bridge address that delivers USDC on Base. */
+   via?: 'base' | 'bsc' | null;
+   via_address?: string | null;
+   via_session?: string | null;
+   via_secret?: string | null;
+   /** What the owner adds on top of the borrower's USDT so every fee on the way is his (George, 2027-01-02). */
+   cover_usd?: number | string | null;
 };
 const FIELDS =
-   'dest, to_wallet, id, order_id, usdt, state, quote_id, quote_valid_until, convert_order_id, usdc, withdraw_client_id, withdraw_amount, withdraw_wallet, withdraw_id, withdraw_tx, withdraw_asked_at, attempts, last_error, alerted_at, needs_person_at, updated_at';
+   'via, via_address, via_session, via_secret, cover_usd, dest, to_wallet, id, order_id, usdt, state, quote_id, quote_valid_until, convert_order_id, usdc, withdraw_client_id, withdraw_amount, withdraw_wallet, withdraw_id, withdraw_tx, withdraw_asked_at, attempts, last_error, alerted_at, needs_person_at, updated_at';
 
 // deno-lint-ignore no-explicit-any
 export type Answer = { status: number; body?: any; error?: string };
@@ -84,6 +94,42 @@ export const baseNetwork = (list: unknown): BaseNetwork | null => {
    const step = num(n.withdrawIntegerMultiple);
    if (!Number.isFinite(min) || !Number.isFinite(fee)) return null;
    return { network, enabled: n.withdrawEnable === true, min, fee, step: Number.isFinite(step) && step > 0 ? step : 0.000001 };
+};
+
+/** USDT's BNB Chain network, as Binance lists it. Null = not listed in a way we can be sure of. */
+export const bscNetwork = (list: unknown): BaseNetwork | null => {
+   if (!Array.isArray(list)) return null;
+   const fits = (list as Array<Record<string, unknown>>).filter((n) => String(n?.network ?? '').toUpperCase() === 'BSC');
+   if (fits.length !== 1) return null;
+   const n = fits[0];
+   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : Number.NaN);
+   const min = num(n.withdrawMin);
+   const fee = num(n.withdrawFee);
+   if (!Number.isFinite(min) || !Number.isFinite(fee)) return null;
+   return { network: 'BSC', enabled: n.withdrawEnable === true, min, fee, step: 0.01 };
+};
+
+/** The owner's top-up never goes over this for one payment: above it something is wrong, and the other way is taken. */
+export const COVER_MAX_USD = 0.5;
+
+/**
+ * What the owner adds on top of the borrower's USDT, so that what reaches them is at least what they bought: every fee on
+ * the way (Binance's and the bridge's) plus two cents of room, rounded up to a cent. Pure.
+ */
+export const coverFor = (...fees: number[]): number =>
+   Math.ceil((fees.reduce((a, b) => a + (Number.isFinite(b) && b > 0 ? b : 0), 0) + 0.02) * 100 - 1e-9) / 100;
+
+/** The bridge: a deposit address on BNB Chain that delivers USDC on Base (Openfort Funding). */
+export type Bridge = {
+   /** Null = no route right now: the other way is taken. Never throws. `usdt` is the least that will arrive. */
+   open(args: {
+      target: string;
+      usdt: number;
+      externalId: string;
+      refundTo: string;
+   }): Promise<{ session: string; secret: string; address: string; feeUsd: number } | null>;
+   /** How the delivery stands. Null = could not be read. Never throws. */
+   status(session: string, secret: string): Promise<'waiting' | 'processing' | 'succeeded' | 'bounced' | 'expired' | null>;
 };
 
 /** What to ask to withdraw: all the USDC of the swap, cut to Binance's step (cents at most). Null = under Binance's minimum. */
@@ -124,6 +170,7 @@ export const refillWhy = (why: string): string => {
    if (why === 'base_paused') return 'Binance has paused USDC withdrawals on Base';
    if (why === 'below_min') return 'the amount is under Binance’s minimum for a withdrawal';
    if (why === 'no_usdc') return 'the swapped USDC is not in the Funding or the Spot wallet yet';
+   if (why === 'no_usdt') return 'there is not enough USDT in the Funding or the Spot wallet for this payment and its fees';
    if (why.startsWith('-2015') || why.startsWith('-1002') || why.startsWith('-2008') || why.startsWith('-2014'))
       return 'Binance refused the key: check that our server’s address is on it and that trading and withdrawals are enabled';
    if (why.startsWith('-1021')) return 'the clock of the request was off; it is tried again';
@@ -217,7 +264,15 @@ const setting = async (svc: SupabaseClient, key: string): Promise<string> => {
    return String((data as { value?: string } | null)?.value ?? '').trim();
 };
 
-type Deps = { call: Call; now: () => number; post: (text: string, userId: string | null) => Promise<void> };
+type Deps = {
+   call: Call;
+   now: () => number;
+   post: (text: string, userId: string | null) => Promise<void>;
+   /** The BNB Chain way (cheaper). Null = not set up or switched off: everything goes on Base. */
+   bridge: Bridge | null;
+   /** Where the bridge sends money back on BNB Chain if it cannot deliver: a plain wallet we hold the key of, never a smart wallet. */
+   refundTo: string;
+};
 
 /** One step of one refill. 'again' = something moved, look again now; 'wait' = nothing more this time. */
 const step = async (
@@ -255,13 +310,115 @@ const step = async (
       return 'wait';
    };
 
+   /** Free balance of a coin: Funding (1) first, then Spot (0). Null = not enough in either, or Binance did not say. */
+   const walletWith = async (asset: 'USDC' | 'USDT', need: number): Promise<0 | 1 | null> => {
+      const free = async (path: string): Promise<number | null> => {
+         const got = await deps.call('POST', path, { asset });
+         if (got.status === 0 || refused(got) || !Array.isArray(got.body)) return null;
+         const row = (got.body as Array<Record<string, unknown>>).find((a) => a?.asset === asset);
+         return row ? Number(row.free) : 0;
+      };
+      const funding = await free('/sapi/v1/asset/get-funding-asset');
+      if (funding !== null && funding >= need) return 1;
+      const spot = await free('/sapi/v3/asset/getUserAsset');
+      return spot !== null && spot >= need ? 0 : null;
+   };
+   /** Where the money goes: the wallet on the borrower's loan, written on the refill when it began, or the float wallet. */
+   const targetWallet = async (): Promise<string | null> => {
+      const wallet = direct ? String(r.to_wallet ?? '').toLowerCase() : (await setting(svc, 'pay_abroad_float_wallet')).toLowerCase();
+      return /^0x[0-9a-f]{40}$/.test(wallet) ? wallet : null;
+   };
+
    if (r.state === 'new') {
-      if (r.attempts >= MAX_TRIES) return person(`the swap was refused ${r.attempts} times (${r.last_error ?? 'no reason given'})`);
+      if (r.attempts >= MAX_TRIES) return person(`Binance refused ${r.attempts} times (${r.last_error ?? 'no reason given'})`);
+
+      // THE BNB CHAIN WAY, tried first: the order's USDT, plus the owner's top-up for the fees, leaves Binance on BNB Chain
+      // (about a cent) to a bridge address that delivers USDC on Base. No swap in Binance. If anything about it is not
+      // sure (no route, a fee out of range, Binance does not list the network), the Base way below is taken instead.
+      if (deps.bridge && r.attempts < 2 && /^0x[0-9a-f]{40}$/.test(deps.refundTo)) {
+         const wallet = await targetWallet();
+         if (!wallet) return waiting(direct ? 'no_wallet' : 'no_float');
+         const rule = await deps.call('GET', '/sapi/v1/localentity/questionnaire-requirements', {});
+         if (rule.status === 0) return 'wait';
+         if (refused(rule) || !JSON.stringify(rule.body ?? '').includes('NIL')) return waiting(refused(rule) ?? 'travel_rule');
+         const coins = await deps.call('GET', '/sapi/v1/capital/config/getall', { coin: 'USDT' });
+         if (coins.status === 0) return 'wait';
+         const net = refused(coins) ? null : bscNetwork(coins.body);
+         const usdt = Number(r.usdt);
+         const opened = net?.enabled
+            ? await deps.bridge.open({ target: wallet, usdt, externalId: `mdg-${r.order_id}-${r.attempts}`, refundTo: deps.refundTo })
+            : null;
+         const cover = net && opened ? coverFor(opened.feeUsd, net.fee) : Number.NaN;
+         if (net && opened && cover <= COVER_MAX_USD && usdt + cover >= net.min) {
+            const amount = (usdt + cover).toFixed(2);
+            const from = await walletWith('USDT', Number(amount));
+            if (from === null) return waiting('no_usdt');
+            const id = clientId(r.order_id, r.attempts);
+            // The bridge address and our id are on file BEFORE Binance is asked.
+            if (
+               !(await move({
+                  state: 'withdrawing',
+                  via: 'bsc',
+                  via_address: opened.address.toLowerCase(),
+                  via_session: opened.session,
+                  via_secret: opened.secret,
+                  cover_usd: cover,
+                  withdraw_client_id: id,
+                  withdraw_amount: Number(amount),
+                  withdraw_wallet: from,
+                  withdraw_asked_at: iso
+               }))
+            )
+               return 'wait';
+            const apply = await deps.call('POST', '/sapi/v1/capital/withdraw/apply', {
+               coin: 'USDT',
+               network: 'BSC',
+               address: opened.address.toLowerCase(),
+               amount,
+               withdrawOrderId: id,
+               walletType: from
+            });
+            const set = async (values: Record<string, unknown>) => {
+               await svc
+                  .from('pay_abroad_refills')
+                  .update({ ...values, updated_at: iso })
+                  .eq('id', r.id)
+                  .eq('state', 'withdrawing');
+            };
+            if (typeof apply.body?.id === 'string' && apply.body.id) {
+               await set({ withdraw_id: apply.body.id, last_error: null });
+               return 'wait';
+            }
+            const no = refused(apply);
+            // A clear "no": nothing left Binance. No answer: it stays "withdrawing" and the history decides.
+            if (no)
+               await set({
+                  state: 'new',
+                  via: null,
+                  via_address: null,
+                  via_session: null,
+                  via_secret: null,
+                  withdraw_client_id: null,
+                  withdraw_asked_at: null,
+                  attempts: r.attempts + 1,
+                  last_error: no
+               });
+            return 'wait';
+         }
+      }
+
+      // THE BASE WAY: swap to USDC in Binance, then withdraw on Base. Binance takes its Base fee out of what it sends, so the
+      // owner's top-up is that fee and a cent: the swap is for the borrower's USDT plus it.
+      const listed = await deps.call('GET', '/sapi/v1/capital/config/getall', {});
+      if (listed.status === 0) return 'wait';
+      const baseNet = refused(listed) ? null : baseNetwork(listed.body);
+      if (!baseNet) return waiting(refused(listed) ?? 'no_base');
+      const baseCover = coverFor(baseNet.fee) - 0.01;
       const ask = (walletType: string) =>
          deps.call('POST', '/sapi/v1/convert/getQuote', {
             fromAsset: 'USDT',
             toAsset: 'USDC',
-            fromAmount: Number(r.usdt),
+            fromAmount: Number((Number(r.usdt) + baseCover).toFixed(2)),
             walletType,
             validTime: '30s'
          });
@@ -279,6 +436,8 @@ const step = async (
       if (
          !(await move({
             state: 'quoted',
+            via: 'base',
+            cover_usd: baseCover,
             quote_id: quoteId,
             quote_valid_until: new Date(Number.isFinite(until) ? until : now + 30_000).toISOString()
          }))
@@ -361,10 +520,8 @@ const step = async (
    if (r.state === 'converted') {
       if (r.attempts >= MAX_TRIES + 2)
          return person(`the withdrawal was refused ${r.attempts} times (${r.last_error ?? 'no reason given'})`);
-      // Where it goes: the wallet on the borrower's loan, written on the refill when it began (never read again from
-      // anywhere a later change could reach), or the float wallet.
-      const wallet = direct ? String(r.to_wallet ?? '').toLowerCase() : (await setting(svc, 'pay_abroad_float_wallet')).toLowerCase();
-      if (!/^0x[0-9a-f]{40}$/.test(wallet)) return waiting(direct ? 'no_wallet' : 'no_float');
+      const wallet = await targetWallet();
+      if (!wallet) return waiting(direct ? 'no_wallet' : 'no_float');
       const rule = await deps.call('GET', '/sapi/v1/localentity/questionnaire-requirements', {});
       if (rule.status === 0) return 'wait';
       // Anything but "NIL" means Binance wants its travel-rule questions answered for a withdrawal: that stays a person's.
@@ -378,15 +535,7 @@ const step = async (
       const amount = withdrawAmount(Number(r.usdc), net);
       if (!amount) return waiting('below_min');
       // Which wallet the swapped USDC is in: Funding (1) first, then Spot (0).
-      const free = async (path: string): Promise<number | null> => {
-         const got = await deps.call('POST', path, { asset: 'USDC' });
-         if (got.status === 0 || refused(got) || !Array.isArray(got.body)) return null;
-         const row = (got.body as Array<Record<string, unknown>>).find((a) => a?.asset === 'USDC');
-         return row ? Number(row.free) : 0;
-      };
-      const funding = await free('/sapi/v1/asset/get-funding-asset');
-      const spot = funding !== null && funding >= Number(amount) ? null : await free('/sapi/v3/asset/getUserAsset');
-      const from = funding !== null && funding >= Number(amount) ? 1 : spot !== null && spot >= Number(amount) ? 0 : null;
+      const from = await walletWith('USDC', Number(amount));
       if (from === null) return waiting('no_usdc');
       const id = clientId(r.order_id, r.attempts);
       // Our id is on file BEFORE Binance is asked.
@@ -427,8 +576,9 @@ const step = async (
    }
 
    if (r.state === 'withdrawing') {
+      const bnb = r.via === 'bsc';
       const history = await deps.call('GET', '/sapi/v1/capital/withdraw/history', {
-         coin: 'USDC',
+         coin: bnb ? 'USDT' : 'USDC',
          withdrawOrderId: String(r.withdraw_client_id)
       });
       if (history.status === 0 || !Array.isArray(history.body)) return 'wait';
@@ -438,7 +588,9 @@ const step = async (
          // Binance answered, knows no withdrawal by our id, and we hold no id of its own: after ten minutes it was never made.
          if (!r.withdraw_id && now - asked > 10 * 60_000) {
             await move({
-               state: 'converted',
+               // On BNB Chain nothing was swapped: it starts again. On Base the swapped USDC is still there.
+               state: bnb ? 'new' : 'converted',
+               ...(bnb ? { via: null, via_address: null, via_session: null, via_secret: null } : {}),
                withdraw_client_id: null,
                withdraw_asked_at: null,
                attempts: r.attempts + 1,
@@ -449,6 +601,11 @@ const step = async (
          return 'wait';
       }
       const ended = withdrawEnded(row.status);
+      if (ended === 'done' && bnb) {
+         // It left Binance on BNB Chain: now the bridge has to deliver it on Base. Not paid until it says so.
+         await move({ state: 'bridging', last_error: null });
+         return 'again';
+      }
       if (ended === 'done') {
          const tx = typeof row.txId === 'string' && /^0x[0-9a-fA-F]{64}$/.test(row.txId) ? row.txId.toLowerCase() : null;
          if (await move({ state: 'withdrawn', withdraw_tx: tx, settled_at: iso, last_error: null, needs_person_at: null }))
@@ -460,7 +617,118 @@ const step = async (
       if (now - asked > 2 * 3600_000) return waiting('the withdrawal is still being processed by Binance after two hours');
       return 'wait';
    }
+
+   if (r.state === 'bridging') {
+      if (!deps.bridge || !r.via_session || !r.via_secret) return person('the bridge cannot be asked how the delivery stands');
+      const how = await deps.bridge.status(r.via_session, r.via_secret);
+      if (how === 'succeeded') {
+         if (await move({ state: 'withdrawn', usdc: Number(r.usdt), settled_at: iso, last_error: null, needs_person_at: null }))
+            await deps.post((direct ? directPaidPost : refilledPost)(who.name, Number(r.usdt), null), who.userId);
+         return 'wait';
+      }
+      // It could not deliver and sent the money back on BNB Chain: a person has to pick it up there.
+      if (how === 'bounced' || how === 'expired')
+         return person(
+            `the bridge could not deliver and sent ${r.withdraw_amount} USDT back on BNB Chain to ${deps.refundTo} (bridge address ${r.via_address})`
+         );
+      const asked = r.withdraw_asked_at ? Date.parse(r.withdraw_asked_at) : now;
+      if (now - asked > 30 * 60_000) return waiting(`the bridge has not delivered after 30 minutes (bridge address ${r.via_address})`);
+      return 'wait';
+   }
    return 'wait';
+};
+
+const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const BSC_USDT = '0x55d398326f99059fF775485246999027B3197955';
+const OPENFORT = 'https://api.openfort.io/v2/funding/sessions';
+
+/** Openfort's own words for a session → ours. */
+export const bridgeStatus = (status: unknown): 'waiting' | 'processing' | 'succeeded' | 'bounced' | 'expired' | null =>
+   status === 'waiting_payment' || status === 'requires_payment_method'
+      ? 'waiting'
+      : status === 'processing' || status === 'succeeded' || status === 'bounced' || status === 'expired'
+        ? status
+        : null;
+
+/** The bridge's fees in dollars, from its list (amounts in the source coin's 18 decimals on BNB Chain). Gas in BNB is fractions of a cent and left out. */
+export const bridgeFeeUsd = (fees: unknown): number =>
+   (Array.isArray(fees) ? (fees as Array<Record<string, unknown>>) : [])
+      .filter((f) => f?.currency === 'USDT' || f?.currency === 'USDC')
+      .reduce((sum, f) => sum + (/^[0-9]+$/.test(String(f?.amount ?? '')) ? Number(BigInt(String(f.amount)) / 10n ** 12n) / 1e6 : 0), 0);
+
+/**
+ * The BNB Chain way, through Openfort Funding: a deposit address on BNB Chain that delivers USDC on Base to one wallet.
+ * It works with the project's PUBLISHABLE key (public by design; kept in settings, not in code). Null = not set up, or the
+ * owner chose the Base way (setting pay_abroad_route = 'base').
+ */
+export const openfortBridge = async (svc: SupabaseClient): Promise<Bridge | null> => {
+   const [key, route] = await Promise.all([setting(svc, 'openfort_publishable_key'), setting(svc, 'pay_abroad_route')]);
+   if (!/^pk_(live|test)_[A-Za-z0-9-]{10,80}$/.test(key) || route.toLowerCase() === 'base') return null;
+   const ask = async (url: string, body?: unknown): Promise<Record<string, unknown> | null> => {
+      try {
+         const res = await fetch(url, {
+            method: body === undefined ? 'GET' : 'POST',
+            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            signal: AbortSignal.timeout(15_000)
+         });
+         const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+         return res.ok && json && !json.error ? json : null;
+      } catch {
+         return null;
+      }
+   };
+   return {
+      open: async ({ target, usdt, externalId, refundTo }) => {
+         const session = await ask(OPENFORT, { target: { chain: 'eip155:8453', currency: BASE_USDC, address: target }, externalId });
+         const id = typeof session?.id === 'string' ? session.id : '';
+         const secret = typeof session?.clientSecret === 'string' ? session.clientSecret : '';
+         // It must be a session for OUR wallet, on Base, in USDC: anything else is not ours to send money into.
+         const to = session?.target as { chain?: string; currency?: string; address?: string } | undefined;
+         if (
+            !id ||
+            !secret ||
+            to?.chain !== 'eip155:8453' ||
+            String(to?.currency).toLowerCase() !== BASE_USDC.toLowerCase() ||
+            String(to?.address).toLowerCase() !== target.toLowerCase()
+         )
+            return null;
+         const units = (BigInt(Math.round(usdt * 100)) * 10n ** 16n).toString();
+         const set = await ask(`${OPENFORT}/${id}/payment_methods`, {
+            clientSecret: secret,
+            paymentMethod: { type: 'evm', source: { chain: 'eip155:56', currency: BSC_USDT, amount: units }, refundTo }
+         });
+         const method = set?.paymentMethod as
+            | { receiverAddress?: string; fees?: unknown; source?: { chain?: string; currency?: string } }
+            | undefined;
+         const address = String(method?.receiverAddress ?? '');
+         if (
+            !/^0x[0-9a-fA-F]{40}$/.test(address) ||
+            method?.source?.chain !== 'eip155:56' ||
+            String(method?.source?.currency).toLowerCase() !== BSC_USDT.toLowerCase()
+         )
+            return null;
+         // Never our own wallets: a bridge address is the bridge's.
+         if (address.toLowerCase() === target.toLowerCase() || address.toLowerCase() === refundTo.toLowerCase()) return null;
+         return { session: id, secret, address, feeUsd: bridgeFeeUsd(method?.fees) };
+      },
+      status: async (session, secret) => {
+         const got = await ask(`${OPENFORT}/${encodeURIComponent(session)}?clientSecret=${encodeURIComponent(secret)}`);
+         return got ? bridgeStatus(got.status) : null;
+      }
+   };
+};
+
+/**
+ * Where the bridge sends money back on BNB Chain when it cannot deliver. It must be a plain wallet we hold the key of:
+ * the owner's own setting (pay_abroad_refund_to, for example his Binance USDT address on BNB Chain), else the server's
+ * small wallet. Never the borrower's or the float's address: those are smart wallets on Base with nothing behind the same
+ * address on BNB Chain.
+ */
+export const refundWallet = async (svc: SupabaseClient): Promise<string> => {
+   const own = (await setting(svc, 'pay_abroad_refund_to')).toLowerCase();
+   if (/^0x[0-9a-f]{40}$/.test(own)) return own;
+   return (await setting(svc, 'fee_discount_spender_wallet')).toLowerCase();
 };
 
 const teamPost = (svc: SupabaseClient) => async (text: string, userId: string | null) => {
@@ -498,7 +766,9 @@ export const refillOrder = async (
       const deps: Deps = {
          call: opts.deps?.call ?? binanceCall(svc),
          now: opts.deps?.now ?? (() => Date.now()),
-         post: opts.deps?.post ?? teamPost(svc)
+         post: opts.deps?.post ?? teamPost(svc),
+         bridge: opts.deps?.bridge !== undefined ? opts.deps.bridge : await openfortBridge(svc),
+         refundTo: opts.deps?.refundTo ?? (await refundWallet(svc))
       };
       let last: Refill | null = null;
       for (let i = 0; i < 6; i += 1) {
@@ -543,6 +813,8 @@ export type RefillLine = {
    tx: string | null;
    /** Binance pays the borrower straight; false = this puts the float's money back. */
    direct: boolean;
+   /** bsc = it leaves Binance on BNB Chain and a bridge delivers it on Base. */
+   via: 'base' | 'bsc' | null;
 };
 
 /** The refills of these orders, for the team's boxes. */
@@ -558,7 +830,8 @@ export const refillsOf = async (svc: SupabaseClient, orderIds: string[]): Promis
             why: r.last_error,
             needsPerson: Boolean(r.needs_person_at),
             tx: r.withdraw_tx,
-            direct: r.dest === 'borrower'
+            direct: r.dest === 'borrower',
+            via: r.via ?? null
          }
       ])
    );
@@ -592,6 +865,10 @@ export type RefillTest = {
    withdrawByCode: boolean | null;
    /** USDC's Base network as Binance lists it today. */
    base: BaseNetwork | null;
+   /** USDT's BNB Chain network as Binance lists it today (the cheap way). */
+   bsc?: BaseNetwork | null;
+   /** The bridge for the BNB Chain way: does it open a route, and what would it charge for $20. Null = not set up. */
+   bridge?: { ok: boolean; feeUsd: number | null } | null;
 };
 
 /**
@@ -599,7 +876,10 @@ export type RefillTest = {
  * Binance takes the key from there, whether it wants its travel-rule questions for a withdrawal, and that it lists a Base
  * network for USDC. Nothing is swapped and nothing is withdrawn. Never throws.
  */
-export const testRefill = async (svc: SupabaseClient, deps: { call?: Call; linked?: boolean } = {}): Promise<RefillTest> => {
+export const testRefill = async (
+   svc: SupabaseClient,
+   deps: { call?: Call; linked?: boolean; bridge?: Bridge | null; refundTo?: string } = {}
+): Promise<RefillTest> => {
    if (!(deps.linked ?? refillLinked())) return { linked: false, key: null, withdrawByCode: null, base: null };
    const call = deps.call ?? binanceCall(svc);
    const history = await call('GET', '/sapi/v1/capital/withdraw/history', { coin: 'USDC' });
@@ -609,11 +889,21 @@ export const testRefill = async (svc: SupabaseClient, deps: { call?: Call; linke
    if (no) return { linked: true, key: { ok: false, why: refillWhy(no) }, withdrawByCode: null, base: null };
    const rule = await call('GET', '/sapi/v1/localentity/questionnaire-requirements', {});
    const coins = await call('GET', '/sapi/v1/capital/config/getall', {});
+   // The cheap way: is BNB Chain listed for USDT, and does the bridge open a route (an address is asked for; nothing is sent).
+   const usdtNets = await call('GET', '/sapi/v1/capital/config/getall', { coin: 'USDT' });
+   const bridge = deps.bridge !== undefined ? deps.bridge : await openfortBridge(svc);
+   const refundTo = deps.refundTo ?? (await refundWallet(svc));
+   const opened =
+      bridge && /^0x[0-9a-f]{40}$/.test(refundTo)
+         ? await bridge.open({ target: refundTo, usdt: 20, externalId: 'mdg-self-test', refundTo: refundTo }).catch(() => null)
+         : null;
    return {
       linked: true,
       key: { ok: true, why: null },
       withdrawByCode: rule.status === 0 ? null : !refused(rule) && JSON.stringify(rule.body ?? '').includes('NIL'),
-      base: coins.status === 0 || refused(coins) ? null : baseNetwork(coins.body)
+      base: coins.status === 0 || refused(coins) ? null : baseNetwork(coins.body),
+      bsc: usdtNets.status === 0 || refused(usdtNets) ? null : bscNetwork(usdtNets.body),
+      bridge: bridge ? { ok: Boolean(opened), feeUsd: opened ? Math.round(opened.feeUsd * 10000) / 10000 : null } : null
    };
 };
 

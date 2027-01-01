@@ -103,6 +103,10 @@ describe('the message for the borrower', () => {
       expect(text).not.toMatch(/Moodeng's fee(?!s are 0)|our fee/i);
       expect(text).toContain("The money changer's rate: $1.57");
       expect(text).toContain("Binance's sending fee: $0.20");
+      // With no sending fee for the borrower (the owner carries it now), the line is not there at all.
+      expect(
+         messageFor(MARIA, { local: 281.72, apps: ['M Pay'], payMinutes: 15 }, 'MOP', { ...cost, sendFeeUsd: 0, totalUsd: 4.57 })
+      ).not.toContain('sending fee');
       expect(text).toContain('$0.10 extra so nothing arrives short. It stays in your Moodeng wallet.');
    });
 });
@@ -167,13 +171,15 @@ describe('the page', () => {
       });
       // scan-pay is cheaper (8.28) but writes "no third-party payments": it is not the one to use.
       expect(text('[data-testid="abroad-best"]')).toContain('wallet-one');
-      expect(text('[data-testid="abroad-local"]')).toBe('MOP$ 281.72');
-      expect(text('[data-testid="abroad-usdt"]')).toBe('33.3 USDT');
+      // What they owe and ten cents of room: no sending fee is bought any more, the fees on the way are the owner's.
+      expect(text('[data-testid="abroad-local"]')).toBe('MOP$ 280.03');
+      expect(text('[data-testid="abroad-usdt"]')).toBe('33.1 USDT');
       expect(box.querySelector('[data-testid="abroad-open"]')?.getAttribute('href')).toBe(
          'https://c2c.binance.com/en/adv?code=33333333333333333333'
       );
-      // The lender's fee $3.00 + the seller's rate $1.57 + Binance's $0.20 = $4.77 on a $30 loan; the $0.10 spare stays theirs.
-      expect(text('[data-testid="abroad-real"]')).toBe('$4.77 (15.9%)');
+      // The lender's fee $3.00 + the seller's rate $1.57 = $4.57 on a $30 loan; the $0.10 of room stays theirs.
+      expect(text('[data-testid="abroad-real"]')).toBe('$4.57 (15.2%)');
+      expect(box.textContent).not.toContain('Binance’s sending fee');
       expect(text('[data-testid="abroad-best"]')).toContain('Spare, stays in their wallet$0.10');
       expect(text('[data-testid="abroad-wallet"]')).toBe(MARIA.wallet);
       expect(text('[data-testid="abroad-more"]')).toContain('wallet-two');

@@ -5,7 +5,12 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
    type Answer,
    baseNetwork,
+   type Bridge,
+   bridgeFeeUsd,
+   bridgeStatus,
+   bscNetwork,
    clientId,
+   coverFor,
    directPaidPost,
    directWaitingPost,
    queryOf,
@@ -33,7 +38,12 @@ const BASE = {
 
 type Sent = { method: string; path: string; params: Record<string, string | number> };
 
-const world = (over: Partial<Refill> = {}, answers: Record<string, (p: Record<string, string | number>) => Answer> = {}) => {
+const world = (
+   over: Partial<Refill> = {},
+   answers: Record<string, (p: Record<string, string | number>) => Answer> = {},
+   bridge: Bridge | null = null,
+   refundTo = '0x00000000000000000000000000000000000000c1'
+) => {
    const row: Refill = {
       id: 'r1',
       order_id: ORDER,
@@ -94,11 +104,21 @@ const world = (over: Partial<Refill> = {}, answers: Record<string, (p: Record<st
       '/sapi/v1/convert/acceptQuote': () => ({ status: 200, body: { orderId: '9001', orderStatus: 'PROCESS' } }),
       '/sapi/v1/convert/orderStatus': () => ({ status: 200, body: { orderId: 9001, orderStatus: 'SUCCESS', toAmount: '33.29' } }),
       '/sapi/v1/localentity/questionnaire-requirements': () => ({ status: 200, body: { questionnaireCountryCode: 'NIL' } }),
-      '/sapi/v1/capital/config/getall': () => ({
+      // The list of networks is for the coin that is asked for (the database relay trims it): USDT has BNB Chain, USDC has Base.
+      '/sapi/v1/capital/config/getall': (p) =>
+         p.coin === 'USDT'
+            ? {
+                 status: 200,
+                 body: [{ network: 'BSC', name: 'BNB Smart Chain (BEP20)', withdrawEnable: true, withdrawMin: '3', withdrawFee: '0.01' }]
+              }
+            : {
+                 status: 200,
+                 body: [{ network: 'ETH', name: 'Ethereum (ERC20)', withdrawEnable: true, withdrawMin: '10', withdrawFee: '3' }, BASE]
+              },
+      '/sapi/v1/asset/get-funding-asset': (p) => ({
          status: 200,
-         body: [{ network: 'ETH', name: 'Ethereum (ERC20)', withdrawEnable: true, withdrawMin: '10', withdrawFee: '3' }, BASE]
+         body: [{ asset: String(p.asset), free: p.asset === 'USDT' ? '50' : '33.29' }]
       }),
-      '/sapi/v1/asset/get-funding-asset': () => ({ status: 200, body: [{ asset: 'USDC', free: '33.29' }] }),
       '/sapi/v3/asset/getUserAsset': () => ({ status: 200, body: [] }),
       '/sapi/v1/capital/withdraw/apply': () => ({ status: 200, body: { id: 'w-1' } }),
       '/sapi/v1/capital/withdraw/history': () => ({ status: 200, body: [] }),
@@ -109,6 +129,8 @@ const world = (over: Partial<Refill> = {}, answers: Record<string, (p: Record<st
       return refillOrder(svc, ORDER, {
          deps: {
             now: () => clock,
+            bridge,
+            refundTo,
             post: (text) => (posts.push(text.split('\n')[0]), Promise.resolve()),
             call: (method, path, params) => (sent.push({ method, path, params }), Promise.resolve(binance[path](params)))
          }
@@ -122,10 +144,11 @@ const SILENT: Answer = { status: 0, error: 'no_answer' };
 Deno.test('a refill swaps exactly the order’s USDT and withdraws the USDC on Base to the float wallet, each once', async () => {
    const w = world();
    assertEquals((await w.run()).state, 'withdrawing');
+   // The swap is for her USDT plus the owner's top-up: Binance's Base fee (0.20 here) and a cent, so she gets all she bought.
    assertEquals(w.asked('/sapi/v1/convert/getQuote')[0].params, {
       fromAsset: 'USDT',
       toAsset: 'USDC',
-      fromAmount: 33.3,
+      fromAmount: 33.51,
       walletType: 'FUNDING',
       validTime: '30s'
    });
@@ -306,18 +329,21 @@ Deno.test('the test of the refill only reads, and says what would stop a withdra
       '/sapi/v1/localentity/questionnaire-requirements': { status: 200, body: { questionnaireCountryCode: 'NIL' } },
       '/sapi/v1/capital/config/getall': { status: 200, body: [BASE] }
    };
-   const got = await testRefill({} as never, { linked: true, call: call(ok) });
+   const got = await testRefill({} as never, { linked: true, bridge: null, refundTo: '', call: call(ok) });
    assertEquals([got.key, got.withdrawByCode, got.base?.network], [{ ok: true, why: null }, true, 'BASE']);
    // Three reads. Nothing is swapped, nothing is withdrawn.
    assertEquals(asked, [
       'GET /sapi/v1/capital/withdraw/history',
       'GET /sapi/v1/localentity/questionnaire-requirements',
+      'GET /sapi/v1/capital/config/getall',
       'GET /sapi/v1/capital/config/getall'
    ]);
    // Binance does not take the key from our address: said in words, and nothing more is asked.
    asked.length = 0;
    const no = await testRefill({} as never, {
       linked: true,
+      bridge: null,
+      refundTo: '',
       call: call({
          ...ok,
          '/sapi/v1/capital/withdraw/history': { status: 401, body: { code: -2015, msg: 'Invalid API-key, IP, or permissions for action.' } }
@@ -327,6 +353,8 @@ Deno.test('the test of the refill only reads, and says what would stop a withdra
    // Binance wants its travel-rule questions: the key works, a withdrawal by code does not.
    const rule = await testRefill({} as never, {
       linked: true,
+      bridge: null,
+      refundTo: '',
       call: call({ ...ok, '/sapi/v1/localentity/questionnaire-requirements': { status: 200, body: { questionnaireCountryCode: 'AE' } } })
    });
    assertEquals([rule.key?.ok, rule.withdrawByCode], [true, false]);
@@ -373,4 +401,151 @@ Deno.test('the posts for a payment straight from Binance never read as if she we
    const person = directWaitingPost('Maria Santos', 33.3, 'the withdrawal was refused', true);
    assertEquals(person.split('\n')[0], '🧑‍🔧 Payment from Binance needs a person · Maria Santos');
    assertEquals(person.includes('is NOT paid unless Binance shows the withdrawal'), true);
+});
+
+// --- the BNB Chain way ---------------------------------------------------------------------------------------------------
+const HER = '0x00000000000000000000000000000000000000a1';
+const BRIDGE_AT = '0x00000000000000000000000000000000000000b9';
+const bridgeOf = (over: Partial<{ feeUsd: number; none: boolean; status: ReturnType<typeof bridgeStatus> }> = {}) => {
+   const opened: Array<{ target: string; usdt: number; externalId: string; refundTo: string }> = [];
+   const state = { status: (over.status ?? 'processing') as ReturnType<typeof bridgeStatus> };
+   const bridge: Bridge = {
+      open: (args) => (
+         opened.push(args),
+         Promise.resolve(over.none ? null : { session: 'fnd_1', secret: 'cs_1', address: BRIDGE_AT, feeUsd: over.feeUsd ?? 0.063 })
+      ),
+      status: () => Promise.resolve(state.status)
+   };
+   return { bridge, opened, state };
+};
+
+Deno.test(
+   'the BNB Chain way: her USDT plus the owner’s top-up leaves on BNB Chain to the bridge, with no swap, and she is paid only when the bridge delivered',
+   async () => {
+      const b = bridgeOf();
+      const w = world({ dest: 'borrower', to_wallet: HER }, {}, b.bridge);
+      assertEquals((await w.run()).state, 'withdrawing');
+      // The bridge was asked for an address that delivers to HER wallet, and to send money back to a plain wallet of ours.
+      assertEquals(b.opened, [
+         { target: HER, usdt: 33.3, externalId: `mdg-${ORDER}-0`, refundTo: '0x00000000000000000000000000000000000000c1' }
+      ]);
+      // No swap in Binance. One withdrawal: USDT, on BNB Chain, to the bridge, for her 33.30 plus 10 cents that are the owner's
+      // (bridge 6.3 cents + Binance 1 cent + 2 cents of room, rounded up).
+      assertEquals(w.asked('/sapi/v1/convert/getQuote').length, 0);
+      assertEquals(w.asked('/sapi/v1/capital/withdraw/apply')[0].params, {
+         coin: 'USDT',
+         network: 'BSC',
+         address: BRIDGE_AT,
+         amount: '33.40',
+         withdrawOrderId: clientId(ORDER, 0),
+         walletType: 1
+      });
+      assertEquals([w.row.via, w.row.cover_usd, w.row.via_session], ['bsc', 0.1, 'fnd_1']);
+      // It left Binance: still not paid, the bridge has it.
+      w.binance['/sapi/v1/capital/withdraw/history'] = () => ({ status: 200, body: [{ withdrawOrderId: clientId(ORDER, 0), status: 6 }] });
+      assertEquals((await w.run(T + 200_000)).state, 'bridging');
+      assertEquals(w.posts, []);
+      // The bridge delivered on Base: paid, said once.
+      b.state.status = 'succeeded';
+      assertEquals((await w.run(T + 260_000)).state, 'withdrawn');
+      assertEquals((await w.run(T + 600_000)).state, 'withdrawn');
+      assertEquals(w.posts, ['💸 Paid from Binance · Maria Santos']);
+      assertEquals(w.asked('/sapi/v1/capital/withdraw/apply').length, 1);
+   }
+);
+
+Deno.test(
+   'the bridge has no route, or its fee is out of range, or there is no plain wallet for refunds: the Base way is taken instead',
+   async () => {
+      for (const [b, refundTo] of [
+         [bridgeOf({ none: true }), undefined],
+         [bridgeOf({ feeUsd: 0.9 }), undefined],
+         [bridgeOf(), 'not a wallet']
+      ] as const) {
+         const w = world({ dest: 'borrower', to_wallet: HER }, {}, b.bridge, refundTo);
+         await w.run();
+         // The swap in Binance, then USDC on Base straight to her wallet.
+         assertEquals(w.asked('/sapi/v1/convert/getQuote').length, 1);
+         assertEquals(w.asked('/sapi/v1/capital/withdraw/apply')[0].params.network, 'BASE');
+         assertEquals(w.asked('/sapi/v1/capital/withdraw/apply')[0].params.address, HER);
+         assertEquals(w.row.via, 'base');
+      }
+   }
+);
+
+Deno.test('the bridge could not deliver: nothing is sent again, and a person is told where the money went back to', async () => {
+   const b = bridgeOf({ status: 'bounced' });
+   const w = world(
+      {
+         state: 'bridging',
+         dest: 'borrower',
+         to_wallet: HER,
+         via: 'bsc',
+         via_address: BRIDGE_AT,
+         via_session: 'fnd_1',
+         via_secret: 'cs_1',
+         withdraw_amount: 33.4
+      },
+      {},
+      b.bridge
+   );
+   await w.run();
+   await w.run(T + 300_000);
+   assertEquals(w.posts, ['🧑‍🔧 Payment from Binance needs a person · Maria Santos']);
+   assertEquals(w.row.last_error?.includes('0x00000000000000000000000000000000000000c1'), true);
+   assertEquals(w.sent.length, 0);
+});
+
+Deno.test('Binance refuses the BNB Chain withdrawal twice: the Base way is taken on the third try', async () => {
+   const b = bridgeOf();
+   const no = () => ({ status: 400, body: { code: -4026, msg: 'address not in whitelist' } });
+   const w = world({ dest: 'borrower', to_wallet: HER }, { '/sapi/v1/capital/withdraw/apply': no }, b.bridge);
+   await w.run();
+   await w.run(T + 300_000);
+   assertEquals([w.row.attempts, w.row.state, b.opened.length], [2, 'new', 2]);
+   // Each try asked the bridge under its own id, so no address is used twice.
+   assertEquals(
+      b.opened.map((o) => o.externalId),
+      [`mdg-${ORDER}-0`, `mdg-${ORDER}-1`]
+   );
+   w.binance['/sapi/v1/capital/withdraw/apply'] = () => ({ status: 200, body: { id: 'w-9' } });
+   await w.run(T + 600_000);
+   assertEquals(w.asked('/sapi/v1/convert/getQuote').length, 1);
+   assertEquals(w.row.via, 'base');
+});
+
+Deno.test(
+   'not enough USDT in Binance for her payment and the fees: nothing is sent, and the team hears that she is not paid yet',
+   async () => {
+      const b = bridgeOf();
+      const w = world(
+         { dest: 'borrower', to_wallet: HER },
+         { '/sapi/v1/asset/get-funding-asset': () => ({ status: 200, body: [] }) },
+         b.bridge
+      );
+      await w.run();
+      assertEquals([w.asked('/sapi/v1/capital/withdraw/apply').length, w.row.last_error], [0, 'no_usdt']);
+      assertEquals(w.posts, ['⚠️ Payment from Binance waiting · Maria Santos']);
+   }
+);
+
+Deno.test('the small rules of the BNB Chain way', () => {
+   // The owner's top-up: every fee on the way, two cents of room, rounded up to a cent.
+   assertEquals(coverFor(0.063, 0.01), 0.1);
+   assertEquals(coverFor(0.2), 0.22);
+   assertEquals(coverFor(Number.NaN, -1), 0.02);
+   assertEquals(bscNetwork([{ network: 'BSC', withdrawEnable: true, withdrawMin: '3', withdrawFee: '0.01' }])?.fee, 0.01);
+   assertEquals(bscNetwork([{ network: 'ETH' }]), null);
+   // The bridge's fees as it really answered for $33.30 (amounts in 18 decimals): 6.3 cents. Gas in BNB is left out.
+   const fees = [
+      { kind: 'gas', amount: '1100000000000', currency: 'BNB' },
+      { kind: 'relayerGas', amount: '6281482047706288', currency: 'USDT' },
+      { kind: 'relayerService', amount: '56650729057993984', currency: 'USDT' }
+   ];
+   assertEquals(Math.round(bridgeFeeUsd(fees) * 10000) / 10000, 0.0629);
+   assertEquals(bridgeFeeUsd('nothing'), 0);
+   assertEquals(
+      [bridgeStatus('waiting_payment'), bridgeStatus('succeeded'), bridgeStatus('bounced'), bridgeStatus('something new')],
+      ['waiting', 'succeeded', 'bounced', null]
+   );
 });
