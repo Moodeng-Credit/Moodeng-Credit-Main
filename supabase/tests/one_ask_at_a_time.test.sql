@@ -1,4 +1,4 @@
--- Tests for 20270102110000_one_ask_at_a_time.sql. Made-up people only. Run by one_ask_at_a_time.sh.
+-- Tests for 20270102120000_one_ask_at_a_time.sql. Made-up people only. Run by one_ask_at_a_time.sh.
 -- With -v stand_ins=1: the few tables and functions the change reads, and short stand-ins of the two jobs it patches
 -- (they hold the same lines the change looks for). With -v run_tests=1: the checks.
 \if :{?stand_ins}
@@ -63,8 +63,8 @@ $f$;
 \set b '''00000000-0000-0000-0000-00000000000b'''
 
 select pg_temp.is((select value from public.telegram_bot_settings where key = 'ask_hold'), 'on', 'the change sets the switch on');
-select pg_temp.is((select count(*)::text from regexp_matches(pg_get_functiondef('public.betting_goal_due(integer)'::regprocedure), '20270102110000', 'g')), '1', 'betting_goal_due patched once, also after two runs');
-select pg_temp.is((select count(*)::text from regexp_matches(pg_get_functiondef('app_private.links_ask_missing(boolean)'::regprocedure), '20270102110000', 'g')), '1', 'links_ask_missing patched once, also after two runs');
+select pg_temp.is((select count(*)::text from regexp_matches(pg_get_functiondef('public.betting_goal_due(integer)'::regprocedure), '20270102120000', 'g')), '1', 'betting_goal_due patched once, also after two runs');
+select pg_temp.is((select count(*)::text from regexp_matches(pg_get_functiondef('app_private.links_ask_missing(boolean)'::regprocedure), '20270102120000', 'g')), '1', 'links_ask_missing patched once, also after two runs');
 
 -- nothing on file
 select pg_temp.fresh();

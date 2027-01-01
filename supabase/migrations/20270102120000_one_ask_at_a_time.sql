@@ -26,10 +26,10 @@
 -- and both jobs behave as before.
 --
 -- ROLLBACK: update public.telegram_bot_settings set value = 'off' where key = 'ask_hold'; (enough to switch it off.)
--- To take it out: create betting_goal_due and links_ask_missing again without the lines marked 20270102110000, then
+-- To take it out: create betting_goal_due and links_ask_missing again without the lines marked 20270102120000, then
 -- drop function app_private.ask_hold(uuid).
 --
--- Later changes that write betting_goal_due or links_ask_missing again must keep the lines marked 20270102110000.
+-- Later changes that write betting_goal_due or links_ask_missing again must keep the lines marked 20270102120000.
 
 create or replace function app_private.ask_hold(p_user uuid)
 returns text
@@ -71,7 +71,7 @@ as $fn$
 $fn$;
 revoke all on function app_private.ask_hold(uuid) from public, anon, authenticated;
 comment on function app_private.ask_hold(uuid) is
-  'Why an automatic ask to this person must wait: person (they did not understand or said they sent it, nobody of the team answered yet), just_asked (another automatic ask under 3 hours ago, nothing done since), or null = go. Switch: telegram_bot_settings ask_hold = on. 20270102110000';
+  'Why an automatic ask to this person must wait: person (they did not understand or said they sent it, nobody of the team answered yet), just_asked (another automatic ask under 3 hours ago, nothing done since), or null = go. Switch: telegram_bot_settings ask_hold = on. 20270102120000';
 
 -- The questions our AI asks on Messenger.
 do $piece$
@@ -81,11 +81,11 @@ declare
   b constant text := E'interval ''12 hours'')))\n  order by p.news_at';
   times constant integer[] := array[(length(d) - length(replace(d, a, ''))) / length(a), (length(d) - length(replace(d, b, ''))) / length(b)];
 begin
-  if position('20270102110000' in d) > 0 then return; end if;
+  if position('20270102120000' in d) > 0 then return; end if;
   if times <> array[1, 1] then raise exception 'betting_goal_due is not the text this change was written for (%)', times; end if;
   d := replace(d, a, E'  where ((case\n');
   d := replace(d, b, E'interval ''12 hours''))))\n'
-    || E'    -- 20270102110000: one ask at a time, and a person first when they did not understand (app_private.ask_hold)\n'
+    || E'    -- 20270102120000: one ask at a time, and a person first when they did not understand (app_private.ask_hold)\n'
     || E'    and app_private.ask_hold(p.user_id) is null\n'
     || E'  order by p.news_at');
   execute d;
@@ -99,11 +99,11 @@ declare
   b constant text := E'    v_seen := v_seen + 1;\n';
   times constant integer[] := array[(length(d) - length(replace(d, a, ''))) / length(a), (length(d) - length(replace(d, b, ''))) / length(b)];
 begin
-  if position('20270102110000' in d) > 0 then return; end if;
+  if position('20270102120000' in d) > 0 then return; end if;
   if times <> array[1, 1] then raise exception 'links_ask_missing is not the text this change was written for (%)', times; end if;
   d := replace(d, a, E'    select q.id, q.user_id from public.proof_requests q\n');
   d := replace(d, b, b
-    || E'    -- 20270102110000: one ask at a time, and a person first when they did not understand (app_private.ask_hold)\n'
+    || E'    -- 20270102120000: one ask at a time, and a person first when they did not understand (app_private.ask_hold)\n'
     || E'    continue when app_private.ask_hold(r.user_id) is not null;\n');
   execute d;
 end $piece$;
