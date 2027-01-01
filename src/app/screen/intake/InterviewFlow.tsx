@@ -173,6 +173,13 @@ export default function InterviewFlow({
    const [undo, setUndo] = useState<InterviewState | null>(null);
    const [help, setHelp] = useState<HelpTurn | null>(null);
    const [helpView, setHelpView] = useState<HelpView>('ask');
+   const helpKeep = (item: string) => `iv-help:${token}:${item}`;
+   // Words they had started on this one before a reload: the box is open again, with them in it.
+   const helpItem = help && !help.done ? help.item : null;
+   useEffect(() => {
+      if (helpItem && readKept<string>(helpKeep(helpItem))) setHelpView('type');
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+   }, [helpItem]);
    const [wording, setWording] = useState<{ id: string; question: string; options: Array<{ id: string; label: string }> } | null>(null);
    // The words she has finished saying (answers rise only for the words now on screen).
    const [saidKey, setSaidKey] = useState<string | null>(null);
@@ -737,6 +744,7 @@ export default function InterviewFlow({
          content = (
             <TypeBox
                busy={busy}
+               keep={helpKeep(h.item)}
                lang={lang}
                onSend={(text) =>
                   void (async () => {
@@ -759,6 +767,7 @@ export default function InterviewFlow({
          content = (
             <VideoCard
                {...base}
+               keep={`${token}:help:${h.item}`}
                maxSeconds={30}
                onOut={(o) =>
                   void (async () => {
@@ -806,6 +815,10 @@ export default function InterviewFlow({
             />
          );
       }
+   } else if (q?.done) {
+      // The last answer is in and the server is working out whether one thing is left: it was an empty page until then.
+      scene = { bg: 'home', hip: 'h-read', view: 'talk', kick: L('kMore'), lines: [{ text: L('checking'), think: true }] };
+      content = <Body />;
    } else if (state && q && !q.done && held) {
       scene = { ...lookOf(q), hip: 'h-sad', view: 'talk', lines: [{ text: L('notSent') }] };
       content = (

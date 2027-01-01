@@ -50,7 +50,7 @@ import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
-import { dropKept, readKept, useKept } from '@/lib/keptField';
+import { dropKept, readKept, useKept, writeKept } from '@/lib/keptField';
 import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
 import { dayMonthOf, type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
@@ -124,7 +124,7 @@ import {
 } from '@/lib/whichLoan';
 import { isVagueReason, keepSickAnswers, keptSickAnswers, mentionsSickness, papersReason, type SickAnswers } from '@/lib/sickReason';
 import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
-import { shouldShowWhyNow } from '@/lib/whyNowCopy';
+import { shouldShowWhyNow, type WhyNowAnswer } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import { type User } from '@/types/authTypes';
@@ -885,7 +885,7 @@ function StepDots({ steps, current }: { steps: RequestStepKey[]; current: number
                   ? 'bg-md-green-700 text-md-neutral-100'
                   : isNow
                     ? 'bg-md-primary-1200 text-md-neutral-100 ring-4 ring-md-primary-100'
-                    : 'border-2 border-md-neutral-500 bg-md-neutral-300 text-md-neutral-600'
+                    : 'text-md-neutral-1200'
             }`}
          >
             {isDone ? <Check className="size-3.5" strokeWidth={3} /> : step}
@@ -1591,7 +1591,10 @@ export default function LoanRequestModal({
       // A borrower already waiting on the team (gated flows) goes straight to their "reviewing"
       // card — not back through the referral card first.
       const isWaitingOnTeam = loanFlow !== 'open' && user.loanAccessStatus === 'pending';
-      setShowReferralStep(startOnReferralStep && canOfferReferral && !isWaitingOnTeam);
+      // Reloaded in the middle: the invite question and "Why now?" were answered already, and the answers are still theirs.
+      const inviteBefore = readKept<{ referral: typeof appliedReferral }>('loan:invite');
+      const whyBefore = readKept<WhyNowAnswer>('loan:answered-why');
+      setShowReferralStep(startOnReferralStep && canOfferReferral && !isWaitingOnTeam && !inviteBefore);
       setShowBorrowerContextStep(startOnBorrowerContextStep);
       setBioPage(1);
       setIncomeGate(null);
@@ -1613,16 +1616,16 @@ export default function LoanRequestModal({
       // Back from sending proof of income to send the request (autoSubmit): their "Why now?" answer from
       // before is kept, so the card is not asked again and the answer is still saved with the request.
       const keepWhyNow = autoSubmitAtOpenRef.current && peekPendingWhyNow() !== null;
-      setWhyNowAnswered(keepWhyNow);
-      if (!keepWhyNow) setPendingWhyNow(null);
+      setWhyNowAnswered(keepWhyNow || whyBefore !== null);
+      if (!keepWhyNow) setPendingWhyNow(whyBefore);
       setBorrowerProfileName(user.displayName ?? user.username ?? '');
       setBorrowerProfileError('');
       setShowBorrowerAvatarModal(false);
       setReferralCode('');
-      setAppliedReferral(null);
+      setAppliedReferral(inviteBefore?.referral ?? null);
       setReferralCodeError('');
       setIsApplyingReferralCode(false);
-      onReferralApplied?.(null);
+      onReferralApplied?.(inviteBefore?.referral ?? null);
    }, [
       canOfferReferral,
       canUseReferralBoost,
@@ -1639,6 +1642,10 @@ export default function LoanRequestModal({
       loanFlow,
       user.loanAccessStatus
    ]);
+   // After the effect above, which reads it at open: past the invite question, with the code they gave.
+   useEffect(() => {
+      if (isOpen) writeKept('loan:invite', showReferralStep ? null : { referral: appliedReferral });
+   }, [isOpen, showReferralStep, appliedReferral]);
 
    // Back from the ID check with the terms they'd already sent off: send them now, through the same
    // submit path as a tap (so every check — limit, reason, bio, location — still runs and can stop it
@@ -3573,6 +3580,8 @@ export default function LoanRequestModal({
                   question={whyNowQuestion}
                   onNext={(answer) => {
                      setPendingWhyNow(answer);
+                     // A photo cannot be kept: then the card is asked once more after a reload.
+                     writeKept('loan:answered-why', answer.photo ? null : answer);
                      setWhyNowAnswered(true);
                   }}
                />

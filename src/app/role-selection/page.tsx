@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
@@ -27,7 +27,8 @@ const ROLE_SELECTION_COPY = {
       lenderBody: 'Fund loan requests and earn returns by supporting trusted borrowers.',
       confirming: 'Confirming...',
       confirm: 'Confirm',
-      footerLinks: ['Privacy', 'Terms', 'Docs'],
+      pickFirst: 'Pick one first',
+      footerLinks: ['Privacy', 'Terms'],
       copyright: '© 2026 Moodeng Credit. All rights reserved.'
    },
    fil: {
@@ -41,7 +42,8 @@ const ROLE_SELECTION_COPY = {
       lenderBody: 'Pondohan ang mga loan request at kumita habang sinusuportahan ang mga mapagkakatiwalaang borrower.',
       confirming: 'Kinukumpirma...',
       confirm: 'I-confirm',
-      footerLinks: ['Privacy', 'Terms', 'Docs'],
+      pickFirst: 'Pumili muna ng isa', // FIL: native check
+      footerLinks: ['Privacy', 'Terms'],
       copyright: '© 2026 Moodeng Credit. Nakareserba ang lahat ng karapatan.'
    },
    id: {
@@ -55,7 +57,8 @@ const ROLE_SELECTION_COPY = {
       lenderBody: 'Danai permintaan pinjaman dan dapatkan imbal hasil sambil mendukung peminjam tepercaya.',
       confirming: 'Mengonfirmasi...',
       confirm: 'Konfirmasi',
-      footerLinks: ['Privasi', 'Ketentuan', 'Dokumen'],
+      pickFirst: 'Pilih satu dulu',
+      footerLinks: ['Privasi', 'Ketentuan'],
       copyright: '© 2026 Moodeng Credit. Semua hak dilindungi.'
    },
    th: {
@@ -69,7 +72,8 @@ const ROLE_SELECTION_COPY = {
       lenderBody: 'ปล่อยกู้ตามคำขอและรับผลตอบแทนจากการสนับสนุนผู้ยืมที่น่าเชื่อถือ',
       confirming: 'กำลังยืนยัน...',
       confirm: 'ยืนยัน',
-      footerLinks: ['ความเป็นส่วนตัว', 'ข้อกำหนด', 'เอกสาร'],
+      pickFirst: 'เลือกหนึ่งอย่างก่อน',
+      footerLinks: ['ความเป็นส่วนตัว', 'ข้อกำหนด'],
       copyright: '© 2026 Moodeng Credit. สงวนลิขสิทธิ์'
    },
    vi: {
@@ -83,7 +87,8 @@ const ROLE_SELECTION_COPY = {
       lenderBody: 'Cấp vốn cho các yêu cầu vay và kiếm lợi nhuận bằng cách hỗ trợ những người vay đáng tin cậy.',
       confirming: 'Đang xác nhận...',
       confirm: 'Xác nhận',
-      footerLinks: ['Quyền riêng tư', 'Điều khoản', 'Tài liệu'],
+      pickFirst: 'Chọn một mục trước',
+      footerLinks: ['Quyền riêng tư', 'Điều khoản'],
       copyright: '© 2026 Moodeng Credit. Bảo lưu mọi quyền.'
    }
 } satisfies Record<
@@ -99,10 +104,13 @@ const ROLE_SELECTION_COPY = {
       lenderBody: string;
       confirming: string;
       confirm: string;
+      pickFirst: string;
       footerLinks: string[];
       copyright: string;
    }
 >;
+
+const FOOTER_PATHS = ['/privacy', '/terms'];
 
 export default function RoleSelectionPage() {
    const dispatch = useDispatch<AppDispatch>();
@@ -113,10 +121,13 @@ export default function RoleSelectionPage() {
    const copy = ROLE_SELECTION_COPY[locale] ?? ROLE_SELECTION_COPY.en;
    const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
    const [isSubmitting, setIsSubmitting] = useState(false);
+   const [needsPick, setNeedsPick] = useState(false);
    // Indonesia track: always a borrower, so no role picker — straight to their onboarding.
    const idTrack = useIdTrackStatus();
 
-   if (idTrack.isLoading) return null;
+   // Everyone waited on an empty page for this answer. Only a phone in Indonesian still does; anyone else who turns out to be
+   // on that track is sent there when it comes (the line below).
+   if (idTrack.isLoading && locale === 'id') return null;
    if (idTrack.isIndo) return <Navigate to={ID_PATHS.onboarding} replace />;
 
    if (user?.userRole) {
@@ -128,7 +139,8 @@ export default function RoleSelectionPage() {
    if (parkedInvite) return <Navigate to={partnerPath(parkedInvite)} replace />;
 
    const handleConfirm = async () => {
-      if (!selectedRole || isSubmitting) return;
+      if (isSubmitting) return;
+      if (!selectedRole) return setNeedsPick(true);
       setIsSubmitting(true);
       try {
          await dispatch(updateUserRole(selectedRole)).unwrap();
@@ -187,11 +199,17 @@ export default function RoleSelectionPage() {
                   </span>
                </button>
 
+               {needsPick && !selectedRole ? (
+                  <p className="-mb-2 text-center text-[16px] font-semibold text-[#c2410c] dark:text-[#ffb38a]" id="pick-first" role="alert">
+                     {copy.pickFirst}
+                  </p>
+               ) : null}
                <button
                   type="button"
-                  disabled={!selectedRole || isSubmitting}
+                  aria-describedby={needsPick && !selectedRole ? 'pick-first' : undefined}
+                  disabled={isSubmitting}
                   onClick={handleConfirm}
-                  className="flex items-center justify-center gap-2 w-full py-4 px-5 rounded-md-lg font-semibold text-md-b1 text-md-neutral-100 tracking-[-0.02em] bg-md-primary-1200 disabled:opacity-50 transition-opacity"
+                  className={`flex items-center justify-center gap-2 w-full py-4 px-5 rounded-md-lg font-semibold text-md-b1 text-md-neutral-100 tracking-[-0.02em] bg-md-primary-1200 disabled:opacity-50 transition-opacity ${selectedRole ? '' : 'opacity-60'}`}
                >
                   {isSubmitting ? copy.confirming : copy.confirm}
                </button>
@@ -200,8 +218,10 @@ export default function RoleSelectionPage() {
             <div className="flex flex-col gap-4 items-center py-4">
                <div className="w-full border-t border-md-neutral-500 dark:border-white/10" />
                <div className="flex gap-5 text-md-b2 text-md-neutral-1500 dark:text-md-neutral-800 tracking-[-0.02em]">
-                  {copy.footerLinks.map((link) => (
-                     <span key={link}>{link}</span>
+                  {copy.footerLinks.map((link, i) => (
+                     <Link className="flex min-h-[44px] items-center underline underline-offset-4" key={link} to={FOOTER_PATHS[i]}>
+                        {link}
+                     </Link>
                   ))}
                </div>
                <p className="text-[12px] text-md-neutral-1500 dark:text-md-neutral-800 tracking-[-0.02em] leading-[18px]">

@@ -4,6 +4,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Gift, HelpCircle, Search } from
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
+import LoansNotLoaded from '@/components/LoansNotLoaded';
 import BorrowerVerificationBadge from '@/components/BorrowerVerificationBadge';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { readSlotHeight, writeSlotHeight } from '@/components/ReservedSlot';
@@ -312,6 +313,8 @@ export default function TransactionHistory() {
    // then shows what it has instead of a spinner that never ends).
    const loansFetchedFor = useSelector((state: RootState) => state.loans.userLoansFetchedFor);
    const [loansSettledFor, setLoansSettledFor] = useState<string | null>(null);
+   const [loansFailed, setLoansFailed] = useState(false);
+   const [loadTries, setLoadTries] = useState(0);
 
    const [activeTab, setActiveTab] = useState<TransactionHistoryTab>('all');
    // "Money in and out" (switch money_history, borrowers only). While the switch is off, loading or failing, the
@@ -352,8 +355,13 @@ export default function TransactionHistory() {
    useEffect(() => {
       if (!user?.id) return;
       const load = async () => {
+         setLoansFailed(false);
          const loans = await dispatch(getUserLoans({ userId: user.id }))
             .unwrap()
+            .catch((err: Error) => {
+               setLoansFailed(true);
+               throw err;
+            })
             .finally(() => setLoansSettledFor(user.id));
          const mine = (loans as Loan[]).filter((l) => (isBorrower ? l.borrowerUser === user.id : l.lenderUser === user.id));
          const counterpartyField = isBorrower ? 'lenderUser' : 'borrowerUser';
@@ -361,7 +369,7 @@ export default function TransactionHistory() {
          if (ids.length > 0) await dispatch(fetchUserProfiles(ids)).unwrap();
       };
       load().catch((err: Error) => console.error('Error loading transactions:', err.message));
-   }, [dispatch, user?.id, isBorrower]);
+   }, [dispatch, user?.id, isBorrower, loadTries]);
 
    const myLoans = useMemo(
       () => gloans.filter((l) => (isBorrower ? l.borrowerUser === user?.id : l.lenderUser === user?.id)),
@@ -480,7 +488,7 @@ export default function TransactionHistory() {
                {showMoney ? null : (
                <>
                <div className="flex items-center gap-md-3">
-                  <div className="flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-[10px] p-3">
+                  <div className="min-w-0 flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-[10px] p-3">
                      <Search className="w-6 h-6 text-md-neutral-800 shrink-0" strokeWidth={1.5} />
                      <input
                         value={searchQuery}
@@ -564,6 +572,29 @@ export default function TransactionHistory() {
                            </div>
                         );
                      })}
+                  </div>
+               ) : loansFailed && myLoans.length === 0 ? (
+                  <LoansNotLoaded
+                     onRetry={() => {
+                        setLoansSettledFor(null);
+                        setLoadTries((n) => n + 1);
+                     }}
+                  />
+               ) : myLoans.length > 0 ? (
+                  // They have loans, only not in this tab or search: never "No transactions yet".
+                  <div className="flex flex-col items-center gap-md-3 px-md-5 py-16" data-testid="history-no-match">
+                     <p className="text-center text-md-h5 font-semibold text-md-heading">Nothing here</p>
+                     <button
+                        className="min-h-[48px] rounded-md-lg px-md-4 text-md-b1 font-semibold text-md-primary-1200 underline underline-offset-4"
+                        onClick={() => {
+                           setActiveTab('all');
+                           setSearchQuery('');
+                           setAppliedFilters({ sortBy: '', status: '' });
+                        }}
+                        type="button"
+                     >
+                        Show all
+                     </button>
                   </div>
                ) : (
                   <EmptyState variant={isBorrower ? 'borrower' : 'lender'} />

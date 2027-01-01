@@ -25,22 +25,30 @@ function Trail({ step, onPick }: { step: StoryStep; onPick: (step: StoryStep) =>
             const isCurrent = i === index;
             return (
                <li key={key} className="flex items-center">
-                  <button
-                     type="button"
-                     aria-current={isCurrent ? 'step' : undefined}
-                     aria-label={LABELS[key]}
-                     disabled={!done}
-                     onClick={() => onPick(key)}
-                     className={`grid size-8 place-items-center rounded-full text-[13px] font-extrabold ${
-                        done
-                           ? 'bg-[#2f8a4a] text-white'
-                           : isCurrent
-                             ? 'bg-[#ffcf4a] text-[#3b2500] ring-[3px] ring-[#fff1c4] dark:ring-[#4a3a10]'
-                             : 'bg-[#efe4cc] text-[#5f5038] dark:bg-[#2a2335] dark:text-[#bfb29a]'
-                     }`}
-                  >
-                     {done ? <Check aria-hidden="true" className="size-3.5" strokeWidth={3.5} /> : i + 1}
-                  </button>
+                  {/* Only a step that is done is a button (back to it). The others were filled circles too, and got tapped. */}
+                  {done ? (
+                     <button
+                        type="button"
+                        aria-label={LABELS[key]}
+                        onClick={() => onPick(key)}
+                        className="relative grid size-8 place-items-center rounded-full bg-[#2f8a4a] text-white before:absolute before:-inset-x-1 before:-inset-y-1.5 active:scale-95"
+                     >
+                        <Check aria-hidden="true" className="size-3.5" strokeWidth={3.5} />
+                     </button>
+                  ) : (
+                     <span
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-label={LABELS[key]}
+                        role="img"
+                        className={`grid size-8 place-items-center text-[13px] font-extrabold ${
+                           isCurrent
+                              ? 'rounded-full bg-[#ffcf4a] text-[#3b2500] ring-[3px] ring-[#fff1c4] dark:ring-[#4a3a10]'
+                              : 'text-[#5f5038] dark:text-[#bfb29a]'
+                        }`}
+                     >
+                        {i + 1}
+                     </span>
+                  )}
                   {i < STEPS.length - 1 ? (
                      <span aria-hidden="true" className="mx-0.5 h-0.5 w-1.5 rounded-full bg-[#e3d5b4] dark:bg-[#3a3245]" />
                   ) : null}

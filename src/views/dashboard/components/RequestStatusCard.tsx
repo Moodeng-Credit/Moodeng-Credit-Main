@@ -76,6 +76,7 @@ export default function RequestStatusCard({
    language,
    onAction,
    onDismiss,
+   onOpen,
    busy = false,
    className = ''
 }: {
@@ -89,6 +90,8 @@ export default function RequestStatusCard({
    onDismiss?: () => void;
    busy?: boolean;
    className?: string;
+   /** The request is on the board: a tap on those words shows it there. */
+   onOpen?: () => void;
 }) {
    const copy = REQUEST_COPY[language];
    const words = requestWords(card, language);
@@ -99,7 +102,14 @@ export default function RequestStatusCard({
    const head = (
       <>
          <span className={`rs-turn${amber ? ' amber' : yours ? ' you' : ''}`}>{words.turn}</span>
-         <p className="rs-title">{words.title}</p>
+         {onOpen && card.key === 'on_board' ? (
+            <button className="rs-title rs-open" onClick={onOpen} type="button">
+               {words.title}
+               <ChevronRight aria-hidden="true" />
+            </button>
+         ) : (
+            <p className="rs-title">{words.title}</p>
+         )}
       </>
    );
    const line = words.line ? <p className="rs-sub">{words.line}</p> : null;
@@ -158,8 +168,15 @@ export default function RequestStatusCard({
                <ul className={`rs-names${card.key === 'team' ? ' plain' : ''}`}>
                   {card.items.slice(0, MAX_NAMES).map((item) => (
                      <li key={item.kind === 'paper' || item.kind === 'info' ? item.label : item.kind}>
-                        <FileText aria-hidden="true" />
-                        <span>{requestItemName(item, language)}</span>
+                        {/* With our team: it is in, a tick. Still to send: the name opens the same place as the button. */}
+                        {card.key === 'team' ? <Check aria-hidden="true" /> : <FileText aria-hidden="true" />}
+                        {words.action?.kind === 'missing' ? (
+                           <button className="rs-item" disabled={busy} onClick={onAction} type="button">
+                              {requestItemName(item, language)}
+                           </button>
+                        ) : (
+                           <span>{requestItemName(item, language)}</span>
+                        )}
                      </li>
                   ))}
                   {more > 0 ? <li className="more">{copy.more(more)}</li> : null}

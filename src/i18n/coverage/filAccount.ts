@@ -32,6 +32,12 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'We could not load your loans': 'Hindi namin ma-load ang mga loan mo', // FIL: native check
+   'Nothing here': 'Walang laman dito', // FIL: native check
+   'Show all': 'Ipakita lahat', // FIL: native check
+   'We couldn’t load your dashboard. Check your internet, then try again.': 'Hindi namin ma-load ang dashboard mo. I-check ang internet mo, tapos subukan ulit.', // FIL: native check
+   'Press and hold the box, then tap Paste.': 'Pindutin nang matagal ang box, tapos i-tap ang Paste.', // FIL: native check
+   'Too big. Send a screenshot of it.': 'Masyadong malaki. Screenshot nito ang i-send.', // FIL: native check
    'All ✓': 'Lahat ✓', // FIL: native check
    'Your address': 'Address mo', // FIL: native check
    'Tick the box first': 'I-tick muna ang box', // FIL: native check

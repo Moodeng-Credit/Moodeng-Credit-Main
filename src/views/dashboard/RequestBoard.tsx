@@ -3148,7 +3148,7 @@ function RequestBoard$() {
                         <p className="text-md-h5 font-semibold text-md-heading">Browse Latest Requests</p>
                         <div className="flex items-center gap-4">
                            {/* Search Bar */}
-                           <div className="flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-2.5 p-3">
+                           <div className="min-w-0 flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-2.5 p-3">
                               <Search className="w-6 h-6 text-md-neutral-800" strokeWidth={1.5} />
                               <input
                                  value={searchLoan}
