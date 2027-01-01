@@ -1003,7 +1003,7 @@ e2e('Claude is the reader, and the pictures were read by the backup reader: a pe
 
 // ── one paper, one post (postedCard.ts) ──
 const team = (sent: string[]) => sent.filter((s) => s.includes('api.telegram.org') && s.includes('/sendMessage ')).map((s) => JSON.parse(s.slice(s.indexOf(' {') + 1)) as { chat_id: string; text: string; reply_to_message_id?: number; reply_markup?: unknown });
-e2e('one result card, and one line under an open pre-screening card', async () => {
+e2e('one result card: under their open pre-screening card, with one line in the paper’s own thread', async () => {
    const withCard = (decision: string | null) => {
       const w = world();
       w.tables.pre_screenings = [{ user_id: U, created_at: new Date().toISOString(), team_card: { chat: '-2', msg: 77 }, team_decision: decision }];
@@ -1012,10 +1012,13 @@ e2e('one result card, and one line under an open pre-screening card', async () =
    const posts = team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard(null).svc, D(1), 'key')));
    assertEquals(posts.map((p) => p.chat_id), ['-1', '-2', '-1']);
    assert(posts[0].text.startsWith('📄 Proof of income from Ana Cruz'), posts[0].text);
-   assertEquals([posts[1].reply_to_message_id, posts[1].reply_markup, posts[1].text.split('\n').length], [77, undefined, 1]);
-   assertEquals(posts[1].text, `📄 Paper read: ${posts[2].text.split('\n')[0]}`);
-   assertEquals(posts[2].reply_to_message_id, 1);
-   // Decided already, or no card: nothing there.
+   // The card with its buttons is where the team decides: under the pre-screening card.
+   assertEquals(posts[1].reply_to_message_id, 77);
+   assert(posts[1].reply_markup, 'the card under the pre-screening card has the buttons');
+   // The paper's own thread gets one line, no buttons.
+   assertEquals([posts[2].reply_to_message_id, posts[2].reply_markup], [1, undefined]);
+   assertEquals(posts[2].text, `📄 Paper read: ${posts[1].text.split('\n')[0]}\nThe card is under their pre-screening card.`);
+   // Decided already, or no card: the card goes under the paper's first post, nothing in the other group.
    assertEquals(team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard('good').svc, D(1), 'key'))).map((p) => p.chat_id), ['-1', '-1']);
 });
 e2e('the same paper read again: the first post and its files never go out twice', async () => {

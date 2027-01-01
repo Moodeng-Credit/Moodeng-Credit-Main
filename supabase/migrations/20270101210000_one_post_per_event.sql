@@ -6,7 +6,7 @@
 -- 2) How loud the new first lines are (public.team_post_rules):
 --      a payment somebody has to book, a limit that did not grow  → NEEDS YOU, also at night
 --      a paper that decided itself, or was sent back              → without sound
---      "Paper read: …" under a pre-screening card                 → without sound
+--      "Paper read: …" (the line where the card is not)          → without sound
 --      "✅ … repaid $… · N loans left" in Loans Due               → saved, not posted ("✅ Loan repaid" says it in Repayments & Ops)
 --
 -- Nothing is sent by this file. Safe to run again.
@@ -59,6 +59,6 @@ select r.position, r.pattern, r.level, r.label, r.chat_key, r.urgent, true, r.no
     (8,  '^🛑 (Payment to check|Limit did not grow) · ',                                        'act', 'payments to book',        null,                true,  'moneyNote.ts'),
     (47, '^✅ .+ repaid .*· ([0-9]+ loans? left, |no loans left on the list)',                   'log', 'repaid, loans left',      'loans_due_chat_id', false, 'teamLoansDue.ts: "✅ Loan repaid" says it in Repayments & Ops'),
     (58, '^(✅ APPROVED BY ITSELF|🚫 TURNED DOWN BY ITSELF|↩️ SENT BACK TO THEM) · ',           'fyi', 'papers decided by a rule', null,               false, 'proofPost.ts'),
-    (58, '^📄 Paper read: ',                                                                    'fyi', 'papers read',             null,                false, 'incomeDocs.ts: one line under the pre-screening card')
+    (58, '^📄 Paper read: ',                                                                    'fyi', 'papers read',             null,                false, 'incomeDocs.ts: the one line in the group that does not get the card')
   ) as r(position, pattern, level, label, chat_key, urgent, note)
  where not exists (select 1 from public.team_post_rules t where t.pattern = r.pattern);
