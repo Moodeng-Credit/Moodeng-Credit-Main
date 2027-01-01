@@ -139,7 +139,8 @@ export default function RoleSelectionPage() {
    if (parkedInvite) return <Navigate to={partnerPath(parkedInvite)} replace />;
 
    const handleConfirm = async () => {
-      if (isSubmitting) return;
+      // Not before we know the track: someone on the Indonesia track is always a borrower and is sent on when the answer comes.
+      if (isSubmitting || idTrack.isLoading) return;
       if (!selectedRole) return setNeedsPick(true);
       setIsSubmitting(true);
       try {
