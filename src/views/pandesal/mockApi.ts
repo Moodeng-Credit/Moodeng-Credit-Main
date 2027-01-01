@@ -28,6 +28,7 @@ import {
    readWardrobe,
    readWardrobeBuy,
    readWardrobeWear,
+   readZooGift,
    splitPiece
 } from '@/views/pandesal/api';
 import { COLOURS } from '@/views/pandesal/dress/colours';
@@ -116,6 +117,8 @@ export type MockWorld = {
       /** dress_share_pay, and whether this week's is paid; `room` = the day still has room for it. */
       share: { pay: number; done: boolean; room: boolean };
    };
+   /** The zoo gift, as my_zoo_gift answers it (null = its switch is off). */
+   zoo: Record<string, unknown> | null;
    /** Morning Rush: the levels with a star (a gift of theirs is hers), her stars in all, and her race wins. */
    played: { cleared: number[]; stars: number; wins: number };
 };
@@ -363,6 +366,7 @@ export const baseWorld = (): MockWorld => ({
       failWear: false,
       share: { pay: 5, done: false, room: true }
    },
+   zoo: null,
    played: { cleared: [], stars: 0, wins: 0 }
 });
 
@@ -1129,6 +1133,21 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       dressName: safe(dress.dressName, () => readDressName(err)),
       dressBox: safe(dress.dressBox, () => readDressBox(err)),
       dressShare: safe(dress.dressShare, () => readDressShare(err)),
+      zooGift: safe(
+         async () => {
+            await wait('my_zoo_gift');
+            return readZooGift(w.zoo && spendOn() ? { ok: true, on: true, ...w.zoo } : off);
+         },
+         () => null
+      ),
+      zooGiftSeen: safe(
+         async () => {
+            await wait('zoo_gift_seen');
+            if (w.zoo?.newest) w.zoo = { ...w.zoo, newest: { ...w.zoo.newest, seen: true } };
+            return Boolean(w.zoo);
+         },
+         () => false
+      ),
       event: api.event
    };
 };

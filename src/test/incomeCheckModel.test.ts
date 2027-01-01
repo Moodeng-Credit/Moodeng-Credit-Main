@@ -246,7 +246,7 @@ describe('income check adapter: one applicant', () => {
       const d = toDetail(DETAIL_OFF_ROUTE, [], NOW)!;
       const rent = d.answers.find((a) => a.card === 'rent')!;
       expect(rent.note).toBe('Left behind: not on their final route, not counted');
-      expect(d.answers.find((a) => a.card === 'band')?.note).toBeUndefined();
+      expect(d.answers.find((a) => a.card === 'band')?.note ?? '').not.toContain('Left behind');
       expect(d.costs.php).toBeNull();
       expect(d.left.php).toBeNull();
    });

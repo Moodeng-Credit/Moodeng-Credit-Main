@@ -37,8 +37,10 @@ import { NearestLine, PurseButton } from '@/views/pandesal/Purse';
 import { PlayShelf, RoomList, RoomScene, type RoomState, TrophyShelf, usePlayPrizes, useRoom } from '@/views/pandesal/Room';
 import { bt, ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
-import type { HubState, LessonQuestion, PandesalClaim, RoomId } from '@/views/pandesal/types';
+import type { HubState, LessonQuestion, PandesalClaim, RoomId, ZooGift } from '@/views/pandesal/types';
 import { WARDROBE_ART } from '@/views/pandesal/wardrobe';
+import { useZooGift } from '@/views/pandesal/zoo/useZooGift';
+import { ZooArrival } from '@/views/pandesal/zoo/ZooCardLazy';
 import { useRushTile } from '@/views/tansan/rush/api';
 import { rushT, rushText } from '@/views/tansan/rush/strings';
 import { RushLine, rushTo } from '@/views/tansan/rush/Tile';
@@ -335,7 +337,8 @@ export function WaitHubView({
    dressTile,
    room = null,
    roomPending = false,
-   bestStreak = null
+   bestStreak = null,
+   zoo = null
 }: {
    phpRate: number;
    initialView?: HubView;
@@ -350,6 +353,8 @@ export function WaitHubView({
    roomPending?: boolean;
    /** Their longest on-time run, for the trophies; null = not known (no trophies are drawn). */
    bestStreak?: number | null;
+   /** The zoo gift (its own switch), for the trophy shelf; null = nothing of it. */
+   zoo?: ZooGift | null;
 }) {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
@@ -1095,7 +1100,7 @@ export function WaitHubView({
                {room ? (
                   <>
                      <RoomList lang={lang} state={room} onBought={(id) => arrive([id])} />
-                     {bestStreak !== null ? <TrophyShelf lang={lang} best={bestStreak} /> : null}
+                     {bestStreak !== null ? <TrophyShelf lang={lang} best={bestStreak} zoo={zoo} /> : null}
                      {prizes ? <PlayShelf lang={lang} prizes={prizes} /> : null}
                   </>
                ) : roomPending ? (
@@ -1147,6 +1152,8 @@ export default function WaitHubPage() {
          <img className="art" src="/tansan/felt/baker-1.webp" alt="" draggable={false} />
       </button>
    ) : null;
+   // The zoo gift (its own switch): asked only for who has paid on time at least once.
+   const zoo = useZooGift(Boolean(hub?.on.spend) && Boolean(bestStreak));
    // The dressing room (its own switch), with her as she is dressed now.
    const look = useDressLook(Boolean(hub?.on.spend));
    const dressTile = look ? (
@@ -1179,7 +1186,9 @@ export default function WaitHubPage() {
             room={room}
             roomPending={pending}
             bestStreak={bestStreak}
+            zoo={zoo?.zoo ?? null}
          />
+         <ZooArrival state={zoo} lang={lang} from="place" />
       </main>
    );
 }

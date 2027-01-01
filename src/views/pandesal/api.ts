@@ -19,6 +19,7 @@
 //   today_state()                 -> TodayState (the daily loop, 20261201190000; `week` since 20270102130000)
 //   my_play_prizes()              -> PlayPrizes (level stars and race wins, for the shelf "Earned by playing")
 //   my_dress() / my_dress_look() / dress_wear / dress_wear_all / dress_buy / dress_name / dress_box_open / dress_share   the dressing room
+//   my_zoo_gift() / zoo_gift_seen()  -> ZooGift (a gift to the zoo for every 5 on-time payments in a row)
 //   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
 //   daily_mission_use()           -> MissionUseResult (the weekly mission's lucky try)
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -82,7 +83,8 @@ import {
    type WardrobeRefusal,
    type WardrobeState,
    type WardrobeWearResult,
-   WEAR_SLOTS
+   WEAR_SLOTS,
+   type ZooGift
 } from '@/views/pandesal/types';
 
 export const PANDESAL_TIMEOUT_MS = 6000;
@@ -822,6 +824,32 @@ export const readDressShare = (raw: unknown): DressShareResult => {
       ? { ok: true, paid: whole(o.paid) ?? 0, spend: whole(o.to_spend) }
       : { ok: false, reason: refusal(o, ['off', 'too_fast', 'not_now'] as const) };
 };
+export const readZooGift = (raw: unknown): ZooGift | null => {
+   const o = obj(raw);
+   if (!isOk(o)) return null;
+   const every = whole(o.every);
+   const toGo = whole(o.to_go);
+   if (!every || toGo === null) return null;
+   const g = obj(o.newest);
+   const step = whole(g?.step);
+   const usd = whole(g?.usd);
+   return {
+      every,
+      current: whole(o.current) ?? 0,
+      toGo,
+      gifts: whole(o.gifts) ?? 0,
+      newest:
+         step && usd
+            ? {
+                 step,
+                 status: g?.status === 'sent' ? 'sent' : 'owed',
+                 seen: g?.seen === true,
+                 usd,
+                 name: typeof g?.name === 'string' && g.name.trim() ? g.name.trim() : null
+              }
+            : null
+   };
+};
 /** `top-ph_kimona.blue` as the server takes it: the piece, and its colour (null = its own). */
 export const splitPiece = (id: string): { piece: string; color: string | null } => {
    const dot = id.indexOf('.');
@@ -903,6 +931,8 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    dressName: (name) => act(rpc, 'dress_name', { p_name: name }, readDressName),
    dressBox: () => act(rpc, 'dress_box_open', undefined, readDressBox),
    dressShare: () => act(rpc, 'dress_share', undefined, readDressShare),
+   zooGift: () => read(rpc, 'my_zoo_gift', readZooGift),
+   zooGiftSeen: () => act(rpc, 'zoo_gift_seen', undefined, (raw) => isOk(obj(raw))),
    event: (kind, fields) => {
       // screen_event: at most 2 kB and 60 a minute on the server; dropped quietly on any failure.
       if (!/^[a-z0-9_]{1,40}$/.test(kind)) return;

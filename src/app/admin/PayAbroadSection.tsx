@@ -8,6 +8,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/payAbroad.css';
 import { MoneyNote, MoneyWait, whenWords } from '@/app/admin/moneyLook';
+import PayAbroadFloat from '@/app/admin/PayAbroadFloat';
 import PayAbroadOrders from '@/app/admin/PayAbroadOrders';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import {
@@ -240,6 +241,7 @@ export default function PayAbroadSection() {
          />
 
          <PayAbroadOrders version={ordersVersion} />
+         <PayAbroadFloat />
 
          <section className="money-section" data-testid="abroad-people">
             <header>
@@ -497,9 +499,9 @@ export default function PayAbroadSection() {
                            “Transferred, notify seller” in Binance.
                         </li>
                         <li>
-                           When the USDT is in your Binance, convert all of it to USDC and send all of it on <b>Base</b> to their Moodeng
-                           wallet. The loan takes <b>{person ? usd(person.owedUsd) : 'what is owed'}</b>, and the few cents left stay
-                           theirs.
+                           When the USDT is in your Binance, tap <b>The USDT arrived</b> in the order’s box. With the float set up, their
+                           USDC goes to their Moodeng wallet by itself. Without it, the box shows how to send it from Binance. The loan
+                           takes <b>{person ? usd(person.owedUsd) : 'what is owed'}</b>, and the few cents left stay theirs.
                         </li>
                      </ol>
                      {person ? (

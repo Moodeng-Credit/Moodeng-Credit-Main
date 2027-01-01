@@ -41,7 +41,9 @@ export const PANDESAL_KEYS = {
    /** my_dress: the dressing room. */
    dress: ['pandesal', 'dress'] as const,
    /** my_dress_look: what she wears, for the dashboard and the tile. */
-   dressLook: ['pandesal', 'dress-look'] as const
+   dressLook: ['pandesal', 'dress-look'] as const,
+   /** my_zoo_gift: the way to the next zoo gift, and her newest. */
+   zoo: ['pandesal', 'zoo'] as const
 };
 
 /**

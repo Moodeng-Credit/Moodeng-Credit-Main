@@ -352,7 +352,7 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
             `You use other lending apps and want Moodeng ${a.appdebt.why === 'lower' ? 'for the lower interest' : 'to have options'} — right?`
          );
    }
-   if (a.debts?.has === 'no') out.push('You don’t owe money to anyone right now — right?');
+   if (a.debts?.has === 'no') out.push('You don’t pay any loan, lending app or pay-later right now — right?');
    if (a.rent && a.bills) {
       const r =
          a.rent.mode === 'none'

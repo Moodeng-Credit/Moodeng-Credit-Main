@@ -9,6 +9,9 @@ import { MoneyNote } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import {
    clock,
+   closePayoutByHand,
+   floatSendNow,
+   floatWhy,
    loadOrders,
    localMoney,
    moveOrder,
@@ -19,6 +22,7 @@ import {
    type TeamOrder,
    usd
 } from '@/lib/payAbroad';
+import { txExplorerUrl } from '@/lib/txExplorer';
 
 import { buyLink } from '../../../supabase/functions/_shared/payAbroad';
 
@@ -198,6 +202,135 @@ function SomethingWrong({ busy, onPick }: { busy: boolean; onPick: (kind: OrderP
    );
 }
 
+/** By hand, as before the float: convert in Binance and send on Base to their wallet. */
+function ByHand({ order }: { order: TeamOrder }) {
+   return (
+      <>
+         <p className="abroad-next" data-testid="order-by-hand">
+            Convert all of it to USDC and send all of it on Base to their Moodeng wallet. The loan takes {usd(Number(order.owed_usd))}.
+         </p>
+         {order.wallet ? (
+            <p className="abroad-wallet">
+               <span className="money-mono">{order.wallet}</span>
+               <CopyLine label="Copy the wallet" text={order.wallet} />
+            </p>
+         ) : null}
+      </>
+   );
+}
+
+/**
+ * After "The USDT arrived": the borrower's USDC. With the float it went out by itself, and this says how it stands;
+ * without it (not set up, switched off) the by-hand steps show, as before.
+ */
+function Payout({ order, who, onChange }: { order: TeamOrder; who: string; onChange: () => void }) {
+   const [busy, setBusy] = useState(false);
+   const [said, setSaid] = useState<string | null>(null);
+   const payout = order.payout ?? null;
+   const again = async () => {
+      setBusy(true);
+      setSaid(null);
+      try {
+         setSaid(await floatSendNow(order.id));
+         onChange();
+      } catch (err) {
+         setSaid((err as Error).message);
+      } finally {
+         setBusy(false);
+      }
+   };
+
+   // The owner looked, or paid from Binance himself: close the payout so the float never pays this order after that.
+   const byHand = async () => {
+      const note = window.prompt('What happened? (kept with the payout)');
+      if (!note || note.trim().length < 3) return;
+      const hash = (window.prompt('If the USDC went out in a transaction, paste its hash. Leave empty if not.') ?? '').trim();
+      setBusy(true);
+      setSaid(null);
+      try {
+         await closePayoutByHand(order.id, note.trim(), hash);
+         onChange();
+      } catch (err) {
+         setSaid((err as Error).message);
+      } finally {
+         setBusy(false);
+      }
+   };
+   const closeByHand = (
+      <button className="bento-link" data-testid="order-payout-by-hand" disabled={busy} onClick={() => void byHand()} type="button">
+         I paid it by hand (owner)
+      </button>
+   );
+
+   if (payout?.state === 'sent' || payout?.state === 'by_hand') {
+      return (
+         <div className="abroad-payout" data-state={payout.state} data-testid="order-payout">
+            <BentoState tone="good">
+               {payout.state === 'sent'
+                  ? `${usd(payout.amount)} USDC went to ${who}’s wallet from the float.`
+                  : `${usd(payout.amount)} USDC was paid by hand.`}
+            </BentoState>
+            {payout.txHash ? (
+               <a className="bento-link" href={txExplorerUrl(payout.txHash)} rel="noopener noreferrer" target="_blank">
+                  See it on Base
+               </a>
+            ) : null}
+         </div>
+      );
+   }
+   if (payout?.needsPerson) {
+      return (
+         <div className="abroad-payout" data-state="needs_person" data-testid="order-payout">
+            <MoneyNote tone="bad">
+               We cannot tell whether {usd(payout.amount)} USDC reached {who}. Nothing more is sent for this order. Look at the float wallet
+               on Basescan; the owner then closes it.
+            </MoneyNote>
+            <ByHand order={order} />
+            {closeByHand}
+            {said ? <p className="abroad-order-line">{said}</p> : null}
+         </div>
+      );
+   }
+   if (payout) {
+      return (
+         <div className="abroad-payout" data-state="waiting" data-testid="order-payout">
+            <MoneyNote tone="warn">
+               {payout.why
+                  ? `${usd(payout.amount)} USDC for ${who} is waiting: ${floatWhy(payout.why)}. It is tried again every 5 minutes.`
+                  : `Sending ${usd(payout.amount)} USDC to ${who} from the float…`}
+            </MoneyNote>
+            <button className="bento-btn" data-testid="order-payout-again" disabled={busy} onClick={() => void again()} type="button">
+               {busy ? 'Trying…' : 'Try again now'}
+            </button>
+            {closeByHand}
+            {said ? <p className="abroad-order-line">{said}</p> : null}
+         </div>
+      );
+   }
+   // No payout on file. With the float set up it is being made this second, or it was refused ("Pay from the float now" says why).
+   return (
+      <div className="abroad-payout" data-state="none" data-testid="order-payout">
+         {order.float ? (
+            <>
+               <button
+                  className="bento-btn"
+                  data-kind="go"
+                  data-testid="order-payout-again"
+                  disabled={busy}
+                  onClick={() => void again()}
+                  type="button"
+               >
+                  {busy ? 'Sending…' : 'Pay from the float now'}
+               </button>
+               {said ? <p className="abroad-order-line">{said}</p> : null}
+               <p className="bento-dim">Or by hand:</p>
+            </>
+         ) : null}
+         <ByHand order={order} />
+      </div>
+   );
+}
+
 function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void }) {
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
@@ -350,16 +483,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
 
          {order.status === 'arrived' ? (
             <>
-               <p className="abroad-next">
-                  Convert all of it to USDC and send all of it on Base to their Moodeng wallet. The loan takes {usd(Number(order.owed_usd))}
-                  .
-               </p>
-               {order.wallet ? (
-                  <p className="abroad-wallet">
-                     <span className="money-mono">{order.wallet}</span>
-                     <CopyLine label="Copy the wallet" text={order.wallet} />
-                  </p>
-               ) : null}
+               <Payout onChange={onChange} order={order} who={who} />
                {order.closes === false ? (
                   <MoneyNote testid="order-no-auto" tone="warn">
                      This loan does not close by itself. After the USDC lands, {who} has to tap Repay; their card tells them so.

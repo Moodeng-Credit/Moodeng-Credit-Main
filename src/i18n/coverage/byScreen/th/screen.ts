@@ -1,5 +1,10 @@
 // Thai for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thScreen: Record<string, string> = {
+   'Your pay in a month, before deductions': 'เงินเดือนของคุณในหนึ่งเดือน ก่อนหักรายการต่าง ๆ',
+   'The bigger number on your payslip. Your best guess is fine.': 'ตัวเลขที่มากกว่าบนสลิปเงินเดือนของคุณ ประมาณเอาก็ได้',
+   'Do you still pay any loan, lending app or pay-later?': 'คุณยังผ่อนเงินกู้ แอปเงินกู้ หรือซื้อก่อนจ่ายทีหลังอยู่ไหม?',
+   'Money you owe family, a friend or a store counts too.': 'เงินที่คุณติดครอบครัว เพื่อน หรือร้านค้าก็นับด้วย',
+   'After your costs, how much is left for you in a month?': 'หลังหักค่าใช้จ่าย แต่ละเดือนเหลือถึงคุณเท่าไหร่?',
    'Your answers are saved. Press Back again to leave.': 'คำตอบของคุณบันทึกแล้ว กดย้อนกลับอีกครั้งเพื่อออก',
    'This answer is not sent yet. Press Back again to go back without it.': 'คำตอบนี้ยังไม่ได้ส่ง กดย้อนกลับอีกครั้งเพื่อกลับโดยไม่ส่ง',
    'Could not start. Check your connection and tap Start again.': 'เริ่มไม่ได้ เช็กอินเทอร์เน็ตแล้วแตะเริ่มอีกครั้ง',
@@ -335,8 +340,6 @@ export const thScreen: Record<string, string> = {
    'Electricity, water, internet, phone.': 'ค่าไฟ ค่าน้ำ ค่าอินเทอร์เน็ต ค่าโทรศัพท์',
    'Who pays the bills where you live?': 'ใครจ่ายบิลในบ้านที่คุณอยู่?',
    'Is any bill late right now?': 'ตอนนี้มีบิลที่ค้างจ่ายไหม?',
-   'Do you owe money to anyone right now?': 'ตอนนี้คุณเป็นหนี้ใครอยู่ไหม?',
-   'So your loan fits you.': 'เพื่อให้เงินกู้เหมาะกับคุณ',
    'Show one bill': 'แสดงบิลหนึ่งใบ',
    'Any recent bill with your name or address.': 'บิลล่าสุดใบไหนก็ได้ที่มีชื่อหรือที่อยู่ของคุณ',
    'Show your last 30 days in GCash': 'แสดงรายการ 30 วันล่าสุดของคุณใน GCash',
@@ -465,7 +468,6 @@ export const thScreen: Record<string, string> = {
    'From 0 to 1,000': 'ตั้งแต่ 0 ถึง 1,000',
    'Sales each month': 'ยอดขายต่อเดือน',
    'After costs, about how much is left for you?': 'หักต้นทุนแล้ว เหลือถึงคุณประมาณเท่าไหร่?',
-   'About how much do you keep each month?': 'แต่ละเดือนเหลือถึงคุณประมาณเท่าไหร่?',
    'Add the other account': 'เพิ่มอีกบัญชี',
    'Other lending apps': 'แอปเงินกู้อื่น',
    'Why add Moodeng?': 'ทำไมถึงอยากใช้ Moodeng ด้วย?',
