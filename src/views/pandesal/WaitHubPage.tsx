@@ -29,6 +29,9 @@ import { bt, ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim, RoomId } from '@/views/pandesal/types';
 import { WARDROBE_ART } from '@/views/pandesal/wardrobe';
+import { useRushOn } from '@/views/tansan/rush/api';
+import { rushText } from '@/views/tansan/rush/strings';
+import { RUSH_PATH } from '@/views/tansan/rush/Tile';
 
 type HubView = 'home' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
 
@@ -308,6 +311,7 @@ export function WaitHubView({
    phpRate,
    initialView,
    extraTile,
+   rushTile,
    room = null,
    roomPending = false,
    bestStreak = null
@@ -315,6 +319,8 @@ export function WaitHubView({
    phpRate: number;
    initialView?: HubView;
    extraTile?: ReactNode;
+   /** Morning Rush, above the races (its own switch); nothing = the page without it. */
+   rushTile?: ReactNode;
    /** Her room (useRoom); null = the page without it. */
    room?: RoomState | null;
    /** Her room is still being read: the empty painted room holds its place, and her things appear in it. */
@@ -884,6 +890,7 @@ export function WaitHubView({
                   <div className="rl rl-wait" aria-hidden="true" data-roomwait />
                ) : null}
                <div className="tiles">
+                  {rushTile}
                   {inRoom && h.on.spend && h.on.games ? (
                      <button type="button" className="tile pad" data-tile="races" onClick={() => navigate(PLAY_PATH)}>
                         {CHEV}
@@ -983,6 +990,20 @@ export default function WaitHubPage() {
             <p>{ht(lang, callLesson.done ? 'callLessonDone' : 'callLessonS')}</p>
          </button>
       ) : null;
+   // Morning Rush (its own switch), asked only while the games are on: the hub's own read, from the same cache.
+   const pandesal = usePandesalApi();
+   const { data: hub } = useQuery({ queryKey: PANDESAL_KEYS.hub, queryFn: () => pandesal.hub(), enabled: false });
+   const rushTile = useRushOn(Boolean(hub?.on.spend && hub.on.games)) ? (
+      <button type="button" className="tile wide pad" data-tile="rush" onClick={() => navigate(RUSH_PATH)}>
+         {CHEV}
+         <h3>{rushText(lang, 'name')}</h3>
+         <p>{rushText(lang, 'tile')}</p>
+         <p className="new">
+            {rushText(lang, 'isNew')} · {rushText(lang, 'free')}
+         </p>
+         <img className="art" src="/tansan/felt/baker-1.webp" alt="" draggable={false} />
+      </button>
+   ) : null;
    return (
       <main className={`pdl-hub${still ? ' still' : ''}`} lang={lang === 'fil' ? 'fil' : 'en'}>
          <div className="top-bar">
@@ -991,7 +1012,7 @@ export default function WaitHubPage() {
          </div>
          {/* The daily loop (spend on only; nothing otherwise): below the room when there is one. */}
          {inRoom ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}
-         <WaitHubView extraTile={lessonTile} phpRate={phpRate} room={room} roomPending={pending} bestStreak={bestStreak} />
+         <WaitHubView extraTile={lessonTile} rushTile={rushTile} phpRate={phpRate} room={room} roomPending={pending} bestStreak={bestStreak} />
          {inRoom ? <TodayCard className="mx-auto w-full max-w-[370px]" /> : null}
       </main>
    );

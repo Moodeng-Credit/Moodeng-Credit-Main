@@ -240,6 +240,7 @@ function Layout({ children }: { children: React.ReactNode }) {
 
 // Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
 const TansanPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/TansanPage'));
+const RushPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/rush/RushPage'));
 
 /** <Routes> whose pages load from their own files: the loading screen while one is on its way, one button if it fails. */
 // Page → the pages people usually open from it. Their files are fetched once the first one has settled.
@@ -876,6 +877,19 @@ export default function App() {
                      <RoleGuard>
                         <Suspense fallback={null}>
                            <TansanPage startAt="cap" />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* Morning Rush, its own chunk (switch `rush`; off = back to the dashboard). */}
+            <Route
+               path="/play/rush"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <RushPage />
                         </Suspense>
                      </RoleGuard>
                   </ProtectedRoute>

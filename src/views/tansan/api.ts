@@ -36,7 +36,7 @@ export const SERVER_GAME: Record<GameId, string> = { munch: 'bamboo', bite: 'bit
 export type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 /** tansan_event / screen_event: the most the server keeps (pandesal-fixes, contract delta 7). */
 export const EVENT_MAX_BYTES = 500;
-const supabaseRpc: Rpc = (fn, args) => getSupabaseBrowserClient().rpc(fn as never, args as never) as never;
+export const supabaseRpc: Rpc = (fn, args) => getSupabaseBrowserClient().rpc(fn as never, args as never) as never;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);

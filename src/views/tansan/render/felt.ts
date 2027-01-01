@@ -25,7 +25,9 @@ export const SHEETS = {
    /** Moodeng pulling to the right: 1-4 leans back, 5-8 is pulled forward, 9-12 heaves with one foot up, 13-16 eases. */
    tug: { file: 'tug', w: 259, h: 259, ax: 108.1, ay: 255.7 },
    /** The shark on the rope: 1-4 dragged, 5-8 resists, 9-12 dragged again, 13-16 settles. (ax, ay) = under his middle. */
-   shark: { file: 'shark', w: 317, h: 200, ax: 146.3, ay: 196 }
+   shark: { file: 'shark', w: 317, h: 200, ax: 146.3, ay: 196 },
+   /** Moodeng the baker (Morning Rush): 1-4 waits (3 blinks, 4 looks up), 5-8 takes a bread, 9-12 hands it over and cheers, 13-16 oops. */
+   baker: { file: 'baker', w: 180, h: 236, ax: 84.3, ay: 235 }
 } as const satisfies Record<string, Sheet>;
 export type SheetId = keyof typeof SHEETS;
 /** Where the rope meets her paws and the shark's knot, in every frame (px in the cell). */

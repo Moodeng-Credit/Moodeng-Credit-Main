@@ -338,6 +338,10 @@
 .pdl-hub .tile .art{position:absolute;right:8px;bottom:6px;height:50px;pointer-events:none}
 .pdl-hub .tile .chev{position:absolute;right:10px;top:10px;width:18px;height:18px;opacity:.35}
 .pdl-hub .tile.pad p,.pdl-hub .tile.pad .big{padding-right:50px}
+.pdl-hub .tile .new{font-weight:800;color:#2f7a3a}
+.pdl-hub .tile[data-tile=rush]{min-height:84px}
+.pdl-hub .tile[data-tile=rush] .art{height:78px;bottom:0;right:34px}
+.pdl-hub .tile[data-tile=rush] p{padding-right:110px}
 .pdl-hub .tile.stall{background:#fbe9c9 url(/pandesal/bg-stall.webp) center 30%/cover;min-height:112px}
 .pdl-hub .tile.stall h3,.pdl-hub .tile.stall p{position:relative;z-index:2}
 .pdl-hub .tile.stall::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,250,238,.97) 0,rgba(255,250,238,.93) 52%,rgba(255,250,238,0) 84%)}

@@ -1,0 +1,170 @@
+/* Morning Rush: the street, the level, the cards. Every rule starts with .tsn.rush, so no other page changes. On top of tansan.css (the same card, buttons, bars and banners). With
+   motion off tansan.css stops every animation and transition, and each rule here rests where the thing belongs. */
+/* clip, not hidden: a hidden side makes the page its own scroller, and then the street's button cannot stick */
+.tsn.rush{--paper:#fff6e4;--tint:#f8e2b9;--deep:#7d4f14;overflow-x:clip}
+.tsn.rush .gold{background:var(--gold);color:#4a2f00!important;box-shadow:0 4px 0 var(--goldd)}
+.tsn.rush .gold:active{box-shadow:0 2px 0 var(--goldd)}
+.tsn.rush .gold[disabled]{background:var(--gold);box-shadow:0 2px 0 var(--goldd);transform:translateY(2px);opacity:.75}
+.tsn.rush .quiet{margin-top:9px;background:#efe9fb;color:var(--pud)!important;box-shadow:0 3px 0 #d5cbee;min-height:46px;font-size:16px}
+.tsn.rush .quiet:active{box-shadow:0 1px 0 #d5cbee}
+
+/* cut-outs: 6 x 2 cells of things.webp (the tray takes two), 6 x 3 of customers.webp */
+.tsn.rush .bd{display:block;background:url(/tansan/rush/things.webp) 0 0/600% 200% no-repeat;pointer-events:none}
+.tsn.rush .st-on{background-position:60% 100%}
+.tsn.rush .st-off{background-position:80% 100%}
+.tsn.rush .gp{display:block;background:url(/tansan/rush/customers.webp) 0 0/600% 300% no-repeat}
+
+/* ---- the street ---- */
+.tsn.rush .topbar{justify-content:space-between;align-items:center}
+.tsn.rush .topbar .lnk{margin:0;min-height:44px;padding:4px 2px}
+.tsn.rush .t-street{overflow:visible}
+.tsn.rush .t-street.loading{min-height:min(620px,80vh)}
+.tsn.rush .shead{border-radius:22px 22px 0 0;padding:10px 14px 12px}
+.tsn.rush .srow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tsn.rush .srow .h1{margin:0;font-size:24px;text-align:left}
+.tsn.rush .purse{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:4px 13px 4px 9px;font-size:18px;font-weight:900;color:#5a3a12;font-variant-numeric:tabular-nums;box-shadow:0 2px 0 rgba(43,35,64,.1)}
+.tsn.rush .purse .roll{height:20px}
+.tsn.rush .shead .line{margin-top:6px;text-align:left}
+.tsn.rush .shead .got{color:#2f6f38;animation:tsn-rise .4s ease-out .2s backwards}
+.tsn.rush .dailyb{display:flex;align-items:center;gap:11px;width:100%;margin-top:10px;min-height:58px;padding:7px 12px 8px 10px;border:0;border-radius:16px;background:#fff;box-shadow:0 3px 0 rgba(43,35,64,.13);text-align:left;cursor:pointer}
+.tsn.rush .dailyb:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(43,35,64,.13)}
+.tsn.rush .dailyb .sun{flex:0 0 38px;height:38px}
+.tsn.rush .dailyb .tx{flex:1;min-width:0}
+.tsn.rush .dailyb b{display:block;font-size:16px;font-weight:900;line-height:1.15}
+.tsn.rush .dailyb small{display:block;font-size:13px;font-weight:600;color:#5c5670;line-height:1.25;margin-top:2px}
+.tsn.rush .dailyb[disabled]{cursor:default;box-shadow:none;background:rgba(255,255,255,.66)}
+.tsn.rush .dailyb[data-daily=open] .sun{animation:rush-sun 3.6s ease-in-out infinite}
+@keyframes rush-sun{50%{transform:rotate(24deg) scale(1.06)}}
+.tsn.rush .ss{display:flex;flex:0 0 auto}
+.tsn.rush .ss .bd{width:16px;height:16px;margin:0 -1px}
+.tsn.rush .dailyb .ss .bd{width:21px;height:21px}
+
+.tsn.rush .map{position:relative;aspect-ratio:2/3;background:#a9b96a center/100% 100% no-repeat}
+.tsn.rush .stop{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #c9953f,0 4px 0 3px #94672a;cursor:pointer;z-index:2}
+.tsn.rush .stop::after{content:"";position:absolute;inset:-7px -6px}
+.tsn.rush .stop b{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;color:#4a2f00}
+.tsn.rush .stop[data-k=won]{background:var(--gold)}
+.tsn.rush .stop[data-k=open]{background:#fff;box-shadow:0 0 0 3px var(--pu),0 4px 0 3px var(--pud)}
+.tsn.rush .stop[data-k=shut]{background:#eadfc6;box-shadow:0 0 0 2px #cdb98f}
+.tsn.rush .stop[data-k=shut] b{color:#73602f;font-weight:800}
+.tsn.rush .stop:active{transform:translateY(2px)}
+.tsn.rush .stop .ss{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);background:#fffaf0;border-radius:999px;padding:1px 4px}
+.tsn.rush .walker{position:absolute;z-index:3;width:0;height:0;pointer-events:none;transition:left .7s cubic-bezier(.4,0,.3,1),top .7s cubic-bezier(.4,0,.3,1)}
+.tsn.rush .walker .px{position:absolute;left:-25px;bottom:17px;height:66px;transform-origin:50% 100%;animation:rush-wait 1.5s ease-in-out infinite}
+@keyframes rush-wait{0%,100%{transform:none}30%{transform:scale(1.05,.95)}60%{transform:translateY(-6px) scale(.98,1.03)}}
+.tsn.rush .tip{position:absolute;z-index:5;white-space:nowrap;background:#2b2340;color:#fff;border-radius:12px;padding:7px 12px 8px;font-size:14px;font-weight:800;pointer-events:none}
+/* the button stays in reach of the thumb while the street scrolls behind it */
+.tsn.rush .sfoot{position:sticky;bottom:0;z-index:6;padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px));background:var(--paper);border-radius:0 0 22px 22px}
+.tsn.rush .sfoot .notice{margin:0 0 9px}
+
+/* ---- a level ---- */
+.tsn.rush .rhud{gap:6px;padding:6px 8px;box-shadow:none}
+.tsn.rush .rhud b{font-size:17px;overflow-wrap:normal}
+.tsn.rush .rback{flex:0 0 40px;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#f4ead4;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#5a3a12}
+.tsn.rush .rcount{flex:0 0 auto;font-size:14px;font-weight:800;color:#5a3a12;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tsn.rush .rtrack{flex:0 0 auto;position:relative;z-index:2;background:#fff9ee;padding:1px 26px 11px 16px;box-shadow:0 3px 0 rgba(90,58,18,.28)}
+.tsn.rush .rrail{position:relative;height:12px;border-radius:999px;background:#ecdfc4}
+.tsn.rush .rrail i{position:absolute;inset:0;border-radius:999px;background:var(--gold);transform:scaleX(0);transform-origin:0 50%;transition:transform .3s ease-out}
+.tsn.rush .rrail em{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px}
+.tsn.rush .rrail em .bd{position:absolute;inset:0}
+.tsn.rush .rrail em .st-on{transform:scale(0);transition:transform .4s cubic-bezier(.3,1.9,.5,1)}
+.tsn.rush .rrail em[data-s=on] .st-on{transform:scale(1.12)}
+.tsn.rush .rrail em[data-s=lost]{transform:scale(.62);opacity:.55;transition:transform .3s,opacity .3s}
+.tsn.rush .rush-layer{background:#d99b52}
+.tsn.rush .rwrap::before,.tsn.rush .rwrap::after{display:none}
+.tsn.rush .rwrap canvas{bottom:auto}
+.tsn.rush .rtable{position:absolute;left:0;right:0;bottom:0;background:#dea257 url(/tansan/rush/table.webp) 50% 0/100% 100%;box-shadow:inset 0 3px 0 #f0c587,0 -3px 0 #a86c2c}
+.tsn.rush .tray{position:absolute;border:0;padding:0;background:none;cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center}
+.tsn.rush .pan{position:relative;display:block;width:100%;aspect-ratio:1.55}
+.tsn.rush .pan::before{content:"";position:absolute;left:0;right:0;bottom:0;aspect-ratio:2;background:url(/tansan/rush/things.webp) 0 100%/300% 200% no-repeat}
+.tsn.rush .tray .pan{width:var(--pan,100%)}
+.tsn.rush .pan .bd{position:absolute;width:40%;aspect-ratio:1;transition:transform .12s}
+.tsn.rush .tray:active .pan{transform:translateY(2px)}
+/* four breads, then one less with each tap; the front ones go first */
+.tsn.rush .tray[data-n="3"] .bd:nth-child(4),.tsn.rush .tray[data-n="2"] .bd:nth-child(n+3),.tsn.rush .tray[data-n="1"] .bd:nth-child(n+2){visibility:hidden}
+.tsn.rush .tray[data-state=empty] .bd{visibility:hidden}
+.tsn.rush .flame{position:absolute;left:50%;top:50%;width:30%;height:auto;transform:translate(-50%,-56%);display:none}
+.tsn.rush .tray[data-state=empty] .flame{display:block;animation:rush-flame .7s ease-in-out infinite alternate}
+.tsn.rush .tray[data-state=empty] .pan::after{content:"";position:absolute;inset:2% 0 8%;border:3px dashed #f6c667;border-radius:12px}
+@keyframes rush-flame{from{transform:translate(-50%,-54%) scale(.94)}to{transform:translate(-50%,-60%) scale(1.1)}}
+/* baking: the four rise from small and pale to done, and a bar fills */
+.tsn.rush .tray[data-state=baking] .bd{opacity:calc(.35 + .65*var(--p,0));transform:scale(calc(.5 + .5*var(--p,0)))}
+.tsn.rush .pan .bar{position:absolute;left:14%;right:14%;bottom:4%;height:8px;border-radius:999px;background:#fff6df;overflow:hidden;display:none}
+.tsn.rush .pan .bar i{display:block;height:100%;background:#f08a24;transform:scaleX(var(--p,0));transform-origin:0 50%}
+.tsn.rush .tray[data-state=baking] .bar{display:block}
+/* the picture of the breads never came */
+.tsn.rush [data-plain] .pan::before{background:#55555c;border-radius:10px}
+.tsn.rush [data-plain] .bd[class*=" b-"]{background-image:none;border-radius:50%;scale:.8 .62}
+.tsn.rush [data-plain] .b-pandesal{background-color:#dd9a4b}
+.tsn.rush [data-plain] .b-ensaymada{background-color:#f6dc84}
+.tsn.rush [data-plain] .b-spanish{background-color:#8a5426;scale:.9 .4!important}
+.tsn.rush [data-plain] .b-ube{background-color:#8d4fb5}
+.tsn.rush [data-plain] .b-coco{background-color:#5b2a14}
+.tsn.rush [data-plain] .b-monay{background-color:#efe3d0}
+/* nobody wants it: the front bread jumps and falls back, the tray shakes its head and is out for a moment */
+.tsn.rush .tray.no .pan{animation:rush-no .6s ease-out}
+.tsn.rush .tray.no .bd:nth-child(3){animation:rush-hop .5s ease-out}
+@keyframes rush-no{0%{filter:grayscale(.7) brightness(.86);transform:none}15%{transform:translateX(-6px)}32%{transform:translateX(6px)}48%{transform:translateX(-4px)}64%{transform:translateX(3px)}90%{filter:grayscale(.7) brightness(.86);transform:none}}
+@keyframes rush-hop{35%{transform:translateY(-70%) rotate(-24deg)}80%{transform:translateY(4%)}}
+.tsn.rush .fly{position:absolute;left:0;top:0;z-index:3;will-change:transform}
+.tsn.rush .rhand{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
+.tsn.rush .rhand .finger{display:block;font-size:50px;line-height:1;animation:tsn-tap .7s ease-in-out infinite;filter:drop-shadow(0 3px 2px rgba(60,30,0,.35))}
+.tsn.rush .rwait{position:absolute;left:50%;top:34%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:5px solid rgba(255,255,255,.75);border-top-color:#c9953f;animation:tsn-turn 1s linear infinite}
+.tsn.rush .rush-layer .gban{top:30%;color:#5a3a00}
+
+/* ---- the card after a level ---- */
+.tsn.rush .rfin{z-index:72;background:rgba(61,38,10,.6);overflow:auto;animation:tsn-fade .22s ease-out backwards}
+.tsn.rush .rcard{width:100%;max-width:350px;margin:auto}
+.tsn.rush .crowd{display:flex;justify-content:center;height:58px}
+.tsn.rush .crowd .gp{flex:0 0 auto;margin:0 -2px;animation:rush-up .45s cubic-bezier(.3,1.5,.5,1) backwards}
+.tsn.rush .crowd .gp:nth-child(2){animation-delay:.07s}
+.tsn.rush .crowd .gp:nth-child(3){animation-delay:.14s}
+.tsn.rush .crowd .gp:nth-child(4){animation-delay:.21s}
+.tsn.rush .crowd .gp:nth-child(5){animation-delay:.28s}
+@keyframes rush-up{from{transform:translateY(75%)}}
+.tsn.rush .rcard .alone{display:block;height:100px;margin:0 auto -26px}
+.tsn.rush .gfin .rcard .card{display:block;position:relative;min-width:0;padding:14px 18px 16px;background:var(--paper);box-shadow:0 0 0 4px #c9953f,0 9px 0 4px #94672a}
+.tsn.rush .bigstars{display:flex;justify-content:center;gap:4px}
+.tsn.rush .bigstars>span{position:relative;width:72px;height:72px}
+.tsn.rush .bigstars>span:nth-child(2){margin-top:-10px}
+.tsn.rush .bigstars>span:nth-child(1){transform:rotate(-8deg)}
+.tsn.rush .bigstars>span:nth-child(3){transform:rotate(8deg)}
+.tsn.rush .bigstars .bd{position:absolute;inset:0}
+.tsn.rush .bigstars .land{animation:rush-land .45s cubic-bezier(.3,1.5,.5,1) backwards}
+@keyframes rush-land{0%{transform:scale(2.6) rotate(-40deg);opacity:0}55%{transform:scale(.86) rotate(6deg);opacity:1}}
+.tsn.rush .rcard .h1{font-size:23px;min-height:27px}
+.tsn.rush .rcard .line{margin-top:5px}
+.tsn.rush .rcard .pay{display:flex;align-items:center;justify-content:center;gap:8px;margin:9px 0 0;font-size:25px;font-weight:900;color:#6b3f0c;animation:tsn-rise .35s ease-out .5s backwards}
+.tsn.rush .rcard .pay .roll{height:27px}
+.tsn.rush .rdots{display:flex;justify-content:center;gap:8px;padding:22px 0 14px}
+.tsn.rush .rdots i{width:11px;height:11px;border-radius:50%;background:#d9b87c;animation:rush-dot .9s ease-in-out infinite alternate}
+.tsn.rush .rdots i:nth-child(2){animation-delay:.2s}
+.tsn.rush .rdots i:nth-child(3){animation-delay:.4s}
+@keyframes rush-dot{to{background:#96531a}}
+
+/* ---- the card before a level ---- */
+.tsn.rush .howwrap{z-index:74}
+.tsn.rush .newsrow+.newsrow{margin-top:14px}
+.tsn.rush .npic{display:flex;align-items:flex-end;justify-content:center;gap:16px;height:136px;margin-top:10px;padding:0 10px;border-radius:16px;overflow:hidden;background:#cfe5f7 url(/tansan/rush/shop.webp) 50% 66%/150% auto}
+.tsn.rush .newsrow:only-of-type .npic{height:152px}
+.tsn.rush .nguest{position:relative;display:flex;flex-direction:column;align-items:center}
+.tsn.rush .nbub{display:flex;gap:1px;background:#fffaf0;border-radius:13px;padding:4px 7px;margin-bottom:3px;box-shadow:0 0 0 3px #4aa564}
+.tsn.rush .nguest.small .nbub{margin-bottom:-26px;z-index:1}
+.tsn.rush .nbub .bd{width:27px;height:27px}
+.tsn.rush .late .nbub{box-shadow:0 0 0 3.5px #df4630;animation:rush-late .3s ease-in-out infinite alternate}
+.tsn.rush .late .gp{transform-origin:50% 100%;animation:rush-wait .5s ease-in-out infinite}
+.tsn.rush .calm .gp{transform-origin:50% 100%;animation:tsn-breathe 2.6s ease-in-out infinite}
+@keyframes rush-late{from{transform:translateX(-1.500px)}to{transform:translateX(1.500px)}}
+.tsn.rush .demo{width:116px;margin-bottom:20px}
+.tsn.rush .demo .finger{position:absolute;left:54%;top:30%;font-size:42px;line-height:1;animation:tsn-tap .7s ease-in-out infinite;filter:drop-shadow(0 2px 2px rgba(60,30,0,.35))}
+.tsn.rush .bakes{width:150px}
+.tsn.rush .bakes .bd{animation:rush-rise 2.4s ease-out infinite}
+@keyframes rush-rise{0%,18%{opacity:0;transform:scale(.4)}70%,100%{opacity:1;transform:none}}
+.tsn.rush .nbig{width:112px;height:112px;margin-bottom:10px}
+
+@media (max-width:350px){.tsn.rush .rcount{font-size:13px}.tsn.rush .rhud b{font-size:16px}}
+@media (max-height:600px){
+.tsn.rush .npic,.tsn.rush .newsrow:only-of-type .npic{height:130px}
+.tsn.rush .newsrow+.newsrow{margin-top:8px}
+.tsn.rush .rcard .card .ft{margin-top:10px}
+}

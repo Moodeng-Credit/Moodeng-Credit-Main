@@ -1,0 +1,373 @@
+// One level on a full-screen layer, the races' way (GameLayer.tsx): the page under it does not scroll, the layer covers
+// what the phone shows, a hidden tab stops the clock. The canvas is the shop (scene.ts); the trays are real buttons on
+// the table under it, and a bread in flight is a page element between the two. The run was started on the server before
+// this opens; when everyone has gone, `onDone` gets the count once.
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { useTansanCopy } from '@/views/tansan/context';
+import { debugHook } from '@/views/tansan/debug';
+import { Hand } from '@/views/tansan/Felt';
+import { picture, watchCanvas } from '@/views/tansan/render/felt';
+import type { RushTrace } from '@/views/tansan/rush/api';
+import { BreadPic, StarPic } from '@/views/tansan/rush/Pic';
+import { createScene, NEEDED, openShop, shopReady, THINGS } from '@/views/tansan/rush/scene';
+import { BAKE, BREADS, createRush, RUSH_DT, type RushLevel, starMarks, TRAY } from '@/views/tansan/rush/sim';
+import { breadName, type RushT } from '@/views/tansan/rush/strings';
+import { tone } from '@/views/tansan/sound';
+import { SoundButton } from '@/views/tansan/SoundButton';
+import { useVisualViewportFit } from '@/views/tansan/viewportFit';
+
+export type RushOutcome = { served: number; missed: number; trace: RushTrace };
+/** The level waits this long for the pictures it needs; then it starts with plain shapes. */
+const WAIT_MS = 8000;
+/** "Closed!" stays this long before the result. */
+const CLOSED_MS = 1100;
+/** Where the four breads lie on a tray (left, top in % of it), the back ones first. */
+const ON_TRAY: readonly [number, number][] = [[14, 0], [48, 0], [9, 29], [51, 29]];
+
+const Back = () => (
+   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+   </svg>
+);
+const Flame = () => (
+   <svg className="flame" viewBox="0 0 24 28" aria-hidden="true">
+      <path d="M12 1c1 5 8 8 8 16a8 8 0 01-16 0c0-4 2-6 3.400-8 .6 2 1.400 3 2.600 3.600C9.600 8 10 4 12 1z" fill="#f08a24" />
+      <path d="M12 13c.6 3 4 4 4 7.400a4 4 0 01-8 0c0-2.400 1.400-3.400 2-4.800.6.8 1 1.200 1.600 1.400-.2-1.600 0-2.800.4-4z" fill="#ffe08a" />
+   </svg>
+);
+
+export default function Level({ level, seed, title, t, rm, onDone, onLeave }: { level: RushLevel; seed: number; title: string; t: RushT; rm: boolean; onDone: (o: RushOutcome) => void; onLeave: () => void }) {
+   const { t: tt } = useTansanCopy();
+   const layerRef = useRef<HTMLDivElement>(null);
+   const wrapRef = useRef<HTMLDivElement>(null);
+   const cvRef = useRef<HTMLCanvasElement>(null);
+   const tableRef = useRef<HTMLDivElement>(null);
+   const fillRef = useRef<HTMLElement>(null);
+   const countRef = useRef<HTMLSpanElement>(null);
+   const banRef = useRef<HTMLDivElement>(null);
+   const handRef = useRef<HTMLDivElement>(null);
+   const trayRefs = useRef<(HTMLButtonElement | null)[]>([]);
+   const markRefs = useRef<(HTMLElement | null)[]>([]);
+   const tapRef = useRef<(i: number) => void>(() => {});
+   /** Everyone has gone: the result is on its way, so the way back waits for it. */
+   const overRef = useRef(false);
+   const doneRef = useRef(onDone);
+   doneRef.current = onDone;
+   const marks = useMemo(() => starMarks(level.n), [level.n]);
+   const [waiting, setWaiting] = useState(() => !shopReady());
+
+   useVisualViewportFit(layerRef);
+   useEffect(() => {
+      const el = document.documentElement;
+      const prev = el.style.overflow;
+      el.style.overflow = 'hidden';
+      return () => {
+         el.style.overflow = prev;
+      };
+   }, []);
+
+   useEffect(() => {
+      const layer = layerRef.current;
+      const wrap = wrapRef.current;
+      const cv = cvRef.current;
+      const table = tableRef.current;
+      if (!layer || !wrap || !cv || !table) return;
+      openShop(rm);
+      const x = cv.getContext('2d', { alpha: false });
+      const rush = createRush(level, seed);
+      const scene = createScene(rush, rm);
+      debugHook({ game: 'rush', core: scene, sim: rush });
+      const timers: number[] = [];
+      let raf = 0;
+      let last = 0;
+      let acc = 0;
+      let over = false;
+      let gone = false;
+      let hidden = false;
+      let go = shopReady();
+      const asked = performance.now();
+
+      const size = () => {
+         const cw = wrap.clientWidth || 320;
+         const ch = wrap.clientHeight || 480;
+         const dpr = Math.min(2, window.devicePixelRatio || 1);
+         scene.resize(cw, ch);
+         const l = scene.layout();
+         cv.style.height = `${l.table * l.k}px`;
+         // (setting a canvas's size empties it, also when it is the same: the board would then only fill in where things move)
+         const pw = Math.max(1, Math.round(cw * dpr));
+         const ph = Math.max(1, Math.round(l.table * l.k * dpr));
+         if (cv.width !== pw) cv.width = pw;
+         if (cv.height !== ph) cv.height = ph;
+         table.style.top = `${l.table * l.k}px`;
+         l.trays.forEach((r, i) => {
+            const el = trayRefs.current[i];
+            if (!el) return;
+            Object.assign(el.style, { left: `${(r.x + l.ox) * l.k}px`, top: `${(r.y - l.table) * l.k}px`, width: `${r.w * l.k}px`, height: `${r.h * l.k}px` });
+            el.style.setProperty('--pan', `${Math.min(r.w, r.h * 1.55) * l.k}px`);
+         });
+      };
+      size();
+      const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+      ro?.observe(wrap);
+      const unwatch = watchCanvas(cv);
+
+      const banner = (word: string, kind: string) => {
+         const b = banRef.current;
+         if (!b) return;
+         b.textContent = word;
+         b.dataset.b = kind;
+         b.classList.add('on');
+         if (kind === 'go') timers.push(window.setTimeout(() => b.classList.remove('on'), 850));
+      };
+      /** A bread goes from its tray over Moodeng's paw into the bubble it is for. */
+      const fly = (tray: number, to: { x: number; y: number }) => {
+         const l = scene.layout();
+         const r = l.trays[tray];
+         const el = document.createElement('span');
+         const s = 46 * l.k;
+         el.className = `bd fly b-${BREADS[tray]}`;
+         el.style.cssText = `width:${s}px;height:${s}px;background-position:${tray * 20}% 0`;
+         const at = (p: { x: number; y: number }, scale: number, rot: number) => `translate(${(p.x + l.ox) * l.k - s / 2}px,${p.y * l.k - s / 2}px) scale(${scale}) rotate(${rot}deg)`;
+         wrap.appendChild(el);
+         const a = el.animate?.([{ transform: at({ x: r.x + r.w / 2, y: r.y + r.h * 0.4 }, 1, 0) }, { transform: at(scene.paw(), 1.05, 60), offset: 0.45, easing: 'ease-out' }, { transform: at(to, 0.6, 200) }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+         const end = () => el.remove();
+         if (a) a.onfinish = end;
+         timers.push(window.setTimeout(end, a ? 400 : 0));
+      };
+      const restart = (el: HTMLElement, cls: string) => {
+         el.classList.remove(cls);
+         void el.offsetWidth;
+         el.classList.add(cls);
+      };
+      const showTray = (i: number) => {
+         const el = trayRefs.current[i];
+         const tr = rush.trays[i];
+         if (!el || !tr) return;
+         const n = tr.bakeAt ? 0 : tr.n;
+         el.dataset.n = String(n);
+         el.dataset.state = tr.bakeAt ? 'baking' : n ? 'full' : 'empty';
+         const bread = breadName(tr.bread);
+         el.setAttribute('aria-label', tr.bakeAt ? t('trayBaking', { bread }) : n ? bread : t('trayEmpty', { bread }));
+      };
+      const count = () => {
+         const { served, missed } = rush.S;
+         if (countRef.current) countRef.current.textContent = t('served', { n: served, m: level.n });
+         if (fillRef.current) fillRef.current.style.transform = `scaleX(${served / level.n})`;
+         marks.forEach((m, i) => {
+            const el = markRefs.current[i];
+            if (!el) return;
+            const s = served >= m ? 'on' : level.n - missed < m ? 'lost' : 'wait';
+            if (el.dataset.s === s) return;
+            if (s === 'on') tone('pop');
+            el.dataset.s = s;
+         });
+      };
+      rush.trays.forEach((_, i) => showTray(i));
+      count();
+
+      const cues = () => {
+         for (const c of rush.drain()) {
+            scene.cue(c);
+            if (c.k === 'open') {
+               banner(t('open'), 'go');
+               tone('pop');
+            } else if (c.k === 'give') {
+               if (!rm) fly(c.tray, scene.spot(c.guest, c.item));
+               showTray(c.tray);
+               tone('tick');
+            } else if (c.k === 'served') {
+               tone('grab');
+               count();
+            } else if (c.k === 'missed') {
+               tone('thud');
+               count();
+            } else if (c.k === 'oops') {
+               const el = trayRefs.current[c.tray];
+               if (el) restart(el, 'no');
+               tone('low');
+            } else if (c.k === 'bake' || c.k === 'baked') {
+               showTray(c.tray);
+               tone(c.k === 'bake' ? 'tick' : 'pop');
+            } else if (c.k === 'closed' && !over) {
+               over = true;
+               overRef.current = true;
+               banner(t('closed'), 'time');
+               const { served, missed, tick, taps, oops, bakes } = rush.S;
+               timers.push(
+                  window.setTimeout(
+                     () => {
+                        banRef.current?.classList.remove('on');
+                        doneRef.current({ served, missed, trace: { v: 1, ms: Math.round(tick * RUSH_DT * 1000), taps, oops, bakes, hidden, still: rm } });
+                     },
+                     CLOSED_MS
+                  )
+               );
+            }
+         }
+      };
+      tapRef.current = (i) => {
+         if (!go || gone) return;
+         rush.tap(i);
+         cues();
+      };
+
+      /** On the very first level a hand shows the bread for the first two customers. */
+      let handAt = -2;
+      const hand = () => {
+         const el = handRef.current;
+         if (!el) return;
+         const g = rush.slots.find((s) => s && s.id < 2 && s.state === 'wait');
+         const i = g ? rush.trays.findIndex((tr) => tr.bread === g.want[g.got.indexOf(false)]) : -1;
+         if (i === handAt) return;
+         handAt = i;
+         el.hidden = i < 0;
+         const l = scene.layout();
+         const r = l.trays[i];
+         if (r) el.style.transform = `translate(${(r.x + l.ox + r.w * 0.56) * l.k}px,${(r.y + r.h * 0.42) * l.k}px)`;
+      };
+
+      const frame = (now: number) => {
+         if (gone) return;
+         if (!last) last = now;
+         const d = Math.min(0.1, (now - last) / 1000);
+         last = now;
+         if (!go) {
+            // the pictures of the breads and of the customers, or (on a very bad line) plain shapes after a while
+            NEEDED.forEach(picture);
+            if (shopReady() || performance.now() - asked > WAIT_MS) {
+               go = true;
+               setWaiting(false);
+            }
+         } else {
+            acc += d;
+            while (acc >= RUSH_DT && !rush.S.done) {
+               rush.step();
+               acc -= RUSH_DT;
+            }
+            if (rush.S.done) acc = 0;
+            cues();
+            rush.trays.forEach((tr, i) => {
+               if (!tr.bakeAt) return;
+               const el = trayRefs.current[i];
+               const p = Math.floor((1 - (tr.bakeAt - rush.S.tick) / BAKE) * 24) / 24;
+               if (el && el.dataset.p !== String(p)) {
+                  el.dataset.p = String(p);
+                  el.style.setProperty('--p', String(p));
+               }
+            });
+            if (level.level === 1) hand();
+         }
+         // no picture of the breads yet: plain shapes in their colours on the trays too
+         const plain = go && !picture(THINGS) ? '1' : undefined;
+         if (layer.dataset.plain !== plain) {
+            if (plain) layer.dataset.plain = plain;
+            else delete layer.dataset.plain;
+         }
+         if (x) scene.draw(x, d);
+         raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+      const onVis = () => {
+         cancelAnimationFrame(raf);
+         if (document.hidden) hidden = true;
+         else {
+            last = 0;
+            raf = requestAnimationFrame(frame);
+         }
+      };
+      document.addEventListener('visibilitychange', onVis);
+      const stop = (e: Event) => e.preventDefault();
+      const kinds = ['contextmenu', 'dblclick', 'gesturestart', 'selectstart'];
+      kinds.forEach((k) => layer.addEventListener(k, stop));
+      layer.addEventListener('touchmove', stop, { passive: false });
+      window.addEventListener('resize', size);
+      return () => {
+         gone = true;
+         cancelAnimationFrame(raf);
+         timers.forEach((id) => window.clearTimeout(id));
+         document.removeEventListener('visibilitychange', onVis);
+         kinds.forEach((k) => layer.removeEventListener(k, stop));
+         layer.removeEventListener('touchmove', stop);
+         window.removeEventListener('resize', size);
+         ro?.disconnect();
+         unwatch();
+      };
+      // one run, from mount to unmount
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+
+   return (
+      <div ref={layerRef} className="glayer rush-layer" data-testid="rush-level" data-level={level.level}>
+         <div className="ghud rhud">
+            <button type="button" className="rback" aria-label={t('all')} onClick={() => !overRef.current && onLeave()}>
+               <Back />
+            </button>
+            <b>{title}</b>
+            <span className="rcount" ref={countRef} data-rcount="" />
+            <SoundButton t={tt} />
+         </div>
+         <div className="rtrack" aria-hidden="true">
+            <div className="rrail">
+               <i ref={fillRef} />
+               {marks.map((m, i) => (
+                  <em
+                     key={i}
+                     data-s="wait"
+                     style={{ left: `${(100 * m) / level.n}%` }}
+                     ref={(el) => {
+                        markRefs.current[i] = el;
+                     }}
+                  >
+                     <StarPic on={false} />
+                     <StarPic on />
+                  </em>
+               ))}
+            </div>
+         </div>
+         <div className="gwrap rwrap" ref={wrapRef}>
+            <canvas ref={cvRef} aria-label={tt('gameAria')} />
+            <div className="rtable" ref={tableRef}>
+               {BREADS.slice(0, level.breads).map((b, i) => (
+                  <button
+                     key={b}
+                     type="button"
+                     className="tray"
+                     data-tray={b}
+                     data-n={TRAY}
+                     ref={(el) => {
+                        trayRefs.current[i] = el;
+                     }}
+                     // on the press itself (a click comes later); a click without a press is a keyboard or a screen reader
+                     onPointerDown={(e) => {
+                        e.preventDefault();
+                        tapRef.current(i);
+                     }}
+                     onClick={(e) => {
+                        if (e.detail === 0) tapRef.current(i);
+                     }}
+                  >
+                     <span className="pan">
+                        {ON_TRAY.map(([left, top], k) => (
+                           <BreadPic key={k} b={b} style={{ left: `${left}%`, top: `${top}%` }} />
+                        ))}
+                        <Flame />
+                        <span className="bar">
+                           <i />
+                        </span>
+                     </span>
+                  </button>
+               ))}
+            </div>
+            {level.level === 1 ? (
+               <div className="rhand" ref={handRef} hidden>
+                  <Hand />
+               </div>
+            ) : null}
+            {waiting ? <span className="rwait" aria-hidden="true" /> : null}
+            <div className="gban" ref={banRef} data-gban="" aria-live="polite" />
+         </div>
+      </div>
+   );
+}

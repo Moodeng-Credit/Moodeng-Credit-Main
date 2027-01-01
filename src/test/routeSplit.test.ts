@@ -104,7 +104,9 @@ describe('page stylesheets', () => {
       // New on 2026-12-31: a question about a paper slides in. Every class starts with pq-, so no other page changes.
       'src/components/paperQuestion.css',
       // New on 2026-12-31: the repayment day on the loan request. Every class starts with repay-, so no other page changes.
-      'src/views/dashboard/components/repayDay.css'
+      'src/views/dashboard/components/repayDay.css',
+      // New on 2027-01-01: Morning Rush, its own page. Every rule starts with .tsn.rush, so no other page changes.
+      'src/views/tansan/rush/rush.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
