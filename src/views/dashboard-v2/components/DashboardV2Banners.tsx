@@ -59,10 +59,10 @@ export function ConnectWalletBanner({ onConnect }: { onConnect: () => void }) {
       <button type="button" onClick={onConnect} aria-label="Connect Wallet: +10 Pandesal. Receive USDC loans." className={BANNER_BUTTON}>
          <span className="mx-[clamp(14px,4.4vw,19px)] flex min-h-[clamp(52px,14.6vw,64px)] items-center justify-between gap-2 rounded-lg border-2 border-[#e8e4ff] bg-white px-2 py-1 text-left dark:mx-5 dark:my-0.5 dark:min-h-[60px] dark:rounded-[20px] dark:border-dv2-tab dark:bg-dv2-card dark:px-2.5">
             <span className="flex min-w-0 flex-col">
-               <span className="text-[clamp(17px,5.4vw,23.5px)] font-black italic leading-[1.1] text-[#877897] dark:text-[clamp(17px,5.6vw,24px)] dark:leading-6 dark:text-[#d9cfe6]">
+               <span className="text-[clamp(17px,5.4vw,23.5px)] font-black italic leading-[1.1] text-[#70617f] dark:text-[clamp(17px,5.6vw,24px)] dark:leading-6 dark:text-[#d9cfe6]">
                   Connect Wallet
                </span>
-               <span className="text-[clamp(11px,3.1vw,13.5px)] leading-[1.25] text-[#c3bbce] dark:text-[clamp(12px,3.7vw,14px)] dark:leading-[18px] dark:text-[#8f819e]">
+               <span className="text-[clamp(11px,3.1vw,13.5px)] leading-[1.25] text-[#70617f] dark:text-[clamp(12px,3.7vw,14px)] dark:leading-[18px] dark:text-[#a99cb8]">
                   Receive USDC loans
                </span>
             </span>
@@ -147,8 +147,8 @@ export function WithdrawBanner({ onWithdraw }: { onWithdraw: () => void }) {
             <Wallet className="h-5 w-5 text-[#6b55f7] dark:text-[#b3a6ff]" aria-hidden="true" />
          </span>
          <span className="min-w-0 flex-1">
-            <span className="block text-[18px] font-medium leading-6 text-[#0f172b]">Withdraw your USDC</span>
-            <span className="block text-[14px] leading-[18px] text-[#45556c]">Cash out your funded loan to local currency.</span>
+            <span className="block text-[18px] font-medium leading-6 text-[#0f172b]">Cash out your loan</span>
+            <span className="block text-[14px] leading-[18px] text-[#45556c]">Send it to GCash or your bank.</span>
          </span>
          <ArrowUpRight className="h-5 w-5 shrink-0 text-[#6b55f7] dark:text-[#b3a6ff]" aria-hidden="true" />
       </button>

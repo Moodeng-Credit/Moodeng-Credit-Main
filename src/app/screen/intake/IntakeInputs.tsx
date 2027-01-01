@@ -8,6 +8,7 @@ import { UI } from '@/app/screen/intake/copy';
 import type { Lang, Text } from '@/lib/intake/cards';
 import type { AnswerIcons } from '@/lib/intake/icons';
 import { formatPeso, pesoKeystroke } from '@/lib/intake/ui';
+import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const fieldClass =
    'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
@@ -304,3 +305,54 @@ export function Fold({
       </div>
    );
 }
+
+/** On a long card the open field may be far above Next: bring its label into view and light it up for a moment. */
+const showField = (button: HTMLElement, label: string) => {
+   const found = [...(button.parentElement?.querySelectorAll<HTMLElement>('label, p, span, legend') ?? [])].find(
+      (el) => el.textContent?.trim() === label && !el.closest('[data-testid="intake-missing"]')
+   );
+   if (!found) return;
+   const box = found.getBoundingClientRect();
+   if (box.top < 0) found.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+   found.animate?.([{ color: '#c2410c' }, { color: '#c2410c', offset: 0.7 }, {}], { duration: 1800 });
+};
+
+/** Next. Tapped too early it says what is still open, in that field's own words: a grey button said nothing. */
+export const NextButton = ({
+   ok,
+   lang,
+   onClick,
+   missing
+}: {
+   ok: boolean;
+   lang: Lang;
+   onClick: () => void;
+   missing: { en: string; fil: string } | null;
+}) => {
+   const [asked, setAsked] = useState(false);
+   const line = useRef<HTMLParagraphElement>(null);
+   useEffect(() => {
+      if (asked && !ok) line.current?.scrollIntoView?.({ block: 'nearest' });
+   }, [asked, ok]);
+   return (
+      <>
+         {asked && !ok ? (
+            <p
+               className="text-center text-[14px] font-semibold text-[#c2410c] dark:text-[#ffb38a]"
+               data-testid="intake-missing"
+               ref={line}
+               role="alert"
+            >
+               <span>{UI.needed[lang]}</span> <span>{(missing ?? UI.pickOne)[lang]}</span>
+            </p>
+         ) : null}
+         <PrimaryButton
+            onClick={(event) => {
+               if (ok) return onClick();
+               setAsked(true);
+               return showField(event.currentTarget, (missing ?? UI.pickOne)[lang]);
+            }}
+         >{UI.next[lang]}</PrimaryButton>
+      </>
+   );
+};

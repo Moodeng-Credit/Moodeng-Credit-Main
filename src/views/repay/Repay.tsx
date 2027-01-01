@@ -168,6 +168,7 @@ import {
    hasPictureGuide,
    PictureGuideLink,
    RepayHelpRow,
+   WalletSoFar,
    RepayStoryHead
 } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
@@ -3822,6 +3823,8 @@ export default function Repay() {
                      </div>
                   </div>
                ) : null}
+               {/* Part of it is there already: that is why the steps ask for less than the loan. */}
+               {wizardStep === 'send' && !amountFunded && (usdcBalance ?? 0) >= 0.01 ? <WalletSoFar usd={usdcBalance ?? 0} rest={amountShortfall} /> : null}
                {wizardStep === 'send' && !amountFunded && hasPictureGuide(activeSource.id) ? (
                   <PictureGuideLink
                      app={activeSource.id}
@@ -3894,7 +3897,11 @@ export default function Repay() {
                         </>
                      ) : (
                         <>
-                           <DoneRow>${formatCurrency(usdcBalance ?? 0)} USDC in your wallet</DoneRow>
+                           {usdcBalance !== null && !amountFunded ? (
+                              <WalletSoFar usd={usdcBalance} />
+                           ) : (
+                              <DoneRow>${formatCurrency(usdcBalance ?? 0)} USDC in your wallet</DoneRow>
+                           )}
                            <Card className="items-center !gap-2 py-5 text-center">
                               {bigMoney(payAmount)}
                               {clearsLoan ? (
@@ -3905,7 +3912,7 @@ export default function Repay() {
                            {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                            {overdueNote}
                            {usdcBalance !== null && !amountFunded ? (
-                              <SoftButton onClick={() => goTo('source')}>{`Add $${formatCurrency(amountShortfall ?? 0)} first`}</SoftButton>
+                              <GoldButton onClick={() => goTo('source')}>{`Add $${formatCurrency(amountShortfall ?? 0)} first`}</GoldButton>
                            ) : (
                               payControls
                            )}

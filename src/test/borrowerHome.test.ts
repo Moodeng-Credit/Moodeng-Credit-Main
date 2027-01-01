@@ -235,7 +235,8 @@ describe('what to pay, and by when', () => {
          expect(block?.hasAttribute('data-late')).toBe(true);
          expect(before(block, find(host, 'limit-dial'))).toBe(true);
          expect(words(block)).toContain(payNow);
-         expect(find(host, 'pay-by')).toBeNull();
+         // The day it was due, never "pay by" a day that has passed.
+         expect(words(find(host, 'pay-by'))).toMatch(locale === 'en' ? /^Was due\s*\w+ \d+$/ : /^Due noong\s*\w+ \d+$/);
          expect(words(host)).toContain(onHold);
          expect(words(host)).toContain(again);
          expect(find(host, 'home-available')).toBeNull();
@@ -265,6 +266,11 @@ describe('what to pay, and by when', () => {
       box.model = dueIn(2);
       const near = page();
       expect(before(find(near, 'pay-block'), near.querySelector('[data-stub="wallet"]'))).toBe(true);
+      // From 3 days before, paying also stands above the limit; further away the limit comes first.
+      expect(before(find(near, 'pay-block'), find(near, 'limit-dial'))).toBe(true);
+      expect(before(find(far, 'limit-dial'), find(far, 'pay-block'))).toBe(true);
+      expect(near.querySelectorAll('[data-testid="pay-block"]')).toHaveLength(1);
+      expect(near.querySelectorAll('[data-stub="wallet"]')).toHaveLength(1);
    });
    it('pesos only where the borrower is likely in the Philippines', () => {
       box.model = verified;
@@ -337,7 +343,7 @@ describe('the rest of the home', () => {
       box.model = verified;
       const host = page();
       const text = words(host);
-      for (const part of ['All milestones', 'My loans', `Active $${verified.summary.active.toFixed(2)}`, 'My insights'])
+      for (const part of ['All milestones', 'My loans', `To pay $${verified.summary.active.toFixed(2)}`, 'My insights'])
          expect(text).toContain(part);
       expect(host.querySelectorAll('[data-testid="more-milestone"]')).toHaveLength(1);
       expect(host.querySelector('[data-tour-target="dashboard-milestones-heading"]')).not.toBeNull();

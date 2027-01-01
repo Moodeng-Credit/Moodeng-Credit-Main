@@ -1,5 +1,8 @@
 // Thai for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thRepay: Record<string, string> = {
+   'Look at your balance first, then try again.': 'ดูยอดเงินก่อน แล้วลองใหม่',
+   'In your wallet:': 'ในกระเป๋าของคุณ:',
+   'Still to add:': 'ต้องเติมอีก:',
    'Tap to copy': 'แตะเพื่อคัดลอก',
    'Payment still confirming': 'กำลังยืนยันการชำระเงิน',
    'Your last payment for this loan is still confirming. It will update here shortly. Please don’t pay again.':

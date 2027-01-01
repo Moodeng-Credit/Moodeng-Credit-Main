@@ -184,6 +184,7 @@ export default function InterviewFlow({
    // A follow-up answered by video ("Answer by video").
    const [byVideo, setByVideo] = useState(false);
    const replyDone = useRef<(() => void) | null>(null);
+   const askDraft = useRef<{ pick: string | null; text: string } | null>(null);
    // An answer that did not reach us (no signal): kept here with what sends it again. It used to go on as if it was saved.
    const [held, setHeld] = useState<{ again: () => void; goOn: () => void; tries: number; sending?: boolean } | null>(null);
    const heldTries = useRef(0);
@@ -335,6 +336,12 @@ export default function InterviewFlow({
 
    // A new card: reset, start the clock, ask for the follow-up's wording (the rule-written one shows meanwhile).
    const qid = q && !q.done ? `${q.id}:${q.level}:${state?.asked}` : null;
+   // Another question: nothing of the one before is on its card.
+   const draftOf = useRef(qid);
+   if (draftOf.current !== qid) {
+      draftOf.current = qid;
+      askDraft.current = null;
+   }
    const qidNow = useRef(qid);
    qidNow.current = qid;
    const answerNow = useRef<
@@ -910,6 +917,7 @@ export default function InterviewFlow({
             <AskCard
                {...base}
                allowType={q.allowType}
+               draft={askDraft}
                key={qid}
                note={q.sub}
                onNext={(a) =>

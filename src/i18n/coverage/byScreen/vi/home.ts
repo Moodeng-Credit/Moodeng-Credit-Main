@@ -1,5 +1,7 @@
 // Vietnamese for the "home" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viHome: Record<string, string> = {
+   'Cash out your loan': 'Rút khoản vay của bạn',
+   'Send it to GCash or your bank.': 'Gửi về ví điện tử hoặc ngân hàng.',
    'Couldn’t save. Try again.': 'Không lưu được. Thử lại.',
    'From my extra income': 'Từ thu nhập thêm của tôi',
    'I can’t read it. Try again with the whole page in the photo.': 'Mình không đọc được. Thử lại với ảnh chụp trọn cả trang.',
