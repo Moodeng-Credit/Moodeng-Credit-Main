@@ -1,17 +1,38 @@
 // The dressing room's rules, without React: what she wears, in which order it is drawn, how a piece is got, and saving.
+import { COLOURS, POSE_IDS } from '@/views/pandesal/dress/colours';
 import { CANVAS, DOLL, type Layer, LAYERS, TOES } from '@/views/pandesal/dress/layers';
 import { type DressKey, dt } from '@/views/pandesal/dress/strings';
 import type { PdlLang } from '@/views/pandesal/strings';
-import type { DressPiece, DressSlot, DressState, DressWearResult, DressWorn, PandesalApi } from '@/views/pandesal/types';
-import { DRESS_SLOTS } from '@/views/pandesal/types';
+import type { DressPiece, DressPlace, DressSlot, DressState, DressWearResult, DressWorn, PandesalApi } from '@/views/pandesal/types';
+import { DRESS_SLOTS, WEAR_SLOTS } from '@/views/pandesal/types';
 
 export const DRESS_ART = (file: string) => `/pandesal/dress/${file}.webp`;
 export const slotOf = (id: string) => id.slice(0, id.indexOf('-')) as DressSlot;
-export const pieceName = (lang: PdlLang, id: string) => dt(lang, id.slice(id.indexOf('-') + 1) as DressKey);
+/** `top-ph_kimona.blue`: the piece, and the colour (null = its own). */
+export const pieceOf = (id: string) => id.split('.')[0];
+export const colourOf = (id: string): string | null => id.split('.')[1] ?? null;
+export const inColour = (id: string, colour: string | null) => (colour ? `${pieceOf(id)}.${colour}` : pieceOf(id));
+export const pieceName = (lang: PdlLang, id: string) => dt(lang, pieceOf(id).slice(id.indexOf('-') + 1) as DressKey);
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Her clothes without the pose, which is for the photo booth: a pose alone dresses nobody. */
+export const clothesOf = (worn: DressWorn): DressWorn => {
+   const out = { ...worn };
+   delete out.pose;
+   return out;
+};
 
 /** What is drawn: what she wears with the piece she is only trying on in its place. The try-on is never part of `worn`. */
 export const lookOf = (worn: DressWorn, trying: string | null): DressWorn => (trying ? { ...worn, [slotOf(trying)]: trying } : worn);
+
+/** A piece's pictures; in another colour they lie in the same place, under the name of that colour. */
+export const layersOf = (id: string): readonly Layer[] => {
+   const own = LAYERS[pieceOf(id)] ?? [];
+   const colour = colourOf(id);
+   return colour && COLOURS[pieceOf(id)]?.includes(colour)
+      ? own.map(([f, z, x, y, w, h]) => [`${f}.${colour}`, z, x, y, w, h] as const)
+      : own;
+};
 
 /**
  * The pictures from back to front. Her head is a picture of its own: collars and garlands go under her chin. Whatever she
@@ -21,9 +42,9 @@ export const stack = (worn: DressWorn): { piece: string | null; layer: Layer }[]
    const all: { piece: string | null; layer: Layer }[] = DOLL.map((layer) => ({ piece: null, layer }));
    for (const slot of DRESS_SLOTS) {
       const id = worn[slot];
-      for (const layer of (id && LAYERS[id]) || []) all.push({ piece: id as string, layer });
+      if (id) for (const layer of layersOf(id)) all.push({ piece: id, layer });
    }
-   if (worn.held && LAYERS[worn.held]) all.push({ piece: worn.held, layer: TOES });
+   if (worn.held && layersOf(worn.held).length) all.push({ piece: worn.held, layer: TOES });
    return all.sort((a, b) => a.layer[1] - b.layer[1]);
 };
 
@@ -37,27 +58,32 @@ export const placeOf = ([, , x, y, w, h]: Layer) => ({
 
 /** The box round all the layers of one piece: it alone, as it comes out of a prize box. */
 export const boundsOf = (id: string) => {
-   const l = LAYERS[id] ?? [];
+   const l = layersOf(id);
    const x = Math.min(...l.map((i) => i[2]));
    const y = Math.min(...l.map((i) => i[3]));
    return { x, y, w: Math.max(...l.map((i) => i[2] + i[4])) - x, h: Math.max(...l.map((i) => i[3] + i[5])) - y };
 };
 
-/** Where its small picture stands in thumbs.webp (10 in a row). */
-const ORDER = Object.keys(LAYERS);
-const COLS = 10;
-const ROWS = Math.ceil(ORDER.length / COLS);
-export const thumbOf = (id: string) => {
-   const i = ORDER.indexOf(id);
+/** Where small picture `i` stands on a sheet of `n` with `cols` in a row. */
+const cellOf = (i: number, n: number, cols: number) => {
+   const rows = Math.ceil(n / cols);
    return {
-      backgroundSize: `${COLS * 100}% ${ROWS * 100}%`,
-      backgroundPosition: `${((i % COLS) / (COLS - 1)) * 100}% ${(Math.floor(i / COLS) / Math.max(1, ROWS - 1)) * 100}%`
+      backgroundSize: `${cols * 100}% ${rows * 100}%`,
+      backgroundPosition: `${((i % cols) / (cols - 1)) * 100}% ${(Math.floor(i / cols) / Math.max(1, rows - 1)) * 100}%`
    };
 };
+const ORDER = Object.keys(LAYERS);
+/** Its small picture: on thumbs.webp (10 in a row), on the poses' own sheet (5 in a row), or, in another colour, a file of its own. */
+export const thumbOf = (id: string): { backgroundImage?: string; backgroundSize: string; backgroundPosition?: string } =>
+   colourOf(id)
+      ? { backgroundImage: `url(${DRESS_ART(`${id}.thumb`)})`, backgroundSize: '100% 100%' }
+      : slotOf(id) === 'pose'
+        ? { backgroundImage: `url(${DRESS_ART('thumbs-poses')})`, ...cellOf(POSE_IDS.indexOf(id), POSE_IDS.length, 5) }
+        : cellOf(ORDER.indexOf(id), ORDER.length, 10);
 
 export const COUNTRIES = ['ph', 'th', 'kh', 'id'] as const;
 /** One place's pieces under their countries, in the server's order; a country with none has no heading. */
-export const shelfOf = (pieces: DressPiece[], slot: DressSlot) =>
+export const shelfOf = (pieces: DressPiece[], slot: DressPlace) =>
    COUNTRIES.map((country) => ({ country, pieces: pieces.filter((p) => p.slot === slot && p.country === country) })).filter(
       (g) => g.pieces.length > 0
    );
@@ -74,12 +100,13 @@ export const howLine = (p: DressPiece, lang: PdlLang): string | null =>
         ? dt(lang, 'inBox')
         : null;
 
-export const ownedCount = (pieces: DressPiece[]) => pieces.filter((p) => p.owned).length;
+/** Her clothes; poses are for the photo booth. */
+export const ownedCount = (pieces: DressPiece[]) => pieces.filter((p) => p.owned && p.slot !== 'pose').length;
 
 /** "Surprise me": one of her own for every place she has something for. Never what she wears now, when there is another outfit. */
 export const surprise = (pieces: DressPiece[], worn: DressWorn, random: () => number = Math.random): DressWorn => {
    const draw = () => {
-      const out: DressWorn = {};
+      const out: DressWorn = worn.pose ? { pose: worn.pose } : {}; // (her pose is for the photo booth: it stays)
       for (const slot of DRESS_SLOTS) {
          const mine = pieces.filter((p) => p.owned && p.slot === slot);
          if (mine.length) out[slot] = mine[Math.min(mine.length - 1, Math.floor(random() * mine.length))].id;
@@ -92,7 +119,7 @@ export const surprise = (pieces: DressPiece[], worn: DressWorn, random: () => nu
 };
 
 /** The places where two outfits differ. */
-export const changed = (a: DressWorn, b: DressWorn): DressSlot[] => DRESS_SLOTS.filter((s) => (a[s] ?? null) !== (b[s] ?? null));
+export const changed = (a: DressWorn, b: DressWorn): DressSlot[] => WEAR_SLOTS.filter((s) => (a[s] ?? null) !== (b[s] ?? null));
 
 /** The server's rule (dress_name_at): letters, spaces, apostrophes and hyphens, 2 to 14, a letter first. '' = no name. */
 export const cleanName = (raw: string) =>

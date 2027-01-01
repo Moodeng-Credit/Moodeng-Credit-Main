@@ -239,7 +239,7 @@ export function ResultCard({
                         <span key={i}>
                            <StarPic on={false} />
                            {i <= landed ? <StarPic on className="land" /> : null}
-                           {i <= landed && sparks ? [0, 1, 2].map((k) => <i key={k} className="bit spk" />) : null}
+                           {i <= landed && sparks ? [0, 1, 2].map((k) => <i key={k} className="bit spark" />) : null}
                         </span>
                      ))}
                   </div>

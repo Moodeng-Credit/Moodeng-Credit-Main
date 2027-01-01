@@ -18,12 +18,13 @@
 //   screen_event(p)               -> measurement, fire and forget
 //   today_state()                 -> TodayState (the daily loop, 20261201190000; `week` since 20270102130000)
 //   my_play_prizes()              -> PlayPrizes (level stars and race wins, for the shelf "Earned by playing")
-//   my_dress() / my_dress_look() / dress_wear / dress_wear_all / dress_buy / dress_name / dress_box_open   the dressing room
+//   my_dress() / my_dress_look() / dress_wear / dress_wear_all / dress_buy / dress_name / dress_box_open / dress_share   the dressing room
 //   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
 //   daily_mission_use()           -> MissionUseResult (the weekly mission's lucky try)
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
 import { parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
+import { COLOURS, POSE_IDS } from '@/views/pandesal/dress/colours';
 import { DRESS_IDS } from '@/views/pandesal/dress/ids';
 import {
    type Awards,
@@ -32,11 +33,11 @@ import {
    type ClaimKind,
    type ClaimPandesalResult,
    type DailySpinResult,
-   DRESS_SLOTS,
    type DressBoxResult,
    type DressBuyResult,
    type DressNameResult,
    type DressPiece,
+   type DressShareResult,
    type DressSlot,
    type DressState,
    type DressWearResult,
@@ -80,7 +81,8 @@ import {
    type WardrobeItem,
    type WardrobeRefusal,
    type WardrobeState,
-   type WardrobeWearResult
+   type WardrobeWearResult,
+   WEAR_SLOTS
 } from '@/views/pandesal/types';
 
 export const PANDESAL_TIMEOUT_MS = 6000;
@@ -713,17 +715,18 @@ export const readWardrobeWear = (raw: unknown): WardrobeWearResult => {
 };
 
 // ── the dressing room ──
-const dressSlot = (v: unknown): DressSlot | null => DRESS_SLOTS.find((s) => s === v) ?? null;
+const dressSlot = (v: unknown): DressSlot | null => WEAR_SLOTS.find((s) => s === v) ?? null;
 /** A piece the app has pictures for; anything else the server lists is left out. */
-const dressId = (v: unknown): string | null => (typeof v === 'string' && DRESS_IDS.has(v) ? v : null);
+const dressId = (v: unknown): string | null => (typeof v === 'string' && (DRESS_IDS.has(v) || POSE_IDS.includes(v)) ? v : null);
 
-/** {slot: piece}: only a piece in its own place. */
-const readWorn = (raw: unknown): DressWorn => {
+/** {slot: piece} and {slot: colour}: only a piece in its own place, and only a colour the app has a picture of. */
+const readWorn = (raw: unknown, colors?: unknown): DressWorn => {
    const o = obj(raw) ?? {};
+   const c = obj(colors) ?? {};
    const out: DressWorn = {};
-   for (const slot of DRESS_SLOTS) {
+   for (const slot of WEAR_SLOTS) {
       const id = dressId(o[slot]);
-      if (id?.startsWith(`${slot}-`)) out[slot] = id;
+      if (id?.startsWith(`${slot}-`)) out[slot] = COLOURS[id]?.includes(c[slot] as string) ? `${id}.${c[slot] as string}` : id;
    }
    return out;
 };
@@ -731,13 +734,23 @@ const readDressPiece = (raw: unknown): DressPiece | null => {
    const o = obj(raw);
    const id = dressId(o?.id);
    const slot = dressSlot(o?.slot);
-   const country = (['ph', 'th', 'kh', 'id'] as const).find((c) => c === o?.country);
+   const country = (['ph', 'th', 'kh', 'id', 'any'] as const).find((c) => c === o?.country);
    const how = (['free', 'gold', 'buy', 'box'] as const).find((h) => h === o?.how);
    if (!o || !id || !slot || !id.startsWith(`${slot}-`) || !country || !how) return null;
    const price = whole(o.price);
    const gold = whole(o.gold);
    if ((how === 'buy' && !price) || (how === 'gold' && !gold)) return null;
-   return { id, slot, country, how, price: how === 'buy' ? price : null, gold: how === 'gold' ? gold : null, owned: bool(o.owned) };
+   const sent = Array.isArray(o.colors) ? o.colors : [];
+   return {
+      id,
+      slot,
+      country,
+      how,
+      price: how === 'buy' ? price : null,
+      gold: how === 'gold' ? gold : null,
+      owned: bool(o.owned),
+      colors: (COLOURS[id] ?? []).filter((c) => sent.includes(c))
+   };
 };
 const readOf = (raw: unknown): { n: number; of: number } | null => {
    const o = obj(raw);
@@ -753,23 +766,29 @@ export const readDress = (raw: unknown): DressState | null => {
    const pieces = (Array.isArray(o.pieces) ? o.pieces : []).map(readDressPiece).filter((p): p is DressPiece => p !== null);
    if (spend === null || !pieces.length) return null;
    const b = obj(o.boxes) ?? {};
+   const amount = whole(obj(o.share)?.amount);
    return {
       spend,
       name: str(o.name),
-      worn: readWorn(o.worn),
+      worn: readWorn(o.worn, o.colors),
       pieces,
-      boxes: { waiting: whole(b.waiting) ?? 0, stars: readOf(b.stars), week: readOf(b.week) }
+      boxes: { waiting: whole(b.waiting) ?? 0, stars: readOf(b.stars), week: readOf(b.week) },
+      share: amount ? { amount, done: bool(obj(o.share)?.done) } : null
    };
 };
+/** Her clothes; a pose is for the photo booth and dresses nobody. */
 export const readDressLook = (raw: unknown): DressWorn | null => {
    const o = obj(raw);
-   return isOk(o) ? readWorn(o.worn) : null;
+   if (!isOk(o)) return null;
+   const worn = readWorn(o.worn, o.colors);
+   delete worn.pose;
+   return worn;
 };
 export const readDressWear = (raw: unknown): DressWearResult => {
    const o = obj(raw);
    return isOk(o)
-      ? { ok: true, worn: readWorn(o.worn) }
-      : { ok: false, reason: refusal(o, ['off', 'too_fast', 'unknown_piece', 'not_owned'] as const) };
+      ? { ok: true, worn: readWorn(o.worn, o.colors) }
+      : { ok: false, reason: refusal(o, ['off', 'too_fast', 'unknown_piece', 'not_owned', 'unknown_color'] as const) };
 };
 export const readDressBuy = (raw: unknown, asked: string): DressBuyResult => {
    const o = obj(raw);
@@ -796,6 +815,28 @@ export const readDressBox = (raw: unknown): DressBoxResult => {
    return spend === null || (!piece && !points)
       ? { ok: false, reason: 'error' }
       : { ok: true, piece, points, spend, waiting: whole(o.waiting) ?? 0 };
+};
+export const readDressShare = (raw: unknown): DressShareResult => {
+   const o = obj(raw);
+   return isOk(o)
+      ? { ok: true, paid: whole(o.paid) ?? 0, spend: whole(o.to_spend) }
+      : { ok: false, reason: refusal(o, ['off', 'too_fast', 'not_now'] as const) };
+};
+/** `top-ph_kimona.blue` as the server takes it: the piece, and its colour (null = its own). */
+export const splitPiece = (id: string): { piece: string; color: string | null } => {
+   const dot = id.indexOf('.');
+   return dot < 0 ? { piece: id, color: null } : { piece: id.slice(0, dot), color: id.slice(dot + 1) };
+};
+/** An outfit as the server takes it. No colours = no second list, so a server of before understands it too. */
+const splitOutfit = (outfit: DressWorn) => {
+   const p_outfit: Record<string, string> = {};
+   const p_colors: Record<string, string> = {};
+   for (const [slot, id] of Object.entries(outfit)) {
+      const { piece, color } = splitPiece(id);
+      p_outfit[slot] = piece;
+      if (color) p_colors[slot] = color;
+   }
+   return Object.keys(p_colors).length ? { p_outfit, p_colors } : { p_outfit };
 };
 
 // ── the adapter ──
@@ -853,11 +894,15 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    wardrobeWear: (item) => act(rpc, 'wardrobe_wear', { p_item: item }, readWardrobeWear),
    dress: () => read(rpc, 'my_dress', readDress),
    dressLook: () => read(rpc, 'my_dress_look', readDressLook),
-   dressWear: (slot, piece) => act(rpc, 'dress_wear', { p_slot: slot, p_piece: piece }, readDressWear),
-   dressWearAll: (outfit) => act(rpc, 'dress_wear_all', { p_outfit: outfit }, readDressWear),
+   dressWear: (slot, id) => {
+      const { piece, color } = id ? splitPiece(id) : { piece: null, color: null };
+      return act(rpc, 'dress_wear', { p_slot: slot, p_piece: piece, ...(color ? { p_color: color } : {}) }, readDressWear);
+   },
+   dressWearAll: (outfit) => act(rpc, 'dress_wear_all', splitOutfit(outfit), readDressWear),
    dressBuy: (piece, key) => act(rpc, 'dress_buy', { p_piece: piece, p_key: key }, (raw) => readDressBuy(raw, piece)),
    dressName: (name) => act(rpc, 'dress_name', { p_name: name }, readDressName),
    dressBox: () => act(rpc, 'dress_box_open', undefined, readDressBox),
+   dressShare: () => act(rpc, 'dress_share', undefined, readDressShare),
    event: (kind, fields) => {
       // screen_event: at most 2 kB and 60 a minute on the server; dropped quietly on any failure.
       if (!/^[a-z0-9_]{1,40}$/.test(kind)) return;

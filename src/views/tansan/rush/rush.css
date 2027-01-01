@@ -201,10 +201,10 @@
 .tsn.rush .bigstars .bd{position:absolute;inset:0}
 .tsn.rush .bigstars .land{animation:rush-land .45s cubic-bezier(.3,1.5,.5,1) backwards}
 /* three sparks where a star lands */
-.tsn.rush .spk{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;opacity:0;animation:rush-spk .55s ease-out .2s}
-.tsn.rush .spk:nth-of-type(2){--sx:3px;--sy:-40px;animation-delay:.25s}
-.tsn.rush .spk:nth-of-type(3){--sx:38px;--sy:12px;animation-delay:.3s}
-@keyframes rush-spk{0%{opacity:1;transform:scale(.3)}50%{opacity:1;transform:translate(var(--sx,-38px),var(--sy,10px)) scale(1)}100%{opacity:0;transform:translate(calc(var(--sx,-38px)*1.15),calc(var(--sy,10px)*1.15)) scale(.4) rotate(50deg)}}
+.tsn.rush .spark{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;opacity:0;animation:rush-spark .55s ease-out .2s}
+.tsn.rush .spark:nth-of-type(2){--sx:3px;--sy:-40px;animation-delay:.25s}
+.tsn.rush .spark:nth-of-type(3){--sx:38px;--sy:12px;animation-delay:.3s}
+@keyframes rush-spark{0%{opacity:1;transform:scale(.3)}50%{opacity:1;transform:translate(var(--sx,-38px),var(--sy,10px)) scale(1)}100%{opacity:0;transform:translate(calc(var(--sx,-38px)*1.15),calc(var(--sy,10px)*1.15)) scale(.4) rotate(50deg)}}
 @keyframes rush-land{0%{transform:scale(2.6) rotate(-40deg);opacity:0}55%{transform:scale(.86) rotate(6deg);opacity:1}}
 .tsn.rush .rcard .h1{font-size:23px;min-height:27px}
 .tsn.rush .rcard .line{margin-top:5px}
