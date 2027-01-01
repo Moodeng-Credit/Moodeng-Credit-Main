@@ -10,6 +10,7 @@ import { withFeeDiscount } from './feeDiscountRows.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { realCost } from './payAbroad.ts';
 import { asksHandled } from './payAbroadAskRun.ts';
+import { floatReady, floatRetry, payFromFloat, type PayoutRow, payoutsOf } from './payAbroadFloat.ts';
 import {
    type Card,
    cardFor,
@@ -209,14 +210,68 @@ export type TeamOrder = OrderRow & {
    closes: boolean;
    /** The "open the app, say you are ready" message went out on Messenger; false = the team has to tell them. */
    toldReady: boolean;
+   /** The float pays by itself when the USDT is marked arrived; false = the team sends the USDC from Binance by hand. */
+   float: boolean;
+   /** The borrower's USDC out of the float: how it stands. null = none (by hand, or not arrived yet). */
+   payout: { state: PayoutRow['state']; amount: number; txHash: string | null; why: string | null; needsPerson: boolean } | null;
+};
+
+const payoutOf = (p: PayoutRow | undefined): TeamOrder['payout'] =>
+   p ? { state: p.state, amount: Number(p.amount), txHash: p.tx_hash, why: p.last_error, needsPerson: Boolean(p.needs_person_at) } : null;
+
+/** Does auto-pay close this ORDER's loan by itself? For the float's "paid" post. Never throws. */
+const orderCloses =
+   (svc: Svc) =>
+   async (orderId: string): Promise<boolean> => {
+      const { data } = await svc.from('pay_abroad_orders').select('loan_id').eq('id', orderId).maybeSingle();
+      const loanId = typeof data?.loan_id === 'string' ? data.loan_id : '';
+      return loanId ? (await closingByThemselves(svc, [loanId])).has(loanId) : false;
+   };
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
+/**
+ * The loan was paid (auto-pay closed it, or they tapped Repay): the order is done, whatever step the team's taps were at.
+ * Until now this only happened when the borrower opened their card; the team's page does it too, so a box closes by itself.
+ */
+const closePaid = async (svc: Svc, rows: OrderRow[]): Promise<OrderRow[]> => {
+   const open = rows.filter((o) => o.status === 'sent' || o.status === 'told_seller' || o.status === 'arrived' || o.status === 'problem');
+   if (!open.length) return rows;
+   const { data } = await svc
+      .from('loans')
+      .select('id')
+      .in('id', [...new Set(open.map((o) => o.loan_id))])
+      .eq('repayment_status', 'Paid');
+   const paid = new Set(((data ?? []) as Array<{ id: string }>).map((l) => l.id));
+   if (!paid.size) return rows;
+   const done = open.filter((o) => paid.has(o.loan_id));
+   for (const o of done) {
+      await svc
+         .from('pay_abroad_orders')
+         .update({ status: 'done', ...WIPED, closed_at: nowIso(), updated_at: nowIso() })
+         .eq('id', o.id)
+         .eq('status', o.status);
+   }
+   const ids = new Set(done.map((o) => o.id));
+   return rows.map((o) => (ids.has(o.id) ? { ...o, status: 'done' as const } : o));
 };
 
 /** The orders that are running, and the newest closed ones, for the team's page. */
 export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[]> => {
    await sweep(svc);
    const { data } = await svc.from('pay_abroad_orders').select(FIELDS).order('created_at', { ascending: false }).limit(40);
-   const rows = ((data ?? []) as OrderRow[]).filter((o) => isLive(o.status) || Date.parse(o.updated_at) > now - 48 * 3600_000);
+   const rows = await closePaid(
+      svc,
+      ((data ?? []) as OrderRow[]).filter((o) => isLive(o.status) || Date.parse(o.updated_at) > now - 48 * 3600_000)
+   );
    if (!rows.length) return [];
+   const [float, payouts] = await Promise.all([
+      floatReady(svc).catch(() => false),
+      payoutsOf(
+         svc,
+         rows.filter((o) => o.status === 'arrived' || o.status === 'done').map((o) => o.id)
+      ).catch(() => new Map<string, PayoutRow>())
+   ]);
    const [{ data: users }, { data: loans }] = await Promise.all([
       svc
          .from('users')
@@ -261,7 +316,9 @@ export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[
             secondsLeft: Number.isFinite(end) ? Math.max(0, Math.floor((end - now) / 1000)) : null,
             readySeconds: o.status === 'picked' ? readySeconds(o, now) : 0,
             closes: closes.has(o.loan_id),
-            toldReady: told.has(`pay_abroad_ready:${o.id}`)
+            toldReady: told.has(`pay_abroad_ready:${o.id}`),
+            float,
+            payout: payoutOf(payouts.get(o.id))
          };
       })
    );
@@ -387,6 +444,15 @@ export const moveOrder = async (
       .select(FIELDS)
       .maybeSingle();
    if (!saved) return { ok: false, why: 'changed' };
+   // The USDT is in the team's Binance: the borrower's USDC goes out of the float by itself, now. The tap does not wait
+   // for Base: the box on the page shows how the payout stands, and a 5-minute job finishes what is open.
+   if (next === 'arrived') {
+      const work = payFromFloat(svc, order.id, 'auto', orderCloses(svc)).catch((err) =>
+         console.error('payAbroad float', err instanceof Error ? err.message : err)
+      );
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      else await work;
+   }
    // Two of the three need the borrower: tell them. "The seller waits" needs nothing from them, so no message.
    const text = kind ? problemText(await nameOfUser(svc, order.user_id), kind) : null;
    if (text) await tell(svc, order.user_id, `pay_abroad_problem:${order.id}:${kind}`, text);
@@ -558,3 +624,18 @@ export const borrowerSent = async (
    }
    return { ok: true };
 };
+
+/** The team's "Try again now" for a payout that is waiting. Only for an order that is marked arrived. */
+export const floatSendNow = async (svc: Svc, orderId: unknown): Promise<{ ok: boolean; status?: string; why?: string }> => {
+   const order = await oneOrder(svc, orderId);
+   if (!order) return { ok: false, why: 'no_order' };
+   if (order.status !== 'arrived') return { ok: false, why: 'not_allowed' };
+   // 'auto' first: an order that arrived while the float was off or empty has no payout yet, and gets its one now.
+   const begun = await payFromFloat(svc, order.id, 'auto', orderCloses(svc));
+   const got =
+      begun.status === 'in_flight' || begun.status === 'pending' ? await payFromFloat(svc, order.id, 'admin', orderCloses(svc)) : begun;
+   return { ok: got.status === 'sent', status: got.status, ...(got.error ? { why: got.error } : {}) };
+};
+
+/** The 5-minute job: payouts that are open. */
+export const floatTick = (svc: Svc) => floatRetry(svc, orderCloses(svc));

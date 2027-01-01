@@ -151,6 +151,16 @@ export type TeamOrder = {
    problem?: OrderProblem | null;
    /** The "say you are ready" message went out on Messenger; false = the team has to tell them. */
    toldReady?: boolean;
+   /** The float pays by itself when the USDT is marked arrived; false = the team sends the USDC from Binance by hand. */
+   float?: boolean;
+   /** The borrower's USDC out of the float: how it stands. null = none. */
+   payout?: {
+      state: 'pending' | 'claimed' | 'sent' | 'by_hand';
+      amount: number;
+      txHash: string | null;
+      why: string | null;
+      needsPerson: boolean;
+   } | null;
 };
 export type Shot = { name: string; number: string; bank: string; amount: number | null; currency: string; minutesLeft: number | null };
 
@@ -181,6 +191,95 @@ export const loadOrders = async (): Promise<TeamOrder[]> => {
    const got = await call<{ orders?: TeamOrder[] }>({ payAbroad: 'orders' });
    if (!Array.isArray(got?.orders)) throw new Error('The orders could not be read. Try again.');
    return got.orders;
+};
+
+/** The float: the wallet borrowers are paid from by itself, what it can pay now, and who may set it up. */
+export type Float = {
+   on: boolean;
+   wallet: string | null;
+   /** The spender in settings, and the server wallet as it is. They must be the same before anything is approved. */
+   spender: string | null;
+   serverWallet: string | null;
+   max: number;
+   daily_cap: number;
+   used_today: number;
+   approvedUsd: number | null;
+   inWalletUsd: number | null;
+   gasEth: number | null;
+   owner: boolean;
+};
+
+const isWallet = (a?: string | null) => /^0x[0-9a-fA-F]{40}$/.test(a ?? '');
+export const LOW_FLOAT_USD = 60;
+
+/** What the float can pay right now: the smaller of what is approved and what is in the wallet. null = not known. */
+export const canPayNow = (f: Pick<Float, 'approvedUsd' | 'inWalletUsd'>): number | null =>
+   f.approvedUsd === null || f.inWalletUsd === null ? null : Math.min(f.approvedUsd, f.inWalletUsd);
+
+/** The one line that says how the float stands. Pure, so the test can read every case. */
+export const floatLine = (f: Float): { tone: 'good' | 'warn' | 'bad' | 'plain'; text: string } => {
+   if (!f.on) return { tone: 'warn', text: 'Switched off. The team pays from Binance by hand.' };
+   if (!isWallet(f.wallet)) return { tone: 'plain', text: 'Not set up yet. Until then the team pays from Binance by hand.' };
+   if (!isWallet(f.serverWallet) || (f.spender ?? '').toLowerCase() !== (f.serverWallet ?? '').toLowerCase())
+      return { tone: 'bad', text: 'The server wallet is not the approved spender in settings. Nothing is paid until that is fixed.' };
+   const can = canPayNow(f);
+   if (can === null) return { tone: 'warn', text: 'Base could not be read just now. Try again in a minute.' };
+   if (can <= 0)
+      return {
+         tone: 'bad',
+         text: f.approvedUsd === 0 ? 'Nothing is approved. Approve an amount below.' : 'The float wallet is empty. Put USDC in it.'
+      };
+   if (can < LOW_FLOAT_USD) return { tone: 'warn', text: `Low: it can pay ${usd(can)} now.` };
+   return { tone: 'good', text: `Ready: it can pay ${usd(can)} now.` };
+};
+
+export const loadFloat = async (): Promise<Float> => {
+   const got = await call<{ float?: Float }>({ payAbroad: 'float' });
+   if (!got?.float) throw new Error('The float could not be read. Try again.');
+   return got.float;
+};
+
+/** Why a payout is waiting, in the team's words (the same words as the team post). */
+export const floatWhy = (why: string | null | undefined): string => {
+   const known: Record<string, string> = {
+      allowance_low: 'the amount you approved has run out',
+      balance_low: 'the float wallet has too little USDC',
+      daily_cap: 'the cap for 24 hours was reached',
+      over_max: 'it is above the max for one payout',
+      no_reserve: 'no float wallet is set',
+      off: 'the float is switched off',
+      spender_mismatch: 'the server wallet is not the approved spender in settings',
+      bad_destination: 'the loan has no usable wallet',
+      busy: 'the server wallet was busy'
+   };
+   return known[why ?? ''] ?? (why || 'it is on its way');
+};
+
+/** "Try again now" for a payout that waits. Says in words how it ended. */
+export const floatSendNow = async (orderId: string): Promise<string> => {
+   const got = await call<{ ok?: boolean; status?: string; why?: string }>({ payAbroad: 'float_send', orderId });
+   if (got?.ok) return 'Sent.';
+   if (got?.status === 'in_flight') return 'It is on its way. Nothing is sent twice.';
+   if (got?.status === 'needs_person') return 'This one needs a person: look at the float wallet on Basescan.';
+   if (got?.status === 'by_hand') return `The float cannot pay this one: ${floatWhy(got.why)}. Pay from Binance, as before.`;
+   return `Not sent: ${floatWhy(got?.why)}.`;
+};
+
+/**
+ * Owner only (the database checks): "I paid it by hand". Closes an order's payout so the float never pays it after that.
+ * With a transaction hash when the USDC did go out in one.
+ */
+export const closePayoutByHand = async (orderId: string, note: string, txHash: string): Promise<void> => {
+   const { data, error } = await getSupabaseBrowserClient().rpc(
+      'pay_abroad_payout_by_hand' as never,
+      { p_order: orderId, p_note: note, p_tx_hash: txHash || null } as never
+   );
+   if (error) throw new Error(/owner/i.test(error.message) ? 'Only the owner can close a payout by hand.' : error.message);
+   const why = (data as { error?: string } | null)?.error;
+   if (why === 'note_required') throw new Error('Write a few words about what happened.');
+   if (why === 'bad_hash') throw new Error('That is not a transaction hash.');
+   if (why === 'settled') throw new Error('This payout is closed already.');
+   if (why) throw new Error('That did not work. Try again.');
 };
 
 export const startOrder = async (loanId: string, fiat: string, advNo: string): Promise<void> => {

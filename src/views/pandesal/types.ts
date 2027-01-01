@@ -296,7 +296,21 @@ export interface PandesalApi {
    dressBox?(): Promise<DressBoxResult>;
    /** She shared her picture (or saved it with the link copied). */
    dressShare?(): Promise<DressShareResult>;
+   /** The zoo gift (my_zoo_gift, 20270103070000). null = off or failed; older stand-ins have none. */
+   zooGift?(): Promise<ZooGift | null>;
+   /** She closed the card (zoo_gift_seen). */
+   zooGiftSeen?(): Promise<boolean>;
 }
+
+/** What the company gives to the zoo in her Moodeng's name for every `every` on-time payments in a row. Never hers to spend. */
+export type ZooGift = {
+   every: number;
+   /** Her run of on-time payments now. */
+   current: number;
+   toGo: number;
+   gifts: number;
+   newest: { step: number; status: 'owed' | 'sent'; seen: boolean; usd: number; name: string | null } | null;
+};
 
 // ── the dressing room (20270102160000_dressing_room.sql): she dresses her Moodeng piece by piece. Points only. ──
 /** The seven places clothes go. */
