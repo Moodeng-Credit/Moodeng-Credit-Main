@@ -6,15 +6,11 @@ import type { AgreementGroup } from '@/app/screen/deal/agreementText';
 import { DEAL_COPY, type DealLang } from '@/app/screen/deal/dealCopy';
 
 // The agreement as rows she can open, on one sheet: a picture and the group's own heading, its points under it. Every word
-// is still on the page, in the saved order. Groups that name money are open when she arrives: what it costs is never hidden.
+// is still on the page, in the saved order. What the loan costs stands above them (FirstLoanPrice.tsx), so it is never hidden.
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b55f7]';
 const LINE = 'border-[#e8e1f1] dark:border-[#33274a]';
 const MONEY = /(\$\d+(?:\.\d+)?)/;
-
-/** The groups open on arrival: those with an amount of money in a point. */
-export const openOnArrival = (groups: AgreementGroup[]): number[] =>
-   groups.flatMap((group, i) => (group.points.some((point) => MONEY.test(point)) ? [i] : []));
 
 /** "$15" and "$16.50" are the strongest thing on the sheet after the title; digits of one width, so they line up. */
 const withMoney = (line: string) => {
@@ -32,14 +28,15 @@ const withMoney = (line: string) => {
    });
 };
 
-/** English | Filipino in one piece: 44 px to tap, on the title's line where there is room, else under it. */
+/** EN | FIL in one piece: 44 px to tap, short so it stays on the title's line on a small phone. */
 export function LanguageSwitch({ lang, label, onPick }: { lang: DealLang; label: string; onPick: (lang: DealLang) => void }) {
    return (
       <div aria-label={label} className="flex shrink-0 rounded-[14px] bg-[#f1ecf8] dark:bg-[#2a2038]" role="group">
          {(['en', 'fil'] as const).map((l) => (
             <button
+               aria-label={l === 'en' ? 'English' : 'Filipino'}
                aria-pressed={lang === l}
-               className={`group min-h-[44px] rounded-[14px] p-1 text-[14px] font-bold leading-[18px] ${FOCUS}`}
+               className={`group min-h-[44px] min-w-[48px] rounded-[14px] p-1 text-[14px] font-bold leading-[18px] ${FOCUS}`}
                data-testid={`agreement-lang-${l}`}
                key={l}
                lang={l}
@@ -47,13 +44,13 @@ export function LanguageSwitch({ lang, label, onPick }: { lang: DealLang; label:
                type="button"
             >
                <span
-                  className={`flex min-h-[36px] items-center rounded-[10px] px-3 ${
+                  className={`flex min-h-[36px] items-center justify-center rounded-[10px] px-2.5 ${
                      lang === l
                         ? 'bg-[#fffeff] text-[#5a44e0] shadow-[0_1px_3px_rgba(59,47,74,0.16)] dark:bg-[#46346a] dark:text-white dark:shadow-none'
                         : 'text-[#65566f] dark:text-[#c3b6d4]'
                   }`}
                >
-                  {l === 'en' ? 'English' : 'Filipino'}
+                  {l === 'en' ? 'EN' : 'FIL'}
                </span>
             </button>
          ))}
@@ -66,7 +63,8 @@ export function AgreementRows({
    pictures,
    open,
    onChange,
-   lang
+   lang,
+   flush = false
 }: {
    groups: AgreementGroup[];
    /** One small picture a group, in order. A group without one still has its heading. */
@@ -74,6 +72,8 @@ export function AgreementRows({
    open: number[];
    onChange: (open: number[]) => void;
    lang: DealLang;
+   /** Right under something with an edge of its own: no line above the first row. */
+   flush?: boolean;
 }) {
    const id = useId();
    const copy = DEAL_COPY[lang].sign;
@@ -83,12 +83,12 @@ export function AgreementRows({
          {groups.map((group, i) => {
             const isOpen = open.includes(i);
             return (
-               <div className={`border-b ${LINE} ${i === 0 ? 'border-t' : ''}`} key={group.heading}>
+               <div className={`border-b ${LINE} ${i === 0 && !flush ? 'border-t' : ''}`} key={group.heading}>
                   <h2>
                      <button
                         aria-controls={`${id}-${i}`}
                         aria-expanded={isOpen}
-                        className={`flex min-h-[52px] w-full items-center gap-3 rounded-[10px] py-1.5 text-left active:bg-[#f7f3fc] dark:active:bg-[#241a35] ${FOCUS}`}
+                        className={`flex min-h-[52px] w-full items-center gap-3 rounded-[10px] py-0.5 text-left active:bg-[#f7f3fc] dark:active:bg-[#241a35] ${FOCUS}`}
                         data-testid={`agreement-row-${i}`}
                         onClick={() => onChange(isOpen ? open.filter((x) => x !== i) : [...open, i])}
                         type="button"

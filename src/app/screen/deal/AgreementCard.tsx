@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useStat
 
 import { X } from 'lucide-react';
 
-import { AgreementRows, LanguageSwitch, openOnArrival } from '@/app/screen/deal/AgreementRows';
+import { AgreementRows, LanguageSwitch } from '@/app/screen/deal/AgreementRows';
 import { parseAgreement } from '@/app/screen/deal/agreementText';
 import { DEAL_COPY, type DealLang } from '@/app/screen/deal/dealCopy';
 import type { DealSign } from '@/lib/firstLoanDeal';
@@ -45,7 +45,8 @@ export default function AgreementCard({
    onBack,
    button,
    title,
-   pictures
+   pictures,
+   top
 }: {
    /** The agreement body in both languages, plain text. */
    text: Record<DealLang, string>;
@@ -59,6 +60,8 @@ export default function AgreementCard({
    title?: Record<DealLang, string>;
    /** The sign-up's look (FirstLoanDeal): one sheet, and every group a row with its picture that opens. Left out = the sheet of paper below. */
    pictures?: readonly string[];
+   /** With `pictures`: what stands under the title, from edge to edge (what the loan costs), in the language they read. */
+   top?: Record<DealLang, ReactNode>;
 }) {
    const id = useId();
    const [lang, setLang] = useState<DealLang>(initialLang);
@@ -67,8 +70,8 @@ export default function AgreementCard({
    const [problem, setProblem] = useState<'name' | 'other' | null>(null);
    const copy = DEAL_COPY[lang].sign;
    const groups = parseAgreement(text[lang]);
-   // By place, not by heading: the other language keeps the same rows open.
-   const [open, setOpen] = useState<number[]>(() => openOnArrival(groups));
+   // By place, not by heading: the other language keeps the same rows open. All closed when they arrive: the cost stands on top.
+   const [open, setOpen] = useState<number[]>([]);
    const signed = name.trim().replace(/\s+/g, ' ');
    const ready = twoWords(name);
    const today = new Date().toLocaleDateString(lang === 'fil' ? 'fil-PH' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -125,7 +128,7 @@ export default function AgreementCard({
 
    return (
       <section
-         className="flex flex-col gap-3 rounded-[20px] bg-white px-5 pb-3 pt-4 dark:bg-dv2-card"
+         className={`flex flex-col rounded-[20px] bg-white px-5 pb-3 dark:bg-dv2-card ${pictures ? 'gap-2.5 pt-2.5' : 'gap-3 pt-4'}`}
          data-i18n-skip
          data-testid="agreement-card"
          lang={lang}
@@ -133,22 +136,15 @@ export default function AgreementCard({
          {pictures ? (
             <>
                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                     <img
-                        alt=""
-                        aria-hidden="true"
-                        className="h-11 w-auto shrink-0 select-none object-contain"
-                        decoding="async"
-                        draggable={false}
-                        src="/intake-interview/h-paper.webp"
-                     />
-                     <h1 className="text-[22px] font-black leading-[26px] text-[#3b2f4a] dark:text-[#f5f0ff]">{copy.title}</h1>
-                  </div>
+                  <h1 className="min-w-min flex-1 basis-[150px] text-balance text-[22px] font-black leading-[26px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                     {copy.title}
+                  </h1>
                   <LanguageSwitch label={copy.language} lang={lang} onPick={pickLang} />
                </div>
-               <AgreementRows groups={groups} lang={lang} onChange={setOpen} open={open} pictures={pictures} />
-               <div className="flex flex-col gap-1.5">
-                  <label className="flex h-[60px] cursor-text items-end gap-2 border-b-2 border-[#3b2f4a] pb-1 dark:border-[#d9cfe8]" htmlFor={id}>
+               {top ? <div className="-mx-5 -mb-2.5">{top[lang]}</div> : null}
+               <AgreementRows flush={Boolean(top)} groups={groups} lang={lang} onChange={setOpen} open={open} pictures={pictures} />
+               <div className="flex flex-col gap-1">
+                  <label className="-mt-4 flex h-[48px] cursor-text items-end gap-2 border-b-2 border-[#3b2f4a] pb-1 dark:border-[#d9cfe8]" htmlFor={id}>
                      <X aria-hidden="true" className="mb-1 size-4 shrink-0 text-[#7b6b8c] dark:text-[#b9abcc]" strokeWidth={3} />
                      {ink}
                   </label>

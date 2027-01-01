@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AgreementCard from '@/app/screen/deal/AgreementCard';
 import { AGREEMENT_TEXT } from '@/app/screen/deal/agreementText';
-import FirstLoanCard from '@/app/screen/deal/FirstLoanCard';
+import FirstLoanPrice from '@/app/screen/deal/FirstLoanPrice';
 import { fetchDeal, readDeal, signDeal } from '@/lib/firstLoanDeal';
 
 const server = vi.hoisted(() => ({ answer: { data: null as unknown, error: null as unknown }, calls: [] as unknown[][] }));
@@ -27,7 +27,7 @@ const visible = (html: string) =>
       .replace(/&#x27;/g, "'")
       .replace(/\s+/g, ' ');
 
-describe('the first loan card and the papers agreement', () => {
+describe('what the first loan costs and the papers agreement', () => {
    beforeEach(() => {
       server.calls.length = 0;
       server.answer = { data: null, error: null };
@@ -60,11 +60,11 @@ describe('the first loan card and the papers agreement', () => {
       expect(await signDeal('Ana Cruz', 'en')).toEqual({ ok: false, problem: 'other' });
    });
 
-   it('the card says the loan, the fee and what comes back, in both languages', () => {
+   it('the price says the loan, the fee and what comes back, in both languages', () => {
       for (const lang of ['en', 'fil'] as const) {
-         const page = visible(renderToStaticMarkup(createElement(FirstLoanCard, { rate: 58, lang, onNext: () => {} })));
+         const page = visible(renderToStaticMarkup(createElement(FirstLoanPrice, { rate: 58, lang })));
          for (const s of ['$15', '10%', '$16.50', '₱870', '₱957']) expect(page).toContain(s);
-         const noRate = visible(renderToStaticMarkup(createElement(FirstLoanCard, { rate: null, lang, onNext: () => {} })));
+         const noRate = visible(renderToStaticMarkup(createElement(FirstLoanPrice, { rate: null, lang })));
          expect(noRate).toContain('$16.50');
          expect(noRate).not.toContain('₱');
       }

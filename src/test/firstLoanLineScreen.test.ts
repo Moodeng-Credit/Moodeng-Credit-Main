@@ -219,3 +219,34 @@ describe('the recorder after "I’m ready"', () => {
       expect(boxOf(container)?.textContent).not.toContain('Up to');
    });
 });
+
+describe('the agreement, with what the loan costs on top', () => {
+   const toAgreement = async () => {
+      server.started = { ...OPEN, questions: [OPEN.questions[1]] };
+      await open();
+      const box = container.querySelector('textarea') as HTMLTextAreaElement;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, 'School shoes for my son this week.');
+         box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => button('Next')?.click());
+      await pause(50);
+   };
+   it('comes up at once after the last question; the phone’s Back and the Back button both go to that question', async () => {
+      await toAgreement();
+      for (const leave of [
+         () => void window.dispatchEvent(new PopStateEvent('popstate', { state: null })),
+         () => container.querySelector<HTMLElement>('[data-testid="agreement-back"]')?.click()
+      ]) {
+         expect(container.querySelector('[data-testid="first-loan-price"]')?.textContent).toContain(usd(FIRST_LOAN.total));
+         expect(container.querySelector('[data-testid="agreement-name"]')).toBeTruthy();
+         await act(async () => leave());
+         await pause(50);
+         expect(container.querySelector('[data-testid="agreement-card"]')).toBeNull();
+         expect(text()).toContain('What is this loan for?');
+         await act(async () => button('Next')?.click());
+         await pause(50);
+      }
+      expect(stepNames().filter((n) => n === 'first_loan')).toHaveLength(3);
+   });
+});
