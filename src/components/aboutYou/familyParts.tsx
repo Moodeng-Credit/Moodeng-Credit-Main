@@ -14,15 +14,7 @@ export const FAMILY_COPY = {
 
 // The interview asks it again (src/app/screen/intake): her own answer in the same units, one tap to say it is still right.
 // NEEDS A NATIVE SPEAKER CHECK for fil / id / th / vi.
-type Told = {
-   told: (kids: number, others: number) => string;
-   right: string;
-   change: string;
-   who: string;
-   next: string;
-   missing: string;
-   error: string;
-};
+type Told = { told: (kids: number, others: number) => string; right: string; change: string; who: string; next: string; missing: string; error: string };
 const upTo5 = (n: number, more: string) => (n >= 5 ? more : String(n));
 const told = (parts: Array<string | false>, and: string, none: string) => parts.filter(Boolean).join(and) || none;
 export const FAMILY_TOLD: Record<LocaleCode, Told> = {

@@ -115,14 +115,12 @@ const COPY = {
       monthNo: 'Hindi, babaguhin ko',
       which: 'Alin ang tama?',
       apart: {
-         once: (each: string, _month: string, said: string) =>
-            `Sabi mo ${each}, isang beses sa buwan. Kanina, sabi mo ${said} sa isang buwan.`,
+         once: (each: string, _month: string, said: string) => `Sabi mo ${each}, isang beses sa buwan. Kanina, sabi mo ${said} sa isang buwan.`,
          twice: (each: string, month: string, said: string) =>
             `Sabi mo ${each} kada sahod, dalawang beses sa buwan. ${month} iyon sa isang buwan. Kanina, sabi mo ${said} sa isang buwan.`,
          weekly: (each: string, month: string, said: string) =>
             `Sabi mo ${each} kada linggo. Mga ${month} iyon sa isang buwan. Kanina, sabi mo ${said} sa isang buwan.`,
-         changes: (each: string, _month: string, said: string) =>
-            `Sabi mo ${each} sa karaniwang buwan. Kanina, sabi mo ${said} sa isang buwan.`
+         changes: (each: string, _month: string, said: string) => `Sabi mo ${each} sa karaniwang buwan. Kanina, sabi mo ${said} sa isang buwan.`
       },
       aMonth: (money: string) => `${money} sa isang buwan`,
       neither: 'Wala sa dalawa, babaguhin ko',
@@ -156,10 +154,8 @@ const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showS
       },
       apart: {
          once: (each, _month, said) => `Kamu bilang ${each}, sebulan sekali. Tadi kamu bilang ${said} sebulan.`,
-         twice: (each, month, said) =>
-            `Kamu bilang ${each} setiap gajian, dua kali sebulan. Itu ${month} sebulan. Tadi kamu bilang ${said} sebulan.`,
-         weekly: (each, month, said) =>
-            `Kamu bilang ${each} setiap minggu. Itu sekitar ${month} sebulan. Tadi kamu bilang ${said} sebulan.`,
+         twice: (each, month, said) => `Kamu bilang ${each} setiap gajian, dua kali sebulan. Itu ${month} sebulan. Tadi kamu bilang ${said} sebulan.`,
+         weekly: (each, month, said) => `Kamu bilang ${each} setiap minggu. Itu sekitar ${month} sebulan. Tadi kamu bilang ${said} sebulan.`,
          changes: (each, _month, said) => `Kamu bilang ${each} di bulan biasa. Tadi kamu bilang ${said} sebulan.`
       },
       aMonth: (money) => `${money} sebulan`,
@@ -173,8 +169,7 @@ const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showS
       },
       apart: {
          once: (each, _month, said) => `คุณบอกว่า ${each} เดือนละครั้ง ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
-         twice: (each, month, said) =>
-            `คุณบอกว่าครั้งละ ${each} เดือนละสองครั้ง รวมเป็นเดือนละ ${month} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
+         twice: (each, month, said) => `คุณบอกว่าครั้งละ ${each} เดือนละสองครั้ง รวมเป็นเดือนละ ${month} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
          weekly: (each, month, said) => `คุณบอกว่าสัปดาห์ละ ${each} รวมประมาณเดือนละ ${month} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
          changes: (each, _month, said) => `คุณบอกว่าเดือนปกติได้ ${each} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`
       },
@@ -189,8 +184,7 @@ const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showS
       },
       apart: {
          once: (each, _month, said) => `Bạn nói ${each}, mỗi tháng một lần. Lúc nãy bạn nói ${said} một tháng.`,
-         twice: (each, month, said) =>
-            `Bạn nói ${each} mỗi lần, hai lần một tháng. Tức là ${month} một tháng. Lúc nãy bạn nói ${said} một tháng.`,
+         twice: (each, month, said) => `Bạn nói ${each} mỗi lần, hai lần một tháng. Tức là ${month} một tháng. Lúc nãy bạn nói ${said} một tháng.`,
          weekly: (each, month, said) => `Bạn nói ${each} mỗi tuần. Tức là khoảng ${month} một tháng. Lúc nãy bạn nói ${said} một tháng.`,
          changes: (each, _month, said) => `Bạn nói ${each} trong một tháng bình thường. Lúc nãy bạn nói ${said} một tháng.`
       },
