@@ -399,6 +399,12 @@ export const idSignup: Record<string, string> = {
    'Need help?': 'Butuh bantuan?',
    'Use phone number': 'Pakai nomor HP',
    'Use phone or email': 'Pakai nomor HP atau email',
+   // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
+   'Use email': 'Pakai email',
+   'Please type your email. A phone number works only for logging in.':
+      'Ketik email Anda. Nomor HP hanya untuk masuk.',
+   'Google sign-in did not finish. Try again, or get a code by email.':
+      'Masuk dengan Google belum selesai. Coba lagi, atau minta kode lewat email.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':
       'Masuk dengan Google belum selesai. Coba lagi, atau minta kode lewat SMS atau email.',
    'One tap with Facebook.': 'Sekali ketuk dengan Facebook.',

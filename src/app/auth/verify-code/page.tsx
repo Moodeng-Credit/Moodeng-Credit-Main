@@ -22,6 +22,7 @@ import {
    EMAIL_CODE_LENGTH,
    EMAIL_CODE_TTL_SECONDS,
    formatPhLocal,
+   isSmsSignupEnabled,
    SMS_CODE_LENGTH,
    SMS_CODE_TTL_SECONDS
 } from '@/lib/phoneAuth';
@@ -439,12 +440,15 @@ export default function AuthVerifyCodePage(): JSX.Element {
                         {isResending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCcw className="h-4 w-4" />}
                         {isResending ? 'Sending...' : isCoolingDown ? `Resend in ${secondsLeft}s` : 'Resend code'}
                      </button>
-                     <Link
-                        to={signingUp ? `/sign-up?method=${isSms ? 'email' : 'phone'}` : isSms ? '/sign-in?method=email' : '/sign-in'}
-                        className="flex h-12 items-center justify-center rounded-2xl border border-[#E0D7E8] text-sm font-semibold text-[#4D4359] transition hover:bg-[#F8F4FC] dark:border-[#2D1F4A] dark:text-[#A89BB8] dark:hover:bg-[#1E1530]"
-                     >
-                        {isSms ? 'Use email instead' : signingUp ? 'Use phone number' : 'Use phone or password'}
-                     </Link>
+                     {/* A new account by email: no phone number to switch to (phoneAuth.ts, SMS_SIGNUP_ON). */}
+                     {signingUp && !isSms && !isSmsSignupEnabled() ? null : (
+                        <Link
+                           to={signingUp ? `/sign-up?method=${isSms ? 'email' : 'phone'}` : isSms ? '/sign-in?method=email' : '/sign-in'}
+                           className="flex h-12 items-center justify-center rounded-2xl border border-[#E0D7E8] text-sm font-semibold text-[#4D4359] transition hover:bg-[#F8F4FC] dark:border-[#2D1F4A] dark:text-[#A89BB8] dark:hover:bg-[#1E1530]"
+                        >
+                           {isSms ? 'Use email instead' : signingUp ? 'Use phone number' : 'Use phone or password'}
+                        </Link>
+                     )}
                   </div>
 
                   {showWayOut ? (

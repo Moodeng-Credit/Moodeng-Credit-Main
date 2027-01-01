@@ -174,6 +174,38 @@ it('who lives on it', () => {
    expect(who(null)).toBe('Not asked / kids, other people');
 });
 
+describe('with the "Your family" card', () => {
+   const docs = [HALF_2, HALF_1];
+   const NOBODY = { kids: 0, partner: 0, parents: 0, others: 0 };
+   const family = {
+      v: 1,
+      home: { ...NOBODY, kids: 2, partner: 1 },
+      helper: { who: 'partner', share: 'half' },
+      away: [{ who: 'parents', n: 2, php: 2000 }],
+      school: { php: 1000 }
+   };
+   const loan_checkin = costs(3000, 1200, 'no');
+   it('the tile and the closed row say the same range, with the helper, school and the money sent in it', () => {
+      const v = see({ docs, user: { family, loan_checkin } });
+      expect(v.tile('left')).toMatchObject({ value: '₱10,150 to ₱11,855', line: 'and ₱7,200 monthly costs', warn: false });
+      expect(v.row('left').fact).toBe(
+         '₱10,150 to ₱11,855 after basics for 4 people. ₱14,800 of ₱22,000 a month (on the payslip), after rent, bills, debts, school and money to family'
+      );
+      expect(v.tile('who')).toMatchObject({ value: '4 at home', line: '+ 2 somewhere else', row: 'family' });
+   });
+   it('one of the two payslips: still "about"', () => {
+      expect(see({ docs: [HALF_2], user: { family, loan_checkin } }).tile('left').value).toBe('about ₱10,150 to ₱11,855');
+   });
+   it('not sure how much: no figure anywhere, and the reason', () => {
+      const v = see({ docs, user: { family: { ...family, away: [{ who: 'parents', n: 2, php: null }] }, loan_checkin } });
+      expect(v.tile('left')).toMatchObject({ value: 'Not known', line: 'not sure about money to their parents' });
+      expect(v.row('left')).toMatchObject({
+         state: 'partly',
+         fact: 'Pay is ₱22,000 a month (on the payslip). Not known yet: money to their parents'
+      });
+   });
+});
+
 describe('betting: what its row says', () => {
    it('found: the amount and how often, in amber', () => {
       const v = see({ history: true, bet: { score: 0, fact: 'Betting on gcash statement: ₱7,400, 7 times (TestBet)' } });

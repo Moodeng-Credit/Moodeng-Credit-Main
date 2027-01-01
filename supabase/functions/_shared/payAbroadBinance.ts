@@ -125,9 +125,9 @@ export const stepFor = (ours: Pick<Ours, 'status' | 'problem' | 'usdt'>, b: Bina
 };
 
 /** The request Binance signs: its query string (the signature is HMAC-SHA256 of exactly this, added by the caller). Pure. */
-export const historyQuery = (sinceMs: number, nowMs: number): string =>
-   // Binance gives 30 days at most; an order of ours lives hours.
-   `tradeType=BUY&startTimestamp=${Math.max(sinceMs, nowMs - 29 * 24 * 3600_000)}&endTimestamp=${nowMs + 60_000}&page=1&rows=100&recvWindow=10000&timestamp=${nowMs}`;
+export const historyQuery = (sinceMs: number, nowMs: number, tradeType: 'BUY' | 'SELL' = 'BUY'): string =>
+   // Binance gives 30 days at most; an order of ours lives hours. BUY = a borrower paying in, SELL = a borrower cashing out.
+   `tradeType=${tradeType}&startTimestamp=${Math.max(sinceMs, nowMs - 29 * 24 * 3600_000)}&endTimestamp=${nowMs + 60_000}&page=1&rows=100&recvWindow=10000&timestamp=${nowMs}`;
 
 /** Why Binance refused, in the team's words. Pure. */
 export const binanceWhy = (status: number, code: unknown): string => {

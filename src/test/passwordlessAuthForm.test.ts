@@ -19,7 +19,10 @@ const h = vi.hoisted(() => ({
    unwrap: vi.fn(),
    rpc: vi.fn(),
    inPh: true,
-   messengerSigninOn: false
+   messengerSigninOn: false,
+   // New accounts by text code: the app has this OFF since 2027-01-02. The older tests below keep it on, so the phone box's own
+   // behaviour stays covered for the day it is switched back; "new accounts: no phone number" tests today's app.
+   smsSignup: true
 }));
 vi.mock('posthog-js', () => ({ default: { capture: h.capture } }));
 vi.mock('react-redux', () => ({ useDispatch: () => () => ({ unwrap: h.unwrap }) }));
@@ -32,6 +35,10 @@ vi.mock('@/store/slices/authSlice', () => ({
 }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: h.rpc }) }));
 vi.mock('@/lib/isLikelyPhilippines', () => ({ isLikelyPhilippines: () => h.inPh }));
+vi.mock('@/lib/phoneAuth', async (original) => {
+   const real = await original<typeof import('@/lib/phoneAuth')>();
+   return { ...real, isSmsSignupEnabled: () => h.smsSignup && real.isSmsLoginEnabled() };
+});
 vi.mock('@/lib/messengerSignin', async (original) => ({
    ...(await original<typeof import('@/lib/messengerSignin')>()),
    useMessengerSigninOn: () => h.messengerSigninOn
@@ -77,13 +84,13 @@ describe('PasswordlessAuthForm', () => {
    let container: HTMLDivElement;
    let root: Root;
 
-   const render = async (props: { mode: 'signin' | 'signup'; ua?: string; initialChannel?: 'sms' | 'email' }) => {
+   const render = async (props: { mode: 'signin' | 'signup'; ua?: string; initialChannel?: 'sms' | 'email'; at?: string }) => {
       const inApp = detectInAppBrowser(props.ua ?? CHROME_UA);
       await act(async () => {
          root.render(
             createElement(
                MemoryRouter,
-               { initialEntries: ['/sign-up'] },
+               { initialEntries: [props.at ?? '/sign-up'] },
                createElement(
                   Routes,
                   null,
@@ -92,6 +99,7 @@ describe('PasswordlessAuthForm', () => {
                      element: createElement(PasswordlessAuthForm, { mode: props.mode, inApp, initialChannel: props.initialChannel })
                   }),
                   createElement(Route, { path: '/auth/verify-code', element: createElement(Where) }),
+                  createElement(Route, { path: '/sign-in', element: createElement(PasswordlessAuthForm, { mode: props.mode, inApp }) }),
                   createElement(Route, { path: '/auth-success', element: createElement(Where) })
                )
             )
@@ -126,6 +134,7 @@ describe('PasswordlessAuthForm', () => {
       h.unwrap.mockReset();
       h.rpc.mockReset();
       h.inPh = true;
+      h.smsSignup = true;
       localStorage.clear();
       container = document.createElement('div');
       document.body.appendChild(container);
@@ -317,6 +326,63 @@ describe('PasswordlessAuthForm', () => {
          expect(offer()).toBeDefined();
          await type('0917123456');
          expect(offer()).toBeUndefined();
+      });
+   });
+
+   describe('new accounts: no phone number (the app today)', () => {
+      beforeEach(() => {
+         h.smsSignup = false;
+      });
+
+      it('the real switch is off', async () => {
+         const real = await vi.importActual<typeof import('@/lib/phoneAuth')>('@/lib/phoneAuth');
+         expect(real.SMS_SIGNUP_ON).toBe(false);
+         expect(real.isSmsSignupEnabled()).toBe(false);
+         expect(real.isSmsLoginEnabled()).toBe(true);
+      });
+
+      it('sign-up in the Philippines: the email box, no +63 pill and no way to switch to a phone number', async () => {
+         await render({ mode: 'signup' });
+         expect(input().type).toBe('email');
+         expect(container.textContent).not.toContain('+63');
+         expect(container.textContent).not.toContain('Mobile number');
+         expect(button('Use phone number instead')).toBeUndefined();
+         // Asked for a phone box by the screen or the address: still email.
+         act(() => root.unmount());
+         root = createRoot(container);
+         await render({ mode: 'signup', initialChannel: 'sms' });
+         expect(input().type).toBe('email');
+      });
+
+      it('a number typed at sign-up stays in the email box, and sending it says what to type instead', async () => {
+         await render({ mode: 'signup' });
+         await type('09171234567');
+         expect(input().type).toBe('email');
+         await submit();
+         expect(h.requestOtpCode).not.toHaveBeenCalled();
+         expect(container.textContent).toContain('Please type your email. A phone number works only for logging in.');
+      });
+
+      it('an email at sign-up still gets its code', async () => {
+         h.unwrap.mockResolvedValueOnce({ channel: 'email', emailExists: false });
+         await render({ mode: 'signup' });
+         await type('new.person@example.com');
+         await submit();
+         expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'email', email: 'new.person@example.com', mode: 'signup' });
+      });
+
+      it('sign-in keeps the phone box, and a number with no account is sent to the sign-up page, never texted a new account', async () => {
+         h.unwrap.mockRejectedValueOnce({ message: 'Signups not allowed for otp', code: 'otp_disabled' });
+         await render({ mode: 'signin', at: '/sign-in' });
+         expect(input().type).toBe('tel');
+         await type('09171234567');
+         await submit();
+         expect(h.requestOtpCode).toHaveBeenLastCalledWith({ channel: 'sms', phone: '+639171234567', mode: 'signin' });
+         expect(container.textContent).toContain('No Moodeng account uses this number.');
+         await act(async () => button('Create account')?.click());
+         // No second request (no text, no new account): they are on the sign-up page now.
+         expect(h.requestOtpCode).toHaveBeenCalledTimes(1);
+         expect(container.textContent).not.toContain('No Moodeng account uses this number.');
       });
    });
 

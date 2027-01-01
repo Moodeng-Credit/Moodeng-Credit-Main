@@ -3,7 +3,10 @@ import {
    BASICS_FIRST_PHP,
    BASICS_FURTHER_SHARE,
    billsWords,
+   groupText,
+   helperText,
    type HouseholdBudget,
+   notKnown,
    householdMoney as peso,
    SCHOOL_PHP,
    signedMoney,
@@ -204,17 +207,26 @@ function peopleOf(h: HouseholdBudget): Person[] {
          low: Math.round(further.low + school.low),
          high: Math.round(further.high + school.high)
       }));
-   return [
+   const none = { low: 0, high: 0 };
+   const all: Person[] = [
       { key: 'self', who: 'Them', kind: 'self', ...BASICS_FIRST_PHP },
-      ...some(h.others ?? 0, 'adult', 'Adult', { low: 0, high: 0 }),
-      // Not asked: school is anything from nothing to the high figure.
-      ...(h.kidsInSchool == null
-         ? some(h.kids ?? 0, 'kid', 'Child', { low: 0, high: SCHOOL_PHP.high })
-         : [
-              ...some(h.kidsInSchool, 'kid', 'In school', SCHOOL_PHP),
-              ...some((h.kids ?? 0) - h.kidsInSchool, 'kid', 'Child', { low: 0, high: 0 }, h.kidsInSchool)
-           ])
+      ...some(h.others ?? 0, 'adult', 'Adult', none),
+      ...(h.family
+         ? // With the "Your family" card school is their own figure, said on the block: no starting figure on a child.
+           some(h.kids ?? 0, 'kid', 'Child', none)
+         : h.kidsInSchool == null
+           ? // Not asked: school is anything from nothing to the high figure.
+             some(h.kids ?? 0, 'kid', 'Child', { low: 0, high: SCHOOL_PHP.high })
+           : [
+                ...some(h.kidsInSchool, 'kid', 'In school', SCHOOL_PHP),
+                ...some((h.kids ?? 0) - h.kidsInSchool, 'kid', 'Child', none, h.kidsInSchool)
+             ])
    ];
+   // Somebody else at home pays a part (the card): each figure is lowered by the same share, so they add up to the block.
+   if (!h.family?.people.helper || h.needsPhp == null || h.needsHighPhp == null) return all;
+   const sum = all.reduce((n, p) => ({ low: n.low + p.low, high: n.high + p.high }), none);
+   const [low, high] = [h.needsPhp / sum.low, h.needsHighPhp / sum.high];
+   return all.map((p) => ({ ...p, low: Math.round(p.low * low), high: Math.round(p.high * high) }));
 }
 
 const more = (n: number, one: string, many: string) => `${n >= 5 ? '5 or more' : n} ${n === 1 ? one : many}`;
@@ -281,35 +293,56 @@ export function payBoxOf(h: HouseholdBudget): PayBox | null {
    cost('debts', 'Debts they pay', costs.debtsPhp, 'debts', {
       notes: costs.debtsPhp ? [`They said ${peso(costs.debtsPhp)} a month, without loans already taken from the pay.`] : []
    });
+   // The "Your family" card: what they send is the card's, each group by name; school is their own figure; somebody at home may pay a part.
+   const card = h.family;
+   const sent = card && !card.sentFromPay ? card.people.away.filter((x) => x.php !== null) : null;
+   const toFamily = sent ? sent.length > 0 : Boolean(h.pay?.remit);
    if (h.sendsPhp > 0)
       cost(
          'sends',
-         h.pay?.paluwagan ? (h.pay.remit ? 'Family elsewhere, paluwagan' : 'Paluwagan') : 'Sent to family elsewhere',
+         h.pay?.paluwagan ? (toFamily ? 'Family elsewhere, paluwagan' : 'Paluwagan') : 'Sent to family elsewhere',
          h.sendsPhp,
          '',
          {
             lines: [
-               ...(h.pay?.remit ? [{ label: 'Sent to family', text: peso(h.pay.remit) }] : []),
+               ...(sent
+                  ? sent.map((x) => ({ label: upFirst(groupText(x.who, x.n)), text: peso(x.php ?? 0) }))
+                  : h.pay?.remit
+                    ? [{ label: 'Sent to family', text: peso(h.pay.remit) }]
+                    : []),
                ...(h.pay?.paluwagan ? [{ label: 'Paluwagan', text: peso(h.pay.paluwagan) }] : [])
             ]
          }
       );
    const asked = h.needsPhp != null && h.needsHighPhp != null;
+   const school = card?.schoolPhp ?? 0;
+   const helper = card ? helperText(card.people) : null;
    out.push({
       key: 'family',
       label: asked ? familyLabel(h) : 'Who lives on this money',
-      php: h.needsPhp,
-      ...(h.needsHighPhp == null ? {} : { high: h.needsHighPhp }),
+      php: h.needsPhp == null ? null : h.needsPhp + school,
+      ...(h.needsHighPhp == null ? {} : { high: h.needsHighPhp + school }),
       source: asked ? 'estimate' : null,
       lines: [],
-      ...(h.kids && h.kidsInSchool != null ? { small: schoolText(h.kids, h.kidsInSchool) } : {}),
+      ...(card
+         ? school
+            ? { small: `With school, ${peso(school)} a month, they say` }
+            : {}
+         : h.kids && h.kidsInSchool != null
+           ? { small: schoolText(h.kids, h.kidsInSchool) }
+           : {}),
       open: [
          ...(h.needsAtLeast ? ['Other people: not asked'] : []),
-         ...(h.kids && h.kidsInSchool == null ? [`School: up to ${peso(SCHOOL_PHP.high)} a child; we have not asked who is in school`] : [])
+         ...(!card && h.kids && h.kidsInSchool == null
+            ? [`School: up to ${peso(SCHOOL_PHP.high)} a child; we have not asked who is in school`]
+            : []),
+         ...(card?.unsure ? [`Not sure: ${card.unsure}`] : [])
       ],
       notes: asked
          ? [
               `Food, fares and load: ${peso(BASICS_FIRST_PHP.low)} to ${peso(BASICS_FIRST_PHP.high)} a month for one person, ${BASICS_FURTHER_SHARE * 100}% of that for each further one.`,
+              ...(helper ? [`${upFirst(helper)} of the food and the home, they say: the basics are lowered by that share.`] : []),
+              ...(card && school ? [`School: ${peso(school)} a month, their own figure from the “Your family” card.`] : []),
               ...(withSchool(h)
                  ? [
                       `School: ${peso(SCHOOL_PHP.low)} to ${peso(SCHOOL_PHP.high)} a month for each child in school. A starting figure, nobody measured it.`
@@ -332,7 +365,8 @@ export function payBoxOf(h: HouseholdBudget): PayBox | null {
       taken,
       out,
       people: peopleOf(h),
-      left: { low, high, before: asked ? h.notAsked : h.notAsked ? `${h.notAsked.replace(' and ', ', ')} and family` : 'family' },
+      // Not sure on the card (school, money sent) is still to come off, like what was never asked.
+      left: { low, high, before: asked ? notKnown(h) : h.notAsked ? `${h.notAsked.replace(' and ', ', ')} and family` : 'family' },
       over: { low: Math.max(0, -high), high: Math.max(0, -low) },
       nothing
    };

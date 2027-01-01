@@ -8,6 +8,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/payAbroad.css';
 import { MoneyNote, MoneyWait, whenWords } from '@/app/admin/moneyLook';
+import PayAbroadCashOuts from '@/app/admin/PayAbroadCashOuts';
 import PayAbroadFloat from '@/app/admin/PayAbroadFloat';
 import PayAbroadOrders from '@/app/admin/PayAbroadOrders';
 import PersonLink from '@/app/admin/trail/PersonLink';
@@ -272,6 +273,7 @@ export default function PayAbroadSection() {
          />
 
          <PayAbroadOrders version={ordersVersion} />
+         <PayAbroadCashOuts />
          <PayAbroadFloat />
 
          {/* Only people who ASKED to pay this way (George, 2027-01-02: "this is a list of just loans, it's kind of pointless").

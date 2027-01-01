@@ -3,6 +3,7 @@ import { expectedGov } from '@/app/admin/scorecard/govDeductions';
 import { type BarKey, type IncomePicture, type PayslipsMonth, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { payPickOf, type PayPickView, type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
+import { FAMILY_WHO, type FamilyPeople, familyPeopleFrom, familyTotals, type FamilyWho, type HelperShare } from '@/lib/familyPeople';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
@@ -33,6 +34,16 @@ export const basicsPhp = (people: number): { low: number; high: number } => {
    const of = (first: number) => Math.round(first * (1 + (people - 1) * BASICS_FURTHER_SHARE));
    return { low: of(BASICS_FIRST_PHP.low), high: of(BASICS_FIRST_PHP.high) };
 };
+/** How much of the home's basics somebody else pays, by the words of the "Your family" card. Rough on purpose. */
+export const HELPER_SHARE: Record<HelperShare, number> = { little: 0.25, half: 0.5, most: 0.75 };
+/** The basics less the share somebody else at home pays: off both ends, and neither below one person's, they still eat. Pure. */
+export const basicsAfterHelp = (people: number, share: HelperShare | null | undefined): { low: number; high: number } => {
+   const all = basicsPhp(people);
+   if (!share) return all;
+   const one = basicsPhp(1);
+   const less = (php: number) => Math.round(php * (1 - HELPER_SHARE[share]));
+   return { low: Math.max(one.low, less(all.low)), high: Math.max(one.high, less(all.high)) };
+};
 /**
  * School for one child, a month, as a low and a high (fare, food there, things to buy, fees). A STARTING figure, not a measured
  * one; the owner sets it. Derived, for want of a figure per child: the PSA's 2023 family survey has families spend about
@@ -46,8 +57,9 @@ export const familyPhp = (people: number, kids: number, inSchool: number | null)
    const basics = basicsPhp(people);
    return { low: basics.low + (inSchool ?? 0) * SCHOOL_PHP.low, high: basics.high + (inSchool ?? kids) * SCHOOL_PHP.high };
 };
-/** The family figure has school in it. Pure. */
-export const withSchool = (h: Pick<HouseholdBudget, 'kids' | 'kidsInSchool'>): boolean => Boolean(h.kids) && h.kidsInSchool !== 0;
+/** The family figure has the starting figure for school in it. Never with the "Your family" card: there school is their own figure. Pure. */
+export const withSchool = (h: Pick<HouseholdBudget, 'kids' | 'kidsInSchool' | 'family'>): boolean =>
+   !h.family && Boolean(h.kids) && h.kidsInSchool !== 0;
 /** Money out within this share of the pay counts as "all of it goes out". */
 export const ALL_OUT_SHARE = 0.95;
 /** The flag needs at least this much pay beyond one person's basics: below it, nothing left is no surprise. */
@@ -62,6 +74,10 @@ export const GAP_MIN_SHARE = 0.05;
 export type HouseholdUser = {
    about_kids?: string | number | null;
    about_others?: string | number | null;
+   /** The "Your family" card (familyPeople.ts). There = the two above and the money sent on "Your pay" are not read for the sum. */
+   family?: unknown;
+   /** What they had said before the card, each time the card's numbers were other ones (save_family_people): [{kids, others, at}]. */
+   family_before?: unknown;
    /** How many of the kids are in school, and when they said so. */
    about_kids_in_school?: number | null;
    about_kids_in_school_at?: string | null;
@@ -249,7 +265,10 @@ export type HouseholdBudget = {
    askedOn: { gross: number; net: number } | null;
    /** The hidden-loan question, on the same numbers as the pay box; null = nothing to ask. */
    payGap: PayGap | null;
-   /** Basics for people (else peopleMin) and school for the kids, the low end; leftAfterNeeds is worked out with this one. */
+   /**
+    * Basics for people (else peopleMin), the low end; leftAfterNeeds is worked out with this one. With the "Your family" card: less the
+    * helper's share, and school is their own figure (family.schoolPhp), not in here. Without it: plus the starting figure for school.
+    */
    needsPhp: number | null;
    /** The high end of the basics; leftAfterNeedsLow is worked out with this one. */
    needsHighPhp: number | null;
@@ -265,11 +284,11 @@ export type HouseholdBudget = {
    internetPhp: number | null;
    /** What was never asked of rent, bills and debts, in words ("rent and bills"); null = all known. */
    notAsked: string | null;
-   /** payMonth − rent − bills − debts − sendsPhp; null until all three are known. Can be below zero. */
+   /** payMonth − rent − bills − debts − sendsPhp − school; null until all are known (`family.unsure` too). Can be below zero. */
    leftAfterBills: number | null;
    /**
-    * payMonth − needsPhp − sendsPhp − whichever of rent, bills and debts are known; can be below zero. The HIGH end of what
-    * is left: "below zero" is only said when this one is.
+    * payMonth − needsPhp − sendsPhp − school − whichever of rent, bills and debts are known; can be below zero. The HIGH end
+    * of what is left: "below zero" is only said when this one is. null when they were not sure what family costs.
     */
    leftAfterNeeds: number | null;
    /** The low end: the same with needsHighPhp. */
@@ -277,6 +296,21 @@ export type HouseholdBudget = {
    /** Money out in the history, scaled to 30 days, without what went to their own accounts; null = no month of history. */
    outMonth: number | null;
    flag: HouseholdFlag | null;
+   /** What the "Your family" card adds; not there when they have not answered it. */
+   family?: FamilyCosts;
+};
+
+export type FamilyCosts = {
+   people: FamilyPeople;
+   /** Money sent to family somewhere else, a month. */
+   sentPhp: number;
+   /** They were not sure on the card, so it is the amount from "Your pay". */
+   sentFromPay: boolean;
+   schoolPhp: number;
+   /** What is still not known, in words ("money to parents"); null = all of it is. */
+   unsure: string | null;
+   /** Kids and others as they said them before this card, when the card says other numbers. Not there = the same, or nothing before. */
+   before?: { kids: number | null; others: number | null };
 };
 
 const count = (v: unknown): number | null => {
@@ -303,7 +337,46 @@ export { slipsPerMonth };
 const peso = (n: number) => `₱${String(round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 /** "a", "a and b", "a, b and c". */
-const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** Who the money goes to, inside a sentence. */
+export const FAMILY_WORD: Record<FamilyWho, string> = {
+   kids: 'kids',
+   partner: 'their partner',
+   parents: 'their parents',
+   others: 'other family'
+};
+
+/**
+ * What family costs each month, from the "Your family" card. Nothing counts twice: who lives at home is in the basics
+ * only, who lives somewhere else is in the money sent only, and the money sent on "Your pay" is not added to it. It stands
+ * in only when they were not sure on the card and it is more than the amounts they did know. Pure.
+ */
+function familyCosts(people: FamilyPeople, remitPhp: number, before: FamilyCosts['before']): FamilyCosts {
+   const t = familyTotals(people);
+   const sentFromPay = t.awayUnsure.length > 0 && remitPhp > t.awayPhp;
+   const unsure = [
+      t.awayUnsure.length && !sentFromPay ? `money to ${andList(t.awayUnsure.map((w) => FAMILY_WORD[w]))}` : null,
+      t.schoolUnsure ? 'school costs' : null
+   ].filter((x): x is string => x != null);
+   return {
+      people,
+      sentPhp: sentFromPay ? remitPhp : t.awayPhp,
+      sentFromPay,
+      schoolPhp: t.schoolPhp,
+      unsure: unsure.length ? andList(unsure) : null,
+      ...(before ? { before } : {})
+   };
+}
+
+/** The oldest entry of users.family_before: what they had said before the card. Anything else = nothing. Pure. */
+function familyBefore(raw: unknown): FamilyCosts['before'] {
+   const first: unknown = Array.isArray(raw) ? raw[0] : null;
+   if (!first || typeof first !== 'object') return undefined;
+   const { kids, others } = first as Record<string, unknown>;
+   const n = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+   return n(kids) == null && n(others) == null ? undefined : { kids: n(kids), others: n(others) };
+}
 
 /** "rent and bills", "debts", "rent, bills and debts"; null = all three known. */
 const notAskedText = (c: HomeCosts, oneBill = false): string | null => {
@@ -382,8 +455,9 @@ export function buildHouseholdBudget(input: {
    /** One month of their payslips added up (payLanded.ts), for when the newest payslip's own days make none. */
    payslipMonth?: { gross: number; net: number } | null;
 }): HouseholdBudget | null {
-   const kids = count(input.user?.about_kids);
-   const others = count(input.user?.about_others);
+   const card = familyPeopleFrom(input.user?.family);
+   const kids = card ? card.home.kids : count(input.user?.about_kids);
+   const others = card ? card.home.partner + card.home.parents + card.home.others : count(input.user?.about_others);
    const kidsInSchool = inSchoolOf(input.user, kids);
    const people = kids != null && others != null ? 1 + kids + others : null;
    const peopleMin = people ?? (kids != null ? 1 + kids : null);
@@ -431,7 +505,9 @@ export function buildHouseholdBudget(input: {
    const slipTaken = payFrom === 'payslip' && payMonth ? slipTakenOf(input.income, payMonth) : null;
    const askedOn = slipTaken ? null : (slips ?? (pay ? { gross: pay.gross, net: pay.net } : null));
 
-   const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
+   const family = card ? familyCosts(card, pay?.remit ?? 0, familyBefore(input.user?.family_before)) : null;
+   const sendsPhp = (family ? family.sentPhp : (pay?.remit ?? 0)) + (pay?.paluwagan ?? 0);
+   const schoolPhp = family?.schoolPhp ?? 0;
    const costs = homeCostsOf(input.user?.loan_checkin);
    const month = billMonthOf(input.bills ?? []);
    // The photo is one bill; what they typed is for several together, so the two are never set against each other. The
@@ -443,11 +519,18 @@ export function buildHouseholdBudget(input: {
    const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoCounts);
-   const basics = peopleMin != null ? familyPhp(peopleMin, kids ?? 0, kidsInSchool) : null;
+   // With the "Your family" card somebody else at home may pay a part of the food and the home, and school is their own figure from
+   // the card (schoolPhp above): the starting figure per child in school is not added on top, so school never counts twice. Without
+   // the card: the basics and the starting figure.
+   const basics =
+      peopleMin == null ? null : card ? basicsAfterHelp(peopleMin, card.helper?.share) : familyPhp(peopleMin, kids ?? 0, kidsInSchool);
    const needsPhp = basics?.low ?? null;
    const needsHighPhp = basics?.high ?? null;
-   const leftAfterBills = payMonth != null && !notAsked ? payMonth - knownCosts - sendsPhp : null;
-   const leftWith = (needs: number | null) => (payMonth != null && needs != null ? payMonth - needs - sendsPhp - knownCosts : null);
+   // Not sure what family costs: no figure for what is left, neither after bills nor after basics.
+   const unsure = Boolean(family?.unsure);
+   const leftAfterBills = payMonth != null && !notAsked && !unsure ? payMonth - knownCosts - sendsPhp - schoolPhp : null;
+   const leftWith = (needs: number | null) =>
+      payMonth != null && needs != null && !unsure ? payMonth - needs - sendsPhp - schoolPhp - knownCosts : null;
    const leftAfterNeeds = leftWith(needsPhp);
    const leftAfterNeedsLow = leftWith(needsHighPhp);
 
@@ -456,7 +539,7 @@ export function buildHouseholdBudget(input: {
    const outMonth = g ? round(((g.outPhp - kindPhp('own')) * 30) / (g.days as number)) : null;
 
    let flag: HouseholdFlag | null = null;
-   if (people === 1 && payMonth != null && outMonth != null && leftAfterNeedsLow != null) {
+   if (people === 1 && !card?.away.length && payMonth != null && outMonth != null && leftAfterNeedsLow != null) {
       const allOut = outMonth >= payMonth * ALL_OUT_SHARE;
       // On the low end of what is left: the same people are asked about as with one flat figure.
       if (allOut && leftAfterNeedsLow >= FLAG_MIN_SPARE_PHP) {
@@ -503,12 +586,40 @@ export function buildHouseholdBudget(input: {
       leftAfterNeeds,
       leftAfterNeedsLow,
       outMonth,
-      flag
+      flag,
+      ...(family ? { family } : {})
    };
 }
 
+const GROUP: Record<FamilyWho, [string, string]> = {
+   kids: ['kid', 'kids'],
+   partner: ['partner', 'partners'],
+   parents: ['parent', 'parents'],
+   others: ['other relative', 'other relatives']
+};
+/** "2 kids", "partner" (there is only one), "1 parent". Pure. */
+export const groupText = (who: FamilyWho, n: number): string => (who === 'partner' ? 'partner' : `${n} ${GROUP[who][n === 1 ? 0 : 1]}`);
+
+/** "Them + 2 kids + partner = 4 at home. Somewhere else: 2 parents". Pure. */
+export function familyText(f: FamilyPeople): string {
+   const home = FAMILY_WHO.filter((w) => f.home[w]).map((w) => groupText(w, f.home[w]));
+   const at = home.length ? `Them + ${home.join(' + ')} = ${familyTotals(f).home} at home` : 'Just them at home';
+   return f.away.length ? `${at}. Somewhere else: ${andList(f.away.map((x) => groupText(x.who, x.n)))}` : at;
+}
+
+/** What is not known yet of the sum after bills: never asked, or they were not sure. Pure. */
+export const notKnown = (h: Pick<HouseholdBudget, 'notAsked' | 'family'>): string | null =>
+   [h.notAsked, h.family?.unsure].filter(Boolean).join(' and ') || null;
+
+/** "partner pays about half": who else pays for the home; null = nobody. Pure. */
+export const helperText = (f: FamilyPeople): string | null =>
+   f.helper
+      ? `${{ partner: 'partner pays', parents: 'parents pay', others: 'other family pays' }[f.helper.who]} ${{ little: 'a little', half: 'about half', most: 'most' }[f.helper.share]}`
+      : null;
+
 /** "Them + 2 kids + 1 other = 4 people"; "Just them"; null until both are answered. Pure. */
-export function householdText(b: Pick<HouseholdBudget, 'kids' | 'others' | 'people'>): string | null {
+export function householdText(b: Pick<HouseholdBudget, 'kids' | 'others' | 'people' | 'family'>): string | null {
+   if (b.family) return familyText(b.family.people);
    if (b.people == null || b.kids == null || b.others == null) return null;
    if (b.people === 1) return 'Just them';
    const more = (n: number) => (n >= 5 ? '5 or more' : String(n));
@@ -537,3 +648,12 @@ export function basicsFor(h: Pick<HouseholdBudget, 'people' | 'peopleMin' | 'nee
    const n = h.peopleMin ?? h.people ?? 1;
    return `${h.needsAtLeast ? 'at least ' : ''}${n === 1 ? 'one person' : `${n} people`}`;
 }
+/** How the basics were counted, under their figure. Pure. */
+export const basicsNote = (h: Pick<HouseholdBudget, 'peopleMin' | 'needsAtLeast' | 'family'>): string =>
+   [
+      `our estimate${h.peopleMin === 1 ? '' : ', each person after the first counts for less'}`,
+      h.needsAtLeast ? 'other people not asked yet' : null,
+      h.family ? helperText(h.family.people) : null
+   ]
+      .filter(Boolean)
+      .join('; ');

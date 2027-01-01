@@ -220,6 +220,21 @@ export function isSmsLoginEnabled(): boolean {
 }
 
 /**
+ * New accounts by text code: OFF since 2027-01-02 (owner). A lost or changed number locks the person out, and a new
+ * account connects Facebook right after anyway. So sign-up offers Facebook and email (and the other sign-in buttons),
+ * never a phone number. Signing IN with a number is untouched: that is isSmsLoginEnabled above.
+ */
+export const SMS_SIGNUP_ON = false;
+
+/** Whether a NEW account may be made with a phone number (sign-up, and "Create account" on the sign-in page). */
+export function isSmsSignupEnabled(): boolean {
+   return SMS_SIGNUP_ON && isSmsLoginEnabled();
+}
+
+/** Shown when someone types a number where a new account needs an email. */
+export const SIGNUP_NEEDS_EMAIL_MESSAGE = 'Please type your email. A phone number works only for logging in.';
+
+/**
  * Show the passwordless sign-up screen (phone or email code, no password) to everyone, not only
  * inside in-app browsers. One-line switch once it has proven itself there.
  */
