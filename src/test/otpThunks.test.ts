@@ -82,16 +82,14 @@ describe('passwordless OTP thunks', () => {
       sessionStorage.clear();
    });
 
-   it('phone sign-up: signInWithOtp with the E.164 number, creating the account with a neutral username', async () => {
-      await run(requestOtpCode({ channel: 'sms', phone: '+639171234567', mode: 'signup' }));
-      const args = h.signInWithOtp.mock.calls[0][0] as {
-         phone: string;
-         options: { shouldCreateUser: boolean; data: { username: string; passwordless: boolean } };
+   it('phone sign-up: refused before anything is sent (new accounts by text code are off since 2027-01-02)', async () => {
+      const result = (await run(requestOtpCode({ channel: 'sms', phone: '+639171234567', mode: 'signup' }))) as {
+         type: string;
+         error?: { message?: string };
       };
-      expect(args.phone).toBe('+639171234567');
-      expect(args.options.shouldCreateUser).toBe(true);
-      expect(args.options.data.passwordless).toBe(true);
-      expect(args.options.data.username).toMatch(/^moodeng-[a-z2-9]{6}$/);
+      expect(h.signInWithOtp).not.toHaveBeenCalled();
+      expect(result.type).toBe('auth/requestOtpCode/rejected');
+      expect(result.error?.message).toBe('Please type your email. A phone number works only for logging in.');
    });
 
    it('email sign-up: signInWithOtp with the email, redirect to /auth/confirm and the email local-part as username', async () => {
@@ -326,7 +324,12 @@ describe('passwordless OTP thunks', () => {
    });
 
    it('email sign-up with a username in its metadata: no fake Telegram username (it is unique)', async () => {
-      h.authUser = { id: 'u-3', email: 'naughty123@atomicmail.io', user_metadata: { username: 'naughty123' }, app_metadata: { provider: 'email' } };
+      h.authUser = {
+         id: 'u-3',
+         email: 'naughty123@atomicmail.io',
+         user_metadata: { username: 'naughty123' },
+         app_metadata: { provider: 'email' }
+      };
       await run(verifyOtpCode({ channel: 'email', email: 'naughty123@atomicmail.io', token: '87654321' }));
       expect(h.inserts[0]).toMatchObject({ email: 'naughty123@atomicmail.io' });
       expect(h.inserts[0]).not.toHaveProperty('telegram_username');
