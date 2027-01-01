@@ -45,12 +45,12 @@ export const LIBRARY_FILES: Library[] = [
             only: /^(BrowserRouter|Link|NavLink|Navigate|NavigationType|Outlet|Route|Router|Routes|createPath|createRoutesFrom\w+|createSearchParams|generatePath|match\w+|parsePath|renderMatches|resolvePath|use(Before|Href|InRouter|LinkClick|Location|Match$|Navigate|NavigationType|Outlet|Params|ResolvedPath|Routes|SearchParams)\w*)$/
          },
          'react-redux': { leaveOut: /^connect$/ }, // the way before hooks
-         // Lists of records by id, slices loaded later, and checks that only run in development: 2.5 KB.
+         // Lists of records by id, slices loaded later, second names, and checks that only run in development: 3 KB.
          '@reduxjs/toolkit': {
             leaveOut:
-               /^(createEntityAdapter|combineSlices|createDynamicMiddleware|create\w+InvariantMiddleware|findNonSerializableValue|isImmutableDefault|isPlain)$/
+               /^(createEntityAdapter|combineSlices|createDynamicMiddleware|create\w+InvariantMiddleware|findNonSerializableValue|isImmutableDefault|isPlain|bindActionCreators|legacy_createStore|lruMemoize|createDraft\w+|buildCreateSlice|asyncThunkCreator)$/
          },
-         'redux-persist': {},
+         'redux-persist': { leaveOut: /^(createMigrate|persistCombineReducers|purgeStoredState)$/ },
          'redux-persist/integration/react': {},
          'redux-persist/lib/storage': {},
          // For a server, for <Suspense>, and many questions at once: 3 KB.
@@ -59,9 +59,20 @@ export const LIBRARY_FILES: Library[] = [
          }
       }
    },
-   // Of ssr the half for a browser.
-   { file: 'lib-supabase', packages: { '@supabase/supabase-js': {}, '@supabase/ssr': { only: /^createBrowserClient$/ } } },
-   { file: 'lib-posthog', packages: { 'posthog-js': {}, 'posthog-js/react': { only: /^(PostHogProvider|PostHogContext|usePostHog)$/ } } }
+   {
+      file: 'lib-supabase',
+      packages: {
+         '@supabase/supabase-js': { leaveOut: /^(navigatorLock|processLock|lockInternals)$/ }, // its locks, to hand to it by hand: 1 KB
+         '@supabase/ssr': { only: /^createBrowserClient$/ } // the half for a browser
+      }
+   },
+   {
+      file: 'lib-posthog',
+      packages: {
+         'posthog-js': { leaveOut: /^(Survey\w+|DisplaySurveyType|DEFAULT_PRODUCT_TOUR_APPEARANCE|severityLevels)$/ }, // words for its surveys
+         'posthog-js/react': { only: /^(PostHogProvider|PostHogContext|usePostHog)$/ }
+      }
+   }
 ];
 
 const START = '\0library:';
