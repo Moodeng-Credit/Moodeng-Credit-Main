@@ -592,7 +592,7 @@ describe('the float refills itself', () => {
       // The withdrawal: always USDC, always the network Binance itself lists for Base, always to the float wallet, our id on file first.
       expect(code).toContain("coin: 'USDC',\n         network: net.network,\n         address: wallet,");
       expect(code).toMatch(/state: 'withdrawing',\s*withdraw_client_id: id[\s\S]*\/sapi\/v1\/capital\/withdraw\/apply/);
-      expect(code).toMatch(/state: 'quoted',\s*quote_id: quoteId[\s\S]*\/sapi\/v1\/convert\/acceptQuote/);
+      expect(code).toMatch(/state: 'quoted',[\s\S]{0,120}quote_id: quoteId[\s\S]*\/sapi\/v1\/convert\/acceptQuote/);
       // It starts from "arrived" and nowhere else.
       const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
       expect(run.match(/refillOrder\(svc, orderId, \{ begin: true \}\)/g)?.length).toBe(1);
@@ -654,5 +654,54 @@ describe('straight from Binance to the borrower', () => {
       expect(run).toMatch(
          /payFrom\(svc\)\) === 'binance' && refillLinked\(\)[\s\S]*refillOrder\(svc, orderId, \{ begin: true, direct: true \}\)[\s\S]*if \(direct\.state !== 'none'\) return;/
       );
+   });
+});
+
+describe('the owner carries every fee, and the cheap way out of Binance', () => {
+   const sql = readFileSync('supabase/migrations/20270103150000_pay_abroad_bnb_route.sql', 'utf8');
+   const code = readFileSync('supabase/functions/_shared/payAbroadRefill.ts', 'utf8');
+
+   it('the borrower buys no sending fee, and what is paid to them is everything they bought', () => {
+      expect(readFileSync('supabase/functions/_shared/payAbroad.ts', 'utf8')).toContain('export const SEND_FEE_USD = 0;');
+      expect(sql.match(/v_amount := round\(o\.usdt, 2\);/g)?.length).toBe(2);
+      expect(sql).not.toMatch(/v_amount := round\(o\.usdt - 0\.20/);
+   });
+
+   it('the owner’s top-up is the fees and two cents, and never more than 50 cents a payment', () => {
+      expect(code).toContain('export const COVER_MAX_USD = 0.5;');
+      expect(code).toContain('cover <= COVER_MAX_USD');
+      expect(sql).toContain('cover_usd is null or (cover_usd >= 0 and cover_usd <= 0.5)');
+   });
+
+   it('the bridge address and our id are on file before Binance is asked, and the bridge is only ever asked to deliver to our wallet on Base', () => {
+      expect(code).toMatch(/state: 'withdrawing',\s*via: 'bsc',[\s\S]{0,1500}coin: 'USDT',\s*network: 'BSC',/);
+      expect(code).toContain("to?.chain !== 'eip155:8453'");
+      expect(code).toContain('String(to?.address).toLowerCase() !== target.toLowerCase()');
+      // Refunds on BNB Chain never go to a smart wallet: a plain wallet we hold the key of.
+      expect(code).toContain("setting(svc, 'pay_abroad_refund_to')");
+      expect(code).toContain("setting(svc, 'fee_discount_spender_wallet')");
+   });
+
+   it('says on the team page that the money is between Binance and their wallet, not that they are paid', async () => {
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders'
+            ? {
+                 data: {
+                    orders: [
+                       order({
+                          status: 'arrived',
+                          payout: { state: 'direct', amount: 33.1, txHash: null, why: null, needsPerson: false },
+                          refill: { state: 'bridging', usdc: null, why: null, needsPerson: false, tx: null, direct: true, via: 'bsc' }
+                       })
+                    ],
+                    binance: { linked: true, ok: true, at: null, why: null, move: { linked: true, address: null } }
+                 },
+                 error: null
+              }
+            : { data: { ok: true }, error: null }
+      );
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-refill"]')).toContain('It left Binance on BNB Chain and is being moved to their wallet on Base.');
+      expect(text('[data-testid="order-refill"]')).not.toContain('Paid');
    });
 });

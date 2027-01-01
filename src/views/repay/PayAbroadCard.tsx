@@ -467,7 +467,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             <CostLine amount={card.cost.loanUsd} label="You borrowed" />
             <CostLine amount={card.cost.lenderFeeUsd} label="Lender’s fee" />
             <CostLine amount={card.cost.sellerUsd} label="Money changer’s rate" whose="(theirs)" />
-            <CostLine amount={card.cost.sendFeeUsd} label="Sending fee" whose="(Binance’s)" />
+            {card.cost.sendFeeUsd > 0 ? <CostLine amount={card.cost.sendFeeUsd} label="Sending fee" whose="(Binance’s)" /> : null}
             {card.cost.keptUsd > 0 ? <CostLine amount={card.cost.keptUsd} label="Stays in your wallet" /> : null}
             <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-[#f0e6c8] pt-2 font-extrabold dark:border-[#3a2f4d]">
                <span>You send</span>

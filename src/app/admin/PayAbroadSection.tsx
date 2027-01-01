@@ -454,10 +454,12 @@ export default function PayAbroadSection() {
                                     <dt>The seller’s rate</dt>
                                     <dd>{usd(cost.sellerUsd)}</dd>
                                  </div>
-                                 <div>
-                                    <dt>Binance’s sending fee</dt>
-                                    <dd>{usd(cost.sendFeeUsd)}</dd>
-                                 </div>
+                                 {cost.sendFeeUsd > 0 ? (
+                                    <div>
+                                       <dt>Binance’s sending fee</dt>
+                                       <dd>{usd(cost.sendFeeUsd)}</dd>
+                                    </div>
+                                 ) : null}
                                  <div>
                                     <dt>The loan really costs {firstName(person)}</dt>
                                     <dd data-testid="abroad-real">
