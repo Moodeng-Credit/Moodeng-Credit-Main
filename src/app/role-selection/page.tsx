@@ -152,7 +152,7 @@ export default function RoleSelectionPage() {
       <div className="min-h-screen bg-white dark:bg-[#100d17] flex flex-col max-w-[440px] mx-auto px-5">
          <div className="flex flex-col flex-1 justify-between py-4">
             <div className="flex flex-col gap-5">
-               <img src="/hippos/role-selection.png" alt="Moodeng hippo" className="w-[228px] h-[200px] object-cover" />
+               <img src="/hippos/role-selection.png" alt="" className="h-[136px] w-[155px] object-cover" />
 
                <div className="flex flex-col gap-1">
                   <h1 className="text-[34px] font-semibold leading-[1.2] tracking-[-0.04em] text-md-heading dark:text-white">
