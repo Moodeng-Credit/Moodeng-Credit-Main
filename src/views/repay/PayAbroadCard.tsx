@@ -2,7 +2,10 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 
 import { Check, Clock, Copy } from 'lucide-react';
 
+import { GCashTile } from '@/components/brand/ProviderLogos';
+
 import { askToPay, type Card, loadMyCard, sendReceipt } from '@/lib/payAbroadCard';
+import { payAppLogo, payAppName } from '@/lib/payAppNames';
 import { signOf } from '@/lib/payCurrency';
 
 // Repay → "Send your payment": the card of a borrower abroad who pays a money changer in the money of the country they
@@ -14,6 +17,8 @@ import { signOf } from '@/lib/payCurrency';
 // sentences around them stay the same for everyone.
 
 const POLL_MS = 5000;
+/** The sign in front of an amount. Pesos have none in payCurrency (there, no currency means pesos), so they get theirs here. */
+const moneySign = (fiat: string) => (fiat === 'PHP' ? '₱' : signOf(fiat));
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const clock = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, '0')}`;
@@ -129,9 +134,12 @@ function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onA
                      role="radio"
                      type="button"
                   >
-                     <span data-i18n-skip="">{a.app}</span>
+                     <span className="flex min-w-0 items-center gap-2" data-i18n-skip="">
+                        {payAppLogo(a.app) === 'gcash' ? <GCashTile className="size-7 shrink-0" /> : null}
+                        <span className="min-w-0">{payAppName(a.app)}</span>
+                     </span>
                      <span className="shrink-0 tabular-nums" data-i18n-skip="">
-                        {signOf(card.fiat)} {money(a.local)}
+                        {moneySign(card.fiat)} {money(a.local)}
                      </span>
                   </button>
                );
@@ -222,8 +230,8 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             <h2 className="text-[20px] font-extrabold">We are setting up your payment</h2>
             <p className="mt-3 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]">You asked to pay with</p>
             <p className="text-[24px] font-extrabold leading-tight" data-i18n-skip="" data-testid="pay-abroad-asked">
-               {card.app}
-               {card.local !== null ? ` · ${signOf(card.fiat)} ${money(card.local)}` : ''}
+               {payAppName(card.app)}
+               {card.local !== null ? ` · ${moneySign(card.fiat)} ${money(card.local)}` : ''}
             </p>
             <p className="mt-3 text-[16px]">Keep this page open. In a few minutes it shows who to send your money to.</p>
             <p className="mt-2 text-[16px]">Our team sets it up by hand. At night it can take until the morning.</p>
@@ -239,7 +247,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             <p className="mt-2 text-[16px]">Keep this page open. In a few minutes it shows who to send your money to.</p>
             <p className="mt-3 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]">You will send</p>
             <p className="text-[30px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
-               {signOf(card.fiat)} {money(card.local)}
+               {moneySign(card.fiat)} {money(card.local)}
             </p>
             <p className="mt-2 text-[16px]">Do not send anything yet.</p>
          </section>
@@ -293,7 +301,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
       );
    }
 
-   const sign = signOf(card.fiat);
+   const sign = moneySign(card.fiat);
    const amount = money(card.local);
    const seconds = left ?? card.secondsLeft;
    return (
@@ -310,7 +318,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
          </div>
          {card.apps.length ? (
             <p className="text-[16px]">
-               <span>with</span> <span data-i18n-skip="">{card.apps.join(' / ')}</span>
+               <span>with</span> <span data-i18n-skip="">{card.apps.map(payAppName).join(' / ')}</span>
             </p>
          ) : null}
 
