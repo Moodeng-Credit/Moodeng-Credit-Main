@@ -1,5 +1,6 @@
 // Vietnamese for the "boardRequest" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viBoardRequest: Record<string, string> = {
+   'A short call with our team.': 'Một cuộc gọi ngắn với đội ngũ của chúng tôi.',
    'Tap your 2 paydays': 'Nhấn 2 ngày lương của bạn',
    'Last day': 'Ngày cuối',
    'Day 5': 'Ngày 5',

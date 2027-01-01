@@ -32,6 +32,12 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Look at your balance first, then try again.': 'Tingnan muna ang balance mo, tapos subukan ulit.', // FIL: native check
+   'In your wallet:': 'Nasa wallet mo:', // FIL: native check
+   'Still to add:': 'Idadagdag pa:', // FIL: native check
+   'A short call with our team.': 'Maikling call kasama ang team namin.', // FIL: native check
+   'Cash out your loan': 'I-cash out ang loan mo', // FIL: native check
+   'Send it to GCash or your bank.': 'Ipadala sa GCash o bangko mo.', // FIL: native check
    'That code is wrong. Look at the newest text from Unisoft.': 'Mali ang code. Tingnan ang pinakabagong text mula sa Unisoft.', // FIL: native check
    'New code sent. Use the newest text from Unisoft.': 'Naipadala na ang bagong code. Gamitin ang pinakabagong text mula sa Unisoft.', // FIL: native check
    'No signal. Keep this page open: your answer goes out by itself.': 'Walang signal. Huwag isara ang page na ito: kusang maipapadala ang sagot mo.', // FIL: native check

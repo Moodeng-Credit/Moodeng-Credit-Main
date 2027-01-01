@@ -32,6 +32,9 @@
 import { type DiscordPayload, editDiscordMessage, renderDiscordStamped } from './discord.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
+// The site's type check reads this file too, and it does not know Deno.
+declare const Deno: { env: { get(name: string): string | undefined } };
+
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
 
@@ -57,7 +60,27 @@ export type AdminCardKind =
    | 'reminder_answer'
    // Telegram, never stamped: where a post stands that a later read answers or edits (_shared/postedCard.ts).
    | 'income_first'
-   | 'proof_read';
+   | 'proof_read'
+   // Telegram: posts that ask for someone. The database closes them (app_private.team_post_outcome says when, closePosts.ts edits).
+   | AskingKind;
+
+/** What a post that asks for someone is about. The same words stand in app_private.team_post_outcome: change both together. */
+export type AskingKind =
+   | 'paper' // ref = income_documents id
+   | 'prescreen_card' // ref = pre_screenings id
+   | 'proof_link' // ref = proof_requests id
+   | 'request_open' // ref = loan id, extra.link = the proof link it waits for
+   | 'requests_wait' // ref = 'all', extra.loans. Posted by the database (tell_requests_waiting)
+   | 'call_soon' // ref = user id, extra.starts
+   | 'in_call' // ref = user id, extra.starts
+   | 'help' // ref = user id
+   | 'cashout_help' // ref = user id
+   | 'person_decide' // ref = user id
+   | 'bets' // ref = proof_requests id or receipt_bets id
+   | 'file_find' // ref = the file's etag
+   | 'id_declined' // ref = user id
+   | 'money' // ref = loan id:tx, extra.waits = booked | due | limit
+   | 'security'; // ref = source: title
 
 export type CardLink = { text: string; url: string };
 
@@ -119,6 +142,12 @@ export const linkRows = (keyboard: TelegramInlineKeyboard | null | undefined): C
       .map((row) => row.filter((b): b is CardLink => 'url' in b && typeof b.url === 'string').map((b) => ({ text: b.text, url: b.url })))
       .filter((row) => row.length > 0);
 
+/** What is kept of a card's keyboard: its links, and all of it when it has buttons that do something (a post that is only open too long keeps them). */
+export const keptKeyboard = (keyboard: TelegramInlineKeyboard | null | undefined): { links: CardLink[][]; keyboard?: TelegramInlineKeyboard } => ({
+   links: linkRows(keyboard),
+   ...(keyboard?.some((row) => row.some((b) => 'callback_data' in b)) ? { keyboard } : {})
+});
+
 // Same env order as loanAccess.ts SITE_URL (kept separate: loanAccess imports this file).
 const siteUrl = () =>
    (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(
@@ -174,7 +203,7 @@ export const rememberAdminCard = async (
       chat_id: String(message.chat.id),
       message_id: String(message.message_id),
       original_text: card.text,
-      original_payload: { links: linkRows(card.keyboard) }
+      original_payload: keptKeyboard(card.keyboard)
    });
    if (error) console.error('adminCards: remembering card failed', card.kind, card.refId, error.message);
 };

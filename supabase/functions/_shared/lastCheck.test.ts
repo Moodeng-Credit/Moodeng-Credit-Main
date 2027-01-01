@@ -61,10 +61,11 @@ const fake = (rule: Verdict[], opts: { on?: string; clear?: Record<string, unkno
          return Promise.resolve({ data: opts.fresh ?? true, error: null });
       },
       from: (t: string) => {
-         const q = { select: () => q, in: () => Promise.resolve({ data: rows[t] }), eq: () => q, maybeSingle: () => Promise.resolve({ data: rows[t] }) };
+         const q = { select: () => q, in: () => Promise.resolve({ data: rows[t] }), eq: () => q, maybeSingle: () => Promise.resolve({ data: rows[t] }), insert: (v: Record<string, unknown>) => (kept.push(v), Promise.resolve({ error: null })) };
          return q;
       }
    };
+   const kept: Array<Record<string, unknown>> = [];
    const told: string[] = [];
    const asked: string[][] = [];
    const deps = {
@@ -72,10 +73,10 @@ const fake = (rule: Verdict[], opts: { on?: string; clear?: Record<string, unkno
       dates: () => Promise.resolve(0),
       warnings: () => Promise.resolve([] as string[]),
       askMore: (_s: unknown, _id: string, open: string[]) => (asked.push(open), Promise.resolve(true)),
-      tell: (_c: string, text: string) => (told.push(text), Promise.resolve(true))
+      tell: (_c: string, text: string) => (told.push(text), Promise.resolve({ message_id: 5 }))
    };
    const names = () => calls.map((c) => c.fn);
-   return { svc: svc as never, calls, names, told, asked, deps };
+   return { svc: svc as never, calls, names, told, asked, deps, kept };
 };
 const clean: Verdict = { state: 'clean', link: 'link', mark: 'm', user: 'u' };
 
@@ -115,6 +116,7 @@ Deno.test('something a person decides: told once, with exactly what is open', as
    await runLastCheck(f.svc, LOAN, {}, f.deps);
    assertEquals(f.told, [teamText('Sample One', 10, 'payslips: they can’t send it')]);
    assertStringIncludes(f.told[0], '$10 and waits for you');
+   assertEquals(f.kept.map((k) => [k.kind, k.ref_id, k.message_id, k.user_id, k.asks, (k.original_payload as { link?: string }).link]), [['request_open', LOAN, '5', 'u', true, 'link']]);
    const again = fake([us], { fresh: false });
    await runLastCheck(again.svc, LOAN, {}, again.deps);
    assertEquals(again.told, []);

@@ -8,6 +8,7 @@ import { adminProfileUrl, OPEN_PROFILE_TEXT, openProfileButton } from './adminPr
 import { DOC_MEANING, type DocMeaning } from './docMeaning.ts';
 import { CHECK_SAYS, type CheckKind, type CheckState } from './fileCheckKinds.ts';
 import { short, type TeamCard, toTelegram } from './teamCard.ts';
+import { sendAsking } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export type FileFind = {
@@ -127,10 +128,14 @@ export const postFileFinds = async (
          const people = await peopleOf(svc, finds);
          for (const f of finds) {
             try {
-               await (opts.send ?? sendTelegramMessage)(chatId, toTelegram(fileFindCard(f, people.get(f.user_id) ?? null)), {
-                  inlineKeyboard: [[openProfileButton(f.user_id)]],
-                  aboutUserIds: [f.user_id]
-               });
+               await sendAsking(
+                  svc,
+                  { kind: 'file_find', ref: f.etag, user: f.user_id },
+                  chatId,
+                  toTelegram(fileFindCard(f, people.get(f.user_id) ?? null)),
+                  { inlineKeyboard: [[openProfileButton(f.user_id)]], aboutUserIds: [f.user_id] },
+                  opts.send ?? sendTelegramMessage
+               );
                open.delete(f.etag);
                posted += 1;
             } catch (err) {

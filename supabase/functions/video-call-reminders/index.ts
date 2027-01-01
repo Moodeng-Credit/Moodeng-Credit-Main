@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { zoomActiveForHost } from '../_shared/attendance.ts';
 import { sendPushToUser } from '../_shared/pushDelivery.ts';
 import type { PushLocale, PushPayload } from '../_shared/pushMessages.ts';
+import { sendAsking } from '../_shared/postedCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
 import { testAccountRow } from '../_shared/testAccount.ts';
 import {
@@ -588,7 +589,9 @@ const alertCallSheets = async (svc: any, now: number): Promise<number> => {
       ];
       let sheetPost: { message_id?: number } | null = null;
       if (chatId) {
-         sheetPost = (await sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }).catch((err) => {
+         // Closed when the call is marked, cancelled or moved, or 2 hours after it started (closePosts.ts).
+         const about = { kind: 'call_soon' as const, ref: u.id, user: u.id, name: u.display_name || u.username, extra: { starts: u.video_call_starts_at } };
+         sheetPost = (await sendAsking(svc, about, chatId, text, { inlineKeyboard: keyboard }).catch((err) => {
             console.error('video-call-reminders: sheet alert Telegram failed', err instanceof Error ? err.message : err);
             return null;
          })) as { message_id?: number } | null;

@@ -14,6 +14,7 @@ import { NOT_COMPARED } from './proofChecks.ts';
 import type { ProofAsk } from './proofQuestions.ts';
 import { withQuestionAnswers } from './proofQuestions.ts';
 import { isNotAskedLine } from './stillNeeded.ts';
+import { askingExtra, keepPosted } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export const LAST_CHECK = 'Papers last check';
@@ -215,7 +216,14 @@ export async function runLastCheck(svc: SupabaseClient, loanId: string, opts: { 
          svc.from('loans').select('loan_amount').eq('id', loanId).maybeSingle()
       ]);
       const who = user?.display_name?.trim() || (user?.username ? `@${user.username}` : 'Someone');
-      told = await d.tell(chat, teamText(who, Number(loan?.loan_amount ?? 0), v.why ?? 'look at their page'), ADMIN_URL).then(() => true, () => false);
+      const text = teamText(who, Number(loan?.loan_amount ?? 0), v.why ?? 'look at their page');
+      const sent = await d.tell(chat, text, ADMIN_URL).then((post) => ({ post }), () => null);
+      told = Boolean(sent);
+      // Closed when the request goes up, is funded or is gone, or the link is decided (closePosts.ts).
+      if (sent) {
+         const extra = askingExtra({ name: who, extra: v.link ? { link: v.link } : {} }, [[{ text: '👀 Look and decide', url: ADMIN_URL }]]);
+         await keepPosted(svc, 'request_open', loanId, chat, sent.post, text.slice(0, 3900), extra, { asks: true, user: v.user });
+      }
    }
    return { ok: true, ...v, told, did };
 }

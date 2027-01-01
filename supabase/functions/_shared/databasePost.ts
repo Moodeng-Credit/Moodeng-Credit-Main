@@ -4,14 +4,25 @@
 
 import { withoutBotKey } from './withoutBotKey.ts';
 
-export type DatabasePost = { chatId: string; text: string };
+/** `about`: a post that asks for someone. Its place is kept, so it can be closed later (postedCard.ts). */
+export type DatabasePostAbout = { kind: string; ref: string; user: string | null; name: string | null; extra: Record<string, unknown> };
+export type DatabasePost = { chatId: string; text: string; about?: DatabasePostAbout };
+
+const word = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+/** Pure. */
+export const readAbout = (raw: unknown): DatabasePostAbout | null => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const { kind, ref, user, name, ...extra } = raw as Record<string, unknown>;
+   return word(kind) && word(ref) ? { kind: word(kind)!, ref: word(ref)!, user: word(user), name: word(name), extra } : null;
+};
 
 /** The post in the request, or null. Groups only (negative ids): this door never writes to a person's own chat. Pure. */
 export const readDatabasePost = (body: unknown): DatabasePost | null => {
-   const row = (body ?? {}) as { chat_id?: unknown; text?: unknown };
+   const row = (body ?? {}) as { chat_id?: unknown; text?: unknown; about?: unknown };
    const chatId = typeof row.chat_id === 'string' ? row.chat_id.trim() : '';
    const text = typeof row.text === 'string' ? row.text.trim() : '';
-   return /^-\d{5,20}$/.test(chatId) && text ? { chatId, text: text.slice(0, 4096) } : null;
+   const about = readAbout(row.about);
+   return /^-\d{5,20}$/.test(chatId) && text ? { chatId, text: text.slice(0, 4096), ...(about ? { about } : {}) } : null;
 };
 
 export type DatabasePostResult = { status: number; body: { ok: boolean; description?: string } };

@@ -4,7 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { markZoomSeen } from '../_shared/attendance.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { BORROWER_COLUMNS, type BorrowerRow, getAdminChatId, who } from '../_shared/loanAccess.ts';
-import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { sendAsking } from '../_shared/postedCard.ts';
 import { formatCallTimeForTeam } from '../_shared/videoCall.ts';
 import { alertCallCheck, checkCallForm } from '../_shared/callFormCheck.ts';
 import { summarizeCallTranscript } from '../_shared/callRiskSummary.ts';
@@ -253,7 +253,8 @@ serve(async (req) => {
       try {
          const chat = await getAdminChatId(svc);
          if (chat) {
-            await sendTelegramMessage(chat, text, {
+            // Closed when the call is marked, or 2 hours after it started (closePosts.ts).
+            await sendAsking(svc, { kind: 'in_call', ref: booking.id, user: booking.id, extra: { starts: booking.video_call_starts_at } }, chat, text, {
                inlineKeyboard: booking.video_call_join_url ? [[{ text: '🎥 Join the call', url: booking.video_call_join_url }]] : undefined
             });
          }

@@ -45,7 +45,7 @@ import {
 } from './incomeCard.ts';
 import { docMonthlyPhp, ladderForMonthlyPhp, saidIncome } from './incomeLadder.ts';
 import { summaryOn, SUMMARY_SWITCH, writeSummary } from './plainSummary.ts';
-import { keepPosted, postedCard } from './postedCard.ts';
+import { keepPosted, postedCard, sendAsking } from './postedCard.ts';
 import { limitWords, type ProofPostInput, proofPostText, summaryFacts } from './proofPost.ts';
 import { isPlacedBand, saidPay, saidPayCode } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
@@ -3821,8 +3821,11 @@ export const analyseIncomeDocument = async (
       const clean = withoutRowCodes(body);
       const text = headed ? clean : resultPost(clean, { who, whoLine, loanLine }, retry || (seenBefore && !pingId) ? 'read again' : pingLost ? 'lost' : 'posted');
       const keyboard = [...incomeDocKeyboard(id, decide, row.user_id), resendRow];
+      // With buttons = kept: the decision closes this card, wherever it is made (closePosts.ts).
+      const send: typeof sendTelegramMessage = (to, words, o) =>
+         (decide ? sendAsking(supabase, { kind: 'paper', ref: id, user: row.user_id, name: who, asks: waiting }, to, words, o) : sendTelegramMessage(to, words, o)) as ReturnType<typeof sendTelegramMessage>;
       if (psCard) {
-         await sendTelegramMessage(psCard.chat, text, { replyToMessageId: psCard.msg, inlineKeyboard: keyboard }).catch((err) =>
+         await send(psCard.chat, text, { replyToMessageId: psCard.msg, inlineKeyboard: keyboard }).catch((err) =>
             console.error('income doc result under pre-screening failed', err)
          );
          if (chat?.value) {
@@ -3831,7 +3834,7 @@ export const analyseIncomeDocument = async (
             );
          }
       } else if (chat?.value) {
-         await sendTelegramMessage(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: keyboard }).catch((err) =>
+         await send(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: keyboard }).catch((err) =>
             console.error('income doc result failed', err)
          );
       }

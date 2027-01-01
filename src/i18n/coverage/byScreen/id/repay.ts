@@ -1,5 +1,8 @@
 // Indonesian for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idRepay: Record<string, string> = {
+   'Look at your balance first, then try again.': 'Cek saldomu dulu, lalu coba lagi.',
+   'In your wallet:': 'Di dompetmu:',
+   'Still to add:': 'Masih perlu ditambah:',
    'Tap to copy': 'Ketuk untuk salin',
    'Payment still confirming': 'Pembayaran masih dikonfirmasi',
    'Your last payment for this loan is still confirming. It will update here shortly. Please don’t pay again.':

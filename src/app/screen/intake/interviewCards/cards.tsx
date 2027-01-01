@@ -170,7 +170,8 @@ export function AskCard({
    note,
    tiles,
    onVideo,
-   onNext
+   onNext,
+   draft
 }: Base & {
    options: Array<{ id: string; label: string; sub?: string }>;
    allowType: boolean;
@@ -178,14 +179,19 @@ export function AskCard({
    tiles?: Array<{ top: string; big: string; low: string }> | null;
    onVideo?: (() => void) | null;
    onNext: (a: { id: string } | { text: string }) => void;
+   /** What they picked or typed on this card, held by the flow: there again after a look at the video way or a resend. */
+   draft?: { current: { pick: string | null; text: string } | null };
 }) {
    const L = useL(lang);
-   const [pick, setPick] = useState<string | null>(null);
+   const [pick, setPick] = useState<string | null>(draft?.current?.pick ?? null);
    // Nothing to tap (they explain it in their own words): the box is open from the start.
    const own = options.length === 0;
-   const [typed, setTyped] = useState(false);
+   const [typed, setTyped] = useState(Boolean(draft?.current?.text));
    const typing = own || typed;
-   const [text, setText] = useState('');
+   const [text, setText] = useState(draft?.current?.text ?? '');
+   useEffect(() => {
+      if (draft) draft.current = { pick, text };
+   }, [draft, pick, text]);
    const [asked, setAsked] = useState(false);
    if (!said) return <Body />;
    let i = 0;

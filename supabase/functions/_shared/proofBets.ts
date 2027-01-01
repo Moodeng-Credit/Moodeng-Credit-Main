@@ -20,7 +20,7 @@
 //   - the AI's few lines about the link: words, no rows, so the team looks and nothing happens by itself.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { notAgentFiles } from './agentProof.ts';
-import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, sizeWords } from './betFind.ts';
+import { askedWords, type BetFind, daysWords, isGenericBet, MAYBE_TITLE, namesWords, sizeWords } from './betFind.ts';
 import { type BetSize, biggestBet, cameIn, isSmallBetting } from './betSize.ts';
 import { whoseNow } from './betWhoseRun.ts';
 import { BETTING_WORDS } from './callFollowups.ts';
@@ -47,7 +47,7 @@ import {
    type StatementGambling,
    summarizeGambling
 } from './statementGambling.ts';
-import { sendTelegramMessage } from './telegram.ts';
+import { sendAsking } from './postedCard.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -121,7 +121,7 @@ export const betPost = (
    if (!f.names.length && !f.maybe?.length) return f.unread ? { title: `⚪ Betting not checked: ${who}`, lines: [`${opts.asked}: ${f.unread}. Please open it and look.`, ...(f.said ? [aiSaid(f.said)] : [])] } : null;
    const sure = f.names.length > 0 && f.counts;
    const small = isSmallBetting({ php: f.php, open: f.open }, opts.under);
-   const title = !sure ? `🎰 May be betting, please look: ${who}` : small ? `🎰 Some betting found: ${who}` : `🎰 GAMBLING FOUND: ${who}`;
+   const title = !sure ? `${MAYBE_TITLE}${who}` : small ? `🎰 Some betting found: ${who}` : `🎰 GAMBLING FOUND: ${who}`;
    const lines = [
       f.names.length ? `${namesWords(f.names)}. ${sizeWords({ php: f.php, open: f.open })}${daysWords(f) ? `, ${daysWords(f)}` : ''}.` : '',
       f.maybe?.length ? `Not sure about: ${f.maybe.join(', ')}.` : '',
@@ -496,10 +496,17 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          const chat = ((settings ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value;
          const sent = await Promise.all([
             chat
-               ? sendTelegramMessage(chat, text.slice(0, 3900), {
-                    inlineKeyboard: withProfileButton([[{ text: '👀 See the file', url: 'https://moodeng.app/admin/proof-requests' }]], row.user_id),
-                    aboutUserIds: [row.user_id]
-                 }).then(
+               ? sendAsking(
+                    svc,
+                    // Only "please look" asks for someone.
+                    { kind: 'bets', ref: id, user: row.user_id, asks: post.title.startsWith(MAYBE_TITLE), extra: { link: id } },
+                    chat,
+                    text.slice(0, 3900),
+                    {
+                       inlineKeyboard: withProfileButton([[{ text: '👀 See the file', url: 'https://moodeng.app/admin/proof-requests' }]], row.user_id),
+                       aboutUserIds: [row.user_id]
+                    }
+                 ).then(
                     () => true,
                     (err: unknown) => (console.error('proof bets: telegram failed', err instanceof Error ? err.message : err), false)
                  )

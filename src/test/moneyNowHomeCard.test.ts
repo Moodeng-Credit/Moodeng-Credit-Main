@@ -153,7 +153,7 @@ describe('dashboard money card', () => {
    });
 
    it('a late or due-today loan comes first: the card sits after what to pay on the dashboard', () => {
-      const dues = dashboardSource.indexOf('{anyLate ? null : payBlock}');
+      const dues = dashboardSource.indexOf('{anyLate || payFirst ? null : payBlock}');
       const moneyCard = dashboardSource.indexOf('<MoneyNowHomeCard');
       expect(dues).toBeGreaterThan(0);
       expect(moneyCard).toBeGreaterThan(dues);

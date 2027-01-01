@@ -35,7 +35,7 @@ export default function VideoCallStep({
    userId,
    onBack,
    onContinue,
-   intro = 'No referral code — book a call.',
+   intro = 'A short call with our team.',
    continueLabel = 'Continue',
    requireUpcoming = false,
    host,

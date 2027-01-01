@@ -171,14 +171,17 @@ export default function MoreCard({
                title={copy.myLoans}
                sub={
                   <>
+                     {/* Only what there is: three zeros said nothing. */}
                      {[
-                        copy.active(usd(summary.active)),
-                        copy.pending(usd(summary.pending)),
-                        copy.repaid(usd(summary.repaymentsTotal).replace(/\.00$/, ''))
-                     ].join(' · ')}
+                        summary.active > 0 ? copy.active(usd(summary.active)) : null,
+                        summary.pending > 0 ? copy.pending(usd(summary.pending)) : null,
+                        summary.repaymentsTotal > 0 ? copy.repaid(usd(summary.repaymentsTotal).replace(/\.00$/, '')) : null
+                     ]
+                        .filter(Boolean)
+                        .join(' · ') || (summary.defaulted > 0 ? null : copy.noLoans)}
                      {summary.defaulted > 0 ? (
                         <>
-                           {' · '}
+                           {summary.active > 0 || summary.pending > 0 || summary.repaymentsTotal > 0 ? ' · ' : null}
                            <span className="whitespace-nowrap font-semibold text-[#b60413] dark:text-[#ff8e98]">
                               {copy.defaulted(usd(summary.defaulted))}
                            </span>

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { BETTING_RULE, PROMISE_ITEM } from './proofRequests.ts';
+import { sendAsking } from './postedCard.ts';
 import { BUTTON, emailHtml, senders, type Senders } from './proofSend.ts';
 
 // The mail look and the ways out live in proofSend.ts, a small file with nothing of the paper checks behind it,
@@ -180,12 +181,16 @@ const tellBorrower = async (supabase: SupabaseClient, item: GuardItem, user: Bor
    return sent;
 };
 
-const tellTeam = async (supabase: SupabaseClient, text: string, out: Senders) => {
+/** `about` = it asks for someone to decide this link: kept, and closed when that is done (closePosts.ts). */
+const tellTeam = async (supabase: SupabaseClient, text: string, out: Senders, about?: { link: string; user: string; name: string }) => {
    const { data } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
    if (data?.value) {
-      await out
-         .telegram(data.value, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Proof requests', url: ADMIN_URL }]] })
-         .catch((err: unknown) => console.error('proof guard team ping failed', err));
+      const options = { inlineKeyboard: [[{ text: '👀 Proof requests', url: ADMIN_URL }]] };
+      const words = text.slice(0, 3900);
+      await (about
+         ? sendAsking(supabase, { kind: 'proof_link', ref: about.link, user: about.user, name: about.name }, data.value, words, options, out.telegram)
+         : out.telegram(data.value, words, options)
+      ).catch((err: unknown) => console.error('proof guard team ping failed', err));
    }
    await out
       .discord({ embeds: [{ title: text.split('\n')[0].slice(0, 250), description: `${text.split('\n').slice(1).join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0xd97706 }] }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] })
@@ -217,7 +222,8 @@ export const runProofGuard = async (supabase: SupabaseClient, opts: { dry?: bool
          const { error: okError } = await supabase.from('proof_requests').update({ last_call_ok: true }).eq('id', item.proof_id);
          if (okError) console.error('proof guard: last_call_ok not saved', okError.message);
       }
-      await tellTeam(supabase, teamText(item, personOf(user as Borrower | null, item.user_id), sent), out);
+      const name = personOf(user as Borrower | null, item.user_id);
+      await tellTeam(supabase, teamText(item, name, sent), out, item.action === 'review_due' ? { link: item.proof_id, user: item.user_id, name } : undefined);
       console.log(`[proofGuard] ${item.action} ${item.tracking_id ?? item.loan_id} → ${sent.join(', ') || 'nobody reached'}`);
       done.push({ action: item.action, proof_id: item.proof_id, sent });
    }
@@ -323,7 +329,8 @@ export const postPapersWaiting = async (supabase: SupabaseClient, id: string, ou
          ...(saidCash ? ['They say they are paid in cash.'] : []),
          'Tap ✅ Looks good, or ↩️ Ask again.'
       ].join('\n'),
-      out
+      out,
+      { link: row.id, user: row.user_id, name: personOf(user, row.user_id) }
    );
    return { ok: true };
 };
