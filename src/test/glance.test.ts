@@ -121,11 +121,11 @@ describe('what is left', () => {
       const v = see({ docs, user: { about_kids: 2, about_others: 0, loan_checkin: costs(3000, 1200, 'no') } });
       expect(v.tile('left')).toMatchObject({
          label: 'Left after basics',
-         value: '₱10,600 to ₱13,240',
+         value: '₱8,800 to ₱12,640',
          line: 'and ₱4,200 rent and bills',
          warn: false
       });
-      expect(v.row('left').fact.startsWith('₱10,600 to ₱13,240 after basics for 3 people. ')).toBe(true);
+      expect(v.row('left').fact.startsWith('₱8,800 to ₱12,640 after basics and school for 3 people. ')).toBe(true);
    });
    it('after bills when we do not: the figure of the row', () => {
       const v = see({ docs, user: { loan_checkin: costs(3000, 0, 'no') } });
@@ -144,17 +144,17 @@ describe('what is left', () => {
       expect(see({ docs: [HALF_2], user: { loan_checkin: costs(3000, 1200, 'no') } }).tile('left').value).toBe('about ₱17,800');
    });
    it('on both sides of zero: the range, and nothing alarming', () => {
-      const v = see({ docs, user: { about_kids: 3, about_others: 1, loan_checkin: costs(9000, 2000, 3000) } });
-      expect(v.tile('left')).toMatchObject({ value: '−₱3,400 to ₱780', warn: false });
+      const v = see({ docs, user: { about_kids: 3, about_others: 1, loan_checkin: costs(8000, 2000, 3000) } });
+      expect(v.tile('left')).toMatchObject({ value: '−₱5,100 to ₱880', warn: false });
       expect(v.row('left').state).not.toBe('ask');
-      expect(v.row('left').fact.startsWith('−₱3,400 to ₱780 after basics for ')).toBe(true);
+      expect(v.row('left').fact.startsWith('−₱5,100 to ₱880 after basics and school for ')).toBe(true);
    });
    it('below zero is amber', () => {
       const v = see({ docs, user: { about_kids: 3, about_others: 1, loan_checkin: costs(12000, 2000, 3000) } });
-      expect(v.tile('left')).toMatchObject({ value: '−₱6,400 to −₱2,220', line: 'and ₱17,000 monthly costs', warn: true });
+      expect(v.tile('left')).toMatchObject({ value: '−₱9,100 to −₱3,120', line: 'and ₱17,000 monthly costs', warn: true });
       // The row under it says the same, first and in the same colour, and the bar above marks the part.
       expect(v.row('left')).toMatchObject({ state: 'ask', word: 'Ask about it' });
-      expect(v.row('left').fact.startsWith('−₱6,400 to −₱2,220 after basics for ')).toBe(true);
+      expect(v.row('left').fact.startsWith('−₱9,100 to −₱3,120 after basics and school for ')).toBe(true);
       expect(needsAttention([v.row('left')])).toBe(true);
    });
 });

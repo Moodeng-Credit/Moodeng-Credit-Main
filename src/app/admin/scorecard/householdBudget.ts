@@ -1,4 +1,4 @@
-import { type BillKind, billMonthOf, type BillPhoto } from '@/app/admin/scorecard/billPhoto';
+import { type BillKind, billMonthOf, type BillPhoto, utilityBills } from '@/app/admin/scorecard/billPhoto';
 import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDeductions';
 import { type IncomePicture, type PayslipsMonth, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
@@ -32,6 +32,19 @@ export const BASICS_FURTHER_SHARE = 0.7;
 export const basicsPhp = (people: number): { low: number; high: number } => {
    const of = (first: number) => Math.round(first * (1 + (people - 1) * BASICS_FURTHER_SHARE));
    return { low: of(BASICS_FIRST_PHP.low), high: of(BASICS_FIRST_PHP.high) };
+};
+/**
+ * School for one child, a month, as a low and a high (fare, food there, things to buy, fees). A STARTING figure, not a measured
+ * one; the owner sets it. Derived, for want of a figure per child: the PSA's 2023 family survey has families spend about
+ * ₱258,050 a year, about 4% of it on education, so about ₱860 a month for a whole family. Replace it when a measured figure per
+ * child exists. No official figure sets sons apart from daughters, so neither do we. Nobody has asked the children's ages: every
+ * child is counted as in school, and the box says so (PayBox.tsx).
+ */
+export const SCHOOL_PHP = { low: 300, high: 900 } as const;
+/** Basics for the people, and school for the children among them. Pure. */
+export const familyPhp = (people: number, kids: number): { low: number; high: number } => {
+   const basics = basicsPhp(people);
+   return { low: basics.low + kids * SCHOOL_PHP.low, high: basics.high + kids * SCHOOL_PHP.high };
 };
 /** Money out within this share of the pay counts as "all of it goes out". */
 export const ALL_OUT_SHARE = 0.95;
@@ -188,7 +201,7 @@ export type HouseholdBudget = {
    sendsPhp: number;
    /** The hidden-loan question on their own numbers; null = nothing to ask. */
    payGap: PayGap | null;
-   /** Basics for people (else peopleMin), the low end; leftAfterNeeds is worked out with this one. */
+   /** Basics for people (else peopleMin) and school for the kids, the low end; leftAfterNeeds is worked out with this one. */
    needsPhp: number | null;
    /** The high end of the basics; leftAfterNeedsLow is worked out with this one. */
    needsHighPhp: number | null;
@@ -198,6 +211,8 @@ export type HouseholdBudget = {
    costs: HomeCosts;
    /** What the sum takes for water and electricity: what they said, else the one bill on file (`photo` = which). */
    billsUsed: { php: number | null; photo: BillKind | null };
+   /** They typed an amount, and a bill is on file too: said beside it, never compared and never in the sum. */
+   billsBeside: string | null;
    /** An internet or phone bill on file: its own cost, nobody asked about it. */
    internetPhp: number | null;
    /** What was never asked of rent, bills and debts, in words ("rent and bills"); null = all known. */
@@ -239,6 +254,13 @@ const notAskedText = (c: HomeCosts, oneBill = false): string | null => {
    ].filter((x): x is string => x != null);
    return parts.length ? andList(parts) : null;
 };
+
+/** "one electricity bill on file: ₱2,900", for next to the amount they typed; null = no amount typed, or no such bill. Pure. */
+function besideTyped(c: HomeCosts, bills: BillPhoto[] = []): string | null {
+   if (!c.billsPhp) return null;
+   const on = utilityBills(bills).map((b) => `one ${b.kind} bill on file: ${peso(b.php)}`);
+   return on.length ? on.join(', ') : null;
+}
 
 /** What the bills amount they typed is for. Pure. */
 export const billsWords = (c: HomeCosts): string => (c.billsWithNet ? 'water, electricity and internet' : 'water and electricity');
@@ -357,7 +379,7 @@ export function buildHouseholdBudget(input: {
    const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoCounts);
-   const basics = peopleMin != null ? basicsPhp(peopleMin) : null;
+   const basics = peopleMin != null ? familyPhp(peopleMin, kids ?? 0) : null;
    const needsPhp = basics?.low ?? null;
    const needsHighPhp = basics?.high ?? null;
    const leftAfterBills = payMonth != null && !notAsked ? payMonth - knownCosts - sendsPhp : null;
@@ -409,6 +431,7 @@ export function buildHouseholdBudget(input: {
       needsAtLeast: needsPhp != null && people == null,
       costs,
       billsUsed,
+      billsBeside: besideTyped(costs, input.bills),
       internetPhp,
       notAsked,
       leftAfterBills,

@@ -97,10 +97,11 @@ describe('buildHouseholdBudget', () => {
          others: 1,
          people: 4,
          payMonth: 18000,
-         needsPhp: 5890,
-         needsHighPhp: 9300,
-         leftAfterNeeds: 12110,
-         leftAfterNeedsLow: 8700,
+         // Basics for 4, and school for 2: ₱300 to ₱900 each.
+         needsPhp: 5890 + 600,
+         needsHighPhp: 9300 + 1800,
+         leftAfterNeeds: 11510,
+         leftAfterNeedsLow: 6900,
          flag: null
       });
    });
@@ -112,10 +113,10 @@ describe('buildHouseholdBudget', () => {
          others: null,
          people: null,
          peopleMin: 4,
-         needsPhp: 5890,
+         needsPhp: 5890 + 900,
          needsAtLeast: true,
-         leftAfterNeeds: 12110,
-         leftAfterNeedsLow: 8700,
+         leftAfterNeeds: 11210,
+         leftAfterNeedsLow: 6000,
          flag: null
       });
    });
@@ -164,7 +165,7 @@ describe('buildHouseholdBudget', () => {
          expect(buildHouseholdBudget({ user, income: income(9000), goes: goes(18500) })?.flag).toBeNull();
       }
       const big = buildHouseholdBudget({ user: { about_kids: 5, about_others: 5 }, income: income(9000), goes: goes(18500) });
-      expect(big?.leftAfterNeeds).toBe(18000 - 15200);
+      expect(big?.leftAfterNeeds).toBe(18000 - 15200 - 1500);
    });
 
    it('does not flag someone alone who keeps some of their pay', () => {
@@ -235,7 +236,7 @@ describe('the "Your pay" card on the scorecard', () => {
          income: null,
          goes: null
       });
-      expect(b).toMatchObject({ payMonth: 17000, payFrom: 'said', sendsPhp: 3500, needsPhp: 3230, leftAfterNeeds: 10270 });
+      expect(b).toMatchObject({ payMonth: 17000, payFrom: 'said', sendsPhp: 3500, needsPhp: 3530, leftAfterNeeds: 9970 });
    });
 
    it('prefers the payslip to what they said', () => {

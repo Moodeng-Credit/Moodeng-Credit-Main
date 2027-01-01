@@ -1,4 +1,4 @@
-import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
+import { type BillPhoto, utilityBills } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { afterBasicsText, basicsFor, billsWords, fromPay, householdMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
@@ -52,6 +52,8 @@ export type EvidenceRow = {
    fact: string;
    /** A second fact, when there is one. */
    more?: string;
+   /** Two figures the team reads next to each other: never cut to one line, also when the row is closed. */
+   whole?: boolean;
    /** The paper the fact was read from: "See the paper" opens it first. */
    quote?: Quote;
 };
@@ -404,7 +406,14 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
       ],
       ', '
    );
-   const saidLine = said ? `Says ${said}` : null;
+   const typed = said ? `Says ${said}` : null;
+   // Where they typed an amount, the bill on file is said beside it, on the row itself: both figures, no verdict.
+   const beside = c?.billsPhp
+      ? utilityBills(card.billPhotos ?? [])
+           .map((b) => `${BILL_NAME[b.kind]} says ${householdMoney(b.php)}`)
+           .join('. ')
+      : '';
+   const whole = beside ? true : undefined;
    const seen = home?.check && (home.check.mark === 'seen' || home.check.mark === 'proven') ? home.check.text : undefined;
    const notSeen = home?.check?.mark === 'not_seen' ? home.check.text : undefined;
    const more = join([photos, seen ?? notSeen], '. ') || undefined;
@@ -412,16 +421,19 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    // Older months in the bill: what they pay a month can be right and the bill still far higher. Said on the row, not in the details.
    const behind = card.billPhotos?.find((b) => b.behind);
    const owed = behind
-      ? join([saidLine, `${BILL_NAME[behind.kind]} says ${householdMoney(behind.amountPhp ?? 0)}, with older months in it`], '. ')
+      ? join([typed, `${BILL_NAME[behind.kind]} says ${householdMoney(behind.amountPhp ?? 0)}, with older months in it`], '. ')
       : null;
+   const saidLine = join([typed, beside], '. ') || null;
    // A paper this loan needs and does not have comes first; what is owed is still said next to it.
    if (owed && behind && paper?.status !== 'missing')
       return row('bills', LABEL.bills, 'ask', owed, {
          word: 'Overdue',
+         whole: true,
          more,
          quote: behind.path ? quoteOf({ paths: [behind.path] }, behind.amountPhp, householdMoney(behind.amountPhp ?? 0)) : quote
       });
-   if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote });
+   if (paper?.status === 'ok')
+      return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote, whole });
    if (paper?.status === 'missing') {
       // The bill in hand is another one, or too old: never read as the one that is missing.
       const other = photos ? `Not the paper this loan needs: ${photos}` : undefined;
@@ -429,13 +441,15 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
          ? 'The prescription or hospital bill is not on file'
          : 'The bill this loan is for is not on file';
       return row('bills', LABEL.bills, 'missing', join([which, owed ?? saidLine], '. '), {
-         more: join([other, seen ?? notSeen], '. ') || undefined
+         more: join([other, seen ?? notSeen], '. ') || undefined,
+         whole
       });
    }
    if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text))
       return unjudged('bills', LABEL.bills, paper, photos && `The one before it: ${photos}`);
-   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more, quote });
-   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote });
+   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more, quote, whole });
+   if (said)
+      return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote, whole });
    return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });
 }
 
@@ -489,7 +503,7 @@ function leftRow(card: Scorecard): EvidenceRow {
    const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
    const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
    const range = afterBasicsText(h);
-   const basics = range ? `${upFirst(range)} after basics for ${basicsFor(h)}` : null;
+   const basics = range ? `${upFirst(range)} after basics${h.kids ? ' and school' : ''} for ${basicsFor(h)}` : null;
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it${basics ? `. ${basics}` : ''}`, {
          word: 'Nothing left',
