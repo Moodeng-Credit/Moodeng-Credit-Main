@@ -5,6 +5,7 @@
 // {action:'wa_book', window}; we book the first free slot in that window through the same code as the
 // app's booking page (callBooking.ts) and confirm it here. Indonesia only, like whatsappFirst.ts.
 import { botStage, type BotUserRow } from './botNextStep.ts';
+import { loadWalletLast } from './walletLast.ts';
 import { bookCall, listCallSlots } from './callBooking.ts';
 import { ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser } from './idTrack.ts';
 import { isKycVerified, needsPreKycGate } from './preKycGate.ts';
@@ -180,7 +181,7 @@ type BookingUser = BotUserRow & {
 };
 
 /** Who this WhatsApp contact is, and whether they can book; null reason = they can. */
-const whoCanBook = async (svc: Svc, contactId: string) => {
+export const whoCanBook = async (svc: Svc, contactId: string) => {
    const { data } = await svc.from('users').select(USER_COLUMNS).eq('whatsapp_contact_id', contactId).limit(1).maybeSingle();
    const user = data as BookingUser | null;
    if (!user) return { user: null, locale: 'id' as WhatsAppFirstLocale, reason: 'notLinked' as const };
@@ -190,7 +191,8 @@ const whoCanBook = async (svc: Svc, contactId: string) => {
    if (isKycVerified(user) || user.user_role === 'lender') return { user, locale, reason: 'noCallNeeded' as const };
    if (user.loan_access_status === 'rejected') return { user, locale, reason: 'rejected' as const };
    const gated = await needsPreKycGate(svc, user.id);
-   const stage = botStage(user, gated, 0);
+   // Wallet last: no wallet does not hold the call up (walletLast.ts). The Indonesia track went its own way above.
+   const stage = botStage(user, gated, 0, await loadWalletLast(svc));
    if (stage === 'wallet') return { user, locale, reason: 'walletFirst' as const };
    if (!user.messenger_verified_at) return { user, locale, reason: 'facebookFirst' as const };
    if (stage === 'about') return { user, locale, reason: 'aboutFirst' as const };
