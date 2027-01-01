@@ -16,16 +16,19 @@ const plainStart = (line: string) =>
       .replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/, (_all, m, d, y) => `${y}-${two(m)}-${two(d)}`);
 
 /**
- * The days (YYYY-MM-DD, sorted, each once) of the lines that are rows: a line that STARTS with a date and has an amount
- * with cents after it. A heading or a "statement period" line has no amount, so it is no row. Pure.
+ * The day (YYYY-MM-DD) of a line that is a row: it STARTS with a date and has an amount with cents after it. Null for any
+ * other line, for a day after today and for a very old one. Pure.
  */
-export const rowDaysInLines = (lines: readonly string[], today: string): string[] => {
-   const oldest = addDays(today, -TEXT_DAYS_BACK);
-   const days = lines.flatMap((raw) => {
-      const line = plainStart(raw);
-      if (DAY.exec(line)?.index !== 0 || !moneyIn(line).length) return [];
-      const day = dayIn(line);
-      return day && day >= oldest && day <= today ? [day] : [];
-   });
-   return [...new Set(days)].sort();
+export const rowDayOf = (raw: string, today: string): string | null => {
+   const line = plainStart(raw);
+   if (DAY.exec(line)?.index !== 0 || !moneyIn(line).length) return null;
+   const day = dayIn(line);
+   return day && day >= addDays(today, -TEXT_DAYS_BACK) && day <= today ? day : null;
 };
+
+/**
+ * The days (sorted, each once) of the lines that are rows. A heading or a "statement period" line has no amount, so it is
+ * no row. Pure.
+ */
+export const rowDaysInLines = (lines: readonly string[], today: string): string[] =>
+   [...new Set(lines.flatMap((line) => rowDayOf(line, today) ?? []))].sort();
