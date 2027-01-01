@@ -38,7 +38,7 @@ type Line = { key: string; art: BentoIconName; label: string; php: number | null
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
-   const { rentPhp, rentShared, rentHome, billsPhp, debtsPhp } = h.costs;
+   const { rentPhp, rentShared, rentHome, debtsPhp } = h.costs;
    const cost = (key: string, art: BentoIconName, label: string, php: number | null, from = 'they say'): Line => ({
       key,
       art,
@@ -46,10 +46,8 @@ function linesOf(h: HouseholdBudget): Line[] {
       php: php == null ? null : -php,
       from: php == null ? 'not asked yet' : from
    });
-   // The photo's amount counts only where it is more than they typed; then both are said.
-   const billsFrom = h.billsUsed.photo
-      ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
-      : undefined;
+   // They gave no amount: the one bill on file stands in for what we know.
+   const billsFrom = h.billsUsed.photo ? `one ${h.billsUsed.photo} bill, the rest not asked yet` : undefined;
    const lines: Line[] = [
       {
          key: 'pay',
@@ -61,7 +59,7 @@ function linesOf(h: HouseholdBudget): Line[] {
       },
       cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp, rentHome && NO_RENT[rentHome]),
       cost('bills', 'home', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
-      ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
+      ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'one bill')] : []),
       cost('debts', 'loan', 'Debts', debtsPhp)
    ];
    if (h.sendsPhp > 0) lines.push(cost('sends', 'family', 'Family and paluwagan', h.sendsPhp));

@@ -106,13 +106,21 @@ function NothingFound({ clear, unread }: Pick<Doubts, 'clear' | 'unread'>) {
    );
 }
 
-export function NotAddingUpBlock({ doubts, narrow }: { doubts: Doubts; narrow: boolean }) {
+/** Their name here and on their ID share no word: read it, nothing more. */
+const NameNote = ({ text }: { text: string }) => (
+   <p className="ph-no-capture mt-1.5 break-words text-[13px] leading-snug text-[#cfc6dd]" data-clarity-mask="true" data-testid="display-name-note">
+      {text}
+   </p>
+);
+
+export function NotAddingUpBlock({ doubts, narrow, nameNote = null }: { doubts: Doubts; narrow: boolean; nameNote?: string | null }) {
    const { lines, clear, unread } = doubts;
-   if (!lines.length && !clear.length && !unread.length) return null;
+   if (!lines.length && !clear.length && !unread.length && !nameNote) return null;
    if (!lines.length)
       return (
          <div className="mb-1" data-testid="not-adding-up">
             <NothingFound clear={clear} unread={unread} />
+            {nameNote ? <NameNote text={nameNote} /> : null}
          </div>
       );
    return (
@@ -128,6 +136,7 @@ export function NotAddingUpBlock({ doubts, narrow }: { doubts: Doubts; narrow: b
             ))}
          </ul>
          {notRead(unread)}
+         {nameNote ? <NameNote text={nameNote} /> : null}
       </div>
    );
 }

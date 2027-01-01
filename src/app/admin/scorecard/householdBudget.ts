@@ -1,4 +1,4 @@
-import { type BillKind, billMonthOf, billOverSaid, type BillPhoto } from '@/app/admin/scorecard/billPhoto';
+import { type BillKind, billMonthOf, type BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDeductions';
 import { type IncomePicture, type PayslipsMonth, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
@@ -11,7 +11,7 @@ import { familyChangeLine } from '../../../../supabase/functions/_shared/familyC
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
 // cost, and what the pay leaves after that. Rent, water and electricity and the debts they pay each month come off
 // the NET pay (Emma's list 2026-12-15), from what they told us ("Your money now", or sign-up); one never asked is
-// said so, never taken as zero. The bill photo (billPhoto.ts) counts where it shows more than they typed. Deductions only read right next to family size: nothing left at the end
+// said so, never taken as zero. The bill photo is ONE bill (billPhoto.ts): it counts only where they gave no amount. Deductions only read right next to family size: nothing left at the end
 // of the month is ordinary with a family to feed, and a question when nobody else lives on the money.
 //
 // That question is a flag for a person on the team to ask about. It is NOT a gambling finding: the money can also be
@@ -192,12 +192,10 @@ export type HouseholdBudget = {
    needsAtLeast: boolean;
    /** Rent, water and electricity, and debts a month, as they said; null parts were never asked. */
    costs: HomeCosts;
-   /** What the sum takes for water and electricity, and whether the photo (not their word) gave it. */
+   /** What the sum takes for water and electricity: what they said, else the one bill on file (`photo` = which). */
    billsUsed: { php: number | null; photo: BillKind | null };
    /** An internet or phone bill on file: its own cost, nobody asked about it. */
    internetPhp: number | null;
-   /** The water or electricity bill is clearly more than they typed for both. */
-   billOver: boolean;
    /** What was never asked of rent, bills and debts, in words ("rent and bills"); null = all known. */
    notAsked: string | null;
    /** payMonth − rent − bills − debts − sendsPhp; null until all three are known. Can be below zero. */
@@ -346,17 +344,15 @@ export function buildHouseholdBudget(input: {
    const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
    const costs = homeCostsOf(input.user?.loan_checkin);
    const month = billMonthOf(input.bills ?? []);
-   // The photo is one bill; what they typed is for water and electricity together. So the higher of the two. The sign-up
-   // answer has internet and phone in it already: that bill is then one of the same amount, never taken off again.
-   const inSame = costs.billsWithNet === true && costs.billsPhp != null && month.utilityPhp == null;
-   const photoPhp = inSame ? month.internetPhp : month.utilityPhp;
-   const photoKind: BillKind | null = inSame ? (month.internetPhp == null ? null : 'internet') : month.utility;
-   const photoWins = photoPhp != null && photoPhp > (costs.billsPhp ?? 0);
-   const billsUsed = { php: photoWins ? photoPhp : costs.billsPhp, photo: photoWins ? photoKind : null };
+   // The photo is one bill; what they typed is for several together, so the two are never set against each other. The
+   // sign-up answer has internet and phone in it already: that bill is then never taken off again.
+   const photoCounts = costs.billsPhp == null && month.utilityPhp != null;
+   const photoKind = month.utility;
+   const billsUsed = { php: photoCounts ? month.utilityPhp : costs.billsPhp, photo: photoCounts ? photoKind : null };
    const internetPhp = costs.billsWithNet === true && costs.billsPhp != null ? null : month.internetPhp;
    const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
-   const notAsked = notAskedText(costs, photoWins);
+   const notAsked = notAskedText(costs, photoCounts);
    const basics = peopleMin != null ? basicsPhp(peopleMin) : null;
    const needsPhp = basics?.low ?? null;
    const needsHighPhp = basics?.high ?? null;
@@ -380,7 +376,7 @@ export function buildHouseholdBudget(input: {
          ].filter(Boolean);
          flag = {
             sparePhp: leftAfterNeedsLow,
-            text: `Nobody else lives on this money, yet all of it goes out: ${payAbout ? 'about ' : ''}${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${spareSentence(leftAfterNeedsLow, sendsPhp, { ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? photoKind : null)}Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
+            text: `Nobody else lives on this money, yet all of it goes out: ${payAbout ? 'about ' : ''}${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${spareSentence(leftAfterNeedsLow, sendsPhp, { ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoCounts ? photoKind : null)}Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
             known: known.length ? known.join(', ') : null
          };
       }
@@ -409,7 +405,6 @@ export function buildHouseholdBudget(input: {
       costs,
       billsUsed,
       internetPhp,
-      billOver: billOverSaid(photoPhp, costs.billsPhp),
       notAsked,
       leftAfterBills,
       leftAfterNeeds,
