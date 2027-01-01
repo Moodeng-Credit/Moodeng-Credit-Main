@@ -19,7 +19,13 @@ export const chip = (on: boolean) =>
 export function ChipText({ text, picture, stacked = false }: { text: string; picture?: AnswerPicture; stacked?: boolean }) {
    if (!picture) return text;
    return (
-      <span className={stacked ? 'flex flex-col items-center gap-2 pt-2 max-[340px]:pt-0' : '-mx-1 flex items-center gap-2 text-left max-[374px]:gap-1.5'}>
+      <span
+         className={
+            stacked
+               ? 'flex flex-col items-center gap-2 pt-2 max-[340px]:pt-0'
+               : '-mx-1 flex items-center gap-2 text-left max-[374px]:gap-1.5'
+         }
+      >
          <AnswerIcon picture={picture} />
          {text}
       </span>

@@ -80,6 +80,7 @@ function Behind({ b, id, paperOf }: { b: Block; id: string; paperOf?: PaperOf })
    );
 }
 
+const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const px = (n: number) => ({ '--h': `${n}px` }) as CSSProperties;
 
 function Left({ box }: { box: PayBox }) {
@@ -177,6 +178,11 @@ export function PayBoxView({
                      <Peso>{b.small}</Peso>
                   </span>
                ) : null}
+               {b.open?.map((o) => (
+                  <span className="pb-open" key={o}>
+                     <Peso>{o}</Peso>
+                  </span>
+               ))}
                {people}
             </button>
             {isOpen ? <Behind b={b} id={panel} paperOf={paperOf} /> : null}
@@ -199,12 +205,13 @@ export function PayBoxView({
          ) : null}
          <div className="pb-box" data-over={over ? '' : undefined}>
             {taken.map(draw)}
-            <p className="pb-line pb-lands" title={box.landsFrom ?? undefined}>
+            <p className="pb-line pb-lands">
                <span className="pb-name">What lands</span>
                <span className="pb-from">{box.landsSource}</span>
                <span className="pb-amount">
                   <Peso>{`${about}${peso(box.lands)}`}</Peso>
                </span>
+               {box.landsFrom ? <span className="pb-small">{upFirst(box.landsFrom)}</span> : null}
             </p>
             {above.map(draw)}
          </div>

@@ -152,14 +152,12 @@ describe('the call sheet', () => {
    const note = async (rent: unknown) => {
       const household = buildHouseholdBudget({ user: { loan_checkin: { answers: { ...CHECKIN, rent } } }, income: INCOME } as never);
       await act(async () => root.render(h(MoneyLeftBlock, { household: household! })));
-      const more = [...el.querySelectorAll('button')].find((b) => /more|detail/i.test(b.textContent ?? ''));
-      if (more && !el.querySelector('[data-line="rent"]')) await act(async () => more.click());
-      return el.querySelector('[data-line="rent"]')?.textContent;
+      return el.querySelector('[data-testid="pay-box"]')?.textContent;
    };
-   it('says why under Rent, and stays as it was with no reason', async () => {
-      expect(await note({ ...NONE, home: 'own' })).toContain('No rent: owns their home');
-      expect(await note({ ...NONE, home: 'family' })).toContain('No rent: lives with family');
-      expect(await note({ ...NONE, home: 'job' })).toContain('No rent: the job gives a place');
-      expect(await note(NONE)).toContain('they say');
+   it('says why there is no rent, and stays as it was with no reason', async () => {
+      expect(await note({ ...NONE, home: 'own' })).toContain('rent (owns their home)');
+      expect(await note({ ...NONE, home: 'family' })).toContain('rent (lives with family)');
+      expect(await note({ ...NONE, home: 'job' })).toContain('rent (the job gives a place)');
+      expect(await note(NONE)).toMatch(/they said: rent[,.]/);
    });
 });

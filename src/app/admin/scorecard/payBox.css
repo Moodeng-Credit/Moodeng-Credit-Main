@@ -61,6 +61,13 @@
    background: var(--bento-nori);
    color: #fff;
 }
+.pb-lands {
+   flex-wrap: wrap;
+}
+.pb-lands .pb-small {
+   flex-basis: 100%;
+   margin: 0;
+}
 .pb-lands .pb-amount {
    font-size: 20px;
 }
@@ -125,6 +132,17 @@ button.pb-slice:focus-visible {
 .pb-small {
    display: block;
    margin-top: 1px;
+   font-size: 13px;
+}
+/* Inside a block, the same outline as a whole block nobody asked about. */
+.pb-open {
+   align-self: flex-start;
+   margin: 4px 0 0 -4px;
+   padding: 2px 8px;
+   border: 2px dashed #8f80b3;
+   border-radius: 10px;
+   background: #fff;
+   color: var(--bento-ink2);
    font-size: 13px;
 }
 /* The family's high end and what is left share this money: a tongue of each. */

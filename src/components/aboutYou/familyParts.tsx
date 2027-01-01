@@ -14,7 +14,15 @@ export const FAMILY_COPY = {
 
 // The interview asks it again (src/app/screen/intake): her own answer in the same units, one tap to say it is still right.
 // NEEDS A NATIVE SPEAKER CHECK for fil / id / th / vi.
-type Told = { told: (kids: number, others: number) => string; right: string; change: string; who: string; next: string; missing: string; error: string };
+type Told = {
+   told: (kids: number, others: number) => string;
+   right: string;
+   change: string;
+   who: string;
+   next: string;
+   missing: string;
+   error: string;
+};
 const upTo5 = (n: number, more: string) => (n >= 5 ? more : String(n));
 const told = (parts: Array<string | false>, and: string, none: string) => parts.filter(Boolean).join(and) || none;
 export const FAMILY_TOLD: Record<LocaleCode, Told> = {
@@ -93,13 +101,16 @@ export function CountChips({
    hint,
    value,
    onPick,
-   testId
+   testId,
+   upTo = 5
 }: {
    label: string;
    hint?: string;
    value: number | null;
    onPick: (n: number) => void;
    testId?: string;
+   /** The highest number to pick; the chips keep their size. */
+   upTo?: number;
 }) {
    return (
       <div className="flex flex-col gap-2" data-testid={testId}>
@@ -108,7 +119,7 @@ export function CountChips({
             {hint ? <span className="block text-[12px] font-semibold text-[#8c7fa3]">{hint}</span> : null}
          </span>
          <div aria-label={label} className="grid grid-cols-6 gap-2" role="radiogroup">
-            {COUNTS.map((n) => (
+            {COUNTS.filter((n) => n <= upTo).map((n) => (
                <button
                   aria-checked={value === n}
                   className={`h-12 rounded-[14px] border-2 text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chipClass(value === n)}`}

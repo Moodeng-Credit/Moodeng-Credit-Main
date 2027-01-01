@@ -97,10 +97,11 @@ describe('buildHouseholdBudget', () => {
          others: 1,
          people: 4,
          payMonth: 18000,
-         // Basics for 4, and school for 2: ₱300 to ₱900 each.
-         needsPhp: 5890 + 600,
+         // Basics for 4. Nobody asked who is in school: from nothing to ₱900 for each of the 2.
+         kidsInSchool: null,
+         needsPhp: 5890,
          needsHighPhp: 9300 + 1800,
-         leftAfterNeeds: 11510,
+         leftAfterNeeds: 12110,
          leftAfterNeedsLow: 6900,
          flag: null
       });
@@ -113,9 +114,9 @@ describe('buildHouseholdBudget', () => {
          others: null,
          people: null,
          peopleMin: 4,
-         needsPhp: 5890 + 900,
+         needsPhp: 5890,
          needsAtLeast: true,
-         leftAfterNeeds: 11210,
+         leftAfterNeeds: 12110,
          leftAfterNeedsLow: 6000,
          flag: null
       });
@@ -156,6 +157,20 @@ describe('buildHouseholdBudget', () => {
       expect(b?.flag?.known).toBe('₱2,000 of it went to lenders');
    });
 
+   it('school only for the children in school, once they said how many', () => {
+      const of = (over: object) =>
+         buildHouseholdBudget({ user: { about_kids: 3, about_others: 0, ...over }, income: income(9000), goes: null });
+      const at = { about_kids_in_school_at: '2027-01-05T00:00:00Z' };
+      expect(of({ about_kids_in_school: 2, ...at })).toMatchObject({ kidsInSchool: 2, needsPhp: 5890 + 600, needsHighPhp: 9300 + 1800 });
+      expect(of({ about_kids_in_school: 0, ...at })).toMatchObject({ kidsInSchool: 0, needsPhp: 5890, needsHighPhp: 9300 });
+      // More than the kids they have, or another number of kids since: open again, as if never asked.
+      expect(of({ about_kids_in_school: 4, ...at })).toMatchObject({ kidsInSchool: null, needsPhp: 5890, needsHighPhp: 9300 + 2700 });
+      const change = (day: string, kids_was: number) => ({ family_changes: [{ kids_was, others_was: 0, kids: 3, others: 1, at: `2027-01-${day}T00:00:00Z` }] });
+      expect(of({ about_kids_in_school: 2, ...at, ...change('07', 2) })?.kidsInSchool).toBeNull();
+      expect(of({ about_kids_in_school: 2, ...at, ...change('07', 3) })?.kidsInSchool).toBe(2);
+      expect(of({ about_kids_in_school: 2, ...at, ...change('03', 2) })?.kidsInSchool).toBe(2);
+   });
+
    it('never flags a person with a family, however little is left', () => {
       for (const user of [
          { about_kids: 1, about_others: 0 },
@@ -165,7 +180,7 @@ describe('buildHouseholdBudget', () => {
          expect(buildHouseholdBudget({ user, income: income(9000), goes: goes(18500) })?.flag).toBeNull();
       }
       const big = buildHouseholdBudget({ user: { about_kids: 5, about_others: 5 }, income: income(9000), goes: goes(18500) });
-      expect(big?.leftAfterNeeds).toBe(18000 - 15200 - 1500);
+      expect(big?.leftAfterNeeds).toBe(18000 - 15200);
    });
 
    it('does not flag someone alone who keeps some of their pay', () => {
@@ -236,7 +251,7 @@ describe('the "Your pay" card on the scorecard', () => {
          income: null,
          goes: null
       });
-      expect(b).toMatchObject({ payMonth: 17000, payFrom: 'said', sendsPhp: 3500, needsPhp: 3530, leftAfterNeeds: 9970 });
+      expect(b).toMatchObject({ payMonth: 17000, payFrom: 'said', sendsPhp: 3500, needsPhp: 3230, leftAfterNeeds: 10270 });
    });
 
    it('prefers the payslip to what they said', () => {
@@ -542,41 +557,44 @@ describe('their payslips added up to a month', () => {
       expect(payGapOf(typed, { gross: 24000, net: 21000 })).toBeNull();
       expect(payGapOf(typed, { gross: 24000, net: 15000 })?.text).toContain('(₱24,000 pay, ₱15,000 received on the payslips)');
    });
-   it('attendance and company lines of that same month are not called unexplained', () => {
-      const part = (key: BarPart['key'], php: number): BarPart => ({ key, label: key, php, share: php / 24000, lines: [] });
-      const month: PayslipsTotal = {
+   it('asks on the payslips the pay box shows: never about a loan that stands on them', () => {
+      const part = (key: BarPart['key'], php: number, lines: BarPart['lines'] = []): BarPart => ({ key, label: key, php, share: php / 24000, lines });
+      const month = (unexplained: number, over: Partial<PayslipsTotal> = {}): PayslipsTotal => ({
          count: 2,
          days: 30,
          gross: 24000,
          net: 15000,
          taken: 0.375,
-         bar: [part('government', 2000), part('loans', 3000), part('attendance', 1500), part('company', 2500), part('left', 15000)],
+         bar: [
+            part('government', 2000),
+            part('loans', 5500 - unexplained, [{ label: 'SSS LOAN', php: 5500 - unexplained }]),
+            part('attendance', 1500),
+            part('unexplained', unexplained, [{ label: 'SC-023', php: unexplained }]),
+            part('left', 15000)
+         ],
          detail: 'lines',
          from: '2026-11-01',
-         to: '2026-11-30'
-      };
-      const gap = (
-         payslipsMonth: PayslipsTotal | null,
-         slips: { gross: number; net: number } | null = { gross: 24000, net: 15000 },
-         currency = 'PHP'
-      ) =>
-         buildHouseholdBudget({ user, income: { ...income(9000, 15, currency), payslipsMonth }, goes: null, payslipMonth: slips })?.payGap
-            ?.gapPhp ?? null;
-      // ₱9,000 taken, ₱2,175 by the rates: the loans on the payslip stay in, they did not name them.
-      expect(gap(null)).toBe(6825);
-      expect(gap(month)).toBe(2825);
-      // Its kinds were not read, or it is another month than the one asked about: nothing is taken off.
-      expect(gap({ ...month, detail: 'total' })).toBe(6825);
-      expect(gap(month, { gross: 24000, net: 14000 })).toBe(7825);
-      // The other sum leaves out a 13th month that is still on the payslips: the same money taken, the same month.
-      expect(gap({ ...month, gross: 34000, net: 25000 })).toBe(2825);
-      // A government employee: GSIS 2,160 instead of SSS 1,200, so ₱2,991 by the rates.
-      const gsis = month.bar.map((b) => (b.key === 'government' ? { ...b, lines: [{ label: 'GSIS Premium', php: 2000 }] } : b));
-      expect(gap({ ...month, bar: gsis })).toBe(2009);
-      // On what they typed (₱12,000 taken, ₱2,389 by the rates) there is no month of payslips to explain it with.
-      expect(gap(month, null)).toBe(9611);
+         to: '2026-11-30',
+         ...over
+      });
+      const gap = (payslipsMonth: PayslipsTotal, over: object = {}, currency = 'PHP') =>
+         buildHouseholdBudget({
+            user: { ...user, pay_answers: { ...user.pay_answers, ...over } },
+            income: { ...income(9000, 15, currency), payslipsMonth },
+            goes: null
+         })?.payGap ?? null;
+      // They typed ₱25,000 and ₱13,000 and named no loan. On that alone we would ask about ₱9,611; the payslips show the loan.
+      expect(payGapOf(typed)?.gapPhp).toBe(9611);
+      expect(gap(month(0))).toBeNull();
+      // A line with no name we know is asked about, by its print, and only that much.
+      expect(gap(month(1600))).toMatchObject({ gapPhp: 1600 });
+      expect(gap(month(1600))?.text).toContain('on the payslip and we do not know for what (SC-023)');
+      // They named a loan no line names: that is the one.
+      expect(gap(month(5500), { loans: ['company'], loan_month: 5000, months_left: 'lt4' })).toBeNull();
+      // The payslips give only a total: the rates and the loans they named, on the payslips' own numbers.
+      expect(gap(month(0, { detail: 'total', bar: [part('unexplained', 9000), part('left', 15000)] }))).toMatchObject({ takenPhp: 9000, gapPhp: 6825 });
       // Another currency: the rates say nothing about it.
-      expect(gap(month, null, 'IDR')).toBeNull();
+      expect(gap(month(1600), {}, 'IDR')).toBeNull();
    });
    it('is one month whatever the payslips cover, and nothing when they are old or cover less', () => {
       const now = Date.parse('2026-12-16T00:00:00Z');

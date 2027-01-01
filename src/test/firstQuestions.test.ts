@@ -147,6 +147,34 @@ describe('a new borrower', () => {
       expect(text()).toContain('the connect page');
    });
 
+   it('with kids, one more row in place: how many are in school, never more than the kids, saved, and only told that it was answered', async () => {
+      await open(ConnectPage);
+      const row = (id: string) => host.querySelector(`[data-testid="${id}"]`);
+      const pick = (id: string, n: string) => tap((b) => Boolean(b.closest(`[data-testid="${id}"]`)) && b.textContent === n);
+      expect(row('about-in-school')).toBeNull();
+      await pick('about-kids', '0');
+      expect(row('about-in-school')).toBeNull();
+      await pick('about-kids', '3');
+      expect(row('about-in-school')?.textContent).toBe('How many are in school?0123');
+      await pick('about-in-school', '3');
+      // Fewer kids: the answer does not fit any more.
+      await pick('about-kids', '2');
+      expect(row('about-in-school')?.querySelector('[aria-checked="true"]')).toBeNull();
+      await pick('about-in-school', '1');
+      await answerAbout();
+      expect(w.saves[0]).toEqual(['save_about_you', { p_gender: 'female', p_age: 31, p_kids: 2, p_others: 2, p_kids_in_school: 1 }]);
+      const sent = w.events.find(([, e]) => e.action === 'answered')![1];
+      expect(sent).toMatchObject({ school_answered: true });
+      expect(Object.keys(sent).filter((k) => /school/.test(k))).toEqual(['school_answered']);
+   });
+
+   it('a server from before this question: everything else is still saved', async () => {
+      const { saveAboutYou } = await import('@/lib/aboutYou');
+      w.failSaves = 1;
+      expect(await saveAboutYou({ gender: 'female', age: 31, kids: 2, others: 1, kidsInSchool: 1 })).toBe(true);
+      expect(w.saves).toEqual([['save_about_you', { p_gender: 'female', p_age: 31, p_kids: 2, p_others: 1 }]]);
+   });
+
    it('says yes: asked who, and saved with the name; no name yet says what is missing', async () => {
       w.about = true;
       await open(ConnectPage);
@@ -237,7 +265,7 @@ describe('a new borrower', () => {
       const place = { source: 'signup', where: 'connect', has_account: true };
       expect(mine).toEqual([
          ['about_you_step', { action: 'shown', ...place }],
-         ['about_you_step', { action: 'answered', ...place, gender: 'female', age: 31, kids: 2, others: 2 }],
+         ['about_you_step', { action: 'answered', ...place, gender: 'female', age: 31, kids: 2, others: 2, school_answered: false }],
          ['household_pledge_step', { action: 'shown', ...place }],
          ['household_pledge_step', { action: 'answered', ...place, declared: false }]
       ]);

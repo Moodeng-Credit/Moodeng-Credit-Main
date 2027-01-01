@@ -22,7 +22,6 @@ import {
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-import { pickedPurpose } from '@/app/admin/scorecard/emmaChecklist';
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
 import { isClosedOldLoan } from '@/app/admin/adminStatus';
@@ -39,6 +38,7 @@ import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { pickedPurpose } from '@/app/admin/scorecard/emmaChecklist';
 import StuckLine from '@/app/admin/stuck/StuckLine';
 import TeamNotes from '@/app/admin/TeamNotes';
 import { noteRecentPerson } from '@/app/admin/trail/recentPeople';
@@ -898,7 +898,7 @@ function Income({ d }: { d: Dossier }) {
          <Row label="About them">{u.income_description}</Row>
          <Row label="Age / kids">
             {u.about_age || u.about_kids
-               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
+               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_kids && u.about_kids_in_school != null ? ` (${u.about_kids_in_school} in school)` : ''}${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
          <Row label="Lives with someone on Moodeng">

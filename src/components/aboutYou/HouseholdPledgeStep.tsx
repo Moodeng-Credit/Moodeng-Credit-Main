@@ -84,7 +84,13 @@ const COPY = {
 const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestionsPlace, extra?: Record<string, unknown>) => {
    try {
       // source as it always was. With has_account the counts from before 2027-01-02, when sign-up asked this first, stay apart.
-      posthog.capture('household_pledge_step', { action, source: where === 'screen' ? 'screen' : 'signup', where, has_account: true, ...extra });
+      posthog.capture('household_pledge_step', {
+         action,
+         source: where === 'screen' ? 'screen' : 'signup',
+         where,
+         has_account: true,
+         ...extra
+      });
    } catch {
       // Analytics must never block the step.
    }
@@ -92,7 +98,8 @@ const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestio
 
 const INK = 'text-[#3b2f4a] dark:text-[#f5f0ff]';
 /** Two short sentences on a button: broken evenly when they don't fit on one line. */
-const ANSWER = 'text-balance py-2.5 leading-[22px] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[6px] focus-visible:outline-[#6b55f7]';
+const ANSWER =
+   'text-balance py-2.5 leading-[22px] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[6px] focus-visible:outline-[#6b55f7]';
 
 /** One of the two things they agree to: whole, in view, with a drawn tick. Not a box they filled in. */
 function PledgeLine({ children }: { children: string }) {
@@ -227,10 +234,21 @@ export default function HouseholdPledgeStep({ where, onDone }: { where: FirstQue
                         ) : null}
                         <div className="mt-3 flex flex-col gap-2">
                            {problem}
-                           <PrimaryButton busy={saving === 'yes'} className={ANSWER} data-testid="pledge-agree" disabled={saving !== null} type="submit">
+                           <PrimaryButton
+                              busy={saving === 'yes'}
+                              className={ANSWER}
+                              data-testid="pledge-agree"
+                              disabled={saving !== null}
+                              type="submit"
+                           >
                               {saving === 'yes' ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.agree}
                            </PrimaryButton>
-                           <GhostButton className={ANSWER} data-testid="pledge-no" disabled={saving !== null} onClick={() => void agree(false)}>
+                           <GhostButton
+                              className={ANSWER}
+                              data-testid="pledge-no"
+                              disabled={saving !== null}
+                              onClick={() => void agree(false)}
+                           >
                               {onlyMe}
                            </GhostButton>
                         </div>
@@ -247,7 +265,12 @@ export default function HouseholdPledgeStep({ where, onDone }: { where: FirstQue
                         >
                            {onlyMe}
                         </PrimaryButton>
-                        <GhostButton className={ANSWER} data-testid="pledge-yes" disabled={saving !== null} onClick={() => setSomeone(true)}>
+                        <GhostButton
+                           className={ANSWER}
+                           data-testid="pledge-yes"
+                           disabled={saving !== null}
+                           onClick={() => setSomeone(true)}
+                        >
                            {copy.yes}
                         </GhostButton>
                      </div>
