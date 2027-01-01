@@ -19,8 +19,8 @@ export const LIMITS = {
    hours: 48,
    // Cloudflare takes 20,000 files in one version on our plan (Workers Free) and 25 MiB in one file, and names no limit for all of them together:
    // https://developers.cloudflare.com/workers/platform/limits/ (2027-01-01). Over it an upload fails, so we stay well under.
-   // A build is about 2,500 files, and about 600 of them get a new name each time the app changes: this holds about 12 such builds (11 hours on a day
-   // with 40 releases). Every page that reloaded had been open for under 6 hours, so twice that is kept and a release stays quick.
+   // A build is about 2,500 files. Since the first load is in files of its own (scripts/stableChunks.ts), one changed page gives 3 of them a new name
+   // and a changed shared file about 450 (it was 600 for any change). Every page that reloaded had been open for under 6 hours.
    files: 10_000,
    fileBytes: 24 * 1024 * 1024,
    // Ours, not Cloudflare's: what a release hands from one job to the next must stay quick.
