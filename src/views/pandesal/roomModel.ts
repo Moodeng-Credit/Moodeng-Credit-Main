@@ -7,6 +7,12 @@ export const ROOM_ART = (name: string) => `/pandesal/room/${name}.webp`;
 /** The picture that stands in the room (the curtains hang on a rod as wide as the window there). */
 export const roomPieceArt = (id: RoomId) => ROOM_ART(id === 'curtains' ? 'curtains-window' : id);
 
+/** Hours and minutes in Manila. */
+export const manilaTime = (now = Date.now()) => {
+   const m = Math.floor((now + 8 * 3_600_000) / 60_000) % 1440;
+   return { h: Math.floor(m / 60), m: m % 60 };
+};
+
 export const roomName = (lang: PdlLang, id: RoomId) => ht(lang, `r_${id}`);
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

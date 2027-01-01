@@ -188,7 +188,7 @@ const modalProps = (extra: Record<string, unknown> = {}) => ({
    handleSubmit: vi.fn(),
    isSubmitting: false,
    availableCreditLimit: 20,
-   startOnReferralStep: false,
+   offersInviteCode: false,
    requireBorrowerContextStep: false,
    // Approved through the call flow already: no call to book at the send.
    loanFlow: 'approval',

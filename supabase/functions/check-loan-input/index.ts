@@ -23,6 +23,7 @@ import { onceDeps, readStatementOnce } from '../_shared/statementReadOnce.ts';
 // HOOK: statement step
 import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
+import { chatTokens, logAiUsage } from '../_shared/aiUsage.ts';
 import { chatFetch } from '../_shared/mainAi.ts';
 
 const corsHeaders = {
@@ -269,6 +270,7 @@ const readDeepSeek = async ({
       return { verdict: null, failure: 'error', status: aiRes.status };
    }
    const data = await aiRes.json();
+   logAiUsage('loan_input_check', DEEPSEEK_MODEL, chatTokens(data));
    const content: string = data?.choices?.[0]?.message?.content ?? '';
    const verdict = parseVerdict(content);
    if (!verdict) {

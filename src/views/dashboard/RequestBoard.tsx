@@ -3412,7 +3412,7 @@ function RequestBoard$() {
                         }
                         canUseReferralBoost={canUseReferralBoost && !isIndo}
                         loanFlow={loanFlow}
-                        startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo && !hasInviter}
+                        offersInviteCode={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo && !hasInviter}
                         resume={loanRequestResume}
                         onFlowStateChange={handleLoanRequestFlowStateChange}
                         onVerifyToSend={handleVerifyToSend}

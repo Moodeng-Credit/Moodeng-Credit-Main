@@ -8,13 +8,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { RollIcon } from '@/views/pandesal/art';
-import { BAKERY_PATH, EARN_HASH } from '@/views/pandesal/entry';
+import { BAKERY_PATH, EARN_HASH, WAIT_HUB_PATH } from '@/views/pandesal/entry';
 import { useGoal } from '@/views/pandesal/goal';
 import '@/views/pandesal/purse.css';
 import { bt, ht, type PdlLang } from '@/views/pandesal/strings';
 import { getView, goalThing, nearestLine, nearestThing, type Thing, type ThingId } from '@/views/pandesal/things';
 import type { WardrobeId } from '@/views/pandesal/types';
 import { useBuyThing, useThings } from '@/views/pandesal/useThings';
+import { rushText } from '@/views/tansan/rush/strings';
 
 /** "Make this my goal", or "Your goal" (tapped again, it is none). */
 export function GoalButton({ thing, lang }: { thing: Thing; lang: PdlLang }) {
@@ -51,7 +52,20 @@ export const Bar = ({ have, price }: { have: number; price: number }) => (
    </span>
 );
 
-function Row({ t, have, lang, b }: { t: Thing; have: number; lang: PdlLang; b: ReturnType<typeof useBuyThing> }) {
+function Row({
+   t,
+   have,
+   lang,
+   b,
+   onRoom
+}: {
+   t: Thing;
+   have: number;
+   lang: PdlLang;
+   b: ReturnType<typeof useBuyThing>;
+   /** To her room, where the thing just bought arrives. */
+   onRoom: () => void;
+}) {
    const yes = useRef<HTMLButtonElement>(null);
    const asked = b.ask === t.id && !t.owned;
    useEffect(() => {
@@ -114,7 +128,14 @@ function Row({ t, have, lang, b }: { t: Thing; have: number; lang: PdlLang; b: R
                         {bt(lang, 'wWearNow')}
                      </button>
                   ) : (
-                     <span className="wyg-mine">{t.kind === 'hat' ? bt(lang, 'wWearing') : ht(lang, 'roomIn')}</span>
+                     <span className="wyg-mine">
+                        {t.kind === 'hat' ? bt(lang, 'wWearing') : ht(lang, 'roomIn')}
+                        {t.kind === 'room' && b.bought === t.id ? (
+                           <button type="button" className="wyg-see" onClick={onRoom} data-testid="sheet-room">
+                              {rushText(lang, 'giftSee')}
+                           </button>
+                        ) : null}
+                     </span>
                   )
                ) : !t.gift && more <= 0 ? (
                   <button
@@ -186,6 +207,7 @@ function GetSheet({ have, lang, onSpend, onClose }: { have: number; lang: PdlLan
    };
    /** Leaves for another page: the sheet's own step in the history is used up by it, so "back" comes to the page under it. */
    const leave = (to: string) => navigate(to, { replace: Boolean((window.history.state as { sheet?: boolean } | null)?.sheet) });
+   const toRoom = () => (here === WAIT_HUB_PATH ? onClose() : leave(WAIT_HUB_PATH));
    const how = () => {
       if (here !== BAKERY_PATH) return leave(`${BAKERY_PATH}#${EARN_HASH}`);
       onClose();
@@ -231,7 +253,7 @@ function GetSheet({ have, lang, onSpend, onClose }: { have: number; lang: PdlLan
                         <h3>{bt(lang, 'getNow')}</h3>
                         <ul>
                            {now.map((t) => (
-                              <Row key={t.id} t={t} have={have} lang={lang} b={b} />
+                              <Row key={t.id} t={t} have={have} lang={lang} b={b} onRoom={toRoom} />
                            ))}
                         </ul>
                      </section>
@@ -244,14 +266,14 @@ function GetSheet({ have, lang, onSpend, onClose }: { have: number; lang: PdlLan
                      <section data-get="next">
                         <h3>{bt(lang, next.goal ? 'goalMine' : 'getNext')}</h3>
                         <ul>
-                           <Row t={next.thing} have={have} lang={lang} b={b} />
+                           <Row t={next.thing} have={have} lang={lang} b={b} onRoom={toRoom} />
                         </ul>
                      </section>
                   ) : null}
                   {v.gifts.length ? (
                      <ul data-get="gifts">
                         {v.gifts.map((t) => (
-                           <Row key={t.id} t={t} have={have} lang={lang} b={b} />
+                           <Row key={t.id} t={t} have={have} lang={lang} b={b} onRoom={toRoom} />
                         ))}
                      </ul>
                   ) : null}

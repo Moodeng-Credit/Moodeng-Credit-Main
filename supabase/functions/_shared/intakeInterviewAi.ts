@@ -13,6 +13,7 @@ import { withToday } from './aiToday.ts';
 import { readerKeepsItsPrompt, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { type AiRead, EXPLAIN_REASONS, type ExplainReason, FACTS, type FollowTemplate, type VideoRead } from './intakeInterview.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { chatFetch } from './mainAi.ts';
 import { firstAnswer } from './firstAnswer.ts';
 
@@ -46,6 +47,7 @@ const deepseekJson = async (system: string, user: string, maxTokens: number, dep
       }, deps.fetch ?? fetch);
       if (!res.ok) return { data: null, error: `http_${res.status}` };
       const reply = await res.json();
+      logAiUsage('intake_interview', MODEL, chatTokens(reply));
       const content = reply?.choices?.[0]?.message?.content;
       if (typeof content !== 'string' || !content.trim()) return { data: null, error: 'empty' };
       try {

@@ -191,7 +191,8 @@ interface LoanRequestModalProps {
    canUseReferralBoost?: boolean;
    requireBorrowerContextStep?: boolean;
    startOnBorrowerContextStep?: boolean;
-   startOnReferralStep?: boolean;
+   /** Nobody invited them yet: the small "Have an invite code?" link on the first card (until 2027-01-01 a card of its own). */
+   offersInviteCode?: boolean;
    /** Which borrower flow is live (useLoanFlow in RequestBoard). Defaults to 'open' — no gate. */
    loanFlow?: LoanFlow;
    /**
@@ -943,7 +944,7 @@ export default function LoanRequestModal({
    canUseReferralBoost = true,
    requireBorrowerContextStep = true,
    startOnBorrowerContextStep = false,
-   startOnReferralStep = true,
+   offersInviteCode = true,
    loanFlow = 'open',
    resume = null,
    onFlowStateChange,
@@ -1013,11 +1014,11 @@ export default function LoanRequestModal({
    const [activeTooltip, setActiveTooltip] = useState<TooltipId | null>(null);
    // Skip the referral card for a borrower already waiting on the team (gated flows) — also on the
    // very first paint, not just after the open-reset effect runs.
-   const [showReferralStep, setShowReferralStep] = useState(
-      startOnReferralStep && !(loanFlow !== 'open' && user.loanAccessStatus === 'pending')
-   );
+   const [showReferralStep, setShowReferralStep] = useState(false);
    const [referralCode, setReferralCode] = useState('');
    const [appliedReferral, setAppliedReferral] = useState<AppliedReferralCode | null>(null);
+   // The server said somebody invited them already: the link has nothing left to ask.
+   const [inviteSettled, setInviteSettled] = useState(false);
    const [referralCodeError, setReferralCodeError] = useState('');
    // A friend's invite code (not an admin promo code): links them as the inviter, no limit boost.
    const [friendInviteCode, setFriendInviteCode] = useState<string | null>(null);
@@ -1055,19 +1056,41 @@ export default function LoanRequestModal({
    // device: require them here too, whatever else reaches them (George, 2026-10-19). Blocked ones aren't
    // asked again (the step makes them optional), and Facebook's browser / iPhone Safari can't show them.
    const [pushOffHere, setPushOffHere] = useState(false);
+   // 'yes' once the line above is an answer and not only its start value.
+   const [pushKnown, setPushKnown] = useState<'no' | 'yes' | 'failed'>('no');
    useEffect(() => {
-      if (!isPushSupported() || !isPushConfigured() || getPushPermission() === 'denied') return undefined;
+      if (!isPushSupported() || !isPushConfigured() || getPushPermission() === 'denied') {
+         setPushKnown('yes');
+         return undefined;
+      }
       let cancelled = false;
       hasActivePushSubscription()
          .then((on) => {
-            if (!cancelled) setPushOffHere(!on);
+            if (cancelled) return;
+            setPushOffHere(!on);
+            setPushKnown('yes');
          })
-         .catch(() => undefined);
+         .catch(() => !cancelled && setPushKnown('failed'));
       return () => {
          cancelled = true;
       };
    }, [user.id]);
    const needsReminders = (onlyEmail || pushOffHere) && Boolean(user.hasVerifiedContact);
+   // The same switch ContactsStep reads: false = it asks for no WhatsApp. null = not answered yet; no answer = as if it asks.
+   const [whatsappAsked, setWhatsappAsked] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (!isOpen) return undefined;
+      let cancelled = false;
+      void Promise.resolve(getSupabaseBrowserClient().rpc('get_whatsapp_reminders_enabled')).then(
+         ({ data, error }) => {
+            if (!cancelled) setWhatsappAsked(error || data !== false);
+         },
+         () => !cancelled && setWhatsappAsked(true)
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, [isOpen]);
    useEffect(() => {
       if (!user.id) return undefined;
       let cancelled = false;
@@ -1368,6 +1391,13 @@ export default function LoanRequestModal({
    // Before the ID check too (verifyAtSubmit): the referral card is where a code gets entered.
    const canOfferReferral = (isVerified || verifyAtSubmit) && canUseReferralBoost && !isIdLoan;
    const shouldShowReferralStep = showReferralStep && canOfferReferral;
+   const showInviteLink =
+      offersInviteCode &&
+      canOfferReferral &&
+      !hasAppliedReferralCode &&
+      !inviteSettled &&
+      !showReferralStep &&
+      !(loanFlow !== 'open' && user.loanAccessStatus === 'pending');
    const canContinueBorrowerContext = Boolean(
       borrowerContext.incomeSetup &&
       readPaydayWindow(borrowerContext.paydayWindow).exact &&
@@ -1417,7 +1447,12 @@ export default function LoanRequestModal({
    // Indonesia track: Telegram + WhatsApp + Messenger were verified in /id/onboarding.
    // Every request needs both lines on the account (George, 2026-11-15): Messenger with its ID (sent the
    // code) AND a confirmed WhatsApp. Whoever is missing either does the step; once both are saved it's skipped.
-   const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
+   // Messenger is there, reminders are in order, and WhatsApp is not asked for at all now (its switch is off): the step would
+   // hold one green card and a Continue. Only when all of that is known; else it shows, as before.
+   const contactsAskNothing = Boolean(user.hasMessengerLink) && whatsappAsked === false && pushKnown === 'yes' && !needsReminders;
+   const contactsUnknown = Boolean(user.hasMessengerLink) && (whatsappAsked === null || pushKnown === 'no');
+   const needsContactsStep =
+      !isIdLoan && contactSteps.contacts && !contactsAskNothing && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
    // Contact lines BEFORE the statement / income front step (George, 2026-12-12): a returning borrower was sent
    // off for proof of income first, waited on the team, and would only then have met the WhatsApp step. Everything
    // that decides whether they can send at all comes first; the income screens are the last stop.
@@ -1431,10 +1466,10 @@ export default function LoanRequestModal({
       !isLoanAccessRejected &&
       !needsLoanAccessConnect;
    useEffect(() => {
-      if (!isOpen || !contactsBeforeFront || showContactsStep) return;
+      if (!isOpen || !contactsBeforeFront || contactsUnknown || showContactsStep) return;
       setContactsFirst(true);
       setShowContactsStep(true);
-   }, [isOpen, contactsBeforeFront, showContactsStep]);
+   }, [isOpen, contactsBeforeFront, contactsUnknown, showContactsStep]);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
 
@@ -1588,13 +1623,12 @@ export default function LoanRequestModal({
          return;
       }
 
-      // A borrower already waiting on the team (gated flows) goes straight to their "reviewing"
-      // card — not back through the referral card first.
-      const isWaitingOnTeam = loanFlow !== 'open' && user.loanAccessStatus === 'pending';
-      // Reloaded in the middle: the invite question and "Why now?" were answered already, and the answers are still theirs.
+      // Reloaded in the middle: the invite code and "Why now?" they gave are still theirs.
       const inviteBefore = readKept<{ referral: typeof appliedReferral }>('loan:invite');
       const whyBefore = readKept<WhyNowAnswer>('loan:answered-why');
-      setShowReferralStep(startOnReferralStep && canOfferReferral && !isWaitingOnTeam && !inviteBefore);
+      // The code card opens from its link only.
+      setShowReferralStep(false);
+      setInviteSettled(false);
       setShowBorrowerContextStep(startOnBorrowerContextStep);
       setBioPage(1);
       setIncomeGate(null);
@@ -1636,16 +1670,15 @@ export default function LoanRequestModal({
       reason,
       isIdLoan,
       startOnBorrowerContextStep,
-      startOnReferralStep,
       user.displayName,
       user.username,
       loanFlow,
       user.loanAccessStatus
    ]);
-   // After the effect above, which reads it at open: past the invite question, with the code they gave.
+   // After the effect above, which reads it at open: the code they gave.
    useEffect(() => {
-      if (isOpen) writeKept('loan:invite', showReferralStep ? null : { referral: appliedReferral });
-   }, [isOpen, showReferralStep, appliedReferral]);
+      if (isOpen) writeKept('loan:invite', appliedReferral ? { referral: appliedReferral } : null);
+   }, [isOpen, appliedReferral]);
 
    // Back from the ID check with the terms they'd already sent off: send them now, through the same
    // submit path as a tap (so every check — limit, reason, bio, location — still runs and can stop it
@@ -2123,6 +2156,7 @@ export default function LoanRequestModal({
                setReferralCode('');
                setReferralCodeError('');
                setShowReferralStep(false);
+               setInviteSettled(true);
                return true;
             }
             if (result !== 'invalid_code') {
@@ -2139,6 +2173,7 @@ export default function LoanRequestModal({
             setReferralCode('');
             setReferralCodeError('');
             setShowReferralStep(false);
+            setInviteSettled(true);
             return true;
          }
          if (error) throw error;
@@ -3013,14 +3048,7 @@ export default function LoanRequestModal({
       }
    };
 
-   // Back from the Connect step returns to the referral card when there is one, else closes.
-   const handleConnectBack = () => {
-      if (canOfferReferral) {
-         setShowReferralStep(true);
-         return;
-      }
-      onClose();
-   };
+   const handleConnectBack = () => onClose();
 
    const handleBorrowerContextBack = () => {
       // From bio page 2, Back returns to page 1; from page 1, Back returns to the terms step.
@@ -3143,8 +3171,30 @@ export default function LoanRequestModal({
          return;
       }
 
-      if (shouldClose || shouldCancelReferral) onClose();
+      // The code card was opened from the form: swiping it away goes back there, never out of the form.
+      if (shouldCancelReferral) return setShowReferralStep(false);
+      if (shouldClose) onClose();
    };
+
+   // The first card of the form: "Let's connect", their payday, or the terms.
+   const onFirstCard =
+      !privacyConsent.needed &&
+      (needsLoanAccessConnect ||
+         !(
+            isLoanAccessGated ||
+            showJobStep ||
+            showContactsStep ||
+            papersStep ||
+            showVideoAnswers ||
+            showSecondContact ||
+            showIncomeAsk ||
+            showIncomeGate ||
+            showSickStep ||
+            showSocialStep ||
+            showVideoCallStep ||
+            showBorrowerContextStep ||
+            (!showPaydayFirst && (showWhyNowStep || showFrontStep))
+         ));
 
    return (
       <div
@@ -3277,6 +3327,18 @@ export default function LoanRequestModal({
                </button>
             </header>
 
+            {showInviteLink && onFirstCard ? (
+               <div className={`-mb-3 flex shrink-0 justify-end px-5 ${needsLoanAccessConnect ? 'bg-[#f3ecff] dark:bg-[#211735]' : ''}`}>
+                  <button
+                     className="min-h-[44px] text-[15px] font-semibold text-md-primary-1200 underline underline-offset-4 dark:text-[#c4b5fd]"
+                     data-testid="loan-invite-link"
+                     onClick={() => setShowReferralStep(true)}
+                     type="button"
+                  >
+                     Have an invite code?
+                  </button>
+               </div>
+            ) : null}
             {privacyConsent.needed ? (
                <PrivacyConsentCard
                   embedded
@@ -3371,9 +3433,16 @@ export default function LoanRequestModal({
                      {isApplyingReferralCode ? 'Checking code...' : referralPrimaryActionText}
                   </button>
 
-                  <p className="text-center text-md-b3 font-normal text-md-neutral-1200 dark:text-[#c9bfd6]">
-                     No code needed. You can continue normally.
-                  </p>
+                  {/* A code that is refused never holds them here. */}
+                  {hasAppliedReferralCode ? null : (
+                     <button
+                        className="min-h-[44px] w-full text-center text-[16px] font-semibold text-[#594d65] dark:text-[#d9cfe8]"
+                        onClick={() => setShowReferralStep(false)}
+                        type="button"
+                     >
+                        Back
+                     </button>
+                  )}
                </div>
             ) : isLoanAccessPending ? (
                <LoanAccessPendingCard mode={connectMode} withEmma={hasReferral} userId={user.id} onClose={onClose} />

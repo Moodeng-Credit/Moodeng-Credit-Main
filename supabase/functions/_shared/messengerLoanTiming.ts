@@ -38,6 +38,7 @@ import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, nextDayStartAt, pastDueAt } from './loanDeadline.ts';
 import { rewardDueDate } from './rewardDueDate.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId, oldLoanLeft } from './loanAccess.ts';
@@ -348,6 +349,7 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
       });
       if (!res.ok) return null;
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+      logAiUsage('messenger_loan_timing', GEMINI_MODEL, geminiTokens(json));
       const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       const intent = (JSON.parse(out || '{}') as { intent?: string }).intent;
       return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'how' || intent === 'limit' || intent === 'other' ? intent : null;

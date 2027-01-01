@@ -7,6 +7,7 @@ import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query
 import { newTradeKey } from '@/views/pandesal/api';
 import { PANDESAL_KEYS, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { useGoal } from '@/views/pandesal/goal';
+import { addArrival } from '@/views/pandesal/moo/arrivals';
 import { bt, type PdlLang } from '@/views/pandesal/strings';
 import { type Thing, type ThingId, thingsOf } from '@/views/pandesal/things';
 import type { RoomId, WardrobeId, WardrobeState } from '@/views/pandesal/types';
@@ -93,6 +94,7 @@ export const useBuyThing = (lang: PdlLang, onSpend?: (spend: number) => void) =>
             items: old.items.map((i) => (i.id === got ? { ...i, owned: true } : i)),
             ...(old.room ? { room: old.room.map((i) => (i.id === got ? { ...i, owned: true } : i)) } : {})
          }));
+         if (t.kind === 'room') addArrival(got as RoomId); // it drops into her room the next time the room is seen
          if (goal.id === got) goal.set(null);
          onSpend?.(r.spend);
          reread(PANDESAL_KEYS.entry, PANDESAL_KEYS.summary, PANDESAL_KEYS.shelf, PANDESAL_KEYS.today);

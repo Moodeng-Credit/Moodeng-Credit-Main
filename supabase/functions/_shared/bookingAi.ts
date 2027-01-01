@@ -1,4 +1,5 @@
 import { withToday } from './aiToday.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch } from './mainAi.ts';
 // The two AI steps of the Messenger call-booking bot, on DeepSeek v4-flash (no thinking, JSON mode):
 //   readCallTime: "bukas after 6pm" → the time windows the borrower means, in their own zone
@@ -34,6 +35,7 @@ const ask = async (system: string, user: string, maxTokens: number): Promise<{ d
       });
       if (!res.ok) return { data: null, ms: Date.now() - t0, error: `${aiName(res)} ${res.status}` };
       const reply = await res.json();
+      logAiUsage('booking_ai', MODEL, chatTokens(reply));
       return { data: JSON.parse(reply?.choices?.[0]?.message?.content ?? '{}'), ms: Date.now() - t0 };
    } catch (err) {
       return { data: null, ms: Date.now() - t0, error: err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'unreachable' };

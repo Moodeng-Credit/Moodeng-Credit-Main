@@ -1,87 +1,36 @@
-import { Check } from 'lucide-react';
+import { Globe } from 'lucide-react';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 
-const PICKER_COPY: Record<LocaleCode, { title: string; body: string; suggested: string }> = {
-   en: {
-      title: 'Choose your language',
-      body: 'You can change it anytime in Account settings.',
-      suggested: 'Suggested'
-   },
-   fil: {
-      title: 'Piliin ang wika mo',
-      body: 'Puwede mo itong palitan anumang oras sa Account settings.',
-      suggested: 'Suggested'
-   },
-   id: {
-      title: 'Pilih bahasa kamu',
-      body: 'Kamu bisa menggantinya kapan saja di Pengaturan akun.',
-      suggested: 'Disarankan'
-   },
-   th: {
-      title: 'เลือกภาษาของคุณ',
-      body: 'คุณเปลี่ยนภาษาได้ทุกเมื่อในการตั้งค่าบัญชี',
-      suggested: 'แนะนำ'
-   },
-   vi: {
-      title: 'Chọn ngôn ngữ của bạn',
-      body: 'Bạn có thể đổi bất cứ lúc nào trong Cài đặt tài khoản.',
-      suggested: 'Gợi ý'
-   }
+const LABEL: Record<LocaleCode, string> = {
+   en: 'Choose your language',
+   fil: 'Piliin ang wika mo',
+   id: 'Pilih bahasa kamu',
+   th: 'เลือกภาษาของคุณ',
+   vi: 'Chọn ngôn ngữ của bạn'
 };
 
-// First onboarding screen: every language in its own script, the visitor's likely language
-// (browser region / time zone) marked "Suggested". Picking one switches the whole app at once.
-// `compact`: no card, smaller chips, for the open space beside the hippo, so "Get started" fits on
-// a phone screen without scrolling (George, 2026-10-18).
-export function OnboardingLanguagePicker({ compact = false }: { compact?: boolean }) {
-   const { chooseLocale, locale, locales, suggestedLocale } = useLocalization();
-   const copy = PICKER_COPY[locale] ?? PICKER_COPY.en;
-
+/** The language, quiet in the corner of the first page after sign-up. The phone's own list opens; the app changes at once. */
+export function OnboardingLanguagePicker() {
+   const { chooseLocale, locale, locales } = useLocalization();
    return (
-      <section
-         aria-labelledby="onboarding-language-title"
-         className={
-            compact
-               ? 'flex flex-col gap-md-1 min-w-0 flex-1'
-               : 'flex flex-col gap-md-2 w-full rounded-[12px] border border-md-neutral-300 bg-white dark:bg-white/5 p-md-4'
-         }
+      <label
+         className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-md-neutral-500 px-3 text-[15px] font-semibold text-md-neutral-1400 focus-within:ring-2 focus-within:ring-md-primary-900 dark:border-white/20 dark:text-[#d9cfe8]"
          data-i18n-skip
       >
-         <div className="flex flex-col gap-md-0">
-            <h3 id="onboarding-language-title" className={compact ? 'text-md-b2 font-semibold text-md-heading' : 'text-md-h5 text-md-heading'}>
-               {copy.title}
-            </h3>
-            {compact ? null : <p className="text-md-b2 text-md-neutral-700">{copy.body}</p>}
-         </div>
-         <div className={compact ? 'flex flex-wrap gap-1.5' : 'flex flex-wrap gap-md-1'} role="group" aria-labelledby="onboarding-language-title">
-            {locales.map((language) => {
-               const isActive = language.code === locale;
-               const isSuggested = language.code === suggestedLocale && !isActive;
-               return (
-                  <button
-                     key={language.code}
-                     type="button"
-                     lang={language.htmlLang}
-                     aria-pressed={isActive}
-                     onClick={() => chooseLocale(language.code)}
-                     className={`inline-flex items-center gap-1 rounded-md-pill ${compact ? 'px-2.5 py-1 text-md-b3' : 'px-md-3 py-md-1 text-md-b2'} font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-300 ${
-                        isActive
-                           ? 'bg-md-primary-1200 text-white'
-                           : 'border border-md-neutral-600 bg-white text-md-neutral-1400 hover:border-md-primary-900 dark:bg-transparent dark:text-md-neutral-300'
-                     }`}
-                  >
-                     {isActive ? <Check aria-hidden="true" size={14} strokeWidth={3} /> : null}
-                     <span>{language.label}</span>
-                     {isSuggested ? (
-                        <span className="rounded-md-sm bg-md-primary-300 px-1.5 text-md-b4 font-semibold text-md-primary-1200">
-                           {PICKER_COPY[language.code].suggested}
-                        </span>
-                     ) : null}
-                  </button>
-               );
-            })}
-         </div>
-      </section>
+         <Globe aria-hidden="true" className="size-[18px] shrink-0" strokeWidth={2} />
+         <select
+            aria-label={LABEL[locale] ?? LABEL.en}
+            className="min-h-[44px] max-w-[104px] cursor-pointer bg-transparent text-[16px] font-semibold outline-none dark:[&>option]:bg-[#1a1425]"
+            onChange={(event) => void chooseLocale(event.target.value as LocaleCode)}
+            value={locale}
+         >
+            {locales.map((language) => (
+               <option key={language.code} lang={language.htmlLang} value={language.code}>
+                  {language.label}
+               </option>
+            ))}
+         </select>
+      </label>
    );
 }
