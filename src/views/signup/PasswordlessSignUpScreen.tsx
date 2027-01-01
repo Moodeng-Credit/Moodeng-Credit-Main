@@ -133,7 +133,15 @@ export default function PasswordlessSignUpScreen({
       return <Loading />;
    }
 
-   const codeForm = <PasswordlessAuthForm mode="signup" inApp={inApp} initialEmail={initialEmail} initialChannel={askedChannel ?? initialChannel} focusOnOpen={openedByTap} />;
+   const codeForm = (
+      <PasswordlessAuthForm
+         mode="signup"
+         inApp={inApp}
+         initialEmail={initialEmail}
+         initialChannel={askedChannel ?? initialChannel}
+         focusOnOpen={openedByTap}
+      />
+   );
    const orDivider = <DividerWithText text="OR" lineColor="#9285A0" textColor="#877897" className="my-6" />;
 
    return (

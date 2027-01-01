@@ -167,7 +167,12 @@ export function BorrowerContextLoanStep({
    }, [fieldNote]);
    const noteUnder = (field: 'work' | 'situation') =>
       fieldNote?.field === field ? (
-         <p className="text-[14px] font-semibold leading-[19px] text-[#c2410c] dark:text-[#ffb38a]" data-testid="bio-note" ref={noteRef} role="alert">
+         <p
+            className="text-[14px] font-semibold leading-[19px] text-[#c2410c] dark:text-[#ffb38a]"
+            data-testid="bio-note"
+            ref={noteRef}
+            role="alert"
+         >
             {fieldNote.text}
          </p>
       ) : null;

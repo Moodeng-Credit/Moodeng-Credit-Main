@@ -65,7 +65,9 @@ vi.mock('@/store/slices/authSlice', async (real) => ({
    requestOtpCode: (arg: unknown) => ({ ask: arg }),
    verifyOtpCode: (arg: unknown) => ({ verify: arg })
 }));
-vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: () => undefined, showToastByConfig: () => undefined }) }));
+vi.mock('@/components/ToastSystem/hooks/useToast', () => ({
+   useToast: () => ({ showToast: () => undefined, showToastByConfig: () => undefined })
+}));
 vi.mock('@/lib/phoneAuth', async (real) => ({ ...(await real<object>()), isSmsLoginEnabled: () => true }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -79,7 +81,12 @@ const Where = () => h('i', { 'data-testid': 'where' }, useLocation().pathname + 
 const show = async (el: ReactElement, url = '/x') => {
    await act(async () =>
       root.render(
-         h(MemoryRouter, { initialEntries: [url], key: url }, h(Where), h(Routes, null, h(Route, { path: '/x', element: el }), h(Route, { path: '*', element: null })))
+         h(
+            MemoryRouter,
+            { initialEntries: [url], key: url },
+            h(Where),
+            h(Routes, null, h(Route, { path: '/x', element: el }), h(Route, { path: '*', element: null }))
+         )
       )
    );
    await wait(50);
@@ -243,7 +250,9 @@ describe('a button never just stays grey', () => {
    });
    it('an interview question asks for a tap first', async () => {
       const onNext = vi.fn();
-      await show(h(AskCard, { lang: 'en', said: true, busy: false, options: [{ id: 'a', label: 'Yes' }], allowType: false, onNext } as never));
+      await show(
+         h(AskCard, { lang: 'en', said: true, busy: false, options: [{ id: 'a', label: 'Yes' }], allowType: false, onNext } as never)
+      );
       await tap('Next');
       expect(at('need-line')?.textContent).toBe('Tap an answer first.');
       await tap('Yes');
