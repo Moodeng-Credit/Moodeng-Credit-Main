@@ -192,5 +192,17 @@ export const filRepay: Record<string, string> = {
    'Sending your receipt…': 'Ipinapadala ang resibo mo…',
    'I sent it. Add my receipt': 'Naipadala ko na. Ilagay ang resibo ko',
    'Copy the amount': 'Kopyahin ang halaga',
-   'Copy the number': 'Kopyahin ang numero'
+   'Copy the number': 'Kopyahin ang numero',
+   // The borrower's own choice to pay in local money (PayAbroadCard.tsx, Offer), added 2027-01-01. Needs a native check.
+   'Pay with the money you have here': 'Magbayad gamit ang perang hawak mo diyan',
+   'No GCash or PDAX where you are? Send your local money from your phone instead. We set it up with you.':
+      'Walang GCash o PDAX diyan sa iyo? Ipadala na lang ang lokal mong pera mula sa phone mo. Kami ang mag-aayos kasama ka.',
+   'Which app would you send it with?': 'Anong app ang gagamitin mo sa pagpapadala?',
+   'The amount is for today. You see the exact one before you send.':
+      'Pang-ngayong araw ang halaga. Makikita mo ang eksaktong halaga bago ka magpadala.',
+   'Asking…': 'Hinihiling…',
+   'Ask to pay this way': 'Hilingin na ganito magbayad',
+   'You asked to pay with': 'Hiniling mong magbayad gamit ang',
+   'Our team sets it up by hand. At night it can take until the morning.':
+      'Mano-mano itong inaayos ng team namin. Kapag gabi, puwedeng abutin hanggang umaga.'
 };

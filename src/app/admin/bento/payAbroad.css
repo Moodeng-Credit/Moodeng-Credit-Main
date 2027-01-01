@@ -212,3 +212,10 @@
    border-radius: 16px;
    border: 2px solid var(--bento-rice-edge);
 }
+
+/* Somebody asked on their Repay screen: said on their row, large enough to catch. */
+.abroad-asked {
+   margin-top: 6px;
+   font-size: 17px;
+   font-weight: 800;
+}

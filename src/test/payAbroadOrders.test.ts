@@ -191,6 +191,47 @@ describe('the team’s box for an order', () => {
    });
 });
 
+describe('the borrower’s own choice to pay in local money', () => {
+   const OFFER: Card = {
+      state: 'offer',
+      fiat: 'MOP',
+      apps: [
+         { app: 'M Pay', local: 281.72 },
+         { app: 'Bank Transfer', local: 283.05 }
+      ]
+   };
+
+   it('offers the apps somebody would take the money by today, each with its amount, and one plain button', async () => {
+      await show(h(PayAbroadCard, { preview: OFFER }));
+      expect(box.textContent).toContain('Pay with the money you have here');
+      const apps = [...box.querySelectorAll('[role="radio"]')];
+      expect(apps.map((b) => b.textContent)).toEqual(['M PayMOP$ 281.72', 'Bank TransferMOP$ 283.05']);
+      expect(apps.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+      // Nothing is paid by this tap: it is not the gold money button.
+      expect(box.querySelector('[data-testid="pay-abroad-ask"]')?.className).not.toContain('#ffd23f');
+      expect(box.querySelector('[data-testid="pay-abroad-sent"]')).toBeNull();
+   });
+
+   it('asks the team with the app they picked', async () => {
+      io.invoke.mockResolvedValue({ data: { ok: true }, error: null });
+      await show(h(PayAbroadCard, { preview: OFFER }));
+      const bank = [...box.querySelectorAll('[role="radio"]')].find(
+         (b) => b.getAttribute('data-app') === 'Bank Transfer'
+      ) as HTMLButtonElement;
+      await act(async () => bank.click());
+      expect(bank.getAttribute('aria-checked')).toBe('true');
+      await act(async () => (box.querySelector('[data-testid="pay-abroad-ask"]') as HTMLButtonElement).click());
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroadMine: 'ask', app: 'Bank Transfer' } });
+   });
+
+   it('after the ask says what they asked for, and not to send anything yet', async () => {
+      await show(h(PayAbroadCard, { preview: { state: 'asked', fiat: 'MOP', app: 'M Pay', local: 281.72 } }));
+      expect(text('[data-testid="pay-abroad-asked"]')).toBe('M Pay · MOP$ 281.72');
+      expect(box.textContent).toContain('Do not send anything yet.');
+      expect(box.querySelector('[data-testid="pay-abroad-number"]')).toBeNull();
+   });
+});
+
 describe('a payment on its way does not make the loan late', () => {
    const sql = readFileSync('supabase/migrations/20270102230000_pay_abroad_on_time.sql', 'utf8');
    const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
