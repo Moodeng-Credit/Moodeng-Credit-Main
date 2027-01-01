@@ -5,6 +5,9 @@ import FirstLoanCard from '@/app/screen/deal/FirstLoanCard';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { type Deal, type DealLang, type DealSign, signDeal } from '@/lib/firstLoanDeal';
 
+/** One small picture a group of the agreement, in its order: what I send, my promise, what Moodeng does, the loan. */
+const PICTURES = ['/icons/clay/folder.webp', '/intake-interview/h-heart.webp', '/icons/clay/shield.webp', '/icons/clay/coins.webp'];
+
 /** The loan card, then the agreement they sign, then the papers (src/lib/firstLoanDeal.ts). */
 export default function FirstLoanDeal({
    deal,
@@ -53,6 +56,7 @@ export default function FirstLoanDeal({
             trackPrescreenStep(failed.current > 1 ? 'papers_agreement_let_through' : 'papers_agreement_signed');
             onDone();
          }}
+         pictures={PICTURES}
          text={deal.text}
       />
    );
