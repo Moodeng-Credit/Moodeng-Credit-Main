@@ -59,6 +59,7 @@ import { documentFault, FAULT_COPY, faultSend, whyLine } from '@/lib/paperFaults
 import { maySkip } from '@/lib/paperQuestionCard';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { type MyPapers, type PaperId, PAPERS_COPY, sawWhy, SKIPPED_ANSWER } from '@/lib/papersStep';
+import { SENT_COPY } from '@/lib/sentPapers';
 import { WAIT_COPY } from '@/lib/waiting/copy';
 import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -1204,6 +1205,13 @@ export default function DocumentsPage({
                   Send another document
                </button>
             ) : null}
+
+            {/* This page knows their newest paper only. Not on the way through a form, and not where the list has no words. */}
+            {phase === 'loading' || phase === 'sending' || phase === 'closed' || fromLoan || fromVerify || otherLanguage(locale) ? null : (
+               <Link className={faultLink} data-i18n-skip={ownLang === 'fil' ? true : undefined} to="/account/papers">
+                  {SENT_COPY[ownLang].link}
+               </Link>
+            )}
          </div>
       </div>
    );
