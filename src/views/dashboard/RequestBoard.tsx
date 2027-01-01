@@ -20,6 +20,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
+import { FirstQuestionStep } from '@/components/aboutYou/FirstQuestions';
 import LimitChoiceStep from '@/components/aboutYou/LimitChoiceStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
 import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
@@ -41,6 +42,7 @@ import LoadFilm from '@/components/waiting/LoadFilm';
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useFirstQuestions } from '@/hooks/useFirstQuestions';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
@@ -1913,16 +1915,24 @@ function RequestBoard$() {
    // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
    // pay card; the loan form follows.
    const moneyNow = useMoneyNowCard(Boolean(user?.id) && isBorrower);
+   // "About you" and "Just you" before the form, for a new borrower who never met them on the way here (src/hooks/useFirstQuestions.ts).
+   const firstQuestions = useFirstQuestions(Boolean(user?.id) && isBorrower);
+   const answerFirst = (question: 'about' | 'pledge') => {
+      firstQuestions.done(question);
+      // "About you" asks for the family too.
+      if (question === 'about') familyCard.done();
+   };
    // One card at a time, in this order. The one on screen finishes first: each card's state loads on its own, and a late
    // one must not wipe out what they are typing.
    const cardsWanted = [
+      firstQuestions.step !== null ? 'first' : null,
       familyCard.show === true ? 'family' : null,
       payCard.show === true ? 'pay' : null,
       payRouteCard.show === true ? 'route' : null,
       reachCard.show === true ? 'reach' : null,
       moneyNow.mode === 'full' || moneyNow.mode === 'recheck' ? 'money' : null
-   ].filter((c): c is 'family' | 'pay' | 'route' | 'reach' | 'money' => c !== null);
-   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'reach' | 'money' | null>(null);
+   ].filter((c): c is 'first' | 'family' | 'pay' | 'route' | 'reach' | 'money' => c !== null);
+   const [cardOnScreen, setCardOnScreen] = useState<'first' | 'family' | 'pay' | 'route' | 'reach' | 'money' | null>(null);
    const card = cardTurn(cardOnScreen, isAuthenticated && isBorrower ? cardsWanted : []);
    const nowOnScreen = formOpen ? card : null;
    if (nowOnScreen !== cardOnScreen) setCardOnScreen(nowOnScreen);
@@ -3337,6 +3347,15 @@ function RequestBoard$() {
                   <LimitClaimCard inForm onClaimed={handleClaimedFirst} onClosed={claimFirst.done} />
                </CurrentLimitProvider>
             </OldLoanFirst>
+         ) : null}
+         {formOpen && card === 'first' && firstQuestions.step !== null && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            firstQuestions.step === 'wait' ? (
+               <LoanFormLoading />
+            ) : (
+               <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" key={firstQuestions.step}>
+                  <FirstQuestionStep onDone={answerFirst} step={firstQuestions.step} where="loan_form" />
+               </div>
+            )
          ) : null}
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />

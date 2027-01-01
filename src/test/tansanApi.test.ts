@@ -32,8 +32,8 @@ const t = tansanT('en');
 
 describe('API adapters (contract v1)', () => {
    it('my_pandesal: caps/games need spend on too; a refusal or junk = everything off', () => {
-      expect(parsePandesal({ ok: true, to_spend: 42, on: { spend: true, caps: true, games: false }, games: { entry: 3 } })).toEqual({ capsOn: true, gamesOn: false, toSpend: 42, games: null });
-      expect(parsePandesal({ ok: true, to_spend: null, on: { spend: false, caps: true, games: true } })).toEqual({ capsOn: false, gamesOn: false, toSpend: null, games: null });
+      expect(parsePandesal({ ok: true, to_spend: 42, on: { spend: true, caps: true, games: false }, games: { entry: 3 } })).toEqual({ capsOn: true, gamesOn: false, hubOn: false, toSpend: 42, games: null });
+      expect(parsePandesal({ ok: true, to_spend: null, on: { spend: false, caps: true, games: true } })).toEqual({ capsOn: false, gamesOn: false, hubOn: false, toSpend: null, games: null });
       expect(parsePandesal({ ok: true, to_spend: 9, on: { spend: true, games: true }, games: { entry: 3, plays_per_day: 3, plays_left: 2, pay: [8, 5, 3, 1], first_premium: 2 } })?.games).toEqual({
          entry: 3,
          playsPerDay: 3,
@@ -378,7 +378,7 @@ describe('mock server (prototype numbers, contract shapes) through the real adap
    });
    it('switch off: everything reads as off', async () => {
       const api = createMockApi(mockState({ spendOn: false, delayMs: 0, unpeeled: [{ id: 'a', design: 1 }] }));
-      expect(await api.myPandesal()).toEqual({ capsOn: false, gamesOn: false, toSpend: null, games: null });
+      expect(await api.myPandesal()).toEqual({ capsOn: false, gamesOn: false, hubOn: false, toSpend: null, games: null });
       expect((await api.myCaps()).enabled).toBe(false);
       expect(await api.gameStart('munch')).toEqual({ ok: false, reason: 'off' });
    });

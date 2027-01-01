@@ -1,11 +1,13 @@
 // Borrow or lend in one tap: the card saves the role and goes on. Everyone here is made up.
 import { act, createElement as h } from 'react';
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const world = vi.hoisted(() => ({
+   questions: vi.fn(),
    user: { id: 'u1' } as { id: string; userRole?: string },
    checked: true,
    track: { isLoading: false, isIndo: false },
@@ -21,6 +23,7 @@ vi.mock('react-redux', async (real) => ({
 }));
 vi.mock('@/store/slices/authSlice', async (real) => ({ ...(await real<object>()), updateUserRole: (role: string) => world.save(role) }));
 vi.mock('@/views/indonesia/idFlow', async (real) => ({ ...(await real<object>()), useIdTrackStatus: () => world.track }));
+vi.mock('@/hooks/useFirstQuestions', () => ({ loadFirstQuestions: (_client: unknown, id: string) => world.questions(id) }));
 vi.mock('@/lib/setupPath', () => ({ WALLET_SETUP_PATH: '/onboarding/wallet', setupPath: () => world.next() }));
 vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: world.toast }) }));
 vi.mock('@/lib/affiliateInvite', async (real) => ({ ...(await real<object>()), readParkedAffiliateInvite: () => world.invite }));
@@ -36,9 +39,13 @@ const show = () =>
    act(async () =>
       root.render(
          h(
-            MemoryRouter,
-            { initialEntries: ['/onboarding/role'] },
-            h(Routes, null, h(Route, { path: '/onboarding/role', element: h(RolePage) }), h(Route, { path: '*', element: h(Where) }))
+            QueryClientProvider,
+            { client: new QueryClient() },
+            h(
+               MemoryRouter,
+               { initialEntries: ['/onboarding/role'] },
+               h(Routes, null, h(Route, { path: '/onboarding/role', element: h(RolePage) }), h(Route, { path: '*', element: h(Where) }))
+            )
          )
       )
    );
@@ -50,6 +57,7 @@ beforeEach(() => {
    Object.assign(world, { user: { id: 'u1' }, checked: true, track: { isLoading: false, isIndo: false }, invite: null });
    world.save.mockReset().mockResolvedValue({});
    world.toast.mockReset();
+   world.questions.mockReset();
    world.next.mockReset().mockResolvedValue('/onboarding/connect');
    host = document.createElement('div');
    document.body.append(host);
@@ -70,6 +78,8 @@ describe('borrow or lend', () => {
       await tap(words);
       expect(world.save.mock.calls).toEqual([[role]]);
       expect(where()).toBe(next);
+      // "About you" is for a borrower only.
+      expect(world.questions.mock.calls).toEqual(role === 'borrower' ? [['u1']] : []);
    });
 
    it('while it saves: the card says so, and no other tap counts', async () => {

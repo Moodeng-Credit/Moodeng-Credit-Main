@@ -5,8 +5,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
-import AboutYouStep from '@/components/aboutYou/AboutYouStep';
-import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
+import { FirstQuestionStep } from '@/components/aboutYou/FirstQuestions';
 import { UnsavedLine } from '@/components/UnsavedLine';
 import BrandedVideo from '@/components/BrandedVideo';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
@@ -15,6 +14,7 @@ import DropToSend from '@/components/slide/DropToSend';
 import SlideAcross from '@/components/slide/SlideAcross';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 
+import { useFirstQuestions } from '@/hooks/useFirstQuestions';
 import { PRE_KYC_CONNECT_PATH, readPrescreenPath } from '@/hooks/usePreKycGate';
 
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
@@ -37,14 +37,12 @@ import LoadFilm from '@/components/waiting/LoadFilm';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { useLocalization } from '@/i18n/LocalizationProvider';
-import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
 import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
 import { savesSettled } from '@/lib/keptSaves';
-import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type GamingPick, passAnswerText, type PassPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
@@ -1116,43 +1114,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    useEffect(() => {
       if (ref && !preview) markCodeStepDone();
    }, [ref, preview]);
-   // First, one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
-   const [aboutAnswered, setAboutAnswered] = useState(false);
-   const [aboutOnAccount, setAboutOnAccount] = useState<boolean | null>(null);
-   useEffect(() => {
-      if (preview || !signedIn) return;
-      if (aboutYouDoneHere()) return setAboutOnAccount(true);
-      let live = true;
-      void aboutYouDoneOnAccount().then((done) => {
-         if (live) setAboutOnAccount(done);
-      });
-      return () => {
-         live = false;
-      };
-   }, [preview, signedIn]);
-   const askAbout = !preview && isAuthChecked && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
-   // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
-   const [pledgeAnswered, setPledgeAnswered] = useState(false);
-   const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
-   useEffect(() => {
-      if (preview || !signedIn) return;
-      if (householdPledgeDoneHere()) return setPledgeOnAccount(true);
-      let live = true;
-      void householdPledgeDoneOnAccount().then((done) => {
-         if (live) setPledgeOnAccount(done);
-      });
-      return () => {
-         live = false;
-      };
-   }, [preview, signedIn]);
-   const askPledge =
-      !preview &&
-      isAuthChecked &&
-      !askAbout &&
-      // Signed in: wait for "About you" to load so the two cards keep their order.
-      !(signedIn && aboutOnAccount === null) &&
-      !pledgeAnswered &&
-      (signedIn ? pledgeOnAccount === false : !householdPledgeDoneHere());
+   // First "About you" and "Just you", once per person, when they have an account (most answered right after making it).
+   const firstQuestions = useFirstQuestions(!preview);
    // The job they already gave at loan request (users.profession) fills in "What is your job?" once.
    // Only a starting value: empty or wrong, they just type, nothing waits on it.
    const jobPrefilled = useRef(false);
@@ -1995,8 +1958,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          />
       );
    }
-   if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
-   if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
+   if (firstQuestions.step !== null) return <FirstQuestionStep onDone={firstQuestions.done} step={firstQuestions.step} where="screen" />;
 
    return (
       <div className="min-h-screen bg-dv2-page">

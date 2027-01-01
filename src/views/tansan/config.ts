@@ -39,6 +39,13 @@ export const END_HOLD = 1.3;
 /** The fixed step every sim runs at. Inputs are stamped with the step index. */
 export const DT = 1 / 120;
 
+/**
+ * 3, 2, 1 in 1.8 seconds. The race's own clock still counts its 2.4 (every step of it, so what a race logs and sends is exactly
+ * what it was): before Go a step just takes three quarters of its time.
+ */
+export const COUNTDOWN_MS = 1800;
+export const stepCost = (t: number): number => (t < 0 ? (DT * COUNTDOWN_MS) / (COUNTDOWN * 1000) : DT);
+
 /** Moodeng's friends. Characters from her world, never presented as other borrowers. */
 export const RIVALS: Record<RivalId, { name: string; short: string; img: string; line: 'rivPio' | 'rivKiko' | 'rivTala' }> = {
    pio: { name: 'Pawikan Pio', short: 'Pio', img: 'r-pio.webp', line: 'rivPio' },

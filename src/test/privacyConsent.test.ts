@@ -160,11 +160,11 @@ describe('the card', () => {
 });
 
 describe('the gate on /sign-up (switch on)', () => {
-   it('asked: the card comes BEFORE the first question; the tick is recorded (where signup, this browser’s token) and the flow goes on', async () => {
+   it('asked: the card comes BEFORE making the account; the tick is recorded (where signup, this browser’s token) and the flow goes on', async () => {
       rpc.answers = { privacy_consent_state: NEEDED, privacy_consent_accept: { ok: true, version: '2026-12-01' } };
       await mount(createElement(SignUpPage));
       expect($('privacy-consent')).not.toBeNull();
-      expect(host.textContent).not.toContain('About you');
+      expect(host.textContent).not.toContain('Already have an account?');
       rpc.answers.privacy_consent_state = { ...NEEDED, needed: false };
       await click($('privacy-tick'));
       await click($('privacy-start'));
@@ -172,8 +172,9 @@ describe('the gate on /sign-up (switch on)', () => {
       expect(accept?.args).toMatchObject({ p_version: '2026-12-01', p_where: 'signup', p_locale: 'en' });
       expect((accept?.args as { p_token: string }).p_token).toBe(window.localStorage.getItem('moodeng_privacy_token'));
       expect($('privacy-consent')).toBeNull();
-      // The first question is "About you": "Who invited you?" is not asked at the start any more (2026-12-28).
-      expect(host.textContent).toContain('About you');
+      // Then she makes her account: no question before it ("Who invited you?" went on 2026-12-28, "About you" on 2027-01-01).
+      expect(host.textContent).toContain('Already have an account?');
+      expect(host.textContent).not.toContain('About you');
       expect(host.textContent).not.toContain('Who invited you?');
    });
    it('already ticked (needed false), switch off, or an odd answer: never the card', () => {
@@ -187,6 +188,7 @@ describe('the gate on /sign-up (switch on)', () => {
       has('src/views/signup/SignUpPage.tsx', '<PrivacyConsentCard version={privacy.version} where="signup"');
       has('src/app/screen/page.tsx', "where={signedIn ? 'prescreen' : code ? 'screen_code' : 'screen'}");
       has('src/app/partner/page.tsx', 'where="partner"');
+      has('src/components/aboutYou/FirstQuestions.tsx', "where={where === 'loan_form' ? 'loan_request' : 'prescreen'}");
       has('src/views/dashboard/components/LoanRequestModal.tsx', 'where="loan_request"');
    });
 });

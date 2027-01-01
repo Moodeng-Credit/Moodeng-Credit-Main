@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Loader2 } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
+
+import { loadFirstQuestions } from '@/hooks/useFirstQuestions';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
@@ -106,6 +109,7 @@ const FOOTER_PATHS = ['/privacy', '/terms'];
 export default function RoleSelectionPage() {
    const dispatch = useDispatch<AppDispatch>();
    const navigate = useNavigate();
+   const queryClient = useQueryClient();
    const user = useSelector((state: RootState) => state.auth.user);
    const { showToast } = useToast();
    const { locale } = useLocalization();
@@ -128,7 +132,12 @@ export default function RoleSelectionPage() {
       dispatch(updateUserRole(tapped))
          .unwrap()
          // The card keeps working until we know a borrower's first step: never the wallet page by a guess (setupPath.ts).
-         .then(() => (tapped === 'borrower' ? setupPath() : WALLET_SETUP_PATH))
+         .then(() => {
+            if (tapped !== 'borrower') return WALLET_SETUP_PATH;
+            // "About you" comes next (src/hooks/useFirstQuestions.ts): looked up meanwhile, so that page does not open on a loading screen.
+            if (user?.id) void loadFirstQuestions(queryClient, user.id);
+            return setupPath();
+         })
          .then((path) => navigate(path, { replace: true }))
          .catch((err) => {
             console.error('[RoleSelection] updateUserRole failed:', err);
@@ -136,7 +145,7 @@ export default function RoleSelectionPage() {
             saving.current = false;
             setTapped(null);
          });
-   }, [tapped, canSave, hasRole, dispatch, navigate, showToast, copy]);
+   }, [tapped, canSave, hasRole, dispatch, navigate, showToast, copy, queryClient, user?.id]);
 
    // Everyone waited on an empty page for this answer. Only a phone in Indonesian still does; anyone else who turns out to be
    // on that track is sent there when it comes (the line below).

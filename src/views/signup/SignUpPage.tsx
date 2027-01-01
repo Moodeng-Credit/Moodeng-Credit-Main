@@ -5,8 +5,6 @@ import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import AboutYouStep from '@/components/aboutYou/AboutYouStep';
-import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import {
    AuthFooter,
    AuthInputField,
@@ -25,9 +23,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useSignedInRedirect } from '@/hooks/useSignedInRedirect';
 
-import { aboutYouDoneHere } from '@/lib/aboutYou';
 import { codePage } from '@/lib/authPaths';
-import { householdPledgeDoneHere } from '@/lib/householdPledge';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { cleanInviteInput, parkInviteCode, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { showPasswordlessSignup, showPhoneFirst } from '@/lib/phoneAuth';
@@ -89,19 +85,13 @@ export default function SignUpPage() {
       return !hasIdTrackIntent() && shouldAskInviteCodeSignedOut();
    });
    const [codeOpen, setCodeOpen] = useState(false);
-   // Then one "About you" card: gender, age, kids (src/lib/aboutYou.ts), saved after sign-up.
-   const [askAbout, setAskAbout] = useState(() => !aboutYouDoneHere());
-   // Then "Just you": no mule accounts, people they live with tell us first (src/lib/householdPledge.ts).
-   const [askPledge, setAskPledge] = useState(() => !householdPledgeDoneHere());
-   // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
+   // Data privacy consent (switch privacy_consent): once, before the account. Off / unknown = today's page.
    const privacy = usePrivacyConsent();
    // Already signed in (often a guest whose Facebook page reloaded): straight to their next step.
    const redirectingSignedIn = useSignedInRedirect();
    if (redirectingSignedIn) return <Loading />;
    if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="signup" onDone={privacy.done} />;
-   // Signed-in people never reach it: useSignedInRedirect sends them on first.
-   if (askAbout) return <AboutYouStep onDone={() => setAskAbout(false)} signedIn={false} source="signup" />;
-   if (askPledge) return <HouseholdPledgeStep onDone={() => setAskPledge(false)} signedIn={false} source="signup" />;
+   // "About you" and "Just you" come after the account exists: src/hooks/useFirstQuestions.ts.
    if (codeOpen) {
       return (
          <InviteCodeStep

@@ -111,6 +111,7 @@ describe('the page', () => {
       io.invoke.mockReset();
       io.invoke.mockImplementation(async (_name: string, { body }: { body: Record<string, unknown> }) => {
          if (body.payAbroad === 'people') return { data: { people: [MARIA] }, error: null };
+         if (body.payAbroad === 'orders') return { data: { orders: [] }, error: null };
          const usdt = usdtToBuy(Number(body.owedUsd));
          return {
             data: { ok: true, fiat: body.fiat, side: body.side, usdt, bankRate: BANK, choices: choose(OFFERS, usdt, BANK), listed: 31 },
@@ -166,6 +167,7 @@ describe('the page', () => {
    it('says so when every seller that fits refuses, and offers none', async () => {
       io.invoke.mockImplementation(async (_name: string, { body }: { body: Record<string, unknown> }) => {
          if (body.payAbroad === 'people') return { data: { people: [MARIA] }, error: null };
+         if (body.payAbroad === 'orders') return { data: { orders: [] }, error: null };
          return {
             data: {
                ok: true,
