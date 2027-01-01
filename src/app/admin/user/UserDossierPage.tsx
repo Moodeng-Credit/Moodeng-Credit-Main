@@ -125,6 +125,7 @@ import {
 import WaitingForYou from '@/app/admin/user/WaitingForYou';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 
+import { familyChangeLine } from '../../../../supabase/functions/_shared/familyChange';
 import { saidPayText } from '../../../../supabase/functions/_shared/saidPay';
 
 // Admin → Users → click a name: one person's whole account on one page, like a bank's customer view.
@@ -1402,7 +1403,7 @@ function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (op
                         <FaceStrip face={faceStrip} />
                      </Card>
                   ) : null}
-                  <InterviewVideosBlock userId={userId} />
+                  <InterviewVideosBlock family={familyChangeLine(d.user.family_changes)} userId={userId} />
                   <VideoAnswersBlock userId={userId} />
                </div>
                <div className={`${CARD} scroll-mt-16`} id="files">

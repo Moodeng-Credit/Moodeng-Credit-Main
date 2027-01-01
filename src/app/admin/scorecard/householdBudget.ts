@@ -6,6 +6,8 @@ import { type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRout
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
+import { familyChangeLine } from '../../../../supabase/functions/_shared/familyChange';
+
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
 // cost, and what the pay leaves after that. Rent, water and electricity and the debts they pay each month come off
 // the NET pay (Emma's list 2026-12-15), from what they told us ("Your money now", or sign-up); one never asked is
@@ -45,6 +47,7 @@ export const GAP_MIN_SHARE = 0.05;
 export type HouseholdUser = {
    about_kids?: string | number | null;
    about_others?: string | number | null;
+   family_changes?: unknown;
    pay_answers?: unknown;
    /** "Your money now" or sign-up answers (admin_user_dossier user.loan_checkin): rent, bills, debts. */
    loan_checkin?: unknown;
@@ -159,6 +162,8 @@ export type HouseholdBudget = {
    /** As they said; null = never asked or not answered. A card's "5+" is 5: read it as "5 or more". */
    kids: number | null;
    others: number | null;
+   /** "Sign-up: 2 kids. Interview: nobody." when they changed it there; null = one answer only. */
+   familyChanged: string | null;
    /** Them plus kids plus others; null until both are answered. */
    people: number | null;
    /** At least this many: them plus the kids when the other people were never answered. Same as `people` when both are. */
@@ -384,6 +389,7 @@ export function buildHouseholdBudget(input: {
    return {
       kids,
       others,
+      familyChanged: familyChangeLine(input.user?.family_changes),
       people,
       peopleMin,
       payMonth,
