@@ -80,3 +80,13 @@ Deno.test('JADWAL without a wallet: held up only while "wallet last" is off', as
    // The Indonesia track, lenders and people we turned down: the same either way.
    for (const over of [{ market: 'ID' }, { user_role: 'lender' }, { loan_access_status: 'rejected' }]) assertEquals(await reason(on, over), await reason({}, over));
 });
+
+Deno.test('JADWAL while the team looks at their interview: no times yet; passed or not on the path: as before', async () => {
+   const user = { id: 'u', user_role: 'borrower', wallet_address: '0x1', messenger_verified_at: 'x', income_type: 'full-time', whatsapp_number: '6281200000000', is_test: false, prescreen_path: true };
+   const reason = async (team_decision: string | null, over = {}) =>
+      (await whoCanBook(fakeBotDb({ user: { ...user, ...over }, gated: true, settings: { prescreen: 'on' }, interview: { status: 'graded', team_decision } }).svc, 'c')).reason;
+   assertEquals(await reason(null), 'answersWait');
+   assertEquals(await reason(null, { wallet_address: null }), 'answersWait');
+   assertEquals(await reason('good'), null);
+   assertEquals(await reason(null, { prescreen_path: false }), null);
+});

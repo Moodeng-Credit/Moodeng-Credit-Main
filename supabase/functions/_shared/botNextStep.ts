@@ -10,6 +10,7 @@
 import { APPLY_URL, CONNECT_URL, SITE_URL } from './loanAccess.ts';
 import { type BotLocale, borrowCardImage, signUpUrl, toBotLocale } from './messengerSupport.ts';
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
+import { loadInterviewWait } from './interviewWait.ts';
 import { loadWalletLast } from './walletLast.ts';
 import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
@@ -25,6 +26,7 @@ export type BotStage =
    | 'wallet'
    | 'messenger'
    | 'about'
+   | 'answers_wait'
    | 'book_call'
    | 'call_booked'
    | 'apply'
@@ -52,16 +54,19 @@ export type BotUserRow = {
 
 // Same order as getJourney() in the app, so the bot and the app's "next step" bar always agree.
 // `walletLast` (walletLast.ts): no wallet is not a step, she is where she would be with one.
-export const botStage = (user: BotUserRow | null, gated: boolean, triesLeft: number, walletLast = false): BotStage => {
+// `answersWait` (interviewWait.ts): her interview is with the team. Before the wallet and the call, as in the app.
+export const botStage = (user: BotUserRow | null, gated: boolean, triesLeft: number, walletLast = false, answersWait = false): BotStage => {
    if (!user) return 'unlinked';
    // Rejected (or ghosted) borrowers get no borrower steps: the bot used to send them "Tell us about you".
    if (user.user_role !== 'lender' && user.loan_access_status === 'rejected') return 'rejected';
    if (isKycVerified(user)) return 'verified';
    if (user.user_role === 'lender') return 'lender';
+   const hasContact = Boolean(user.messenger_verified_at || user.whatsapp_verified_at);
+   if (gated && answersWait && hasContact && user.loan_access_status !== 'pending') return 'answers_wait';
    if (!walletLast && !user.wallet_address?.trim()) return 'wallet';
    if (gated) {
       if (user.loan_access_status === 'pending') return 'call_booked';
-      if (!user.messenger_verified_at && !user.whatsapp_verified_at) return 'messenger';
+      if (!hasContact) return 'messenger';
       if (!user.income_type) return 'about';
       return 'book_call';
    }
@@ -156,6 +161,13 @@ export const nextStepReply = (
             `📍 Susunod mong hakbang (${second.fil}): magkuwento nang kaunti tungkol sa trabaho at sweldo mo. Mga isang minuto lang. Tapos mag-book ka ng 15-min video call.`,
             [{ title: say('Tell us about you', 'Magkuwento'), url: connect }]
          );
+      // The app's own words for it (src/lib/verificationJourney.ts 'prescreen_wait').
+      case 'answers_wait':
+         return reply(
+            '👀 The team is looking at your answers. We’ll message you on Messenger, usually within a day.',
+            '👀 Tinitingnan na ng team ang mga sagot mo. Ime-message ka namin sa Messenger, kadalasan sa loob ng isang araw.',
+            [{ title: say('See your status', 'Tingnan ang status'), url: withLang(`${SITE_URL}/screen`, locale) }]
+         );
       case 'book_call':
          return reply(
             `📍 Your next step (${third.en}): book your 15-min video call with George or Emma. Right after the call, you can ask for your first loan. The ID check comes last, when you send it.`,
@@ -222,7 +234,7 @@ export const nextStepReply = (
 // No is_world_id_passport: that column isn't on every database (the app reads it defensively), and
 // selecting a missing column fails the whole lookup.
 const USER_COLUMNS =
-   'id, is_test, display_name, user_role, wallet_address, messenger_verified_at, whatsapp_verified_at, income_type, loan_access_status, is_didit, is_world_id, didit_id_status, didit_submitted_at, preferred_locale, market';
+   'id, is_test, display_name, user_role, wallet_address, messenger_verified_at, whatsapp_verified_at, income_type, loan_access_status, is_didit, is_world_id, didit_id_status, didit_submitted_at, preferred_locale, market, prescreen_path';
 
 const firstWord = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || null;
 
@@ -246,7 +258,7 @@ export const loadPerson = async (svc: Svc, contactId: string, flowLocale?: strin
    const triesLeft = user && declined ? await kycTriesLeft(svc, user.id) : 0;
    // The Indonesia track keeps its own wallet step, whatever the switch says.
    const walletLast = (await loadWalletLast(svc)) && user?.market !== 'ID';
-   const stage = botStage(user ?? null, gated, triesLeft, walletLast);
+   const stage = botStage(user ?? null, gated, triesLeft, walletLast, await loadInterviewWait(svc, user, gated));
    const firstName = firstWord(user?.display_name) ?? firstWord(contact?.facebook_name);
    // At "book your call", and only if the booking bot will answer them: "type BOOK" here.
    const bookHere = stage === 'book_call' && !!user && bookingBotAnswers(await loadBookingBotMode(svc), user.is_test);
@@ -284,6 +296,7 @@ export const borrowStep = (stage: BotStage, loans: LoanState): number => {
       case 'wallet':
       case 'messenger':
       case 'about':
+      case 'answers_wait':
          return 2;
       case 'book_call':
       case 'call_booked':
@@ -391,6 +404,7 @@ export const borrowReply = (
          wallet: ['set up your wallet. It takes a few seconds.', 'i-set up ang wallet mo. Ilang segundo lang.'],
          messenger: ['connect Messenger in the app.', 'i-connect ang Messenger sa app.'],
          about: ['tell us a little about your work and payday (about a minute).', 'magkuwento tungkol sa trabaho at sweldo mo (mga isang minuto).'],
+         answers_wait: ['the team is looking at your answers. We’ll message you on Messenger, usually within a day.', 'tinitingnan na ng team ang mga sagot mo. Ime-message ka namin sa Messenger, kadalasan sa loob ng isang araw.'],
          book_call: ['book your 15-min video call.', 'mag-book ng 15-min video call.'],
          call_booked: ["your call is booked. See you there! Right after it, you can ask for your loan.", 'naka-book na ang call mo. Kita tayo! Pagkatapos nito, puwede ka nang humiram.'],
          apply: ['ask for your loan. The ID check (about 3 minutes) is the last step before it\'s sent. Use Chrome or Safari.', 'humiram ng loan mo. Ang ID check (mga 3 minuto) ang huling hakbang bago ipadala. Gamitin ang Chrome o Safari.'],
