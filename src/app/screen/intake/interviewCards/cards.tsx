@@ -59,6 +59,14 @@ export function Main({
       </button>
    );
 }
+/** What is missing, right above the button they tapped. */
+function NeedLine({ children }: { children: ReactNode }) {
+   return (
+      <p className="cap rise" data-testid="need-line" role="alert">
+         {children}
+      </p>
+   );
+}
 export function LinkBtn({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
    return (
       <button className="link rise" disabled={disabled} onClick={onClick} type="button">
@@ -114,11 +122,14 @@ export function TypeBox({
 }) {
    const L = useL(lang);
    const [text, setText] = useState('');
+   const [asked, setAsked] = useState(false);
    return (
       <form
          onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim() && !busy) onSend(text.trim());
+            if (busy) return;
+            if (text.trim()) onSend(text.trim());
+            else setAsked(true);
          }}
       >
          <Body>
@@ -140,7 +151,8 @@ export function TypeBox({
             ) : null}
          </Body>
          <Footer>
-            <Main busy={busy} disabled={busy || !text.trim()} type="submit">
+            {asked && !text.trim() ? <NeedLine>{L('needWords')}</NeedLine> : null}
+            <Main busy={busy} disabled={busy} type="submit">
                {busy ? L('checking') : L('send')}
             </Main>
          </Footer>
@@ -174,6 +186,7 @@ export function AskCard({
    const [typed, setTyped] = useState(false);
    const typing = own || typed;
    const [text, setText] = useState('');
+   const [asked, setAsked] = useState(false);
    if (!said) return <Body />;
    let i = 0;
    const ready = typing ? text.trim().length > 0 : pick !== null;
@@ -181,7 +194,8 @@ export function AskCard({
       <form
          onSubmit={(e) => {
             e.preventDefault();
-            if (!ready || busy) return;
+            if (busy) return;
+            if (!ready) return setAsked(true);
             onNext(typing ? { text: text.trim() } : { id: pick as string });
          }}
       >
@@ -259,7 +273,8 @@ export function AskCard({
             ) : null}
          </Body>
          <Footer>
-            <Main busy={busy} disabled={!ready || busy} type="submit">
+            {asked && !ready ? <NeedLine>{L(typing ? 'needWords' : 'needPick')}</NeedLine> : null}
+            <Main busy={busy} disabled={busy} type="submit">
                {busy ? L('checking') : L('next')}
             </Main>
          </Footer>

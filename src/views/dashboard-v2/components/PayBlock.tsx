@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 
+import '@/components/nextStep.css';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
@@ -11,6 +12,7 @@ import { AddDueToCalendar } from '@/views/dashboard-v2/components/RepayStreak';
 import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
 import { dayWords, dueDay, orderDues } from '@/views/dashboard-v2/homeRules';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
+import { RequestHelp } from '@/views/dashboard/components/RequestStatusCard';
 
 // "What do I pay, and by when" (design "credit line dial", 2026-12-22): one card, one gold button. The late loan or the
 // soonest due is the main one; the others are rows under it. Late = the card turns red and says "Pay now".
@@ -38,6 +40,7 @@ export default function PayBlock({
    limitLine = null,
    pesos = null,
    testAccount = false,
+   language = 'en',
    onMoved,
    className
 }: {
@@ -52,6 +55,8 @@ export default function PayBlock({
    pesos?: ((usd: number) => string) | null;
    /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
    testAccount?: boolean;
+   /** For "Message us". */
+   language?: 'en' | 'fil';
    /** "Move my due date": reload the loans after a move. */
    onMoved?: () => void;
    className?: string;
@@ -164,6 +169,10 @@ export default function PayBlock({
             testAccount={testAccount}
             onMoved={onMoved}
          />
+         {/* A person, right where the payment is: with a loan running it was Account, Help, chat. */}
+         <div className="ns-scope">
+            <RequestHelp language={language} source="pay_block" />
+         </div>
       </section>
    );
 }

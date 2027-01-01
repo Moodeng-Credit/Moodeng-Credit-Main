@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AlarmClock, CalendarPlus, CheckCircle, Globe } from 'lucide-react';
 
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import { FlipFace, useFloatingParticles, useReplayClass, useTapFlip } from '@/components/motion/TapDelight';
 
@@ -26,6 +27,9 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 type Phase = 'loading' | 'picking' | 'scheduled' | 'error' | 'cooldown' | 'on_hold';
 
 const RR_FN = 'calcom-round-robin';
+
+/** Open times older than this are asked for again when they come back to the page. */
+const STALE_TIMES_MS = 5 * 60_000;
 
 export default function VideoCallStep({
    userId,
@@ -138,12 +142,36 @@ export default function VideoCallStep({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [userId]);
 
+   /** The call they have ahead of them, as the server knows it (null = none, or it did not answer). */
+   const readBooked = async (): Promise<string | null> => {
+      try {
+         const { data } = await getSupabaseBrowserClient()
+            .from('users')
+            .select('video_call_scheduled_at, video_call_starts_at')
+            .eq('id', userId)
+            .maybeSingle();
+         const at = data?.video_call_scheduled_at ? data.video_call_starts_at : null;
+         return at && Date.parse(at) > Date.now() ? at : null;
+      } catch {
+         return null;
+      }
+   };
+   const showBooked = (at: string) => {
+      setBookedStartsAt(at);
+      setPhase('scheduled');
+      onBooked?.();
+   };
+   // A notice stands above the times: bring it into view, the tap was often far below it.
+   const say = (text: string) => {
+      setNotice(text);
+      window.requestAnimationFrame(() => timesTopRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
+   };
+
    const book = async (start: string) => {
       if (bookingStart) return;
       setBookingStart(start);
       setNotice('');
       const { data, error } = await getSupabaseBrowserClient().functions.invoke(RR_FN, { body: { action: 'book', start, timeZone, host } });
-      setBookingStart(null);
 
       const result = data as { ok?: boolean; start?: string; error?: string; until?: string; hold?: string } | null;
       if (error || !result?.ok) {
@@ -154,21 +182,45 @@ export default function VideoCallStep({
             setHoldKind(result.hold ?? null);
             setPhase('on_hold');
          } else if (result?.error === 'too_fast') {
-            setNotice('You just booked a call — give it a minute before changing the time.');
+            // They have one already: show it.
+            const at = await readBooked();
+            if (at) showBooked(at);
+            else say('You just booked a call — give it a minute before changing the time.');
          } else if (result?.error === 'slot_taken' || result?.error === 'day_full') {
-            setNotice(result.error === 'day_full' ? 'That day just filled up — pick another, please.' : 'That time was just taken — pick another, please.');
+            say(result.error === 'day_full' ? 'That day just filled up — pick another, please.' : 'That time was just taken — pick another, please.');
             await loadSlots();
          } else {
-            setNotice("Couldn't book that time. Try again, or contact support.");
+            // No answer: the booking may have gone through all the same. Look before they pick again: a second booking counts
+            // as moving the call, and moving it too often closes the application.
+            const at = await readBooked();
+            if (at) showBooked(at);
+            else say("Couldn't book that time. Check your signal and try again.");
          }
+         setBookingStart(null);
          return;
       }
+      setBookingStart(null);
       setBookedStartsAt(result.start ?? start);
       setPhase('scheduled');
       clarityEvent('call_booked');
       playDing();
       onBooked?.();
    };
+
+   // Back after a while: the times on the screen may be gone by now.
+   const loadedAt = useRef(0);
+   useEffect(() => {
+      loadedAt.current = Date.now();
+   }, [slots]);
+   useEffect(() => {
+      if (phase !== 'picking') return undefined;
+      const onShow = () => {
+         if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_TIMES_MS) void loadSlots();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => document.removeEventListener('visibilitychange', onShow);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSlots reads only what does not change here
+   }, [phase]);
 
    const dayGroups = useMemo(() => {
       const map = new Map<string, string[]>();
@@ -282,6 +334,13 @@ export default function VideoCallStep({
          ) : dayGroups.length === 0 ? (
             <p className="text-center text-[14px] font-normal text-[#877897]">
                No times are open in the next two weeks. Message us on Messenger and we&apos;ll find one.
+               <a
+                  {...messengerSupportLinkProps('call_no_times')}
+                  className="mx-auto mt-1 flex min-h-[44px] w-fit items-center text-[15px] font-semibold text-[#6b55f7] underline underline-offset-4 dark:text-[#b4a6ff]"
+                  data-testid="call-no-times"
+               >
+                  Message us
+               </a>
             </p>
          ) : (
             <div className="flex flex-col gap-4">
@@ -289,7 +348,7 @@ export default function VideoCallStep({
                   <Globe aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
                   <span>Your time zone · {tzLabel}</span>
                </div>
-               {notice ? <p className="text-center text-md-b3 font-normal text-md-red-500">{notice}</p> : null}
+               {notice ? <p className="text-center text-[15px] font-semibold leading-[20px] text-[#c2410c] dark:text-[#ffb38a]" role="alert">{notice}</p> : null}
                {topPicks.length > 0 ? (
                   <div className="flex flex-col gap-2 rounded-[18px] border-2 border-[#f2c94c] bg-[#fff8e1] p-3">
                      <span className="text-[14px] font-bold text-[#8a6100]">⭐ Recommended times</span>
@@ -351,7 +410,7 @@ export default function VideoCallStep({
                >
                   I&apos;ll be ready — show times
                </PrimaryButton>
-            ) : (
+            ) : (phase === 'picking' && dayGroups.length === 0) || phase === 'error' ? null : ( // No times above to pick from: no button that says so.
                <PrimaryButton
                   busy={isSubmitting}
                   disabled={!isScheduled || isSubmitting}

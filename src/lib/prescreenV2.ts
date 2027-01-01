@@ -2,6 +2,7 @@
 // live job photos, the optional certificate of employment, the medical question and answer coaching.
 // The AI calls ride on check-loan-input (supabase/functions/_shared/prescreenV2.ts). Everything here
 // fails open: a slow or broken AI never blocks anyone.
+import { keepSaving } from '@/lib/keptSaves';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /** The page says it can show v2 questions; the server only adds them when its switch is on too. */
@@ -248,6 +249,9 @@ export const sendHelp = async (
  * so a reload, a second copy of the page or a new phone loses nothing (pre_screening_save). Fire and
  * forget, one retry: the final send still carries everything the phone has.
  */
+/** One key for each thing saved, so a newer answer to a question takes the place of the older one. */
+const draftKey = (part: { answer?: Record<string, unknown>; docs?: unknown[]; videos?: number; drop?: string }) =>
+   part.answer || part.drop ? `draft:${String(part.answer?.q ?? part.drop)}` : part.docs ? 'draft:docs' : 'draft:videos';
 export const saveDraft = (
    token: string,
    part: { answer?: Record<string, unknown>; docs?: Record<string, unknown>[]; videos?: number; drop?: string }
@@ -260,11 +264,7 @@ export const saveDraft = (
          p_videos: part.videos ?? null,
          p_drop: part.drop ?? null
       });
-   void Promise.resolve(send())
-      .then(({ error }) => {
-         if (error) window.setTimeout(() => void send(), 3000);
-      })
-      .catch(() => window.setTimeout(() => void send(), 3000));
+   keepSaving(draftKey(part), send);
 };
 
 /** A photo, made small enough for the AI and Telegram (longest side 1280 px, JPEG). */

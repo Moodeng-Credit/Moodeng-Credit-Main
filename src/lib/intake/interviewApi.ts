@@ -4,6 +4,7 @@
 // every call has a time limit after which the cards simply go on (never a dead end).
 import { type AiRead, ENGINE, type ExplainRead, type VideoRead } from '@/lib/intake/interview';
 import { interviewClipPath, type StartReply } from '@/lib/intake/interviewUi';
+import { savesSettled } from '@/lib/keptSaves';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { wavFromMediaFile } from '@/lib/wavAudio';
 
@@ -37,6 +38,8 @@ const firstReply = (calls: Array<Promise<StartReply>>) =>
  * answer from the server (weak connection): NOT the same as off, which the server says with { on: false }.
  */
 export const startInterview = async (token: string): Promise<StartReply> => {
+   // It starts from the cards' saved answers: one that is still on this phone goes first.
+   await savesSettled();
    const call = async (): Promise<StartReply> => {
       try {
          const res = (await getSupabaseBrowserClient().rpc('pre_screening_interview_start', { p_token: token, p_engine: ENGINE })) as Res;

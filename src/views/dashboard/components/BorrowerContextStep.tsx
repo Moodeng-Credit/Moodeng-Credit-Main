@@ -129,6 +129,7 @@ export function BorrowerContextLoanStep({
    onProfileNameChange,
    profileName,
    profileSaveError,
+   fieldNote = null,
    submitLabel = 'Submit request'
 }: {
    // Last-page button: "Submit request" in the application; "Continue" when the bio is part of the
@@ -157,7 +158,24 @@ export function BorrowerContextLoanStep({
    onProfileNameChange: (value: string) => void;
    profileName: string;
    profileSaveError: string;
+   /** What to change in one of the two boxes, shown right under it. */
+   fieldNote?: { field: 'work' | 'situation'; text: string } | null;
 }) {
+   const noteRef = useRef<HTMLParagraphElement | null>(null);
+   useEffect(() => {
+      if (fieldNote) noteRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+   }, [fieldNote]);
+   const noteUnder = (field: 'work' | 'situation') =>
+      fieldNote?.field === field ? (
+         <p
+            className="text-[14px] font-semibold leading-[19px] text-[#c2410c] dark:text-[#ffb38a]"
+            data-testid="bio-note"
+            ref={noteRef}
+            role="alert"
+         >
+            {fieldNote.text}
+         </p>
+      ) : null;
    const [hasOtherIncome, setHasOtherIncome] = useState<boolean>(Boolean(context.otherIncome));
    // Page 1 needs the "how do you work?" choice; page 2 needs payday, income, expenses + at least one help reason.
    const page1Complete = Boolean(context.incomeSetup);
@@ -449,6 +467,7 @@ export function BorrowerContextLoanStep({
                      placeholder="e.g. I run a small online shop and income changes month to month"
                      value={context.incomeDescription ?? ''}
                   />
+                  {noteUnder('situation')}
                </div>
             ) : null}
 
@@ -468,6 +487,7 @@ export function BorrowerContextLoanStep({
                   type="text"
                   value={context.profession ?? ''}
                />
+               {noteUnder('work')}
             </div>
 
             {footer}

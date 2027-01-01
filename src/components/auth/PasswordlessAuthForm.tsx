@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ArrowRight, ChevronDown, LoaderCircle } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -40,6 +40,8 @@ type Props = {
    compact?: boolean;
    /** Told which box shows (phone or email), on mount and on every switch. */
    onChannelChange?: (channel: OtpChannel) => void;
+   /** Just opened by their tap: the keyboard comes up with it. */
+   focusOnOpen?: boolean;
 };
 
 // Same screen a brand-new account lands on after verifying a code.
@@ -84,7 +86,8 @@ export function PasswordlessAuthForm({
    onUsePassword,
    quietSubmit = false,
    compact = false,
-   onChannelChange
+   onChannelChange,
+   focusOnOpen = false
 }: Props) {
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
@@ -147,6 +150,11 @@ export function PasswordlessAuthForm({
          cancelled = true;
       };
    }, [mode, inApp.isInApp]);
+
+   useLayoutEffect(() => {
+      if (focusOnOpen) inputRef.current?.focus();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, inside the tap that opened it (iPhones need that)
+   }, []);
 
    // Carried over from the sign-in page's email box mid-typing: keep the keyboard up where they were.
    useEffect(() => {
@@ -220,7 +228,18 @@ export function PasswordlessAuthForm({
          .catch(() => capture(null));
    };
 
+   // One code at a time, from the tap itself: a second text makes the first code useless.
+   const sending = useRef(false);
    const send = async (requestMode: OtpMode) => {
+      if (sending.current) return;
+      sending.current = true;
+      try {
+         await sendCode(requestMode);
+      } finally {
+         sending.current = false;
+      }
+   };
+   const sendCode = async (requestMode: OtpMode) => {
       setError(null);
       setNotice(null);
       setNoAccount(false);

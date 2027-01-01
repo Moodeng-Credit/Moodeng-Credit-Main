@@ -1,5 +1,13 @@
 // Indonesian for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idSignup: Record<string, string> = {
+   'That code is wrong. Look at the newest text from Unisoft.': 'Kode salah. Lihat SMS terbaru dari Unisoft.',
+   'New code sent. Use the newest text from Unisoft.': 'Kode baru terkirim. Pakai SMS terbaru dari Unisoft.',
+   'No signal. Keep this page open: your answer goes out by itself.': 'Tidak ada sinyal. Biarkan halaman ini terbuka: jawabanmu terkirim sendiri.',
+   'Please tap an answer first.': 'Pilih jawaban dulu.',
+   'Please write your answer first.': 'Tulis jawabanmu dulu.',
+   'Couldn\'t book that time. Check your signal and try again.': 'Waktu itu gagal dipesan. Cek sinyal lalu coba lagi.',
+   'Type a smaller amount.': 'Ketik jumlah yang lebih kecil.',
+   'Please write this in English so moo-lenders can read it.': 'Tulis ini dalam bahasa Inggris supaya moo-lender bisa membacanya.',
    'Have an invite code?': 'Punya kode undangan?',
    'Check your email address and try again.': 'Periksa alamat email kamu lalu coba lagi.',
    'Check your mobile number and try again.': 'Periksa nomor HP kamu lalu coba lagi.',

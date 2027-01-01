@@ -32,6 +32,14 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'That code is wrong. Look at the newest text from Unisoft.': 'Mali ang code. Tingnan ang pinakabagong text mula sa Unisoft.', // FIL: native check
+   'New code sent. Use the newest text from Unisoft.': 'Naipadala na ang bagong code. Gamitin ang pinakabagong text mula sa Unisoft.', // FIL: native check
+   'No signal. Keep this page open: your answer goes out by itself.': 'Walang signal. Huwag isara ang page na ito: kusang maipapadala ang sagot mo.', // FIL: native check
+   'Please tap an answer first.': 'Pumili muna ng sagot.', // FIL: native check
+   'Please write your answer first.': 'Isulat muna ang sagot mo.', // FIL: native check
+   'Couldn\'t book that time. Check your signal and try again.': 'Hindi na-book ang oras na iyan. I-check ang signal mo at subukan ulit.', // FIL: native check
+   'Type a smaller amount.': 'Mag-type ng mas maliit na halaga.', // FIL: native check
+   'Please write this in English so moo-lenders can read it.': 'Isulat ito sa English para mabasa ng mga moo-lender.', // FIL: native check
    'Can’t make it? Message us for a new time': 'Hindi ka puwede? I-message kami para sa bagong oras', // FIL: native check
    'Go to my dashboard': 'Pumunta sa dashboard ko', // FIL: native check
    'Your answers are saved. Press Back again to leave.': 'Naka-save ang mga sagot mo. Pindutin ulit ang Back para umalis.', // FIL: native check
