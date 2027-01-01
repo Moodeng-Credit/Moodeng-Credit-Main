@@ -1,5 +1,12 @@
 // Thai for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thRepay: Record<string, string> = {
+   'Your wallet is not ready yet': 'กระเป๋าเงินของคุณยังไม่พร้อม',
+   'Your request is saved.': 'คำขอของคุณถูกบันทึกแล้ว',
+   'This is taking too long. Your request is saved.': 'ใช้เวลานานเกินไป คำขอของคุณถูกบันทึกแล้ว',
+   'Still working. Keep this page open.': 'ยังทำอยู่ เปิดหน้านี้ไว้นะ',
+   'No wallet yet': 'ยังไม่มีกระเป๋าเงิน',
+   'We make it when you send a loan request.': 'เราจะสร้างให้เมื่อคุณส่งคำขอกู้',
+   'Your loan shows here when it arrives': 'เงินกู้จะแสดงที่นี่เมื่อเข้าแล้ว',
    'Here to borrow instead?': 'จริง ๆ แล้วอยากกู้เงินใช่ไหม',
    'We could not load your loans': 'โหลดเงินกู้ของคุณไม่ได้',
    'Nothing here': 'ไม่มีรายการที่นี่',

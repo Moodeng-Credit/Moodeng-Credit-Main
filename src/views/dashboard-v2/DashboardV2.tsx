@@ -689,7 +689,7 @@ export default function DashboardV2() {
                            <RewardsWaitingCard claimable={waitingRewards} onClaim={() => setClaimingVoucher(waitingRewards[0])} />
                         ) : null}
                      </ReservedSlot>
-                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet')} /> : null}
+                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet', model.dues.length ? { state: { returnTo: 'repay' } } : undefined)} /> : null}
                      {showRemindersBanner ? (
                         <TurnOnRemindersBanner
                            language={language}
