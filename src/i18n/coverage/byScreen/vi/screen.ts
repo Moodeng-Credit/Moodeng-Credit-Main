@@ -1,5 +1,7 @@
 // Vietnamese for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viScreen: Record<string, string> = {
+   'Your answers are saved. Press Back again to leave.': 'Câu trả lời đã được lưu. Nhấn Quay lại lần nữa để thoát.',
+   'This answer is not sent yet. Press Back again to go back without it.': 'Câu trả lời này chưa được gửi. Nhấn Quay lại lần nữa để bỏ qua.',
    'Could not start. Check your connection and tap Start again.': 'Không bắt đầu được. Kiểm tra mạng rồi nhấn Bắt đầu lần nữa.',
    'This browser can’t record. Use your phone’s camera, or type your answer.': 'Trình duyệt này không quay được. Dùng camera của điện thoại, hoặc gõ câu trả lời.',
    'That is not a video. Please record one.': 'Đó không phải video. Vui lòng quay một video.',
