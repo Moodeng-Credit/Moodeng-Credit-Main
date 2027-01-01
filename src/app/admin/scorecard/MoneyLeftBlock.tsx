@@ -3,7 +3,13 @@ import { type ReactNode, useId } from 'react';
 import { Peso } from '@/app/admin/bento/Bento';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { MoreDetail } from '@/app/admin/scorecard/FoldBox';
-import { signedMoney as amount, fromPay, type HouseholdBudget, householdText } from '@/app/admin/scorecard/householdBudget';
+import {
+   signedMoney as amount,
+   fromPay,
+   type HouseholdBudget,
+   householdText,
+   loansNotToldText
+} from '@/app/admin/scorecard/householdBudget';
 import { namedText, payBoxOf } from '@/app/admin/scorecard/payBox';
 import { type PaperOf, PayBoxView } from '@/app/admin/scorecard/PayBoxView';
 import { TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
@@ -95,11 +101,14 @@ export function MoneyLeftBlock({
             ) : null}
          </>
       ) : null;
+   const notTold = loansNotToldText(h);
    const ask =
-      h.payGap || h.flag || h.payPick?.ask ? (
+      h.payGap || h.flag || h.payPick?.ask || notTold ? (
          <TileBox art="ask" name="ask" title="To ask" tone="butter">
             <div className="space-y-2">
                {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
+               {/* A line to read: the amount is in the box, and is not asked about. */}
+               {notTold ? <p data-testid="household-not-told">{notTold}</p> : null}
                {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
                {h.flag ? (
                   <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />

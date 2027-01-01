@@ -12,6 +12,7 @@ import {
 } from '@/app/admin/scorecard/householdBudget';
 import type { BarPart } from '@/app/admin/scorecard/incomePicture';
 import { shortName, shortNames } from '@/app/admin/scorecard/lineNames';
+import { loansNotToldOf } from '@/app/admin/scorecard/loansNotTold';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 
 // "Where their pay goes" (George 2027-01-02: "imagine a box"): a month of pay before deductions as one box, cut from the top into
@@ -99,6 +100,15 @@ export function namedText(h: HouseholdBudget): string | null {
    return `They told us: ${[loans, pay.advance ? `cash advance, ${peso(pay.advance)} this month` : null].filter(Boolean).join('; ')}.`;
 }
 
+/** On the loans of a payslip: which of them they never mentioned, or that we never asked. */
+function toldUs(h: HouseholdBudget, lines: number): Pick<Block, 'small' | 'open'> {
+   const loans = loansNotToldOf(h);
+   if (!loans) return { open: ['Loans from pay: not asked'] };
+   if (!loans.length) return {};
+   const names = [...new Set(loans.map((l) => l.label))].join(', ');
+   return { small: loans.length === lines ? 'Not mentioned by them' : `${names}: not mentioned by them` };
+}
+
 /** From a payslip: its own kinds. */
 function fromSlip(h: HouseholdBudget, slip: SlipTaken): Block[] {
    return TAKEN_ORDER.flatMap((kind): Block[] => {
@@ -119,6 +129,7 @@ function fromSlip(h: HouseholdBudget, slip: SlipTaken): Block[] {
             php: part.php,
             source: 'payslip',
             lines: part.lines.map((l) => ({ label: shortName(l.label), text: peso(l.php) })),
+            ...(kind === 'loans' ? toldUs(h, part.lines.length) : {}),
             notes: [...(named ? [named] : []), ...(slip.scaled ? ['The payslips we hold, brought to one month.'] : [])]
          }
       ];

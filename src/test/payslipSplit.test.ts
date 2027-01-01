@@ -372,6 +372,15 @@ describe('MoneyLeftBlock', () => {
       expect(box('taken')?.textContent).toBe('Loans the payslip does not showThey told us: SSS loan, ₱1,200 a month, under 4 months left.');
       expect(host.textContent).not.toMatch(/null|undefined|NaN/);
    });
+   it('a loan on the payslip they never mentioned: one plain line under "To ask"', () => {
+      const pay_answers = { gross: 25000, net: 20000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
+      const b = household({ about_kids: 0, ...paid({}), pay_answers }, month);
+      act(() => root.render(h(MoneyLeftBlock, { household: { ...b, loansNotTold: [{ label: 'SSS loan', php: 900 }] } })));
+      expect(boxes()[0]).toEqual(['ask', 'To ask']);
+      expect(text('household-not-told')).toBe('The payslip shows a loan they did not tell us about: SSS loan, ₱900 a month.');
+      act(() => root.render(h(MoneyLeftBlock, { household: { ...b, loansNotTold: null } })));
+      expect(text('household-not-told')).toBeNull();
+   });
    it('the hidden-loan question is in the box "To ask", word for word', () => {
       const b = household({ about_kids: 0, ...paid({}) }, month);
       const text0 = 'About ₱5,000 a month leaves their pay that the rates do not explain. Most often this is a loan. Ask what it is.';
