@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { bangkokDay, bangkokWeek, buildRepaidLine, buildTeamLoansDue, type TeamDueLoan } from './teamLoansDue.ts';
+import { bangkokDay, bangkokWeek, buildRepaidLine, buildTeamLoansDue, saidTail, type TeamDueLoan } from './teamLoansDue.ts';
 
 const loan = (dueDate: string, extra: Partial<TeamDueLoan> = {}): TeamDueLoan => ({
    dueDate,
@@ -97,4 +97,19 @@ Deno.test('after a repayment: one line with who paid and what is left', () => {
    assertEquals(post.text, '✅ Ana Cruz repaid $17.60 · 2 loans left, $22');
    assertEquals(marked(post, 'text_link'), ['Ana Cruz']);
    assertEquals(buildRepaidLine({ name: 'Ana Cruz', paidUsd: 0 }, [], now).text, '✅ Ana Cruz repaid · no loans left on the list 🎉');
+});
+
+Deno.test('one tail behind a line: broken promise, promise, more days, asked, called', () => {
+   const all = { promised_on: '2026-10-26', extended_to: '2026-10-30', asked_days: true, no_answer: true };
+   assertEquals(saidTail(all, now), ' · broke a promise of Mon 26 Oct');
+   assertEquals(saidTail({ ...all, promised_on: '2026-10-28' }, now), ' · promised Wed 28 Oct');
+   assertEquals(saidTail({ ...all, promised_on: null }, now), ' · extended to 30 Oct');
+   // The new day is over too: the line says how late they are.
+   assertEquals(saidTail({ ...all, promised_on: null, extended_to: '2026-10-27' }, now), ' · asked for more days');
+   assertEquals([saidTail({ no_answer: true }, now), saidTail({}, now), saidTail(null, now)], [' · called, no answer', '', '']);
+   const plain = [loan('2026-10-25T00:00:00Z'), loan('2026-10-30T00:00:00Z')];
+   const post = buildTeamLoansDue([{ ...plain[0], said: all }, plain[1]], now);
+   assertStringIncludes(post.text, '\n3d · Ana Cruz · $21.50 · broke a promise of Mon 26 Oct\n');
+   // Nothing else changes: the totals, the other lines.
+   assertEquals(post.text.replace(' · broke a promise of Mon 26 Oct', ''), buildTeamLoansDue(plain, now).text);
 });
