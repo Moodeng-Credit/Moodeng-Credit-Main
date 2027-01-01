@@ -102,7 +102,10 @@ import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
 // Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
 import { PandesalBasketChip, useDressedDoll, useHeroEarnedLabel, usePlaceDoor, useWornOutfit } from '@/views/pandesal/entry';
+import { pdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
+import { useZooOnHome } from '@/views/pandesal/zoo/useZooGift';
+import { ZooArrival } from '@/views/pandesal/zoo/ZooCardLazy';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
 // Mirrors the live dashboard's tour (the request board hands off with ?tour=1&requestBoardTourSteps=N).
@@ -404,6 +407,9 @@ export default function DashboardV2() {
    // holds back only a closed rates card, and after 15 s without a start it lets that card open; closing the card frees the parcel.
    const [parcelBusy, setParcelBusy] = useState(false);
    const [ratesOpen, setRatesOpen] = useState(false);
+   // A gift to the zoo she has not seen yet (switch zoo_gift): its card waits for every other one, and for the parcel.
+   const [zooOpen, setZooOpen] = useState(false);
+   const zoo = useZooOnHome(isReal);
    const dismissStreak = () => {
       setDismissedStreak(streakSignature);
       try {
@@ -509,7 +515,7 @@ export default function DashboardV2() {
          {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
          {isReal ? (
             <ReservedSlot slot="home-3" userId={slotUserId} className="px-5">
-               <WalletBalanceCard parcelWaits={popupOpen || ratesOpen || !fastRepay.isSettled} onParcelBusy={setParcelBusy} />
+               <WalletBalanceCard parcelWaits={popupOpen || ratesOpen || zooOpen || !fastRepay.isSettled} onParcelBusy={setParcelBusy} />
             </ReservedSlot>
          ) : null}
          {model.showWithdraw ? <WithdrawBanner onWithdraw={() => navigate('/withdraw')} /> : null}
@@ -837,10 +843,17 @@ export default function DashboardV2() {
                language={language}
                userId={userId}
                preview={!isReal || isRatesPreview}
-               blocked={popupOpen || (parcelBusy && !ratesOpen)}
+               blocked={popupOpen || zooOpen || (parcelBusy && !ratesOpen)}
                onOpenChange={setRatesOpen}
             />
          ) : null}
+         <ZooArrival
+            state={zoo}
+            lang={pdlLang(locale)}
+            from="dashboard"
+            blocked={popupOpen || ratesOpen || !fastRepay.isSettled || (parcelBusy && !zooOpen)}
+            onOpenChange={setZooOpen}
+         />
          {showFastRepay && fastRepay.notice ? (
             <FastRepayCarousel locale={fastRepay.locale} notice={fastRepay.notice} onClose={fastRepay.close} where="dashboard" />
          ) : null}
