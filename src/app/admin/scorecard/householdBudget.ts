@@ -86,6 +86,8 @@ export type HouseholdUser = {
    pay_answers?: unknown;
    /** "Your money now" or sign-up answers (admin_user_dossier user.loan_checkin): rent, bills, debts. */
    loan_checkin?: unknown;
+   /** What they answered in the interview when the papers showed less than they said: {v, at} (20270103190000). */
+   income_gap?: unknown;
    /** The "How do you get paid?" card and the check of it (payRouteView.ts). */
    pay_route?: unknown;
    pay_route_at?: string | null;
@@ -572,7 +574,7 @@ export function buildHouseholdBudget(input: {
       paySource,
       statedPay:
          payMonth != null && payFrom !== 'said'
-            ? statedPayOf(payMonth, { intake: input.intake, checkin: input.user?.loan_checkin, typedPhp: pay?.net })
+            ? statedPayOf(payMonth, { intake: input.intake, checkin: input.user?.loan_checkin, gap: input.user?.income_gap, typedPhp: pay?.net })
             : null,
       payAbout,
       route,

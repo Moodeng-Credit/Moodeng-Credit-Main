@@ -21,28 +21,29 @@ function bandText(id: BandId): string {
    return hi == null ? `more than ${peso(lo)}` : lo === 0 ? `under ${peso(hi)}` : `${peso(lo)} to ${peso(hi)}`;
 }
 
-/** What they answered when the income card showed them the difference. */
+/** What they answered when they were shown the difference: on the income card, or in the interview. */
 const THEN: Record<string, string> = {
    proof_right: ', then agreed the papers are right',
    other_account: '; they say the rest is in another account',
-   cash: '; they say the rest comes in cash'
+   cash: '; they say the rest comes in cash',
+   sales: '; they say the first figure was sales'
 };
 
 /**
  * `landsPhp` = the month of pay a paper shows. `intake` = the income cards as sent (pre_screenings.intake); `checkin` = loan_checkin, for the band when
- * that was not loaded. `typedPhp` = what lands, as typed on "Your pay". null = the two agree, or they never said. Pure.
+ * that was not loaded. `gap` = the answer they gave in the interview (admin_user_dossier user.income_gap), for when the card has none. `typedPhp` = what lands, as typed on "Your pay". null = the two agree, or they never said. Pure.
  */
 export function statedPayOf(
    landsPhp: number,
-   { intake, checkin, typedPhp }: { intake?: unknown; checkin?: unknown; typedPhp?: number | null }
+   { intake, checkin, gap, typedPhp }: { intake?: unknown; checkin?: unknown; gap?: unknown; typedPhp?: number | null }
 ): StatedPay | null {
    const cards = obj(intake);
    const band = bandOf(cards.band) ?? bandOf(obj(obj(checkin).sign_up).band);
    if (band) {
       if (bandOfPhp(landsPhp) === band) return null;
       // After "another account" the card comes once more: the newer answer is the one that stands, unless there is none.
-      const then = obj(cards.mismatch2).v ?? obj(cards.mismatch).v;
-      return { text: `They said ${bandText(band)} a month${THEN[String(then)] ?? ''}.`, from: 'interview' };
+      const then = [obj(cards.mismatch2).v, obj(cards.mismatch).v, obj(gap).v].map((v) => THEN[String(v)]).find(Boolean) ?? '';
+      return { text: `They said ${bandText(band)} a month${then}.`, from: 'interview' };
    }
    if (!typedPhp || Math.abs(landsPhp - typedPhp) <= typedPhp * PAY_APART_SHARE) return null;
    return { text: `They said ${peso(typedPhp)} a month.`, from: 'Your pay' };
