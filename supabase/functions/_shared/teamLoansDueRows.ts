@@ -7,7 +7,7 @@ import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { getLoanOutstandingAmount } from './loanNotifications.ts';
 import { nextMilestone, parseRepaymentSchedule } from './repaymentSchedule.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import { bangkokDay, buildRepaidLine, type TeamDueLoan, UPCOMING_DAYS } from './teamLoansDue.ts';
+import { bangkokDay, buildRepaidLine, type DueSaid, type TeamDueLoan, UPCOMING_DAYS } from './teamLoansDue.ts';
 
 type SupabaseClient = any;
 
@@ -27,8 +27,16 @@ export const loadNotCountedLoanIds = async (supabase: SupabaseClient): Promise<S
    return new Set((data ?? []).map((row: { loan_id: string }) => row.loan_id));
 };
 
-/** Unpaid loans due before the end of the 7-day window (overdue ones included), one row per loan. */
-export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Promise<TeamDueLoan[]> => {
+/** Promises, more days and calls of these loans. Unreadable = the list goes out without them. */
+const loadDueSaid = async (supabase: SupabaseClient, ids: string[]): Promise<Map<string, DueSaid>> => {
+   if (!ids.length) return new Map();
+   const { data, error } = await supabase.rpc('loans_due_said', { p_loans: ids });
+   if (error) console.error('loans-due list: promises not read', error.message);
+   return new Map(((data ?? []) as Array<DueSaid & { loan_id: string }>).map((row) => [row.loan_id, row]));
+};
+
+/** `said` = also what they promised or got (the morning list, while loans_due_promises is on). Unpaid loans due before the end of the 7-day window (overdue ones included), one row per loan. */
+export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date, o: { said?: boolean } = {}): Promise<TeamDueLoan[]> => {
    const today = bangkokDay(now);
    // Partly paid loans count too (repayment_status 'Partial'); the date filter happens below, since a
    // two-payment loan's due_date is its LAST part while its next part can be due much sooner.
@@ -62,6 +70,7 @@ export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Prom
       ? await supabase.from('users').select('id, display_name, username, facebook_name, messenger_psid').in('id', ids)
       : { data: [] };
    const byId = new Map((users ?? []).map((user: { id: string }) => [user.id, user]));
+   const said = o.said ? await loadDueSaid(supabase, due.map(({ loan }: { loan: { id: string } }) => loan.id)) : null;
    return due.map(({ loan, next, dueDate }: any) => {
       const user: any = byId.get(loan.borrower_user_id) ?? {};
       const loanLeft = getLoanOutstandingAmount(loan);
@@ -76,7 +85,8 @@ export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Prom
          messengerContactId: user.messenger_psid ?? null,
          onHold: Boolean(loan.on_hold_since),
          part: next ? `part ${next.index + 1} of ${next.count}` : null,
-         loanLeftUsd: next ? loanLeft : null
+         loanLeftUsd: next ? loanLeft : null,
+         ...(said?.has(loan.id) ? { said: said.get(loan.id) } : {})
       };
    });
 };
