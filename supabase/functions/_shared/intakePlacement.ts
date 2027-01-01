@@ -14,6 +14,7 @@ import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, 
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
+import { type GapAsked, payAnswerOn, payAnswerWait, withPayWait } from './payAnswer.ts';
 import { payOnDays } from './paydayPay.ts';
 
 /**
@@ -162,6 +163,14 @@ const payTheyExplained = async (
    return found ? { php: found.php, days: on } : null;
 };
 
+/** Did the interview put the two numbers to them, and what did they say? Null = no interview. */
+const gapAsked = async (svc: SupabaseClient, id: string): Promise<GapAsked | null> => {
+   const { data } = await svc.from('intake_interviews').select('gap:state->contras->said_vs_shown').eq('pre_screening_id', id).maybeSingle();
+   if (!data) return null;
+   const gap = (data as { gap?: { answer?: unknown } | null }).gap;
+   return { asked: Boolean(gap), answer: typeof gap?.answer === 'string' ? gap.answer : null };
+};
+
 /** Works out, saves and writes through the income questions' end. Null for rows without them. Never throws. */
 export async function placeIntake(
    svc: SupabaseClient,
@@ -175,8 +184,13 @@ export async function placeIntake(
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
       const reads = serverReads(answers, row.intake_reads, gradeRead);
-      const result = evaluateIntake(answers, withPayExplained(answers, reads, await payTheyExplained(svc, row.id, answers, reads)));
-      const all = intakeProfile(answers, result);
+      const explained = withPayExplained(answers, reads, await payTheyExplained(svc, row.id, answers, reads));
+      const placed = evaluateIntake(answers, explained);
+      // Her answer about a history that shows far less than she said (payAnswer.ts; switch off = `placed`, untouched).
+      const wait = (await payAnswerOn(svc)) ? payAnswerWait(answers, explained, placed, await gapAsked(svc, row.id)) : null;
+      const result = withPayWait(placed, wait);
+      // From `placed`, also while we wait: without the income on the profile the ladder would put them HIGHER than today, on no proof at all.
+      const all = intakeProfile(answers, placed);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
       if (error) console.error('intake placement failed', error.message);
@@ -219,6 +233,8 @@ export const PROOF_ASK_START = 'You told us ₱';
  */
 export const proofAskQuestion = (r: IntakeResult | null): { team: string; en: string; local: string } | null => {
    const m = r?.mismatch;
+   // Her answer already put the paper on her list, or a person looks: never a second ask for it on Messenger.
+   if (r?.pay_wait) return null;
    if (!m || m.shownPhp == null || m.answer === 'proof_right' || m.answer === 'not_right') return null;
    const claim = m.keptPhp ?? m.saidPhp;
    if (claim <= 1.5 * m.shownPhp) return null;
