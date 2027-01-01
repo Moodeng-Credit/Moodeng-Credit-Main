@@ -103,6 +103,8 @@ export type Decision = {
    provenPhp: number | null;
    saidPhp: number | null;
    usedPhp: number | null;
+   /** They said more than the papers show and then agreed with the papers: both figures in one line for the team. Null = it did not happen. */
+   agreed: string | null;
    confidence: 'high' | 'medium' | 'low';
    facts: Record<FactId, FactReport>;
    flags: string[];
@@ -402,9 +404,16 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
          .filter(Boolean)
          .join('. ') || 'Payday, household and debts not given';
    const firstSaid = s.story.salesMonthly && gapAnswer === 'sales' ? s.story.salesMonthly : claim;
+   // What they said first is kept apart (story.saidFirst): `claim` is the papers' figure by now, and the tier goes on following that.
+   const agreed =
+      gapAnswer === 'proof_right' && s.story.saidFirst != null
+         ? `Said: ${peso(s.story.saidFirst)} · Papers: ${peso(evidence.provenPhp ?? claim ?? 0)} · Agreed the papers are right`
+         : null;
    const l3 = unresolved.length
       ? `Does not add up: ${unresolved[0]}.`
-      : gapAnswer && (gapNow || gapAnswer === 'sales' || gapAnswer === 'proof_right')
+      : agreed
+        ? `${agreed}.`
+        : gapAnswer && (gapNow || gapAnswer === 'sales' || gapAnswer === 'proof_right')
         ? `Said ${firstSaid != null ? peso(firstSaid) : 'more'} — ${GAP_WORDS[gapAnswer]}.`
         : fixed
           ? `${fixed}.`
@@ -431,6 +440,7 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
       provenPhp: proven,
       saidPhp: claim,
       usedPhp: used,
+      agreed,
       confidence,
       facts,
       flags: couldntRecord ? [...s.flags, 'couldnt_record'] : [...s.flags],
@@ -516,5 +526,7 @@ export const teamCardLines = (d: Decision, videos: VideoLine[] = []): string[] =
          .slice(0, 2)
          .map((l) => `   ${l}`.slice(0, 220))
    ]);
-   return [head, ...d.summary, ...d.extra, rank, decision, ...combined.slice(0, 5), ...per];
+   // The third line had something else to say first.
+   const agreed = d.agreed && !d.summary[2].startsWith(d.agreed) ? [`${d.agreed}.`] : [];
+   return [head, ...d.summary, ...agreed, ...d.extra, rank, decision, ...combined.slice(0, 5), ...per];
 };
