@@ -9,7 +9,8 @@
 // POST { payAbroad: 'order_start', loanId, fiat, advNo }           → the team picked that seller for that loan
 // POST { payAbroad: 'order_shot', orderId, mime, image (base64) }  → a screenshot of the Binance order, read for the team to check
 // POST { payAbroad: 'order_open', orderId, sellerSaidYes, name, number, note, minutesLeft } → the borrower's card opens
-// POST { payAbroad: 'order_move', orderId, to }                    → told_seller | arrived | done | cancelled
+// POST { payAbroad: 'order_move', orderId, to, problem? }          → told_seller | arrived | done | cancelled | problem
+//      (with problem: seller_waits | amount | receipt)
 //
 // Team only: a signed-in admin with their authenticator code. Nothing is bought here and nothing is sent anywhere: the page
 // shows a link, and the team member opens the order in their own Binance.
@@ -18,9 +19,10 @@
 // POST { payAbroadMine: 'card' }                  → what their card shows now (payAbroadOrders.ts, cardFor)
 // POST { payAbroadMine: 'sent', orderId, path }   → "I sent it", with the receipt they uploaded to their own folder
 // POST { payAbroadMine: 'ask', app }              → they ask to pay in the money of the country they are in, with that app
+// POST { payAbroadMine: 'ready', orderId }        → "I'm ready now": they are at their phone, the team may buy
 import { fromBase64 } from '../_shared/base64.ts';
 import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
-import { borrowerSent, moveOrder, myCard, openOrder, readOrderShot, startOrder, teamOrders } from '../_shared/payAbroadOrdersRun.ts';
+import { borrowerReady, borrowerSent, moveOrder, myCard, openOrder, readOrderShot, startOrder, teamOrders } from '../_shared/payAbroadOrdersRun.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
@@ -29,7 +31,7 @@ type SupabaseClient = any;
 type Json = (body: Record<string, unknown>, status?: number) => Response;
 
 const ACTIONS = new Set(['people', 'sellers', 'orders', 'order_start', 'order_shot', 'order_open', 'order_move']);
-const MINE = new Set(['card', 'sent', 'ask']);
+const MINE = new Set(['card', 'sent', 'ask', 'ready']);
 /** The borrower's own three: what their card shows, "I sent it" with the receipt, and asking to pay in local money. */
 export const isPayAbroadMine = (value: unknown) => typeof value === 'string' && MINE.has(value);
 export const isPayAbroadAction = (value: unknown) => typeof value === 'string' && ACTIONS.has(value);
@@ -76,7 +78,7 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
       return json(await readOrderShot(svc, body.orderId, { mime: String(body.mime ?? ''), bytes }));
    }
    if (body.payAbroad === 'order_open') return json(await openOrder(svc, body.orderId, body));
-   if (body.payAbroad === 'order_move') return json(await moveOrder(svc, body.orderId, body.to));
+   if (body.payAbroad === 'order_move') return json(await moveOrder(svc, body.orderId, body.to, body.problem));
    const found = await findSellers({
       fiat: String(body.fiat ?? ''),
       owedUsd: Number(body.owedUsd),
@@ -94,6 +96,7 @@ export const handlePayAbroadMine = async (
 ): Promise<Response> => {
    if (body.payAbroadMine === 'sent') return json(await borrowerSent(svc, userId, body.orderId, body.path));
    if (body.payAbroadMine === 'ask') return json(await askToPay(svc, userId, body.app));
+   if (body.payAbroadMine === 'ready') return json(await borrowerReady(svc, userId, body.orderId));
    const card = await myCard(svc, userId);
    // No order: an ask that waits, or the offer to pay in the money of the country they are in (payAbroadAsk.ts).
    return json({ card: card.state === 'none' ? await myChoice(svc, userId) : card });

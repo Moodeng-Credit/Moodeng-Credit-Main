@@ -204,5 +204,24 @@ export const filRepay: Record<string, string> = {
    'Ask to pay this way': 'Hilingin na ganito magbayad',
    'You asked to pay with': 'Hiniling mong magbayad gamit ang',
    'Our team sets it up by hand. At night it can take until the morning.':
-      'Mano-mano itong inaayos ng team namin. Kapag gabi, puwedeng abutin hanggang umaga.'
+      'Mano-mano itong inaayos ng team namin. Kapag gabi, puwedeng abutin hanggang umaga.',
+   // The ready check, the scam guard and the problem state (PayAbroadCard.tsx), added 2027-01-01. Needs a native check.
+   'Ready to send your payment?': 'Handa ka na bang ipadala ang bayad mo?',
+   'After your tap you have about': 'Pagka-tap mo, may mga',
+   'minutes to send it.': 'minuto ka para ipadala ito.',
+   'Tap only when you are at your phone and can send right away.': 'I-tap lang kapag hawak mo ang phone mo at makakapagpadala ka agad.',
+   'One moment…': 'Sandali lang…',
+   'I’m ready now': 'Handa na ako',
+   'The name and number to send to show only here, in the app. We never send them in a chat.':
+      'Dito lang sa app lalabas ang pangalan at numerong padadalhan. Hindi namin ito ipinapadala sa chat kahit kailan.',
+   'We are checking your payment': 'Tinitingnan namin ang bayad mo',
+   'The amount that arrived is not the amount of your payment. Please message us with your receipt.':
+      'Hindi tugma ang halagang dumating sa halaga ng bayad mo. Paki-message kami kasama ang resibo mo.',
+   'We could not read your receipt. Please add a clearer picture of it.':
+      'Hindi namin mabasa ang resibo mo. Pakilagay ng mas malinaw na litrato nito.',
+   'The money changer has not confirmed your payment yet. We are on it, and you do not need to do anything.':
+      'Hindi pa nakukumpirma ng money changer ang bayad mo. Inaasikaso na namin ito, at wala kang kailangang gawin.',
+   'Add a clearer receipt': 'Maglagay ng mas malinaw na resibo',
+   'When it arrives, come back here and tap Repay to close your loan.':
+      'Pagdating nito, bumalik dito at i-tap ang Repay para maisara ang loan mo.'
 };
