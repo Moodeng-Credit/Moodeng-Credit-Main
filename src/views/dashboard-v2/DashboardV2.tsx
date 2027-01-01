@@ -453,7 +453,7 @@ export default function DashboardV2() {
          className={anyLate || paysSoon ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : loansUnknown ? (
-      <div className="mx-5">
+      <div className="mb-3.5 mt-1.5">
          <LoansNotLoaded onRetry={() => void dispatch(getUserLoans({ userId }))} />
       </div>
    ) : null;
@@ -513,7 +513,7 @@ export default function DashboardV2() {
    const moneyFirst = moneyGoesFirst(model.dues);
    // The one thing of the day stands above the limit: their money, the first day it is there; then paying, from 3 days before.
    const cashFirst = !anyLate && moneyFirst && (isReal ? shouldShowCashOutTab(myLoans, userId) : model.showWithdraw);
-   const payFirst = !anyLate && paysSoon;
+   const payFirst = !anyLate && (paysSoon || loansUnknown);
 
    return (
       <div className="min-h-screen bg-dv2-page">
