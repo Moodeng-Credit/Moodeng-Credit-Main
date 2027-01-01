@@ -105,9 +105,7 @@ const answerAbout = async () => {
    await tap((b) => b.textContent === 'Continue');
 };
 const answerPledge = async () => {
-   await tap((b) => b.textContent === 'No');
-   await tap((b) => b.tagName === 'INPUT');
-   await tap((b) => b.textContent === 'I agree');
+   await tap((b) => b.textContent === 'No, only me. I agree');
 };
 
 beforeEach(() => {
@@ -146,6 +144,34 @@ describe('a new borrower', () => {
          ['save_household_pledge', { p_declared: false, p_who: '' }]
       ]);
       await again(ConnectPage);
+      expect(text()).toContain('the connect page');
+   });
+
+   it('says yes: asked who, and saved with the name; no name yet says what is missing', async () => {
+      w.about = true;
+      await open(ConnectPage);
+      await tap((b) => b.textContent === 'Yes, someone is');
+      expect(w.saves).toEqual([]);
+      await tap((b) => b.textContent === 'I agree');
+      expect(text()).toContain('Still needed: Their name or Facebook');
+      const who = host.querySelector<HTMLInputElement>('[data-testid=pledge-who]')!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(who, '  Ana   Santos ');
+         who.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await tap((b) => b.textContent === 'I agree');
+      expect(w.saves).toEqual([['save_household_pledge', { p_declared: true, p_who: 'Ana Santos' }]]);
+      expect(w.events.at(-1)).toEqual(['household_pledge_step', { action: 'answered', source: 'signup', where: 'connect', has_account: true, declared: true }]);
+      expect(text()).toContain('the connect page');
+   });
+
+   it('the answer did not save: said once, and the second tap lets them go on', async () => {
+      w.about = true;
+      w.failSaves = 2;
+      await open(ConnectPage);
+      await answerPledge();
+      expect(text()).toContain('Couldn’t save. Try again.');
+      await answerPledge();
       expect(text()).toContain('the connect page');
    });
 

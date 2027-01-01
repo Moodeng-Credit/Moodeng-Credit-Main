@@ -1,14 +1,15 @@
 import clsx from 'clsx';
+import { ShieldAlert } from 'lucide-react';
 
 import { useLocalization } from '@/i18n';
 
 import { payOnlyInApp, payOnlyInAppShort } from '../../supabase/functions/_shared/payOnlyInApp';
 
 /**
- * "Pay only in your own account at moodeng.app. Never pay a person…" (owner's rule, 2026-12-25). An amber box at sign-up and on
- * Repay; short = one small line on the Home pay card. The words live with the reminders', so they can't drift apart.
+ * "Pay only in your own account at moodeng.app. Never pay a person…" (owner's rule, 2026-12-25). An amber box on Repay; band =
+ * a light strip from edge to edge on "Just you"; short = one small line on the Home pay card. The words live with the reminders', so they can't drift apart.
  */
-export default function PayOnlyInApp({ short = false, className }: { short?: boolean; className?: string }) {
+export default function PayOnlyInApp({ short = false, band = false, className }: { short?: boolean; band?: boolean; className?: string }) {
    const { locale } = useLocalization();
    if (short) {
       return (
@@ -21,6 +22,21 @@ export default function PayOnlyInApp({ short = false, className }: { short?: boo
             data-testid="pay-only-in-app"
          >
             ⚠️ {payOnlyInAppShort(locale)}
+         </p>
+      );
+   }
+   if (band) {
+      return (
+         <p
+            className={clsx(
+               'flex items-start gap-3 bg-[#fff9e8] text-left text-[14px] font-medium leading-[20px] text-[#6b4a00] dark:bg-[#241d10] dark:text-[#f3dc92]',
+               className
+            )}
+            data-i18n-skip=""
+            data-testid="pay-only-in-app"
+         >
+            <ShieldAlert aria-hidden="true" className="mt-px size-5 shrink-0" strokeWidth={2.25} />
+            <span className="min-w-0 text-pretty">{payOnlyInApp(locale)}</span>
          </p>
       );
    }
