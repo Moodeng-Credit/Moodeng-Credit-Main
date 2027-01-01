@@ -23,6 +23,9 @@ export type BaseAttemptLog = {
    tapVersion: boolean;
 };
 
+/** Cards read so far, and the question they were on (0-2; null = still reading). */
+export type LeftAt = { card: number; question: number | null };
+
 export type BaseEventInput = {
    action: BaseAction;
    attemptId?: string | null;
@@ -34,6 +37,8 @@ export type BaseEventInput = {
    device?: string;
    seconds?: number;
    log?: Partial<BaseAttemptLog>;
+   /** Only for 'abandon': where they were. */
+   left?: LeftAt;
 };
 
 export type BaseEventPayload = {
@@ -52,6 +57,8 @@ export type BaseEventPayload = {
    read_again?: number;
    panels?: { i: number; ms: number }[];
    tap_version?: boolean;
+   left_card?: number;
+   left_question?: number | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,6 +95,10 @@ export function buildBaseLessonEvent(input: BaseEventInput): BaseEventPayload {
    if (log.readAgain) out.read_again = int(log.readAgain, 999);
    if (log.panels?.length) out.panels = log.panels.slice(0, MAX_PANELS).map((p) => ({ i: int(p.i, 20), ms: int(p.ms, 3_600_000) }));
    if (log.tapVersion) out.tap_version = true;
+   if (input.action === 'abandon' && input.left) {
+      out.left_card = int(input.left.card, MAX_PANELS);
+      out.left_question = input.left.question === null ? null : int(input.left.question, 2);
+   }
    return out;
 }
 

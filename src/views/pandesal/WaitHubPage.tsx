@@ -39,9 +39,9 @@ import { bt, ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim, RoomId } from '@/views/pandesal/types';
 import { WARDROBE_ART } from '@/views/pandesal/wardrobe';
-import { useRushOn } from '@/views/tansan/rush/api';
-import { rushText } from '@/views/tansan/rush/strings';
-import { RUSH_PATH } from '@/views/tansan/rush/Tile';
+import { useRushTile } from '@/views/tansan/rush/api';
+import { rushT, rushText } from '@/views/tansan/rush/strings';
+import { RushLine, rushTo } from '@/views/tansan/rush/Tile';
 
 type HubView = 'home' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
 
@@ -1133,11 +1133,14 @@ export default function WaitHubPage() {
    // Morning Rush (its own switch), asked only while the games are on: the hub's own read, from the same cache.
    const pandesal = usePandesalApi();
    const { data: hub } = useQuery({ queryKey: PANDESAL_KEYS.hub, queryFn: () => pandesal.hub(), enabled: false });
-   const rushTile = useRushOn(Boolean(hub?.on.spend && hub.on.games)) ? (
-      <button type="button" className="tile wide pad" data-tile="rush" onClick={() => navigate(RUSH_PATH)}>
+   const rush = useRushTile(Boolean(hub?.on.spend && hub.on.games));
+   const rushTile = rush.on ? (
+      <button type="button" className="tile wide pad" data-tile="rush" onClick={() => navigate(rushTo(rush.today))}>
          {CHEV}
          <h3>{rushText(lang, 'name')}</h3>
-         <p>{rushText(lang, 'tile')}</p>
+         <p>
+            <RushLine t={rushT(lang)} today={rush.today} />
+         </p>
          <p className="new">
             {rushText(lang, 'isNew')} · {rushText(lang, 'free')}
          </p>
