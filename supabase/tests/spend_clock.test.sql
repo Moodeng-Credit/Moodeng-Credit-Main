@@ -6,7 +6,8 @@ do $$ declare r text; begin foreach r in array array['anon', 'authenticated', 's
 create schema app_private;
 create table public.telegram_bot_settings (key text primary key, value text not null, description text, updated_at timestamptz default now());
 create table public.users (id uuid primary key default gen_random_uuid(), created_at timestamptz not null, signup_touched_at timestamptz, messenger_psid text,
-  source text default 'unknown', step int default 1, said_no boolean default false, late boolean);
+  source text default 'unknown', step int default 1, said_no boolean default false, late boolean, signup_campaign text);
+create table public.ad_items (id text primary key, name text, campaign_id text, campaign text, updated_at timestamptz default now());
 create function app_private.ads_report(p_from date, p_to date) returns jsonb language plpgsql stable as $f$
 declare v jsonb;
 begin

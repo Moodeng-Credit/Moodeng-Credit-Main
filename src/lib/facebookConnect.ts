@@ -54,6 +54,14 @@ export function takeFacebookConnectResult(): { pending: boolean; error: string |
    }
 }
 
+/**
+ * The only way into this account is a code by text (George, 2027-01-01: a lost or changed number locks the person out,
+ * and text codes are to end). These people get the card at the top of the home page, in plain words. Pure.
+ */
+export function isPhoneOnlyAccount(identities: ReadonlyArray<{ provider: string }> | null | undefined): boolean {
+   return Boolean(identities?.length) && identities!.every((identity) => identity.provider === 'phone');
+}
+
 /** Supabase's refusal when this Facebook already belongs to another Moodeng account. */
 export function isFacebookTakenError(message: string | null | undefined): boolean {
    return /already (been )?linked|identity_already_exists|already exists/i.test(message ?? '');
@@ -61,12 +69,28 @@ export function isFacebookTakenError(message: string | null | undefined): boolea
 
 export const FACEBOOK_CONNECT_COPY: Record<
    FacebookConnectLanguage,
-   { title: string; body: string; button: string; working: string; doneTitle: string; doneBody: string; taken: string; failed: string }
+   {
+      title: string;
+      body: string;
+      button: string;
+      /** For an account whose only way in is a text code (isPhoneOnlyAccount): said plainly, at the top of the home page. */
+      urgentTitle: string;
+      urgentBody: string;
+      urgentButton: string;
+      working: string;
+      doneTitle: string;
+      doneBody: string;
+      taken: string;
+      failed: string;
+   }
 > = {
    en: {
       title: 'Next time, just tap Facebook',
       body: 'Connect your Facebook to log in with one tap.',
       button: 'Connect',
+      urgentTitle: 'Add Facebook to keep your account',
+      urgentBody: 'Text codes are ending for your security. A lost number would lock you out.',
+      urgentButton: 'Add Facebook',
       working: 'Opening…',
       doneTitle: 'Facebook connected',
       doneBody: 'Next time, tap Continue with Facebook.',
@@ -77,6 +101,9 @@ export const FACEBOOK_CONNECT_COPY: Record<
       title: 'Sa susunod, i-tap lang ang Facebook',
       body: 'I-connect ang Facebook mo para isang tap lang ang log in.',
       button: 'I-connect',
+      urgentTitle: 'I-add ang Facebook para hindi mawala ang account mo',
+      urgentBody: 'Ititigil na ang text code para sa seguridad mo. Kapag nawala ang number mo, hindi ka na makakapasok.',
+      urgentButton: 'I-add ang Facebook',
       working: 'Binubuksan…',
       doneTitle: 'Naka-connect na ang Facebook',
       doneBody: 'Sa susunod, i-tap ang Magpatuloy gamit ang Facebook.',

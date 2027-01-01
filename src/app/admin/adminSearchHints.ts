@@ -42,6 +42,8 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    'real-cost':
       'What a loan really costs a borrower in pesos or rupiah, and what the credit line really costs us; fee, exchange rate, exchange fees, interest on deployed funds, credit line cost',
    relay: 'Liquidity Relay links for funders, and releasing repayments held in the contract; settle, smart contract funding',
+   'pay-abroad':
+      'Borrowers abroad with no GCash or PDAX: the Binance P2P seller for their currency, the exact amount, what it really costs; Macau, patacas, Hong Kong, Gulf, on-ramp, off-ramp, cash out',
    'payout-wallet': 'Wallet that pays Indonesian loans (USDC on BNB Chain): create it, balance, top up, auto-pay',
    email: 'Send an email to people you pick; bulk email, email users',
    campaigns:
