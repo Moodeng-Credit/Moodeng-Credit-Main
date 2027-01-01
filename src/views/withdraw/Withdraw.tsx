@@ -26,6 +26,7 @@ import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi
 
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { OPEN_WORD } from '@/components/guide/openWord';
+import { useReplayClass } from '@/components/motion/TapDelight';
 import MyAppOffer from '@/components/MyAppOffer';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import SlideToSend from '@/components/slide/SlideToSend';
@@ -1629,6 +1630,9 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // Base lessons hook: returning borrowers tick "I chose Base" before the paste box unlocks (null / unlocked when off).
    const baseTick = useCashOutBaseTick();
    const amtNum = parseFloat(amount);
+   // "All" when it is all already, or while the balance is still read: the line that says so moves.
+   const haveLine = useReplayClass<HTMLSpanElement>();
+   const tickBox = useReplayClass<HTMLDivElement>();
    const allIn = spendable != null && spendable > 0 && amtNum === spendable;
    // The cap is the verified on-chain balance — never the loan estimate. Until it
    // loads (`spendable == null`) the amount can't be validated, so send stays off.
@@ -1729,32 +1733,43 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // Step 1 cards: the app's own "find your address" steps, then a paste box.
    const pasteBox = (
       <div className="flex flex-col gap-2">
-         {baseTick.node}
+         <div className="empty:hidden" ref={tickBox.ref}>
+            {baseTick.node}
+         </div>
+         {/* Locked until the box above is ticked. Tapping the locked box points at that box: it did nothing (4 people). */}
          <div
-            className={`flex min-h-[56px] items-center rounded-[14px] border-2 bg-white px-3 dark:bg-[#1a1524] ${
-               address && !addrValid ? 'border-[#e5484d]' : addrValid ? 'border-[#2f9e44]' : 'border-[#ecdfb8] dark:border-[#4a3d1c]'
-            }`}
-            {...(baseTick.locked ? { inert: true, 'aria-disabled': true, style: { opacity: 0.5 } } : {})}
+            onClick={() => {
+               if (!baseTick.locked) return;
+               tickBox.ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+               tickBox.play('tap-point');
+            }}
          >
-            <input
-               ref={addressInputRef}
-               value={address}
-               onChange={(e) => setAddress(e.target.value)}
-               placeholder={`Paste your ${cfg.short} address`}
-               aria-label={`Paste your ${cfg.short} address`}
-               autoCapitalize="none"
-               autoCorrect="off"
-               autoComplete="off"
-               spellCheck={false}
-               className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none placeholder:font-medium placeholder:text-[#a8987a]"
-            />
-            {address ? (
-               <button type="button" onClick={() => setAddress('')} aria-label="Clear" className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-[#8a7a5a]">
-                  <X className="size-4" />
-               </button>
-            ) : (
-               <PasteButton exchange={cfg.name} onPaste={setAddress} onBlocked={() => (setHoldToPaste(true), addressInputRef.current?.focus())} />
-            )}
+            <div
+               className={`flex min-h-[56px] items-center rounded-[14px] border-2 bg-white px-3 dark:bg-[#1a1524] ${
+                  address && !addrValid ? 'border-[#e5484d]' : addrValid ? 'border-[#2f9e44]' : 'border-[#ecdfb8] dark:border-[#4a3d1c]'
+               }`}
+               {...(baseTick.locked ? { inert: true, 'aria-disabled': true, style: { opacity: 0.5 } } : {})}
+            >
+               <input
+                  ref={addressInputRef}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={`Paste your ${cfg.short} address`}
+                  aria-label={`Paste your ${cfg.short} address`}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none placeholder:font-medium placeholder:text-[#a8987a]"
+               />
+               {address ? (
+                  <button type="button" onClick={() => setAddress('')} aria-label="Clear" className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-[#8a7a5a]">
+                     <X className="size-4" />
+                  </button>
+               ) : (
+                  <PasteButton exchange={cfg.name} onPaste={setAddress} onBlocked={() => (setHoldToPaste(true), addressInputRef.current?.focus())} />
+               )}
+            </div>
          </div>
          {holdToPaste && !address ? <HoldToPaste /> : null}
          {address && !addrValid ? <p className="text-[14px] font-bold text-[#c0392b]">That doesn’t look like an address.</p> : null}
@@ -1883,22 +1898,22 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      </div>
                      <button
                         type="button"
-                        // It is all already (the amount starts there): the button says so, a tap had nothing left to change.
+                        // It is all already (the amount starts there): the button says so, and a tap shows the line it comes from.
                         aria-pressed={allIn}
-                        disabled={spendable == null || allIn}
                         onClick={() => {
                            if (spendable != null) setAmount(String(spendable));
+                           if (spendable == null || amtNum === spendable) haveLine.play('tap-point');
                         }}
                         className={`min-h-[52px] rounded-[14px] px-4 text-[15px] font-extrabold ${
                            allIn
                               ? 'text-[#1f7a3d] dark:text-[#8fe3a8]'
-                              : 'bg-[#fff1c2] text-[#6b4a00] disabled:opacity-50 dark:bg-[#3a2e10] dark:text-[#ffe27a]'
+                              : 'bg-[#fff1c2] text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]'
                         }`}
                      >
                         {allIn ? <span>All ✓</span> : 'All'}
                      </button>
                   </div>
-                  <span className="text-[14px] font-semibold text-[#7a6a4f] dark:text-[#bfb29a]">
+                  <span aria-live="polite" className="inline-block text-[14px] font-semibold text-[#7a6a4f] dark:text-[#bfb29a]" ref={haveLine.ref}>
                      {!walletConnected
                         ? 'Wallet not connected'
                         : spendable == null

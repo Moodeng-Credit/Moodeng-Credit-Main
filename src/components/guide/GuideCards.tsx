@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, startTransition, useEffect, useRef, useState } from 'react';
 
 import { Check, ExternalLink, Smartphone } from 'lucide-react';
 
@@ -147,11 +147,14 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
    }, []);
 
    const done = () => {
-      setConfirmed(false);
-      setShowDone(false);
-      setSlide(null);
       if (index + 1 >= cards.length) onFinish?.();
-      setIndex((i) => i + 1);
+      // The press is drawn first, the next card right after it. index + 1, not "one more": two quick taps on one card are one step.
+      startTransition(() => {
+         setConfirmed(false);
+         setShowDone(false);
+         setSlide(null);
+         setIndex(index + 1);
+      });
       topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
    };
 

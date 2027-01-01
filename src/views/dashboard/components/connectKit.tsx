@@ -55,15 +55,16 @@ export function ConnectHero({
    // No hippo beside the words: they take the whole width, and the bubble has no tip.
    const alone = Boolean(scene) || !(film || image);
    return (
-      <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
+      // Her words, her picture, the step marks and the loan line get tapped: that points at the button. Anything of its own
+      // inside keeps its tap.
+      <div
+         className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]"
+         onClick={(event) => {
+            if (!(event.target as Element).closest('button, a, input, label')) pointAtNext(event.currentTarget);
+         }}
+      >
          {trail ? <div className="w-full">{trail}</div> : null}
-         {/* Her words and picture get tapped: that points at the button. Anything of its own inside keeps its tap. */}
-         <div
-            className={alone ? 'flex flex-col gap-3' : 'flex flex-wrap items-end gap-1'}
-            onClick={(event) => {
-               if (!(event.target as Element).closest('button, a, input, label')) pointAtNext(event.currentTarget);
-            }}
-         >
+         <div className={alone ? 'flex flex-col gap-3' : 'flex flex-wrap items-end gap-1'}>
             {scene ??
                film ??
                (image ? (

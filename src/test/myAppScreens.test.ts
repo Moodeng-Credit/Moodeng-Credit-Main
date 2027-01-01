@@ -347,7 +347,8 @@ describe('Cash out, the app list', () => {
       const source = readFileSync('src/views/withdraw/Withdraw.tsx', 'utf8');
       expect(source).toContain('const allIn = spendable != null && spendable > 0 && amtNum === spendable;');
       expect(source).toContain("{allIn ? <span>All ✓</span> : 'All'}");
-      expect(source).toContain('disabled={spendable == null || allIn}');
+      // Never off: a tap with nothing left to change moves the line "You have … USDC" (or "Checking your balance…").
+      expect(source).toContain("if (spendable == null || amtNum === spendable) haveLine.play('tap-point');");
    });
 
    it('remembers the app only after the send came back, next to where the cash-out is recorded', () => {

@@ -1,4 +1,4 @@
-import { type ChangeEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { unwrapResult } from '@reduxjs/toolkit';
 import {
@@ -24,6 +24,7 @@ import { erc20Abi } from 'viem';
 import LoansNotLoaded from '@/components/LoansNotLoaded';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
+import ReservedSlot from '@/components/ReservedSlot';
 import { PendingPaymentLine } from '@/components/PendingPaymentLine';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
@@ -107,6 +108,7 @@ import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import { PAID_NOT_SHOWN_TOPIC } from '@/lib/paidNotShown';
+import { lastSeenBalance } from '@/lib/lastBalance';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -1632,6 +1634,8 @@ export default function Repay() {
    // No answer about the wallet (no signal) never holds the list back for longer than a moment.
    const [walletWaited, setWalletWaited] = useState(false);
    const walletLooked = usdcBalance !== null || walletWaited;
+   // Cards that wait for the server keep the room they took last time on this phone (heights only).
+   const slotUserId = usePreviewLoans ? null : user.id;
    useEffect(() => {
       if (isWaltRepay || !selectedLoanId || walletLooked) return undefined;
       const timer = window.setTimeout(() => setWalletWaited(true), WALLET_LOOK_MS);
@@ -3043,6 +3047,11 @@ export default function Repay() {
       const clearsLoan = payAmount >= selectedRemainingRounded;
       // Enough USDC already: one screen, one tap (no steps).
       const quickPay = wizardStep === 'amount' && amountFunded;
+      // The wallet is still being read, and last time on this phone there was enough in it: hold the one-tap Pay's layout, so
+      // the whole page does not jump up when the answer comes. Drawing only: the Pay button still waits for the real balance.
+      const lastSeen = lastSeenBalance(repayWalletAddress);
+      const likelyFunded =
+         wizardStep === 'amount' && !walletLooked && !isProcessing && lastSeen !== null && lastSeen + FUNDED_EPS >= (payAmount || selectedRemainingRounded);
       // Paying off a full-limit loan moves them up a tier ([[credit-leveling-rule]]).
       // Same rule the server applies when the loan is marked Paid (src/lib/creditLeveling.ts mirrors
       // supabase/functions/_shared/creditAndPoints.ts): a full-limit loan repaid in full → next tier.
@@ -3217,6 +3226,8 @@ export default function Repay() {
             {tierLine}
          </span>
       ) : null;
+      // The apps (or the one-tap Pay) are not drawn yet: what stands under them waits too, or it is pushed away.
+      const stillLoading = wizardStep === 'amount' && !quickPay && !isProcessing && (geoLoading || myApp.waiting || !walletLooked);
       const goTo = (next: WizardStep) => {
          setWizardStep(next);
          window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3377,7 +3388,8 @@ export default function Repay() {
                className="rounded-[24px] bg-[#6010D2] px-5 py-[18px] text-white shadow-[0_2px_3px_rgba(60,10,140,0.18),0_10px_22px_rgba(96,16,210,0.22)]"
                data-testid="repay-money-box"
             >
-               <div className="flex items-center justify-between gap-2">
+               {/* As high as the seal, before the amount is filled in too. */}
+               <div className="flex min-h-[26px] items-center justify-between gap-2">
                   <span className="text-[14px] font-semibold text-[#efe6ff]">You pay</span>
                   {/* Plain words, no pill: with an outline around them people tapped them like a button (Dec 2026). */}
                   {clearsLoan ? (
@@ -3420,12 +3432,14 @@ export default function Repay() {
                   </div>
                </div>
             </section>
-            {earlyRewardNote || ruleNote ? (
-               <div className="flex flex-col items-center gap-1 text-center">
-                  {earlyRewardNote}
-                  {ruleNote}
-               </div>
-            ) : null}
+            <ReservedSlot slot="repay-notes" userId={slotUserId}>
+               {earlyRewardNote || ruleNote ? (
+                  <div className="flex flex-col items-center gap-1 text-center">
+                     {earlyRewardNote}
+                     {ruleNote}
+                  </div>
+               ) : null}
+            </ReservedSlot>
             {payLess ? (
                <Card>
                   <label htmlFor="repay-less" className="text-[15px] font-bold">
@@ -3461,7 +3475,7 @@ export default function Repay() {
             ) : (
                <button
                   type="button"
-                  onClick={() => setPayLess(true)}
+                  onClick={() => startTransition(() => setPayLess(true))}
                   className="-my-2 mx-auto min-h-11 px-4 text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                >
                   Pay less
@@ -3707,11 +3721,13 @@ export default function Repay() {
          window.setTimeout(() => document.getElementById('repay-less')?.focus(), 0);
          return true;
       };
-      const pickApp = (id: FundSourceId) => {
-         setPickedApp(id);
-         selectFundSource(id);
-         goTo('send');
-      };
+      // The press is drawn first, the app's steps right after it (the whole page is drawn again for them).
+      const pickApp = (id: FundSourceId) =>
+         startTransition(() => {
+            setPickedApp(id);
+            selectFundSource(id);
+            goTo('send');
+         });
       const offeredApp = myApp.offer?.app;
       const pickMine = (id: FundSourceId) => {
          if (needsAmount()) return;
@@ -3798,10 +3814,12 @@ export default function Repay() {
                </header>
 
                {/* A borrower abroad whose payment the team set up (Admin → Repay from abroad): where to send their own money. Nothing for everyone else. */}
-               <PayAbroadCard />
+               <ReservedSlot slot="repay-abroad" userId={slotUserId}>
+                  <PayAbroadCard />
+               </ReservedSlot>
 
                {/* Painted scene + caption + the 1-2-3 trail; stays up during the app's own steps too. */}
-               {quickPay ? null : (
+               {quickPay || likelyFunded ? null : (
                   <RepayStoryHead
                      step={wizardStep}
                      onPick={goTo}
@@ -3820,12 +3838,14 @@ export default function Repay() {
                <PendingPaymentLine />
 
                {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
-               {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
-                  <p className="flex items-start gap-2 px-1 text-[15px] font-semibold leading-[20px] text-[#1f7a3d] dark:text-[#8fe3a8]">
-                     <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={3} />
-                     <span>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</span>
-                  </p>
-               ) : null}
+               <ReservedSlot slot="repay-autopay" userId={slotUserId}>
+                  {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
+                     <p className="flex items-start gap-2 px-1 text-[15px] font-semibold leading-[20px] text-[#1f7a3d] dark:text-[#8fe3a8]">
+                        <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={3} />
+                        <span>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</span>
+                     </p>
+                  ) : null}
+               </ReservedSlot>
 
                {/* ── Enough USDC already: pay in one tap ───────────────────── */}
                {quickPay ? (
@@ -3841,13 +3861,23 @@ export default function Repay() {
                ) : null}
 
                {/* ── 1. How much, and the app they'll get USDC from ─────── */}
-               {wizardStep === 'amount' && !quickPay ? (
+               {likelyFunded ? (
+                  <>
+                     {partialPaidRow}
+                     {/* As high as the line that takes its place. The rest comes with the answer, all at once. */}
+                     <div className="[&>div]:min-h-[52px]">
+                        <WaitRow>Checking your wallet…</WaitRow>
+                     </div>
+                     {loanTiles}
+                     {amountCard}
+                  </>
+               ) : wizardStep === 'amount' && !quickPay ? (
                   <>
                      {partialPaidRow}
                      {loanTiles}
                      {amountCard}
-                     {growthChoice}
-                     {isProcessing ? null : cantPayCard}
+                     <ReservedSlot slot="repay-growth" userId={slotUserId}>{growthChoice}</ReservedSlot>
+                     <ReservedSlot slot="repay-cant-pay" userId={slotUserId}>{isProcessing ? null : cantPayCard}</ReservedSlot>
                      {/* The tap on an app is the step forward: no Next. */}
                      {isProcessing ? null : (
                         <h2 className="-mb-1 mt-1 px-1 text-[21px] font-extrabold leading-[25px] tracking-[-0.015em] text-[#2a1d0e] dark:text-[#f5efe3]">
@@ -3871,7 +3901,9 @@ export default function Repay() {
                      ) : (
                         appList(myApp.mine ? [myApp.mine, ...tileIds.filter((id) => id !== myApp.mine)] : tileIds)
                      )}
-                     {inIndonesia ? null : <RepayHelpRow label="Not sure? Ask us" source="repay_pick_app" />}
+                     {inIndonesia || stillLoading ? null : (
+                        <RepayHelpRow label="Not sure? Ask us" source="repay_pick_app" />
+                     )}
                   </>
                ) : null}
 
@@ -3991,7 +4023,7 @@ export default function Repay() {
                {isProcessing || (wizardStep === 'amount' && !quickPay) ? null : cantPayCard}
 
                {/* Where the money goes, on the first screen: only through the app, never to a person. */}
-               {wizardStep === 'amount' || quickPay ? <PayOnlyInApp /> : null}
+               {(wizardStep === 'amount' && !stillLoading) || quickPay ? <PayOnlyInApp /> : null}
 
                {inIndonesia ? (
                   <button

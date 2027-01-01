@@ -50,6 +50,8 @@ interface ReservedSlotProps {
    userId: string | null | undefined;
    children: ReactNode;
    className?: string;
+   /** The room to keep the first time on this phone, when the card is almost sure to come. */
+   guess?: number;
 }
 
 export default function ReservedSlot(props: ReservedSlotProps) {
@@ -57,9 +59,9 @@ export default function ReservedSlot(props: ReservedSlotProps) {
    return <Slot key={props.userId ?? ''} {...props} />;
 }
 
-function Slot({ slot, userId, children, className = '' }: ReservedSlotProps) {
+function Slot({ slot, userId, children, className = '', guess = 0 }: ReservedSlotProps) {
    const ref = useRef<HTMLDivElement>(null);
-   const [reserved, setReserved] = useState(() => readSlotHeight(userId, slot));
+   const [reserved, setReserved] = useState(() => readSlotHeight(userId, slot) || (userId ? guess : 0));
 
    useLayoutEffect(() => {
       const element = ref.current;

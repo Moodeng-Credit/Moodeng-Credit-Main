@@ -11,7 +11,9 @@ import { messengerSupportLinkProps } from '@/components/support/MessengerChatBut
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import HeroFilm from '@/components/waiting/HeroFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
+import ReservedSlot from '@/components/ReservedSlot';
 import { clarityEvent } from '@/lib/analytics/clarity';
+import { pointAtNext } from '@/lib/pointAtNext';
 import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import { type LoanLineAnswer, signupLoanDeal, useLoanLineView, useSeenOnce } from '@/lib/firstLoanLine';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -63,6 +65,8 @@ const MIN_REASON = 10;
 const CHEER_FILMS = [WAIT_FILMS.stepDone] as const;
 // The call is 15 min; after start + 30 the waiting screen stops saying "see you on the call".
 const CALL_OVER_AFTER_MS = 30 * 60 * 1000;
+// No answer about the call in this long: the card is drawn without its time.
+const CALL_WAIT_MS = 5_000;
 // Mirrors video-call-reminders: the "I'll be there" button opens 1h before the call (plus a cron
 // tick); unconfirmed calls are cancelled 30 min before.
 const CONFIRM_OPENS_MS = 65 * 60 * 1000;
@@ -229,6 +233,9 @@ export default function ConnectStep({
             setError(ERROR_COPY[payload?.error ?? ''] ?? "Couldn't send right now — please try again in a moment.");
             if (payload?.error === 'contact_not_verified') setPage('contact');
             if (payload?.error === 'call_not_booked') setPage('call');
+            // Nothing on file says what the loan is for (the page that asks was skipped): without this the words stood under
+            // "Send to the team" and there was nowhere to write it.
+            if (payload?.error === 'reason_required') setPage('intro');
             return;
          }
          try {
@@ -403,7 +410,7 @@ export default function ConnectStep({
                            trail={trail('call')}
                         />
                         {missedCall ? <MissedCallCard /> : null}
-                        <ul className="flex flex-col gap-2.5">
+                        <ul className="flex flex-col gap-2.5" onClick={(event) => pointAtNext(event.currentTarget)}>
                            {withEmma ? (
                               <>
                                  <PerkRow icon={<Wallet aria-hidden="true" className="size-[18px]" strokeWidth={2} />}>
@@ -619,6 +626,14 @@ export function LoanAccessPendingCard({
       confirmToken: string | null;
       confirmed: boolean;
    } | null>(null);
+   // The time, the words and the buttons all hang on the call: the card is drawn once, when it is known, so nothing on it
+   // jumps down under a finger (it grew by 200 px) and it never says "Thank you for confirming" before we know.
+   const [callKnown, setCallKnown] = useState(mode !== 'call' || !userId || Boolean(previewStartsAt));
+   useEffect(() => {
+      if (callKnown) return undefined;
+      const timer = window.setTimeout(() => setCallKnown(true), CALL_WAIT_MS);
+      return () => window.clearTimeout(timer);
+   }, [callKnown]);
    useEffect(() => {
       if (previewStartsAt) {
          setMeeting({ startsAt: previewStartsAt, joinUrl: 'https://zoom.us', confirmToken: null, confirmed: true });
@@ -632,7 +647,9 @@ export function LoanAccessPendingCard({
             .select('video_call_starts_at, video_call_join_url, video_call_confirm_token, video_call_confirmed_at')
             .eq('id', userId)
             .maybeSingle();
-         if (cancelled || !data) return;
+         if (cancelled) return;
+         setCallKnown(true);
+         if (!data) return;
          const row = data as {
             video_call_starts_at?: string | null;
             video_call_join_url?: string | null;
@@ -672,6 +689,15 @@ export function LoanAccessPendingCard({
    const callOver = mode === 'call' && !Number.isNaN(startsMs) && now > startsMs + CALL_OVER_AFTER_MS;
    const needsConfirm = Boolean(meeting?.confirmToken) && !meeting?.confirmed && !callOver;
    const confirmOpen = needsConfirm && !Number.isNaN(startsMs) && now >= startsMs - CONFIRM_OPENS_MS;
+
+   if (!callKnown) {
+      return (
+         <div aria-busy="true" className="connect-ui flex flex-1 flex-col gap-4 px-5 py-5" data-testid="call-card-wait">
+            <div className="h-[126px] animate-pulse rounded-[18px] bg-[#f3ecff] dark:bg-[#1c1528]" />
+            <div className="h-[312px] animate-pulse rounded-[18px] bg-[#f3ecff] dark:bg-[#1c1528]" />
+         </div>
+      );
+   }
 
    return (
       <div className="connect-ui flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-center text-md-b2 text-md-heading">
@@ -792,7 +818,11 @@ export function LoanAccessPendingCard({
                )}
 
                {/* The call texted to their phone (PH numbers): asks for a number when we have none. */}
-               {callOver ? null : <CallTextReminder />}
+               {callOver ? null : (
+                  <ReservedSlot slot="call-text" userId={userId}>
+                     <CallTextReminder />
+                  </ReservedSlot>
+               )}
 
                {callOver ? null : (
                   <div className="text-left">
