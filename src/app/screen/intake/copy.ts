@@ -691,6 +691,8 @@ export const UI = {
    startKick: t('Quick questions', 'Mabilis na tanong'),
    start: t('Start', 'Simulan'),
    next: t('Next', 'Susunod'),
+   needed: t('Still needed:', 'Kailangan pa:'),
+   pickOne: t('Pick one', 'Pumili ng isa'), // FIL: native check
    back: t('Back', 'Bumalik'),
    change: t('Change', 'Palitan'),
    checking: t('Checking…', 'Chine-check…'),

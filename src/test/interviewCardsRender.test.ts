@@ -121,7 +121,8 @@ describe('AskCard', () => {
       await mount(h(AskCard, { lang: 'en', said: true, options, allowType: true, onNext }));
       expect($$('.opt')).toHaveLength(2);
       const main = $('[data-main]') as HTMLButtonElement;
-      expect(main.disabled).toBe(true);
+      // Never grey: a tap too early says what to do (stepsNobodyWalked.test.ts).
+      expect(main.disabled).toBe(false);
       await click($('.opt[data-id=day]'));
       expect($('.opt[data-id=day]')?.getAttribute('aria-pressed')).toBe('true');
       expect(main.disabled).toBe(false);

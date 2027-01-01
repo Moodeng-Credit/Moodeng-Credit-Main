@@ -439,6 +439,7 @@ export default function DashboardV2() {
          pesos={pesos}
          limitLine={limitLine}
          testAccount={authUser?.isTest === true}
+         language={language}
          onMoved={() => {
             if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
          }}

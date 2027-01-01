@@ -63,7 +63,8 @@ export const pictureOfNoPaper = (why: string): boolean => {
    const said = why.replace(NAMED, '').replace(/\b(no|not an?|not|without( an?)?)\b[^,;.()]*/gi, '');
    return A_PICTURE_OF.test(said.split(/[,;:.(\n]/)[0]) && !A_PAPER_OR_SCREEN.test(said);
 };
-const NOT_PROOF = /^\s*not (a )?(valid )?proof of income\s*[:,.–—-]+\s*/i;
+/** Said first, before what it is. The same two as app_private.read_kind (20270101230000). */
+const NOT_PROOF = /^\s*(not ((a )?(valid )?proof of income|an? (financial |money |pay )?(document|paper))\s*[:;,.–—-]+\s*)+/i;
 const NO_PAPER = /^\s*not (a )?(valid )?proof of income\b|\bnot an? (financial |money |pay )?(document|paper)\b/i;
 const NOT_SURE = /\b(maybe|perhaps|possibly|probably|may be|might|could be|seems?|looks like)\b/i;
 /** What may be their paper after all, too blurry to say. */
