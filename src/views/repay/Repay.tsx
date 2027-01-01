@@ -155,6 +155,7 @@ import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboa
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
+import PayAbroadCard from '@/views/repay/PayAbroadCard';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
 import { BaseAddressReveal, BaseLessonGate, preloadBaseLessonSteps, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
@@ -3755,6 +3756,9 @@ export default function Repay() {
                      <span className="truncate text-[20px] font-extrabold tracking-[-0.01em]">Repay</span>
                   </div>
                </header>
+
+               {/* A borrower abroad whose payment the team set up (Admin → Repay from abroad): where to send their own money. Nothing for everyone else. */}
+               <PayAbroadCard />
 
                {/* Painted scene + caption + the 1-2-3-4 trail; stays up during the app's own steps too. */}
                {quickPay ? null : (
