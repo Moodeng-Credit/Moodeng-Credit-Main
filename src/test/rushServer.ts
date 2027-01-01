@@ -4,7 +4,20 @@ import { readFileSync } from 'node:fs';
 
 export const MIGRATION = 'supabase/migrations/20270102100000_morning_rush.sql';
 
-export type LevelRow = { level: number; breads: number; counter: number; n: number; gap_ms: number; sizes: string; patience_ms: number; twos: number; oven: boolean; family: boolean; shark: boolean; min_s: number };
+export type LevelRow = {
+   level: number;
+   breads: number;
+   counter: number;
+   n: number;
+   gap_ms: number;
+   sizes: string;
+   patience_ms: number;
+   twos: number;
+   oven: boolean;
+   family: boolean;
+   shark: boolean;
+   min_s: number;
+};
 const KEYS = ['level', 'breads', 'counter', 'n', 'gap_ms', 'sizes', 'patience_ms', 'twos', 'oven', 'family', 'shark', 'min_s'] as const;
 
 /** The rows of app_private.rush_levels(), as the migration writes them. */
@@ -13,15 +26,43 @@ export function levelRows(sql: string = readFileSync(MIGRATION, 'utf8')): LevelR
    const rows = [...body.slice(0, body.indexOf('$function$;')).matchAll(/^\s*\(\s*(\d+,.*?)\),?\s*$/gm)];
    return rows.map((m) => {
       const v = m[1].split(',').map((s) => s.trim());
-      return Object.fromEntries(KEYS.map((k, i) => [k, v[i].startsWith("'") ? v[i].slice(1, -1) : v[i] === 'true' ? true : v[i] === 'false' ? false : Number(v[i])])) as LevelRow;
+      return Object.fromEntries(
+         KEYS.map((k, i) => [
+            k,
+            v[i].startsWith("'") ? v[i].slice(1, -1) : v[i] === 'true' ? true : v[i] === 'false' ? false : Number(v[i])
+         ])
+      ) as LevelRow;
    });
 }
 
-export type RushWorld = { on: boolean; ok: boolean; stars: Record<number, number>; owed: number; paidToday: number; toSpend: number; dayParts: number; dayStars: number | null; fail: Record<string, 'error' | 'hang' | number>; seed: number };
+export type RushWorld = {
+   on: boolean;
+   ok: boolean;
+   stars: Record<number, number>;
+   owed: number;
+   paidToday: number;
+   toSpend: number;
+   dayParts: number;
+   dayStars: number | null;
+   fail: Record<string, 'error' | 'hang' | number>;
+   seed: number;
+};
 export const PER_DAY = 12;
 
 export function createRushServer(levels: LevelRow[], over: Partial<RushWorld> = {}) {
-   const w: RushWorld = { on: true, ok: true, stars: {}, owed: 0, paidToday: 0, toSpend: 20, dayParts: 0, dayStars: null, fail: {}, seed: 7, ...over };
+   const w: RushWorld = {
+      on: true,
+      ok: true,
+      stars: {},
+      owed: 0,
+      paidToday: 0,
+      toSpend: 20,
+      dayParts: 0,
+      dayStars: null,
+      fail: {},
+      seed: 7,
+      ...over
+   };
    const runs = new Map<string, { level: number | null; row: LevelRow; done: Record<string, unknown> | null }>();
    const calls: { fn: string; args: Record<string, unknown> }[] = [];
    const cleared = () => Math.max(0, ...Object.keys(w.stars).map(Number));
@@ -39,7 +80,14 @@ export function createRushServer(levels: LevelRow[], over: Partial<RushWorld> = 
       if (!w.ok) return { ok: false, reason: 'not_now' };
       const day = cleared() >= 5 ? Math.min(20, cleared()) : null;
       if (fn === 'rush_state')
-         return { ok: true, levels: levels.map(send), stars: w.stars, open_level: Math.min(levels.length, cleared() + 1), daily: { open: day !== null, pay: 2, stars: w.dayStars, done: w.dayParts >= 2 }, ...money() };
+         return {
+            ok: true,
+            levels: levels.map(send),
+            stars: w.stars,
+            open_level: Math.min(levels.length, cleared() + 1),
+            daily: { open: day !== null, pay: 2, stars: w.dayStars, done: w.dayParts >= 2 },
+            ...money()
+         };
       if (fn === 'rush_collect') return { ok: true, paid: pay(), ...money() };
       if (fn === 'rush_start') {
          const daily = args.p_level === 'daily';

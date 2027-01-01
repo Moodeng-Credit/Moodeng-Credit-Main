@@ -44,7 +44,17 @@ const Stop = ({ s, t, onPick }: { s: Spot; t: RushT; onPick: () => void }) => (
    </button>
 );
 
-export function Street({ state, t, rm, busy, collected, came, error, onPlay, onDaily }: {
+export function Street({
+   state,
+   t,
+   rm,
+   busy,
+   collected,
+   came,
+   error,
+   onPlay,
+   onDaily
+}: {
    state: RushState;
    t: RushT;
    rm: boolean;
@@ -98,10 +108,21 @@ export function Street({ state, t, rm, busy, collected, came, error, onPlay, onD
                </p>
             ) : null}
             {daily.open ? (
-               <button type="button" className="dailyb" data-daily={daily.done ? 'done' : 'open'} disabled={daily.done || busy} onClick={onDaily}>
+               <button
+                  type="button"
+                  className="dailyb"
+                  data-daily={daily.done ? 'done' : 'open'}
+                  disabled={daily.done || busy}
+                  onClick={onDaily}
+               >
                   <span className="sun" aria-hidden="true">
                      <svg viewBox="0 0 40 40">
-                        <path d="M20 3v5M20 32v5M3 20h5M32 20h5M8 8l3.500 3.500M28.500 28.500L32 32M8 32l3.500-3.500M28.500 11.500L32 8" stroke="#e79a1c" strokeWidth="3.200" strokeLinecap="round" />
+                        <path
+                           d="M20 3v5M20 32v5M3 20h5M32 20h5M8 8l3.500 3.500M28.500 28.500L32 32M8 32l3.500-3.500M28.500 11.500L32 8"
+                           stroke="#e79a1c"
+                           strokeWidth="3.200"
+                           strokeLinecap="round"
+                        />
                         <circle cx="20" cy="20" r="8.500" fill="#f8c54a" stroke="#e79a1c" strokeWidth="2.400" />
                      </svg>
                   </span>
@@ -134,7 +155,12 @@ export function Street({ state, t, rm, busy, collected, came, error, onPlay, onD
                />
             ))}
             {shut ? (
-               <span key={shut} className="tip" role="status" style={{ ...place(shut), transform: `translate(-${spotAt(shut)[0]}%,-175%)` }}>
+               <span
+                  key={shut}
+                  className="tip"
+                  role="status"
+                  style={{ ...place(shut), transform: `translate(-${spotAt(shut)[0]}%,-175%)` }}
+               >
                   {t('locked', { n: shut - 1 })}
                </span>
             ) : null}

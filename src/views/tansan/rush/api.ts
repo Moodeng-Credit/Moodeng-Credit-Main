@@ -21,7 +21,17 @@ export type RushState = {
    toSpend: number;
 };
 export type RushRun = { ok: true; run: string; seed: number; daily: boolean; level: RushLevel };
-export type RushResult = { ok: true; stars: number; served: number; n: number; newStars: number; paid: number; owed: number; leftToday: number; toSpend: number };
+export type RushResult = {
+   ok: true;
+   stars: number;
+   served: number;
+   n: number;
+   newStars: number;
+   paid: number;
+   owed: number;
+   leftToday: number;
+   toSpend: number;
+};
 export type RushPaid = { ok: true; paid: number; owed: number; leftToday: number; toSpend: number };
 export type RushTrace = { v: 1; ms: number; taps: number; oops: number; bakes: number; hidden: boolean; still: boolean };
 
@@ -49,7 +59,17 @@ export function parseLevel(raw: unknown): RushLevel | null {
       family: o.family === true,
       shark: o.shark === true
    };
-   const good = l.level >= 1 && l.breads >= 1 && l.breads <= 6 && l.counter >= 1 && l.counter <= 3 && l.n >= 1 && l.n <= 200 && l.gap > 0 && l.patience > 0 && sizes;
+   const good =
+      l.level >= 1 &&
+      l.breads >= 1 &&
+      l.breads <= 6 &&
+      l.counter >= 1 &&
+      l.counter <= 3 &&
+      l.n >= 1 &&
+      l.n <= 200 &&
+      l.gap > 0 &&
+      l.patience > 0 &&
+      sizes;
    return good ? l : null;
 }
 
@@ -66,7 +86,12 @@ export function parseState(raw: unknown): RushState | No {
       levels,
       stars,
       openLevel: Math.max(1, whole(o.open_level, 1)),
-      daily: { open: d.open === true, pay: whole(d.pay), stars: d.stars == null ? null : Math.min(3, whole(d.stars)), done: d.done === true },
+      daily: {
+         open: d.open === true,
+         pay: whole(d.pay),
+         stars: d.stars == null ? null : Math.min(3, whole(d.stars)),
+         done: d.done === true
+      },
       leftToday: whole(o.left_today),
       owed: whole(o.owed),
       toSpend: whole(o.to_spend)

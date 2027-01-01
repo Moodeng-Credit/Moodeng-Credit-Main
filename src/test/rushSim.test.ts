@@ -7,7 +7,20 @@ import { describe, expect, it } from 'vitest';
 
 import { levelRows } from '@/test/rushServer';
 import { parseLevel } from '@/views/tansan/rush/api';
-import { ADULTS, BAKE, BREADS, createRush, LOCK, OPEN, planRush, type Rush, type RushLevel, starsFor, TICKS, TRAY } from '@/views/tansan/rush/sim';
+import {
+   ADULTS,
+   BAKE,
+   BREADS,
+   createRush,
+   LOCK,
+   OPEN,
+   planRush,
+   type Rush,
+   type RushLevel,
+   starsFor,
+   TICKS,
+   TRAY
+} from '@/views/tansan/rush/sim';
 import { seededRng } from '@/views/tansan/sims/race';
 
 const rows = levelRows();
@@ -50,7 +63,12 @@ describe('the level table', () => {
       expect(levels.map((l) => l.level)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
       expect([1, 3, 4, 6, 7, 10, 11, 15, 16, 30].map((n) => at(n).breads)).toEqual([2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
       expect([1, 2, 3, 10, 11, 30].map((n) => at(n).counter)).toEqual([1, 1, 2, 2, 3, 3]);
-      expect([levels.findIndex((l) => l.oven), levels.findIndex((l) => l.family), levels.findIndex((l) => l.shark), levels.findIndex((l) => l.twos > 0)]).toEqual([6, 7, 11, 15]);
+      expect([
+         levels.findIndex((l) => l.oven),
+         levels.findIndex((l) => l.family),
+         levels.findIndex((l) => l.shark),
+         levels.findIndex((l) => l.twos > 0)
+      ]).toEqual([6, 7, 11, 15]);
       expect(at(1).sizes).toBe('1');
       expect(levels.slice(0, 18).every((l) => !l.sizes.includes('3'))).toBe(true);
       expect(levels.slice(20).every((l) => l.sizes.includes('3'))).toBe(true);
@@ -73,10 +91,13 @@ describe('the three bots', () => {
       for (const l of levels) for (const s of SEEDS) expect(stars(play(l, s, 450, 'correct')), `level ${l.level}, seed ${s}`).toBe(3);
    });
    it('a correct tap every 900 ms: 3 stars on 1 to 3, a star on 1 to 15', () => {
-      for (const l of levels.slice(0, 15)) for (const s of SEEDS) expect(stars(play(l, s, 900, 'correct')), `level ${l.level}, seed ${s}`).toBeGreaterThanOrEqual(l.level <= 3 ? 3 : 1);
+      for (const l of levels.slice(0, 15))
+         for (const s of SEEDS)
+            expect(stars(play(l, s, 900, 'correct')), `level ${l.level}, seed ${s}`).toBeGreaterThanOrEqual(l.level <= 3 ? 3 : 1);
    });
    it('a random tray every 450 ms: never 3 stars past level 5', () => {
-      for (const l of levels.slice(5)) for (const s of SEEDS) expect(stars(play(l, s, 450, 'random')), `level ${l.level}, seed ${s}`).toBeLessThan(3);
+      for (const l of levels.slice(5))
+         for (const s of SEEDS) expect(stars(play(l, s, 450, 'random')), `level ${l.level}, seed ${s}`).toBeLessThan(3);
    });
    it('nobody fails level 1: even a tap every three seconds clears it', () => {
       for (const s of SEEDS) expect(stars(play(levels[0], s, 3000, 'correct'))).toBe(3);
@@ -109,7 +130,10 @@ describe('the rules', () => {
       a.left = 500;
       b.left = 300;
       expect(r.tap(0)).toBe('give');
-      expect([a.got, b.got]).toEqual([[false, false], [true, false]]);
+      expect([a.got, b.got]).toEqual([
+         [false, false],
+         [true, false]
+      ]);
       a.left = 100;
       r.tap(0);
       expect(a.got).toEqual([true, false]);

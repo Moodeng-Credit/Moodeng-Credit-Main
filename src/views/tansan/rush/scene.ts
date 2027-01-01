@@ -3,7 +3,21 @@
 // The trays and the breads in flight are page elements over the table (Level.tsx); everything here is in field units
 // (the 320-wide play field) on one canvas that ends where the table begins.
 import type { Ctx } from '@/views/tansan/render/draw';
-import { clamp, createActor, createBits, createBoard, easeOut, keepPictures, lerp, type Picture, picture, sheetUrl, type Stamp, stamp, stillUrl } from '@/views/tansan/render/felt';
+import {
+   clamp,
+   createActor,
+   createBits,
+   createBoard,
+   easeOut,
+   keepPictures,
+   lerp,
+   type Picture,
+   picture,
+   sheetUrl,
+   type Stamp,
+   stamp,
+   stillUrl
+} from '@/views/tansan/render/felt';
 import { type Bread, BREADS, type Cue, type Guest, type Rush, THANKS, TICKS, WALK, type Who } from '@/views/tansan/rush/sim';
 
 export const CUSTOMERS = 'rush/customers.webp';
@@ -36,8 +50,25 @@ const CAST: Record<Who, { at: number; tall: number }> = {
 /** things.webp: cells of 104; the six breads on top, then the tray (two wide), the bag, the star and the empty star. */
 const THING = 104;
 /** Until the picture is there (or if it never comes) a bread is a plain shape of its own colour. */
-export const BREAD_TINT: Record<Bread, string> = { pandesal: '#dd9a4b', ensaymada: '#f6dc84', spanish: '#8a5426', ube: '#8d4fb5', coco: '#5b2a14', monay: '#efe3d0' };
-const WHO_TINT: Record<Who, string> = { pio: '#9dad72', kiko: '#6a5145', tala: '#dc9a3b', hen: '#efe2cc', pup: '#d8a566', cat: '#4d484b', maya: '#8a5b3c', gecko: '#5cb9b2', shark: '#7289a1' };
+export const BREAD_TINT: Record<Bread, string> = {
+   pandesal: '#dd9a4b',
+   ensaymada: '#f6dc84',
+   spanish: '#8a5426',
+   ube: '#8d4fb5',
+   coco: '#5b2a14',
+   monay: '#efe3d0'
+};
+const WHO_TINT: Record<Who, string> = {
+   pio: '#9dad72',
+   kiko: '#6a5145',
+   tala: '#dc9a3b',
+   hen: '#efe2cc',
+   pup: '#d8a566',
+   cat: '#4d484b',
+   maya: '#8a5b3c',
+   gecko: '#5cb9b2',
+   shark: '#7289a1'
+};
 
 export type Layout = {
    /** Page px per field unit, the field's size, and how far it stands from the left edge. */
@@ -79,7 +110,18 @@ export function layoutShop(cw: number, ch: number, places: number, trays: number
       const c = i - r * cols;
       return { x: 160 + (c - inRow / 2) * (w + gap) + gap / 2, y: table + 9 + r * (h + 7), w, h };
    });
-   return { k, W, H, ox: (W - 320) / 2, table, sill, guest, moo, slots: places === 1 ? [160] : places === 2 ? [88, 232] : [54, 160, 266], trays: at };
+   return {
+      k,
+      W,
+      H,
+      ox: (W - 320) / 2,
+      table,
+      sill,
+      guest,
+      moo,
+      slots: places === 1 ? [160] : places === 2 ? [88, 232] : [54, 160, 266],
+      trays: at
+   };
 }
 
 /** A bread flies this long (ticks) before it is in the customer's hands: the tick and the smile wait for it. */
@@ -112,7 +154,15 @@ export function drawThing(c: Ctx, p: Picture | null, col: number, row: number, x
    c.fill();
 }
 
-type Seen = { g: Guest; x: number; from: number; /** ticks at which each bread is in their hands */ landed: number[]; gone: number; bubble: Stamp; thanked: boolean };
+type Seen = {
+   g: Guest;
+   x: number;
+   from: number;
+   /** ticks at which each bread is in their hands */ landed: number[];
+   gone: number;
+   bubble: Stamp;
+   thanked: boolean;
+};
 
 export function createScene(rush: Rush, rm: boolean) {
    const board = createBoard();
@@ -153,7 +203,12 @@ export function createScene(rush: Rush, rm: boolean) {
    const stampOf = (id: string, w: number, h: number, draw: (c: Ctx, w: number, h: number) => void): Stamp => {
       const have = made.get(id);
       if (have && Math.abs(have.size - w) < 0.01) return have.s;
-      const s = stamp(w, h, (c) => draw(c, w, h), () => (picture(CUSTOMERS) ? '1' : '0'));
+      const s = stamp(
+         w,
+         h,
+         (c) => draw(c, w, h),
+         () => (picture(CUSTOMERS) ? '1' : '0')
+      );
       made.set(id, { size: w, s });
       return s;
    };
@@ -285,7 +340,17 @@ export function createScene(rush: Rush, rm: boolean) {
          const cellTop = y0 - (CELL.h * kk - tall) * squash;
          const show = clamp((lay.sill + 1 - cellTop) / (CELL.h * kk * squash), 0, 1);
          if (rm && g.state === 'missed') c.globalAlpha = 0.5;
-         c.drawImage(cv, 0, 0, cv.width, Math.max(1, Math.round(cv.height * show)), x - CELL.ax * kk, cellTop, cv.width / s, (Math.round(cv.height * show) / s) * squash);
+         c.drawImage(
+            cv,
+            0,
+            0,
+            cv.width,
+            Math.max(1, Math.round(cv.height * show)),
+            x - CELL.ax * kk,
+            cellTop,
+            cv.width / s,
+            (Math.round(cv.height * show) / s) * squash
+         );
          c.globalAlpha = 1;
          board.mark(x - CELL.ax * kk - 1, cellTop - 1, CELL.w * kk + 2, lay.sill - cellTop + 3);
       }
@@ -358,7 +423,15 @@ export function createScene(rush: Rush, rm: boolean) {
             // the one on the left comes from the left, the others from the right
             const side = x < 140 ? -1 : 1;
             const landed = c.guest.want.map(() => Infinity);
-            people.set(c.guest.id, { g: c.guest, x, from: side < 0 ? -lay.ox - 70 : 320 + lay.ox + 70, landed, gone: Infinity, bubble: makeBubble(c.guest, landed), thanked: false });
+            people.set(c.guest.id, {
+               g: c.guest,
+               x,
+               from: side < 0 ? -lay.ox - 70 : 320 + lay.ox + 70,
+               landed,
+               gone: Infinity,
+               bubble: makeBubble(c.guest, landed),
+               thanked: false
+            });
          } else if (c.k === 'give') {
             const p = people.get(c.guest.id);
             if (p) p.landed[c.item] = rush.S.tick + (rm ? 0 : FLIGHT);
@@ -386,14 +459,27 @@ export function createScene(rush: Rush, rm: boolean) {
             if (!rm && !p.thanked && p.g.state === 'served' && tick >= Math.max(...p.landed)) {
                p.thanked = true;
                baker = { kind: 'cheer', since: clock, side: baker.side };
-               for (let i = 0; i < 7; i++) bits.add('paper', p.x - 18 + i * 6, top(p.g.who) - 4, (i - 3) * 26, -95 - (i % 3) * 26, 0.8, 3.4, ['#f2b632', '#fff3c9', '#b9a8ff'][i % 3]);
+               for (let i = 0; i < 7; i++)
+                  bits.add(
+                     'paper',
+                     p.x - 18 + i * 6,
+                     top(p.g.who) - 4,
+                     (i - 3) * 26,
+                     -95 - (i % 3) * 26,
+                     0.8,
+                     3.4,
+                     ['#f2b632', '#fff3c9', '#b9a8ff'][i % 3]
+                  );
             }
          }
          // she steps toward the one she is serving
          const aim = rm || baker.kind === 'idle' ? 160 : 160 + baker.side * 26;
          mooX += (aim - mooX) * Math.min(1, dt * 9);
          const breathe = rm ? 1 : 1 + Math.sin(clock * 2.6) * 0.008;
-         moo.draw(board, rm ? 0 : mooFrame(), mooX, lay.table + lay.moo * (1 - MOO_OVER), lay.moo, { sy: breathe, flip: baker.side < 0 && baker.kind !== 'idle' });
+         moo.draw(board, rm ? 0 : mooFrame(), mooX, lay.table + lay.moo * (1 - MOO_OVER), lay.moo, {
+            sy: breathe,
+            flip: baker.side < 0 && baker.kind !== 'idle'
+         });
          moo.warm(board, lay.moo);
          if (!rm) {
             bits.step(dt);

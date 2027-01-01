@@ -32,7 +32,10 @@ describe('Morning Rush strings', () => {
    it('no sentence for the borrower is written in a screen instead of here', () => {
       for (const f of readdirSync(DIR).filter((x) => x.endsWith('.tsx'))) {
          const src = readFileSync(join(DIR, f), 'utf8').replace(/^\s*(\/\/|\*|\/\*|\{\/\*).*$/gm, '');
-         expect([...src.matchAll(/>\s*([A-Z][a-z]+ [a-z][^<>{}\n]*)</g)].map((m) => m[1]), f).toEqual([]);
+         expect(
+            [...src.matchAll(/>\s*([A-Z][a-z]+ [a-z][^<>{}\n]*)</g)].map((m) => m[1]),
+            f
+         ).toEqual([]);
       }
    });
 });

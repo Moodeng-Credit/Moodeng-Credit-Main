@@ -210,7 +210,17 @@ export function createRush(l: RushLevel, seed: number) {
             const free = freeSlot(slots);
             if (free < 0) break;
             const p = plan[S.next];
-            const guest: Guest = { id: S.next, who: p.who, slot: free, want: p.want, got: p.want.map(() => false), state: 'walk', since: S.tick, patience: p.patience, left: p.patience };
+            const guest: Guest = {
+               id: S.next,
+               who: p.who,
+               slot: free,
+               want: p.want,
+               got: p.want.map(() => false),
+               state: 'walk',
+               since: S.tick,
+               patience: p.patience,
+               left: p.patience
+            };
             slots[free] = guest;
             S.next++;
             cues.push({ k: 'come', guest });

@@ -41,9 +41,15 @@ export const RUSH_STRINGS = {
    daily: { en: "Today's rush", fil: 'Rush ngayong araw' },
    dailyL: { en: 'One a day. Up to {n} Pandesal.', fil: 'Isa bawat araw. Hanggang {n} Pandesal.' },
    dailyDone: { en: 'Done for today. Come back tomorrow.', fil: 'Tapos na ngayong araw. Balik bukas.' },
-   allDone: { en: "You cleared every level! Today's rush is new every day.", fil: 'Natapos mo ang lahat ng level! Bago ang rush araw-araw.' },
+   allDone: {
+      en: "You cleared every level! Today's rush is new every day.",
+      fil: 'Natapos mo ang lahat ng level! Bago ang rush araw-araw.'
+   },
    locked: { en: 'Clear level {n} first.', fil: 'Tapusin muna ang level {n}.' },
-   saveFailed: { en: 'No connection. This level was not saved. Play it again.', fil: 'Walang connection. Hindi na-save ang level na ito. Laruin ulit.' },
+   saveFailed: {
+      en: 'No connection. This level was not saved. Play it again.',
+      fil: 'Walang connection. Hindi na-save ang level na ito. Laruin ulit.'
+   },
    // the server answered, but did not take the run (the connection was fine, so the line above would be wrong)
    notSaved: { en: 'This level was not saved. Play it again.', fil: 'Hindi na-save ang level na ito. Laruin ulit.' },
    // the same words as the hub's (ht 'failed', 'panBal')
@@ -74,4 +80,7 @@ export function rushText(lang: TansanLang, key: RushKey, vars?: Record<string, s
    return s;
 }
 export type RushT = (key: RushKey, vars?: Record<string, string | number>) => string;
-export const rushT = (lang: TansanLang): RushT => (key, vars) => rushText(lang, key, vars);
+export const rushT =
+   (lang: TansanLang): RushT =>
+   (key, vars) =>
+      rushText(lang, key, vars);

@@ -11,7 +11,19 @@ import type { RushT } from '@/views/tansan/rush/strings';
 import { tone } from '@/views/tansan/sound';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
-const Guest = ({ who, want, tall = 84, late = false, calm = false }: { who: Who; want: Bread[]; tall?: number; late?: boolean; calm?: boolean }) => (
+const Guest = ({
+   who,
+   want,
+   tall = 84,
+   late = false,
+   calm = false
+}: {
+   who: Who;
+   want: Bread[];
+   tall?: number;
+   late?: boolean;
+   calm?: boolean;
+}) => (
    <span className={`nguest${late ? ' late' : ''}${calm ? ' calm' : ''}${who === 'pup' ? ' small' : ''}`}>
       <span className="nbub">
          {want.map((b, i) => (
@@ -56,7 +68,21 @@ const NewsPic = ({ n }: { n: News }) => {
    return <BreadPic b={BREADS[n.bread ?? 0]} className="nbig" />;
 };
 
-export function NewsCard({ news, title, t, busy, onGo, onClose }: { news: News[]; title: string; t: RushT; busy: boolean; onGo: () => void; onClose: () => void }) {
+export function NewsCard({
+   news,
+   title,
+   t,
+   busy,
+   onGo,
+   onClose
+}: {
+   news: News[];
+   title: string;
+   t: RushT;
+   busy: boolean;
+   onGo: () => void;
+   onClose: () => void;
+}) {
    const { t: tt } = useTansanCopy();
    const ref = useRef<HTMLDivElement>(null);
    useVisualViewportFit(ref);
@@ -101,7 +127,25 @@ const CROWD: readonly Who[] = [ADULTS[0], ADULTS[3], ADULTS[1], ADULTS[5], ADULT
 
 export type Ended = { level: number | 'daily'; served: number; n: number; r: RushResult | 'saving' | 'lost' | 'refused' };
 
-export function ResultCard({ e, state, t, rm, busy, onNext, onAgain, onAll }: { e: Ended; state: RushState; t: RushT; rm: boolean; busy: boolean; onNext: () => void; onAgain: () => void; onAll: () => void }) {
+export function ResultCard({
+   e,
+   state,
+   t,
+   rm,
+   busy,
+   onNext,
+   onAgain,
+   onAll
+}: {
+   e: Ended;
+   state: RushState;
+   t: RushT;
+   rm: boolean;
+   busy: boolean;
+   onNext: () => void;
+   onAgain: () => void;
+   onAll: () => void;
+}) {
    const ref = useRef<HTMLDivElement>(null);
    useVisualViewportFit(ref);
    const r = typeof e.r === 'object' ? e.r : null;
@@ -133,7 +177,15 @@ export function ResultCard({ e, state, t, rm, busy, onNext, onAgain, onAll }: { 
    const main = failed ? 'again' : view?.main;
    const act = { next: onNext, again: onAgain, all: onAll };
    return (
-      <div ref={ref} className="gfin rfin" data-testid="rush-result" data-stars={r ? stars : undefined} role="dialog" aria-modal="true" aria-labelledby="rush-res">
+      <div
+         ref={ref}
+         className="gfin rfin"
+         data-testid="rush-result"
+         data-stars={r ? stars : undefined}
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="rush-res"
+      >
          <div className="rcard">
             {failed ? (
                <FeltStill id="baker" className="alone" />

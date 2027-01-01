@@ -11,13 +11,12 @@ import { type RushRun, type RushState, useRushApi } from '@/views/tansan/rush/ap
 import { type Ended, NewsCard, ResultCard } from '@/views/tansan/rush/Cards';
 import Level, { type RushOutcome } from '@/views/tansan/rush/Level';
 import { afterFinish, type News, newsMark, newsOf, newsSeen } from '@/views/tansan/rush/model';
+import '@/views/tansan/rush/rush.css';
 import { openShop } from '@/views/tansan/rush/scene';
 import { Street } from '@/views/tansan/rush/Street';
 import { rushT } from '@/views/tansan/rush/strings';
 import { SoundButton } from '@/views/tansan/SoundButton';
-
 import '@/views/tansan/tansan.css';
-import '@/views/tansan/rush/rush.css';
 
 const DASHBOARD = '/dashboard';
 type Which = number | 'daily';
@@ -122,7 +121,13 @@ export default function RushPage() {
          setEnded({ ...base, r: r.reason === 'error' ? 'lost' : 'refused' });
          return;
       }
-      event('rush_finish', { level: run.level.level, score: o.served, count: run.level.n, result: r.stars, ...(run.daily ? { item: 'daily' } : {}) });
+      event('rush_finish', {
+         level: run.level.level,
+         score: o.served,
+         count: run.level.n,
+         result: r.stars,
+         ...(run.daily ? { item: 'daily' } : {})
+      });
       setCame(state.openLevel);
       setState(afterFinish(state, which, r));
       setEnded({ ...base, r });
@@ -143,7 +148,17 @@ export default function RushPage() {
          <div className="cell">
             {state ? (
                run ? null : (
-                  <Street state={state} t={t} rm={rm} busy={busy} collected={collected} came={came} error={error} onPlay={play} onDaily={() => void start('daily')} />
+                  <Street
+                     state={state}
+                     t={t}
+                     rm={rm}
+                     busy={busy}
+                     collected={collected}
+                     came={came}
+                     error={error}
+                     onPlay={play}
+                     onDaily={() => void start('daily')}
+                  />
                )
             ) : broken ? (
                <div className="ph t-street">

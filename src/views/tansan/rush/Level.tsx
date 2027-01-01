@@ -23,7 +23,12 @@ const WAIT_MS = 8000;
 /** "Closed!" stays this long before the result. */
 const CLOSED_MS = 1100;
 /** Where the four breads lie on a tray (left, top in % of it), the back ones first. */
-const ON_TRAY: readonly [number, number][] = [[14, 0], [48, 0], [9, 29], [51, 29]];
+const ON_TRAY: readonly [number, number][] = [
+   [14, 0],
+   [48, 0],
+   [9, 29],
+   [51, 29]
+];
 
 const Back = () => (
    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -33,11 +38,30 @@ const Back = () => (
 const Flame = () => (
    <svg className="flame" viewBox="0 0 24 28" aria-hidden="true">
       <path d="M12 1c1 5 8 8 8 16a8 8 0 01-16 0c0-4 2-6 3.400-8 .6 2 1.400 3 2.600 3.600C9.600 8 10 4 12 1z" fill="#f08a24" />
-      <path d="M12 13c.6 3 4 4 4 7.400a4 4 0 01-8 0c0-2.400 1.400-3.400 2-4.800.6.8 1 1.200 1.600 1.400-.2-1.600 0-2.800.4-4z" fill="#ffe08a" />
+      <path
+         d="M12 13c.6 3 4 4 4 7.400a4 4 0 01-8 0c0-2.400 1.400-3.400 2-4.800.6.8 1 1.200 1.600 1.400-.2-1.600 0-2.800.4-4z"
+         fill="#ffe08a"
+      />
    </svg>
 );
 
-export default function Level({ level, seed, title, t, rm, onDone, onLeave }: { level: RushLevel; seed: number; title: string; t: RushT; rm: boolean; onDone: (o: RushOutcome) => void; onLeave: () => void }) {
+export default function Level({
+   level,
+   seed,
+   title,
+   t,
+   rm,
+   onDone,
+   onLeave
+}: {
+   level: RushLevel;
+   seed: number;
+   title: string;
+   t: RushT;
+   rm: boolean;
+   onDone: (o: RushOutcome) => void;
+   onLeave: () => void;
+}) {
    const { t: tt } = useTansanCopy();
    const layerRef = useRef<HTMLDivElement>(null);
    const wrapRef = useRef<HTMLDivElement>(null);
@@ -104,7 +128,12 @@ export default function Level({ level, seed, title, t, rm, onDone, onLeave }: { 
          l.trays.forEach((r, i) => {
             const el = trayRefs.current[i];
             if (!el) return;
-            Object.assign(el.style, { left: `${(r.x + l.ox) * l.k}px`, top: `${(r.y - l.table) * l.k}px`, width: `${r.w * l.k}px`, height: `${r.h * l.k}px` });
+            Object.assign(el.style, {
+               left: `${(r.x + l.ox) * l.k}px`,
+               top: `${(r.y - l.table) * l.k}px`,
+               width: `${r.w * l.k}px`,
+               height: `${r.h * l.k}px`
+            });
             el.style.setProperty('--pan', `${Math.min(r.w, r.h * 1.55) * l.k}px`);
          });
       };
@@ -129,9 +158,17 @@ export default function Level({ level, seed, title, t, rm, onDone, onLeave }: { 
          const s = 46 * l.k;
          el.className = `bd fly b-${BREADS[tray]}`;
          el.style.cssText = `width:${s}px;height:${s}px;background-position:${tray * 20}% 0`;
-         const at = (p: { x: number; y: number }, scale: number, rot: number) => `translate(${(p.x + l.ox) * l.k - s / 2}px,${p.y * l.k - s / 2}px) scale(${scale}) rotate(${rot}deg)`;
+         const at = (p: { x: number; y: number }, scale: number, rot: number) =>
+            `translate(${(p.x + l.ox) * l.k - s / 2}px,${p.y * l.k - s / 2}px) scale(${scale}) rotate(${rot}deg)`;
          wrap.appendChild(el);
-         const a = el.animate?.([{ transform: at({ x: r.x + r.w / 2, y: r.y + r.h * 0.4 }, 1, 0) }, { transform: at(scene.paw(), 1.05, 60), offset: 0.45, easing: 'ease-out' }, { transform: at(to, 0.6, 200) }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+         const a = el.animate?.(
+            [
+               { transform: at({ x: r.x + r.w / 2, y: r.y + r.h * 0.4 }, 1, 0) },
+               { transform: at(scene.paw(), 1.05, 60), offset: 0.45, easing: 'ease-out' },
+               { transform: at(to, 0.6, 200) }
+            ],
+            { duration: 300, easing: 'ease-in', fill: 'forwards' }
+         );
          const end = () => el.remove();
          if (a) a.onfinish = end;
          timers.push(window.setTimeout(end, a ? 400 : 0));
@@ -196,13 +233,14 @@ export default function Level({ level, seed, title, t, rm, onDone, onLeave }: { 
                banner(t('closed'), 'time');
                const { served, missed, tick, taps, oops, bakes } = rush.S;
                timers.push(
-                  window.setTimeout(
-                     () => {
-                        banRef.current?.classList.remove('on');
-                        doneRef.current({ served, missed, trace: { v: 1, ms: Math.round(tick * RUSH_DT * 1000), taps, oops, bakes, hidden, still: rm } });
-                     },
-                     CLOSED_MS
-                  )
+                  window.setTimeout(() => {
+                     banRef.current?.classList.remove('on');
+                     doneRef.current({
+                        served,
+                        missed,
+                        trace: { v: 1, ms: Math.round(tick * RUSH_DT * 1000), taps, oops, bakes, hidden, still: rm }
+                     });
+                  }, CLOSED_MS)
                );
             }
          }
