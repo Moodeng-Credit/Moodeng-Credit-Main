@@ -1,0 +1,31 @@
+/* The zoo gift: the card (a sheet on <body>, so every rule brings its own colours) and its keepsake on the trophy shelf.
+   Cream and brown, as her purse's sheet. */
+.zoo{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(61,38,10,.5);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#2b2340;line-height:1.35;animation:zoo-in .2s ease-out}
+.zoo *{box-sizing:border-box}
+.zoo-box{width:100%;max-width:440px;max-height:calc(100% - 24px);overflow-y:auto;overscroll-behavior:contain;background:#fff5e4;border-radius:22px 22px 0 0;outline:none;animation:zoo-up .42s cubic-bezier(.22,1,.36,1)}
+@keyframes zoo-in{from{opacity:0}}
+@keyframes zoo-up{from{transform:translateY(40%)}}
+.zoo-box>img{display:block;width:100%;height:auto;aspect-ratio:3/2;background:#efe3c8}
+.zoo-in{padding:16px 18px calc(6px + env(safe-area-inset-bottom,0px));text-align:center}
+.zoo h2{margin:0;font-size:24px;font-weight:900;letter-spacing:-.01em;line-height:1.15;text-wrap:balance;color:#4a2b0c}
+.zoo p{margin:10px 0 16px;font-size:17px;font-weight:600;text-wrap:pretty}
+.zoo button{display:block;width:100%;border:0;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.zoo button:focus-visible{outline:3px solid #7a9cff;outline-offset:2px}
+.zoo-gold{min-height:54px;padding:6px 14px;border-radius:16px;background:#ffd34d;color:#4a2b0c!important;font-size:18px;font-weight:900;box-shadow:0 4px 0 #d99c22}
+.zoo-gold:active{transform:translateY(2px);box-shadow:0 2px 0 #d99c22}
+.zoo-quiet{min-height:48px;margin-top:10px;padding:4px 14px;background:none;color:#4a35c9!important;font-size:17px;font-weight:800}
+.zoo-quiet[disabled]{opacity:.6}
+/* a short phone: both buttons are on the screen with the picture */
+@media (max-height:640px){.zoo-box>img{aspect-ratio:2/1;object-fit:cover;object-position:50% 78%}.zoo-in{padding-top:12px}.zoo h2{font-size:21px}.zoo p{margin:6px 0 12px;font-size:16px;line-height:1.3}.zoo-gold{min-height:50px}.zoo-quiet{min-height:44px;margin-top:6px}}
+.zoo-says{min-height:22px;font-size:15px;font-weight:700;color:#8a4f16}
+.zoo-says:empty{min-height:0}
+.zoo.still,.zoo.still .zoo-box{animation:none}
+@media (prefers-reduced-motion:reduce){.zoo,.zoo-box{animation:none}}
+
+/* five on the board, as on the shelf below it */
+.pdl-hub .tro-s li[data-trophy]:first-child:nth-last-child(5),.pdl-hub .tro-s li:first-child:nth-last-child(5) ~ li:is([data-trophy],[data-zookeep]){flex-basis:20%}
+.pdl-hub .tro-s [data-zooline]{text-wrap:pretty}
+.pdl-hub .zoo-keep{display:block;width:100%;padding:0;border:0;background:none;cursor:pointer}
+.pdl-hub .tro-s .zoo-keep img{width:calc(100% - 10px);max-width:78px;height:auto;border:4px solid #fffdf8;border-radius:5px;outline:2px solid #8a5424;outline-offset:-1px}
+.pdl-hub .zoo-keep b{font-variant-numeric:tabular-nums}
+.pdl-hub .zoo-keep:active img{transform:scale(.97)}

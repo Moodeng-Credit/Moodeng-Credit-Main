@@ -73,6 +73,7 @@ import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { useOldLoanPlans } from '@/app/admin/usersDirectory/useOldLoanPlans';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import WaltPayoutCard from '@/app/admin/WaltPayoutCard';
+import ZooGiftsSection from '@/app/admin/ZooGiftsSection';
 import type { RootState } from '@/store/store';
 
 import {
@@ -723,6 +724,7 @@ function AdminPanel() {
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">Create codes, deactivate old ones, and track redemptions.</p>
                </div>
                <InterestRefundsSection />
+               <ZooGiftsSection />
                <ReferralCodesSection />
             </section>
          ) : null}

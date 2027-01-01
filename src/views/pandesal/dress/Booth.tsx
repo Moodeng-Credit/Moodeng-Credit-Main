@@ -2,15 +2,12 @@
 // poster itself: it can be shared or saved as it stands. A pose that is not hers can be tried, and is not shared or saved.
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
-
 import { cards2Copy } from '@/components/cards2/copy';
 
 import { useLocalization } from '@/i18n';
-import { getMyInviteCode } from '@/lib/friendReferrals';
-import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
 import { usePandesalApi } from '@/views/pandesal/apiContext';
+import { SITE, useInviteCode } from '@/views/pandesal/dress/inviteLink';
 import { DRESS_ART } from '@/views/pandesal/dress/model';
 import { Tile, TryBar } from '@/views/pandesal/dress/parts';
 import { type Backdrop, BACKDROPS, drawPoster, POSTER, type PosterSpec, toPng } from '@/views/pandesal/dress/poster';
@@ -20,10 +17,7 @@ import type { useDress } from '@/views/pandesal/dress/useDress';
 import { flyRolls, middle } from '@/views/pandesal/moo/fly';
 import { bt, type PdlLang } from '@/views/pandesal/strings';
 import type { DressPiece, DressState } from '@/views/pandesal/types';
-import { useUserIdSafe } from '@/views/referral/safeHooks';
 
-/** A poster goes out into the world: its address is always the real one. */
-const SITE = 'https://moodeng.app';
 const KEPT = 'dress-backdrop';
 const keptBackdrop = (): Backdrop => {
    try {
@@ -38,19 +32,6 @@ const keepBackdrop = (b: Backdrop) => {
    } catch {
       // only not remembered
    }
-};
-
-/** Her invite code, under the same key as useFriendReferrals keeps it; null = none (or not known yet). */
-const useInviteCode = (): string | null => {
-   const userId = useUserIdSafe();
-   const { data } = useQuery({
-      queryKey: ['friend-referrals', 'invite-code', userId],
-      queryFn: getMyInviteCode,
-      enabled: Boolean(userId) && isSupabaseBrowserConfigured(),
-      staleTime: Infinity,
-      retry: 1
-   });
-   return data || null;
 };
 
 /** The poster on the screen: drawn again at every change, and made into a file while nothing is tapped. */
