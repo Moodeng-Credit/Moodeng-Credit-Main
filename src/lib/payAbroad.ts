@@ -151,6 +151,8 @@ export type TeamOrder = {
    problem?: OrderProblem | null;
    /** The "say you are ready" message went out on Messenger; false = the team has to tell them. */
    toldReady?: boolean;
+   /** The float's refill for this order. null = none (no second key, or not arrived yet). */
+   refill?: RefillLine | null;
    /** The order on Binance that is this one, and its state there, once Binance's own history showed it. */
    binance_order_no?: string | null;
    binance_status?: string | null;
@@ -191,7 +193,46 @@ const ORDER_WHY: Record<string, string> = {
 const orderError = (got: unknown) => new Error(ORDER_WHY[(got as { why?: string })?.why ?? ''] ?? 'That did not work. Try again.');
 
 /** Is the owner's read-only Binance key set, and did the last read work? With it two steps run by themselves. */
-export type BinanceLink = { linked: boolean; ok: boolean | null; at: string | null; why: string | null };
+export type BinanceLink = {
+   linked: boolean;
+   ok: boolean | null;
+   at: string | null;
+   why: string | null;
+   /** The second key (swap + withdraw): is it set, and the address of our server the owner has to give Binance for it. */
+   move?: { linked: boolean; address: string | null };
+};
+
+/** The float's refill for one order: the swap in Binance and the withdrawal to the float wallet. */
+export type RefillLine = {
+   state: 'new' | 'quoted' | 'converting' | 'converted' | 'withdrawing' | 'withdrawn' | 'by_hand';
+   usdc: number | null;
+   why: string | null;
+   needsPerson: boolean;
+   tx: string | null;
+};
+
+/** One line for the team: how the refill of this order stands. Pure. */
+export const refillWords = (r: RefillLine): { tone: 'good' | 'warn' | 'bad' | 'plain'; text: string } => {
+   if (r.needsPerson) return { tone: 'bad', text: 'The refill of the float stopped for a person. Finish it in Binance by hand.' };
+   if (r.state === 'withdrawn')
+      return { tone: 'good', text: `The float is refilled: ${r.usdc === null ? 'the' : usd(r.usdc)} USDC came back from Binance.` };
+   if (r.state === 'by_hand') return { tone: 'plain', text: 'The float was refilled by hand.' };
+   if (r.state === 'withdrawing') return { tone: 'plain', text: 'Refilling the float: the USDC is on its way from Binance.' };
+   if (r.state === 'converted')
+      return {
+         tone: r.why ? 'warn' : 'plain',
+         text:
+            r.why === 'travel_rule'
+               ? 'Swapped to USDC in Binance. Binance asks its travel-rule questions for this account: withdraw it to the float by hand.'
+               : 'Swapped to USDC in Binance. The withdrawal to the float is next.'
+      };
+   return {
+      tone: r.why ? 'warn' : 'plain',
+      text: r.why
+         ? 'The swap to USDC in Binance is waiting. It is tried again every 5 minutes.'
+         : 'Refilling the float: swapping the USDT to USDC in Binance.'
+   };
+};
 
 /** The orders, and how the link to Binance stands. */
 export const loadTeam = async (): Promise<{ orders: TeamOrder[]; binance: BinanceLink | null }> => {

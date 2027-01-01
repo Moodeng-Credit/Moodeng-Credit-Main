@@ -524,3 +524,77 @@ describe('fewer taps: what runs by itself', () => {
       expect(sql).toContain("cron.schedule('pay-abroad-binance-watch', '* * * * *'");
    });
 });
+
+describe('the float refills itself', () => {
+   const withLink = (orders: TeamOrder[], move: { linked: boolean; address: string | null }) =>
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders'
+            ? { data: { orders, binance: { linked: true, ok: true, at: null, why: null, move } }, error: null }
+            : { data: { ok: true }, error: null }
+      );
+
+   it('says how to switch it on, with our server’s own address to give Binance, and the three ticks', async () => {
+      withLink([], { linked: false, address: '203.0.113.7' });
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const how = text('[data-testid="abroad-refill-key"]');
+      expect(text('[data-testid="abroad-server-address"]')).toBe('203.0.113.7');
+      for (const words of [
+         'Withdrawal Whitelist',
+         'Enable Spot & Margin Trading',
+         'Enable Withdrawals',
+         'BINANCE_MOVE_KEY',
+         'at most $120'
+      ])
+         expect(how).toContain(words);
+   });
+
+   it('says so when it is on, and each order says how its refill stands', async () => {
+      withLink(
+         [order({ status: 'done', refill: { state: 'withdrawn', usdc: 33.29, why: null, needsPerson: false, tx: `0x${'a'.repeat(64)}` } })],
+         { linked: true, address: null }
+      );
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="abroad-refill-key"]')).toContain('The float refills itself');
+      expect(text('[data-testid="order-refill"]')).toContain('The float is refilled: $33.29 USDC came back from Binance.');
+      expect(box.querySelector('[data-testid="order-refill"] a')?.getAttribute('href')).toContain(`0x${'a'.repeat(64)}`);
+   });
+
+   it('says plainly when a refill stopped for a person, and when Binance’s own rule keeps the withdrawal a person’s', async () => {
+      withLink(
+         [
+            order({ id: 'a1', status: 'done', refill: { state: 'withdrawing', usdc: 33.29, why: 'x', needsPerson: true, tx: null } }),
+            order({
+               id: 'a2',
+               loan_id: 'l2',
+               status: 'arrived',
+               refill: { state: 'converted', usdc: 20, why: 'travel_rule', needsPerson: false, tx: null }
+            })
+         ],
+         { linked: true, address: null }
+      );
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const lines = [...box.querySelectorAll('[data-testid="order-refill"]')].map((n) => n.textContent);
+      expect(lines[0]).toContain('stopped for a person');
+      expect(lines[1]).toContain('withdraw it to the float by hand');
+   });
+
+   it('the rules that keep it safe are in the database and in the one file that talks to Binance', () => {
+      const sql = readFileSync('supabase/migrations/20270103110000_pay_abroad_refill.sql', 'utf8');
+      const code = readFileSync('supabase/functions/_shared/payAbroadRefill.ts', 'utf8');
+      // One refill an order, only for an order that arrived, a max and a cap, a switch.
+      expect(sql).toMatch(/order_id uuid not null unique references public\.pay_abroad_orders/);
+      expect(sql).toContain("if o.status not in ('arrived', 'done') then return jsonb_build_object('error', 'not_arrived')");
+      for (const check of ["'over_max'", "'daily_cap'", "'off'"]) expect(sql).toContain(check);
+      // The relay sends to Binance only, and only to the addresses listed; no browser can call it.
+      expect(sql).toContain("'https://api.binance.com' || p_path");
+      expect(sql.match(/\('(?:GET|POST)',\s+'\/sapi\/[^']+'\)/g)?.length).toBe(9);
+      expect(sql).toContain("execute format('revoke all on function %s from public, anon, authenticated', f);");
+      // The withdrawal: always USDC, always the network Binance itself lists for Base, always to the float wallet, our id on file first.
+      expect(code).toContain("coin: 'USDC',\n         network: net.network,\n         address: wallet,");
+      expect(code).toMatch(/state: 'withdrawing',\s*withdraw_client_id: id[\s\S]*\/sapi\/v1\/capital\/withdraw\/apply/);
+      expect(code).toMatch(/state: 'quoted',\s*quote_id: quoteId[\s\S]*\/sapi\/v1\/convert\/acceptQuote/);
+      // It starts from "arrived" and nowhere else.
+      const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
+      expect(run.match(/refillOrder\(svc, orderId, \{ begin: true \}\)/g)?.length).toBe(1);
+   });
+});

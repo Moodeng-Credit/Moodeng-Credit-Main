@@ -19,6 +19,7 @@ import {
    openOrder,
    type OrderProblem,
    readOrderShot,
+   refillWords,
    type Shot,
    type TeamOrder,
    usd
@@ -194,6 +195,25 @@ function SomethingWrong({ busy, onPick }: { busy: boolean; onPick: (kind: OrderP
             </button>
          ))}
       </div>
+   );
+}
+
+/** How the float's own refill for this order stands (swap in Binance, withdrawal to the float). Nothing when there is none. */
+function RefillNote({ order }: { order: TeamOrder }) {
+   if (!order.refill) return null;
+   const line = refillWords(order.refill);
+   return (
+      <p data-state={order.refill.state} data-testid="order-refill">
+         <BentoState tone={line.tone}>{line.text}</BentoState>
+         {order.refill.tx ? (
+            <>
+               {' '}
+               <a className="bento-link" href={txExplorerUrl(order.refill.tx)} rel="noopener noreferrer" target="_blank">
+                  See it on Base
+               </a>
+            </>
+         ) : null}
+      </p>
    );
 }
 
@@ -498,6 +518,7 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
          {order.status === 'arrived' ? (
             <>
                <Payout onChange={onChange} order={order} who={who} />
+               <RefillNote order={order} />
                {order.closes === false ? (
                   <MoneyNote testid="order-no-auto" tone="warn">
                      This loan does not close by itself. After the USDC lands, {who} has to tap Repay; their card tells them so.
@@ -510,7 +531,12 @@ function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () =>
             </>
          ) : null}
 
-         {order.status === 'done' ? <BentoState tone="good">Paid. The loan is closed.</BentoState> : null}
+         {order.status === 'done' ? (
+            <>
+               <BentoState tone="good">Paid. The loan is closed.</BentoState>
+               <RefillNote order={order} />
+            </>
+         ) : null}
          {order.status === 'cancelled' ? <BentoState tone="plain">Stopped.</BentoState> : null}
 
          {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
@@ -539,11 +565,14 @@ function BinanceLine({ link }: { link: BinanceLink | null }) {
    }
    if (link.linked) {
       return (
-         <p data-testid="abroad-binance">
-            <BentoState tone="good">
-               Binance is linked: an order moves on by itself when you tap “Transferred” and when the seller releases.
-            </BentoState>
-         </p>
+         <div className="abroad-binance">
+            <p data-testid="abroad-binance">
+               <BentoState tone="good">
+                  Binance is linked: an order moves on by itself when you tap “Transferred” and when the seller releases.
+               </BentoState>
+            </p>
+            <RefillKey move={link.move} />
+         </div>
       );
    }
    return (
@@ -567,7 +596,53 @@ function BinanceLine({ link }: { link: BinanceLink | null }) {
                A reading key cannot buy, sell, confirm or withdraw. Buy and “Transferred” stay your taps in Binance.
             </p>
          </details>
+         <RefillKey move={link.move} />
       </div>
+   );
+}
+
+/**
+ * The second key: with it the float refills itself after every payment (the USDT is swapped to USDC in Binance and the USDC
+ * is withdrawn to the float wallet). Binance only lets such a key work from a fixed address, so the page shows ours.
+ */
+function RefillKey({ move }: { move?: { linked: boolean; address: string | null } }) {
+   if (!move) return null;
+   if (move.linked) {
+      return (
+         <p data-testid="abroad-refill-key">
+            <BentoState tone="good">
+               The float refills itself: after each payment the USDT is swapped and sent back to the float wallet.
+            </BentoState>
+         </p>
+      );
+   }
+   return (
+      <details className="money-code" data-testid="abroad-refill-key">
+         <summary>Let the float refill itself (the owner, once)</summary>
+         <ol className="abroad-steps">
+            <li>
+               In Binance: Security → turn on <b>Withdrawal Whitelist</b> and add the float wallet, coin USDC, network Base. Binance then
+               sends nowhere else.
+            </li>
+            <li>
+               In Binance: API Management → Create API (system generated). Under “Restrict access to trusted IPs only” type{' '}
+               <b className="money-mono" data-testid="abroad-server-address">
+                  {move.address ?? 'our server’s address (reload this page to see it)'}
+               </b>
+               .
+            </li>
+            <li>
+               Tick <b>Enable Reading</b>, <b>Enable Spot &amp; Margin Trading</b> and <b>Enable Withdrawals</b>. Nothing else.
+            </li>
+            <li>
+               In Supabase: Edge Functions → Secrets. Add <b>BINANCE_MOVE_KEY</b> and <b>BINANCE_MOVE_SECRET</b>.
+            </li>
+         </ol>
+         <p className="bento-dim">
+            The key works from our server only. Each refill is one payment’s own USDT, at most $120, and $300 in 24 hours. Until this is
+            set, you swap and withdraw in Binance by hand.
+         </p>
+      </details>
    );
 }
 
