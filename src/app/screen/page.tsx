@@ -1197,15 +1197,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (!token || preview) return;
       writeKept(`screen:${token}`, { typed, choices, medPick, passPick, gamingPick } satisfies ScreenKept);
    }, [token, preview, typed, choices, medPick, passPick, gamingPick]);
-   /** What this tab still had for that interview: the taps go back on the pictures, the words are returned. */
-   const bringBack = (link: string): Record<string, string> => {
+   /** What this tab still had for that interview: the taps go back on the pictures, the words and choices are returned. */
+   const bringBack = (link: string): Pick<ScreenKept, 'typed' | 'choices'> => {
       const kept = readKept<ScreenKept>(`screen:${link}`);
-      if (!kept) return {};
-      setChoices((prev) => ({ ...prev, ...kept.choices }));
+      if (!kept) return { typed: {}, choices: {} };
       setMedPick(kept.medPick);
       setPassPick(kept.passPick);
       setGamingPick(kept.gamingPick);
-      return Object.fromEntries(Object.entries(kept.typed).filter(([, words]) => words.trim()));
+      return { typed: Object.fromEntries(Object.entries(kept.typed).filter(([, words]) => words.trim())), choices: kept.choices };
    };
 
    const tryAgain = () => {
@@ -1221,12 +1220,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setToken(progress.token);
          setQuestions(progress.questions);
          setAskProof(progress.askProof);
-         setTyped({ ...(progress.typed ?? {}), ...bringBack(progress.token) });
+         const kept = bringBack(progress.token);
+         setTyped({ ...(progress.typed ?? {}), ...kept.typed });
          setUploaded(progress.uploaded ?? []);
          setUploadedDocs(progress.uploadedDocs ?? null);
          setV2(progress.v2 === true);
          setCoached(progress.coached ?? {});
-         setChoices(progress.choices ?? {});
+         setChoices({ ...(progress.choices ?? {}), ...kept.choices });
          setPlannedFor(progress.plannedFor ?? null);
          setMoneyFor(progress.moneyFor ?? null);
          setIndex(Math.min(progress.index, progress.questions.length - 1));
@@ -1315,6 +1315,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          return loadIntro();
       }
       setToken(res.token);
+      // First of all: also with nothing on the server yet (their very first answer), what this tab had is back.
+      const kept = bringBack(res.token);
+      setTyped((prev) => ({ ...prev, ...kept.typed }));
       // Remember the start on this phone, so a reload comes straight back in. "Past the videos" only counts
       // for the same interview (the server starts a new one after 20 hours).
       const pastVideos = resume?.token === res.token && resume.pastVideos;
@@ -1358,9 +1361,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setUploadedDocs(docsBack);
       setTyped({
          ...Object.fromEntries(answers.filter((a) => typeof a.text === 'string').map((a) => [a.q, a.text as string])),
-         ...bringBack(res.token)
+         ...kept.typed
       });
-      setChoices(Object.fromEntries(answers.filter((a) => a.choice).map((a) => [a.q, a.choice as MedicalChoice])));
+      setChoices({ ...Object.fromEntries(answers.filter((a) => a.choice).map((a) => [a.q, a.choice as MedicalChoice])), ...kept.choices });
       const job = answers
          .find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')
          ?.text?.trim()

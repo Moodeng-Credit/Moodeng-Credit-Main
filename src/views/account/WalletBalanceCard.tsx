@@ -303,7 +303,12 @@ export default function WalletBalanceCard({
       <div className="flex flex-col">
          {reader}
          {/* Balance hero — reads as "here's your money", GCash/Atome style. */}
-         <div className="relative z-10 rounded-[20px] bg-gradient-to-br from-[#7B5FFF] to-[#6010D2] p-5 text-white shadow-[0_14px_40px_rgba(96,16,210,0.28)]">
+         <div className="relative z-10 rounded-[20px] bg-gradient-to-br from-[#7B5FFF] to-[#6010D2] p-5 text-white shadow-[0_14px_40px_rgba(96,16,210,0.28)]"
+            onClick={(event) => {
+               // A tap on the card itself opens what "Details" opens.
+               if (!(event.target as Element).closest('button, a')) setShowDetails(true);
+            }}
+         >
             <div className="flex items-center justify-between gap-3">
                <p className="text-md-b3 font-medium text-white/80">{copy.availableBalance}</p>
                {/* Wallet details — the crypto plumbing, kept to a quiet pill in the card's corner so

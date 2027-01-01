@@ -1524,6 +1524,12 @@ function PasteButton({ exchange, onPaste, onBlocked }: { exchange: string; onPas
       </button>
    );
 }
+/** The phone did not let the button paste: the usual way, in one line. */
+const HoldToPaste = () => (
+   <p className="text-[15px] font-bold leading-[20px] text-[#6b4a00] dark:text-[#ffe27a]" role="status">
+      Press and hold the box, then tap Paste.
+   </p>
+);
 const CASHOUT_STEPS: { key: Exclude<CashoutStep, 'done'>; label: string }[] = [
    { key: 'address', label: 'Address' },
    { key: 'send', label: 'Send' },
@@ -1540,22 +1546,30 @@ function CashoutTrail({ step, onPick }: { step: Exclude<CashoutStep, 'done'>; on
                const isCurrent = i === index;
                return (
                   <li key={s.key} className="flex flex-1 items-center last:flex-none">
-                     <button
-                        type="button"
-                        aria-current={isCurrent ? 'step' : undefined}
-                        aria-label={s.label}
-                        disabled={!done}
-                        onClick={() => onPick(s.key)}
-                        className={`grid size-9 shrink-0 place-items-center rounded-full text-[15px] font-extrabold transition ${
-                           done
-                              ? 'bg-[#2f9e44] text-white'
-                              : isCurrent
-                                ? 'bg-[#ffd75a] text-[#4a2a00] ring-4 ring-[#ffe9a8] dark:ring-[#4a3a10]'
-                                : 'bg-[#efe6cc] text-[#9a8a6a] dark:bg-[#2a2335] dark:text-[#8a7f99]'
-                        }`}
-                     >
-                        {done ? <Check aria-hidden="true" className="size-4" strokeWidth={3.5} /> : i + 1}
-                     </button>
+                     {/* Only a step that is done is a button (back to it). The others were filled circles too, and got tapped. */}
+                     {done ? (
+                        <button
+                           type="button"
+                           aria-label={s.label}
+                           onClick={() => onPick(s.key)}
+                           className="relative grid size-9 shrink-0 place-items-center rounded-full bg-[#2f9e44] text-white transition before:absolute before:-inset-1 active:scale-95"
+                        >
+                           <Check aria-hidden="true" className="size-4" strokeWidth={3.5} />
+                        </button>
+                     ) : (
+                        <span
+                           aria-current={isCurrent ? 'step' : undefined}
+                           aria-label={s.label}
+                           role="img"
+                           className={`grid size-9 shrink-0 place-items-center text-[15px] font-extrabold ${
+                              isCurrent
+                                 ? 'rounded-full bg-[#ffd75a] text-[#4a2a00] ring-4 ring-[#ffe9a8] dark:ring-[#4a3a10]'
+                                 : 'text-[#7a6a4f] dark:text-[#a99cba]'
+                           }`}
+                        >
+                           {i + 1}
+                        </span>
+                     )}
                      {i < CASHOUT_STEPS.length - 1 ? (
                         <span className={`mx-1 h-1 flex-1 rounded-full ${done ? 'bg-[#2f9e44]' : 'bg-[#efe6cc] dark:bg-[#2a2335]'}`} />
                      ) : null}
@@ -1584,6 +1598,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    const [notYet, setNotYet] = useState(0);
    const [address, setAddress] = useState(memory?.address || savedAddress);
    const addressInputRef = useRef<HTMLInputElement>(null);
+   const [holdToPaste, setHoldToPaste] = useState(false);
    // Theirs from before a reload (never more than they have: amtValid below); else all of it, as always.
    const [amount, setAmount] = useState(() => (memory?.wiz === 'send' ? (memory.amount ?? '') : ''));
    usePrefillAmount(spendable, setAmount);
@@ -1730,9 +1745,10 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   <X className="size-4" />
                </button>
             ) : (
-               <PasteButton exchange={cfg.name} onPaste={setAddress} onBlocked={() => addressInputRef.current?.focus()} />
+               <PasteButton exchange={cfg.name} onPaste={setAddress} onBlocked={() => (setHoldToPaste(true), addressInputRef.current?.focus())} />
             )}
          </div>
+         {holdToPaste && !address ? <HoldToPaste /> : null}
          {address && !addrValid ? <p className="text-[14px] font-bold text-[#c0392b]">That doesn’t look like an address.</p> : null}
       </div>
    );
@@ -2313,6 +2329,7 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    // The Binance address that worked last time (see saveAddress).
    const [address, setAddress] = useState(() => readSavedAddress(userId, 'Binance'));
    const addressInputRef = useRef<HTMLInputElement>(null);
+   const [holdToPaste, setHoldToPaste] = useState(false);
    const [amount, setAmount] = useState('');
    usePrefillAmount(spendable, setAmount);
    const [sending, setSending] = useState(false);
@@ -2499,10 +2516,11 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
                            </button>
                         ) : (
                            <span className="relative pr-[8px]">
-                              <PasteButton exchange="Binance" onPaste={setAddress} onBlocked={() => addressInputRef.current?.focus()} />
+                              <PasteButton exchange="Binance" onPaste={setAddress} onBlocked={() => (setHoldToPaste(true), addressInputRef.current?.focus())} />
                            </span>
                         )}
                      </div>
+                     {holdToPaste && !address ? <HoldToPaste /> : null}
                      {address && !addrValid && (
                         <p className="text-[12px] text-[var(--danger)] leading-[18px] flex items-center gap-1">
                            <AlertTriangle className="w-3 h-3" />

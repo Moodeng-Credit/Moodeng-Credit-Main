@@ -2,6 +2,7 @@ import { type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type Re
 
 import { Check, Lock } from 'lucide-react';
 
+import { pointAtNext } from '@/lib/pointAtNext';
 import { useReplayClass } from '@/components/motion/TapDelight';
 
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -56,7 +57,13 @@ export function ConnectHero({
    return (
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
-         <div className={alone ? 'flex flex-col gap-3' : 'flex flex-wrap items-end gap-1'}>
+         {/* Her words and picture get tapped: that points at the button. Anything of its own inside keeps its tap. */}
+         <div
+            className={alone ? 'flex flex-col gap-3' : 'flex flex-wrap items-end gap-1'}
+            onClick={(event) => {
+               if (!(event.target as Element).closest('button, a, input, label')) pointAtNext(event.currentTarget);
+            }}
+         >
             {scene ??
                film ??
                (image ? (

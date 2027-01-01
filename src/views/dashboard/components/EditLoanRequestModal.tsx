@@ -4,11 +4,12 @@ import { X } from 'lucide-react';
 
 import OldLoanLine from '@/components/OldLoanLine';
 
+import { currentSentences } from '@/i18n/sentences';
 import { fetchLoanDeal } from '@/lib/loanDeal';
 import { fixedRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { fetchOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
-import { checkReasonQuality } from '@/lib/reasonQuality';
+import { checkReasonQuality, reasonMissing } from '@/lib/reasonQuality';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
 import {
    buildPaydaySplit,
@@ -30,7 +31,6 @@ import RepayDaySheet from '@/views/dashboard/components/RepayDaySheet';
 // everything: Philippines only, amount never above what they first asked, date 7..31 days out, always 10%.
 // Deleting and re-posting counted toward the repost cooldown; an edit doesn't.
 
-const REASON_MIN_LENGTH = 40;
 const DATE_FIELD_ID = 'editRepaymentDate';
 
 const localDay = (date: Date) =>
@@ -159,8 +159,8 @@ export default function EditLoanRequestModal({
          setError(`Pick a date ${PICK_MIN_DAYS} to ${PICK_MAX_DAYS} days from today.`);
          return;
       }
-      if (trimmedReason.length < REASON_MIN_LENGTH) {
-         setReasonHint(`Tell moo-lenders a bit more (at least ${REASON_MIN_LENGTH} characters).`);
+      if (reasonMissing(trimmedReason) > 0) {
+         setReasonHint(currentSentences().lettersMissingEnglish(reasonMissing(trimmedReason)));
          return;
       }
       setSaving(true);

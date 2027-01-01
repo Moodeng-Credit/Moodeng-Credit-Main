@@ -3,7 +3,7 @@
 .ivx button,.ivx input,.ivx textarea{font-family:inherit}
 .ivx button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .ivx :focus-visible{outline:3px solid #2a1c9c;outline-offset:2px}
-.ivx{position:relative;background:#fff;display:flex;flex-direction:column;min-height:min(680px,100dvh);box-shadow:0 10px 30px rgba(59,47,74,.12)}
+.ivx{position:relative;background:#fff;display:flex;flex-direction:column;min-height:min(680px,calc(100dvh - 32px));box-shadow:0 10px 30px rgba(59,47,74,.12)}
 .ivx .scene{position:relative;flex:1 0 auto;display:flex;flex-direction:column;justify-content:flex-end;padding:56px 14px 0;overflow:hidden;background:#dcebf3}
 .ivx .bg{position:absolute;inset:0;background:center 62%/cover no-repeat;opacity:0;transition:opacity .6s ease}
 .ivx .bg.on{opacity:1}
@@ -168,6 +168,10 @@
 .ivx .go.busy:disabled{background:var(--purple);color:#fff;box-shadow:none;animation:none;transform:translateY(4px);cursor:progress}
 .ivx .go.quiet{background:#fff;color:#594d65;border:2px solid var(--line);box-shadow:none;min-height:48px}
 .ivx .go.dash{background:#faf8ff;color:#4a35c9;border:2px dashed #b9a8f5;box-shadow:none;min-height:48px}
+/* A box to type in: the picture gives up its room, so the box is never under the button. */
+@media (max-height:740px){
+.ivx:has(.low .field) .stage{min-height:64px;height:10vh}
+}
 @media (max-height:620px),(max-width:340px){
 .ivx .scene{padding-top:52px}
 .ivx .stage{min-height:104px}
