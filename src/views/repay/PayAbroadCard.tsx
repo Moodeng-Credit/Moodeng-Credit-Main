@@ -4,7 +4,7 @@ import { Check, Clock, Copy } from 'lucide-react';
 
 import { GCashTile } from '@/components/brand/ProviderLogos';
 
-import { askToPay, type Card, loadMyCard, sendReceipt } from '@/lib/payAbroadCard';
+import { askToPay, type Card, loadMyCard, sayReady, sendReceipt } from '@/lib/payAbroadCard';
 import { payAppLogo, payAppName } from '@/lib/payAppNames';
 import { signOf } from '@/lib/payCurrency';
 
@@ -87,6 +87,70 @@ function Scene({ small = false }: { small?: boolean }) {
             width={960}
          />
       </div>
+   );
+}
+
+/**
+ * The scam guard, on every step where a name and number are shown or about to be: "send money to this number" in a chat is
+ * exactly what a scammer writes, so the details live in the app only, and the card says so in plain words.
+ */
+function OnlyHere() {
+   return (
+      <p className="mt-3 text-[15px]" data-testid="pay-abroad-only-here">
+         The name and number to send to show only here, in the app. We never send them in a chat.
+      </p>
+   );
+}
+
+/**
+ * The ready check. The money changer gives only a few minutes from the moment we buy, so we buy only when the borrower is
+ * at their phone and says so. A dark button, not the gold one: nothing is paid by this tap.
+ */
+function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_check' }>; onReady: () => void }) {
+   const [busy, setBusy] = useState(false);
+   const [failed, setFailed] = useState(false);
+   const ready = async () => {
+      setBusy(true);
+      setFailed(false);
+      const ok = await sayReady(card.id);
+      setBusy(false);
+      if (ok) onReady();
+      else setFailed(true);
+   };
+   return (
+      <section className={BOX} data-state="ready_check" data-testid="pay-abroad-card">
+         <h2 className="text-[20px] font-extrabold">Ready to send your payment?</h2>
+         <p className="mt-3 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]">You will send</p>
+         <p className="text-[30px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
+            {moneySign(card.fiat)} {money(card.local)}
+         </p>
+         <p className="mt-3 text-[16px]">
+            <span>After your tap you have about</span>{' '}
+            <span className="font-extrabold" data-i18n-skip="">
+               {card.minutes}
+            </span>{' '}
+            <span>minutes to send it.</span>
+         </p>
+         <p className="mt-2 text-[16px] font-bold">Tap only when you are at your phone and can send right away.</p>
+         {failed ? (
+            <p
+               className="mt-3 rounded-[12px] bg-[#ffe9e9] p-3 text-[15px] font-bold text-[#8a1010] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
+               role="alert"
+            >
+               That did not go through. Check your connection and try again.
+            </p>
+         ) : null}
+         <button
+            className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+            data-testid="pay-abroad-ready"
+            disabled={busy}
+            onClick={() => void ready()}
+            type="button"
+         >
+            {busy ? 'One moment…' : 'I’m ready now'}
+         </button>
+         <OnlyHere />
+      </section>
    );
 }
 
@@ -211,7 +275,8 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
       const file = event.target.files?.[0];
       event.target.value = '';
       // Also after the clock ran out: the money may already be with the money changer.
-      if (!file || (card?.state !== 'pay' && card?.state !== 'time_up')) return;
+      const again = card?.state === 'problem' && card.kind === 'receipt';
+      if (!file || (card?.state !== 'pay' && card?.state !== 'time_up' && !again)) return;
       setBusy(true);
       setProblem(null);
       const result = await sendReceipt(card.id, file);
@@ -240,6 +305,8 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
       );
    }
 
+   if (card.state === 'ready_check') return <ReadyCheck card={card} onReady={() => void load()} />;
+
    if (card.state === 'getting_ready') {
       return (
          <section aria-live="polite" className={BOX} data-state="getting_ready" data-testid="pay-abroad-card">
@@ -249,7 +316,47 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             <p className="text-[30px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
                {moneySign(card.fiat)} {money(card.local)}
             </p>
-            <p className="mt-2 text-[16px]">Do not send anything yet.</p>
+            <p className="mt-2 text-[16px] font-bold">Do not send anything yet.</p>
+            <OnlyHere />
+         </section>
+      );
+   }
+
+   if (card.state === 'problem') {
+      const receipt = card.kind === 'receipt';
+      return (
+         <section aria-live="polite" className={BOX} data-kind={card.kind} data-state="problem" data-testid="pay-abroad-card">
+            <h2 className="text-[20px] font-extrabold">We are checking your payment</h2>
+            <p className="mt-2 text-[16px]">
+               {card.kind === 'amount'
+                  ? 'The amount that arrived is not the amount of your payment. Please message us with your receipt.'
+                  : receipt
+                    ? 'We could not read your receipt. Please add a clearer picture of it.'
+                    : 'The money changer has not confirmed your payment yet. We are on it, and you do not need to do anything.'}
+            </p>
+            <p className="mt-2 text-[16px] font-bold">Do not pay again.</p>
+            {problem ? (
+               <p
+                  className="mt-3 rounded-[12px] bg-[#ffe9e9] p-3 text-[15px] font-bold text-[#8a1010] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
+                  role="alert"
+               >
+                  {problem}
+               </p>
+            ) : null}
+            {receipt ? (
+               <>
+                  <input accept="image/*,application/pdf" hidden onChange={(e) => void onFile(e)} ref={fileRef} type="file" />
+                  <button
+                     className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#ffd23f] px-4 text-[18px] font-extrabold text-[#3a2a00] shadow-[0_4px_0_#c08a00] disabled:opacity-60"
+                     data-testid="pay-abroad-clearer"
+                     disabled={busy}
+                     onClick={() => fileRef.current?.click()}
+                     type="button"
+                  >
+                     {busy ? 'Sending your receipt…' : 'Add a clearer receipt'}
+                  </button>
+               </>
+            ) : null}
          </section>
       );
    }
@@ -287,6 +394,11 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             <Scene />
             <h2 className="text-[20px] font-extrabold">We got your receipt</h2>
             <p className="mt-2 text-[16px]">Your money is on its way to your loan. This can take up to an hour.</p>
+            {card.needsTap ? (
+               <p className="mt-2 text-[16px]" data-testid="pay-abroad-needs-tap">
+                  When it arrives, come back here and tap Repay to close your loan.
+               </p>
+            ) : null}
             <p className="mt-2 text-[16px] font-bold">Do not pay again.</p>
          </section>
       );
@@ -339,6 +451,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
                </p>
             ) : null}
          </div>
+         <OnlyHere />
 
          <p className="mt-3 flex items-center gap-2 text-[17px]" role="timer">
             <Clock aria-hidden className="size-5 text-[#6b4a00] dark:text-[#ffd98a]" />

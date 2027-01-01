@@ -2,7 +2,21 @@
 // screenshot. Every name, number and amount here is made up.
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { cardFor, isLive, mayMove, type OrderRow, payBy, readPayTo, readShot, shotFits, STATES } from './payAbroadOrders.ts';
+import {
+   cardFor,
+   isLive,
+   mayMove,
+   type OrderRow,
+   payBy,
+   problemOf,
+   readPayTo,
+   readShot,
+   READY_MINUTES,
+   readySeconds,
+   shotFits,
+   STATES
+} from './payAbroadOrders.ts';
+import { openText, problemText, readyAskText, readyPost } from './payAbroadOrdersRun.ts';
 
 const NOW = Date.parse('2027-02-10T10:00:00Z');
 const order = (over: Partial<OrderRow> = {}): OrderRow => ({
@@ -45,7 +59,8 @@ Deno.test('an order only moves forward, or stops', () => {
    assertEquals([mayMove('sent', 'open'), mayMove('expired', 'open')], [true, true]);
    // The money can be with the seller when the clock ends: a late receipt is still taken.
    assertEquals(mayMove('expired', 'sent'), true);
-   assertEquals(['picked', 'open', 'sent', 'told_seller', 'arrived', 'done', 'cancelled', 'expired'].map(isLive), [
+   assertEquals(['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem', 'done', 'cancelled', 'expired'].map(isLive), [
+      true,
       true,
       true,
       true,
@@ -97,13 +112,19 @@ Deno.test('the seller must have said yes, and a name and a number must be there'
 
 Deno.test('the card shows the seller only while the order is open, the seller said yes and the clock runs', () => {
    assertEquals(cardFor(null, NOW), { state: 'none' });
-   assertEquals(cardFor(order({ status: 'picked', pay_to_name: null, pay_to_number: null, pay_by: null }), NOW), {
+   // Picked, and they have not said they are at their phone: the card asks. Nothing is bought before that.
+   const picked = order({ status: 'picked', pay_to_name: null, pay_to_number: null, pay_by: null });
+   assertEquals(cardFor(picked, NOW), { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 });
+   // They said so: now the team buys, and the card says to keep the page open.
+   assertEquals(cardFor({ ...picked, ready_at: new Date(NOW - 60_000).toISOString() }, NOW), {
       state: 'getting_ready',
       id: 'o1',
       fiat: 'MOP',
       local: 281.72,
       apps: ['M Pay']
    });
+   // Said it long ago: it no longer counts, the card asks again.
+   assertEquals(cardFor({ ...picked, ready_at: new Date(NOW - (READY_MINUTES + 1) * 60_000).toISOString() }, NOW).state, 'ready_check');
    const pay = cardFor(order(), NOW);
    assertEquals(pay.state, 'pay');
    if (pay.state !== 'pay') throw new Error('unreachable');
@@ -119,7 +140,9 @@ Deno.test('the card shows the seller only while the order is open, the seller sa
    assertEquals(cardFor(order({ status: 'expired' }), NOW), { state: 'time_up', id: 'o1' });
    for (const status of ['sent', 'told_seller', 'arrived'] as const) {
       const card = cardFor(order({ status }), NOW);
-      assertEquals(card, { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72 });
+      assertEquals(card, { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: false });
+      // A loan auto-pay will not close: one tap on Repay is still theirs, and the card has to say so.
+      assertEquals(cardFor(order({ status }), NOW, false), { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: true });
    }
    assertEquals(cardFor(order({ status: 'done' }), NOW), { state: 'done', id: 'o1' });
    assertEquals(cardFor(order({ status: 'cancelled' }), NOW), { state: 'none' });
@@ -171,4 +194,60 @@ Deno.test('a screenshot of another order is told apart by its amount and currenc
    assertEquals(shotFits(shot(281.7, 'MOP'), order()), 'other_amount');
    assertEquals(shotFits(shot(281.72, 'HKD'), order()), 'other_currency');
    assertEquals(shotFits(shot(null, ''), order()), 'not_checked');
+});
+
+Deno.test('the ready check counts for twenty minutes from the tap', () => {
+   assertEquals(readySeconds({ ready_at: null }, NOW), 0);
+   assertEquals(readySeconds({ ready_at: new Date(NOW).toISOString() }, NOW), READY_MINUTES * 60);
+   assertEquals(readySeconds({ ready_at: new Date(NOW - 19 * 60_000).toISOString() }, NOW), 60);
+   assertEquals(readySeconds({ ready_at: new Date(NOW - 21 * 60_000).toISOString() }, NOW), 0);
+   assertEquals(readySeconds({ ready_at: 'not a time' }, NOW), 0);
+});
+
+Deno.test('a problem is a state of its own, never a dead end, and the borrower is told which one', () => {
+   // Only after "I sent it": before that there is nothing to be wrong.
+   assertEquals([mayMove('picked', 'problem'), mayMove('open', 'problem')], [false, false]);
+   assertEquals([mayMove('sent', 'problem'), mayMove('told_seller', 'problem')], [true, true]);
+   // Out of it: a new receipt, the seller told, the USDT arrived, the card again, or stop.
+   assertEquals(
+      ['sent', 'told_seller', 'arrived', 'open', 'cancelled'].map((to) => mayMove('problem', to as 'sent')),
+      [true, true, true, true, true]
+   );
+   assertEquals(mayMove('problem', 'done'), false);
+   for (const kind of ['seller_waits', 'amount', 'receipt'] as const)
+      assertEquals(cardFor(order({ status: 'problem', problem: kind }), NOW), { state: 'problem', id: 'o1', kind });
+   // A problem with no kind is said as the least alarming one.
+   assertEquals(cardFor(order({ status: 'problem', problem: null }), NOW), { state: 'problem', id: 'o1', kind: 'seller_waits' });
+   assertEquals([problemOf('amount'), problemOf('refund'), problemOf(null)], ['amount', null, null]);
+   // The seller's details are never in it.
+   assertEquals(JSON.stringify(cardFor(order({ status: 'problem', problem: 'amount' }), NOW)).includes('6600'), false);
+});
+
+Deno.test('what the borrower is told in Messenger never carries a name or a number to pay, and says so', () => {
+   const ask = readyAskText('Maria Santos', 15);
+   const open = openText('Maria Santos', 13);
+   for (const text of [ask, open]) {
+      assertEquals(text.includes('Maria'), true);
+      assertEquals(/only in the app/.test(text), true);
+      assertEquals(/Lei Wai Keong|6600|wallet-one|Binance|USDT/.test(text), false);
+      // No link: a link in Messenger opens its own browser, where they are not signed in.
+      assertEquals(/https?:|moodeng\.app/.test(text), false);
+   }
+   assertEquals(ask.includes("I'm ready now") && ask.includes('15 minutes'), true);
+   assertEquals(open.includes('13 minutes'), true);
+   // Two of the three problems need them; "the seller waits" needs nothing, so nothing is sent.
+   assertEquals(problemText('Maria Santos', 'seller_waits'), null);
+   for (const kind of ['amount', 'receipt'] as const) assertEquals(problemText('Maria Santos', kind)?.includes('Do not pay again.'), true);
+});
+
+Deno.test('the team is told who is at their phone, what they send and what to buy', () => {
+   const post = readyPost(order({ status: 'picked' }), 'Maria Santos');
+   assertEquals(post.split('\n')[0], '✋ Ready to pay from abroad · Maria Santos');
+   assertEquals(
+      post.includes('next 20 minutes') &&
+         post.includes('MOP$ 281.72') &&
+         post.includes('M Pay') &&
+         post.includes('Buy 33.3 USDT from wallet-one'),
+      true
+   );
 });

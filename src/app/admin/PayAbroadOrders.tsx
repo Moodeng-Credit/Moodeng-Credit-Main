@@ -7,7 +7,18 @@ import { Copy, ExternalLink, ImageUp } from 'lucide-react';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { MoneyNote } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
-import { clock, loadOrders, localMoney, moveOrder, openOrder, readOrderShot, type Shot, type TeamOrder, usd } from '@/lib/payAbroad';
+import {
+   clock,
+   loadOrders,
+   localMoney,
+   moveOrder,
+   openOrder,
+   type OrderProblem,
+   readOrderShot,
+   type Shot,
+   type TeamOrder,
+   usd
+} from '@/lib/payAbroad';
 
 import { buyLink } from '../../../supabase/functions/_shared/payAbroad';
 
@@ -15,7 +26,7 @@ import { buyLink } from '../../../supabase/functions/_shared/payAbroad';
 // do next, in large type: give the seller's details (a screenshot of the Binance order fills them in), wait for the
 // receipt, tell the seller in Binance, send the USDC on. The page never taps anything in Binance.
 
-const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived'];
+const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem'];
 const first = (name: string) => name.trim().split(/\s+/)[0] || 'the borrower';
 const FITS: Record<string, string> = {
    other_amount: 'The amount on the screenshot is not the amount of this order. Check that it is the right order.',
@@ -155,15 +166,48 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
    );
 }
 
+const WRONG: ReadonlyArray<{ kind: OrderProblem; label: string }> = [
+   { kind: 'seller_waits', label: 'The seller has not released' },
+   { kind: 'amount', label: 'The amount is not right' },
+   { kind: 'receipt', label: 'I can’t read the receipt' }
+];
+const WRONG_SAYS: Record<OrderProblem, string> = {
+   seller_waits: 'The seller has not released the USDT. Their card says: the money changer has not confirmed yet, do not pay again.',
+   amount: 'The amount is not the order’s. Their card asks them to message us with the receipt, and not to pay again.',
+   receipt: 'The receipt can’t be read. Their card asks for a clearer picture.'
+};
+
+/** "Something is wrong": which of the three it is. The borrower's card then says it in its own words. */
+function SomethingWrong({ busy, onPick }: { busy: boolean; onPick: (kind: OrderProblem) => void }) {
+   const [open, setOpen] = useState(false);
+   if (!open) {
+      return (
+         <button className="bento-btn" data-testid="order-wrong" disabled={busy} onClick={() => setOpen(true)} type="button">
+            Something is wrong
+         </button>
+      );
+   }
+   return (
+      <div className="abroad-acts" data-testid="order-wrong-kinds">
+         {WRONG.map((w) => (
+            <button className="bento-btn" disabled={busy} key={w.kind} onClick={() => onPick(w.kind)} type="button">
+               {w.label}
+            </button>
+         ))}
+      </div>
+   );
+}
+
 function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void }) {
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [again, setAgain] = useState(false);
-   const move = async (to: 'told_seller' | 'arrived' | 'done' | 'cancelled') => {
+   const [anyway, setAnyway] = useState(false);
+   const move = async (to: 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'problem', problem?: OrderProblem) => {
       setBusy(true);
       setError(null);
       try {
-         await moveOrder(order.id, to);
+         await moveOrder(order.id, to, problem);
          onChange();
       } catch (err) {
          setError((err as Error).message);
@@ -173,14 +217,13 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
    };
    const amount = localMoney(Number(order.local_amount), order.fiat);
    const who = first(order.name);
+   const ready = (order.readySeconds ?? 0) > 0;
+   const picked = order.status === 'picked';
+   // The box that needs the team now stands out: they are at their phone, the receipt is in, or something is wrong.
+   const needsUs = (picked && ready) || order.status === 'sent' || order.status === 'problem';
 
    return (
-      <li
-         className="bento-box abroad-order"
-         data-order={order.id}
-         data-state={order.status}
-         data-tone={order.status === 'sent' ? 'butter' : 'white'}
-      >
+      <li className="bento-box abroad-order" data-order={order.id} data-state={order.status} data-tone={needsUs ? 'butter' : 'white'}>
          <header>
             <h3>
                <PersonLink userId={order.user_id}>{order.name}</PersonLink>
@@ -191,12 +234,32 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
             {order.seller}, {(order.pay_apps ?? []).join(' or ')}. Buy {Number(order.usdt)} USDT.
          </p>
 
-         {order.status === 'picked' || again ? (
+         {picked && !ready && !anyway && !again ? (
             <>
-               <p className="abroad-next">
+               <p className="abroad-next" data-testid="order-waits-ready">
+                  Waiting for {who} to tap “I’m ready now”. Do not buy yet: the seller’s clock starts when you buy.
+               </p>
+               {order.toldReady === false ? (
+                  <MoneyNote testid="order-not-told" tone="warn">
+                     The message did not reach {who} on Messenger. Tell them yourself: open the Moodeng app, tap Repay, tap “I’m ready now”.
+                  </MoneyNote>
+               ) : (
+                  <p className="abroad-order-line">{who} got a message asking to open the app.</p>
+               )}
+               <button className="bento-link" onClick={() => setAnyway(true)} type="button">
+                  {who} told me they are ready
+               </button>
+            </>
+         ) : null}
+
+         {(picked && (ready || anyway)) || again ? (
+            <>
+               <p className="abroad-next" data-testid={ready ? 'order-ready' : undefined}>
                   {again
                      ? `Give ${who} the details again`
-                     : 'Next: buy in Binance, ask the seller if a friend may pay, then add the details here'}
+                     : ready
+                       ? `${who} is at their phone now (${clock(order.readySeconds ?? 0)} left). Buy in Binance, ask the seller if a friend may pay, then add the details here.`
+                       : 'Buy in Binance, ask the seller if a friend may pay, then add the details here.'}
                </p>
                <a className="bento-link" href={buyLink(order.adv_no)} rel="noreferrer" target="_blank">
                   <ExternalLink aria-hidden className="size-[18px]" strokeWidth={2.4} />
@@ -217,10 +280,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
                <p className="abroad-next" data-testid="order-open">
                   {who} sees where to pay. {order.secondsLeft !== null ? `${clock(order.secondsLeft)} left.` : ''} Waiting for the receipt.
                </p>
-               <CopyLine
-                  label={`Copy a nudge for ${who}`}
-                  text={`Your payment details are in the Moodeng app now. Open Repay and send ${amount}. The clock is running.`}
-               />
+               <p className="abroad-order-line">{who} got a message that the details are in the app. Never send them in a chat.</p>
             </>
          ) : null}
 
@@ -247,9 +307,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
                   <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('told_seller')} type="button">
                      I tapped it in Binance
                   </button>
-                  <button className="bento-btn" disabled={busy} onClick={() => setAgain(true)} type="button">
-                     The receipt is wrong
-                  </button>
+                  <SomethingWrong busy={busy} onPick={(kind) => void move('problem', kind)} />
                </div>
             </>
          ) : null}
@@ -257,17 +315,44 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
          {order.status === 'told_seller' ? (
             <>
                <p className="abroad-next">Waiting for the seller to release the USDT in Binance.</p>
-               <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('arrived')} type="button">
-                  The USDT arrived
-               </button>
+               <div className="abroad-acts">
+                  <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('arrived')} type="button">
+                     The USDT arrived
+                  </button>
+                  <SomethingWrong busy={busy} onPick={(kind) => void move('problem', kind)} />
+               </div>
+            </>
+         ) : null}
+
+         {order.status === 'problem' && !again ? (
+            <>
+               <p className="abroad-next" data-testid="order-problem">
+                  {WRONG_SAYS[order.problem ?? 'seller_waits']}
+               </p>
+               {order.receiptUrl ? (
+                  <a className="abroad-receipt" href={order.receiptUrl} rel="noreferrer" target="_blank">
+                     <img alt={`Receipt from ${order.name}`} src={order.receiptUrl} />
+                  </a>
+               ) : null}
+               <div className="abroad-acts">
+                  <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('arrived')} type="button">
+                     Solved: the USDT arrived
+                  </button>
+                  <button className="bento-btn" disabled={busy} onClick={() => void move('told_seller')} type="button">
+                     Solved: I told the seller
+                  </button>
+                  <button className="bento-btn" disabled={busy} onClick={() => setAgain(true)} type="button">
+                     Open their card again
+                  </button>
+               </div>
             </>
          ) : null}
 
          {order.status === 'arrived' ? (
             <>
                <p className="abroad-next">
-                  Convert all of it to USDC and send all of it on Base to their Moodeng wallet. The loan takes {usd(Number(order.owed_usd))}{' '}
-                  by itself.
+                  Convert all of it to USDC and send all of it on Base to their Moodeng wallet. The loan takes {usd(Number(order.owed_usd))}
+                  .
                </p>
                {order.wallet ? (
                   <p className="abroad-wallet">
@@ -275,7 +360,15 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
                      <CopyLine label="Copy the wallet" text={order.wallet} />
                   </p>
                ) : null}
-               <p className="bento-dim">This box closes by itself when the loan is paid.</p>
+               {order.closes === false ? (
+                  <MoneyNote testid="order-no-auto" tone="warn">
+                     This loan does not close by itself. After the USDC lands, {who} has to tap Repay; their card tells them so.
+                  </MoneyNote>
+               ) : (
+                  <p className="bento-dim" data-testid="order-auto">
+                     The loan closes by itself when the USDC lands, and this box with it.
+                  </p>
+               )}
             </>
          ) : null}
 
@@ -283,7 +376,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
          {order.status === 'cancelled' ? <BentoState tone="plain">Stopped.</BentoState> : null}
 
          {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
-         {['picked', 'open', 'sent', 'told_seller', 'expired'].includes(order.status) ? (
+         {['picked', 'open', 'sent', 'told_seller', 'problem', 'expired'].includes(order.status) ? (
             <button className="bento-link" data-tone="bad" disabled={busy} onClick={() => void move('cancelled')} type="button">
                Stop this order
             </button>
@@ -331,7 +424,12 @@ export default function PayAbroadOrders({ version }: { version: number }) {
          <header>
             <h2>
                Orders
-               <span className="money-count" data-tone={orders.some((o) => o.status === 'sent') ? 'warn' : undefined}>
+               <span
+                  className="money-count"
+                  data-tone={
+                     orders.some((o) => o.status === 'sent' || o.status === 'problem' || (o.readySeconds ?? 0) > 0) ? 'warn' : undefined
+                  }
+               >
                   {orders.filter((o) => LIVE.includes(o.status)).length}
                </span>
             </h2>
