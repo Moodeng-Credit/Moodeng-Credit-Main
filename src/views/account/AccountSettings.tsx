@@ -6,23 +6,23 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount, useConnect, useDisconnect } from 'wagmi';
 
-import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
-import { PhFlag } from '@/components/auth/PhFlag';
-import { SetPasswordForm } from '@/components/auth/SetPasswordForm';
 import InviteCodeCard from '@/components/invite/InviteCodeCard';
+import { PhFlag } from '@/components/auth/PhFlag';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import TelegramAuthButton from '@/components/TelegramAuthButton';
 import { useThemeMode } from '@/components/ThemeModeProvider';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import UserAvatar from '@/components/UserAvatar';
+import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
+import { SetPasswordForm } from '@/components/auth/SetPasswordForm';
 
 import { useAuthProvider } from '@/hooks/useAuthProvider';
 import { useInviteRow } from '@/hooks/useFriendReferrals';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useNotificationPrefs } from '@/hooks/useNotificationPrefs';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
-import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 
 import type { WalletConnectorKey } from '@/config/wagmiConfig';
 import { WALLET_CONNECTOR_NAMES } from '@/config/wagmiConfig';
@@ -30,15 +30,7 @@ import { useLocalization } from '@/i18n';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
-import {
-   areSmsCodesOn,
-   checkPhPhone,
-   EMAIL_CODE_LENGTH,
-   formatPhPhone,
-   isPlaceholderEmail,
-   isSmsLoginEnabled,
-   SMS_NON_PH_MESSAGE
-} from '@/lib/phoneAuth';
+import { areSmsCodesOn, checkPhPhone, EMAIL_CODE_LENGTH, formatPhPhone, isPlaceholderEmail, isSmsLoginEnabled, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getVerificationUiState, VERIFICATION_STATE_LABEL, type VerificationUiState } from '@/lib/verificationUiState';
@@ -50,8 +42,8 @@ import {
 } from '@/lib/walletChangeIntent';
 import { trackWalletMoneyIn, useLoanToRepay } from '@/lib/walletMoneyIn';
 import { getBaseAccountConnector, getBaseWalletLockStatus, getWalletProviderLabel } from '@/lib/walletProvider';
-import { useCreateInstantWallet, WALLET_FACE_GATE_ENABLED } from '@/lib/web3/openfort';
 import { OPENFORT_WALLET_PROVIDER } from '@/lib/web3/openfort/config';
+import { useCreateInstantWallet, WALLET_FACE_GATE_ENABLED } from '@/lib/web3/openfort';
 import { confirmEmailChange, fetchUser, updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import AvatarUploadModal from '@/views/account/AvatarUploadModal';
@@ -59,8 +51,8 @@ import BaseNetworkSheet from '@/views/account/BaseNetworkSheet';
 import EditBioInfoModal from '@/views/account/EditBioInfoModal';
 import ExportInstantWalletKey from '@/views/account/ExportInstantWalletKey';
 import TwoFactorSettings from '@/views/account/TwoFactorSettings';
-import WalletAccountInsights from '@/views/account/WalletAccountInsights';
 import { WALLET_SAFETY_COPY } from '@/views/account/walletSafetyCopy';
+import WalletAccountInsights from '@/views/account/WalletAccountInsights';
 import { LENDER_WALLET_OPTIONS } from '@/views/onboarding/walletPickerOptions';
 
 const ICON_MASK: React.CSSProperties = {
@@ -338,9 +330,7 @@ function PasswordInput({
    const inputId = useId();
    return (
       <div className="flex flex-col gap-md-1 w-full">
-         <label htmlFor={inputId} className="text-md-b2 font-semibold text-md-heading">
-            {label}
-         </label>
+         <label htmlFor={inputId} className="text-md-b2 font-semibold text-md-heading">{label}</label>
          <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
             <input
                id={inputId}
@@ -461,11 +451,7 @@ function ChangePasswordModal({ isOpen, onClose, authPhone }: { isOpen: boolean; 
                   />
                </div>
             </div>
-            {error ? (
-               <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                  {error}
-               </p>
-            ) : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <button
                type="button"
                disabled={isSubmitting}
@@ -567,9 +553,7 @@ function AddPhoneModal({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose:
       setIsSubmitting(false);
       if (updateError) {
          const taken = updateError.code === 'phone_exists' || /already (been )?registered|already exists/i.test(updateError.message ?? '');
-         setError(
-            taken ? 'This number already has a Moodeng account.' : updateError.message || 'Could not send a code. Try again in a minute.'
-         );
+         setError(taken ? 'This number already has a Moodeng account.' : updateError.message || 'Could not send a code. Try again in a minute.');
          return;
       }
       setE164(check.e164);
@@ -641,11 +625,7 @@ function AddPhoneModal({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose:
                   className="w-full bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 text-center text-md-h5 tracking-[0.18em] text-md-neutral-1200 outline-none"
                />
             )}
-            {error ? (
-               <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                  {error}
-               </p>
-            ) : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <button
                type="button"
                disabled={isSubmitting}
@@ -793,9 +773,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                      </div>
                      <div className="flex flex-col gap-md-5 w-full">
                         <div className="flex flex-col gap-md-1 w-full">
-                           <label htmlFor={newEmailId} className="text-md-b2 font-semibold text-md-heading">
-                              New Email
-                           </label>
+                           <label htmlFor={newEmailId} className="text-md-b2 font-semibold text-md-heading">New Email</label>
                            <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
                               <input
                                  id={newEmailId}
@@ -808,9 +786,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                            </div>
                         </div>
                         <div className="flex flex-col gap-md-1 w-full">
-                           <label htmlFor={confirmEmailId} className="text-md-b2 font-semibold text-md-heading">
-                              Confirm Email
-                           </label>
+                           <label htmlFor={confirmEmailId} className="text-md-b2 font-semibold text-md-heading">Confirm Email</label>
                            <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
                               <input
                                  id={confirmEmailId}
@@ -824,11 +800,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                         </div>
                      </div>
                   </div>
-                  {error ? (
-                     <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                        {error}
-                     </p>
-                  ) : null}
+                  {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
                   <div className="flex flex-col gap-md-3 w-full">
                      <button
                         type="button"
@@ -868,9 +840,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                         </p>
                      </div>
                      <div className="flex flex-col gap-md-1 w-full">
-                        <label htmlFor={codeId} className="text-md-b2 font-semibold text-md-heading">
-                           Verification Code
-                        </label>
+                        <label htmlFor={codeId} className="text-md-b2 font-semibold text-md-heading">Verification Code</label>
                         <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
                            <input
                               id={codeId}
@@ -893,11 +863,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                         {isResending ? 'Resending...' : "Didn't get a code? Resend"}
                      </button>
                   </div>
-                  {error ? (
-                     <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                        {error}
-                     </p>
-                  ) : null}
+                  {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
                   <div className="flex flex-col gap-md-3 w-full">
                      <button
                         type="button"
@@ -1006,11 +972,7 @@ function ChangeDisplayNameModal({ isOpen, onClose, currentName }: { isOpen: bool
                   </div>
                </div>
             </div>
-            {error ? (
-               <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                  {error}
-               </p>
-            ) : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <div className="flex flex-col gap-md-3 w-full">
                <button
                   type="button"
@@ -1172,11 +1134,7 @@ function TelegramAlertsModal({
             <div className={`w-full ${isSubmitting ? 'pointer-events-none opacity-60' : ''}`}>
                <TelegramAuthButton onAuth={handleTelegramAuth} buttonSize="large" requestWriteAccess />
             </div>
-            {error ? (
-               <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                  {error}
-               </p>
-            ) : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <button
                type="button"
                onClick={handleClose}
@@ -1535,11 +1493,7 @@ function ChangeWalletModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
                      </div>
                   )}
 
-                  {error ? (
-                     <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">
-                        {error}
-                     </p>
-                  ) : null}
+                  {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
 
                   <button
                      type="button"
@@ -1929,9 +1883,7 @@ export default function AccountSettings() {
    // them — it only confused lenders who thought they had to verify before they could lend.
    const showIdentityVerification = isBorrower;
    const securitySectionTitle = showIdentityVerification ? 'Security & verification' : 'Security';
-   const activeNotificationCount = [notifPrefs.accountActivity, notifPrefs.transactionActivity, notifPrefs.moodengBlogs].filter(
-      Boolean
-   ).length;
+   const activeNotificationCount = [notifPrefs.accountActivity, notifPrefs.transactionActivity, notifPrefs.moodengBlogs].filter(Boolean).length;
    const currentLanguage = locales.find((supportedLocale) => supportedLocale.code === locale)?.label ?? 'English';
    const sectionSummaries: Record<SettingsSectionKey, string> = {
       profile: hasTelegramPlaceholderEmail
@@ -1949,11 +1901,7 @@ export default function AccountSettings() {
               ? 'Password & sign-in'
               : 'Sign in with a code'
            : 'Sign-in',
-      wallet: hasWallet
-         ? `${walletLabel} · ${truncateAddress(user?.walletAddress || '')}`
-         : walletAtSend.later
-           ? 'No wallet yet'
-           : 'No wallet connected',
+      wallet: hasWallet ? `${walletLabel} · ${truncateAddress(user?.walletAddress || '')}` : walletAtSend.later ? 'No wallet yet' : 'No wallet connected',
       notifications: `${activeNotificationCount} of 3 preferences enabled`,
       invite: ''
    };
@@ -2103,11 +2051,7 @@ export default function AccountSettings() {
             ) : (
                <main className="px-md-4 pb-md-6 pt-md-4">
                   {activeSection === 'invite' ? <InviteCodeCard onBack={closeSettingsSection} row={inviteRow} /> : null}
-                  <p
-                     className={
-                        activeSection === 'invite' ? 'hidden' : 'mb-md-5 px-1 text-md-b2 font-medium leading-5 text-md-neutral-1200'
-                     }
-                  >
+                  <p className={activeSection === 'invite' ? 'hidden' : 'mb-md-5 px-1 text-md-b2 font-medium leading-5 text-md-neutral-1200'}>
                      {activeSection === 'wallet'
                         ? isBorrower
                            ? 'This wallet receives your loans and records your repayments.'
@@ -2237,8 +2181,7 @@ export default function AccountSettings() {
                                     className={`flex size-10 shrink-0 items-center justify-center rounded-md-input ${
                                        VERIFICATION_PRESENTATION[verificationState].tone === 'success'
                                           ? 'bg-md-green-100'
-                                          : VERIFICATION_PRESENTATION[verificationState].tone === 'warning' ||
-                                              verificationState === 'unverified'
+                                          : VERIFICATION_PRESENTATION[verificationState].tone === 'warning' || verificationState === 'unverified'
                                             ? 'bg-md-yellow-100'
                                             : 'bg-md-red-100'
                                     }`}
