@@ -273,6 +273,7 @@ export const idRepay: Record<string, string> = {
    '. Add': '. Tambah',
    '~$0.25 fee': 'biaya ~$0.25',
    'How much': 'Berapa',
+   'Amount and app': 'Jumlah dan aplikasi',
    'Pick an app': 'Pilih aplikasi',
    'Get USDC': 'Dapatkan USDC',
    'Step 1 of 4: How much': 'Langkah 1 dari 4: Berapa',
