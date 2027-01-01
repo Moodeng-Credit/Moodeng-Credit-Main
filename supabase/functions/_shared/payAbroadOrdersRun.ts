@@ -18,14 +18,19 @@ import {
    type OrderRow,
    type OrderState,
    payBy,
+   type Problem,
+   problemOf,
    readPayTo,
    readShot,
+   READY_MINUTES,
+   readySeconds,
    type Shot,
    SHOT_PROMPT,
    shotFits,
    WIPED
 } from './payAbroadOrders.ts';
-import { findSellers } from './payAbroadRun.ts';
+import { closingByThemselves, findSellers } from './payAbroadRun.ts';
+import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendTelegramFiles, sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -33,7 +38,7 @@ type Svc = any;
 
 const BUCKET = 'income-docs';
 const FIELDS =
-   'id, user_id, loan_id, status, fiat, local_amount, usdt, owed_usd, loan_usd, cost, seller, adv_no, pay_apps, pay_minutes, seller_said_yes, pay_to_name, pay_to_number, pay_to_note, pay_by, receipt_path, created_at, updated_at';
+   'id, user_id, loan_id, status, fiat, local_amount, usdt, owed_usd, loan_usd, cost, seller, adv_no, pay_apps, pay_minutes, seller_said_yes, pay_to_name, pay_to_number, pay_to_note, pay_by, receipt_path, ready_at, problem, created_at, updated_at';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const nowIso = () => new Date().toISOString();
@@ -45,6 +50,60 @@ const sweep = async (svc: Svc): Promise<void> => {
    } catch (err) {
       console.warn('payAbroad sweep', err instanceof Error ? err.message : err);
    }
+};
+
+// --- What the borrower is told in Messenger -----------------------------------------------------------------------------
+// Three short messages, each once an order. They never carry a name or an account number: those show in the app only, and
+// every message says so, because "send money to this number" in a chat is exactly what a scammer writes.
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'there';
+
+/** The team picked a seller: are you at your phone? Pure. */
+export const readyAskText = (name: string, minutes: number): string =>
+   `Hi ${firstName(name)}! 🦛 We can take your payment now. Open the Moodeng app, tap Repay, and tap "I'm ready now" when you have ${minutes} minutes with your phone. The name and number to send to show only in the app. We never send them in a chat.`;
+
+/** The seller's details are in: the clock runs. Pure. */
+export const openText = (name: string, minutesLeft: number): string =>
+   `${firstName(name)}, your payment details are in the Moodeng app now, on Repay. You have ${minutesLeft} minutes to send. They show only in the app, never in a chat.`;
+
+/** Something about their payment needs them. Pure. */
+export const problemText = (name: string, kind: Problem): string | null =>
+   kind === 'receipt'
+      ? `${firstName(name)}, we could not read your receipt. Please open the Moodeng app, tap Repay and add a clearer picture. Do not pay again.`
+      : kind === 'amount'
+        ? `${firstName(name)}, the amount that arrived is not the amount of your payment. Please open the Moodeng app and tap Repay. Do not pay again.`
+        : null;
+
+/**
+ * One Messenger message to the borrower, through the team's own sending door (admin-messenger, action send), so it is
+ * written down like every message the team sends. Once an order and kind. Never throws, and never stops the order: a
+ * message that did not go out only means the team nudges by hand.
+ */
+const tell = async (svc: Svc, userId: string, key: string, text: string): Promise<void> => {
+   try {
+      const token = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
+      const base = (Deno.env.get('SUPABASE_URL') ?? '').trim();
+      if (!token || !base) return;
+      if (!(await sayOnce(svc, userId, key, DAY_MIN))) return;
+      const res = await fetch(`${base}/functions/v1/admin-messenger`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+         body: JSON.stringify({ action: 'send', userId, text }),
+         signal: AbortSignal.timeout(20_000)
+      });
+      const out = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string } | null;
+      if (!res.ok || out?.ok !== true) {
+         console.warn('payAbroad tell', key, res.status, out?.reason ?? '');
+         await unsay(svc, userId, key);
+      }
+   } catch (err) {
+      console.warn('payAbroad tell', key, err instanceof Error ? err.message : err);
+   }
+};
+
+const nameOfUser = async (svc: Svc, userId: string): Promise<string> => {
+   const { data } = await svc.from('users').select('display_name, username').eq('id', userId).maybeSingle();
+   return String(data?.display_name || data?.username || 'there');
 };
 
 const oneOrder = async (svc: Svc, id: unknown): Promise<OrderRow | null> => {
@@ -90,7 +149,7 @@ export const startOrder = async (
       .from('pay_abroad_orders')
       .select('id, status')
       .eq('loan_id', loan.id)
-      .in('status', ['picked', 'open', 'sent', 'told_seller', 'arrived']);
+      .in('status', ['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem']);
    for (const old of (live ?? []) as Array<{ id: string; status: OrderState }>) {
       // A seller picked and never bought from is replaced; anything further along has money moving.
       if (old.status !== 'picked') return { ok: false, why: 'order_running' };
@@ -128,10 +187,29 @@ export const startOrder = async (
    }
    // Whoever asked on their Repay screen to pay this way has their answer: the order takes over.
    await asksHandled(svc, String(loan.id));
+   // The team buys only when the borrower is at their phone: ask them to say so.
+   const userId = String(loan.borrower_user_id);
+   await tell(
+      svc,
+      userId,
+      `pay_abroad_ready:${(made as OrderRow).id}`,
+      readyAskText(await nameOfUser(svc, userId), Math.max(3, choice.payMinutes ?? 15))
+   );
    return { ok: true, order: made as OrderRow };
 };
 
-export type TeamOrder = OrderRow & { name: string; wallet: string | null; receiptUrl: string | null; secondsLeft: number | null };
+export type TeamOrder = OrderRow & {
+   name: string;
+   wallet: string | null;
+   receiptUrl: string | null;
+   secondsLeft: number | null;
+   /** Seconds the borrower's "I'm ready now" still counts for; 0 = they have not said so, or it ran out. */
+   readySeconds: number;
+   /** Auto-pay closes the loan by itself when the USDC lands; false = the borrower still has to tap Repay. */
+   closes: boolean;
+   /** The "open the app, say you are ready" message went out on Messenger; false = the team has to tell them. */
+   toldReady: boolean;
+};
 
 /** The orders that are running, and the newest closed ones, for the team's page. */
 export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[]> => {
@@ -152,6 +230,15 @@ export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[
    const nameOf = new Map<string, string>(
       ((users ?? []) as Array<Record<string, unknown>>).map((u) => [String(u.id), String(u.display_name || u.username || 'No name')])
    );
+   const closes = await closingByThemselves(
+      svc,
+      rows.map((o) => o.loan_id),
+      now
+   );
+   // Who got the "say you are ready" message: somebody without Messenger linked did not, and the team has to tell them.
+   const readyKeys = rows.filter((o) => o.status === 'picked').map((o) => `pay_abroad_ready:${o.id}`);
+   const { data: said } = readyKeys.length ? await svc.from('messenger_said').select('key').in('key', readyKeys) : { data: [] };
+   const told = new Set(((said ?? []) as Array<{ key: string }>).map((r) => r.key));
    const walletOf = new Map<string, string | null>(
       ((loans ?? []) as Array<Record<string, unknown>>).map((l) => [
          String(l.id),
@@ -171,7 +258,10 @@ export const teamOrders = async (svc: Svc, now = Date.now()): Promise<TeamOrder[
             name: nameOf.get(o.user_id) ?? 'No name',
             wallet: walletOf.get(o.loan_id) ?? null,
             receiptUrl,
-            secondsLeft: Number.isFinite(end) ? Math.max(0, Math.floor((end - now) / 1000)) : null
+            secondsLeft: Number.isFinite(end) ? Math.max(0, Math.floor((end - now) / 1000)) : null,
+            readySeconds: o.status === 'picked' ? readySeconds(o, now) : 0,
+            closes: closes.has(o.loan_id),
+            toldReady: told.has(`pay_abroad_ready:${o.id}`)
          };
       })
    );
@@ -254,34 +344,97 @@ export const openOrder = async (
          pay_by: payBy(Date.now(), read.payTo.minutesLeft),
          receipt_path: null,
          sent_at: null,
+         problem: null,
          updated_at: nowIso()
       })
       .eq('id', order.id)
       .eq('status', order.status)
       .select(FIELDS)
       .maybeSingle();
-   return saved ? { ok: true, order: saved as OrderRow } : { ok: false, why: 'changed' };
+   if (!saved) return { ok: false, why: 'changed' };
+   // They are not staring at the app: tell them the clock runs. The key carries the time, so a card opened again tells again.
+   await tell(
+      svc,
+      order.user_id,
+      `pay_abroad_open:${order.id}:${(saved as OrderRow).pay_by}`,
+      openText(await nameOfUser(svc, order.user_id), read.payTo.minutesLeft)
+   );
+   return { ok: true, order: saved as OrderRow };
 };
 
-/** The team's own taps after the receipt: told the seller, the USDT arrived, done, or stop. */
+/**
+ * The team's own taps after the receipt: told the seller, the USDT arrived, done, stop, or "something is wrong" with which
+ * one it is. A problem is never a dead end: from it the order goes on (told_seller, arrived), or stops.
+ */
 export const moveOrder = async (
    svc: Svc,
    orderId: unknown,
-   to: unknown
+   to: unknown,
+   problem: unknown = null
 ): Promise<{ ok: true; order: OrderRow } | { ok: false; why: string }> => {
    const order = await oneOrder(svc, orderId);
    if (!order) return { ok: false, why: 'no_order' };
-   const next = (['told_seller', 'arrived', 'done', 'cancelled'] as const).find((s) => s === to);
+   const next = (['told_seller', 'arrived', 'done', 'cancelled', 'problem'] as const).find((s) => s === to);
    if (!next || !mayMove(order.status, next)) return { ok: false, why: 'not_allowed' };
+   const kind = next === 'problem' ? problemOf(problem) : null;
+   if (next === 'problem' && !kind) return { ok: false, why: 'no_problem' };
    const over = next === 'done' || next === 'cancelled';
    const { data: saved } = await svc
       .from('pay_abroad_orders')
-      .update({ status: next, updated_at: nowIso(), ...(over ? { ...WIPED, closed_at: nowIso() } : {}) })
+      .update({ status: next, problem: kind, updated_at: nowIso(), ...(over ? { ...WIPED, closed_at: nowIso() } : {}) })
       .eq('id', order.id)
       .eq('status', order.status)
       .select(FIELDS)
       .maybeSingle();
-   return saved ? { ok: true, order: saved as OrderRow } : { ok: false, why: 'changed' };
+   if (!saved) return { ok: false, why: 'changed' };
+   // Two of the three need the borrower: tell them. "The seller waits" needs nothing from them, so no message.
+   const text = kind ? problemText(await nameOfUser(svc, order.user_id), kind) : null;
+   if (text) await tell(svc, order.user_id, `pay_abroad_problem:${order.id}:${kind}`, text);
+   return { ok: true, order: saved as OrderRow };
+};
+
+/** The post for the team when the borrower says they are at their phone. Its first line is the rule in team_post_rules. Pure. */
+export const readyPost = (o: OrderRow, name: string): string =>
+   [
+      `✋ Ready to pay from abroad · ${name}`,
+      `${name} is at their phone for the next ${READY_MINUTES} minutes and will send ${local(o)} by ${(o.pay_apps ?? []).join(' or ') || 'their app'}.`,
+      `Buy ${Number(o.usdt)} USDT from ${o.seller} on Binance now, ask the seller if a friend may pay, then add the order's screenshot on the page.`
+   ].join('\n');
+
+/** "I'm ready now": the borrower is at their phone. The team is told, once for each time they say it. */
+export const borrowerReady = async (
+   svc: Svc,
+   userId: string,
+   orderId: unknown,
+   now = Date.now()
+): Promise<{ ok: true } | { ok: false; why: 'no_order' | 'not_now' }> => {
+   const order = await oneOrder(svc, orderId);
+   if (!order || order.user_id !== userId) return { ok: false, why: 'no_order' };
+   if (order.status !== 'picked') return { ok: false, why: 'not_now' };
+   const wasReady = readySeconds(order, now) > 0;
+   const { data: saved } = await svc
+      .from('pay_abroad_orders')
+      .update({ ready_at: new Date(now).toISOString(), updated_at: nowIso() })
+      .eq('id', order.id)
+      .eq('status', 'picked')
+      .select('id')
+      .maybeSingle();
+   if (!saved) return { ok: false, why: 'not_now' };
+   // A second tap while the first still counts only keeps it fresh: the team already knows.
+   if (!wasReady) {
+      try {
+         const chat = await getSetting(svc, 'team_group_chat_id');
+         if (chat) {
+            await sendTelegramMessage(chat, readyPost(order, await nameOfUser(svc, userId)), {
+               inlineKeyboard: [[{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]],
+               aboutUserIds: [userId]
+            });
+         }
+      } catch (err) {
+         console.error('payAbroad ready post', err instanceof Error ? err.message : err);
+      }
+   }
+   return { ok: true };
 };
 
 /** The card in the borrower's app: their newest order that is running, or one that closed their loan in the last hour. */
@@ -301,7 +454,7 @@ export const myCard = async (svc: Svc, userId: string, now = Date.now()): Promis
    if (!order) return { state: 'none' };
    if (order.status === 'expired' && Date.parse(order.updated_at) < now - 24 * 3600_000) return { state: 'none' };
    // The loan was paid (auto-pay closed it): the order is done, whatever step the team's taps were at.
-   if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived') {
+   if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived' || order.status === 'problem') {
       const { data: loan } = await svc.from('loans').select('repayment_status').eq('id', order.loan_id).maybeSingle();
       if (loan?.repayment_status === 'Paid') {
          await svc
@@ -312,7 +465,12 @@ export const myCard = async (svc: Svc, userId: string, now = Date.now()): Promis
          order = { ...order, status: 'done' };
       }
    }
-   return cardFor(order, now);
+   // Does auto-pay close their loan by itself? If not, the card says that one tap on Repay is still theirs.
+   const closes =
+      order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived'
+         ? (await closingByThemselves(svc, [order.loan_id], now)).has(order.loan_id)
+         : true;
+   return cardFor(order, now, closes);
 };
 
 const getSetting = async (svc: Svc, key: string): Promise<string | null> => {
@@ -346,9 +504,17 @@ export const borrowerSent = async (
    if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived' || order.status === 'done')
       return { ok: true };
    // Open, or just run out: the money may already be with the seller, so the receipt is taken either way and the team is told.
-   if ((order.status !== 'open' && order.status !== 'expired') || !order.seller_said_yes || !order.pay_to_name || !order.pay_to_number)
+   // Also a clearer receipt the team asked for (problem: receipt).
+   const again = order.status === 'problem' && order.problem === 'receipt';
+   if (order.status === 'problem' && !again) return { ok: true };
+   if (
+      (order.status !== 'open' && order.status !== 'expired' && !again) ||
+      !order.seller_said_yes ||
+      !order.pay_to_name ||
+      !order.pay_to_number
+   )
       return { ok: false, why: 'time_up' };
-   const late = cardFor(order, Date.now()).state !== 'pay';
+   const late = !again && cardFor(order, Date.now()).state !== 'pay';
    // Their own folder only, and a file that is really there.
    if (typeof path !== 'string' || !path.startsWith(`${userId}/pay-abroad/`) || path.includes('..') || path.length > 300)
       return { ok: false, why: 'bad_receipt' };
@@ -356,7 +522,8 @@ export const borrowerSent = async (
    if (error || !file) return { ok: false, why: 'bad_receipt' };
    const { data: saved } = await svc
       .from('pay_abroad_orders')
-      .update({ status: 'sent', receipt_path: path, sent_at: nowIso(), updated_at: nowIso() })
+      // A second receipt keeps the time of the first: that is when they paid.
+      .update({ status: 'sent', problem: null, receipt_path: path, ...(again ? {} : { sent_at: nowIso() }), updated_at: nowIso() })
       .eq('id', order.id)
       .eq('status', order.status)
       .select('id')

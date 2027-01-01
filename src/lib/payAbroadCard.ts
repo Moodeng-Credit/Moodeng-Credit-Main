@@ -51,3 +51,7 @@ export const sendReceipt = async (orderId: string, file: File): Promise<SentResu
 
 /** They picked a payment app and ask to pay in the money of the country they are in. The team is told. */
 export const askToPay = async (app: string): Promise<boolean> => (await call<{ ok?: boolean }>({ payAbroadMine: 'ask', app }))?.ok === true;
+
+/** "I'm ready now": they are at their phone. The team is told and buys only then. */
+export const sayReady = async (orderId: string): Promise<boolean> =>
+   (await call<{ ok?: boolean }>({ payAbroadMine: 'ready', orderId }))?.ok === true;
