@@ -113,7 +113,7 @@ export default function WalletLastStep({ onDone, onClose }: { onDone: (address: 
    return (
       <div className="fixed inset-0 z-[1200] flex items-end justify-center bg-black/50 sm:items-center" role="dialog" aria-modal="true">
          <div
-            className="connect-ui flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 dark:bg-dv2-card sm:rounded-[24px]"
+            className="connect-ui flex max-h-[100dvh] w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-t-[24px] bg-white px-5 pb-8 pt-5 dark:bg-dv2-card sm:rounded-[24px]"
             data-testid="wallet-last-step"
          >
             <ConnectHero
