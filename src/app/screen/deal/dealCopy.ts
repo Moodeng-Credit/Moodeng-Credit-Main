@@ -35,6 +35,8 @@ export const DEAL_COPY = {
          busy: 'Saving…',
          badName: 'Type your first and last name, same as on your ID.',
          failed: 'Not saved. Check your internet and try again.',
+         openAll: 'Open all',
+         closeAll: 'Close all',
          back: 'Back'
       }
    },
@@ -58,6 +60,8 @@ export const DEAL_COPY = {
          busy: 'Sine-save…',
          badName: 'I-type ang pangalan at apelyido mo, kapareho ng nasa ID mo.',
          failed: 'Hindi na-save. I-check ang internet mo at subukan ulit.',
+         openAll: 'Buksan lahat', // FIL: native check
+         closeAll: 'Isara lahat', // FIL: native check
          back: 'Bumalik'
       }
    }
