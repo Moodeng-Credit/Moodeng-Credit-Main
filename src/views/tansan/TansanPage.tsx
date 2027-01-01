@@ -4,19 +4,19 @@
 // server switch is on (my_pandesal().on); with both off the route goes back to the dashboard.
 // The server decides everything that is won: the cap's value (peel_cap), the entry and plays left
 // (game_start), place, rivals' scores and payout (game_finish). This page only animates and shows answers.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
-import { basket, headOf, howBiteAt, howMunchAt, howTugAt, mooIdleAt, mooThinkAt, mooWaveAt, podiumAt, roll, squareAt, stallAt, type StallId } from '@/views/tansan/aroundArt';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, type GameId, PLAY_IDS, RIVAL_IDS, type RivalId, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
+import { Felt, FeltLoop, FeltStill, Hand, Head } from '@/views/tansan/Felt';
 import GameLayer, { type FinishCard, type RaceOutcome } from '@/views/tansan/GameLayer';
-import { Pix } from '@/views/tansan/Pix';
-import { isShortPhone } from '@/views/tansan/pixelSize';
+import type { SheetId } from '@/views/tansan/render/felt';
+import { openRace } from '@/views/tansan/render/games';
 import { playsLine, resultView } from '@/views/tansan/result';
 import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
@@ -45,8 +45,6 @@ type View =
 
 /** The entry each game asked last time (the contract gives it only on game_start). Memory only. */
 const ENTRY_SEEN = new Map<GameId, number>();
-/** A picture that never moves needs no clock to speak of. */
-const STILL_FPS = 0.2;
 
 /** How to play: one picture and two lines, shown before the first 2 races of each game, then behind "?". */
 const HOW: Record<GameId, [TansanKey, TansanKey]> = {
@@ -100,24 +98,29 @@ function untilManilaMidnight(now = Date.now()) {
    return { h: Math.floor(mins / 60), m: mins % 60 };
 }
 
-const Finger = () => (
-   <span className="finger" aria-hidden="true">
-      👆
-   </span>
-);
-/** The how-to picture: the game's own characters plus the gesture. */
+/** The how-to picture: the race's own place and characters, plus the gesture. */
+const HOW_BG: Partial<Record<GameId, string>> = { munch: 'felt/bg-grove.webp', bite: 'felt/bg-market.webp', tug: 'felt/bg-river.webp' };
 function HowPic({ g, t }: { g: GameId; t: TansanT }) {
-   const rm = useReducedMotion();
+   const bg = HOW_BG[g];
    return (
-      <div className={`howpic hp-${g}`} aria-hidden="true">
-         {g === 'munch' ? <Pix className="all" at={howMunchAt} clip="munch" rm={rm} /> : null}
+      <div className={`howpic hp-${g}`} aria-hidden="true" style={bg ? { backgroundImage: `url(${ASSET(bg)})` } : undefined}>
+         {g === 'munch' ? <FeltStill className="a" id="munch" /> : null}
          {g === 'bite' ? (
             <>
-               <Pix className="food" at={roll} clip="roll" fps={STILL_FPS} />
-               <Pix className="a" at={howBiteAt} clip="bite" rm={rm} />
+               <Felt className="food" name="f-loaf.webp" />
+               <Felt className="a" name="h-open.webp" />
             </>
          ) : null}
-         {g === 'tug' ? <Pix className="all" at={howTugAt} clip="tug" rm={rm} /> : null}
+         {g === 'tug' ? (
+            <div className="duel">
+               <FeltStill className="sh" id="shark" />
+               <svg className="rope" viewBox="0 0 260 132">
+                  <path d="M92 111L174 79" stroke="#8d6636" strokeWidth="5" strokeLinecap="round" />
+                  <path d="M92 110.5L174 78.5" stroke="#dcb983" strokeWidth="3" strokeLinecap="round" strokeDasharray="3 1.5" />
+               </svg>
+               <FeltStill className="mo" id="tug" />
+            </div>
+         ) : null}
          {g === 'bangka' ? (
             <>
                <img className="a" src={ASSET('h-bangka.webp')} alt="" />
@@ -125,7 +128,7 @@ function HowPic({ g, t }: { g: GameId; t: TansanT }) {
                <span className="mp r">{t('right')}</span>
             </>
          ) : null}
-         {g !== 'bangka' ? <Finger /> : null}
+         {g !== 'bangka' ? <Hand /> : null}
       </div>
    );
 }
@@ -181,14 +184,26 @@ const Say = ({ a, b }: { a: string; b?: string }) => (
       {b ? <small>{b}</small> : null}
    </div>
 );
-/** The fiesta square behind the picker and the podium. */
-const Square = ({ rm }: { rm: boolean }) => <Pix className="sq" at={squareAt} clip="square" fps={4} cover rm={rm} />;
-const Roll = ({ unit }: { unit: number }) => <Pix className="roll" at={roll} clip="roll" unit={unit} fps={STILL_FPS} />;
-function Basket({ pts, t, short }: { pts: number; t: TansanT; short: boolean }) {
+/** The fiesta ground behind the picker and the podium. */
+const Scene = ({ children }: { children: React.ReactNode }) => (
+   <div className="scene" style={{ backgroundImage: `url(${ASSET('bg-fiesta.webp')})` }}>
+      {children}
+      <Edge />
+   </div>
+);
+const Roll = () => <Felt className="roll" name="roll.webp" />;
+/** Where the rolls lie in the basket (left, top in px), the first ones first. */
+const ROLLS: readonly [number, number][] = [[10, 20], [38, 24], [64, 20], [24, 9], [51, 9], [37, -2], [4, 9], [70, 8]];
+function Basket({ pts, t }: { pts: number; t: TansanT }) {
    const n = pts <= 0 ? 0 : Math.min(8, Math.ceil(pts / 8));
    return (
       <div className="bsk" data-bsk="">
-         <Pix at={() => basket(n)} clip={`basket${n}`} unit={short ? 1.5 : 2} fps={STILL_FPS} />
+         <div className="rolls">
+            {ROLLS.slice(0, n).map(([left, top]) => (
+               <Felt key={`${left},${top}`} name="roll.webp" style={{ left, top }} />
+            ))}
+         </div>
+         <Felt name="basket-empty.webp" />
          <span className="cnt">
             {/* keyed by the number: a new count mounts again, so its small pop plays */}
             <span key={pts} data-pts="">
@@ -200,16 +215,35 @@ function Basket({ pts, t, short }: { pts: number; t: TansanT; short: boolean }) 
    );
 }
 
-const StallPic = ({ g, busy, rm }: { g: StallId; busy: boolean; rm: boolean }) => (
-   <Pix at={(s) => stallAt(g, busy, s)} clip={`${g}${busy ? 'on' : 'off'}`} unit={1.5} rm={rm} />
+/** Who stands behind each stall's counter, and the colour of its cloth (a turn of the yellow one). */
+type StallId = Exclude<GameId, 'bangka'> | 'chomp';
+const STALL: Record<StallId, { src: string; hue: number }> = {
+   munch: { src: ASSET('felt/bamboo-1.webp'), hue: 45 },
+   bite: { src: ASSET('h-open.webp'), hue: 0 },
+   tug: { src: ASSET('felt/shark-1.webp'), hue: 215 },
+   chomp: { src: '/chomp/chomp-open.webp', hue: 150 }
+};
+const StallPic = ({ g }: { g: StallId }) => (
+   <span className={`pic st-${g}`}>
+      <Felt className="s" name="stall.webp" />
+      <Felt className="s awning" name="stall.webp" style={{ filter: `hue-rotate(${STALL[g].hue}deg)` }} />
+      <img className="p" src={STALL[g].src} alt="" draggable={false} />
+      <Felt className="s counter" name="stall.webp" />
+      <Felt className="s cloth" name="stall.webp" style={{ filter: `hue-rotate(${STALL[g].hue}deg)` }} />
+   </span>
 );
-const Face = ({ id }: { id: 'you' | RivalId }) => <Pix className="face" at={() => headOf(id)} clip={id} unit={1.5} fps={STILL_FPS} />;
+
+/** On the podium: the winner plays their own frames, the others stand. Moodeng eats what the race was about. */
+const WINS: Record<GameId, SheetId> = { munch: 'munch', bite: 'bite', tug: 'munch', bangka: 'munch' };
+const Podium = ({ id, place, game, rm }: { id: 'you' | RivalId; place: number; game: GameId; rm: boolean }) => {
+   if (place === 1) return <FeltLoop id={id === 'you' ? WINS[game] : id} tall={82} secs={id === 'pio' ? 1.9 : id === 'tala' ? 1.1 : 1.4} rm={rm} />;
+   return id === 'you' ? <FeltStill id="bite" style={{ height: 68 }} /> : <FeltStill id={id} style={{ height: 58 }} />;
+};
 
 export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' | 'cap' }) {
    const api = useTansanApi();
    const { t } = useTansanCopy();
    const rm = useReducedMotion();
-   const shortPhone = useMemo(isShortPhone, []);
    const navigate = useNavigate();
    const [view, setView] = useState<View>({ v: 'loading' });
    const hideAmount = useRaiseAmountHidden();
@@ -315,6 +349,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       if (busy) return;
       setBusy(true);
       setNote(null);
+      // the race opens: its pictures come along while the server answers
+      openRace(sel, rm);
       const s = await api.gameStart(sel);
       setBusy(false);
       if (s.ok) {
@@ -483,13 +519,11 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       body = (
          // data-going: Play was tapped and game_start is on its way (the picked stall gets ready, the others step back)
          <div className="ph t-fiesta fi" data-going={busy ? '' : undefined}>
-            <div className="scene">
-               <Square rm={rm} />
+            <Scene>
                <Say a={t('fiSay')} b={t('fiSub')} />
-               <Basket pts={toSpend} t={t} short={shortPhone} />
-               <Pix className="hip" at={mooWaveAt} clip="wave" unit={shortPhone ? 1.5 : 2} rm={rm} />
-               <Edge />
-            </div>
+               <Basket pts={toSpend} t={t} />
+               <Felt className="hip" name="hop-1.webp" />
+            </Scene>
             <div className="body">
                {playsLeft != null ? (
                   <div className="plays" data-plays="">
@@ -514,7 +548,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                {canPlay ? null : noPlays ? (
                   // out of plays: say so plainly, never send them to the bakery (a quiet link only)
                   <div className="outcard" data-out="">
-                     <Pix at={mooIdleAt} clip="idle" rm={rm} />
+                     <Felt name="hop-1.webp" />
                      <h2 className="h1">{perDay > 1 ? t('outH', { n: perDay }) : t('outH1')}</h2>
                      <p className="line">{t('outL')}</p>
                      <p className="line sm" data-reset="">
@@ -541,7 +575,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                ) : (
                   // not enough Pandesal to enter: the numbers, and how to get more
                   <div className="outcard" data-short="">
-                     <Pix at={(s) => mooThinkAt(s, 'S')} clip="think" rm={rm} />
+                     <Felt name="h-think.webp" />
                      {entry != null ? (
                         <h2 className="h1" data-need="">
                            {t('shortH', { n: entry, m: toSpend })}
@@ -574,13 +608,11 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                               void api.gameBoard(g).then((b) => b?.playsLeft != null && setPlaysLeft(b.playsLeft));
                            }}
                         >
-                           <span className="pic">
-                              {g !== 'bangka' ? <StallPic g={g} busy={sel === g} rm={rm} /> : null}
-                           </span>
+                           {g !== 'bangka' ? <StallPic g={g} /> : null}
                            <b>{t(GAME_TITLE[g])}</b>
                            {c != null ? (
                               <span className="cost">
-                                 <Roll unit={1} />
+                                 <Roll />
                                  {c}
                               </span>
                            ) : null}
@@ -589,9 +621,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   })}
                   {/* The fourth tile (2026-12-01, in Bangka's old slot): Shark Chomp, free to play; its levels pay Pandesal inside today's cap. */}
                   <a className="stall chomp" href={CHOMP_PATH} data-chomp="">
-                     <span className="pic">
-                        <StallPic g="chomp" busy={false} rm={rm} />
-                     </span>
+                     <StallPic g="chomp" />
                      <b>{t('gChomp')}</b>
                      <span className="cost free">{t('free')}</span>
                   </a>
@@ -608,7 +638,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                            <span>{t('play', { g: t(GAME_TITLE[sel]) })}</span>
                            {ent != null && ent > 0 ? (
                               <>
-                                 <Roll unit={2} />
+                                 <Roll />
                                  {ent}
                               </>
                            ) : null}
@@ -628,7 +658,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   <h3>{t('rivalsH')}</h3>
                   {RIVAL_IDS.map((id) => (
                      <div key={id} className="riv">
-                        <Pix className="face" at={() => headOf(id)} clip={id} fps={STILL_FPS} />
+                        <Head className="face" id={id} tall={34} />
                         <span>
                            <b>{RIVALS[id].name}</b> · {t(RIVALS[id].line)}
                         </span>
@@ -652,11 +682,9 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    } else if (view.v === 'saving' || view.v === 'notSaved' || view.v === 'returned') {
       body = (
          <div className="ph t-res" data-result={view.v}>
-            <div className="scene">
-               <Square rm={rm} />
-               <Pix className="hip" at={view.v === 'saving' ? mooWaveAt : mooThinkAt} clip={view.v} unit={shortPhone ? 1.5 : 2} rm={rm} />
-               <Edge />
-            </div>
+            <Scene>
+               <Felt className="hip" name={view.v === 'saving' ? 'hop-1.webp' : 'h-think.webp'} />
+            </Scene>
             <div className="body">
                <p className="line" role={view.v === 'notSaved' ? 'alert' : 'status'} data-notsaved={view.v === 'notSaved' ? '' : undefined}>
                   {view.v === 'saving' ? t('saving') : view.v === 'returned' ? t('stoppedH') : t(view.line)}
@@ -695,25 +723,23 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             data-score={view.r.score}
             data-testid="tansan-result"
          >
-            <div className="scene">
-               <Square rm={rm} />
+            <Scene>
                <div className="podium" style={{ position: 'absolute', left: 0, right: 0, bottom: 14 }}>
                   {rv.podium.map((p) => (
                      <div key={p.id} className={`pod p${p.place}${p.me ? ' me' : ''}`}>
-                        <Pix at={(s) => podiumAt(p.id, p.place === 1, s)} clip={`${p.id}${p.place}`} rm={rm} />
+                        <Podium id={p.id} place={p.place} game={view.r.game} rm={rm} />
                         <i>{p.place}</i>
                      </div>
                   ))}
                </div>
-               <Edge />
-            </div>
+            </Scene>
             <div className="body">
                <h2 className="h1" data-res="">
                   {rv.headline}
                </h2>
                {rv.big != null ? (
                   <div className="big" aria-hidden="true">
-                     <Roll unit={shortPhone ? 2 : 3} />+{rv.big}
+                     <Roll />+{rv.big}
                   </div>
                ) : null}
                <p className="line" data-pay="">
@@ -738,7 +764,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   {rv.board.map((b) => (
                      <div key={b.id} className={`brow${b.me ? ' me' : b.ghost ? ' gh' : ''}`} data-row={b.id}>
                         <span className="rk">{b.rank != null ? `#${b.rank}` : ''}</span>
-                        {b.id === 'best' ? null : <Face id={b.id} />}
+                        {b.id === 'best' ? null : <Head className="face" id={b.id} tall={28} />}
                         <span className="nm">
                            {b.name}
                            {b.tag ? <span className="tag">{b.tag}</span> : null}

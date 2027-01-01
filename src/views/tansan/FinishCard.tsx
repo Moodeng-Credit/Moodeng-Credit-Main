@@ -5,10 +5,8 @@
 
 import { type CSSProperties, useEffect, useState } from 'react';
 
-import type { Frame } from '@/games/pixel/grid';
-import { mooBraveAt, mooBraveStill, mooCheerAt, mooIdleAt, roll } from '@/views/tansan/aroundArt';
+import { Felt } from '@/views/tansan/Felt';
 import type { FinishCard } from '@/views/tansan/GameLayer';
-import { Pix } from '@/views/tansan/Pix';
 import type { TansanT } from '@/views/tansan/strings';
 
 /** The count starts once the place has landed and is over well before the card leaves (2.2 s). */
@@ -34,12 +32,8 @@ const CONFETTI: readonly [number, number, number, string, number, boolean][] = [
    [-40, -95, 240, '#ff9f43', 180, true]
 ];
 
-/** First: jumping for joy. 2nd and 3rd: pleased. 4th: a small sigh, then a brave smile (only the smile with motion off). */
-function mood(place: number, rm: boolean): (seconds: number) => Frame {
-   if (place === 1) return (s) => mooCheerAt(s, 'L');
-   if (place < 4) return (s) => mooIdleAt(s, 'L');
-   return rm ? () => mooBraveStill() : (s) => mooBraveAt(s);
-}
+/** First: jumping for joy. 2nd and 3rd: pleased. 4th: thinking about the next one. */
+const mood = (place: number) => (place === 1 ? 'h-star.webp' : place < 4 ? 'hop-1.webp' : 'h-think.webp');
 
 /** 1, 2, … up to the Pandesal the server paid. */
 function usePayCount(pay: number, rm: boolean): number {
@@ -72,13 +66,13 @@ export default function FinishCardView({ finish, t, rm }: { finish: FinishCard; 
             </span>
          ) : null}
          <div className="card">
-            <Pix className="moo" at={mood(place, rm)} clip={`fin${place}`} rm={rm} />
+            <Felt className="moo" name={mood(place)} />
             <b className={`pl p${Math.min(place, 4)}`}>#{place}</b>
             <strong>{t('finPlace', { p: place })}</strong>
             {finish.pay > 0 ? (
                // the count is for the eyes only; a screen reader hears the final line once
                <span className="got" data-k={shown % 2 ? 'a' : 'b'}>
-                  <Pix className="roll" at={roll} clip="roll" fps={0.2} />
+                  <Felt className="roll" name="roll.webp" />
                   <span aria-hidden="true">{t('got', { n: shown })}</span>
                   <span className="vh">{t('got', { n: finish.pay })}</span>
                </span>
