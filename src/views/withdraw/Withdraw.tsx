@@ -53,6 +53,7 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { rememberCashout, usedLastTime } from '@/lib/myApp';
+import { readKept, writeKept } from '@/lib/keptField';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -1163,8 +1164,25 @@ function SuccessBanner({ exchange, amount, help }: { exchange: string; amount: n
 // was copied from the exchange's USDC wallet on another network (PDAX, for one, keeps USDC and
 // USDC on Base as separate wallets), or the exchange is holding the deposit for review. Either
 // way only the exchange's support can find it, and they need the transaction ID.
-function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; address: string; txHash: string | null }) {
+function NotArrivedHelp({
+   exchange,
+   address,
+   txHash,
+   asked = 0
+}: {
+   exchange: string;
+   address: string;
+   txHash: string | null;
+   /** "Not yet" on the last card: each tap opens the help and brings it into view. */
+   asked?: number;
+}) {
    const [open, setOpen] = useState(false);
+   const box = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+      if (!asked) return;
+      setOpen(true);
+      window.requestAnimationFrame(() => box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }));
+   }, [asked]);
    const [copied, setCopied] = useState(false);
    const ending = isValidAddress(address) ? address.slice(-4) : null;
 
@@ -1208,7 +1226,7 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
    const n = pesoFirst ? 1 : 0;
 
    return (
-      <div className="text-left space-y-[10px]">
+      <div className="text-left space-y-[10px]" data-testid="not-arrived-help" ref={box}>
          <p className="text-[14px] font-semibold text-[var(--ink)] tracking-[-0.3px]">Not there yet? Your money is safe.</p>
          {pesoFirst ? (
             <div className="flex gap-[10px]">
@@ -1439,7 +1457,9 @@ type AppFlowConfig = {
 // out inside the app (picture cards), then a done screen.
 type CashoutStep = 'address' | 'send' | 'cashout' | 'done';
 // Where they are, kept a day so a reload (after switching to the exchange app) doesn't start over.
-type CashoutMemory = { wiz: CashoutStep; address: string; sent: number };
+type CashoutMemory = { wiz: CashoutStep; address: string; sent: number; amount?: string };
+/** The app they were cashing out with when this tab reloaded: back to its step, not to the list. */
+const CASHOUT_OPEN_KEY = 'cashout:open';
 const cashoutMemoryKey = (exchange: string) => `moodeng-cashout:${exchange}`;
 
 // An exchange's deposit address rarely changes, so once a cash-out to it has WORKED (they tapped
@@ -1561,9 +1581,11 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // An address that worked last time: start on "How much?" with it filled in.
    // eslint-disable-next-line react-hooks/exhaustive-deps
    const savedAddress = useMemo(() => readSavedAddress(userId, cfg.name), []);
+   const [notYet, setNotYet] = useState(0);
    const [address, setAddress] = useState(memory?.address || savedAddress);
    const addressInputRef = useRef<HTMLInputElement>(null);
-   const [amount, setAmount] = useState('');
+   // Theirs from before a reload (never more than they have: amtValid below); else all of it, as always.
+   const [amount, setAmount] = useState(() => (memory?.wiz === 'send' ? (memory.amount ?? '') : ''));
    usePrefillAmount(spendable, setAmount);
    const [sending, setSending] = useState(false);
    // True once the payment is approved and we're waiting on-chain confirmation — flips the
@@ -1600,8 +1622,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          clearStep(cashoutMemoryKey(cfg.name));
          // They got their money, so this address works: remember it for next time.
          saveAddress(userId, cfg.name, address.trim());
-      } else writeStep<CashoutMemory>(cashoutMemoryKey(cfg.name), { wiz, address, sent: sentAmountRef.current || sentBefore });
-   }, [wiz, address, sentBefore, cfg.name, userId]);
+      } else writeStep<CashoutMemory>(cashoutMemoryKey(cfg.name), { wiz, address, amount, sent: sentAmountRef.current || sentBefore });
+   }, [wiz, address, amount, sentBefore, cfg.name, userId]);
 
    // One event per step, so PostHog shows where people stop.
    useEffect(() => {
@@ -1731,6 +1753,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          content: pasteBox,
          danger: cfg.coinName ? `${cfg.coinName} only` : 'Base network only',
          canContinue: addrValid && !baseTick.locked,
+         waitsFor: 'Paste your address first',
          doneLabel: 'Next'
       }
    ];
@@ -1740,7 +1763,17 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
       text: s.helper,
       img: s.img,
       danger: s.danger,
-      doneLabel: i === cfg.cashOutSteps.length - 1 ? `I got my ${money}` : undefined
+      doneLabel: i === cfg.cashOutSteps.length - 1 ? `I got my ${money}` : undefined,
+      second:
+         i === cfg.cashOutSteps.length - 1
+            ? {
+                 label: 'Not yet',
+                 onTap: () => {
+                    track('withdraw_not_yet', { exchange: cfg.name });
+                    setNotYet((n) => n + 1);
+                 }
+              }
+            : undefined
    }));
 
    return (
@@ -1810,8 +1843,9 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                <GoldCard className="items-center !gap-2 py-5 text-center">
                   <span className="text-[44px] font-extrabold leading-[48px] tracking-[-0.02em]">≈ {fiat(shownUsdc)}</span>
                   <span className="text-[16px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">{shownUsdc} USDC</span>
-                  <div className="mt-2 flex w-full items-center gap-2">
-                     <div className="flex min-h-[52px] min-w-0 flex-1 items-center rounded-[14px] border-2 border-[#ecdfb8] bg-white px-3 dark:border-[#4a3d1c] dark:bg-[#1a1524]">
+                  <div className="mt-2 flex w-full flex-wrap items-center justify-center gap-2">
+                     {/* Room for the whole number, also with the phone's biggest text: then "All" goes under it. */}
+                     <div className="flex min-h-[52px] min-w-[150px] flex-1 items-center rounded-[14px] border-2 border-[#ecdfb8] bg-white px-3 dark:border-[#4a3d1c] dark:bg-[#1a1524]">
                         <input
                            type="text"
                            inputMode="decimal"
@@ -1819,7 +1853,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                            onChange={(e) => setAmount(e.target.value)}
                            placeholder="0"
                            aria-label="Amount in USDC"
-                           className="min-w-0 flex-1 bg-transparent text-[22px] font-extrabold outline-none"
+                           className="w-0 min-w-[3ch] flex-1 bg-transparent text-[22px] font-extrabold outline-none"
                         />
                         <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">USDC</span>
                      </div>
@@ -1897,7 +1931,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      track('withdraw_guide_away', { exchange: cfg.name, part: 'cashout', step: key, index, seconds })
                   }
                />
-               <NotArrivedHelp exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
+               <NotArrivedHelp asked={notYet} exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
             </>
          ) : null}
 
@@ -1915,7 +1949,11 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                   {cfg.receiveCurrency === 'PHP' ? 'You got your pesos! 🎉' : 'All done! 🎉'}
                </h2>
                {sentAmountRef.current || sentBefore ? (
-                  <span className="text-[40px] font-extrabold leading-[44px]">≈ {fiat(sentAmountRef.current || sentBefore)}</span>
+                  // Worked out from today's rate, not read from their app.
+                  <span className="flex flex-col items-center">
+                     <span className="text-[17px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Around</span>
+                     <span className="text-[40px] font-extrabold leading-[44px]">{fiat(sentAmountRef.current || sentBefore)}</span>
+                  </span>
                ) : null}
                <div className="w-full">
                   <GoldButton onClick={onDone}>Done</GoldButton>
@@ -2686,7 +2724,7 @@ function WithdrawScreen({
                >
                   <ChevronLeft className="w-[20px] h-[20px] text-[var(--ink)]" strokeWidth={2.5} />
                </button>
-               <p className="text-[18px] font-bold leading-[1.2] tracking-[-0.4px] text-[var(--ink)] px-[44px] text-center truncate">
+               <p className="text-[18px] font-bold leading-[1.2] tracking-[-0.4px] text-[var(--ink)] px-[48px] text-center text-balance">
                   {PROVIDER_TITLES[provider]}
                </p>
             </div>
@@ -2730,10 +2768,17 @@ function WithdrawFlow() {
    // /withdraw?to=maya opens Send to Maya (the face-check return lands here too).
    const directMaya = new URLSearchParams(location.search).get('to') === 'maya';
    // Old links to the removed bank and bank-QR cash-outs (?to=bank, ?to=qr) just show the list.
-   const directOpen = directWalt || directMaya;
+   const openBefore = useMemo(() => readKept<Provider>(CASHOUT_OPEN_KEY), []);
+   const directOpen = directWalt || directMaya || openBefore !== null;
    const [screen, setScreen] = useState<Screen>(directOpen ? 'withdraw' : 'celebrate');
    const [withdrawVisible, setWithdrawVisible] = useState(directOpen);
-   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : 'pdax');
+   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : (openBefore ?? 'pdax'));
+   // Only a reload leaves this mark: going back to the list, or anywhere else, takes it away.
+   useEffect(() => {
+      if (screen !== 'withdraw') return undefined;
+      writeKept(CASHOUT_OPEN_KEY, provider);
+      return () => writeKept(CASHOUT_OPEN_KEY, null);
+   }, [screen, provider]);
 
    function goWithdraw(p: Provider) {
       track('withdraw_exchange_selected', { exchange: p });

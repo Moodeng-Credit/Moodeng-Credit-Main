@@ -41,6 +41,14 @@ export const CARD_STRINGS = {
    },
    sendAgain: { en: 'Send it again', fil: 'Ipadala ulit' }, // FIL: native check
    goOnUnsaved: { en: 'Go on without it', fil: 'Magpatuloy nang wala ito' }, // FIL: native check
+   lostPages: {
+      en: 'The page was loaded again. Please pick your pictures again.',
+      fil: 'Na-load ulit ang page. Piliin ulit ang mga picture mo.' // FIL: native check
+   },
+   lostClip: {
+      en: 'The page was loaded again. Please record this answer again.',
+      fil: 'Na-load ulit ang page. Paki-record ulit ang sagot na ito.' // FIL: native check
+   },
    needPick: { en: 'Tap an answer first.', fil: 'Pumili muna ng sagot.' }, // FIL: native check
    needWords: { en: 'Type your answer first.', fil: 'I-type muna ang sagot mo.' }, // FIL: native check
    noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako nito ngayon' },

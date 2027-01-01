@@ -78,7 +78,7 @@ type Props = {
    /** The card pictures are on (switch intake_pictures): a small clay icon before each answer too. Absent = words only. */
    pictures?: boolean;
    /** What they typed on a card and did not send, by card: held by the flow, so Back loses nothing. */
-   drafts?: Map<CardId, unknown>;
+   drafts?: Pick<Map<CardId, unknown>, 'get' | 'set'>;
 };
 
 export type EvidenceParts = {

@@ -337,7 +337,7 @@ function OpenVerifyYourselfModal({ isOpen, onClose, returnTo }: VerifyYourselfMo
                      {(inPhilippines ? PH_ACCEPTED_IDS : ACCEPTED_IDS).map((id) => (
                         <span
                            key={id}
-                           className="rounded-full border border-[#E7E0F0] bg-white px-2.5 py-1 text-[12px] font-medium leading-4 text-[#40344F] dark:border-[#3A2F55] dark:bg-transparent dark:text-[#D9CFEA]"
+                           className="text-[14px] font-medium leading-5 text-[#40344F] after:ml-1.5 after:text-[#a99cb8] after:content-['·'] last:after:content-none dark:text-[#D9CFEA]"
                         >
                            {id}
                         </span>

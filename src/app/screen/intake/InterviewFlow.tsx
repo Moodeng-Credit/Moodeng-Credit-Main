@@ -94,6 +94,7 @@ import {
    uploadInterviewClip
 } from '@/lib/intake/interviewApi';
 import { afterCards, type AskedWords, engineIn, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
+import { readKept, writeKept } from '@/lib/keptField';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { lazyPage } from '@/lib/lazyPage';
 import { swapMicFilter } from '@/lib/micFilterTest';
@@ -184,7 +185,20 @@ export default function InterviewFlow({
    // A follow-up answered by video ("Answer by video").
    const [byVideo, setByVideo] = useState(false);
    const replyDone = useRef<(() => void) | null>(null);
+   // By question, and kept for this tab: a reload brings the same question back with what was on it.
    const askDraft = useRef<{ pick: string | null; text: string } | null>(null);
+   const keptAsk = useMemo(
+      () => ({
+         get current() {
+            return askDraft.current;
+         },
+         set current(value: { pick: string | null; text: string } | null) {
+            askDraft.current = value;
+            if (qidNow.current) writeKept(`iv:${token}`, value ? { qid: qidNow.current, ...value } : null);
+         }
+      }),
+      [token]
+   );
    // An answer that did not reach us (no signal): kept here with what sends it again. It used to go on as if it was saved.
    const [held, setHeld] = useState<{ again: () => void; goOn: () => void; tries: number; sending?: boolean } | null>(null);
    const heldTries = useRef(0);
@@ -264,7 +278,8 @@ export default function InterviewFlow({
             setLoading(null);
             if (first) {
                setLate(Boolean(r?.late));
-               setResume(resumed.used > 0 || Boolean(r?.late));
+               // A reload of this tab in the middle: straight back to the question, no "Welcome back".
+               setResume((resumed.used > 0 && readKept<boolean>(`iv-on:${token}`) !== true) || Boolean(r?.late));
                trackPrescreenStep('interview:start', { resumed: resumed.used });
             }
             return resumed;
@@ -273,6 +288,11 @@ export default function InterviewFlow({
       [token]
    );
    const here = useRef(true);
+   useEffect(() => {
+      if (!state) return undefined;
+      writeKept(`iv-on:${token}`, true);
+      return () => writeKept(`iv-on:${token}`, null);
+   }, [state, token]);
    useEffect(() => {
       here.current = true;
       void boot(true);
@@ -340,7 +360,8 @@ export default function InterviewFlow({
    const draftOf = useRef(qid);
    if (draftOf.current !== qid) {
       draftOf.current = qid;
-      askDraft.current = null;
+      const kept = qid ? readKept<{ qid: string; pick: string | null; text: string }>(`iv:${token}`) : null;
+      askDraft.current = kept && kept.qid === qid ? { pick: kept.pick, text: kept.text } : null;
    }
    const qidNow = useRef(qid);
    qidNow.current = qid;
@@ -891,6 +912,7 @@ export default function InterviewFlow({
          content = (
             <VideoCard
                {...base}
+               keep={`${token}:${qid}`}
                maxSeconds={q.maxSeconds ?? 45}
                notHeard={notHeard}
                onOut={(o) => void onVideo(q, o)}
@@ -917,7 +939,7 @@ export default function InterviewFlow({
             <AskCard
                {...base}
                allowType={q.allowType}
-               draft={askDraft}
+               draft={keptAsk}
                key={qid}
                note={q.sub}
                onNext={(a) =>

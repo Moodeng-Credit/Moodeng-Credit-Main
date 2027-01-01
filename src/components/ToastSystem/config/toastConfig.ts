@@ -68,6 +68,15 @@ export const TOAST_CONFIGS: Record<string, ToastConfigItem> = {
       route: '/dashboard'
    },
 
+   // The money went, our own note of it did not: it stays until she closes it (useToast caller passes autoClose: false).
+   payment_recording: {
+      toastType: TOAST_TYPES.WARNING,
+      title: 'Payment sent',
+      message: 'Your payment went through. We are still writing it down. Do not pay again.',
+      buttonText: 'Message us',
+      buttonAction: 'open_support_chat'
+   },
+
    verification_success: {
       toastType: TOAST_TYPES.SUCCESS,
       title: 'Verification Successful!',

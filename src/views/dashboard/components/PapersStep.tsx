@@ -29,6 +29,8 @@ import { ACCEPT, sendIncomeDocPassword, submitPaperBatches, uploadIncomeDocument
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
+import { useLostFile } from '@/lib/keptField';
 import type { BillNameAnswer } from '@/lib/billName';
 import { type CantEnd, cantEnd, endOf, toldUs } from '@/lib/cantGet';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
@@ -294,6 +296,7 @@ export default function PapersStep({
 
    // All their pictures at once: they go up and are sorted while more are added; one tap sends every pile to its paper.
    const sorter = usePictureSorter({ papers: papers.papers, park: papers.park, preview });
+   const lostPile = useLostFile(preview ? null : 'loan:pile', sorter.pictures.length > 0).lost;
    const addPictures = (files: readonly File[], from: 'all' | 'row') => {
       const added = sorter.add(files);
       track('papers_sort_add', { from, picked: files.length, added, total: sorter.pictures.length + added });
@@ -658,6 +661,16 @@ export default function PapersStep({
          ) : (
             <ConnectHero image={CONNECT_HIPPOS.cashout} small title={keepDates(copy.title)} subtitle={keepDates(copy.subtitle)} />
          )}
+         {lostPile && !sorter.pictures.length ? (
+            <p
+               className="text-center text-[15px] font-semibold leading-[20px] text-[#8a5a00] dark:text-[#f5c542]"
+               data-i18n-skip=""
+               data-testid="lost-pages"
+               role="status"
+            >
+               {CARD_STRINGS.lostPages[language === 'fil' ? 'fil' : 'en']}
+            </p>
+         ) : null}
          {sorter.pictures.length ? null : <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />}
          {pair && !sorter.pictures.length ? <BothPapers language={language} pair={pair} /> : null}
          {/* While pictures are being sorted the sorter shows the papers; the rows keep what was typed in them. */}

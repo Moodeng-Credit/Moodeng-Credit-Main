@@ -23,6 +23,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
+import { PendingPaymentLine } from '@/components/PendingPaymentLine';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import MyAppOffer from '@/components/MyAppOffer';
@@ -103,6 +104,7 @@ import { borrowerDueNow, borrowerPaidTotal, borrowerRemaining, borrowerTotal } f
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { loanRewardDueDate } from '@/lib/rewardDueDate';
+import { PAID_NOT_SHOWN_TOPIC } from '@/lib/paidNotShown';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -169,6 +171,7 @@ import {
    PictureGuideLink,
    RepayHelpRow,
    WalletSoFar,
+   CopyAgain,
    RepayStoryHead
 } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
@@ -1937,11 +1940,7 @@ export default function Repay() {
             // entry registered above keeps retrying it. Don't tell the borrower their payment
             // "failed"; that invites a double-send.
             console.error('[CRITICAL] Repayment transaction succeeded but database update failed:', error);
-            showToast(
-               TOAST_TYPES.WARNING,
-               'Payment Sent, Still Recording',
-               'Your payment went through but we could not record it yet. We will keep retrying automatically — contact support if it does not update.'
-            );
+            showToastByConfig('payment_recording', { supportTopic: PAID_NOT_SHOWN_TOPIC }, { autoClose: false });
          } else {
             // Auto-pay (or another tab) may have paid this loan a moment ago, which is why this send failed:
             // read the loans again first. Paid = the paid-elsewhere watch shows the paid screen, no error.
@@ -3499,13 +3498,15 @@ export default function Repay() {
             <button
                type="button"
                onClick={handleCopyAddress}
-               className={`flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[16px] border-2 px-4 text-left transition active:scale-[0.99] ${
+               className={`flex min-h-[64px] w-full flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[16px] border-2 px-4 py-2 text-left transition active:scale-[0.99] ${
                   copiedAddress
                      ? 'border-[#2f9e44] bg-[#eafbef] dark:bg-[#12301e]'
                      : 'border-dashed border-[#e0c97a] bg-[#fffaf0] dark:border-[#4a3d1c] dark:bg-[#100d17]'
                }`}
             >
-               <span className="truncate font-mono text-[22px] font-extrabold">{formatWalletAddressShort(repayWalletAddress)}</span>
+               <span className="shrink-0 whitespace-nowrap font-mono text-[18px] font-extrabold" data-i18n-skip="">
+                  {repayWalletAddress.slice(0, 6)}…{repayWalletAddress.slice(-4)}
+               </span>
                <span
                   className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[15px] font-extrabold ${
                      copiedAddress ? 'bg-[#2f9e44] text-white' : 'bg-[#ffd75a] text-[#4a2a00]'
@@ -3755,6 +3756,8 @@ export default function Repay() {
                   />
                )}
 
+               <PendingPaymentLine />
+
                {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
                {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
                   <p className="flex items-start gap-2 px-1 text-[15px] font-semibold leading-[20px] text-[#1f7a3d] dark:text-[#8fe3a8]">
@@ -3866,6 +3869,7 @@ export default function Repay() {
                         // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
                         // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
                         // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
+                        copyAgain={repayWalletAddress ? <CopyAgain address={repayWalletAddress} onCopy={() => void handleCopyAddress()} copied={copiedAddress} /> : null}
                         renderCopyCard={(card) =>
                            baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id) ? (
                               <WaitRow>Loading…</WaitRow>

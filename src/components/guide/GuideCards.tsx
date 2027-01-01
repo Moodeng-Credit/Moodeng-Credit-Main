@@ -37,6 +37,10 @@ export type GuideCard = {
    /** False keeps Done disabled (e.g. until a pasted address is valid). */
    canContinue?: boolean;
    doneLabel?: string;
+   /** A plain second way under the gold button, e.g. "Not yet". */
+   second?: { label: string; onTap: () => void };
+   /** Said when Done is tapped before the card is ready (`canContinue` false). */
+   waitsFor?: string;
    /** Wraps the whole card while it shows (Repay: the Base games stand in for the address card until done). */
    wrap?: (card: ReactNode) => ReactNode;
 };
@@ -85,9 +89,17 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
    // More than 2 steps done: fold them into one "✓ N steps done" line (tap to see them).
    const [showDone, setShowDone] = useState(false);
    const topRef = useRef<HTMLDivElement>(null);
+   // Back on a later card after the page was loaded again: that card is what they see, not the top of the page.
+   useEffect(() => {
+      if (index > 0) topRef.current?.scrollIntoView?.({ block: 'start' });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+   }, []);
+   /** Done tapped too early: what comes first. It was a grey button that said nothing. */
+   const [early, setEarly] = useState(false);
    const allDone = index >= cards.length;
    const card = cards[Math.min(index, cards.length - 1)];
    const total = cards.length + (finalStep ? 1 : 0);
+   const notReady = (card.confirm ? !confirmed : false) || card.canContinue === false;
    const lastReset = useRef(resetSignal);
    useEffect(() => {
       if (resetSignal === lastReset.current) return;
@@ -101,6 +113,7 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
    useEffect(() => {
       setFurthest((f) => Math.max(f, index));
       setNudges(0);
+      setEarly(false);
    }, [index]);
 
    useEffect(() => {
@@ -283,15 +296,35 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
                     ) : null}
 
                     <div key={nudges} className={nudges > 0 ? 'guide-done-nudge' : undefined}>
-                       <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
+                       <GoldButton
+                          className={notReady ? 'opacity-60' : ''}
+                          onClick={() => {
+                             if (!notReady) return done();
+                             setEarly(true);
+                             return setNudges((n) => n + 1);
+                          }}
+                       >
                           <Check aria-hidden="true" className="size-5" strokeWidth={3} />
                           {card.doneLabel ?? 'Done'}
                        </GoldButton>
                     </div>
                     {nudges > 0 ? (
                        <p role="status" className="-mt-1 text-center text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-                          Do it first, then tap the yellow button
+                          {early && notReady
+                             ? card.confirm && !confirmed
+                                ? 'Tick the box first'
+                                : (card.waitsFor ?? 'Do it first, then tap the yellow button')
+                             : 'Do it first, then tap the yellow button'}
                        </p>
+                    ) : null}
+                    {card.second ? (
+                       <button
+                          type="button"
+                          onClick={card.second.onTap}
+                          className="min-h-[44px] w-full text-[16px] font-bold text-[#7a5a14] underline underline-offset-4 dark:text-[#ffd36b]"
+                       >
+                          {card.second.label}
+                       </button>
                     ) : null}
                  </Card>
                  </div>
