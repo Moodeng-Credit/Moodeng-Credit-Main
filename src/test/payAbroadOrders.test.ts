@@ -1,0 +1,170 @@
+// Repay from abroad, the order: the borrower's card in each state, and the team's box for a running order. Every name,
+// number and amount is made up.
+import { act, createElement as h } from 'react';
+
+import { readFileSync } from 'node:fs';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import PayAbroadOrders from '@/app/admin/PayAbroadOrders';
+import { filRepay } from '@/i18n/coverage/byScreen/fil/repay';
+import type { TeamOrder } from '@/lib/payAbroad';
+import type { Card } from '@/lib/payAbroadCard';
+import PayAbroadCard from '@/views/repay/PayAbroadCard';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const io = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ functions: { invoke: io.invoke } }) }));
+
+const PAY: Card = {
+   state: 'pay',
+   id: 'o1',
+   fiat: 'MOP',
+   local: 281.72,
+   apps: ['M Pay'],
+   name: 'Lei Wai Keong',
+   number: '6600 0001',
+   note: '',
+   payBy: new Date(Date.now() + 10 * 60_000).toISOString(),
+   secondsLeft: 600,
+   cost: { loanUsd: 30, lenderFeeUsd: 3, sellerUsd: 1.57, sendFeeUsd: 0.2, keptUsd: 0.1, paysUsd: 34.87 }
+};
+const order = (over: Partial<TeamOrder> = {}): TeamOrder => ({
+   id: '33333333-3333-4333-8333-333333333333',
+   user_id: '11111111-1111-4111-8111-111111111111',
+   loan_id: '22222222-2222-4222-8222-222222222222',
+   status: 'picked',
+   fiat: 'MOP',
+   local_amount: '281.72',
+   usdt: '33.3',
+   owed_usd: '33',
+   seller: 'wallet-one',
+   adv_no: '33333333333333333333',
+   pay_apps: ['M Pay'],
+   pay_minutes: 15,
+   pay_to_name: null,
+   pay_to_number: null,
+   pay_to_note: null,
+   name: 'Maria Santos',
+   wallet: '0x00000000000000000000000000000000000000aa',
+   receiptUrl: null,
+   secondsLeft: null,
+   ...over
+});
+
+let box: HTMLDivElement;
+let root: Root;
+const show = async (node: ReturnType<typeof h>) => {
+   await act(async () => root.render(h(MemoryRouter, null, node)));
+   for (let i = 0; i < 5; i++) await act(async () => void (await Promise.resolve()));
+};
+const text = (sel: string) => box.querySelector(sel)?.textContent ?? '';
+beforeEach(() => {
+   io.invoke.mockReset();
+   box = document.createElement('div');
+   document.body.appendChild(box);
+   root = createRoot(box);
+});
+afterEach(() => {
+   act(() => root.unmount());
+   box.remove();
+});
+
+describe('the borrower’s card', () => {
+   it('shows nothing when there is no order', async () => {
+      await show(h(PayAbroadCard, { preview: { state: 'none' } }));
+      expect(box.querySelector('[data-testid="pay-abroad-card"]')).toBeNull();
+   });
+
+   it('shows the amount, who to send it to, the clock and one button', async () => {
+      await show(h(PayAbroadCard, { preview: PAY }));
+      expect(text('[data-testid="pay-abroad-amount"]')).toBe('MOP$ 281.72');
+      expect(text('[data-testid="pay-abroad-name"]')).toBe('Lei Wai Keong');
+      expect(text('[data-testid="pay-abroad-number"]')).toBe('6600 0001');
+      expect(text('[data-testid="pay-abroad-clock"]')).toMatch(/^(9:5\d|10:00)$/);
+      expect([...box.querySelectorAll('button')].filter((b) => !b.getAttribute('aria-label')).map((b) => b.textContent)).toEqual([
+         'I sent it. Add my receipt'
+      ]);
+   });
+
+   it('names every cost with whose it is: the fee is the lender’s, and Moodeng takes none', async () => {
+      await show(h(PayAbroadCard, { preview: PAY }));
+      const cost = text('[data-testid="pay-abroad-cost"]');
+      expect(cost).toContain('You borrowed$30.00');
+      expect(cost).toContain('Lender’s fee$3.00');
+      expect(cost).toContain('Money changer’s rate (theirs)$1.57');
+      expect(cost).toContain('Sending fee (Binance’s)$0.20');
+      expect(cost).toContain('Stays in your wallet$0.10');
+      expect(cost).toContain('You send$34.87 = MOP$ 281.72');
+      expect(cost).toContain('Moodeng itself takes no fee.');
+      expect(box.textContent).not.toMatch(/Moodeng’s fee|Moodeng's fee|our fee|BitRepo/i);
+   });
+
+   it('says plainly what to do in every other state, and never shows the seller then', async () => {
+      const says: Array<[Card, string]> = [
+         [{ state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'] }, 'Do not send anything yet.'],
+         [{ state: 'time_up', id: 'o1' }, 'Do not send money now.'],
+         [{ state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72 }, 'Do not pay again.'],
+         [{ state: 'done', id: 'o1' }, 'Your loan is paid']
+      ];
+      for (const [card, words] of says) {
+         await show(h(PayAbroadCard, { preview: card, key: card.state }));
+         expect(box.textContent, card.state).toContain(words);
+         expect(box.querySelector('[data-testid="pay-abroad-number"]'), card.state).toBeNull();
+         expect(box.querySelector('[data-testid="pay-abroad-sent"]'), card.state).toBeNull();
+         // Only when the time ran out: the money may already be with the money changer, so a receipt is still taken.
+         expect(Boolean(box.querySelector('[data-testid="pay-abroad-late"]')), card.state).toBe(card.state === 'time_up');
+      }
+   });
+
+   it('has a Filipino line for every sentence it shows', () => {
+      const source = readFileSync('src/views/repay/PayAbroadCard.tsx', 'utf8');
+      // The words between tags, the labels of the cost lines and the messages: everything a borrower reads that is not a number or a name.
+      const sentences = new Set<string>();
+      for (const m of source.matchAll(/>\s*([A-Z][^<>{}\n]{2,})\s*</g)) sentences.add(m[1].trim());
+      for (const m of source.matchAll(/(?:label|whose)="([^"]+)"/g)) sentences.add(m[1]);
+      for (const m of source.matchAll(/: '([A-Z][^'\n]{8,})'/g)) sentences.add(m[1]);
+      expect(sentences.size).toBeGreaterThan(25);
+      const missing = [...sentences].filter((s) => !(s in filRepay));
+      expect(missing).toEqual([]);
+   });
+});
+
+describe('the team’s box for an order', () => {
+   const list = (orders: TeamOrder[]) =>
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders' ? { data: { orders }, error: null } : { data: { ok: true }, error: null }
+      );
+
+   it('shows nothing when no order is running', async () => {
+      list([]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(box.querySelector('[data-testid="abroad-orders"]')).toBeNull();
+   });
+
+   it('after a seller is picked, asks for the seller’s details and will not open the card without the seller’s yes', async () => {
+      list([order()]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(box.textContent).toContain('Maria Santos');
+      expect(box.textContent).toContain('MOP$ 281.72');
+      expect(box.querySelector('a[href="https://c2c.binance.com/en/adv?code=33333333333333333333"]')).not.toBeNull();
+      const open = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Show Maria where to pay');
+      expect(open?.disabled).toBe(true);
+   });
+
+   it('when the receipt is in, shows it and the one tap that is the team’s', async () => {
+      list([
+         order({ status: 'sent', pay_to_name: 'Lei Wai Keong', pay_to_number: '6600 0001', receiptUrl: 'https://example.test/receipt.jpg' })
+      ]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-sent"]')).toContain('tap “Transferred, notify seller” in Binance');
+      expect(box.querySelector('img')?.getAttribute('src')).toBe('https://example.test/receipt.jpg');
+      const tapped = [...box.querySelectorAll('button')].find((b) => b.textContent === 'I tapped it in Binance');
+      await act(async () => tapped?.click());
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
+         body: { payAbroad: 'order_move', orderId: '33333333-3333-4333-8333-333333333333', to: 'told_seller' }
+      });
+   });
+});
