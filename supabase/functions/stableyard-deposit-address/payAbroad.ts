@@ -16,6 +16,7 @@
 // POST { payAbroad: 'float_send', orderId }                       → "Try again now" for a payout that is waiting
 // POST { payAbroadTick: 'float' } + X-Admin-Token                 → the 5-minute job: finishes open payouts (never begins one)
 // POST { payAbroadTick: 'binance' } + X-Admin-Token               → the 1-minute job: what Binance's own history shows
+// POST { payAbroadTick: 'binance_test' | 'refill_test' } + X-Admin-Token → reads only: does Binance take the key
 //
 // Team only: a signed-in admin with their authenticator code. Nothing is bought here: the page shows a link, and the team
 // member opens the order in their own Binance. The ONE thing that is sent from here is the borrower's USDC out of the float,
@@ -28,7 +29,7 @@
 // POST { payAbroadMine: 'ready', orderId }        → "I'm ready now": they are at their phone, the team may buy
 import { fromBase64 } from '../_shared/base64.ts';
 import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
-import { binanceState, watchBinance } from '../_shared/payAbroadBinanceRun.ts';
+import { binanceState, testBinance, watchBinance } from '../_shared/payAbroadBinanceRun.ts';
 import { floatNumbers } from '../_shared/payAbroadFloat.ts';
 import {
    borrowerReady,
@@ -43,6 +44,7 @@ import {
    startOrder,
    teamOrders
 } from '../_shared/payAbroadOrdersRun.ts';
+import { refillLinked, refillTick, serverAddress, testRefill } from '../_shared/payAbroadRefill.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
@@ -87,7 +89,9 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
    if (body.payAbroad === 'orders') {
       // While the page is open it is also what looks at Binance (every 15 seconds at most), so a box moves on within seconds.
       await watchBinance(svc, { gentle: true });
-      return json({ orders: await teamOrders(svc), binance: await binanceState(svc) });
+      // `move` = the second key (swap + withdraw): is it set, and the address the owner has to give Binance for it.
+      const move = { linked: refillLinked(), address: refillLinked() ? null : await serverAddress(svc) };
+      return json({ orders: await teamOrders(svc), binance: { ...(await binanceState(svc)), move } });
    }
    if (body.payAbroad === 'order_start')
       return json(await startOrder(svc, who.user.id, { loanId: body.loanId, fiat: body.fiat, advNo: body.advNo }));
@@ -136,7 +140,8 @@ const isOwner = async (svc: SupabaseClient, userId: string): Promise<boolean> =>
  * The 5-minute job (pg_cron → private.pay_abroad_float_tick): finishes payouts that are open. It never begins one. Closed
  * to everybody without the team's server token, and closed when that token is not set at all: this path moves money.
  */
-export const isPayAbroadTick = (value: unknown) => value === 'float' || value === 'binance';
+export const isPayAbroadTick = (value: unknown) =>
+   value === 'float' || value === 'binance' || value === 'binance_test' || value === 'refill_test';
 export const handlePayAbroadTick = async (
    svc: SupabaseClient,
    presented: string,
@@ -148,7 +153,12 @@ export const handlePayAbroadTick = async (
    try {
       // The one-minute job: what Binance's own history shows for the orders that are running (payAbroadBinanceRun.ts).
       if (which === 'binance') return json({ ok: true, ...(await watchBinance(svc)) });
-      return json({ ok: true, done: await floatTick(svc) });
+      // The two tests: reads only, to know a key works before a real payment needs it.
+      if (which === 'binance_test') return json({ ok: true, test: await testBinance(svc) });
+      if (which === 'refill_test') return json({ ok: true, test: await testRefill(svc) });
+      // Payouts first (the borrower), then the refills (the float itself).
+      const done = await floatTick(svc);
+      return json({ ok: true, done, refills: await refillTick(svc).catch(() => []) });
    } catch (err) {
       console.error('payAbroad float tick', err instanceof Error ? err.message : err);
       return json({ ok: false }, 500);

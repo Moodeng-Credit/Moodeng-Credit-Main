@@ -139,3 +139,20 @@ export const watchBinance = async (
       return { asked: false, moved: 0, why: 'error' };
    }
 };
+
+/**
+ * "Test the link": one read of the last day's history with the reading key, to know that Binance answers with it before a
+ * real order needs it. Reads only. Never throws.
+ */
+export const testBinance = async (svc: Svc, now = Date.now()): Promise<BinanceState & { orders?: number }> => {
+   if (!binanceLinked()) return { linked: false, ok: null, at: null, why: null };
+   try {
+      const list = await readHistory(now - 24 * 3600_000, now);
+      await saveState(svc, true, null);
+      return { linked: true, ok: true, at: new Date(now).toISOString(), why: null, orders: list.length };
+   } catch (err) {
+      const why = err instanceof Error ? err.message : 'Binance did not answer.';
+      await saveState(svc, false, why);
+      return { linked: true, ok: false, at: new Date(now).toISOString(), why };
+   }
+};
