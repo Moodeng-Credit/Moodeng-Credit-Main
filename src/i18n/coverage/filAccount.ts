@@ -32,6 +32,13 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Can’t make it? Message us for a new time': 'Hindi ka puwede? I-message kami para sa bagong oras', // FIL: native check
+   'Go to my dashboard': 'Pumunta sa dashboard ko', // FIL: native check
+   'Your answers are saved. Press Back again to leave.': 'Naka-save ang mga sagot mo. Pindutin ulit ang Back para umalis.', // FIL: native check
+   'This answer is not sent yet. Press Back again to go back without it.': 'Hindi pa naipapadala ang sagot na ito. Pindutin ulit ang Back para bumalik nang wala ito.', // FIL: native check
+   'This code is too old': 'Luma na ang code na ito', // FIL: native check
+   'We took the first 6. Message us to send the rest.': 'Kinuha namin ang unang 6. I-message kami para ipadala ang iba.', // FIL: native check
+   'We took the first 6. Please add the rest too.': 'Kinuha namin ang unang 6. Paki-add din ang iba.', // FIL: native check
 
    // The interview: no signal, a browser that can't record, a file that is not a video, too many papers (2027-01-01)
    'Could not start. Check your connection and tap Start again.': 'Hindi nakapagsimula. Tingnan ang internet mo at i-tap ulit ang Start.', // FIL: native check

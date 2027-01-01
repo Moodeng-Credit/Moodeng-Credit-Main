@@ -45,6 +45,20 @@ export const pandesalRowReward = (row: { amountPhp: number; step: number | null;
 const HIGHLIGHT_ROW =
    'bg-gradient-to-r from-[rgba(255,206,27,0.36)] from-[10.88%] to-transparent to-[108.81%] dark:from-[rgba(255,206,27,0.16)]';
 
+/** The row's picture; done = a tick on it. */
+function DonePicture({ src, done, testId }: { src: string; done: boolean; testId?: string }) {
+   if (!done) return <DesignImage src={src} className="h-10 w-10 shrink-0 object-contain" />;
+   return (
+      <span className="relative shrink-0">
+         <DesignImage src={src} className="h-10 w-10 object-contain" />
+         <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-dv2-card p-px" data-testid={testId}>
+            <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
+            <span className="sr-only">Done</span>
+         </span>
+      </span>
+   );
+}
+
 function MilestoneRowAction({
    milestone,
    onGet,
@@ -78,15 +92,8 @@ function MilestoneRowAction({
       return <VoucherStatusPill state={voucherState} onClaim={onClaim} />;
    }
 
-   // Done is a status, not a button: quiet grey text (purple "Done" got tapped as if it did something, Dec 2026).
-   if (milestone.status === 'unlocked') {
-      return (
-         <span className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[13px] font-normal text-[#8a8494] dark:text-[#9a92a8]">
-            <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
-            Done
-         </span>
-      );
-   }
+   // Done is a tick on the picture (DonePicture). The word stood where the "Get" button is, and people kept tapping it.
+   if (milestone.status === 'unlocked') return null;
 
    return (
       <span className="flex w-[82px] shrink-0 justify-center" aria-label="Locked">
@@ -122,9 +129,9 @@ function MilestoneRow({
          )}
       >
          <div className="flex min-w-0 items-center gap-1">
-            <DesignImage
+            <DonePicture
+               done={milestone.status === 'unlocked' && !milestone.isVoucher}
                src={milestoneIconIsCoupon(milestone, rewardUnit) ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
-               className="h-10 w-10 shrink-0 object-contain"
             />
             <div className="min-w-0">
                <p
@@ -293,9 +300,10 @@ export default function DashboardV2Milestones() {
                                     isReached && 'bg-gradient-to-r from-[#fff3c4] to-[#fffdf5] dark:from-[#3a3216] dark:to-dv2-card'
                                  )}
                               >
-                                 <DesignImage
+                                 <DonePicture
+                                    done={tierVoucher.state === 'none' && rewardUnit.kind === 'pandesal' && isReached}
                                     src={rewardUnit.kind === 'pandesal' ? DASHBOARD_V2_ASSETS.pandesal : DASHBOARD_V2_ASSETS.coupon}
-                                    className="h-10 w-10 shrink-0 object-contain"
+                                    testId="milestone-row-done"
                                  />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-[18px] font-medium leading-6 text-[#833000] dark:text-[#ffc46b]">
@@ -314,16 +322,7 @@ export default function DashboardV2Milestones() {
                                  </div>
                                  {tierVoucher.state !== 'none' ? (
                                     <VoucherStatusPill state={tierVoucher.state} onClaim={() => setClaimingVoucher(tierVoucher.voucher)} />
-                                 ) : rewardUnit.kind === 'pandesal' && isReached ? (
-                                    // Pandesal mode: a reached row is done (its Pandesal is claimed in the bakery), never locked.
-                                    <span
-                                       className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[13px] font-normal text-[#8a8494] dark:text-[#9a92a8]"
-                                       data-testid="milestone-row-done"
-                                    >
-                                       <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
-                                       Done
-                                    </span>
-                                 ) : (
+                                 ) : rewardUnit.kind === 'pandesal' && isReached ? null : ( // Pandesal mode: reached = done (claimed in the bakery), never locked.
                                     <span className="flex shrink-0 flex-col items-center text-[12px] font-semibold text-[#c0b9c8] dark:text-[#75688a]">
                                        <DesignImage src={DASHBOARD_V2_ASSETS.lock} className="h-5 w-5 object-contain" />
                                        {tier.lockLabel}

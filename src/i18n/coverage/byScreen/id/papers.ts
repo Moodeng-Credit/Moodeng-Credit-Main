@@ -1,5 +1,10 @@
 // Indonesian for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'Tidak bisa? Kirim pesan untuk jadwal baru',
+   'Go to my dashboard': 'Ke dasbor saya',
+   'This code is too old': 'Kode ini sudah lama',
+   'We took the first 6. Message us to send the rest.': 'Kami ambil 6 yang pertama. Kirim pesan untuk mengirim sisanya.',
+   'We took the first 6. Please add the rest too.': 'Kami ambil 6 yang pertama. Tambahkan sisanya juga.',
    // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
    'Add everything at once': 'Tambahkan semuanya sekaligus',
    'All your screenshots, any order. We sort them.': 'Semua screenshot kamu, urutan bebas. Kami yang mengurutkan.',

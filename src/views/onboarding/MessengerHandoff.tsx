@@ -33,6 +33,8 @@ const detectPhone = (): Phone => {
 
 const POLL_EVERY_MS = 3000;
 const POLL_FOR_MS = 30 * 60 * 1000;
+/** The code came here fresh and lives 30 minutes: after this it is not shown any more. */
+const CODE_FOR_MS = 25 * 60 * 1000;
 
 const track = (event: string, properties: Record<string, unknown>) => {
    try {
@@ -52,6 +54,18 @@ export default function MessengerHandoff() {
    const phone = useMemo(detectPhone, []);
    const [copied, setCopied] = useState(false);
    const [connected, setConnected] = useState(false);
+   const [old, setOld] = useState(false);
+   useEffect(() => {
+      if (!valid || connected) return undefined;
+      const openedAt = Date.now();
+      const look = () => Date.now() - openedAt >= CODE_FOR_MS && setOld(true);
+      const timer = window.setInterval(look, 15_000);
+      document.addEventListener('visibilitychange', look);
+      return () => {
+         window.clearInterval(timer);
+         document.removeEventListener('visibilitychange', look);
+      };
+   }, [valid, connected]);
 
    useEffect(() => {
       // Never the code itself: it's a one-time key.
@@ -122,9 +136,11 @@ export default function MessengerHandoff() {
                      </p>
                   ) : null}
                </>
-            ) : !valid ? (
+            ) : !valid || old ? (
                <>
-                  <h1 className="text-[24px] font-extrabold leading-[30px] text-[#26143f]">This link doesn&apos;t look right</h1>
+                  <h1 className="text-[24px] font-extrabold leading-[30px] text-[#26143f]">
+                     {old ? 'This code is too old' : "This link doesn't look right"}
+                  </h1>
                   <p className="text-[16px] leading-[22px] text-[#594d65]">
                      {fromFacebook ? 'Go back to Moodeng in Facebook and tap' : 'Go back to Moodeng on your computer and tap'}{' '}
                      <b>Connect Messenger</b> again for a new code.

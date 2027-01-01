@@ -390,8 +390,11 @@ export function AnswerRecorder({
    useLabel = 'Next',
    onTypeInstead,
    unheard = null,
-   neededIn = null
+   neededIn = null,
+   onHold
 }: {
+   /** An answer is being recorded, watched back or typed, and is not sent yet. */
+   onHold?: (on: boolean) => void;
    /** A required video, and the language: "I can't record this" answers their reason, with no skip (src/lib/videoExcuses.ts). */
    neededIn?: ExcuseLang | null;
    busy: boolean;
@@ -440,6 +443,11 @@ export function AnswerRecorder({
    const [typedText, setTypedText] = useState('');
    const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(null);
    const [pushes, setPushes] = useState(0);
+   const holds = state === 'recording' || (state === 'review' && !busy) || (typing && Boolean(typedText.trim()));
+   useEffect(() => {
+      onHold?.(holds);
+      return () => onHold?.(false);
+   }, [holds, onHold]);
    const sendTyped = () => {
       const why = neededIn && pushes < TYPED_PUSHES ? excuseOf(typedText) : null;
       if (!why) return onTypeInstead?.(typedText.trim());
@@ -1523,6 +1531,58 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    };
    const backButton = <GhostButton onClick={goBack}>Back</GhostButton>;
 
+   // The phone's own Back: one card back, as the Back button does. It dropped people out of the interview without a word. On the
+   // first card, or with an answer that is not sent yet, it says so first and a second press does it. The income part has its own
+   // (IntakeFlow), and so has the agreement (FirstLoanDeal, on top of this one's spare entry).
+   const unsent = useRef(false);
+   const holdAnswer = useCallback((on: boolean) => {
+      unsent.current = on;
+   }, []);
+   const [backNote, setBackNote] = useState<'leave' | 'unsent' | null>(null);
+   const noteAt = useRef(0);
+   const guarded = stage === 'video' || stage === 'question' || stage === 'proof' || dealDue;
+   const onPhoneBack = (event: PopStateEvent) => {
+      const spare = () => window.history.pushState({ ...(window.history.state as object | null), screen: true }, '');
+      // Back from the agreement to the loan card: not ours.
+      if (dealDue && (event.state as { screen?: boolean } | null)?.screen) return;
+      const again = Date.now() - noteAt.current < 4000;
+      const say = (note: 'leave' | 'unsent') => {
+         noteAt.current = Date.now();
+         setBackNote(note);
+         spare();
+      };
+      if (busy) return spare();
+      if (unsent.current && !again) return say('unsent');
+      setBackNote(null);
+      if (dealDue || stage === 'proof' || (stage === 'question' && index > 0) || (stage === 'video' && videoIndex > 0)) {
+         noteAt.current = 0;
+         if (dealDue) leaveIntake();
+         else if (stage === 'video') setVideoIndex(videoIndex - 1);
+         else goBack();
+         return spare();
+      }
+      if (!again || unsent.current) {
+         unsent.current = false;
+         return say('leave');
+      }
+      return window.history.back();
+   };
+   const phoneBack = useRef(onPhoneBack);
+   phoneBack.current = onPhoneBack;
+   useEffect(() => {
+      if (!guarded) return undefined;
+      if (!(window.history.state as { screen?: boolean } | null)?.screen)
+         window.history.pushState({ ...(window.history.state as object | null), screen: true }, '');
+      const onPop = (event: PopStateEvent) => phoneBack.current(event);
+      window.addEventListener('popstate', onPop);
+      return () => window.removeEventListener('popstate', onPop);
+   }, [guarded]);
+   useEffect(() => {
+      if (!backNote) return undefined;
+      const timer = window.setTimeout(() => setBackNote(null), 4000);
+      return () => window.clearTimeout(timer);
+   }, [backNote]);
+
    const nextAfter = (next: UploadedAnswer[], list: ScreenQuestion[] = questions) => {
       const i = index + 1;
       // v2: right before the proof of income (next is 'medical' or the end), the 2 money questions, once per job.
@@ -2350,6 +2410,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            // A new recorder after each "I couldn't hear you": the old clip is gone, ready to record (or type).
                            key={unheardTimes}
                            busy={busy || !!preview?.send}
+                           onHold={holdAnswer}
                            maxSeconds={videoSeconds}
                            neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
                            onUse={(clip) => acceptClip(clip)}
@@ -2576,6 +2637,18 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      <p className="text-[16px] font-semibold text-[#594d65] dark:text-[#d9cfe8]">Hold on. No need to tap again.</p>
                   </div>
                </div>
+            ) : null}
+
+            {backNote ? (
+               <p
+                  className="fixed inset-x-4 top-4 z-50 mx-auto max-w-[400px] rounded-[14px] bg-[#26143f] px-4 py-3 text-center text-[15px] font-semibold leading-[20px] text-white shadow-[0_6px_20px_rgba(38,20,63,0.35)] dark:border dark:border-[#5a4a8a]"
+                  data-testid="screen-back-note"
+                  role="status"
+               >
+                  {backNote === 'leave'
+                     ? 'Your answers are saved. Press Back again to leave.'
+                     : 'This answer is not sent yet. Press Back again to go back without it.'}
+               </p>
             ) : null}
 
             {stage === 'done' ? (
