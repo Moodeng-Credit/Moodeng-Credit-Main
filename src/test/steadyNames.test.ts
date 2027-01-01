@@ -8,7 +8,7 @@ import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 import { stableChunks } from '../../scripts/stableChunks';
-import { shortNames, steadyNamesPlugin, withShortNames } from '../../scripts/steadyNames';
+import { exportsInside, shortNames, steadyNamesPlugin, withAllExports, withShortNames } from '../../scripts/steadyNames';
 
 const APP: Record<string, string> = {
    'index.html': '<html><head></head><body><script type="module" src="/src/main.js"></script></body></html>',
@@ -16,7 +16,7 @@ const APP: Record<string, string> = {
       "import './first.css'; import { one } from './shared.js'; console.log(one()); document.onclick = () => import('./pageA.js'); document.onkeydown = () => import('./pageB.js').then((page) => page.show());",
    'src/first.css': '.first { color: red }',
    'src/shared.js':
-      "import './first.css';\nexport const one = () => window.one; export const two = () => window.two; export const three = () => window.three; export const four = () => window.four;",
+      "import './first.css';\nexport const one = () => window.one; export const two = () => window.two; export const three = () => window.three; export const four = () => three() + 1;",
    'src/pageA.js':
       "import { two, three, four } from './shared.js'; console.log(two(), three(), four(), 'import{two}from\"./no-such-file.js\"');",
    'src/pageB.js': "import { two, three, four } from './shared.js'; export const show = () => console.log(four(), two(), three());"
@@ -50,6 +50,16 @@ describe('the names of built files', { timeout: 120_000 }, () => {
       expect(after.names['app-shared']).toBe(before.names['app-shared']);
       expect(after.names.pageB).toBe(before.names.pageB);
       expect(after.names.pageA).not.toBe(before.names.pageA);
+   });
+
+   it('do not change because the last page stops asking for something, or the first one starts', async () => {
+      const before = await buildApp();
+      const after = await buildApp({
+         'src/pageA.js': "import { two } from './shared.js'; console.log(two());",
+         'src/pageB.js': "import { two, four } from './shared.js'; export const show = () => console.log(four(), two());"
+      });
+      expect(after.names['app-shared']).toBe(before.names['app-shared']);
+      expect(after.names.pageB).not.toBe(before.names.pageB);
    });
 
    it('do not change because everybody’s style file does, and only index.html names that one', async () => {
@@ -107,6 +117,18 @@ describe('the short names', () => {
       expect(
          withShortNames('import{useIt as q}from"./shared.js";q();export{default as z}from"./shared.js";export{q as x};', all, names)
       ).toBe('import{c as q}from"./shared.js";q();export{b}from"./shared.js";export{q as a};');
+   });
+
+   it('are given to all that is in a shared file, used outside or not', () => {
+      expect(exportsInside(['a', 'b$1', 'Page', 'inner'], ['a', 'b', 'default'], 'export default function Page() {}')).toEqual([
+         'a',
+         'b$1',
+         'Page'
+      ]);
+      expect(withAllExports('const a=1,b=2;\nexport { b as store };\n', ['a', 'b'])).toEqual({
+         code: 'const a=1,b=2;\nexport { a as a, b as store };\n',
+         added: ['a']
+      });
    });
 
    it('stop the build when one side would be left with the old name', () => {
