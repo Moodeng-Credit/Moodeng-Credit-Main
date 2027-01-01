@@ -1,4 +1,4 @@
-// The small loan line on the two sign-up screens where people used to stop (Connect Messenger, "Before you record"):
+// The small loan line on the two sign-up screens where people used to stop (Connect Messenger, the first record screen):
 // what a first loan usually is, before they are asked to do anything. The numbers live in dealCopy.ts (FIRST_LOAN),
 // the full card with the fee and the signing comes later (FirstLoanDeal). Shown only when the server says this
 // person never had a loan (first_loan_agreement_state, read only).

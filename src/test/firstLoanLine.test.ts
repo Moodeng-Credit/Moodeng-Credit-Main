@@ -1,11 +1,11 @@
-// The small loan line on Connect Messenger (sign-up) and "Before you record": shown only to someone the server says
+// The small loan line on Connect Messenger (sign-up) and above the tips on the first record screen: shown only to someone the server says
 // never had a loan; hidden when the answer is "no", slow or failed, after a missed call and when the call comes first;
 // no pesos without a rate; the numbers come from FIRST_LOAN; the screen waits a moment for the answer, so a quick "no"
 // leaves no empty room; a slower answer fills the room that was kept and moves nothing; the screen is counted once,
 // after the answer is settled; every English text on it has a translation in the four other languages.
 import { act, createElement } from 'react';
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ import { indonesianByScreen } from '@/i18n/coverage/byScreen/id';
 import { thaiByScreen } from '@/i18n/coverage/byScreen/th';
 import { vietnameseByScreen } from '@/i18n/coverage/byScreen/vi';
 import { readDeal } from '@/lib/firstLoanDeal';
-import { keepsLoanLineRoom, LOAN_LINE_WAIT_MS, loanLineView, previewLoanDeal, SAMPLE_RATE, signupLoanDeal } from '@/lib/firstLoanLine';
+import { keepsLoanLineRoom, type LoanLineAnswer, LOAN_LINE_WAIT_MS, loanLineView, previewLoanDeal, SAMPLE_RATE, signupLoanDeal } from '@/lib/firstLoanLine';
 import { interviewProblemOf, isInterviewScreen } from '@/lib/signupStuck';
 
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -58,7 +58,7 @@ vi.mock('@/lib/supabase/client', () => ({
    })
 }));
 
-const { default: RecordReadyCard, READY_TIPS } = await import('@/app/screen/RecordReadyCard');
+const { default: RecordTips, READY_TIPS } = await import('@/app/screen/RecordTips');
 const { default: ConnectStep } = await import('@/views/dashboard/components/ConnectStep');
 
 const DEAL = { rate: SAMPLE_RATE };
@@ -155,7 +155,7 @@ describe('the loan line', () => {
    });
 
    it('has one copy of the numbers: none typed into the screens, and never a promise', () => {
-      const files = ['src/app/screen/deal/FirstLoanLine.tsx', 'src/app/screen/RecordReadyCard.tsx', 'src/lib/firstLoanLine.ts'];
+      const files = ['src/app/screen/deal/FirstLoanLine.tsx', 'src/app/screen/RecordTips.tsx', 'src/lib/firstLoanLine.ts'];
       for (const file of files) {
          const code = readFileSync(file, 'utf8')
             .split('\n')
@@ -170,9 +170,8 @@ describe('the loan line', () => {
 
 /** The screen is counted one tick after it is drawn, behind the page's own count. */
 const tick = () => act(() => void vi.advanceTimersByTime(1));
-const waitOver = () => act(() => void vi.advanceTimersByTime(LOAN_LINE_WAIT_MS + 1));
 
-describe('"Before you record"', () => {
+describe('the tips on the record screen', () => {
    let container: HTMLDivElement;
    let root: Root;
    beforeEach(() => {
@@ -187,105 +186,56 @@ describe('"Before you record"', () => {
       container.remove();
       vi.useRealTimers();
    });
-   const draw = (props: Record<string, unknown>) =>
-      act(() => root.render(createElement(RecordReadyCard, { onReady: () => undefined, maxSeconds: 45, ...props })));
+   const draw = (answer: LoanLineAnswer, quiet = false) => act(() => root.render(createElement(RecordTips, { answer, quiet })));
    const steps = (name: string) => counted.step.mock.calls.filter((c) => c[0] === name).map((c) => c[1]);
-   const button = () => container.querySelector('button');
+   const both = (seen: object[]) => {
+      expect(steps('ready_card')).toEqual(seen);
+      expect(steps('ready_tapped')).toEqual(seen);
+   };
 
-   it('shows the amount only when the server asked for it', () => {
-      draw({ firstLoan: { answer: DEAL } });
+   it('the amount, the four tips and Emma’s line; counted once under both old names', () => {
+      draw(DEAL);
       expect(line(container)?.textContent).toContain(AMOUNT);
       expect(line(container)?.textContent).toContain(TOTAL);
-      expect(line(container)?.getAttribute('aria-hidden')).toBeNull();
+      expect(READY_TIPS).toHaveLength(4);
+      for (const [picture, tip] of READY_TIPS) {
+         expect(container.textContent).toContain(tip);
+         expect(container.querySelector(`img[src="${picture}"]`)).not.toBeNull();
+         expect(statSync(`public${picture}`).size).toBeLessThan(20_000);
+      }
+      expect(container.textContent).toContain('Just be yourself.');
+      // The one button is Record, under it.
+      expect(container.querySelector('button')).toBeNull();
       tick();
-      expect(steps('ready_card')).toEqual([{ amount_shown: true }]);
+      draw(DEAL);
+      tick();
+      both([{ amount_shown: true }]);
    });
 
-   it('is a finished card without it: no line, all four tips, one button', () => {
-      draw({ firstLoan: { answer: null } });
+   it('nothing to show: no line and no empty room, and it never comes later', () => {
+      draw(null);
       expect(line(container)).toBeNull();
       expect(container.textContent).not.toContain('$');
-      for (const [, tip] of READY_TIPS) expect(container.textContent).toContain(tip);
-      expect(READY_TIPS).toHaveLength(4);
-      expect(container.querySelectorAll('button')).toHaveLength(1);
-      expect(container.textContent).toContain('Up to 45 seconds');
       tick();
-      expect(steps('ready_card')).toEqual([{ amount_shown: false }]);
-      // No deal passed at all (the old call) is the same.
-      draw({});
+      both([{ amount_shown: false }]);
+      draw(DEAL);
       expect(line(container)).toBeNull();
    });
 
-   it('says how long THIS video may be', () => {
-      draw({ maxSeconds: 15 });
-      expect(container.textContent).toContain('Up to 15 seconds');
-      expect(container.textContent).not.toContain('45');
-   });
-
-   it('waits a moment for the answer: a quick "no" draws the plain card, with no empty room', () => {
-      draw({ firstLoan: { answer: undefined } });
-      expect(button()).toBeNull();
-      expect(line(container)).toBeNull();
-      draw({ firstLoan: { answer: null } });
-      expect(button()).not.toBeNull();
-      expect(line(container)).toBeNull();
-      tick();
-      expect(steps('ready_card')).toEqual([{ amount_shown: false }]);
-   });
-
-   it('a quick "yes" is counted as seen WITH the amount', () => {
-      draw({ firstLoan: { answer: undefined } });
-      draw({ firstLoan: { answer: DEAL } });
-      expect(line(container)?.getAttribute('aria-hidden')).toBeNull();
-      tick();
-      expect(steps('ready_card')).toEqual([{ amount_shown: true }]);
-   });
-
-   it('an answer slower than the wait fills the room that was kept; counted once, when it is settled', () => {
-      draw({ firstLoan: { answer: undefined } });
-      waitOver();
-      expect(button()).not.toBeNull();
-      expect(line(container)?.getAttribute('aria-hidden')).toBe('true');
-      // Not counted yet: what it would say about the amount is not final.
-      expect(steps('ready_card')).toEqual([]);
-      draw({ firstLoan: { answer: DEAL } });
-      expect(line(container)?.getAttribute('aria-hidden')).toBeNull();
-      tick();
-      draw({ firstLoan: { answer: DEAL } });
-      tick();
-      expect(steps('ready_card')).toEqual([{ amount_shown: true }]);
-   });
-
-   it('a failed answer after the wait leaves the room empty; a tap before it counts the card then', () => {
-      draw({ firstLoan: { answer: undefined } });
-      waitOver();
-      act(() => button()?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-      expect(steps('ready_card')).toEqual([{ amount_shown: false }]);
-      expect(steps('ready_tapped')).toEqual([{ amount_shown: false }]);
-      draw({ firstLoan: { answer: null } });
+   it('a late answer fills the room that was kept; counted when it is settled', () => {
+      draw(undefined);
       expect(line(container)?.getAttribute('aria-hidden')).toBe('true');
       tick();
-      expect(steps('ready_card')).toHaveLength(1);
-   });
-
-   it('a "no" known at the start is never shown later', () => {
-      draw({ firstLoan: { answer: null } });
-      draw({ firstLoan: { answer: DEAL } });
-      expect(line(container)).toBeNull();
-   });
-
-   it('counts the tap with what was on the screen, and nothing in the preview', () => {
-      const onReady = vi.fn();
-      draw({ firstLoan: { answer: DEAL }, onReady });
-      act(() => button()?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-      expect(onReady).toHaveBeenCalledTimes(1);
-      expect(steps('ready_tapped')).toEqual([{ amount_shown: true }]);
-
-      counted.step.mockClear();
-      draw({ firstLoan: { answer: DEAL }, onReady, quiet: true });
+      both([]);
+      draw(DEAL);
+      expect(line(container)?.getAttribute('aria-hidden')).toBeNull();
       tick();
-      act(() => button()?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-      expect(onReady).toHaveBeenCalledTimes(2);
+      both([{ amount_shown: true }]);
+   });
+
+   it('counts nothing in the preview', () => {
+      draw(DEAL, true);
+      tick();
       expect(counted.step).not.toHaveBeenCalled();
    });
 
@@ -408,12 +358,12 @@ describe('languages', () => {
       for (const img of Array.from(el.querySelectorAll('img[alt]'))) out.push(img.getAttribute('alt') ?? '');
       return out;
    };
-   const drawn = (seconds: number) => {
+   const drawn = () => {
       const box = document.createElement('div');
       const root = createRoot(box);
       act(() =>
          root.render(
-            createElement(RecordReadyCard, { onReady: () => undefined, maxSeconds: seconds, quiet: true, firstLoan: { answer: DEAL } })
+            createElement(RecordTips, { quiet: true, answer: DEAL })
          )
       );
       const words = wordsOn(box);
@@ -422,10 +372,10 @@ describe('languages', () => {
    };
 
    it('has every English text on the card and the loan line in Filipino, Indonesian, Thai and Vietnamese', () => {
-      const texts = [...new Set([...drawn(45), ...drawn(15)])];
-      // What is really on the screen, not a list typed by hand: the title, the seconds, four tips, the button, the line.
+      const texts = [...new Set([...drawn(), 'Up to 45 seconds', 'Up to 15 seconds'])];
+      // What is really on the screen, not a list typed by hand: four tips, Emma’s line, the loan line; the seconds stand with what to say.
       expect(texts).toEqual(
-         expect.arrayContaining(['First loans are usually', 'You pay back', 'Up to 45 seconds', 'Up to 15 seconds', 'I’m ready'])
+         expect.arrayContaining(['First loans are usually', 'You pay back', 'Up to 45 seconds', 'Up to 15 seconds', 'Quiet place'])
       );
       expect(texts.length).toBeGreaterThanOrEqual(10);
       for (const text of texts) {
