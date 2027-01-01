@@ -5,9 +5,9 @@ import { Link } from 'react-router-dom';
 import { useClickOutside } from '@/hooks/useClickOutside';
 
 import { useLocalization } from '@/i18n';
-import { lazyPage } from '@/lib/lazyPage';
+import { walletPage } from '@/lib/walletPage';
 
-const UserNetwork = lazyPage(() => import('@/components/UserNetwork'));
+const UserNetwork = walletPage(() => import('@/components/UserNetwork'));
 
 interface UserMenuProps {
    dashboardHref?: string;
