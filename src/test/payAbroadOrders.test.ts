@@ -2,7 +2,7 @@
 // number and amount is made up.
 import { act, createElement as h } from 'react';
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -117,6 +117,27 @@ describe('the borrower’s card', () => {
          // Only when the time ran out: the money may already be with the money changer, so a receipt is still taken.
          expect(Boolean(box.querySelector('[data-testid="pay-abroad-late"]')), card.state).toBe(card.state === 'time_up');
       }
+   });
+
+   it('shows its picture only while the money is being sent or is on its way', async () => {
+      const picture = () => box.querySelector('[data-testid="pay-abroad-scene"] img');
+      await show(h(PayAbroadCard, { preview: PAY, key: 'pay' }));
+      expect(picture()?.getAttribute('src')).toBe('/pay-abroad/sending.webp');
+      // It says nothing the words do not say: a screen reader skips it.
+      expect(picture()?.getAttribute('alt')).toBe('');
+      await show(h(PayAbroadCard, { preview: { state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72 }, key: 'checking' }));
+      expect(picture()).not.toBeNull();
+      // Not before the money is handed over, and not when nothing moves.
+      const still: Card[] = [
+         { state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: [] },
+         { state: 'time_up', id: 'o1' },
+         { state: 'done', id: 'o1' }
+      ];
+      for (const card of still) {
+         await show(h(PayAbroadCard, { preview: card, key: card.state }));
+         expect(picture(), card.state).toBeNull();
+      }
+      expect(existsSync('public/pay-abroad/sending.webp')).toBe(true);
    });
 
    it('has a Filipino line for every sentence it shows', () => {
