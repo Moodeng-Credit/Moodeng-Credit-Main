@@ -17,7 +17,7 @@ import { indonesianByScreen } from '@/i18n/coverage/byScreen/id';
 import { thaiByScreen } from '@/i18n/coverage/byScreen/th';
 import { vietnameseByScreen } from '@/i18n/coverage/byScreen/vi';
 import { readDeal } from '@/lib/firstLoanDeal';
-import { keepsLoanLineRoom, type LoanLineAnswer, LOAN_LINE_WAIT_MS, loanLineView, previewLoanDeal, SAMPLE_RATE, signupLoanDeal } from '@/lib/firstLoanLine';
+import { keepsLoanLineRoom, type LoanLineAnswer, loanLineView, previewLoanDeal, SAMPLE_RATE, signupLoanDeal } from '@/lib/firstLoanLine';
 import { interviewProblemOf, isInterviewScreen } from '@/lib/signupStuck';
 
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -394,7 +394,7 @@ describe('languages', () => {
    });
 
    it('never reads as a promise, and never as if the video could be left out', () => {
-      const all = [...drawn(45), ...Object.values(lists).flatMap((list) => drawn(45).map((text) => list[text] ?? ''))].join(' | ');
+      const all = [...drawn(), ...Object.values(lists).flatMap((list) => drawn().map((text) => list[text] ?? ''))].join(' | ');
       expect(all).toContain('usually');
       expect(all).not.toMatch(/approved|guarantee|offer|skip|optional|will get|limit/i);
    });
