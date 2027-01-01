@@ -483,10 +483,12 @@ export const viSignup: Record<string, string> = {
    'Need help?': 'Cần trợ giúp?',
    'Use phone number': 'Dùng số điện thoại',
    'Use phone or email': 'Dùng số điện thoại hoặc email',
+   // No text codes (phoneAuth.ts, SMS_CODES_ON): the log-in box leads to a link on Messenger. Drafts.
+   'We send a sign-in link to your Messenger.': 'Chúng tôi gửi link đăng nhập đến Messenger của bạn.',
+   'Get my sign-in link': 'Nhận link đăng nhập',
    // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
    'Use email': 'Dùng email',
-   'Please type your email. A phone number works only for logging in.':
-      'Vui lòng nhập email. Số điện thoại chỉ dùng để đăng nhập.',
+   'Please type your email. A phone number works only for logging in.': 'Vui lòng nhập email. Số điện thoại chỉ dùng để đăng nhập.',
    'Google sign-in did not finish. Try again, or get a code by email.':
       'Đăng nhập bằng Google chưa hoàn tất. Thử lại, hoặc nhận mã qua email.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':

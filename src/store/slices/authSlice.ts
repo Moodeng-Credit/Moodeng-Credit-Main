@@ -14,6 +14,7 @@ import { setLastUsedAuth } from '@/lib/lastUsedAuth';
 import { LAST_USED_AUTH_STORAGE_KEY } from '@/lib/lastUsedAuth';
 import { PENDING_SHARED_REQUEST_KEY } from '@/lib/pendingSharedRequest';
 import {
+   areSmsCodesOn,
    facebookPlaceholderEmail,
    generatePhoneUsername,
    guestPlaceholderEmail,
@@ -854,6 +855,9 @@ export const requestOtpCode = createAsyncThunk('auth/requestOtpCode', async (par
    const shouldCreateUser = mode === 'signup';
    // No new account by text code (phoneAuth.ts, SMS_SIGNUP_ON), whatever screen asked for it.
    if (shouldCreateUser && target.channel === 'sms' && !isSmsSignupEnabled()) throw new Error(SIGNUP_NEEDS_EMAIL_MESSAGE);
+
+   // No text codes at all (phoneAuth.ts, SMS_CODES_ON): the log-in box opens the Messenger link instead.
+   if (target.channel === 'sms' && !areSmsCodesOn()) throw new Error('Text codes are not available right now. Use your email instead.');
 
    const {
       data: { session: staleSession }

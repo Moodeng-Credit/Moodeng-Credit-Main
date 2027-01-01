@@ -228,10 +228,10 @@ describe('email first inside Facebook/Messenger', () => {
       expect(phone.type).toBe('tel');
       expect(container.textContent).toContain('+63');
       expect(container.textContent).toContain('or your number');
-      // The number box sends with an arrow inside it: no full-width "Text me a code" button, no label or helper.
-      const arrow = container.querySelector('button[aria-label="Text me a code"]') as HTMLButtonElement;
+      // The number box sends with an arrow inside it: no full-width button, no label or helper.
+      const arrow = container.querySelector('button[aria-label="Get my sign-in link"]') as HTMLButtonElement;
       expect(arrow.type).toBe('submit');
-      expect(buttonWithText('Text me a code')).toBeNull();
+      expect(buttonWithText('Get my sign-in link')).toBeNull();
       // The label stays for screen readers only.
       expect(container.querySelector('label[for="otp-input"]')?.className).toBe('sr-only');
       expect(container.querySelector('input[type="password"]')).toBeNull();
@@ -244,9 +244,9 @@ describe('email first inside Facebook/Messenger', () => {
       expect(container.querySelectorAll('button[aria-label="Continue with Facebook"]')).toHaveLength(0);
       const google = googleTile('Sign In with Google') as HTMLButtonElement;
       expect(isBefore(phone, google)).toBe(true);
-      // A Globe number shows "Globe ✓" inside the box.
+      // The link on Messenger works for every network, so the box names none.
       await type(phone, '0917 123 4567');
-      expect(container.textContent).toContain('Globe ✓');
+      expect(container.textContent).not.toContain('Globe');
       // Password sign-in is one step away, on the email screen.
       expect(buttonWithText('password')).toBeNull();
       await act(async () => (buttonWithText('email') as HTMLButtonElement).click());
@@ -258,7 +258,7 @@ describe('email first inside Facebook/Messenger', () => {
       window.localStorage.setItem('moodeng:last-auth-method', 'phone');
       try {
          await render(SignInPage, CHROME_ANDROID_UA);
-         expect(container.querySelector('button[aria-label="Text me a code"]')).not.toBeNull();
+         expect(container.querySelector('button[aria-label="Get my sign-in link"]')).not.toBeNull();
          expect(buttonWithText('Continue with Facebook')?.className).not.toContain('bg-[#1877F2]');
       } finally {
          window.localStorage.removeItem('moodeng:last-auth-method');

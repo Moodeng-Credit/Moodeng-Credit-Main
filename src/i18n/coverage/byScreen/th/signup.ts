@@ -501,10 +501,12 @@ export const thSignup: Record<string, string> = {
    'Need help?': 'ให้ช่วยไหม?',
    'Use phone number': 'ใช้เบอร์โทร',
    'Use phone or email': 'ใช้เบอร์โทรหรืออีเมล',
+   // No text codes (phoneAuth.ts, SMS_CODES_ON): the log-in box leads to a link on Messenger. Drafts.
+   'We send a sign-in link to your Messenger.': 'เราจะส่งลิงก์เข้าสู่ระบบไปที่ Messenger ของคุณ',
+   'Get my sign-in link': 'รับลิงก์เข้าสู่ระบบ',
    // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
    'Use email': 'ใช้อีเมล',
-   'Please type your email. A phone number works only for logging in.':
-      'กรุณากรอกอีเมล เบอร์โทรใช้ได้เฉพาะตอนเข้าสู่ระบบ',
+   'Please type your email. A phone number works only for logging in.': 'กรุณากรอกอีเมล เบอร์โทรใช้ได้เฉพาะตอนเข้าสู่ระบบ',
    'Google sign-in did not finish. Try again, or get a code by email.':
       'เข้าสู่ระบบด้วย Google ไม่เสร็จสมบูรณ์ ลองอีกครั้ง หรือรับรหัสทางอีเมล',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':

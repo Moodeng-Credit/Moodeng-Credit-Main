@@ -3,7 +3,7 @@ import { type ChangeEvent, type FormEvent, type JSX, useEffect, useMemo, useRef,
 import { ArrowLeft, CheckCircle2, HelpCircle, LoaderCircle, Mail, RefreshCcw } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -18,6 +18,7 @@ import { MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, useMessengerSigninOn } f
 import { describeOtpError } from '@/lib/otpErrors';
 import { clearPendingCode, type PendingCode, readPendingCode, savePendingCode } from '@/lib/pendingCode';
 import {
+   areSmsCodesOn,
    checkPhPhone,
    EMAIL_CODE_LENGTH,
    EMAIL_CODE_TTL_SECONDS,
@@ -216,6 +217,11 @@ export default function AuthVerifyCodePage(): JSX.Element {
    };
 
    const handleResend = async (create = false) => {
+      // A number typed here, and no text codes: the link on Messenger.
+      if (phone && !areSmsCodesOn()) {
+         navigate(MESSENGER_SIGNIN_PATH, { state: { phone, ask: true } });
+         return;
+      }
       setError(null);
       setNoAccount(false);
       setMessage(null);
@@ -251,6 +257,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
    };
 
    const messengerHelp = messengerSupportLinkProps('code_not_arrived');
+   const messengerLinkState = useMemo(() => ({ phone: knownPhone }), [knownPhone]);
    // A text code that never comes: someone whose only way in is this number can get a link on Messenger instead.
    const messengerSigninOn = useMessengerSigninOn();
    const showWayOut = resends >= WAY_OUT_AFTER_RESENDS || waitedSeconds >= WAY_OUT_AFTER_SECONDS;
@@ -260,6 +267,11 @@ export default function AuthVerifyCodePage(): JSX.Element {
          : isSms
            ? 'Not here yet? Look for a text from Unisoft, check your signal and Messages › Spam.'
            : 'Not here yet? Check Spam and Promotions.';
+
+   // Waiting here for a text that no longer comes (an old page, or a bookmark): their way in is the Messenger link.
+   if (knownPhone && !areSmsCodesOn()) {
+      return signingUp ? <Navigate to="/sign-up" replace /> : <Navigate to={MESSENGER_SIGNIN_PATH} replace state={messengerLinkState} />;
+   }
 
    return (
       <div className="min-h-screen bg-[#FBFAFD] px-4 py-4 text-[#040033] dark:bg-[#0D0B14] dark:text-[#F0EAFF] sm:px-6 sm:py-10">
@@ -350,8 +362,8 @@ export default function AuthVerifyCodePage(): JSX.Element {
                      // Codes come from UniSMS's shared sender, so every text shows "Unisoft" as the sender,
                      // which reads like a scam unless we say so first.
                      <p className="mt-3 rounded-2xl border border-[#DCC7FF] bg-[#F3EFFE] px-4 py-3 text-sm font-medium leading-5 text-[#3D2A63] dark:border-[#40354F] dark:bg-[#281b35] dark:text-[#E4D8F7]">
-                        <b>Look for a text from Unisoft.</b> That&apos;s the company that sends our codes, so it&apos;s safe to
-                        type the code here. Never share it with anyone.
+                        <b>Look for a text from Unisoft.</b> That&apos;s the company that sends our codes, so it&apos;s safe to type the
+                        code here. Never share it with anyone.
                      </p>
                   ) : (
                      <p className="mt-2 text-sm font-medium leading-5 text-[#70617F] dark:text-[#A89BB8]">
@@ -473,7 +485,10 @@ export default function AuthVerifyCodePage(): JSX.Element {
                            Get help on Messenger
                         </a>
                         <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2">
-                           <Link to={signingUp ? '/sign-up' : '/sign-in'} className="font-semibold text-[#6010D2] underline underline-offset-2 dark:text-[#C084FC]">
+                           <Link
+                              to={signingUp ? '/sign-up' : '/sign-in'}
+                              className="font-semibold text-[#6010D2] underline underline-offset-2 dark:text-[#C084FC]"
+                           >
                               Use Facebook instead
                            </Link>
                            {isSms ? (

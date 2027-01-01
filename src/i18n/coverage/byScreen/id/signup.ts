@@ -2,10 +2,11 @@
 export const idSignup: Record<string, string> = {
    'That code is wrong. Look at the newest text from Unisoft.': 'Kode salah. Lihat SMS terbaru dari Unisoft.',
    'New code sent. Use the newest text from Unisoft.': 'Kode baru terkirim. Pakai SMS terbaru dari Unisoft.',
-   'No signal. Keep this page open: your answer goes out by itself.': 'Tidak ada sinyal. Biarkan halaman ini terbuka: jawabanmu terkirim sendiri.',
+   'No signal. Keep this page open: your answer goes out by itself.':
+      'Tidak ada sinyal. Biarkan halaman ini terbuka: jawabanmu terkirim sendiri.',
    'Please tap an answer first.': 'Pilih jawaban dulu.',
    'Please write your answer first.': 'Tulis jawabanmu dulu.',
-   'Couldn\'t book that time. Check your signal and try again.': 'Waktu itu gagal dipesan. Cek sinyal lalu coba lagi.',
+   "Couldn't book that time. Check your signal and try again.": 'Waktu itu gagal dipesan. Cek sinyal lalu coba lagi.',
    'Type a smaller amount.': 'Ketik jumlah yang lebih kecil.',
    'Please write this in English so moo-lenders can read it.': 'Tulis ini dalam bahasa Inggris supaya moo-lender bisa membacanya.',
    'Have an invite code?': 'Punya kode undangan?',
@@ -355,7 +356,8 @@ export const idSignup: Record<string, string> = {
    'Opens our chat with your code in it. Just tap Send.': 'Membuka chat kami, kodemu sudah tertulis. Tinggal ketuk Kirim.',
    'Tap Send in our chat.': 'Ketuk Kirim di chat kami.',
    'Is the box empty? Paste the code first.': 'Kotaknya kosong? Tempel kodenya dulu.',
-   'Tap the button. Our chat opens with your code in it. Tap Send.': 'Ketuk tombolnya. Chat kami terbuka dan kodemu sudah tertulis. Ketuk Kirim.',
+   'Tap the button. Our chat opens with your code in it. Tap Send.':
+      'Ketuk tombolnya. Chat kami terbuka dan kodemu sudah tertulis. Ketuk Kirim.',
    'if it asks.': 'kalau diminta.',
    "Didn't work? Send this code to": 'Tidak berhasil? Kirim kode ini ke',
    'on Messenger:': 'di Messenger:',
@@ -399,10 +401,12 @@ export const idSignup: Record<string, string> = {
    'Need help?': 'Butuh bantuan?',
    'Use phone number': 'Pakai nomor HP',
    'Use phone or email': 'Pakai nomor HP atau email',
+   // No text codes (phoneAuth.ts, SMS_CODES_ON): the log-in box leads to a link on Messenger. Drafts.
+   'We send a sign-in link to your Messenger.': 'Kami kirim link masuk ke Messenger kamu.',
+   'Get my sign-in link': 'Ambil link masuk saya',
    // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
    'Use email': 'Pakai email',
-   'Please type your email. A phone number works only for logging in.':
-      'Ketik email Anda. Nomor HP hanya untuk masuk.',
+   'Please type your email. A phone number works only for logging in.': 'Ketik email Anda. Nomor HP hanya untuk masuk.',
    'Google sign-in did not finish. Try again, or get a code by email.':
       'Masuk dengan Google belum selesai. Coba lagi, atau minta kode lewat email.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':

@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
    rpc: vi.fn(),
    inPh: true,
    messengerSigninOn: false,
+   // Text codes: OFF in the app since 2027-01-02. The older tests keep them on; "a number at log-in" tests today's app.
+   smsCodes: true,
    // New accounts by text code: the app has this OFF since 2027-01-02. The older tests below keep it on, so the phone box's own
    // behaviour stays covered for the day it is switched back; "new accounts: no phone number" tests today's app.
    smsSignup: true
@@ -37,7 +39,7 @@ vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc
 vi.mock('@/lib/isLikelyPhilippines', () => ({ isLikelyPhilippines: () => h.inPh }));
 vi.mock('@/lib/phoneAuth', async (original) => {
    const real = await original<typeof import('@/lib/phoneAuth')>();
-   return { ...real, isSmsSignupEnabled: () => h.smsSignup && real.isSmsLoginEnabled() };
+   return { ...real, areSmsCodesOn: () => h.smsCodes, isSmsSignupEnabled: () => h.smsSignup && real.isSmsLoginEnabled() };
 });
 vi.mock('@/lib/messengerSignin', async (original) => ({
    ...(await original<typeof import('@/lib/messengerSignin')>()),
@@ -100,6 +102,7 @@ describe('PasswordlessAuthForm', () => {
                   }),
                   createElement(Route, { path: '/auth/verify-code', element: createElement(Where) }),
                   createElement(Route, { path: '/sign-in', element: createElement(PasswordlessAuthForm, { mode: props.mode, inApp }) }),
+                  createElement(Route, { path: '/auth/messenger', element: createElement(Where) }),
                   createElement(Route, { path: '/auth-success', element: createElement(Where) })
                )
             )
@@ -135,6 +138,7 @@ describe('PasswordlessAuthForm', () => {
       h.rpc.mockReset();
       h.inPh = true;
       h.smsSignup = true;
+      h.smsCodes = true;
       localStorage.clear();
       container = document.createElement('div');
       document.body.appendChild(container);
@@ -326,6 +330,49 @@ describe('PasswordlessAuthForm', () => {
          expect(offer()).toBeDefined();
          await type('0917123456');
          expect(offer()).toBeUndefined();
+      });
+   });
+
+   describe('a number at log-in: the link on Messenger, never a text (the app today)', () => {
+      beforeEach(() => {
+         h.smsSignup = false;
+         h.smsCodes = false;
+      });
+
+      it('the real switch is off, and the number box stays on log-in', async () => {
+         const real = await vi.importActual<typeof import('@/lib/phoneAuth')>('@/lib/phoneAuth');
+         expect(real.areSmsCodesOn()).toBe(false);
+         expect(real.isSmsLoginEnabled()).toBe(true);
+      });
+
+      it('goes straight on to the Messenger page with the number, and asks for no text', async () => {
+         await render({ mode: 'signin', at: '/sign-in' });
+         expect(container.textContent).toContain('We send a sign-in link to your Messenger.');
+         expect(container.textContent).not.toMatch(/text you|Text me/);
+         await type('09171234567');
+         expect(button('Get my sign-in link')).toBeDefined();
+         await submit();
+         expect(h.requestOtpCode).not.toHaveBeenCalled();
+         expect(where()).toBe('/auth/messenger {"phone":"+639171234567","ask":true}');
+      });
+
+      it('a Smart number works too: the link needs no network', async () => {
+         await render({ mode: 'signin', at: '/sign-in' });
+         await type('09181234567');
+         expect(container.textContent).not.toContain('Smart');
+         await submit();
+         expect(where()).toBe('/auth/messenger {"phone":"+639181234567","ask":true}');
+      });
+
+      it('a half-typed number goes nowhere, and an email still gets its code', async () => {
+         await render({ mode: 'signin', at: '/sign-in' });
+         await type('0917123');
+         await submit();
+         expect(container.textContent).toContain('Enter a Philippine mobile number, like 0917 123 4567.');
+         h.unwrap.mockResolvedValueOnce({ channel: 'email' });
+         await type('maria@example.com');
+         await submit();
+         expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'email', email: 'maria@example.com', mode: 'signin' });
       });
    });
 

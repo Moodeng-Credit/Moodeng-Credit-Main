@@ -8,29 +8,29 @@ import { useCallLesson } from '@/hooks/useCallLesson';
 import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
 import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
+
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { callLessonDue } from '@/lib/callLesson';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { previewLoanDeal, signupLoanDeal, useLoanAnswerSoon } from '@/lib/firstLoanLine';
-import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { ID_PATHS } from '@/lib/idTrack';
-import { isTikTokAccountEmail } from '@/lib/phoneAuth';
+import { areSmsCodesOn, isTikTokAccountEmail } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import type { WalletSetupPhase } from '@/lib/web3/openfort';
-
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
 import { ApprovedNextSteps, CONNECT_HIPPOS, StepCelebration, StepTrail } from '@/views/dashboard/components/connectKit';
 import ConnectStep, { type ConnectPage, LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
+import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
+import { useIdTrackStatus } from '@/views/indonesia/idFlow';
+import CallLessonStep from '@/views/onboarding/CallLessonStep';
 import ConnectLoading from '@/views/onboarding/ConnectLoading';
 import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
 import OnboardingBio from '@/views/onboarding/OnboardingBio';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import TikTokPhoneStep, { wasTikTokPhoneSkipped } from '@/views/onboarding/TikTokPhoneStep';
-import { useIdTrackStatus } from '@/views/indonesia/idFlow';
-import CallLessonStep from '@/views/onboarding/CallLessonStep';
-import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
 
 import type { ClosedKind } from '../../../supabase/functions/_shared/closedWords';
 
@@ -130,7 +130,8 @@ export default function ConnectBeforeKyc() {
    useEffect(() => {
       if (!isTikTok || !user) return;
       if (isPreview) return setPhoneState('needed');
-      if (wasTikTokPhoneSkipped(user.id)) return setPhoneState('done');
+      // No text codes (phoneAuth.ts, SMS_CODES_ON): that step could only fail, so it is left out.
+      if (!areSmsCodesOn() || wasTikTokPhoneSkipped(user.id)) return setPhoneState('done');
       let cancelled = false;
       void getSupabaseBrowserClient()
          .auth.getUser()
@@ -243,7 +244,13 @@ export default function ConnectBeforeKyc() {
             <WalletGrowPreview />
          ) : isPreview && new URLSearchParams(location.search).get('view') === 'approved' ? (
             // The request board's full-screen "You're approved!" with the steps left (RequestBoard).
-            <StepCelebration continueLabel="Apply now" image={CONNECT_HIPPOS.approved} onDone={() => undefined} subtitle="You can apply for your loan now." title="You’re approved! 🎉">
+            <StepCelebration
+               continueLabel="Apply now"
+               image={CONNECT_HIPPOS.approved}
+               onDone={() => undefined}
+               subtitle="You can apply for your loan now."
+               title="You’re approved! 🎉"
+            >
                <ApprovedNextSteps />
             </StepCelebration>
          ) : isPreview && new URLSearchParams(location.search).get('view') === 'celebrate' ? (
@@ -295,7 +302,10 @@ export default function ConnectBeforeKyc() {
                userId={user.id}
                withEmma={Boolean(user.hasReferral)}
                firstLoan={{
-                  answer: signupLoanDeal({ context: 'kyc', missedCall: Boolean(user.missedLastCall), callFirst: call.callFirst }, firstLoanAnswer)
+                  answer: signupLoanDeal(
+                     { context: 'kyc', missedCall: Boolean(user.missedLastCall), callFirst: call.callFirst },
+                     firstLoanAnswer
+                  )
                }}
                quiet={isPreview}
             />

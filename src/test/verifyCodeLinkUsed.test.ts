@@ -11,11 +11,17 @@ type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 // Tapping "Confirm Email" in the email (often in another browser) uses up the same one-time token,
 // so the code then fails in the tab left behind. That tab must point to the log-in instead of a dead end.
 const auth = vi.hoisted(() => ({
+   // Off in the app since 2027-01-02; the older text-code tests keep it on.
+   smsCodes: true,
    verifyOtpCode: vi.fn((args: unknown) => ({ type: 'verifyOtpCode', args })),
    requestOtpCode: vi.fn((args: unknown) => ({ type: 'requestOtpCode', args })),
    unwrap: vi.fn()
 }));
 vi.mock('@/store/slices/authSlice', () => ({ verifyOtpCode: auth.verifyOtpCode, requestOtpCode: auth.requestOtpCode }));
+vi.mock('@/lib/phoneAuth', async (original) => ({
+   ...(await original<typeof import('@/lib/phoneAuth')>()),
+   areSmsCodesOn: () => auth.smsCodes
+}));
 vi.mock('react-redux', () => ({ useDispatch: () => () => ({ unwrap: auth.unwrap }) }));
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseBrowserConfigured: () => true }));
 vi.mock('@/lib/postSignInPath', () => ({ getPostSignInPath: vi.fn(async () => '/dashboard') }));
@@ -70,6 +76,7 @@ describe('/auth/verify-code', () => {
    const where = () => container.querySelector('[data-testid="where"]')?.textContent;
 
    beforeEach(() => {
+      auth.smsCodes = true;
       auth.verifyOtpCode.mockClear();
       auth.requestOtpCode.mockClear();
       auth.unwrap.mockReset();
@@ -172,6 +179,19 @@ describe('/auth/verify-code', () => {
       expect(container.textContent).toContain('Already tapped Confirm Email in the email? Your account is ready.');
       const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'Log in');
       expect(link?.getAttribute('href')).toBe('/sign-in');
+   });
+
+   it('no text codes (the app today): an old "enter the code from the text" page leads to the Messenger link', async () => {
+      auth.smsCodes = false;
+      await render('/auth/verify-code?phone=%2B639171234567');
+      expect(where()).toBe('/auth/messenger');
+      expect(auth.requestOtpCode).not.toHaveBeenCalled();
+   });
+
+   it('no text codes: an email code page is as before', async () => {
+      auth.smsCodes = false;
+      await render('/auth/verify-code?email=maria%40example.com');
+      expect(container.querySelector('#verification-code')).not.toBeNull();
    });
 
    it('SMS: the number big in local format, the sender line, a 6-digit box that submits itself', async () => {

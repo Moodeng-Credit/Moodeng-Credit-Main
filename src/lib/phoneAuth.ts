@@ -220,6 +220,18 @@ export function isSmsLoginEnabled(): boolean {
 }
 
 /**
+ * Text codes: OFF since 2027-01-02 (owner: no more paying UniSMS). The app asks for no text anywhere. Someone who
+ * types their number to log in gets a sign-in link on the Messenger they connected instead (lib/messengerSignin), and
+ * the home page then asks them to add Facebook. true = codes by text as before (needs UniSMS credit).
+ */
+export const SMS_CODES_ON = false;
+
+/** Whether the app may text a code at all. The phone number box on log-in does not depend on it. */
+export function areSmsCodesOn(): boolean {
+   return SMS_CODES_ON;
+}
+
+/**
  * New accounts by text code: OFF since 2027-01-02 (owner). A lost or changed number locks the person out, and a new
  * account connects Facebook right after anyway. So sign-up offers Facebook and email (and the other sign-in buttons),
  * never a phone number. Signing IN with a number is untouched: that is isSmsLoginEnabled above.

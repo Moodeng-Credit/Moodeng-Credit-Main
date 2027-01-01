@@ -68,7 +68,7 @@ vi.mock('@/store/slices/authSlice', async (real) => ({
 vi.mock('@/components/ToastSystem/hooks/useToast', () => ({
    useToast: () => ({ showToast: () => undefined, showToastByConfig: () => undefined })
 }));
-vi.mock('@/lib/phoneAuth', async (real) => ({ ...(await real<object>()), isSmsLoginEnabled: () => true }));
+vi.mock('@/lib/phoneAuth', async (real) => ({ ...(await real<object>()), isSmsLoginEnabled: () => true, areSmsCodesOn: () => true }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
