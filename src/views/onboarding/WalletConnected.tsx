@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount, useDisconnect } from 'wagmi';
 
 import { PRE_KYC_CONNECT_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { ID_PATHS } from '@/lib/idTrack';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
@@ -20,6 +21,7 @@ import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { LoanStatus } from '@/types/loanTypes';
 import { ID_WALLET_RETURN_TO } from '@/views/indonesia/idFlow';
+import ConnectLoading from '@/views/onboarding/ConnectLoading';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 
 export default function WalletConnected() {
@@ -35,6 +37,7 @@ export default function WalletConnected() {
    const [loansLoading, setLoansLoading] = useState(true);
    const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
    const baseWalletLock = getBaseWalletLockStatus(user);
+   const walletAtSend = useWalletMadeAtSend();
    const connectedProvider = getWalletProviderFromConnector({
       connectorId: connector?.id,
       connectorName: connector?.name
@@ -181,6 +184,9 @@ export default function WalletConnected() {
       // An Openfort-locked borrower has a confirmed self-custodial wallet with no wagmi
       // connection — accept it here instead of demanding a Base Account.
       if (!baseWalletLock.isConfirmedBorrowerWallet && !isConnectedBaseAccount) {
+         // Wallet last: none is missing, hers is made when she sends her request.
+         if (walletAtSend.isLoading) return <ConnectLoading />;
+         if (walletAtSend.later) return <Navigate to={PRE_KYC_CONNECT_PATH} replace state={{ returnTo }} />;
          return (
             <FailureView
                title={baseWalletLock.hasStoredWallet ? 'Confirm Your Base Account' : 'Wallet Not Added'}

@@ -1,5 +1,12 @@
 // Vietnamese for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viRepay: Record<string, string> = {
+   'Your wallet is not ready yet': 'Ví của bạn chưa sẵn sàng',
+   'Your request is saved.': 'Yêu cầu của bạn đã được lưu.',
+   'This is taking too long. Your request is saved.': 'Việc này mất quá lâu. Yêu cầu của bạn đã được lưu.',
+   'Still working. Keep this page open.': 'Vẫn đang làm. Hãy giữ trang này mở.',
+   'No wallet yet': 'Chưa có ví',
+   'We make it when you send a loan request.': 'Chúng tôi tạo ví khi bạn gửi yêu cầu vay.',
+   'Your loan shows here when it arrives': 'Khoản vay sẽ hiện ở đây khi đến',
    'Here to borrow instead?': 'Bạn muốn vay cơ?',
    'We could not load your loans': 'Không tải được khoản vay của bạn',
    'Nothing here': 'Không có gì ở đây',
