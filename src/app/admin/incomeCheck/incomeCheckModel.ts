@@ -585,10 +585,18 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
    }
 };
 
+/** Questions that got other words: the team reads older and newer answers side by side. */
+const REWORDED = {
+   band: 'Asked as “before deductions” since Jan 2, 2027. Before that: “How much comes in each month?”',
+   debts: 'Asked as “any loan, lending app or pay-later” since Jan 2, 2027. Before that: “Do you owe money to anyone right now?”'
+};
 const titleOf = (card: string, a: IntakeAnswers, reads: IntakeReads, appCard: string | null): string => {
    // FULL LIST: "How long in this job?" is a saved answer too (its plain title, no ** marks).
    if (card === 'jobstart') return a.work === 'sell' ? 'How long have you sold?' : 'How long in this job?';
    if (!isCardId(card)) return card;
+   // Asked in other words until Jan 2, 2027 (REWORDED): a name that is true for both.
+   if (card === 'band' && a.work === 'job') return 'Pay in a month';
+   if (card === 'debts') return 'Loans and debts';
    if (card === 'appdebt' && appCard) return appCard === 'rich' ? UI.appTitleRich.en : CARD_COPY.appdebt.title.en;
    try {
       return cardTitle(card, a, 'en', reads);
@@ -635,6 +643,7 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
                   : appCard === 'standard'
                     ? 'Asked the standard version'
                     : undefined;
+         if (card === 'debts' || (card === 'band' && a.work === 'job')) line.note = REWORDED[card];
          if (route && isCardId(card) && !route.has(card)) line.note = OFF_ROUTE_NOTE;
          return line;
       });
