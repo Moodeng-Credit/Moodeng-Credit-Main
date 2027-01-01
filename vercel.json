@@ -99,6 +99,7 @@
     },
     { "handle": "filesystem" },
     { "src": "^/assets(?:-br)?/.*$", "status": 404 },
+    { "src": "^/kept-files\\.json$", "status": 404 },
     { "src": "^/.*$", "dest": "/index.html" },
     { "handle": "hit" },
     {

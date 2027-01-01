@@ -84,6 +84,12 @@ jobs:
       - name: Get the build ready for Cloudflare
         run: node scripts/cloudflare-dist.mjs
 
+      # Pages that are open during a release still find their own files. Never stops a release.
+      - name: Carry the files of the last builds
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node scripts/keep-earlier-files.mjs
+
       # bandBoxes.ts is the one file the worker needs from outside its own folder: the picture cutter and the Supabase
       # functions cut the same strips from it. Without it the upload can't put the worker together.
       - name: Hand the finished site to the upload

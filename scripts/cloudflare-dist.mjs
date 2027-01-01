@@ -21,6 +21,9 @@ lines.push(
    '/assets/*',
    '  ! Cache-Control',
    `  Cache-Control: ${YEAR}`,
+   // What the next build reads (scripts/keep-earlier-files.mjs): always the live one.
+   '/kept-files.json',
+   '  Cache-Control: no-store',
    '/manifest.webmanifest',
    '  ! Content-Type',
    '  Content-Type: application/manifest+json'
