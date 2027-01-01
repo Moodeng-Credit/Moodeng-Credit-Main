@@ -103,13 +103,11 @@ describe('home worklist rules', () => {
          why: 'No yes or no yet',
          href: `/admin/income-docs?doc=${id}`
       });
-      const got = paperGroup({ key: 'income-docs', title: 'Income papers', seeAllHref: '/admin/income-docs' }, [
-         paper('a', 'u1'),
-         paper('b', 'u2'),
-         paper('c', 'u1'),
-         paper('d', 'u1'),
-         paper('e', null)
-      ]);
+      const got = paperGroup(
+         { key: 'income-docs', title: 'Income papers', seeAllHref: '/admin/income-docs' },
+         [paper('a', 'u1'), paper('b', 'u2'), paper('c', 'u1'), paper('d', 'u1'), paper('e', null)],
+         NOW
+      );
       expect(got.items.map((item) => [item.id, item.detail])).toEqual([
          ['a', '3 papers · No yes or no yet'],
          ['b', 'No yes or no yet'],

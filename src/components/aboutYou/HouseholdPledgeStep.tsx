@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Check, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -14,6 +14,7 @@ const ART = '/hippos/about-you/just-you.webp';
 
 const COPY = {
    en: {
+      needed: 'Still needed:',
       title: 'Just you',
       subtitle: 'Two promises.',
       onlyMe: 'This account is only for me. I won’t borrow for someone else (no mule accounts).',
@@ -26,6 +27,7 @@ const COPY = {
       error: 'Couldn’t save. Try again.'
    },
    fil: {
+      needed: 'Kailangan pa:',
       title: 'Ikaw lang',
       subtitle: 'Dalawang pangako.',
       onlyMe: 'Akin lang ang account na ito. Hindi ako uutang para sa iba (bawal ang mule account).',
@@ -38,6 +40,7 @@ const COPY = {
       error: 'Hindi na-save. Subukan ulit.'
    },
    id: {
+      needed: 'Masih perlu diisi:',
       title: 'Hanya kamu',
       subtitle: 'Dua janji.',
       onlyMe: 'Akun ini hanya untukku. Aku tidak akan meminjam untuk orang lain (bukan akun joki).',
@@ -50,6 +53,7 @@ const COPY = {
       error: 'Gagal menyimpan. Coba lagi.'
    },
    th: {
+      needed: 'ยังขาด:',
       title: 'คุณคนเดียว',
       subtitle: 'สัญญาสองข้อ',
       onlyMe: 'บัญชีนี้เป็นของฉันคนเดียว ฉันจะไม่กู้แทนคนอื่น (ไม่ใช่บัญชีม้า)',
@@ -62,6 +66,7 @@ const COPY = {
       error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง'
    },
    vi: {
+      needed: 'Vẫn còn thiếu:',
       title: 'Chỉ mình bạn',
       subtitle: 'Hai lời hứa.',
       onlyMe: 'Tài khoản này chỉ của tôi. Tôi sẽ không vay hộ người khác (không tài khoản mượn danh).',
@@ -130,8 +135,20 @@ export default function HouseholdPledgeStep({
 
    const ready = agreed && declared !== null && (!declared || cleanWho(who).length >= 2);
 
+   /** What is still open, in the card's own words, or null. */
+   const missing = declared === null ? copy.question : declared && cleanWho(who).length < 2 ? copy.who : agreed ? null : copy.agree;
+   const [asked, setAsked] = useState(false);
+   const spot = useRef<HTMLDivElement>(null);
+   const tickSpot = useRef<HTMLLabelElement>(null);
+
    const finish = async () => {
-      if (!ready || busy || declared === null) return;
+      if (busy) return;
+      if (!ready || declared === null) {
+         // Never a grey button that says nothing: what is missing, and there it is.
+         setAsked(true);
+         (missing === copy.agree ? tickSpot : spot).current?.scrollIntoView?.({ block: 'center' });
+         return;
+      }
       const pledge = { declared, who: declared ? cleanWho(who) : '' };
       if (!signedIn) {
          parkHouseholdPledge(pledge);
@@ -168,7 +185,10 @@ export default function HouseholdPledgeStep({
                </ul>
                <PayOnlyInApp />
 
-               <div className="flex flex-col gap-2">
+               <div
+                  className={`flex flex-col gap-2 ${asked && missing && missing !== copy.agree ? 'rounded-[16px] outline outline-2 outline-offset-4 outline-[#c2410c]' : ''}`}
+                  ref={spot}
+               >
                   <span className={label}>{copy.question}</span>
                   <div aria-label={copy.question} className="grid grid-cols-2 gap-2" role="radiogroup">
                      {([false, true] as const).map((v) => (
@@ -198,7 +218,12 @@ export default function HouseholdPledgeStep({
                   ) : null}
                </div>
 
-               <label className="flex cursor-pointer items-center gap-3 rounded-[14px] border-2 border-[#e2dcee] px-3 py-3 dark:border-[#3a2d4f]">
+               <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-[14px] border-2 px-3 py-3 ${
+                     asked && missing === copy.agree ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
+                  }`}
+                  ref={tickSpot}
+               >
                   <input
                      checked={agreed}
                      className="size-5 shrink-0 accent-[#6b55f7]"
@@ -210,7 +235,16 @@ export default function HouseholdPledgeStep({
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
-               <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
+               {asked && missing ? (
+                  <p
+                     className="text-center text-[14px] font-semibold text-[#c2410c] dark:text-[#ffb38a]"
+                     data-testid="pledge-missing"
+                     role="alert"
+                  >
+                     <span>{copy.needed}</span> <span>{missing}</span>
+                  </p>
+               ) : null}
+               <PrimaryButton busy={busy} disabled={busy} onClick={() => void finish()}>
                   {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.agree}
                </PrimaryButton>
             </div>

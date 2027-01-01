@@ -1,5 +1,10 @@
 // Vietnamese for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'Bạn bận? Nhắn cho chúng tôi để đổi giờ',
+   'Go to my dashboard': 'Đến trang của tôi',
+   'This code is too old': 'Mã này đã hết hạn',
+   'We took the first 6. Message us to send the rest.': 'Chúng tôi lấy 6 tệp đầu tiên. Nhắn cho chúng tôi để gửi phần còn lại.',
+   'We took the first 6. Please add the rest too.': 'Chúng tôi lấy 6 tệp đầu tiên. Hãy thêm phần còn lại nữa.',
    // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
    'Add everything at once': 'Thêm tất cả một lần',
    'All your screenshots, any order. We sort them.': 'Mọi ảnh chụp màn hình, thứ tự nào cũng được. Chúng tôi sẽ sắp xếp.',
