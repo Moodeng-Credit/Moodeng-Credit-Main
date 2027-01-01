@@ -45,6 +45,7 @@ import {
 } from './incomeCard.ts';
 import { docMonthlyPhp, ladderForMonthlyPhp, saidIncome } from './incomeLadder.ts';
 import { summaryOn, SUMMARY_SWITCH, writeSummary } from './plainSummary.ts';
+import { keepPosted, postedCard } from './postedCard.ts';
 import { limitWords, type ProofPostInput, proofPostText, summaryFacts } from './proofPost.ts';
 import { isPlacedBand, saidPay, saidPayCode } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
@@ -3458,6 +3459,19 @@ export const resultPost = (body: string, about: { who: string; whoLine?: string;
    return `${lines.filter(Boolean).join('\n')}\n\n${body}`.slice(0, 3900);
 };
 
+/** Their pre-screening card in the other group while nobody has decided it, or null. Pure. */
+export const openScreeningCard = (row: unknown, resultChat: unknown): { chat: number | string; msg: number } | null => {
+   const r = row as { team_card?: { chat?: number | string; msg?: number } | null; team_decision?: string | null } | null;
+   const card = r?.team_card;
+   return card?.chat && card.msg && !r?.team_decision && String(card.chat) !== String(resultChat) ? { chat: card.chat, msg: card.msg } : null;
+};
+/** The one line in the group that does not get the card: how the paper ended, never the result again. Who it is only for is not how it ended. Pure. */
+export const paperReadLine = (result: string): string => {
+   const lines = result.split('\n').map((l) => l.trim()).filter(Boolean);
+   const said = lines.find((l) => l !== BLOCKED_LINE && l !== TEAM_ONLY_LINE && !l.endsWith(CANNOT_REQUEST_LINE)) ?? lines[0] ?? 'see the result';
+   return `📄 Paper read: ${said}`.slice(0, 300);
+};
+
 /** The note messengerPhotoIntake.ts puts on income documents made from photos sent in the Messenger chat. */
 export const MESSENGER_PHOTO_NOTE = 'Sent on Messenger';
 /**
@@ -3751,9 +3765,14 @@ export const analyseIncomeDocument = async (
    const unasked = row.note === MESSENGER_PHOTO_NOTE_UNASKED;
    let pingId: number | undefined;
    let pingLost = false;
+   // The first post of this paper, when it went out before: read again by itself, a second call for the same paper, or the
+   // password they typed. It is never sent twice, nor are the files: this read answers under it.
+   const first = chat?.value ? await postedCard(supabase, 'income_first', id, chat.value) : null;
+   pingId = first?.message;
    // Read again: the ping and the files went out the first time, so the result says whose paper it is instead.
-   let announced = retry > 0;
-   let filesSent = retry > 0;
+   const seenBefore = !!first || retry > 0 || !!opts.typedPassword;
+   let announced = seenBefore;
+   let filesSent = seenBefore;
    const uploads: TelegramUpload[] = [];
    // The files themselves, under the ping, so the team opens them inside Telegram (once, after the ping).
    const sendFiles = async () => {
@@ -3767,7 +3786,8 @@ export const analyseIncomeDocument = async (
       if (chat?.value) {
          try {
             const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] })) as { message_id?: number } | undefined;
-            pingId = sent?.message_id;
+            pingId = sent?.message_id || undefined;
+            await keepPosted(supabase, 'income_first', id, chat.value, sent, ping);
          } catch (err) {
             pingLost = true;
             console.error('income doc ping failed', err);
@@ -3783,30 +3803,35 @@ export const analyseIncomeDocument = async (
    // that links to the same Admin page.
    // Telegram: always a link to this document + the resend link; Approve / Reject unless it already
    // approved itself (a resend ask can still be approved anyway, like on the admin page).
-   // Pre-screened in the last 14 days: the result also goes under their card in the Pre Screening group
-   // (George 2026-11-23: the team looks there), with the same Approve / Reject as the Approvals & Risk copy
-   // (George 2026-12-12: he read the result there and found nothing to tap). Whichever card is tapped first
-   // decides; the other one says who decided it.
+   // One card for one paper (2027-01-01): the full result used to go to both groups, a second apart, and a decision on one copy
+   // left the other one open. While their pre-screening card waits for a decision the one card goes under it: the team looks
+   // there (George 2026-11-23) and taps there (George 2026-12-12), and the paper's own thread gets one line. Otherwise the card
+   // goes under the paper's first post, as always.
    const { data: psRow } = await supabase
       .from('pre_screenings')
-      .select('team_card')
+      .select('team_card, team_decision')
       .eq('user_id', row.user_id)
       .gte('created_at', new Date(Date.now() - 14 * 86400_000).toISOString())
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-   const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
+   const psCard = openScreeningCard(psRow, chat?.value);
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting, headed = false) => {
       await announce();
-      const text = headed ? withoutRowCodes(body) : resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
-      if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
-         const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
-         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
+      const clean = withoutRowCodes(body);
+      const text = headed ? clean : resultPost(clean, { who, whoLine, loanLine }, retry || (seenBefore && !pingId) ? 'read again' : pingLost ? 'lost' : 'posted');
+      const keyboard = [...incomeDocKeyboard(id, decide, row.user_id), resendRow];
+      if (psCard) {
+         await sendTelegramMessage(psCard.chat, text, { replyToMessageId: psCard.msg, inlineKeyboard: keyboard }).catch((err) =>
             console.error('income doc result under pre-screening failed', err)
          );
-      }
-      if (chat?.value) {
-         await sendTelegramMessage(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: [...incomeDocKeyboard(id, decide, row.user_id), resendRow] }).catch((err) =>
+         if (chat?.value) {
+            await sendTelegramMessage(chat.value, `${paperReadLine(clean)}\nThe card is under their pre-screening card.`, { replyToMessageId: pingId }).catch((err) =>
+               console.error('income doc line failed', err)
+            );
+         }
+      } else if (chat?.value) {
+         await sendTelegramMessage(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: keyboard }).catch((err) =>
             console.error('income doc result failed', err)
          );
       }

@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 
 import type { PathFacts } from './personPath.ts';
 import { personPath } from './personPath.ts';
-import { keptQuietLine, postQueue, type QueuePerson, queuePost, queueSlot, withKeptQuiet } from './queuePost.ts';
+import { changeLines, isFullSlot, keptQuietLine, oursChange, postQueue, type QueuePerson, queuePost, queueSlot, readLastList, withKeptQuiet } from './queuePost.ts';
 import { type Gaps, missingOf, openItems, pathWithItems } from './stuckItems.ts';
 
 const NOW = Date.parse('2026-12-28T05:00:00Z'); // 12 PM in Bangkok
@@ -236,9 +236,13 @@ Deno.test('sent once per slot, only when it is on, and a fault never stops the c
    assertEquals(await postQueue(svc, all, paths, NOW, send), 'sent');
    assertEquals(await postQueue(svc, all, paths, NOW + 60_000, send), 'already sent');
    settings.queue_post_chat_id = '-2';
-   assertEquals(await postQueue(svc, all, paths, NOW + 6 * 3_600_000, send), 'sent');
+   // 6 PM, the same people: no post, and it is not asked again in this slot.
+   assertEquals(await postQueue(svc, all, paths, NOW + 6 * 3_600_000, send), 'nothing changed');
+   assertEquals(await postQueue(svc, all, paths, NOW + 6 * 3_600_000, send), 'already sent');
+   // 6 AM: everybody, whatever changed.
+   assertEquals(await postQueue(svc, all, paths, NOW + 18 * 3_600_000, send), 'sent');
    assertEquals(sent, ['-1', '-2']);
-   assertEquals(await postQueue(svc, all, paths, NOW + 12 * 3_600_000, () => Promise.reject(new Error('Telegram is down'))), 'failed');
+   assertEquals(await postQueue(svc, all, paths, NOW + 42 * 3_600_000, () => Promise.reject(new Error('Telegram is down'))), 'failed');
 });
 
 Deno.test('the four times a day are those of the cron', () => {
@@ -359,4 +363,65 @@ Deno.test('two or more serious warnings: still in our move, by waiting time, and
    assert(alone?.text.endsWith('1. Rey Salas · 12 days · yes or no after the call · 2 warnings'), alone?.text);
    // Rejected since: not ours any more
    assertEquals(textOf({ ...warned, stage: 'closed', blocker: 'rejected', whose: 'nobody' }), '');
+});
+
+Deno.test('between two mornings: only when "your move" changed, and what changed comes first', async () => {
+   const settings: Record<string, string> = { queue_post: 'on', prescreen_chat_id: '-1' };
+   const sent: string[] = [];
+   const counted: string[] = [];
+   const svc = {
+      from: (table: string) => {
+         if (table === 'team_post_counts') {
+            // deno-lint-ignore no-explicit-any
+            const q: any = { then: (ok: (r: unknown) => void) => ok({ data: [], error: null }) };
+            for (const f of ['select', 'eq', 'not', 'lt']) q[f] = () => q;
+            q.gte = (_: string, from: string) => (counted.push(from), q);
+            return q;
+         }
+         const rows = table === 'users' ? [{ id: id(2), display_name: 'Ben Cruz', username: null }] : Object.entries(settings).map(([key, value]) => ({ key, value }));
+         return {
+            select: () => ({ in: () => Promise.resolve({ data: rows, error: null }) }),
+            upsert: (row: { key: string; value: string }) => Promise.resolve(((settings[row.key] = row.value), { error: null }))
+         };
+      }
+   };
+   // deno-lint-ignore no-explicit-any
+   const send = ((_chat: string, text: string) => Promise.resolve(sent.push(text))) as any;
+   const ana = person(1, 'Ana Reyes', 'decision', 30, { whose: 'us' });
+   const ben = person(2, 'Ben Cruz', 'decision', 5, { whose: 'us' });
+   const cara = person(3, 'Cara Lim', 'asked', 5);
+   const H = 3_600_000;
+   const post = (at: number, ...all: QueuePerson[]) => postQueue(svc, all, new Map(), at, send);
+   assertEquals(await post(NOW, ana, ben, cara), 'sent');
+   assertEquals(JSON.parse(settings.queue_post_ours), { at: '2026-12-28T05:00:00.000Z', ids: [id(1), id(2)] });
+   // Somebody new in "their move" only: nothing for the team.
+   assertEquals(await post(NOW + 6 * H, ana, ben, cara, person(4, 'Dan Uy', 'asked', 1)), 'nothing changed');
+   // 12 AM: Ben is off the list, Ella is new. His name comes from his account.
+   assertEquals(await post(NOW + 12 * H, ana, cara, person(5, 'Ella Go', 'decision', 1, { whose: 'us' })), 'sent');
+   assert(sent[1].startsWith('🚦 The queue · Tue 29 Dec, 12:00 AM\n2 need you · 1 waits on them\n🆕 New: Ella Go\n✅ Done: Ben Cruz\n\n👉 Your move'), sent[1]);
+   // What was kept quiet is counted from the last list that went out, not from the slot that said nothing.
+   assertEquals(counted, ['2026-12-27T23:00:00.000Z', '2026-12-28T05:00:00.000Z']);
+   // 6 AM: the whole list, no "new" above it.
+   assertEquals(await post(NOW + 18 * H, ana), 'sent');
+   assert(!sent[2].includes('Done:') && sent[2].includes('1. Ana Reyes'), sent[2]);
+});
+
+Deno.test('what changed, in words', () => {
+   assertEquals(oursChange(['a', 'b'], ['b', 'a']), null);
+   assertEquals(oursChange(['a', 'b'], ['b', 'c']), { fresh: ['c'], done: ['a'] });
+   const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+   assertEquals(changeLines({ fresh: many, done: [] }, (x) => x.toUpperCase()), '\n🆕 New: A, B, C, D, E, F, +2 more');
+   assertEquals(changeLines({ fresh: [], done: ['a', 'b'] }, () => null), '\n✅ Done: 2');
+   assertEquals([readLastList(''), readLastList('{"at":"x","ids":[]}'), readLastList('null')], [null, null, null]);
+   assertEquals(['2026-12-27T23:00:00Z', '2026-12-28T05:00:00Z'].map(isFullSlot), [true, false]);
+});
+
+Deno.test('who waits on themselves for over two days is counted, never named', () => {
+   const old = (n: number, name: string, more: Partial<QueuePerson> = {}) => person(n, name, 'asked', 70, more);
+   const text = textOf(person(1, 'Ana Reyes', 'asked', 5), old(2, 'Ben Cruz'), old(3, 'Cara Lim'), old(4, 'In Interview', { stage: 'interview_open' }));
+   assert(text.includes('• Ana Reyes · 5 h · 1 missing\n2 more wait on them for over 2 days: Admin → Stuck people'), text);
+   assert(!text.includes('Ben Cruz'));
+   const ours = person(9, 'Bea Lim', 'decision', 5, { whose: 'us' });
+   assert(textOf(ours, old(2, 'Ben Cruz')).includes('⏳ Their move (the app reminds them)\n1 waits on them for over 2 days: Admin → Stuck people'));
+   assert(!textOf(ours).includes('Their move'));
 });

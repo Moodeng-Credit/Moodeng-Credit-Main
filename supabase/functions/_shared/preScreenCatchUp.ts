@@ -126,11 +126,11 @@ export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolea
 export async function gaveUpRows(svc: SupabaseClient, now = Date.now()) {
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, name, status, score, created_at, sent_at')
+      .select('id, name, status, score, created_at, sent_at, user_id')
       .is('team_decision', null)
       .gte('ai_retries', MAX_TRIES)
       .gte('created_at', new Date(now - CATCH_UP_DAYS * DAY).toISOString())
       .order('created_at', { ascending: true })
       .limit(30);
-   return (data ?? []) as Array<{ id: string; name: string; status: string; score: number | null; created_at: string; sent_at: string | null }>;
+   return (data ?? []) as Array<{ id: string; name: string; status: string; score: number | null; created_at: string; sent_at: string | null; user_id: string | null }>;
 }

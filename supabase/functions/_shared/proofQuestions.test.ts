@@ -5,7 +5,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import { loadPaperAnswers, paperAnswerLine, paperAnswersForAi } from './paperAnswers.ts';
 import { nextRound, parseProofQuestions, plainReadyAsks, type ProofAsk, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
-import { pingProofRequest, readProofAnswers, recheckProof } from './proofRequests.ts';
+import { pingProofRequest, readProofAnswers, recheckProof, rereadProof } from './proofRequests.ts';
 
 const ID = '00000000-0000-0000-0000-0000000000b1';
 const ITEMS = [
@@ -90,7 +90,7 @@ Deno.test('our own check found something open and the model asked nothing: our w
 
 type Row = Record<string, unknown> & { status: string; submit_count: number; ai_ask: ProofAsk | null };
 const PAPER_WISH = { ready: null, team: 'half a month', en: 'Can you send the Nov 1-15 payslip?', local: null, kind: 'file', item: 'papers_bill' };
-const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o: { asks?: unknown[]; rejected?: boolean; geminiDown?: boolean; deepseekDown?: boolean; worry?: string; decidedMeanwhile?: boolean } = {}) => {
+const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o: { asks?: unknown[]; rejected?: boolean; geminiDown?: boolean; deepseekDown?: boolean; worry?: string; decidedMeanwhile?: boolean; refs?: Array<Record<string, unknown>> } = {}) => {
    const row: Row = { id: ID, user_id: 'u1', token: 't', items: ITEMS, answers: { q_job: { text: 'Cook' } }, files: [], status: 'submitted', submit_count: 1, created_by: 'Emma', ai_ask: null, ...over };
    const updates: Array<Record<string, unknown>> = [];
    const posts: string[] = [];
@@ -108,6 +108,13 @@ const world = async (over: Partial<Row>, go: (svc: never) => Promise<unknown>, o
                return null;
             }
             return { ...row, user: { market: null, loan_access_status: o.rejected ? 'rejected' : 'approved' } };
+         }
+         if (table === 'admin_message_refs') {
+            const refs = o.refs ?? [];
+            const hit = refs.filter((r) => eqs.every(([k, v]) => r[k] === v));
+            if (op === 'insert') refs.push(payload);
+            else if (op === 'update') for (const r of hit) Object.assign(r, payload);
+            return hit.at(-1) ?? null;
          }
          if (table === 'users') return { username: 'ana', display_name: 'Ana R' };
          if (table === 'telegram_bot_settings') return single ? { value: '-100' } : [{ key: 'kyc_alert_chat_id', value: '-100' }];
@@ -233,4 +240,28 @@ Deno.test('sign-up answers in plain words, and nothing at all when there are non
    for (const bad of [null, {}, { kind: 'x', option: 'y', php: 1 }, { kind: 'sender', option: 'nope', php: 1 }]) assertEquals(paperAnswerLine(bad as never), null);
    assertEquals(paperAnswersForAi([]), {});
    assertEquals(await loadPaperAnswers({ from: () => { throw new Error('no table'); } }, 'x'), []);
+});
+
+t('the same send read twice: one post. Nothing new = silence, a new colour = that post is edited, their answers or a new send = a new post', async () => {
+   const refs: Array<Record<string, unknown>> = [];
+   const told = (w: { posts: string[] }) => w.posts.filter((p) => p.includes('"chat_id":"-100"')).map((p) => JSON.parse(p) as { message_id?: number; text: string });
+   const first = told(await world({}, (s) => pingProofRequest(s, ID), { refs }));
+   assertEquals([first.length, first[1].text.split('\n')[0], refs.length], [2, "🟡 AI read of Ana R's proof (not a decision)", 1]);
+   // Read again, the same outcome: the AI's own words are no news.
+   const same = told(await world({}, (s) => rereadProof(s as never, ID), { refs }));
+   assertEquals([same.length, refs.length], [0, 1]);
+   // Another colour: the post itself changes.
+   const other = told(await world({}, (s) => rereadProof(s as never, ID), { refs, worry: 'serious' }));
+   assertEquals([other.length, other[0].message_id, other[0].text.split('\n')[0]], [1, 1, "🔴 AI read of Ana R's proof (not a decision)"]);
+   assertEquals([refs.length, String(refs[0].original_text).startsWith('🔴')], [1, true]);
+   // A read that fails afterwards does not take the good one back.
+   assertEquals(told(await world({}, (s) => rereadProof(s as never, ID), { refs, geminiDown: true })).length, 0);
+   // They answered: a post of its own. Read again after that: the answers stay on it.
+   const answers = told(await world({ ai_ask: ANSWERED }, (s) => readProofAnswers(s, ID), { refs, worry: 'serious' }));
+   assertEquals([answers.length, answers[0].message_id, refs.length], [1, undefined, 2]);
+   const after = told(await world({ ai_ask: ANSWERED }, (s) => rereadProof(s as never, ID), { refs, worry: 'none' }));
+   assert(after.length === 1 && after[0].message_id === 1 && after[0].text.includes('My sister Liza'), JSON.stringify(after));
+   // A new send: its own post.
+   const second = told(await world({ submit_count: 2 }, (s) => pingProofRequest(s, ID), { refs }));
+   assertEquals([second.length, second[1].message_id, refs.at(-1)?.ref_id], [2, undefined, `${ID}:2`]);
 });

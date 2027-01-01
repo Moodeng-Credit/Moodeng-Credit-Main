@@ -7,6 +7,9 @@
 // list, their move = who stopped in the last 48 hours. How many things are missing = its red buttons (stuckItems.ts). Nobody is messaged and nothing is decided. Never in the post: a person's own
 // words, a warning, health. The 09:10 post (stuckPeople.ts) keeps the long story of the last 7 days.
 //
+// The whole list comes once a day, at 6 AM. At 12 PM, 6 PM and 12 AM it only comes when "your move" is not what the last
+// list said (somebody new, somebody done), and then says that first (2027-01-01: four times a day the same people).
+//
 // Switch: telegram_bot_settings.queue_post. Chat: queue_post_chat_id, else the pre-screening group, where the 09:10 post is.
 import { adminProfileUrl } from './adminProfile.ts';
 import { onBoard, type StuckPerson } from './closeBoard.ts';
@@ -100,20 +103,41 @@ const toDo = (p: QueuePerson, us: readonly OpenItem[], callDone: boolean): strin
 /** " · 2 warnings" on who looks like a no: how many, never which. */
 const warned = (p: QueuePerson) => (looksLikeNo(p) ? ` · ${warningsOf(p).length} warnings` : '');
 
-/** missing = how many people we wait on, past the interview. */
-export type QueuePost = RichText & { keyboard: TelegramInlineKeyboard; people: number; ours: number; missing: number };
+/** missing = how many people we wait on, past the interview. mine = everybody in "your move", also who did not fit. */
+export type QueuePost = RichText & { keyboard: TelegramInlineKeyboard; people: number; ours: number; missing: number; mine: string[] };
+
+/** Who came into "your move" since the last list, and who left it. */
+export type QueueChange = { fresh: string[]; done: string[] };
+/** before = the ids of the last list. null = the same people: nothing to tell. Pure. */
+export const oursChange = (before: readonly string[], now: readonly string[]): QueueChange | null => {
+   const fresh = now.filter((id) => !before.includes(id));
+   const done = before.filter((id) => !now.includes(id));
+   return fresh.length || done.length ? { fresh, done } : null;
+};
+const CHANGE_NAMES = 6;
+/** "\n🆕 New: Ana Reyes, Ben Cruz", "\n✅ Done: Cara Lim"; a name we can't find is only counted. Pure. */
+export const changeLines = (change: QueueChange, name: (id: string) => string | null | undefined): string =>
+   ([['🆕 New', change.fresh], ['✅ Done', change.done]] as const)
+      .filter(([, ids]) => ids.length)
+      .map(([head, ids]) => {
+         const names = ids.map(name).filter((n): n is string => Boolean(n)).slice(0, CHANGE_NAMES);
+         const left = ids.length - names.length;
+         return `\n${head}: ${[...names, left ? (names.length ? `+${left} more` : String(left)) : ''].filter(Boolean).join(', ')}`;
+      })
+      .join('');
 
 /** The post. null = nobody got stuck in the last 48 hours and nobody waits for us. Pure. */
-export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<string, PathFacts>, now: number): QueuePost | null {
+export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<string, PathFacts>, now: number, changed = ''): QueuePost | null {
    const recent = (p: QueuePerson) => at(p) > 0 && now - at(p) <= QUEUE_HOURS * HOUR;
+   const cardOf = (p: QueuePerson) => {
+      const facts = pathBy.get(p.user_id) ?? p.path;
+      const items = openItems(p.gaps, facts ? personPath(facts, now) : null);
+      return { p, us: items.filter((i) => i.who === 'us'), missing: missingOf(items).length, callDone: facts?.call_outcome === 'attended' };
+   };
    const cards = all
       // Who looks like a no gets no card on Home, but still waits for our yes or no: never missing here.
       .filter((p) => (onBoard(p, now) && (p.whose === 'us' || recent(p))) || (p.whose === 'us' && looksLikeNo(p) && onList(p, now)))
-      .map((p) => {
-         const facts = pathBy.get(p.user_id) ?? p.path;
-         const items = openItems(p.gaps, facts ? personPath(facts, now) : null);
-         return { p, us: items.filter((i) => i.who === 'us'), missing: missingOf(items).length, callDone: facts?.call_outcome === 'attended' };
-      });
+      .map(cardOf);
    if (!cards.length) return null;
    type Card = (typeof cards)[number];
    // No day known = at the end.
@@ -126,6 +150,10 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
    const theirs = rest.filter((c) => c.p.whose === 'them');
    // The fewest left first: one more thing and they are through.
    const past = theirs.filter((c) => !EARLY_STAGES.includes(c.p.stage)).sort((a, b) => a.missing - b.missing || longest(a, b));
+   // Their move for longer than that: on Stuck people, not by name here. Without this line nobody knew they were there.
+   const older = all.filter(
+      (p) => p.whose === 'them' && at(p) > 0 && !recent(p) && onBoard(p, now) && !EARLY_STAGES.includes(p.stage) && !mine(cardOf(p))
+   ).length;
    const early = (stages: readonly string[]) => theirs.filter((c) => stages.includes(c.p.stage)).length;
    const quiet = all.filter((p) => recent(p) && !looksLikeNo(p) && quietAtBottom(p, now)).length;
    const system = rest.filter((c) => c.p.whose === 'system').length;
@@ -152,19 +180,20 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
          notStarted ? `${notStarted} not started` : ''
       ]
          .filter(Boolean)
-         .join(' · ')}`
+         .join(' · ')}${changed}`
    ];
    if (ours.length) {
       parts.push('\n\n', { text: '👉 Your move, oldest first', bold: true });
       ours.slice(0, OURS_MAX).forEach((c, i) => parts.push(`\n${i + 1}. `, name(c.p), `${waited(c.p, now)} · ${toDo(c.p, c.us, c.callDone)}${warned(c.p)}`));
       parts.push(more(ours.length, OURS_MAX));
    }
-   if (past.length) {
+   if (past.length || older) {
       parts.push('\n\n', { text: '⏳ Their move', bold: true }, ' (the app reminds them)');
       for (const c of past.slice(0, THEIRS_MAX)) {
          parts.push('\n• ', name(c.p), `${waited(c.p, now)} · ${c.missing ? `${c.missing} missing` : 'waiting for their answer'}`);
       }
       parts.push(more(past.length, THEIRS_MAX));
+      if (older) parts.push(`\n${older}${past.length ? ' more' : ''} ${older === 1 ? 'waits' : 'wait'} on them for over 2 days: Admin → Stuck people`);
    }
    if (nothing.length) parts.push(`\n\n💤 Nothing to do: ${nothing.map(([n, words]) => `${n} ${words}`).join(' · ')}`);
 
@@ -174,7 +203,8 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
       keyboard: [[{ text: 'See what is missing', url: STUCK_URL }], ...(buttons.length ? [buttons] : [])],
       people: cards.length,
       ours: ours.length,
-      missing: past.length
+      missing: past.length,
+      mine: ours.map((c) => c.p.user_id)
    };
 }
 
@@ -198,9 +228,9 @@ export function keptQuietLine(rows: ReadonlyArray<{ label?: string | null; n?: n
 export const withKeptQuiet = (post: QueuePost, line: string): QueuePost =>
    line ? { ...post, text: `${post.text}${post.text.includes('\n💤 ') ? '\n' : '\n\n'}${line}` } : post;
 
-/** What the bot kept to itself between the last queue slot and this one. '' when it can't be read (no table yet). Never throws. */
+/** What the bot kept to itself since the last list (`since`; not known = the last queue slot) until this slot. '' when it can't be read (no table yet). Never throws. */
 // deno-lint-ignore no-explicit-any
-export async function readKeptQuiet(svc: any, now = Date.now()): Promise<string> {
+export async function readKeptQuiet(svc: any, now = Date.now(), since?: string | null): Promise<string> {
    try {
       const slot = queueSlot(now);
       const { data, error } = await svc
@@ -209,7 +239,7 @@ export async function readKeptQuiet(svc: any, now = Date.now()): Promise<string>
          .eq('level', 'held')
          // The Discord copy of a held post is counted too ('discord:KYC'): one post, not two.
          .not('chat_id', 'like', 'discord:%')
-         .gte('hour', new Date(Date.parse(slot) - EVERY_MS).toISOString())
+         .gte('hour', since && since < slot ? since : new Date(Date.parse(slot) - EVERY_MS).toISOString())
          .lt('hour', slot);
       if (error) throw new Error(error.message);
       return keptQuietLine(data ?? []);
@@ -222,8 +252,42 @@ export async function readKeptQuiet(svc: any, now = Date.now()): Promise<string>
 /** 6 AM, 12 PM, 6 PM and 12 AM in Bangkok, as in the cron: which of them this moment belongs to. Pure. */
 export const queueSlot = (now: number): string => new Date(Math.floor((now + HOUR) / EVERY_MS) * EVERY_MS - HOUR).toISOString();
 
-const KEYS = ['queue_post', 'queue_post_chat_id', 'stuck_post_chat_id', 'prescreen_chat_id', 'queue_post_last'];
-/** Sends it, once per slot. Never throws: the cards on Home are made after it. */
+/** The list of 6 AM in Bangkok: everybody, whatever changed. Pure. */
+export const isFullSlot = (slot: string): boolean => new Date(slot).getUTCHours() === 23;
+
+type LastList = { at: string; ids: string[] };
+/** The last list that went out: when, and who was in "your move" (ids only). null = not known: send everything. Pure. */
+export const readLastList = (value: string): LastList | null => {
+   try {
+      const v = JSON.parse(value) as Partial<LastList> | null;
+      return typeof v?.at === 'string' && Number.isFinite(Date.parse(v.at)) && Array.isArray(v.ids) ? { at: v.at, ids: v.ids.map(String) } : null;
+   } catch {
+      return null;
+   }
+};
+
+/** Names for the change lines. Somebody who is done may be off the list altogether. Never throws. */
+// deno-lint-ignore no-explicit-any
+const namesOf = async (svc: any, ids: string[], all: readonly QueuePerson[]): Promise<Map<string, string>> => {
+   const known = new Map(all.filter((p) => ids.includes(p.user_id)).map((p) => [p.user_id, nameOf(p)]));
+   const unknown = ids.filter((id) => !known.has(id));
+   if (!unknown.length) return known;
+   try {
+      const { data } = await svc.from('users').select('id, display_name, username').in('id', unknown.slice(0, 50));
+      for (const u of (data ?? []) as Array<{ id: string; display_name: string | null; username: string | null }>) {
+         known.set(u.id, nameOf({ user_id: u.id, name: u.display_name, username: u.username } as QueuePerson));
+      }
+   } catch (err) {
+      console.warn('queue post: names not read', err instanceof Error ? err.message : err);
+   }
+   return known;
+};
+
+const KEYS = ['queue_post', 'queue_post_chat_id', 'stuck_post_chat_id', 'prescreen_chat_id', 'queue_post_last', 'queue_post_ours'];
+/**
+ * Sends it, once per slot: everybody at 6 AM, at the other three only when "your move" changed since the last list.
+ * Never throws: the cards on Home are made after it.
+ */
 export async function postQueue(
    // deno-lint-ignore no-explicit-any
    svc: any,
@@ -237,20 +301,34 @@ export async function postQueue(
       if (error) throw new Error(error.message);
       const setting = (key: string) =>
          ((data ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === key)?.value?.trim() ?? '';
+      const save = async (key: string, value: string) => {
+         const { error: failed } = await svc.from('telegram_bot_settings').upsert({ key, value }, { onConflict: 'key' });
+         if (failed) throw new Error(failed.message);
+      };
       if (setting('queue_post').toLowerCase() !== 'on') return 'switched off';
       const slot = queueSlot(now);
       if (setting('queue_post_last') >= slot) return 'already sent';
-      const found = queuePost(all, pathBy, now);
-      if (!found) return 'nobody in the queue';
+      const plain = queuePost(all, pathBy, now);
+      if (!plain) return 'nobody in the queue';
       const chat = setting('queue_post_chat_id') || setting('stuck_post_chat_id') || setting('prescreen_chat_id');
       if (!chat) return 'no chat set';
-      const post = withKeptQuiet(found, await readKeptQuiet(svc, now));
+      const last = readLastList(setting('queue_post_ours'));
+      const change = last && !isFullSlot(slot) ? oursChange(last.ids, plain.mine) : null;
+      if (last && !isFullSlot(slot) && !change) {
+         await save('queue_post_last', slot);
+         return 'nothing changed';
+      }
+      let found = plain;
+      if (change) {
+         const names = await namesOf(svc, [...change.fresh, ...change.done], all);
+         found = queuePost(all, pathBy, now, changeLines(change, (id) => names.get(id))) ?? plain;
+      }
+      const post = withKeptQuiet(found, await readKeptQuiet(svc, now, last?.at));
       // Saved first: a run that comes twice never posts twice.
-      const { error: mark } = await svc
-         .from('telegram_bot_settings')
-         .upsert({ key: 'queue_post_last', value: slot }, { onConflict: 'key' });
-      if (mark) throw new Error(mark.message);
+      await save('queue_post_last', slot);
       await send(chat, post.text, { inlineKeyboard: post.keyboard, entities: post.entities });
+      // Only what the team really got counts as told: after a failed send the next list still says who is new.
+      await save('queue_post_ours', JSON.stringify({ at: slot, ids: post.mine }));
       return 'sent';
    } catch (err) {
       console.error('queue post failed', err instanceof Error ? err.message : err);

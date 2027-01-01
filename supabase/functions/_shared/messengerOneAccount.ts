@@ -91,7 +91,7 @@ export const messengerTakenAlert = (
    owner: MessengerOwner,
    facebookName: string | null
 ) =>
-   `🚫 ${handle(who, userId)} tried to connect Messenger${facebookName ? ` (Facebook: ${facebookName})` : ''}, which is already on ${handle(owner, owner.user_id)}${owner.status ? ` (${owner.status})` : ''}. Refused: one Messenger per account. A second account on the same Facebook can be a mule.\nAdmin: https://moodeng.app/admin/user/${userId}`;
+   `🚫 ${handle(who, userId)} tried to connect Messenger${facebookName ? ` (Facebook: ${facebookName})` : ''}, which is already on ${handle(owner, owner.user_id)}${owner.status ? ` (${owner.status})` : ''}. Refused: one Messenger per account. A second account on the same Facebook can be a mule.\nThis account: https://moodeng.app/admin/user/${userId}\nThe first account: https://moodeng.app/admin/user/${owner.user_id}`;
 
 /** Best-effort team ping, once a day per person. */
 export const alertMessengerTaken = async (svc: Svc, userId: string, owner: MessengerOwner, facebookName: string | null) => {
