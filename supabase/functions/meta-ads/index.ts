@@ -20,6 +20,7 @@ import {
    saneThb
 } from '../_shared/metaAds.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
+import { keepSpendPost } from '../_shared/spendPostRun.ts';
 
 // Reads our Facebook ads (spend, clicks, sign-ups, who saw them) and saves them for Admin → Money → Facebook ads.
 // Only reads: META_ADS_TOKEN has no right to change an ad.
@@ -29,6 +30,7 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 //   {"all": true}   scheduler only: read everything again
 //   {"dry": true}   scheduler only: read, answer with what would be saved, save nothing
 // After the numbers it saves the ads as people see them (a copy of the poster in the bucket spend-posters) and the reach.
+// Last it posts or edits the post of today in our Discord channel (secret DISCORD_FACEBOOK_ADS_WEBHOOK_URL; not set = no post).
 //
 // Needs the secret META_ADS_TOKEN. The ad account is telegram_bot_settings.meta_ads_account, "act_" and its number.
 
@@ -114,6 +116,24 @@ async function saveExtras(svc: SupabaseClient, account: string, token: string, n
    });
    if (saved.error) throw new Error(saved.error.message);
    return { posters: ours.length, pictures: [...paths.values()].filter(Boolean).length };
+}
+
+/** The post of today in Discord. Extra too: it gets 8 seconds, and whatever goes wrong never stops the answer. */
+async function keepPost(svc: SupabaseClient) {
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), 8_000);
+   });
+   try {
+      const post = await Promise.race([keepSpendPost(svc), late]);
+      if (post === 'late') console.error('meta-ads: the Discord post took too long');
+      return post;
+   } catch {
+      console.error('meta-ads: the Discord post failed');
+      return 'failed';
+   } finally {
+      clearTimeout(timer);
+   }
 }
 
 serve(async (req) => {
@@ -202,7 +222,8 @@ serve(async (req) => {
          );
          return null;
       });
-      return json({ ok: true, read: true, rows: rows.length, extras });
+      const post = await keepPost(svc);
+      return json({ ok: true, read: true, rows: rows.length, extras, post });
    } catch (err) {
       const refused = err instanceof MetaRefused;
       // Only our own words: a message from Meta or from fetch can hold the key.
