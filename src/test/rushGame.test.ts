@@ -24,9 +24,9 @@ import {
 } from '@/views/tansan/rush/api';
 import { type Ended, ResultCard } from '@/views/tansan/rush/Cards';
 import { afterFinish, newsMark, newsOf, newsSeen, resultOf } from '@/views/tansan/rush/model';
+import { spotAt } from '@/views/tansan/rush/route';
 import RushPage from '@/views/tansan/rush/RushPage';
 import { layoutShop, PICTURES } from '@/views/tansan/rush/scene';
-import { spotAt } from '@/views/tansan/rush/Street';
 import { rushT } from '@/views/tansan/rush/strings';
 import TansanPage from '@/views/tansan/TansanPage';
 

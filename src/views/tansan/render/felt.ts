@@ -13,7 +13,7 @@ export const easeBack = (u: number) => 1 + 2.9 * Math.pow(u - 1, 3) + 1.9 * Math
 // ── pictures ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** One character's sheet: 4 x 4 frames of w x h px; (ax, ay) = the spot it stands on, the same in every frame. */
-type Sheet = { file: string; w: number; h: number; ax: number; ay: number };
+type Sheet = { file: string; w: number; h: number; ax: number; ay: number; /** there is no still of it: nothing is drawn before the sheet is there */ still?: false };
 export const SHEETS = {
    /** Moodeng sitting with her bamboo: 1-3 mouth opens, 4-5 the bite, 6-10 chewing, 11-12 swallows, 13-16 back. */
    munch: { file: 'bamboo', w: 175, h: 226, ax: 82, ay: 222 },
@@ -27,7 +27,9 @@ export const SHEETS = {
    /** The shark on the rope: 1-4 dragged, 5-8 resists, 9-12 dragged again, 13-16 settles. (ax, ay) = under his middle. */
    shark: { file: 'shark', w: 317, h: 200, ax: 146.3, ay: 196 },
    /** Moodeng the baker (Morning Rush): 1-4 waits (3 blinks, 4 looks up), 5-8 takes a bread, 9-12 hands it over and cheers, 13-16 oops. */
-   baker: { file: 'baker', w: 180, h: 236, ax: 84.3, ay: 235 }
+   baker: { file: 'baker', w: 180, h: 236, ax: 84.3, ay: 235 },
+   /** The baker again, as tall: 1-4 gets ready, 5-8 takes a tray out of the oven, 9-12 kneads, 13 worried, 14 jumps, 15 bows, 16 waves. */
+   moo2: { file: 'moo2', w: 214, h: 237, ax: 101, ay: 236, still: false }
 } as const satisfies Record<string, Sheet>;
 export type SheetId = keyof typeof SHEETS;
 /** Where the rope meets her paws and the shark's knot, in every frame (px in the cell). */
@@ -259,7 +261,8 @@ export function createActor(id: SheetId, rm: boolean): Actor {
    let at = 0;
    let made = round;
    // ask for both at once: the small still first
-   picture(stillUrl(id));
+   const still = () => ('still' in a ? null : picture(stillUrl(id)));
+   still();
    if (!rm) picture(sheetUrl(id));
    const sheet = () => (rm ? null : picture(sheetUrl(id)));
    const size = (b: Board, h: number) => {
@@ -271,7 +274,7 @@ export function createActor(id: SheetId, rm: boolean): Actor {
       reds.clear();
    };
    const make = (k: number, n: number): HTMLCanvasElement | null => {
-      const src = n === 16 ? picture(stillUrl(id)) : sheet();
+      const src = n === 16 ? still() : sheet();
       if (!src) return null;
       const cv = canvas(a.w * k, a.h * k);
       if (!cv) return null;
@@ -288,7 +291,7 @@ export function createActor(id: SheetId, rm: boolean): Actor {
       moving: () => Boolean(sheet()),
       warm(b, h) {
          size(b, h);
-         if (!cells[16]) return Boolean(make(at, 16));
+         if (!cells[16] && !('still' in a)) return Boolean(make(at, 16));
          if (!sheet()) return false;
          for (let n = 0; n < 16; n++) if (!cells[n]) return Boolean(make(at, n));
          return false;
