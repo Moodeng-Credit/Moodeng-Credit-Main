@@ -6,7 +6,7 @@ import { Check, Loader2, VolumeX } from 'lucide-react';
 import { micLevel, type MicLevel, VoiceBars } from '@/app/screen/VoiceBars';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { micForRecording, swapMicFilter } from '@/lib/micFilterTest';
-import { afterSoundTry, checkSoundTest, listenNow, SOUND_LINE, soundCopy, type SoundResult } from '@/lib/soundTest';
+import { afterSoundTry, checkSoundTest, CLIP_SECONDS, listenNow, SOUND_LINE, soundCopy, type SoundResult } from '@/lib/soundTest';
 import { wavFromMediaFile } from '@/lib/wavAudio';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -35,6 +35,7 @@ export function SoundTest({
    const stream = useRef<MediaStream | null>(null);
    const level = useRef<MicLevel | null>(null);
    const clock = useRef<number | undefined>(undefined);
+   const timeLeft = useRef(1);
    useEffect(() => {
       alive.current = true;
       return () => {
@@ -98,7 +99,7 @@ export function SoundTest({
          stream.current?.getTracks().forEach((t) => t.stop());
          if (!alive.current) return;
          setPhase('checking');
-         const sound = await wavFromMediaFile(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+         const sound = await wavFromMediaFile(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), undefined, CLIP_SECONDS);
          const n = tries + 1;
          const result: SoundResult = sound ? await checkSoundTest(token, sound.wav, n) : 'skip';
          if (!alive.current) return;
@@ -131,6 +132,7 @@ export function SoundTest({
       const began = performance.now();
       const meterNow = level.current;
       meterNow?.listen(stream.current);
+      timeLeft.current = 1;
       setHint(false);
       setMeter(meterNow);
       setPhase('listening');
@@ -138,6 +140,7 @@ export function SoundTest({
          const ms = performance.now() - began;
          const now = listenNow(meterNow?.heard(ms) ?? null, ms);
          spokeAfter = now.spokeAfter === null ? null : Math.round(now.spokeAfter);
+         timeLeft.current = now.left;
          setHint(now.hint);
          if (!now.over) return;
          window.clearInterval(clock.current);
@@ -178,17 +181,29 @@ export function SoundTest({
                   <span className="sr-only" role="status">
                      {L('listening')}
                   </span>
-                  <h2 className="text-[32px] font-black leading-[36px] tracking-[-0.03em] text-[#5b44e6] dark:text-[#b4a6ff]">{L('sayIt')}</h2>
+                  <h2 className="text-[32px] font-black leading-[36px] tracking-[-0.03em] text-[#5b44e6] dark:text-[#b4a6ff]">
+                     {L('sayIt')}
+                  </h2>
                   {line}
-                  <VoiceBars meter={meter} />
+                  <VoiceBars left={timeLeft} meter={meter} />
                   {/* Its room is always there: nothing jumps when the words come and go. */}
-                  <p className="flex min-h-[44px] items-center text-balance text-[17px] font-bold leading-[22px] text-[#9a4f00] dark:text-[#f3cd85]" role="status">
+                  <p
+                     className="flex min-h-[44px] items-center text-balance text-[17px] font-bold leading-[22px] text-[#9a4f00] dark:text-[#f3cd85]"
+                     role="status"
+                  >
                      {hint ? L('notYet') : null}
                   </p>
                </>
             ) : phase === 'checking' ? (
-               <p className="flex items-center gap-2.5 text-[18px] font-bold leading-[24px] text-[#4a3d59] dark:text-[#ddd3ea]" role="status">
-                  <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-[#6b55f7] motion-reduce:animate-none dark:text-[#b4a6ff]" strokeWidth={2.75} />
+               <p
+                  className="flex items-center gap-2.5 text-[18px] font-bold leading-[24px] text-[#4a3d59] dark:text-[#ddd3ea]"
+                  role="status"
+               >
+                  <Loader2
+                     aria-hidden="true"
+                     className="size-5 shrink-0 animate-spin text-[#6b55f7] motion-reduce:animate-none dark:text-[#b4a6ff]"
+                     strokeWidth={2.75}
+                  />
                   <span>{L('checking')}</span>
                </p>
             ) : (

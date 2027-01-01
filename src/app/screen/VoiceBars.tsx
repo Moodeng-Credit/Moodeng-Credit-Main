@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 import { rmsOf, VOICE_FRAME_MS } from '@/lib/intake/voice';
-import { type Heard, LISTEN_MAX_MS, loudness } from '@/lib/soundTest';
+import { type Heard, loudness, METER_WORKS } from '@/lib/soundTest';
 
 // The microphone's own level, drawn while the sound test listens: she sees that the phone hears her, or that it does not.
 // Measured on the phone, from the same microphone the test records. Nothing here is saved or sent.
@@ -11,7 +11,7 @@ export type MicLevel = {
    listen: (stream: MediaStream) => void;
    /** The levels so far, with one for `ms` (since the start) added. null = this phone can't measure it. */
    heard: (ms: number) => Heard[] | null;
-   /** The level at this moment, and how it is spread from low to high tones (0 to 1 each). null = can't measure. */
+   /** The level at this moment, and how it is spread from low to high tones (0 to 1 each). null = can't measure, or it has only said zero so far. */
    now: () => { level: number; tones: number[] } | null;
    stop: () => void;
 };
@@ -24,6 +24,7 @@ export const micLevel = (): MicLevel => {
    let ctx: AudioContext | null = null;
    let node: AnalyserNode | null = null;
    const heard: Heard[] = [];
+   let works = false;
    try {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (Ctx) {
@@ -38,7 +39,9 @@ export const micLevel = (): MicLevel => {
    const level = () => {
       if (!node || ctx?.state !== 'running') return null;
       node.getFloatTimeDomainData(wave);
-      return rmsOf(wave);
+      const now = rmsOf(wave);
+      works ||= now > METER_WORKS;
+      return now;
    };
    return {
       listen: (stream) => {
@@ -61,7 +64,7 @@ export const micLevel = (): MicLevel => {
       },
       now: () => {
          const at = level();
-         if (at === null || !node) return null;
+         if (at === null || !node || !works) return null;
          node.getByteFrequencyData(tones);
          // A voice sits in the first 70 steps (about 3,000 Hz).
          return { level: at, tones: SHAPE.map((_, i) => Math.max(...tones.subarray(1 + i * 10, 11 + i * 10)) / 255) };
@@ -77,13 +80,12 @@ export const micLevel = (): MicLevel => {
 const LOW = 12;
 const HIGH = 76;
 
-/** Seven bars that follow her voice, and a thin line that empties as the time runs. Nothing to tap. */
-export function VoiceBars({ meter }: { meter: MicLevel | null }) {
+/** Seven bars that follow her voice, and a thin line that empties as the time runs (`left`, 1 to 0). Nothing to tap. */
+export function VoiceBars({ meter, left }: { meter: MicLevel | null; left: RefObject<number> }) {
    const bars = useRef<HTMLDivElement>(null);
    const time = useRef<HTMLSpanElement>(null);
    useEffect(() => {
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      const began = performance.now();
       let frame = 0;
       let next = 0;
       const draw = (t: number) => {
@@ -91,7 +93,7 @@ export function VoiceBars({ meter }: { meter: MicLevel | null }) {
          if (t < next) return;
          // Less motion: five heights, about three times a second, no gliding.
          next = t + (calm ? VOICE_FRAME_MS * 3 : 40);
-         if (time.current) time.current.style.transform = `scaleX(${Math.max(0, 1 - (performance.now() - began) / LISTEN_MAX_MS)})`;
+         if (time.current) time.current.style.transform = `scaleX(${left.current ?? 1})`;
          const now = meter?.now();
          if (!bars.current) return;
          bars.current.style.visibility = now ? 'visible' : 'hidden';
@@ -105,7 +107,7 @@ export function VoiceBars({ meter }: { meter: MicLevel | null }) {
       };
       frame = window.requestAnimationFrame(draw);
       return () => window.cancelAnimationFrame(frame);
-   }, [meter]);
+   }, [meter, left]);
    return (
       <div aria-hidden="true" className="flex w-full flex-col items-center gap-3" data-testid="voice-bars">
          <div className="flex h-[76px] items-center justify-center gap-2" ref={bars}>
@@ -118,7 +120,10 @@ export function VoiceBars({ meter }: { meter: MicLevel | null }) {
             ))}
          </div>
          <span className="block h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-[#ebe5f7] dark:bg-[#33274a]">
-            <span className="block h-full origin-left rounded-full bg-[#8f7df9] dark:bg-[#8472d8]" ref={time} />
+            <span
+               className="block h-full origin-left rounded-full bg-[#8f7df9] transition-transform duration-150 ease-linear motion-reduce:transition-none dark:bg-[#8472d8]"
+               ref={time}
+            />
          </span>
       </div>
    );
