@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, VolumeX } from 'lucide-react';
 
 import { micLevel, type MicLevel, VoiceBars } from '@/app/screen/VoiceBars';
+import { afterPaint } from '@/lib/afterPaint';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { micForRecording, swapMicFilter } from '@/lib/micFilterTest';
 import { afterSoundTry, checkSoundTest, CLIP_SECONDS, listenNow, SOUND_LINE, soundCopy, type SoundResult } from '@/lib/soundTest';
@@ -59,6 +60,9 @@ export function SoundTest({
       if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return cant('no_recorder');
       // Said at once: the phone may take a moment to ask, and until then the tap looked dead (22 dead taps in 30 days).
       setPhase('asking');
+      // Opening the phone's sound holds the page for a moment: on Android "asking" is drawn first (see afterPaint; an iPhone needs it inside the tap).
+      if (/Android/i.test(navigator.userAgent)) await afterPaint();
+      if (!alive.current) return;
       // Made inside the tap: an iPhone keeps a sound meter asleep that is made later.
       level.current?.stop();
       level.current = micLevel();
