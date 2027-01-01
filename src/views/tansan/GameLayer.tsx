@@ -7,22 +7,22 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { biteInput } from '@/views/tansan/biteInput';
-import { DT, type GameId, RACES } from '@/views/tansan/config';
+import { DT, type GameId, RACES, stepCost } from '@/views/tansan/config';
 import { debugHook } from '@/views/tansan/debug';
-import { CourseHead, Hand } from '@/views/tansan/Felt';
+import { CourseHead, Felt, Hand } from '@/views/tansan/Felt';
 import FinishCardView from '@/views/tansan/FinishCard';
 import { clamp } from '@/views/tansan/render/draw';
 import { watchCanvas } from '@/views/tansan/render/felt';
-import { bangkaRenderer, biteRenderer, FIELD_H, fitField, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
+import { bangkaRenderer, biteRenderer, FIELD_H, fitField, loadFinish, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
 import { createBangka, type Side } from '@/views/tansan/sims/bangka';
 import { createBite } from '@/views/tansan/sims/bite';
 import { createMunch } from '@/views/tansan/sims/munch';
 import type { RaceCore, TraceEntry } from '@/views/tansan/sims/race';
 import type { BiteTrace } from '@/views/tansan/trace';
 import { createTug } from '@/views/tansan/sims/tug';
-import { tone } from '@/views/tansan/sound';
+import { hit, tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
-import { GAME_HINT, GAME_TITLE, type TansanKey, type TansanT, UNIT_KEY } from '@/views/tansan/strings';
+import { COACH, GAME_HINT, GAME_TITLE, type TansanT, UNIT_KEY } from '@/views/tansan/strings';
 import type { GameStart } from '@/views/tansan/types';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
@@ -56,7 +56,7 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
          renderer: r,
          down: () => {
             if (s.tap()) {
-               tone('tick');
+               hit('bite');
                r.onCount?.();
             }
          },
@@ -82,11 +82,11 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
          renderer: r,
          down: (id, _x, _y, cx, ms) => s.down(id, cx, ms),
          move: (id, _x, _y, cx, ms) => {
-            if (s.move(id, cx, ms)) tone('tick');
+            if (s.move(id, cx, ms)) hit('tick');
          },
          up: (id) => s.up(id),
          act: () => {
-            if (s.act()) tone('tick');
+            if (s.act()) hit('tick');
          },
          cues: () => []
       };
@@ -102,7 +102,7 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
       move: () => {},
       up: () => {},
       stroke: (side) => {
-         if (s.stroke(side)) tone('tick');
+         if (s.stroke(side)) hit('tick');
       },
       cues: () => []
    };
@@ -115,8 +115,6 @@ const Paddle = () => (
    </svg>
 );
 
-/** The big hint over the controls before Go and in the first second (#games-phone-fix). */
-const COACH: Record<GameId, TansanKey> = { munch: 'coachMunch', bite: 'coachBite', tug: 'coachTug', bangka: 'coachBangka' };
 /** The coach goes away 1.5 s after Go, or as soon as the first action counted (after the Go banner). */
 const COACH_UNTIL = 1.5;
 type BannerKey = ReturnType<RaceCore['banner']>;
@@ -132,6 +130,7 @@ export default function GameLayer({
    onDone,
    onTapVersion,
    onHiddenTooLong,
+   onLeave,
    finals = null,
    finish = null
 }: {
@@ -142,6 +141,8 @@ export default function GameLayer({
    onTapVersion?: () => void;
    /** The tab stayed hidden past hiddenGiveUpMs: the page gives the race back (game_abandon). */
    onHiddenTooLong?: () => void;
+   /** A practice (practice.ts): a flag says so for the whole race, and it can be left at any time. */
+   onLeave?: () => void;
    /** game_finish's rival totals: the counters ease to them (#33). */
    finals?: { id: string; score: number }[] | null;
    /** game_finish's place (0 = first) and Pandesal: the finish card before the result board. */
@@ -149,6 +150,7 @@ export default function GameLayer({
 }) {
    const game = start.game;
    const rules = RACES[game];
+   const practice = Boolean(onLeave);
    const [tapMode, setTapMode] = useState(false);
    const [beforeGo, setBeforeGo] = useState(true);
    const [coach, setCoach] = useState(true);
@@ -319,6 +321,7 @@ export default function GameLayer({
                ban.dataset.b = b;
                void ban.offsetWidth;
                ban.classList.add('on');
+               if (b === 'n3' || b === 'n2' || b === 'n1') tone('tick');
             }
          }
          if (coachOn && (R.t >= COACH_UNTIL || R.over || (R.t >= 0.6 && R.score > 0))) {
@@ -328,8 +331,8 @@ export default function GameLayer({
       };
       const cue = (c: string) => {
          if (c === 'go') tone('pop');
-         else if (c === 'gulp') tone('tick');
-         else if (c === 'bonus') tone('grab');
+         else if (c === 'gulp') hit('bite');
+         else if (c === 'bonus') hit('grab');
          else if (c === 'chili') tone('low');
          else if (c === 'thud') tone('thud');
       };
@@ -340,9 +343,11 @@ export default function GameLayer({
          lastT = now;
          acc += d;
          // after the race the clock stops; the frame keeps drawing for the photo finish (setFinals)
-         while (acc >= DT && !live.core.R.done) {
+         while (!live.core.R.done) {
+            const cost = stepCost(live.core.R.t);
+            if (acc < cost) break;
             live.step(DT);
-            acc -= DT;
+            acc -= cost;
          }
          if (live.core.R.done) acc = 0;
          live.core.tickWall(now);
@@ -435,6 +440,11 @@ export default function GameLayer({
       if (finals) liveRef.current?.core.setFinals(finals, performance.now(), rm);
    }, [finals, rm]);
 
+   // the race is on: what the finish shows comes along now (never before Go, and a practice ends without it)
+   useEffect(() => {
+      if (!beforeGo && !practice) loadFinish(game, rm);
+   }, [beforeGo, practice, game, rm]);
+
    const coachText = t(tapMode ? 'hTugTap' : COACH[game]);
    const finishCard = finish ? <FinishCardView finish={finish} t={t} rm={rm} /> : null;
 
@@ -455,9 +465,23 @@ export default function GameLayer({
    });
 
    return (
-      <div ref={layerRef} className="glayer" data-game={game} data-tap={tapMode ? 1 : 0} data-testid="tansan-game">
+      <div ref={layerRef} className="glayer" data-game={game} data-tap={tapMode ? 1 : 0} data-ready={beforeGo ? '' : undefined} data-testid="tansan-game">
          <div className="ghud">
-            <b>{t(GAME_TITLE[game])}</b>
+            {practice ? (
+               <>
+                  <button type="button" className="gleave" data-act="leave" aria-label={t('backFi')} onClick={onLeave}>
+                     <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                     </svg>
+                  </button>
+                  <b className="gprac" data-practice="">
+                     <Felt name="felt/flag.webp" />
+                     {t('practice')}
+                  </b>
+               </>
+            ) : (
+               <b>{t(GAME_TITLE[game])}</b>
+            )}
             <span className="gtime" ref={timeRef} aria-label={t('secsLeft')} data-gtime="">
                {rules.secs}
             </span>

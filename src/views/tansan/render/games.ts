@@ -5,7 +5,7 @@
 import type { DebugBox } from '@/views/tansan/debug';
 import { createBangkaScene } from '@/views/tansan/render/bangkaScene';
 import { type BiteRenderer, createBiteScene } from '@/views/tansan/render/biteScene';
-import type { Ctx } from '@/views/tansan/render/draw';
+import { type Ctx, preload } from '@/views/tansan/render/draw';
 import { HEADS_URL, keepPictures, picture, type SheetId, sheetUrl, stillUrl } from '@/views/tansan/render/felt';
 import { createMunchScene } from '@/views/tansan/render/munchScene';
 import { createTugScene } from '@/views/tansan/render/tugScene';
@@ -72,3 +72,11 @@ export function openRace(game: keyof typeof FIELD_H, rm: boolean): void {
    keepPictures(names);
    names.forEach(picture);
 }
+
+/** On the podium the winner plays their own frames. Moodeng eats what the race was about. */
+export const WINS: Record<keyof typeof FIELD_H, SheetId> = { munch: 'munch', bite: 'bite', tug: 'munch', bangka: 'munch' };
+/** What the finish card and the board show: asked for while the race runs, so that they are there when it ends. */
+export const finishPictures = (game: keyof typeof FIELD_H, rm: boolean): string[] => [
+   ...new Set(['h-star.webp', 'hop-1.webp', 'h-think.webp', 'roll.webp', ...(['bite', 'pio', 'kiko', 'tala', WINS[game]] as const).map(stillUrl), ...(rm ? [] : [sheetUrl(WINS[game])])])
+];
+export const loadFinish = (game: keyof typeof FIELD_H, rm: boolean): void => preload(finishPictures(game, rm));

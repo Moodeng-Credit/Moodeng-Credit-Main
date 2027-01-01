@@ -150,7 +150,32 @@ export const TANSAN_STRINGS = {
    outToday: { en: 'Your races today', fil: 'Mga karera mo ngayon' },
    outVisit: { en: 'Visit the bakery', fil: 'Pumunta sa panaderya' },
    shortH: { en: 'You need {n} Pandesal to race. You have {m}.', fil: 'Kailangan mo ng {n} Pandesal para makipagkarera. May {m} ka.' },
-   shortEarn: { en: 'Get more by paying on time, inviting a friend, or peeling a cap.', fil: 'Makakakuha ka pa sa pagbabayad on time, pag-imbita ng kaibigan, o pagbalat ng tansan.' }
+   shortEarn: { en: 'Get more by paying on time, inviting a friend, or peeling a cap.', fil: 'Makakakuha ka pa sa pagbabayad on time, pag-imbita ng kaibigan, o pagbalat ng tansan.' },
+   // NEW (2027-01-02, how to play and the races). NATIVE CHECK NEEDED. Indonesian, Thai and Vietnamese still read the English here.
+   howWin: { en: 'Finish ahead of Pio, Kiko and Tala.', fil: 'Mauna kina Pio, Kiko at Tala.' },
+   costCard: {
+      en: '{e} Pandesal to enter. First place wins {a}, second {b}. Third and fourth get their {e} back.',
+      fil: '{e} Pandesal ang pasok. {a} ang premyo sa una, {b} sa ikalawa. Ibinabalik ang {e} sa ikatlo at ikaapat.'
+   },
+   costPage: { en: 'Win +{x}, second +{y}. You never lose your {e}.', fil: 'Panalo +{x}, ikalawa +{y}. Hindi nababawas ang {e} mo.' },
+   tryFirst: { en: 'Try it first', fil: 'Subukan muna' },
+   practice: { en: 'Practice', fil: 'Practice lang' },
+   practiceEnd: { en: 'That was practice. Nothing was spent.', fil: 'Practice lang iyon. Walang nabawas.' },
+   cupBronze: { en: 'bronze', fil: 'tanso' },
+   cupSilver: { en: 'silver', fil: 'pilak' },
+   cupGold: { en: 'gold', fil: 'ginto' },
+   cupFirst: { en: 'Win once for the bronze cup', fil: 'Manalo nang isang beses para sa tropeong tanso' },
+   cupNext: { en: '{n} more wins for {cup}', fil: '{n} panalo pa para sa {cup}' },
+   cupNext1: { en: '1 more win for {cup}', fil: '1 panalo pa para sa {cup}' },
+   cupGot: { en: 'You won the {cup} cup in {game}!', fil: 'Nakuha mo ang tropeong {cup} sa {game}!' },
+   outFree: {
+      en: 'No races left today. Morning Rush and Shark Chomp are free.',
+      fil: 'Wala nang karera ngayong araw. Libre ang Morning Rush at Shark Chomp.'
+   },
+   shortMore: {
+      en: 'You need {n} more Pandesal to race. Spin, feed Moodeng or play Morning Rush to get some.',
+      fil: 'Kulang ka ng {n} Pandesal para sa karera. Mag-spin, pakainin si Moodeng o maglaro ng Morning Rush.'
+   }
 } as const;
 
 export type TansanKey = keyof typeof TANSAN_STRINGS;
@@ -573,6 +598,8 @@ export const goldCapMark = (golden: { amount: number; newLimit: number | null } 
 
 export const GAME_TITLE = { munch: 'gMunch', bite: 'gBite', tug: 'gTug', bangka: 'gBangka' } as const;
 export const GAME_HINT = { munch: 'hMunch', bite: 'hBite', tug: 'hTug', bangka: 'hBangka' } as const;
+/** The big hint over the controls before Go and in the first second, and the line under the stalls. */
+export const COACH = { munch: 'coachMunch', bite: 'coachBite', tug: 'coachTug', bangka: 'coachBangka' } as const;
 export const UNIT_KEY = { bites: 'uBites', pulls: 'uPulls', strokes: 'uStrokes' } as const;
 export const UNIT_ONE_KEY = { bites: 'uBite', pulls: 'uPull', strokes: 'uStroke' } as const;
 
