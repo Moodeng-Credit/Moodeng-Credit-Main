@@ -12,8 +12,13 @@
 // POST { payAbroad: 'order_move', orderId, to, problem? }          → told_seller | arrived | done | cancelled | problem
 //      (with problem: seller_waits | amount | receipt)
 //
-// Team only: a signed-in admin with their authenticator code. Nothing is bought here and nothing is sent anywhere: the page
-// shows a link, and the team member opens the order in their own Binance.
+// POST { payAbroad: 'float' }                                     → the float: its wallet, what is approved and in it, its payouts
+// POST { payAbroad: 'float_send', orderId }                       → "Try again now" for a payout that is waiting
+// POST { payAbroadTick: 'float' } + X-Admin-Token                 → the 5-minute job: finishes open payouts (never begins one)
+//
+// Team only: a signed-in admin with their authenticator code. Nothing is bought here: the page shows a link, and the team
+// member opens the order in their own Binance. The ONE thing that is sent from here is the borrower's USDC out of the float,
+// after the team's "The USDT arrived" (../_shared/payAbroadFloat.ts).
 //
 // The borrower's own two (any signed-in account, only ever their own order):
 // POST { payAbroadMine: 'card' }                  → what their card shows now (payAbroadOrders.ts, cardFor)
@@ -22,7 +27,19 @@
 // POST { payAbroadMine: 'ready', orderId }        → "I'm ready now": they are at their phone, the team may buy
 import { fromBase64 } from '../_shared/base64.ts';
 import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
-import { borrowerReady, borrowerSent, moveOrder, myCard, openOrder, readOrderShot, startOrder, teamOrders } from '../_shared/payAbroadOrdersRun.ts';
+import { floatNumbers } from '../_shared/payAbroadFloat.ts';
+import {
+   borrowerReady,
+   borrowerSent,
+   floatSendNow,
+   floatTick,
+   moveOrder,
+   myCard,
+   openOrder,
+   readOrderShot,
+   startOrder,
+   teamOrders
+} from '../_shared/payAbroadOrdersRun.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
@@ -30,7 +47,7 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 type SupabaseClient = any;
 type Json = (body: Record<string, unknown>, status?: number) => Response;
 
-const ACTIONS = new Set(['people', 'sellers', 'orders', 'order_start', 'order_shot', 'order_open', 'order_move']);
+const ACTIONS = new Set(['people', 'sellers', 'orders', 'order_start', 'order_shot', 'order_open', 'order_move', 'float', 'float_send']);
 const MINE = new Set(['card', 'sent', 'ask', 'ready']);
 /** The borrower's own three: what their card shows, "I sent it" with the receipt, and asking to pay in local money. */
 export const isPayAbroadMine = (value: unknown) => typeof value === 'string' && MINE.has(value);
@@ -79,6 +96,15 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
    }
    if (body.payAbroad === 'order_open') return json(await openOrder(svc, body.orderId, body));
    if (body.payAbroad === 'order_move') return json(await moveOrder(svc, body.orderId, body.to, body.problem));
+   if (body.payAbroad === 'float') {
+      const { data, error: readError } = await svc.rpc('pay_abroad_float_overview');
+      if (readError || !data) return json({ error: 'The float could not be read.' }, 500);
+      const float = data as { wallet: string | null; spender: string | null };
+      // The server wallet as it IS (not as settings say): the owner approves this one, and the page warns if they differ.
+      const numbers = await floatNumbers(svc, float.wallet);
+      return json({ float: { ...float, ...numbers, owner: await isOwner(svc, who.user.id) } });
+   }
+   if (body.payAbroad === 'float_send') return json(await floatSendNow(svc, body.orderId));
    const found = await findSellers({
       fiat: String(body.fiat ?? ''),
       owedUsd: Number(body.owedUsd),
@@ -86,6 +112,33 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
    });
    // Always 200: the page shows `why` ("Binance did not answer"), and a failed status would hide it.
    return json(found);
+};
+
+const isOwner = async (svc: SupabaseClient, userId: string): Promise<boolean> => {
+   const { data } = await svc
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id', userId)
+      .eq('active', true)
+      .eq('role', 'owner')
+      .maybeSingle();
+   return Boolean(data);
+};
+
+/**
+ * The 5-minute job (pg_cron → private.pay_abroad_float_tick): finishes payouts that are open. It never begins one. Closed
+ * to everybody without the team's server token, and closed when that token is not set at all: this path moves money.
+ */
+export const isPayAbroadTick = (value: unknown) => value === 'float';
+export const handlePayAbroadTick = async (svc: SupabaseClient, presented: string, json: Json): Promise<Response> => {
+   const expected = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
+   if (!expected || presented.trim() !== expected) return json({ error: 'unauthorized' }, 401);
+   try {
+      return json({ ok: true, done: await floatTick(svc) });
+   } catch (err) {
+      console.error('payAbroad float tick', err instanceof Error ? err.message : err);
+      return json({ ok: false }, 500);
+   }
 };
 
 export const handlePayAbroadMine = async (
