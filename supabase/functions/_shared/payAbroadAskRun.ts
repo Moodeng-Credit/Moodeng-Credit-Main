@@ -1,7 +1,8 @@
 // Repay from abroad, the borrower's own choice: the doing. Where they are (their sign-ins), what they owe, who on Binance
 // P2P would take their money right now, the ask they make and the post that tells the team. The rules are payAbroadAsk.ts.
 //
-// Nothing here buys anything: an ask only tells the team, who then pick the seller on Admin → Repay from abroad.
+// Nothing here buys anything: an ask tells the team, and the order then starts by itself with the seller the team's page
+// would put on top (payAbroadOrdersRun.ts, startFromAsk). The buying stays a person's, in Binance.
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { askedApp, type AskRow, askWaits, type BeforeCard, type Offer, offerFrom } from './payAbroadAsk.ts';
@@ -103,7 +104,7 @@ export const askPost = (name: string, place: Pick<Place, 'country' | 'fiat' | 'o
    [
       `🌏 Wants to pay from abroad · ${name}`,
       `${name} is in ${COUNTRY[place.country] ?? place.country} and asks to pay $${place.owedUsd.toFixed(2)} in ${place.fiat} with ${app} (about ${place.fiat} ${local.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`,
-      'Open Repay from abroad, find the seller and buy. Their app shows "we are setting up your payment" until then.'
+      'Their order starts by itself with the best seller. You get a post when they tap "I\'m ready now": buy only then.'
    ].join('\n');
 
 /** They picked an app and asked. One waiting ask a loan: asking twice changes nothing. */

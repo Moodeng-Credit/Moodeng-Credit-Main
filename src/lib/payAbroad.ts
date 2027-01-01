@@ -151,6 +151,9 @@ export type TeamOrder = {
    problem?: OrderProblem | null;
    /** The "say you are ready" message went out on Messenger; false = the team has to tell them. */
    toldReady?: boolean;
+   /** The order on Binance that is this one, and its state there, once Binance's own history showed it. */
+   binance_order_no?: string | null;
+   binance_status?: string | null;
    /** The float pays by itself when the USDT is marked arrived; false = the team sends the USDC from Binance by hand. */
    float?: boolean;
    /** The borrower's USDC out of the float: how it stands. null = none. */
@@ -187,11 +190,17 @@ const ORDER_WHY: Record<string, string> = {
 };
 const orderError = (got: unknown) => new Error(ORDER_WHY[(got as { why?: string })?.why ?? ''] ?? 'That did not work. Try again.');
 
-export const loadOrders = async (): Promise<TeamOrder[]> => {
-   const got = await call<{ orders?: TeamOrder[] }>({ payAbroad: 'orders' });
+/** Is the owner's read-only Binance key set, and did the last read work? With it two steps run by themselves. */
+export type BinanceLink = { linked: boolean; ok: boolean | null; at: string | null; why: string | null };
+
+/** The orders, and how the link to Binance stands. */
+export const loadTeam = async (): Promise<{ orders: TeamOrder[]; binance: BinanceLink | null }> => {
+   const got = await call<{ orders?: TeamOrder[]; binance?: BinanceLink }>({ payAbroad: 'orders' });
    if (!Array.isArray(got?.orders)) throw new Error('The orders could not be read. Try again.');
-   return got.orders;
+   return { orders: got.orders, binance: got.binance ?? null };
 };
+
+export const loadOrders = async (): Promise<TeamOrder[]> => (await loadTeam()).orders;
 
 /** The float: the wallet borrowers are paid from by itself, what it can pay now, and who may set it up. */
 export type Float = {
