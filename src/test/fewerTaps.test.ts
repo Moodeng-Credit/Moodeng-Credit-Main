@@ -135,6 +135,13 @@ describe('a new borrower’s first step', () => {
       db.rpc = { ...answers, my_journey_v2: { applies: true, done: false } };
       expect(await setupPath()).toBe('/onboarding/verify');
    });
+   it('nothing holds them before the form and they need a wallet: the wallet page, never round in a circle', async () => {
+      db.rpc = { ...answers, my_prescreen_path: { on_path: true } };
+      expect(await setupPath(false)).toBe('/onboarding/wallet');
+      expect(await setupPath(true)).toBe('/onboarding/connect');
+      db.rpc = { ...db.rpc, get_wallet_last: true };
+      expect(await setupPath(false)).toBe('/onboarding/connect');
+   });
    it.each(['my_journey_v2', 'my_prescreen_path', 'get_wallet_last'])('no answer from %s is never read as "wallet"', async (fn) => {
       db.rpc = answers;
       db.fail.add(fn);

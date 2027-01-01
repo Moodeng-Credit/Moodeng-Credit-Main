@@ -21,8 +21,11 @@ const ask = async <T>(call: () => PromiseLike<{ data: unknown; error: unknown }>
 /**
  * A new borrower's first step. The wallet page only when every answer says so: an answer that did not come leads to
  * connecting Messenger, which asks again by itself (and the request board still asks for a wallet when one is needed).
+ *
+ * `held` false = nothing holds them before the loan form (usePreKycGate). Connecting then sends them straight back to the board,
+ * which sends them here for a wallet: round and round, now that no Welcome button stops it. So: the wallet page.
  */
-export async function setupPath(): Promise<string> {
+export async function setupPath(held?: boolean): Promise<string> {
    const db = getSupabaseBrowserClient();
    const [v2, prescreen, walletLast] = await Promise.all([
       ask<JourneyV2 | null>(() => db.rpc('my_journey_v2')),
@@ -30,6 +33,8 @@ export async function setupPath(): Promise<string> {
       ask<boolean | null>(() => db.rpc('get_wallet_last'))
    ]);
    if (needsJourneyV2(v2)) return JOURNEY_V2_PATH;
+   if (walletLast === true) return PRE_KYC_CONNECT_PATH;
+   if (held === false) return WALLET_SETUP_PATH;
    const walletFirst = v2 !== undefined && Boolean(prescreen) && walletLast === false && !prescreen?.on_path && !hasPrescreenPathFlag();
    return walletFirst ? WALLET_SETUP_PATH : PRE_KYC_CONNECT_PATH;
 }

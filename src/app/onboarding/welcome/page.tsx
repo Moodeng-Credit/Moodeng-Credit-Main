@@ -5,6 +5,9 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import Loading from '@/components/Loading';
 
+import { useCallComesFirst } from '@/hooks/useCallComesFirst';
+import { usePreKycGate } from '@/hooks/usePreKycGate';
+
 import { ID_PATHS } from '@/lib/idTrack';
 import { setupPath, WALLET_SETUP_PATH } from '@/lib/setupPath';
 import type { RootState } from '@/store/store';
@@ -16,19 +19,23 @@ export default function WelcomePage() {
    const location = useLocation();
    const role = useSelector((state: RootState) => state.auth?.user?.userRole);
    const idTrack = useIdTrackStatus();
-   const isBorrower = role === 'borrower' && !idTrack.isLoading && !idTrack.isIndo;
+   const user = useSelector((state: RootState) => state.auth?.user);
+   const gate = usePreKycGate();
+   const call = useCallComesFirst(user ?? null);
+   const held = gate.isGated || call.callFirst;
+   const isBorrower = role === 'borrower' && !idTrack.isLoading && !idTrack.isIndo && !gate.isLoading && !call.isLoading;
    const returnTo =
       (location.state as { returnTo?: string } | null)?.returnTo || new URLSearchParams(location.search).get('returnTo') || undefined;
    useEffect(() => {
       if (!isBorrower) return undefined;
       let here = true;
-      void setupPath().then((path) => {
+      void setupPath(held).then((path) => {
          if (here) navigate(path, { replace: true, ...(returnTo ? { state: { returnTo } } : {}) });
       });
       return () => {
          here = false;
       };
-   }, [isBorrower, navigate, returnTo]);
+   }, [isBorrower, held, navigate, returnTo]);
 
    if (idTrack.isIndo) return <Navigate replace to={ID_PATHS.onboarding} />;
    if (!role) return <Navigate replace to="/onboarding/role" />;
