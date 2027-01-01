@@ -8,8 +8,6 @@
 // Nothing known, no signal, an older server = the question as it always was.
 import { useEffect, useState } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
-
 import type { PayWhen } from '@/lib/payRoute';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -44,13 +42,17 @@ export async function myInterviewAnswers(): Promise<InterviewAnswers> {
 
 /** Her job from the interview. undefined = not known yet. */
 export const useEarlierJob = (userId: string | undefined, on: boolean): string | null | undefined => {
-   const { data } = useQuery({
-      queryKey: ['my-interview-answers', userId],
-      queryFn: myInterviewAnswers,
-      enabled: on && Boolean(userId),
-      staleTime: Infinity
-   });
-   return on ? data?.job : null;
+   const [job, setJob] = useState<string | null | undefined>(undefined);
+   const ask = on && Boolean(userId);
+   useEffect(() => {
+      if (!ask) return undefined;
+      let here = true;
+      void myInterviewAnswers().then((said) => here && setJob(said.job));
+      return () => {
+         here = false;
+      };
+   }, [ask, userId]);
+   return ask ? job : null;
 };
 
 /**
