@@ -44,12 +44,10 @@ vi.mock('@/hooks/usePreKycGate', async (real) => ({
 vi.mock('@/lib/privacyConsent', () => ({ usePrivacyConsent: () => ({ needed: false, on: false, version: '', done: () => undefined }) }));
 vi.mock('@/lib/aboutYou', async (real) => ({
    ...(await real<object>()),
-   aboutYouDoneHere: () => true,
    aboutYouDoneOnAccount: async () => true
 }));
 vi.mock('@/lib/householdPledge', async (real) => ({
    ...(await real<object>()),
-   householdPledgeDoneHere: () => true,
    householdPledgeDoneOnAccount: async () => true
 }));
 vi.mock('@/lib/wavAudio', async (real) => ({

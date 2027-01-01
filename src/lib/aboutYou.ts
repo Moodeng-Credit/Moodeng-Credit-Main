@@ -1,8 +1,6 @@
-// "About you" — one card on sign-up (/sign-up) and pre-screening (/screen): gender, age, kids, and the other
-// people who live on their money (Jimmy 2026-12-14: family size, so money left can be read against it)
-// (George 2026-11-24). Self-reported, for Growth (who signs up / drops off); Didit's ID read stays the
-// checked source. Before there's an account the answers wait here and are saved right after sign-up
-// (App.tsx → saveParkedAboutYou); a signed-in person's answers are saved at once (save_about_you).
+// "About you": one card, gender, age, kids and the other people who live on their money (Jimmy 2026-12-14: family size, so money left can be read
+// against it) (George 2026-11-24). Self-reported, for Growth (who signs up / drops off); Didit's ID read stays the checked source. Asked once the
+// account exists (src/hooks/useFirstQuestions.ts) and saved at once (save_about_you).
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type AboutGender = 'female' | 'male';
@@ -10,7 +8,6 @@ export type AboutGender = 'female' | 'male';
 export type AboutYouAnswers = { gender: AboutGender; age: number; kids: number; others?: number };
 
 const PARK_KEY = 'md_about_you';
-const DONE_KEY = 'md_about_you_done';
 
 export const MIN_AGE = 18;
 export const MAX_AGE = 99;
@@ -29,32 +26,14 @@ export const validAboutYou = (a: Partial<AboutYouAnswers> | null | undefined): a
       (a.others === undefined || validCount(a.others))
    );
 
-const markDone = () => {
+/** Answered on the old sign-up and not on the account yet (the save failed, or is on its way). */
+export const aboutYouParked = (): boolean => {
    try {
-      window.localStorage.setItem(DONE_KEY, String(Date.now()));
-   } catch {
-      // Storage blocked: they may see the card once more.
-   }
-};
-
-/** This browser already answered (parked or saved). */
-export const aboutYouDoneHere = () => {
-   try {
-      return Boolean(window.localStorage.getItem(DONE_KEY) || window.localStorage.getItem(PARK_KEY));
+      return window.localStorage.getItem(PARK_KEY) !== null;
    } catch {
       return false;
    }
 };
-
-/** Signed out: keep the answers until the account exists. */
-export function parkAboutYou(answers: AboutYouAnswers): void {
-   try {
-      window.localStorage.setItem(PARK_KEY, JSON.stringify({ ...answers, at: Date.now() }));
-   } catch {
-      // Storage blocked: the answers are lost; the card shows again in pre-screening.
-   }
-   markDone();
-}
 
 /** Signed in: save now. Never throws — false when it didn't save. */
 export async function saveAboutYou(answers: AboutYouAnswers): Promise<boolean> {
@@ -68,15 +47,13 @@ export async function saveAboutYou(answers: AboutYouAnswers): Promise<boolean> {
       );
       // An older server has no p_others yet: the rest of the card is still saved, and the family card asks again later.
       if (error && answers.others !== undefined) ({ data, error } = await supabase.rpc('save_about_you' as never, base as never));
-      if (error || data !== true) return false;
-      markDone();
-      return true;
+      return !error && data === true;
    } catch {
       return false;
    }
 }
 
-/** Right after sign-up: save what was answered before the account existed (once). */
+/** Sign-up asked this before the account existed (until 2027-01-01): save what still waits here, once. */
 export async function saveParkedAboutYou(): Promise<void> {
    let parked: (Partial<AboutYouAnswers> & { at?: number }) | null = null;
    try {
@@ -97,15 +74,17 @@ export async function saveParkedAboutYou(): Promise<void> {
    if (await saveAboutYou(parked)) clear();
 }
 
-/** Signed in: have they answered already (on any device)? Unknown (offline) counts as answered. */
-export async function aboutYouDoneOnAccount(): Promise<boolean> {
-   try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('about_you_done');
-      if (error) return true;
-      return data === true;
-   } catch {
-      return true;
+/** Have they answered already (on any device)? Null = the server did not say, asked twice. */
+export async function aboutYouDoneOnAccount(): Promise<boolean | null> {
+   for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+         const { data, error } = await getSupabaseBrowserClient().rpc('about_you_done');
+         if (!error) return data === true;
+      } catch {
+         // No signal: once more, then unknown.
+      }
    }
+   return null;
 }
 
 // ── Family size for people who signed up before the card asked it ("returning users") ─────────────────────────────
