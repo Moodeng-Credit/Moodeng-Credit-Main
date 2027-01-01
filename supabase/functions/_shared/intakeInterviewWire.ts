@@ -38,6 +38,7 @@ import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { payAnswerOn, payWaitOf } from './payAnswer.ts';
 
 const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade, answers, draft_answers';
 type PsRow = {
@@ -189,6 +190,11 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
       return id
          ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null)
          : null;
+   },
+   payWait: async (id) => {
+      const { data } = await svc.from('pre_screenings').select('wait:intake_result->pay_wait').eq('id', id).maybeSingle();
+      const wait = payWaitOf((data as { wait?: unknown } | null)?.wait);
+      return wait && (await payAnswerOn(svc)) ? wait : null;
    },
    family: async (userId) => {
       const [{ data: u }, { data: changes }] = await Promise.all([

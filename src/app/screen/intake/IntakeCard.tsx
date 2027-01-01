@@ -46,6 +46,8 @@ import { firstShots, type GuideKey, guideWords, sheetFor, signupProofGuide } fro
 import type { HowToStep } from '@/lib/statement/howto';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
+import PayAnswerAccount from '@/components/aboutYou/PayAnswerAccount';
+import { usePayAnswerCard } from '@/lib/payAnswerAccount';
 import { familyBand, type FamilySize } from '../../../../supabase/functions/_shared/familyChange';
 
 export type UploadState = 'idle' | 'uploading' | 'checking' | 'done' | 'error';
@@ -247,6 +249,8 @@ export default function IntakeCard({
    const ok = def.valid(draft, answers, reads);
    // The cards with files: the pictures of the wait come while they pick (never beside the send itself).
    const asksFiles = def.kind === 'upload' || (Boolean(onUploadExtra) && (draft as { v?: string } | null)?.v === 'other_account');
+   // "It's in another account": which one (switch pay_answer_rule).
+   const namesAccount = usePayAnswerCard(card === 'mismatch' && (draft as { v?: string } | null)?.v === 'other_account');
    usePreloadFilms(READING_FILMS, asksFiles && uploadState !== 'uploading' && uploadState !== 'checking');
    const waitRow = (
       <ReadingWait
@@ -835,6 +839,7 @@ export default function IntakeCard({
                      />
                   ) : (
                      <>
+                        {namesAccount ? <PayAnswerAccount lang={lang} /> : null}
                         <input
                            accept={DOC_ACCEPT}
                            className="hidden"

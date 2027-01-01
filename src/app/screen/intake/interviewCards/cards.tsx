@@ -840,13 +840,15 @@ export function DropCard({
    btn,
    onFiles,
    onNone,
-   noneLabel
-}: Base & { notes: string[]; btn: string; onFiles: (f: File[]) => void; onNone?: (() => void) | null; noneLabel?: string }) {
+   noneLabel,
+   above
+}: Base & { notes: string[]; btn: string; onFiles: (f: File[]) => void; onNone?: (() => void) | null; noneLabel?: string; above?: ReactNode }) {
    const L = useL(lang);
    if (!said) return <Body />;
    return (
       <>
          <Body>
+            {above}
             <Need items={notes.map((n) => ({ label: n }))} />
             {onNone ? <LinkBtn onClick={onNone}>{noneLabel ?? L('noPhoto')}</LinkBtn> : null}
          </Body>

@@ -60,7 +60,10 @@ export type HoldCode =
    | 'unproven'
    | 'no_history'
    | 'tier1_pass'
-   | 'tier1_not_now';
+   | 'tier1_not_now'
+   // The pay account (server payAnswer.ts, switch pay_answer_rule): never worked out here.
+   | 'pay_paper'
+   | 'pay_none';
 
 /** Team-only wording for each hold (never shown to the borrower). */
 export const HOLD_LABEL: Record<HoldCode, string> = {
@@ -80,7 +83,9 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
    unproven: 'Said at least twice what the proof shows',
    no_history: 'No 30-day bank / e-wallet history (the statement rule is on): a person decides',
    tier1_pass: 'Tier 1 (under ₱10,000 proven): the harsh check found nothing against them — a person confirms every pass',
-   tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now'
+   tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now',
+   pay_paper: 'The history may not be the account their pay goes into: no tier until the paper they still owe is read',
+   pay_none: 'The history shows under half of what they said, and they did not say why'
 };
 
 /**
@@ -88,7 +93,7 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
  * under-₱10,000 check). At 80+ these no longer wait for a person (George 2026-12-02: "always auto approve over
  * 80"); risk holds (health, late bills or lenders, betting, no money left, unsure, family money) still do.
  */
-export const PROOF_ONLY_HOLDS: ReadonlySet<HoldCode> = new Set<HoldCode>(['no_read', 'incomplete', 'unproven', 'no_history', 'tier1_pass', 'tier1_not_now']);
+export const PROOF_ONLY_HOLDS: ReadonlySet<HoldCode> = new Set<HoldCode>(['no_read', 'incomplete', 'unproven', 'no_history', 'tier1_pass', 'tier1_not_now', 'pay_paper']);
 /** Every hold is a proof-only one (no holds = true). Pure. */
 export const onlyProofHolds = (holds: readonly string[] | null | undefined) => (holds ?? []).every((h) => PROOF_ONLY_HOLDS.has(h as HoldCode));
 
@@ -146,6 +151,8 @@ export type IntakeResult = {
    mismatch: IntakeMismatch | null;
    /** Which lending-app card was asked (spec 3.7): 'rich' = "Other lending apps / Why add Moodeng?". */
    appCard: 'rich' | 'standard' | null;
+   /** Only from the server (payAnswer.ts), while we wait for the paper of the account their pay goes into. */
+   pay_wait?: { wait: string; answer: string | null; kind: string; shown: number; line: string; not_final?: { tier: string | null; group: string | null } };
 };
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
