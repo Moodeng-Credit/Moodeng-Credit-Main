@@ -24,6 +24,7 @@ import {
    LOOKBACK_MS,
    messengerStuckKeyboard,
    REALERT_AFTER_MS,
+   refusedTwin,
    shouldAlertStuck,
    STUCK_AFTER_MS,
    type StuckBorrower,
@@ -173,7 +174,8 @@ serve(async (req) => {
       const { data: twinRows, error: twinError } = await svc.rpc('same_email_accounts', { p_user_id: borrower.id });
       if (twinError) console.error('messenger-stuck-alerts: twin lookup failed', twinError.message);
       const twins = (twinRows ?? []) as TwinAccount[];
-      const twin = connectedTwin(twins) ?? twins[0] ?? null;
+      // Or the bot refused their code because that Facebook is on another account: a second account too, with any email.
+      const twin = connectedTwin(twins) ?? (await refusedTwin(svc, borrower.id)) ?? twins[0] ?? null;
 
       // Without a live code the link and code would fail — tell the team instead of sending them.
       let email: EmailOutcome = 'no_email';
