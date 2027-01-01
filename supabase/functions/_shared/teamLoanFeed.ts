@@ -12,6 +12,7 @@ import { describeOwed, getTeamTimezone, loadBorrowerTimezones } from './loanDueT
 import { buildTxExplorerLink, getLoanOutstandingAmount } from './loanNotifications.ts';
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
 import { loadNotCountedLoanIds } from './teamLoansDueRows.ts';
+import { sentTo } from './teamPostMoves.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { idFlag } from './idTrack.ts';
 import { stateEventStamp } from './stateEvents.ts';
@@ -167,8 +168,12 @@ const hasBoardCard = async (svc: SupabaseClient, loanId: string): Promise<boolea
       const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'team_group_chat_id').maybeSingle();
       const chatId = (chat?.value as string | undefined)?.trim();
       if (!chatId) return false;
-      const { data, error } = await svc.from('admin_message_refs').select('id').eq('kind', 'loan').eq('ref_id', loanId).eq('channel', 'telegram').eq('chat_id', chatId).limit(1);
-      return !error && Boolean(data?.length);
+      const { data, error } = await svc.from('admin_message_refs').select('chat_id, message_id').eq('kind', 'loan').eq('ref_id', loanId).eq('channel', 'telegram').limit(10);
+      if (error) return false;
+      for (const card of (data ?? []) as Array<{ chat_id: string | null; message_id: string }>) {
+         if (card.chat_id && (await sentTo(chatId, { chat: card.chat_id, message: Number(card.message_id) }))) return true;
+      }
+      return false;
    } catch {
       return false;
    }

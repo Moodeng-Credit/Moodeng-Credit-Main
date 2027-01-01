@@ -19,6 +19,7 @@ import { backupOnly } from './gamblingBackup.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { checkPhotosForGambling, cleanLine, gamblingName, loadGamblingMerchants, type PhotoCheck } from './statementGambling.ts';
 import { sendAsking } from './postedCard.ts';
+import { chatOf } from './teamPostMoves.ts';
 import { sendTelegramFiles, type TelegramUpload } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -228,7 +229,7 @@ const toTelegram = async (svc: Svc, chat: string, id: string | null, post: { tit
       const sent = (await sendAsking(svc, about, chat, text, options)) as { message_id?: number } | undefined;
       // The photo itself, under the post.
       const files = (send.uploads ?? []).slice(0, 10);
-      if (files.length) await sendTelegramFiles(chat, files, { replyToMessageId: sent?.message_id }).catch((err) => console.error('receipt bets: photo not posted', err instanceof Error ? err.message : err));
+      if (files.length) await sendTelegramFiles(chatOf(sent, chat), files, { replyToMessageId: sent?.message_id }).catch((err) => console.error('receipt bets: photo not posted', err instanceof Error ? err.message : err));
       return true;
    } catch (err) {
       console.error('receipt bets: telegram failed', err instanceof Error ? err.message : err);

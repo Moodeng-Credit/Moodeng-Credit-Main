@@ -49,6 +49,9 @@ type Chunk = {
    viteMetadata?: { importedCss?: Set<string> };
 };
 
+/** The start of the app. A dictionary (scripts/stableChunks.ts) is a file with an address of its own too, and is no start. */
+const isStart = (chunk: Chunk) => Boolean(chunk.isEntry) && !chunk.facadeModuleId?.includes('/src/i18n/coverage/');
+
 const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Set<string>()): Set<string> => {
    if (seen.has(start) || bundle[start]?.type !== 'chunk') return seen;
    seen.add(start);
@@ -60,7 +63,7 @@ const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Se
 export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Record<string, string[]> => {
    const sources = pageSources(appSource);
    const names = Object.keys(bundle);
-   const everyPage = new Set(names.filter((name) => bundle[name].isEntry).flatMap((name) => [...withImports(name, bundle)]));
+   const everyPage = new Set(names.filter((name) => isStart(bundle[name])).flatMap((name) => [...withImports(name, bundle)]));
    const fileHolding = (source: string, route: string) => {
       const isIt = (id?: string | null) =>
          (id ?? '')
