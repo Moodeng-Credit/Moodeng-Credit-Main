@@ -322,10 +322,11 @@ const local = (o: Pick<OrderRow, 'fiat' | 'local_amount'>) =>
    `${MONEY_SIGN[o.fiat] ?? o.fiat} ${Number(o.local_amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The post for the team when the receipt is in. Its first line is the rule in team_post_rules. Pure. */
-export const receiptPost = (o: OrderRow, name: string): string =>
+export const receiptPost = (o: OrderRow, name: string, late = false): string =>
    [
       `🧾 Paid from abroad · ${name}`,
       `${name} says they sent ${local(o)} to ${o.pay_to_name ?? 'the seller'}. Seller on Binance: ${o.seller}.`,
+      ...(late ? ['The receipt came AFTER their clock ran out. Check that the Binance order is still open before you tap anything.'] : []),
       `Look at the receipt below. If it is right, tap "Transferred, notify seller" in the Binance order${o.pay_minutes ? ` (the seller gives ${o.pay_minutes} minutes)` : ''}.`
    ].join('\n');
 
@@ -341,7 +342,10 @@ export const borrowerSent = async (
    if (!order || order.user_id !== userId) return { ok: false, why: 'no_order' };
    if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived' || order.status === 'done')
       return { ok: true };
-   if (order.status !== 'open' || cardFor(order, Date.now()).state !== 'pay') return { ok: false, why: 'time_up' };
+   // Open, or just run out: the money may already be with the seller, so the receipt is taken either way and the team is told.
+   if ((order.status !== 'open' && order.status !== 'expired') || !order.seller_said_yes || !order.pay_to_name || !order.pay_to_number)
+      return { ok: false, why: 'time_up' };
+   const late = cardFor(order, Date.now()).state !== 'pay';
    // Their own folder only, and a file that is really there.
    if (typeof path !== 'string' || !path.startsWith(`${userId}/pay-abroad/`) || path.includes('..') || path.length > 300)
       return { ok: false, why: 'bad_receipt' };
@@ -351,7 +355,7 @@ export const borrowerSent = async (
       .from('pay_abroad_orders')
       .update({ status: 'sent', receipt_path: path, sent_at: nowIso(), updated_at: nowIso() })
       .eq('id', order.id)
-      .eq('status', 'open')
+      .eq('status', order.status)
       .select('id')
       .maybeSingle();
    if (!saved) return { ok: false, why: 'changed' };
@@ -362,7 +366,7 @@ export const borrowerSent = async (
       ]);
       if (chat) {
          const name = String(who?.display_name || who?.username || 'A borrower');
-         await sendTelegramMessage(chat, receiptPost(order, name), {
+         await sendTelegramMessage(chat, receiptPost(order, name, late), {
             inlineKeyboard: [[{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]],
             aboutUserIds: [userId]
          });

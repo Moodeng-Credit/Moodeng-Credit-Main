@@ -43,6 +43,8 @@ Deno.test('an order only moves forward, or stops', () => {
    for (const to of STATES) assertEquals([mayMove('done', to), mayMove('cancelled', to)], [false, false]);
    // A wrong receipt, or time that ran out: the team can open the card again.
    assertEquals([mayMove('sent', 'open'), mayMove('expired', 'open')], [true, true]);
+   // The money can be with the seller when the clock ends: a late receipt is still taken.
+   assertEquals(mayMove('expired', 'sent'), true);
    assertEquals(['picked', 'open', 'sent', 'told_seller', 'arrived', 'done', 'cancelled', 'expired'].map(isLive), [
       true,
       true,

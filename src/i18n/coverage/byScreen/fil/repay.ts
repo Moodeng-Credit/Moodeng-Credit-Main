@@ -161,7 +161,7 @@ export const filRepay: Record<string, string> = {
    'Do not send anything yet.': 'Huwag ka munang magpadala.',
    'The time ran out': 'Naubos na ang oras',
    'Do not send money now. Message us and we set it up again.': 'Huwag nang magpadala ngayon. I-message mo kami at aayusin namin ulit.',
-   'Already sent it? Message us with your receipt.': 'Naipadala mo na? I-message mo kami kasama ang resibo mo.',
+   'I already sent it. Add my receipt': 'Naipadala ko na. Ilagay ang resibo ko',
    'We got your receipt': 'Natanggap namin ang resibo mo',
    'Your money is on its way to your loan. This can take up to an hour.':
       'Papunta na ang pera mo sa loan mo. Puwedeng umabot ito ng isang oras.',

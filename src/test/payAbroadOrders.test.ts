@@ -114,6 +114,8 @@ describe('the borrower’s card', () => {
          expect(box.textContent, card.state).toContain(words);
          expect(box.querySelector('[data-testid="pay-abroad-number"]'), card.state).toBeNull();
          expect(box.querySelector('[data-testid="pay-abroad-sent"]'), card.state).toBeNull();
+         // Only when the time ran out: the money may already be with the money changer, so a receipt is still taken.
+         expect(Boolean(box.querySelector('[data-testid="pay-abroad-late"]')), card.state).toBe(card.state === 'time_up');
       }
    });
 

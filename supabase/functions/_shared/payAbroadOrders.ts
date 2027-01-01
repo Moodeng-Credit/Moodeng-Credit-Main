@@ -32,7 +32,8 @@ const MOVES: Record<OrderState, OrderState[]> = {
    arrived: ['done'],
    done: [],
    cancelled: [],
-   expired: ['open', 'cancelled']
+   // The money may already be with the seller when the clock ends: a receipt is still taken.
+   expired: ['open', 'sent', 'cancelled']
 };
 export const mayMove = (from: OrderState, to: OrderState): boolean => MOVES[from]?.includes(to) ?? false;
 export const isLive = (state: string): boolean => (LIVE as readonly string[]).includes(state);

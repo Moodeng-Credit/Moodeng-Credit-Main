@@ -88,20 +88,24 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
       return () => clearInterval(timer);
    }, [live, load, preview]);
 
-   // The clock counts down here between two asks, from the end time the server gave.
+   // The clock counts down here between two asks. From the SECONDS the server gave, not from its time of day: a phone whose
+   // own clock is a few minutes off would otherwise show the wrong time left, or "the time ran out" while it still runs.
    const payBy = card?.state === 'pay' ? card.payBy : null;
+   const secondsGiven = card?.state === 'pay' ? card.secondsLeft : null;
    useEffect(() => {
-      if (!payBy) return setLeft(null);
-      const tick = () => setLeft(Math.floor((Date.parse(payBy) - Date.now()) / 1000));
+      if (payBy === null || secondsGiven === null) return setLeft(null);
+      const endsAt = Date.now() + secondsGiven * 1000;
+      const tick = () => setLeft(Math.floor((endsAt - Date.now()) / 1000));
       tick();
       const timer = setInterval(tick, 1000);
       return () => clearInterval(timer);
-   }, [payBy]);
+   }, [payBy, secondsGiven]);
 
    const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       event.target.value = '';
-      if (!file || card?.state !== 'pay') return;
+      // Also after the clock ran out: the money may already be with the money changer.
+      if (!file || (card?.state !== 'pay' && card?.state !== 'time_up')) return;
       setBusy(true);
       setProblem(null);
       const result = await sendReceipt(card.id, file);
@@ -131,7 +135,24 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
          <section aria-live="polite" className={BOX} data-state="time_up" data-testid="pay-abroad-card">
             <h2 className="text-[20px] font-extrabold">The time ran out</h2>
             <p className="mt-2 text-[16px]">Do not send money now. Message us and we set it up again.</p>
-            <p className="mt-2 text-[16px]">Already sent it? Message us with your receipt.</p>
+            {problem ? (
+               <p
+                  className="mt-3 rounded-[12px] bg-[#ffe9e9] p-3 text-[15px] font-bold text-[#8a1010] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
+                  role="alert"
+               >
+                  {problem}
+               </p>
+            ) : null}
+            <input accept="image/*,application/pdf" hidden onChange={(e) => void onFile(e)} ref={fileRef} type="file" />
+            <button
+               className="mt-4 min-h-[52px] w-full rounded-[16px] border-2 border-[#f0e6c8] bg-white px-4 text-[17px] font-extrabold text-[#3a2a00] disabled:opacity-60 dark:border-[#3a2f4d] dark:bg-[#221b2e] dark:text-[#f5efe3]"
+               data-testid="pay-abroad-late"
+               disabled={busy}
+               onClick={() => fileRef.current?.click()}
+               type="button"
+            >
+               {busy ? 'Sending your receipt…' : 'I already sent it. Add my receipt'}
+            </button>
          </section>
       );
    }
