@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { Check, CircleAlert, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import BigPicture from '@/components/BigPicture';
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
@@ -287,6 +288,10 @@ const addClass =
 /** The reads come one by one: look this often, and not longer than this. */
 const ROWS_EVERY_MS = 8000;
 const ROWS_FOR_MS = 5 * 60 * 1000;
+/** The sent page waits this long at most for what the server says about it (is it being read, is there a question), so it is drawn once and holds still. */
+const SETTLE_MS = 4000;
+const settled = (work: Promise<unknown>) =>
+   Promise.race([work.catch(() => undefined), new Promise<void>((done) => window.setTimeout(done, SETTLE_MS))]);
 
 export default function ProofRequestPage({ preview }: { preview?: ProofPagePreview } = {}) {
    const { token = '' } = useParams();
@@ -638,6 +643,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             });
             setRequest(row);
             setAnswers({ ...(row.answers ?? {}), ...(readDraft(token) ?? {}) });
+            // Opened again after a send: first what the server says about it, then the page. Else it was drawn and pushed about a second later.
+            if (row.stage === 'submitted')
+               return void settled(loadAsk()).then(() => {
+                  if (!cancelled) setStage(row.stage);
+               });
             setStage(row.stage);
          });
       return () => {
@@ -820,9 +830,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       setLinkOpened(false);
       // Right away from what just went up; the server's own numbers replace it.
       setRequest((prev) => (prev ? { ...prev, answers: clean, file_counts: fileCounts, ask_again: null } : prev));
+      // "Sending…" stays until the server has said what comes next, so "Sent" comes once and whole (it jumped by half a screen, CLS 0.17 to 0.5).
+      await settled(loadAsk());
+      await settled(reloadSent());
       setPicked([]);
       setStage('submitted');
-      void reloadSent().catch(() => undefined);
    };
 
    const facebookButton = (
@@ -1350,7 +1362,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                              key={p.key}
                                           >
                                              {p.preview ? (
-                                                <img alt="" className="size-full object-cover" src={p.preview} />
+                                                <BigPicture className="block size-full cursor-zoom-in" label={p.file.name} own src={p.preview}>
+                                                   <img alt="" className="size-full object-cover" src={p.preview} />
+                                                </BigPicture>
                                              ) : (
                                                 <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[11px] font-semibold text-[#7b6b8c]">
                                                    <FileText aria-hidden="true" className="size-6" strokeWidth={2} />
@@ -1358,7 +1372,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                                 </span>
                                              )}
                                              {p.error ? (
-                                                <span className="absolute inset-x-0 bottom-0 bg-[#c0392b] px-1 py-0.5 text-center text-[11px] font-bold text-white">
+                                                <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#c0392b] px-1 py-0.5 text-center text-[11px] font-bold text-white">
                                                    {p.error}
                                                 </span>
                                              ) : null}

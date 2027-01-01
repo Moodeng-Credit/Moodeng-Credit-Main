@@ -9,6 +9,7 @@ import SlideAcross from '@/components/slide/SlideAcross';
 import { SLIDE_WORDS } from '@/components/slide/slideWords';
 
 import { wholeSentences } from '@/app/screen/intake/copy';
+import { kept, useShowNow } from '@/app/screen/intake/interviewCards/Keep';
 import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
 import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
@@ -149,6 +150,7 @@ export function TypeBox({
                aria-label={placeholder ?? L('typeHere')}
                autoComplete="off"
                autoFocus
+               data-first=""
                className="field rise"
                maxLength={500}
                onChange={(e) => setText(e.target.value)}
@@ -173,9 +175,8 @@ export function TypeBox({
 }
 
 /** A question with 2–5 answers: a tap selects, the purple Next confirms; "Type it instead", "Answer by video". */
-export function AskCard({
+function AskCardView({
    lang,
-   said,
    busy,
    options,
    allowType,
@@ -205,7 +206,6 @@ export function AskCard({
       if (draft) draft.current = { pick, text };
    }, [draft, pick, text]);
    const [asked, setAsked] = useState(false);
-   if (!said) return <Body />;
    let i = 0;
    const ready = typing ? text.trim().length > 0 : pick !== null;
    return (
@@ -272,6 +272,7 @@ export function AskCard({
                   aria-label={L('typeHere')}
                   autoComplete="off"
                   autoFocus
+                  data-first=""
                   className="field rise"
                   maxLength={500}
                   onChange={(e) => setText(e.target.value)}
@@ -304,14 +305,14 @@ export function AskCard({
       </form>
    );
 }
+export const AskCard = kept(AskCardView);
 
 /**
  * Who lives on her money. `known` = what she said on "About you": Moodeng has just said it back, and one tap says it is still right. Else the same two rows
  * as there (kids, other people), with what she did say already picked.
  */
-export function FamilyAsk({
+function FamilyAskView({
    lang,
-   said,
    busy,
    known,
    start,
@@ -334,7 +335,6 @@ export function FamilyAsk({
    useEffect(() => {
       if (!known && draft) draft.current = { pick: null, text: JSON.stringify(rows) };
    }, [draft, known, rows]);
-   if (!said) return <Body />;
    if (known)
       return (
          <>
@@ -391,6 +391,7 @@ export function FamilyAsk({
       </>
    );
 }
+export const FamilyAsk = kept(FamilyAskView);
 /** The two rows as they were before a reload. Pure. */
 const keptFamily = (text: string | undefined): { kids: number | null; others: number | null } | null => {
    try {
@@ -480,9 +481,8 @@ export type VideoOut =
  * limited to MAX_ATTEMPTS per video question (`used` = made before this card); after the last one the answer
  * in hand is sent (no Retake), or, if none worked, the other ways.
  */
-export function VideoCard({
+function VideoCardView({
    lang,
-   said,
    busy,
    question,
    show,
@@ -615,7 +615,7 @@ export function VideoCard({
       rec.stop();
    };
 
-   if (!said && rec.phase === 'ready') return <Body />;
+   useShowNow(rec.phase !== 'ready');
    if (typing || notHeard === 'type')
       return (
          <TypeBox
@@ -830,11 +830,11 @@ export function VideoCard({
       </>
    );
 }
+export const VideoCard = kept(VideoCardView);
 
 /** The receive card: put it on her desk (the normal picker, no `capture`). */
-export function DropCard({
+function DropCardView({
    lang,
-   said,
    busy,
    notes,
    btn,
@@ -844,7 +844,6 @@ export function DropCard({
    above
 }: Base & { notes: string[]; btn: string; onFiles: (f: File[]) => void; onNone?: (() => void) | null; noneLabel?: string; above?: ReactNode }) {
    const L = useL(lang);
-   if (!said) return <Body />;
    return (
       <>
          <Body>
@@ -864,6 +863,7 @@ export function DropCard({
       </>
    );
 }
+export const DropCard = kept(DropCardView);
 
 /** Reading: three rows tick off while she reads (no button). `wait`: the wait row, while files are really sent and read. */
 export function ReadingCard({ lang, step, wait }: { lang: ILang; step: number; wait?: ReactNode }) {
@@ -910,9 +910,8 @@ export const LandedDoc = () => (
 );
 
 /** The 30-day history: pages stack as thumbnails, a bar fills from "30 days ago" to "Today"; "Send n pages". */
-export function HistoryCard({
+function HistoryCardView({
    lang,
-   said,
    busy,
    max,
    stage,
@@ -928,7 +927,7 @@ export function HistoryCard({
       else if (n >= 4) stage({ lines: [{ text: L('hL4') }] });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by count
    }, [n >= 4, n === 1]);
-   if (!said && !n) return <Body />;
+   useShowNow(n > 0);
    const add = (f: File[]) => setPages((p) => [...p, ...f].slice(0, max));
    return (
       <>
@@ -990,6 +989,7 @@ export function HistoryCard({
       </>
    );
 }
+export const HistoryCard = kept(HistoryCardView);
 
 /** Four (or fewer) other ways + "None of these" (never stuck). */
 export function AltChooser({ lang, said, busy, item, onPick, onNone }: Base & { item: string; onPick: (id: string) => void; onNone: () => void }) {
@@ -1008,9 +1008,8 @@ export function AltChooser({ lang, said, busy, item, onPick, onNone }: Base & { 
 }
 
 /** "Almost there": exactly one ask; gold ring with her face, no number. */
-export function AlmostCard({
+function AlmostCardView({
    lang,
-   said,
    busy,
    multiple,
    explain,
@@ -1029,7 +1028,6 @@ export function AlmostCard({
    onExplain: (how: 'type' | 'video') => void;
 }) {
    const L = useL(lang);
-   if (!said) return <Body />;
    return (
       <>
          <Body>
@@ -1064,6 +1062,7 @@ export function AlmostCard({
       </>
    );
 }
+export const AlmostCard = kept(AlmostCardView);
 /** The ring on the stage: gold, her face inside, no number. */
 export const AlmostRing = ({ progress = 0.8 }: { progress?: number }) => {
    const c = 2 * Math.PI * 44;
@@ -1079,9 +1078,8 @@ export const AlmostRing = ({ progress = 0.8 }: { progress?: number }) => {
 };
 
 /** "No rush. I saved your spot!" + a picture of the one Messenger reminder. */
-export function LaterCard({ lang, said, link, onOk }: Base & { link: string | null; onOk: () => void }) {
+function LaterCardView({ lang, link, onOk }: Base & { link: string | null; onOk: () => void }) {
    const L = useL(lang);
-   if (!said) return <Body />;
    return (
       <>
          <Body>
@@ -1104,11 +1102,11 @@ export function LaterCard({ lang, said, link, onOk }: Base & { link: string | nu
       </>
    );
 }
+export const LaterCard = kept(LaterCardView);
 
 /** "Welcome back! 2 things left.": done items ticked, open ones as empty circles. */
-export function ResumeCard({ lang, said, items, onGo }: Base & { items: Array<{ label: string; done: boolean }>; onGo: () => void }) {
+function ResumeCardView({ lang, items, onGo }: Base & { items: Array<{ label: string; done: boolean }>; onGo: () => void }) {
    const L = useL(lang);
-   if (!said) return <Body />;
    const first = items.findIndex((i) => !i.done);
    return (
       <>
@@ -1121,11 +1119,11 @@ export function ResumeCard({ lang, said, items, onGo }: Base & { items: Array<{ 
       </>
    );
 }
+export const ResumeCard = kept(ResumeCardView);
 
 /** The endings: set (no queue position), held (no reason), not now (what would help + the date), claim. */
-export function Ending({
+function EndingView({
    lang,
-   said,
    kind,
    note,
    would,
@@ -1153,7 +1151,7 @@ export function Ending({
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by claim
    }, [kind, claimed]);
-   if (!said && !claimed) return <Body />;
+   useShowNow(claimed);
    return (
       <>
          <Body>
@@ -1187,6 +1185,7 @@ export function Ending({
       </>
    );
 }
+export const Ending = kept(EndingView);
 /** The limit sign: "?" until claimed, then it flips (800 ms) to the amount. */
 export function ClaimSign({ amount, flipped, label }: { amount: string; flipped: boolean; label: string }) {
    return (

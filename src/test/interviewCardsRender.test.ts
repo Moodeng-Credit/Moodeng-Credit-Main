@@ -132,9 +132,13 @@ describe('AskCard', () => {
          { id: 'day', label: 'Every day' }
       ];
       await mount(h(AskCard, { lang: 'en', said: false, options, allowType: true, onNext }));
-      expect($$('.opt')).toHaveLength(0);
+      // They take their room from the start (the picture above never jumps), but nobody sees, hears or taps them yet.
+      expect($$('.opt')).toHaveLength(2);
+      expect($('.keep')?.getAttribute('data-wait')).toBe('1');
+      expect($('.keep')?.hasAttribute('inert')).toBe(true);
       await mount(h(AskCard, { lang: 'en', said: true, options, allowType: true, onNext }));
       expect($$('.opt')).toHaveLength(2);
+      expect([$('.keep')?.hasAttribute('data-wait'), $('.keep')?.hasAttribute('inert')]).toEqual([false, false]);
       const main = $('[data-main]') as HTMLButtonElement;
       // Never grey: a tap too early says what to do (stepsNobodyWalked.test.ts).
       expect(main.disabled).toBe(false);

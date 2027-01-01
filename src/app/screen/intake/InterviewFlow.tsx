@@ -1106,6 +1106,7 @@ export default function InterviewFlow({
          onBack={scene.onBack ?? null}
          backLabel={L('back')}
          onSaid={onSaid}
+         quiet={Boolean(reply)}
          meter={
             scene.meter ??
             (statementGate.state?.proof_required ? (

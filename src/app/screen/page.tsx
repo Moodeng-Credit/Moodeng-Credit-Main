@@ -36,6 +36,7 @@ import LoadFilm from '@/components/waiting/LoadFilm';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { useLocalization } from '@/i18n/LocalizationProvider';
+import { afterPaint } from '@/lib/afterPaint';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
@@ -522,7 +523,9 @@ export function AnswerRecorder({
       }
       setReadingClip(false);
       setState('starting');
-      // Made inside the tap, before anything is awaited: phones only let sound start from a tap.
+      // Opening the phone's sound takes up to a few hundred ms on a cheap Android, and the tap looked dead for that long: first "starting" is drawn.
+      // Android keeps the right to play sound after a tap. An iPhone does not: there it is made inside the tap, before anything is awaited.
+      if (/Android/i.test(navigator.userAgent)) await afterPaint();
       const ctx = new Ctor();
       // The choppy-audio test's group (null = test off, record as before), or the other filter after "I couldn't hear you".
       const { audio: micAudio, filter, group: mic } = micForRecording();
@@ -719,10 +722,20 @@ export function AnswerRecorder({
             )}
             {state === 'idle' ? (
                // In the normal flow, so larger text makes the strip taller and never cuts the words.
-               <div className="relative flex min-h-[52px] items-center justify-center gap-2.5 px-3 py-2 text-center text-[#cfc6dd]">
+               // It looks like the camera and was tapped like one (9 people): a tap does what the button under it does. Screen readers get that button.
+               <button
+                  aria-hidden="true"
+                  className="relative flex min-h-[52px] w-full touch-manipulation items-center justify-center gap-2.5 px-3 py-2 text-center text-[#cfc6dd] active:brightness-125"
+                  data-testid="camera-strip"
+                  onClick={() => {
+                     if (!typing && !excuse) void start();
+                  }}
+                  tabIndex={-1}
+                  type="button"
+               >
                   <span className="text-[26px] leading-none">🎥</span>
                   <span className="text-[14px] font-semibold">Up to {maxSeconds} seconds</span>
-               </div>
+               </button>
             ) : null}
             {state === 'starting' ? (
                <div className="absolute inset-0 flex items-center justify-center bg-[#1b1230] px-4">

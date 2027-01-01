@@ -7,6 +7,8 @@ import type { CSSProperties } from 'react';
 
 import { Check, X } from 'lucide-react';
 
+import BigPicture from '@/components/BigPicture';
+
 import type { ILang } from '@/lib/intake/interview';
 import { guidePhotoSrc } from '@/lib/papersGuide';
 import { S } from '@/lib/statement/words';
@@ -35,11 +37,13 @@ export default function ListNotReceipt({ lang }: { lang: ILang }) {
    const listPhoto = guidePhotoSrc('history-list');
    const receiptPhoto = guidePhotoSrc('history-one-receipt');
    return (
-      <div aria-label={S('eg_both', lang)} className="lnr rise" data-testid="list-not-receipt" role="img">
+      <div aria-label={S('eg_both', lang)} className="lnr rise" data-testid="list-not-receipt" role="group">
          <figure className="yes">
             {listPhoto ? (
                <div className="scr" data-testid="list-photo" style={PHOTO_BOX}>
-                  <img alt="" decoding="async" draggable={false} loading="lazy" src={listPhoto} style={PHOTO} />
+                  <BigPicture className="absolute inset-0 cursor-zoom-in" label={S('eg_list', lang)} src={listPhoto}>
+                     <img alt="" decoding="async" draggable={false} loading="lazy" src={listPhoto} style={PHOTO} />
+                  </BigPicture>
                </div>
             ) : (
                <div className="scr">
@@ -62,7 +66,9 @@ export default function ListNotReceipt({ lang }: { lang: ILang }) {
          <figure className="no">
             {receiptPhoto ? (
                <div className="scr" data-testid="receipt-photo" style={PHOTO_BOX}>
-                  <img alt="" decoding="async" draggable={false} loading="lazy" src={receiptPhoto} style={PHOTO} />
+                  <BigPicture className="absolute inset-0 cursor-zoom-in" label={S('eg_receipt', lang)} src={receiptPhoto}>
+                     <img alt="" decoding="async" draggable={false} loading="lazy" src={receiptPhoto} style={PHOTO} />
+                  </BigPicture>
                </div>
             ) : (
                <div className="scr">

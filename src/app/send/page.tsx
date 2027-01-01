@@ -266,7 +266,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
             <section className="flex flex-col gap-4 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                {phase === 'loading' ? (
                   <p
-                     className="flex items-center justify-center gap-2 py-10 text-[16px] font-semibold text-[#594d65] dark:text-[#d9cfe8]"
+                     // As tall as the card that comes, so the line under it does not fall.
+                     className="flex min-h-[340px] items-center justify-center gap-2 py-10 text-[16px] font-semibold text-[#594d65] dark:text-[#d9cfe8]"
                      role="status"
                   >
                      <Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" /> One moment…
