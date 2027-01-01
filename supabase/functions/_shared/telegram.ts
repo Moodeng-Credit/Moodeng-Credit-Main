@@ -1,5 +1,6 @@
 import { logTeamPost, type TeamPost, teamPost } from './teamFacebook.ts';
-import { applyPlan, askTeamPlan, hasActionButtons, hasReply } from './teamPostPlan.ts';
+import { namedMessage, realChat, rememberMove } from './teamPostMoves.ts';
+import { applyPlan, askTeamPlan, buttonWords, hasActionButtons, hasReply } from './teamPostPlan.ts';
 import { withoutBotKey } from './withoutBotKey.ts';
 
 // A button opens a link (url), calls back into telegram-webhook (callback_data, ≤64 bytes), or copies
@@ -58,12 +59,19 @@ const afterResponse = async (work: Promise<void>) => {
 // ownFacebookNames: the post already shows the Facebook names, so no Facebook line is added.
 // A team post also gets its plan from the database (teamPostPlan.ts): with sound or not, marked, under the person's
 // last post. A post the plan holds back is saved but never sent: the answer is then { message_id: 0, held: true }.
+// The plan may also send it to the group where its kind belongs: the answer's chat.id says where it is (teamPostMoves.ts).
+// A call that names a message (an edit, a delete, a reply) goes to the group that message really is in.
 export const callTelegramApi = async <T = unknown>(
    method: string,
    payload: Record<string, unknown>,
    options: { aboutUserIds?: string[]; ownFacebookNames?: boolean } = {}
 ) => {
+   const asked = payload.chat_id;
    let post: TeamPost | null = null;
+   // The payload for the chat asked for, when a rule sends this post to another one.
+   let stay: Record<string, unknown> | null = null;
+   const named = namedMessage(payload);
+   if (named) payload = { ...payload, chat_id: await realChat(asked, named) };
    if ((method === 'sendMessage' || method === 'editMessageText') && typeof payload.text === 'string') {
       const original = payload.text;
       post = await teamPost(payload.chat_id, original, options.aboutUserIds, { ownNames: options.ownFacebookNames });
@@ -77,13 +85,18 @@ export const callTelegramApi = async <T = unknown>(
               mentioned: post.mentioned,
               hasActionButtons: hasActionButtons(payload),
               hasReply: hasReply(payload),
-              isEdit: method === 'editMessageText'
+              isEdit: method === 'editMessageText',
+              buttons: buttonWords(payload)
            })
          : null;
       if (plan?.on) {
          if (!plan.send && method === 'sendMessage') {
             await afterResponse(logTeamPost(post, payload.chat_id, null, false));
             return { message_id: 0, held: true } as T;
+         }
+         if (plan.chat && method === 'sendMessage' && !hasReply(payload)) {
+            stay = applyPlan(payload, { ...plan, reply_to: null }, method);
+            payload = { ...payload, chat_id: plan.chat };
          }
          payload = applyPlan(payload, plan, method);
       }
@@ -101,19 +114,32 @@ export const callTelegramApi = async <T = unknown>(
       throw new Error('TELEGRAM_API_TOKEN is not configured.');
    }
 
-   const response = await telegramFetch(
-      url,
-      {
-         method: 'POST',
-         headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify(payload)
-      },
-      post?.team
-   );
-
-   const result = (await response.json().catch(() => null)) as TelegramApiResult<T> | null;
+   const ask = async (body: Record<string, unknown>) => {
+      const response = await telegramFetch(
+         url,
+         {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+         },
+         post?.team
+      );
+      return { response, result: (await response.json().catch(() => null)) as TelegramApiResult<T> | null };
+   };
+   let { response, result } = await ask(payload);
+   // The group of its kind does not take it (wrong id, the bot is not in it): then where it always went. Never lost.
+   if (stay && result && !result.ok) {
+      console.error('telegram: not taken by the group of its kind, sent where it was asked', payload.chat_id, result.description);
+      payload = stay;
+      ({ response, result } = await ask(payload));
+   }
    if (!response.ok || !result?.ok) {
       throw new Error(result?.description ?? `Telegram ${method} failed with ${response.status}`);
+   }
+
+   const moved = result.result as { message_id?: number; chat?: { id?: number | string } } | undefined;
+   if (method.startsWith('send') && moved?.message_id && String(payload.chat_id).trim() !== String(asked).trim()) {
+      await rememberMove(asked, moved.message_id, String(moved.chat?.id ?? payload.chat_id));
    }
 
    if (post?.team) {
@@ -161,11 +187,12 @@ const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
  * Uploads files into a chat so they open inside Telegram: photos as an album (≤10 each), anything
  * else (PDF, HEIC…) as documents. A photo Telegram refuses (too big, odd shape) goes again as a
  * document. Returns how many were posted; never throws. Team chats only: an upload that got no answer goes
- * again, so it can show twice. Always without sound: the text post above them carries it.
+ * again, so it can show twice. Always without sound: the text post above them carries it. They go where that post is.
  */
 export const sendTelegramFiles = async (chatId: number | string, files: TelegramUpload[], options: { replyToMessageId?: number } = {}) => {
    const token = getTelegramToken();
    if (!token || !files.length) return 0;
+   if (options.replyToMessageId) chatId = await realChat(chatId, options.replyToMessageId);
    const post = async (method: string, kind: 'photo' | 'document', group: TelegramUpload[]) => {
       const form = new FormData();
       form.append('chat_id', String(chatId));

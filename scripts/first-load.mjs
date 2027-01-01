@@ -34,7 +34,7 @@ const report = {
    name: 'first-load',
    generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter((c) => c.type === 'chunk');
-      const entry = chunks.find((c) => c.isEntry);
+      const entry = chunks.find((c) => c.isEntry && c.facadeModuleId?.endsWith('index.html'));
       const first = new Set([entry]);
       for (const c of first) for (const f of c.imports) if (bundle[f]?.type === 'chunk') first.add(bundle[f]);
       const inFirst = new Map();

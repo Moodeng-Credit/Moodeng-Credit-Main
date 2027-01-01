@@ -47,7 +47,6 @@ import { loadIdStatus, sendIdTelegram } from './idTrack.ts';
 import { CAL_BASE, CALL_MINUTES, fetchAccountEmail, fetchSlots, resolveEventTypeId } from './calcomSlots.ts';
 import { fetchGeorgeBusy } from './googleBusy.ts';
 import { needsPreKycGate } from './preKycGate.ts';
-import { withoutBotKey } from './withoutBotKey.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -243,20 +242,9 @@ const pauseHostZoom = async (svc: Svc, hostId: string, joinUrl: string | null) =
       `⚠️ ${name}'s Zoom is disconnected in Cal.com — a booking came back ${joinUrl ? 'on Cal Video' : 'with no link'}, so it was cancelled and the borrower moved to a Zoom host (or asked to pick another time).\n` +
       `${name}'s times are hidden for 3 hours, then tried again automatically.\n` +
       `Fix: ${name}'s Cal.com → Settings → Apps → Zoom → reconnect with ${name}'s OWN Zoom login. Both Cal.coms on the shared support@ Zoom is why it keeps dropping.`;
-   const tgToken = Deno.env.get('TELEGRAM_BOT_TOKEN') || Deno.env.get('TELEGRAM_API_TOKEN');
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'team_group_chat_id').maybeSingle();
    const chat = Deno.env.get('TELEGRAM_TEAM_GROUP_CHAT_ID') || ((setting as { value?: string } | null)?.value ?? '');
-   if (tgToken && chat) {
-      try {
-         await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chat, text })
-         });
-      } catch (err) {
-         console.error('calcom-round-robin: Zoom alert failed', withoutBotKey(err));
-      }
-   }
+   if (chat) await sendTelegramMessage(chat, text).catch((err) => console.error('calcom-round-robin: Zoom alert failed', err instanceof Error ? err.message : err));
    await postDiscord({ content: text }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
 };
 

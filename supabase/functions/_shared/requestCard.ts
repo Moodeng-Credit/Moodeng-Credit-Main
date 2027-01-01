@@ -5,6 +5,7 @@
 // state-events-dispatch stamps it FUNDED / OVERDUE / REPAID / DELETED / EXPIRED like the card in Repayments & Ops.
 import { formatDecidedAt, linkRows } from './adminCards.ts';
 import { editPosted, keepPosted, type PostedCard, postedCard, rekeepPosted } from './postedCard.ts';
+import { sentTo } from './teamPostMoves.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -13,13 +14,13 @@ type Svc = any;
 /** On top of a card whose hold is over. Pure. */
 export const onBoardNote = (at: Date): string => `✅ On the board since ${formatDecidedAt(at)}\n\n`;
 
-/** The card this request has already in this chat, or null (none, or posted in another chat). Never throws. */
+/** The card of this request that was sent to this chat, or null (none, or sent to another chat). Never throws. */
 export const standingRequestCard = async (svc: Svc, loanId: string, chat: string | number): Promise<Pick<PostedCard, 'chat' | 'message'> | null> => {
    try {
       const { data } = await svc.from('loan_request_cards').select('chat_id, message_id').eq('loan_id', loanId).maybeSingle();
       const row = data as { chat_id?: string | null; message_id?: number | string | null } | null;
       const message = Number(row?.message_id);
-      return row?.chat_id === String(chat) && message > 0 ? { chat: row.chat_id as string, message } : null;
+      return row?.chat_id && message > 0 && (await sentTo(chat, { chat: row.chat_id, message })) ? { chat: row.chat_id, message } : null;
    } catch {
       return null;
    }
