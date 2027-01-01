@@ -63,8 +63,8 @@ describe('limit rows on the person page', () => {
       expect(statementText(statement({ status: 'no_statement' }))).toMatch(/no statement \(nothing sent instead\)$/);
    });
    it('base lessons: reminders and cash-out ticks are not skipped lessons', () => {
-      const text = baseLessonsText({ attempts: 4, lesson_wrong_answers: 2, abandoned: { lesson: 1, repay_reminder: 3, cashout_tick: 2 } });
-      expect(text).toContain('skipped: lesson ×1');
+      const text = baseLessonsText({ attempts: 4, lesson_wrong_answers: 2, abandoned: { lesson: 1, basket: 1, repay_reminder: 3, cashout_tick: 2 } });
+      expect(text).toContain('skipped: basket ×1');
       expect(text).not.toMatch(/repay_reminder|cashout_tick/);
       expect(text).toContain('2 wrong in the lesson');
    });

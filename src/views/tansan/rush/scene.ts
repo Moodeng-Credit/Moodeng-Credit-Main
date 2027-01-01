@@ -22,6 +22,7 @@ import {
 } from '@/views/tansan/render/felt';
 import { BIT, BITS, LIKELY, lookAhead, MOO2, MORE, there } from '@/views/tansan/rush/more';
 import { fedAt, GUEST, guestFrame, guestSheet, HAPPY, LATE, WORRIED } from '@/views/tansan/rush/poses';
+import { FLAME } from '@/views/tansan/rush/streak';
 import { type Bread, BREADS, type Cue, type Guest, type Rush, starsFor, THANKS, TICKS, WALK, type Who } from '@/views/tansan/rush/sim';
 
 export const CUSTOMERS = 'rush/customers.webp';
@@ -29,7 +30,7 @@ export const THINGS = 'rush/things.webp';
 export const SHOP = 'rush/shop.webp';
 /** What a level cannot be played without, then the rest. */
 export const NEEDED = [THINGS, CUSTOMERS] as const;
-export const PICTURES = [...NEEDED, SHOP, stillUrl('baker'), sheetUrl('baker')] as const;
+export const PICTURES = [...NEEDED, SHOP, stillUrl('baker'), sheetUrl('baker'), FLAME] as const;
 /**
  * Ask for the level's pictures (the street does, while they look at it). With motion off her moving frames are never asked
  * for. The frames of the customers come behind all that, in the order of `who`; no level waits for them.

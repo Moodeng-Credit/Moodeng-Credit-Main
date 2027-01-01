@@ -1,6 +1,6 @@
 'use client';
 
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type ClipboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Copy, ExternalLink, ImageUp } from 'lucide-react';
 
@@ -59,10 +59,7 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
       if (shot.bank) setNote(shot.bank);
       if (shot.minutesLeft) setMinutes(String(shot.minutesLeft));
    };
-   const onShot = async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      event.target.value = '';
-      if (!file) return;
+   const readFile = async (file: File) => {
       setBusy('shot');
       setError(null);
       setWarn(null);
@@ -76,6 +73,18 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
       } finally {
          setBusy(null);
       }
+   };
+   const onShot = (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (file) void readFile(file);
+   };
+   // A screenshot on the clipboard (⌘⇧⌃4 on a Mac, then ⌘V here): no saving and picking a file. Text pasted into a box stays text.
+   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
+      const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      if (!file || busy !== null) return;
+      event.preventDefault();
+      void readFile(file);
    };
    const save = async () => {
       setBusy('save');
@@ -91,12 +100,13 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
    };
 
    return (
-      <div className="abroad-payto">
+      <div className="abroad-payto" data-testid="abroad-payto" onPaste={onPaste}>
          <label className="bento-btn abroad-shot" data-kind="ink">
             <ImageUp aria-hidden className="size-[22px]" strokeWidth={2.4} />
             {busy === 'shot' ? 'Reading the screenshot…' : 'Add a screenshot of the Binance order'}
-            <input accept="image/jpeg,image/png,image/webp" disabled={busy !== null} hidden onChange={(e) => void onShot(e)} type="file" />
+            <input accept="image/jpeg,image/png,image/webp" disabled={busy !== null} hidden onChange={onShot} type="file" />
          </label>
+         <p className="abroad-paste">Or copy the screenshot and paste it here.</p>
          {read ? <BentoState tone="warn">Read by the computer. Check every letter and digit against Binance.</BentoState> : null}
          {warn ? <MoneyNote tone="warn">{warn}</MoneyNote> : null}
          <div className="abroad-form" data-payto="">
