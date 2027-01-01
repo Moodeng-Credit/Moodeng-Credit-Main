@@ -5,6 +5,7 @@
 // {action:'wa_book', window}; we book the first free slot in that window through the same code as the
 // app's booking page (callBooking.ts) and confirm it here. Indonesia only, like whatsappFirst.ts.
 import { botStage, type BotUserRow } from './botNextStep.ts';
+import { loadInterviewWait } from './interviewWait.ts';
 import { loadWalletLast } from './walletLast.ts';
 import { bookCall, listCallSlots } from './callBooking.ts';
 import { ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser } from './idTrack.ts';
@@ -128,6 +129,11 @@ const TEXT = {
       id: 'Kamu tidak perlu video call lagi. Lanjutkan di aplikasi Moodeng:\n' + APP_URL,
       en: 'You don’t need a video call anymore. Continue in the Moodeng app:\n' + APP_URL
    },
+   // The app's own words for it (src/lib/verificationJourney.ts 'prescreen_wait').
+   answersWait: {
+      id: 'Tim sedang melihat jawabanmu. Kami akan mengirimimu pesan di Messenger, biasanya dalam sehari.',
+      en: 'The team is looking at your answers. We’ll message you on Messenger, usually within a day.'
+   },
    walletFirst: {
       id: 'Selesaikan pendaftaran di aplikasi dulu (buat dompetmu), lalu balas JADWAL di sini:\n' + APP_URL,
       en: 'Finish signing up in the app first (set up your wallet), then reply JADWAL here:\n' + APP_URL
@@ -169,7 +175,7 @@ export const nearestText = (slots: string[], locale: WhatsAppFirstLocale) => {
 };
 
 const USER_COLUMNS =
-   'id, email, user_role, wallet_address, messenger_verified_at, whatsapp_verified_at, whatsapp_number, income_type, loan_access_status, is_didit, is_world_id, didit_id_status, didit_submitted_at, video_call_outcome, is_test, preferred_locale';
+   'id, email, user_role, wallet_address, messenger_verified_at, whatsapp_verified_at, whatsapp_number, income_type, loan_access_status, is_didit, is_world_id, didit_id_status, didit_submitted_at, video_call_outcome, is_test, preferred_locale, prescreen_path';
 
 type BookingUser = BotUserRow & {
    id: string;
@@ -178,6 +184,7 @@ type BookingUser = BotUserRow & {
    video_call_outcome: string | null;
    is_test: boolean | null;
    preferred_locale: string | null;
+   prescreen_path: boolean | null;
 };
 
 /** Who this WhatsApp contact is, and whether they can book; null reason = they can. */
@@ -192,7 +199,8 @@ export const whoCanBook = async (svc: Svc, contactId: string) => {
    if (user.loan_access_status === 'rejected') return { user, locale, reason: 'rejected' as const };
    const gated = await needsPreKycGate(svc, user.id);
    // Wallet last: no wallet does not hold the call up (walletLast.ts). The Indonesia track went its own way above.
-   const stage = botStage(user, gated, 0, await loadWalletLast(svc));
+   const stage = botStage(user, gated, 0, await loadWalletLast(svc), await loadInterviewWait(svc, user, gated));
+   if (stage === 'answers_wait') return { user, locale, reason: 'answersWait' as const };
    if (stage === 'wallet') return { user, locale, reason: 'walletFirst' as const };
    if (!user.messenger_verified_at) return { user, locale, reason: 'facebookFirst' as const };
    if (stage === 'about') return { user, locale, reason: 'aboutFirst' as const };
