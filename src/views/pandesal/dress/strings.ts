@@ -47,6 +47,53 @@ export const DRESS_STRINGS = {
       fil: 'May prize box sa {of} araw kasama si Moodeng sa isang linggo: {n} sa {of}'
    },
    notSaved: { en: 'That did not save. Try again.', fil: 'Hindi na-save. Subukan ulit.' },
+   // the colours of a cloth piece (what a screen reader says)
+   col_own: { en: 'Original', fil: 'Orihinal' },
+   col_rose: { en: 'Rose', fil: 'Rosas' },
+   col_blue: { en: 'Blue', fil: 'Asul' },
+   col_green: { en: 'Green', fil: 'Berde' },
+   col_purple: { en: 'Purple', fil: 'Lila' },
+   col_yellow: { en: 'Yellow', fil: 'Dilaw' },
+   col_red: { en: 'Red', fil: 'Pula' },
+   // the photo booth
+   photo: { en: 'Take a photo', fil: 'Mag-picture' },
+   close: { en: 'Close-up', fil: 'Malapitan' },
+   full: { en: 'Full', fil: 'Buong katawan' },
+   pose: { en: 'Pose', fil: 'Pose' },
+   backdrop: { en: 'Backdrop', fil: 'Background' },
+   gold2: { en: '2 in a row', fil: '2 sunod-sunod' },
+   share: { en: 'Share my Moodeng', fil: 'I-share ang Moodeng ko' },
+   savePic: { en: 'Save picture', fil: 'I-save ang picture' },
+   mine: { en: 'My Moodeng', fil: 'Ang Moodeng ko' },
+   posterLine: { en: 'I build my credit with Moodeng Credit.', fil: 'Nagbubuo ako ng credit sa Moodeng Credit.' },
+   caption: {
+      en: 'This is {name}, my Moodeng. I build my credit with Moodeng Credit. {link}',
+      fil: 'Ito si {name}, ang Moodeng ko. Nagbubuo ako ng credit sa Moodeng Credit. {link}'
+   },
+   captionNoName: {
+      en: 'This is my Moodeng. I build my credit with Moodeng Credit. {link}',
+      fil: 'Ito ang Moodeng ko. Nagbubuo ako ng credit sa Moodeng Credit. {link}'
+   },
+   shareGet: {
+      en: 'Share it and get {n} Pandesal, once a week.',
+      fil: 'I-share ito at makakuha ng {n} Pandesal, isang beses bawat linggo.'
+   },
+   shareGot: { en: 'Thank you! +{n} Pandesal', fil: 'Salamat! +{n} Pandesal' },
+   shareDone: {
+      en: "You got this week's {n} Pandesal. You can still share.",
+      fil: 'Nakuha mo na ang {n} Pandesal ngayong linggo. Pwede ka pa ring mag-share.'
+   },
+   // the poses (dress_pieces ids without their place)
+   smile: { en: 'smile', fil: 'ngiti' },
+   finger_heart: { en: 'finger heart', fil: 'finger heart' },
+   peace: { en: 'peace sign', fil: 'peace sign' },
+   cheek_heart: { en: 'big heart', fil: 'malaking puso' },
+   kiss: { en: 'flying kiss', fil: 'flying kiss' },
+   cat_paws: { en: 'cat paws', fil: 'pusa-pusa' },
+   shy: { en: 'shy', fil: 'nahihiya' },
+   pogi: { en: 'pogi sign', fil: 'pogi sign' },
+   wai: { en: 'wai', fil: 'wai' },
+   cheer: { en: 'hooray', fil: 'yehey' },
    // the pieces (dress_pieces ids without their place)
    ph_camisa: { en: 'camisa de chino', fil: 'camisa de chino' },
    ph_kimona: { en: 'kimona', fil: 'kimona' },

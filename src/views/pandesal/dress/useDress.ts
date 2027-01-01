@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { newTradeKey } from '@/views/pandesal/api';
 import { PANDESAL_KEYS, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
-import { cleanName, nameOk, newlyOwned, slotOf, wearSaver } from '@/views/pandesal/dress/model';
+import { cleanName, clothesOf, nameOk, newlyOwned, pieceOf, slotOf, wearSaver } from '@/views/pandesal/dress/model';
 import type { DressPiece, DressSlot, DressState, DressWorn } from '@/views/pandesal/types';
 
 export type Won = { piece: string } | { points: number };
@@ -44,12 +44,13 @@ export const useDress = () => {
    const buying = useOnce();
    const boxing = useOnce();
    const naming = useOnce();
+   const sharing = useOnce();
 
    // ── what she wears ──
    const wearNow = (next: DressWorn) => {
       patch((old) => ({ ...old, worn: next }));
       // the dashboard and the tile show her like this at once
-      client.setQueryData(PANDESAL_KEYS.dressLook, next);
+      client.setQueryData(PANDESAL_KEYS.dressLook, clothesOf(next));
    };
    const want = (next: DressWorn) => {
       if (!s) return;
@@ -75,7 +76,7 @@ export const useDress = () => {
 
    // ── buying: one key per intended purchase, kept across a retry after a lost answer, so it can never charge twice ──
    const buyKey = useRef<{ piece: string; key: string } | null>(null);
-   const buy = (p: DressPiece): Promise<boolean | undefined> =>
+   const buy = (p: DressPiece, as: string = p.id): Promise<boolean | undefined> =>
       buying.run(async () => {
          setFailed(null);
          if (buyKey.current?.piece !== p.id) buyKey.current = { piece: p.id, key: newTradeKey() };
@@ -92,7 +93,7 @@ export const useDress = () => {
             return false;
          }
          patch((old) => ({ ...old, spend: r.spend, pieces: old.pieces.map((i) => (i.id === r.piece ? { ...i, owned: true } : i)) }));
-         wear(slotOf(r.piece), r.piece); // she has it on already: now it stays
+         wear(slotOf(r.piece), pieceOf(as) === r.piece ? as : r.piece); // she has it on already, in this colour: now it stays
          spent();
          return true;
       });
@@ -125,6 +126,20 @@ export const useDress = () => {
          return null;
       });
 
+   // ── her picture was shared: the server pays at most once a week ──
+   const share = (): Promise<number | undefined> =>
+      sharing.run(async () => {
+         const r = (await api.dressShare?.()) ?? { ok: false as const, reason: 'error' as const };
+         api.event('dress_share', { ok: r.ok, amount: r.ok ? r.paid : 0, reason: r.ok ? null : r.reason });
+         if (!r.ok || !r.paid) {
+            reread(PANDESAL_KEYS.dress);
+            return 0;
+         }
+         patch((old) => ({ ...old, spend: r.spend ?? old.spend + r.paid, share: { amount: r.paid, done: true } }));
+         spent();
+         return r.paid;
+      });
+
    /** 'bad' = not a name (the line says the rule); false = not saved. */
    const rename = (raw: string): Promise<true | false | 'bad' | undefined> =>
       naming.run(async () => {
@@ -150,6 +165,7 @@ export const useDress = () => {
       want,
       buy,
       openBox,
+      share,
       rename,
       setSpend: (spend: number) => patch((old) => ({ ...old, spend })),
       busy: { buy: buying.busy, box: boxing.busy, name: naming.busy }

@@ -4,14 +4,14 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { CANVAS, type Layer, TOES } from '@/views/pandesal/dress/layers';
-import { DRESS_ART, placeOf, stack } from '@/views/pandesal/dress/model';
+import { DRESS_ART, pieceOf, placeOf, stack } from '@/views/pandesal/dress/model';
 import type { DressWorn } from '@/views/pandesal/types';
 
 type Drawn = { piece: string | null; layer: Layer };
 const BOX: CSSProperties = { position: 'relative', display: 'block', aspectRatio: `${CANVAS.w} / ${CANVAS.h}` };
 const IMG: CSSProperties = { position: 'absolute', maxWidth: 'none', pointerEvents: 'none', userSelect: 'none' };
 
-function Piece({ d, leaving, fresh }: { d: Drawn; leaving?: boolean; fresh: boolean }) {
+function Piece({ d, leaving, fresh, tint }: { d: Drawn; leaving?: boolean; fresh: boolean; tint?: boolean }) {
    const [here, setHere] = useState(false);
    const img = useRef<HTMLImageElement>(null);
    useLayoutEffect(() => {
@@ -26,7 +26,7 @@ function Piece({ d, leaving, fresh }: { d: Drawn; leaving?: boolean; fresh: bool
             src={DRESS_ART(d.layer[0])}
             alt=""
             draggable={false}
-            className={leaving ? 'doll-off' : fresh ? (here ? 'doll-on' : 'doll-hid') : undefined}
+            className={leaving ? 'doll-off' : fresh ? (here ? (tint ? 'doll-tint' : 'doll-on') : 'doll-hid') : undefined}
             style={at}
             onLoad={() => setHere(true)}
             data-layer={d.layer[0]}
@@ -54,13 +54,17 @@ export default function Doll({
    const before = useRef<Drawn[]>(now);
    const first = useRef(new Set(now.map((d) => d.layer[0])));
    const [gone, setGone] = useState<Drawn[]>([]);
+   const tinted = useRef(new Set<string>());
+   for (const d of now)
+      if (before.current.some((b) => b.piece && d.piece && b.piece !== d.piece && pieceOf(b.piece) === pieceOf(d.piece)))
+         tinted.current.add(d.layer[0]);
    useEffect(() => {
       if (!live) return;
       const files = key.split(',');
       const left = before.current.filter((d) => d.piece && !files.includes(d.layer[0]));
       before.current = stack(worn);
       // (what was there when the page opened settles too, when it is put on again)
-      for (const f of first.current) if (!files.includes(f)) first.current.delete(f);
+      for (const seen of [first.current, tinted.current]) for (const f of seen) if (!files.includes(f)) seen.delete(f);
       setGone(left);
       if (!left.length) return;
       const id = window.setTimeout(() => setGone([]), 220);
@@ -79,7 +83,14 @@ export default function Doll({
          data-doll={Object.values(worn).join(' ')}
       >
          {all.map(({ d, leaving: off }) => (
-            <Piece key={d.layer[0]} d={d} leaving={off} fresh={live && d.layer !== TOES && !first.current.has(d.layer[0])} />
+            <Piece
+               key={d.layer[0]}
+               d={d}
+               leaving={off}
+               fresh={live && d.layer !== TOES && !first.current.has(d.layer[0])}
+               // the same piece in another colour: it does not fall on her again
+               tint={tinted.current.has(d.layer[0])}
+            />
          ))}
       </span>
    );
