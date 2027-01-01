@@ -220,8 +220,13 @@ export default function GameLayer({
          const cw = wrap.clientWidth || 320;
          const ch = wrap.clientHeight || 480;
          dpr = Math.min(2, window.devicePixelRatio || 1);
-         cv.width = Math.max(1, Math.round(cw * dpr));
-         cv.height = Math.max(1, Math.round(ch * dpr));
+         // only when it changed: setting a canvas's size empties it, and the board (felt.ts) then fills in only where
+         // something moves, so the rest of the picture would stay black (the observer below calls this once more right
+         // after the first frame)
+         const pw = Math.max(1, Math.round(cw * dpr));
+         const ph = Math.max(1, Math.round(ch * dpr));
+         if (cv.width !== pw) cv.width = pw;
+         if (cv.height !== ph) cv.height = ph;
          const f = fitField(cw, ch, FIELD_H[game]);
          sc = f.k;
          W = f.W;
