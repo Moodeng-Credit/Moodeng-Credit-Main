@@ -247,7 +247,7 @@ Deno.test('closed answer goes out before the ping that tells the team about it',
 
 Deno.test('Telegram ping: one line for someone turned down for good, nobody else', () => {
    const ask = { facebookName: 'Ana Cruz', borrower: null, body: 'why?', startsConversation: true };
-   const end = '\nReply from the Discord ticket or the Page inbox.';
+   const end = '\nReply in the Page inbox.';
    const lines = {
       answered: '🚫 Turned down for good. The bot gave the kind answer, with no reason. Never tell them why.',
       answered_before: '🚫 Turned down for good. They got the kind answer before. Never tell them why.',
