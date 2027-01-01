@@ -19,6 +19,8 @@ export type PersonAbroad = {
    owedUsd: number;
    dueDate: string | null;
    wallet: string | null;
+   /** They asked on their Repay screen to pay in local money, with this payment app. */
+   asked?: { app: string; at: string } | null;
 };
 
 export type Sellers = { fiat: string; side: Side; usdt: number; bankRate: number; choices: Choice[]; listed: number };

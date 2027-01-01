@@ -203,7 +203,12 @@ export default function PayAbroadSection() {
       void find(fiat, Number(amount), side);
    };
 
-   const may = useMemo(() => (sellers?.choices ?? []).filter((c) => c.rule === 'silent'), [sellers]);
+   // The sellers the team may use, cheapest first; for a person who asked with one payment app, the sellers that take it first.
+   const wantedApp = person?.asked?.app ?? null;
+   const may = useMemo(() => {
+      const list = (sellers?.choices ?? []).filter((c) => c.rule === 'silent');
+      return wantedApp ? [...list.filter((c) => c.apps.includes(wantedApp)), ...list.filter((c) => !c.apps.includes(wantedApp))] : list;
+   }, [sellers, wantedApp]);
    const refuse = useMemo(() => (sellers?.choices ?? []).filter((c) => c.rule === 'refuses'), [sellers]);
    const best = may[0] ?? null;
    const cost =
@@ -268,6 +273,11 @@ export default function PayAbroadSection() {
                            <p>
                               {countryName(p.country)}, has {moneyName(p.currency)}.{p.facebookName ? ` Facebook: ${p.facebookName}.` : ''}
                            </p>
+                           {p.asked ? (
+                              <BentoState className="abroad-asked" tone="warn">
+                                 Asked to pay with {p.asked.app}
+                              </BentoState>
+                           ) : null}
                         </div>
                         <div className="money-row-amount">
                            <span className="money-num">{usd(p.owedUsd)}</span>

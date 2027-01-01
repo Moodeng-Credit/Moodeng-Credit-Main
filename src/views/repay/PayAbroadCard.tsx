@@ -2,7 +2,7 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 
 import { Check, Clock, Copy } from 'lucide-react';
 
-import { type Card, loadMyCard, sendReceipt } from '@/lib/payAbroadCard';
+import { askToPay, type Card, loadMyCard, sendReceipt } from '@/lib/payAbroadCard';
 import { signOf } from '@/lib/payCurrency';
 
 // Repay → "Send your payment": the card of a borrower abroad who pays a money changer in the money of the country they
@@ -85,6 +85,82 @@ function Scene({ small = false }: { small?: boolean }) {
    );
 }
 
+/**
+ * Before there is an order: a borrower whose sign-ins are in another country is offered that country's money, with the
+ * payment apps somebody would take it by today (George, 2027-01-01: pesos first, "the second choice is the currency of
+ * the country that they live in"). They pick their app and ask; the team sets it up. Not a gold button: nothing is paid
+ * by this tap.
+ */
+function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onAsked: () => void }) {
+   const [app, setApp] = useState(card.apps[0]?.app ?? '');
+   const [busy, setBusy] = useState(false);
+   const [failed, setFailed] = useState(false);
+   const picked = card.apps.find((a) => a.app === app) ?? card.apps[0];
+   if (!picked) return null;
+   const ask = async () => {
+      setBusy(true);
+      setFailed(false);
+      const ok = await askToPay(picked.app);
+      setBusy(false);
+      if (ok) onAsked();
+      else setFailed(true);
+   };
+   return (
+      <section className={BOX} data-state="offer" data-testid="pay-abroad-card">
+         <h2 className="text-[20px] font-extrabold">Pay with the money you have here</h2>
+         <p className="mt-2 text-[16px]">
+            No GCash or PDAX where you are? Send your local money from your phone instead. We set it up with you.
+         </p>
+         <p className="mt-4 text-[16px] font-extrabold">Which app would you send it with?</p>
+         <div className="mt-2 grid gap-2" role="radiogroup">
+            {card.apps.map((a) => {
+               const on = a.app === picked.app;
+               return (
+                  <button
+                     aria-checked={on}
+                     className={`flex min-h-[56px] items-center justify-between gap-3 rounded-[14px] border-2 px-4 text-left text-[17px] ${
+                        on
+                           ? 'border-[#2b2116] bg-[#fffaf0] font-extrabold dark:border-[#ffd98a] dark:bg-[#221b2e]'
+                           : 'border-[#f0e6c8] bg-white dark:border-[#3a2f4d] dark:bg-[#1a1524]'
+                     }`}
+                     data-app={a.app}
+                     key={a.app}
+                     onClick={() => setApp(a.app)}
+                     role="radio"
+                     type="button"
+                  >
+                     <span data-i18n-skip="">{a.app}</span>
+                     <span className="shrink-0 tabular-nums" data-i18n-skip="">
+                        {signOf(card.fiat)} {money(a.local)}
+                     </span>
+                  </button>
+               );
+            })}
+         </div>
+         <p className="mt-2 text-[14px] text-[#7a6a52] dark:text-[#b8aac9]">
+            The amount is for today. You see the exact one before you send.
+         </p>
+         {failed ? (
+            <p
+               className="mt-3 rounded-[12px] bg-[#ffe9e9] p-3 text-[15px] font-bold text-[#8a1010] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
+               role="alert"
+            >
+               That did not go through. Check your connection and try again.
+            </p>
+         ) : null}
+         <button
+            className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+            data-testid="pay-abroad-ask"
+            disabled={busy}
+            onClick={() => void ask()}
+            type="button"
+         >
+            {busy ? 'Asking…' : 'Ask to pay this way'}
+         </button>
+      </section>
+   );
+}
+
 export default function PayAbroadCard({ preview }: { preview?: Card }) {
    const [card, setCard] = useState<Card | null>(preview ?? null);
    const [left, setLeft] = useState<number | null>(null);
@@ -99,7 +175,8 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
    }, [preview]);
 
    // Ask once; keep asking only while there is an order that can still change.
-   const live = card !== null && card.state !== 'none' && card.state !== 'done';
+   // Not while it is only an offer: nothing changes there by itself, and every ask reads Binance's list.
+   const live = card !== null && card.state !== 'none' && card.state !== 'done' && card.state !== 'offer';
    useEffect(() => {
       void load();
    }, [load]);
@@ -136,6 +213,24 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
    };
 
    if (!card || card.state === 'none') return null;
+
+   if (card.state === 'offer') return <Offer card={card} onAsked={() => void load()} />;
+
+   if (card.state === 'asked') {
+      return (
+         <section aria-live="polite" className={BOX} data-state="asked" data-testid="pay-abroad-card">
+            <h2 className="text-[20px] font-extrabold">We are setting up your payment</h2>
+            <p className="mt-3 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]">You asked to pay with</p>
+            <p className="text-[24px] font-extrabold leading-tight" data-i18n-skip="" data-testid="pay-abroad-asked">
+               {card.app}
+               {card.local !== null ? ` · ${signOf(card.fiat)} ${money(card.local)}` : ''}
+            </p>
+            <p className="mt-3 text-[16px]">Keep this page open. In a few minutes it shows who to send your money to.</p>
+            <p className="mt-2 text-[16px]">Our team sets it up by hand. At night it can take until the morning.</p>
+            <p className="mt-2 text-[16px] font-bold">Do not send anything yet.</p>
+         </section>
+      );
+   }
 
    if (card.state === 'getting_ready') {
       return (
