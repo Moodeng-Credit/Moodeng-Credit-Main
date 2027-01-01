@@ -14,6 +14,7 @@ import { useResendCooldown } from '@/hooks/useResendCooldown';
 
 import { codeTargetOf, PENDING_VERIFICATION_EMAIL_KEY, SIGNUP_RESEND_STORAGE_KEY, SMS_RESEND_STORAGE_KEY } from '@/lib/authPaths';
 import { detectInAppBrowser, setInAppNoticeHidden } from '@/lib/inAppBrowser';
+import { MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, useMessengerSigninOn } from '@/lib/messengerSignin';
 import { describeOtpError } from '@/lib/otpErrors';
 import { clearPendingCode, type PendingCode, readPendingCode, savePendingCode } from '@/lib/pendingCode';
 import {
@@ -249,6 +250,8 @@ export default function AuthVerifyCodePage(): JSX.Element {
    };
 
    const messengerHelp = messengerSupportLinkProps('code_not_arrived');
+   // A text code that never comes: someone whose only way in is this number can get a link on Messenger instead.
+   const messengerSigninOn = useMessengerSigninOn();
    const showWayOut = resends >= WAY_OUT_AFTER_RESENDS || waitedSeconds >= WAY_OUT_AFTER_SECONDS;
    const waitingHelp =
       waitedSeconds < TIP_AFTER_SECONDS
@@ -447,6 +450,15 @@ export default function AuthVerifyCodePage(): JSX.Element {
                   {showWayOut ? (
                      <div className="mt-4 rounded-2xl border border-[#E7D8FF] bg-[#F8F4FC] p-4 text-sm leading-5 text-[#4D4359] dark:border-[#2D1F4A] dark:bg-[#1E1530] dark:text-[#A89BB8]">
                         <p className="text-base font-semibold text-[#040033] dark:text-[#F0EAFF]">No code yet?</p>
+                        {messengerSigninOn && isSms && !signingUp && knownPhone ? (
+                           <Link
+                              to={MESSENGER_SIGNIN_PATH}
+                              state={{ phone: knownPhone }}
+                              className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#6010D2] text-[15px] font-semibold text-[#FDFCFD] transition hover:opacity-95"
+                           >
+                              {MESSENGER_SIGNIN_OFFER}
+                           </Link>
+                        ) : null}
                         <a
                            {...messengerHelp}
                            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#FDFCFD] text-[15px] font-semibold text-[#0A5CD6] shadow-[0_2px_4px_rgba(27,28,29,0.06)] dark:bg-[#160F28] dark:text-[#7DB4FF]"
