@@ -196,9 +196,20 @@ describe('what they said they earn, next to what the paper shows', () => {
       ['proof_right', ', then agreed the papers are right.'],
       ['other_account', '; they say the rest is in another account.'],
       ['cash', '; they say the rest comes in cash.'],
+      ['sales', '; they say the first figure was sales.'],
       ['not_right', '.']
    ])('what they answered to the difference: %s', (v, end) => {
       expect(said({ band: 'b20', mismatch: { v } })).toBe(`They said ₱20,000 to ₱25,000 a month${end}`);
+   });
+   it('answered in the interview itself: read when the card has no answer of its own', () => {
+      const gap = (v: string) => ({ income_gap: { v, at: '2027-01-04T00:00:00Z' } });
+      expect(said({ band: 'b20' }, gap('proof_right'))).toBe('They said ₱20,000 to ₱25,000 a month, then agreed the papers are right.');
+      expect(said({ band: 'b20', mismatch: { v: 'not_right' } }, gap('cash'))).toContain('the rest comes in cash');
+      expect(said({ band: 'b20', mismatch: { v: 'other_account' } }, gap('cash'))).toContain('in another account');
+      expect(said({ band: 'b20' }, { income_gap: null })).toBe('They said ₱20,000 to ₱25,000 a month.');
+      // It is about the band: with the same band, or only a typed amount, it is not said.
+      expect(said({ band: 'b14' }, gap('cash'))).toBeNull();
+      expect(said(null, { ...gap('cash'), pay_answers: pay(40000, 25000) })).toBe('They said ₱25,000 a month.');
    });
    it('asked once more after the other account: the newer answer', () => {
       expect(said({ band: 'b20', mismatch: { v: 'other_account' }, mismatch2: { v: 'cash' } })).toContain('the rest comes in cash');

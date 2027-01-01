@@ -119,6 +119,8 @@ export interface DossierUser {
     * emmaChecklist.ts. Missing on an older server; null = never answered.
     */
    loan_checkin?: unknown;
+   /** What they answered in the interview when the papers showed less than they said: {v, at}. Missing on an older server; null = not asked. */
+   income_gap?: unknown;
    /** The papers on Emma's list: {history, history_days, pay_paper, income_kind, bill, landing}. Missing on an older server. */
    screening_papers?: unknown;
    household_pledge_at?: string | null;
