@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, startTransition, useCallback, useMemo, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -207,6 +207,8 @@ export default function DashboardV2() {
    const [isVerifyOpen, setIsVerifyOpen] = useState(false);
    // The four Moodeng stages behind the chip in the scene. The guided tour's Trust stop opens them itself.
    const [tiersOpen, setTiersOpen] = useState(false);
+   // The press is drawn first, the big sheet right after it.
+   const showTiers = useCallback((open: boolean) => startTransition(() => setTiersOpen(open)), []);
    const openTiersForTour = useCallback((step: number) => setTiersOpen(step === 0), []);
    // An ID already with Didit (in review, processing, unfinished, declined) goes to its status page:
    // the chooser starts a new paid Didit session, which also wipes the "in review" status.
@@ -552,7 +554,7 @@ export default function DashboardV2() {
                      door={isReal && !isClosed ? placeDoor : null}
                      onVerify={handleVerifyStep}
                      tiersOpen={tiersOpen}
-                     onTiersOpenChange={setTiersOpen}
+                     onTiersOpenChange={showTiers}
                   />
                   {/* Late: what to pay stands above the limit. */}
                   <Sheet>

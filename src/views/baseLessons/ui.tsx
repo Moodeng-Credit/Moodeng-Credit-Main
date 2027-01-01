@@ -1,7 +1,9 @@
 // Small shared pieces for the Base lessons: copy, jeep / sign, the "pick the right one" block, the slide-to-confirm,
 // the speaker toggle, reduced motion. Ported from the prototype (base-cards.html).
 
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+import { useReplayClass } from '@/components/motion/TapDelight';
 
 import { useLocalization } from '@/i18n';
 import { type BaseApp, coinLabel, jeep, NET, type Net, randInt, type Rng, shuffle, wrongNets } from '@/views/baseLessons/networks';
@@ -140,6 +142,23 @@ export function wrongCoinText(copy: BaseCopy, app: BaseApp | null, net: Net): st
 
 /** Under a game: the easier way while playing, the purple button once it is won. Never a grey button: people read it as
  * "blocked" (2026-12-23). The row keeps its height, so nothing jumps. */
+/**
+ * A tap on a game that moves nothing in it (they are played by dragging): the line that says what to do moves, and the
+ * easier way lights up, both brought onto the screen. It never answers for them. `strays` goes to GameFooter's nudge.
+ */
+export function useTapAnswer() {
+   const { ref, play } = useReplayClass<HTMLParagraphElement>();
+   const [strays, setStrays] = useState(0);
+   const answerTap = useCallback(() => {
+      play('tap-point');
+      setStrays((n) => n + 1);
+      window.requestAnimationFrame(() =>
+         ref.current?.closest('.bl')?.querySelector('.bl-sec.wide, .bl-sl, .bl-main')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+      );
+   }, [play, ref]);
+   return { sayRef: ref, strays, answerTap };
+}
+
 export function GameFooter({
    copy,
    done,
@@ -149,7 +168,8 @@ export function GameFooter({
    copy: BaseCopy;
    done: { label: string; onClick: () => void } | null;
    onTap: (() => void) | null;
-   nudge?: boolean;
+   /** Taps so far that did nothing in the game: each one lights the button up again. 0 = quiet. */
+   nudge?: number;
 }) {
    if (done)
       return (
@@ -158,7 +178,7 @@ export function GameFooter({
          </button>
       );
    return onTap ? (
-      <button type="button" className={`bl-sec wide ${nudge ? 'nudge' : ''}`} onClick={onTap}>
+      <button key={nudge ?? 0} type="button" className={`bl-sec wide ${nudge ? 'nudge' : ''}`} onClick={onTap}>
          {copy.tapEasier}
       </button>
    ) : null;

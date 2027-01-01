@@ -325,27 +325,35 @@ export default function WalletBalanceCard({
             <div className={`relative ${parcelLoanId ? parcelSize : ''}`}>
                <div className="mt-1 flex items-baseline gap-1">
                   <span className="text-[40px] font-bold leading-none tracking-[-0.02em]">
-                     {balance == null ? (isLoading ? '—' : '0.00') : formatUsd(balance)}
+                     {balance == null && isLoading ? (
+                        // As wide as "15.00": "USDC" beside it does not move when the number comes.
+                        <span aria-label="—" className="inline-block h-[28px] w-[96px] animate-pulse rounded-[8px] bg-white/20 motion-reduce:animate-none" role="img" />
+                     ) : (
+                        formatUsd(balance ?? 0)
+                     )}
                   </span>
                   <span className="text-md-b1 font-semibold text-white/80">USDC</span>
                </div>
-               {balance != null && balance > 0 ? (
-                  <p className={`mt-1 text-md-b2 font-semibold text-white/90 ${parcelLoanId ? besideParcel : ''}`}>
-                     ≈ ₱{(balance * phpRate.value).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                  </p>
-               ) : null}
-               {parcelLoanId ? (
-                  // Less room beside the film, so the line may break in two. It keeps the height it has without the film (the
-                  // hidden copy), and two lines sit around the same middle: nothing under it moves.
-                  <div className="relative mt-2 text-md-b3 font-medium text-white/70">
-                     <p aria-hidden="true" className="invisible">
-                        {subtitle}
+               {/* The same height before the balance is read, with money and without: the buttons below stay put. */}
+               <div className="flow-root min-h-[51px]">
+                  {balance != null && balance > 0 ? (
+                     <p className={`mt-1 text-md-b2 font-semibold text-white/90 ${parcelLoanId ? besideParcel : ''}`}>
+                        ≈ ₱{(balance * phpRate.value).toLocaleString(undefined, { maximumFractionDigits: 0 })}
                      </p>
-                     <p className={`absolute inset-x-0 top-1/2 -translate-y-1/2 leading-[15px] ${besideParcel}`}>{subtitle}</p>
-                  </div>
-               ) : (
-                  <p className="mt-2 text-md-b3 font-medium text-white/70">{subtitle}</p>
-               )}
+                  ) : null}
+                  {parcelLoanId ? (
+                     // Less room beside the film, so the line may break in two. It keeps the height it has without the film (the
+                     // hidden copy), and two lines sit around the same middle: nothing under it moves.
+                     <div className="relative mt-2 text-md-b3 font-medium text-white/70">
+                        <p aria-hidden="true" className="invisible">
+                           {subtitle}
+                        </p>
+                        <p className={`absolute inset-x-0 top-1/2 -translate-y-1/2 leading-[15px] ${besideParcel}`}>{subtitle}</p>
+                     </div>
+                  ) : (
+                     <p className="mt-2 text-md-b3 font-medium text-white/70">{subtitle}</p>
+                  )}
+               </div>
                {parcelLoanId ? (
                   // Down into the gap above the buttons, so its top stays under the "Details" pill (a long number: under the digits).
                   <span

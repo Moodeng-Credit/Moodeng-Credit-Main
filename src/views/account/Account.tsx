@@ -12,6 +12,7 @@ import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { lastSeenBalance } from '@/lib/lastBalance';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useLoanToRepay } from '@/lib/walletMoneyIn';
@@ -38,6 +39,9 @@ const ICON_MASK_BASE: React.CSSProperties = {
    WebkitMaskPosition: 'center',
    maskPosition: 'center'
 };
+
+/** "Recent activity" with two rows, in pixels. */
+const ACTIVITY_ROOM = 182;
 
 const ACCOUNT_ITEMS = [
    { id: 'settings', path: '/account/settings', icon: '/icons/clay/settings.webp' },
@@ -308,7 +312,10 @@ export default function Account() {
    const walletAtSend = useWalletMadeAtSend();
    const isLender = user?.userRole === 'lender';
    // The wallet card below needs to know if a borrower owes (Add money → /repay); this page doesn't read loans otherwise.
-   useLoanToRepay({ fetchIfMissing: !isLender && hasWallet });
+   const owes = useLoanToRepay({ fetchIfMissing: !isLender && hasWallet });
+   // Money seen in this wallet, or a loan to repay: there is money in and out to list, so its room is kept on the first visit.
+   const lastSeen = lastSeenBalance(user?.walletAddress);
+   const hasActivity = lastSeen !== null && (lastSeen > 0 || owes === 'yes');
    const isVerified = isUserVerified(user);
    const copy = ACCOUNT_COPY[locale];
    const walletSetupLabel = isLender ? copy.connectWallet : copy.addBaseWallet;
@@ -444,7 +451,7 @@ export default function Account() {
                {!isLender && hasWallet ? (
                   <>
                      <WalletBalanceCard />
-                     <ReservedSlot slot="account-1" userId={user?.id}>
+                     <ReservedSlot guess={hasActivity ? ACTIVITY_ROOM : 0} slot="account-1" userId={user?.id}>
                         <WalletActivity />
                      </ReservedSlot>
                   </>

@@ -1,5 +1,7 @@
 import { Home, Lightbulb, Shirt, Video, Wifi } from 'lucide-react';
 
+import { pointAtNext } from '@/lib/pointAtNext';
+
 // "Get ready for your call" — shown before the time list (VideoCallStep) and again on the booked
 // screen (ConnectStep). Calls kept failing on the basics: borrowers outside on the street where we
 // couldn't hear them, dark rooms, no Zoom installed. Few words per row, one picture.
@@ -40,7 +42,11 @@ export function CallReadyList({ compact = false }: { compact?: boolean }) {
 // screen keeps one button.
 export function CallReadyCard() {
    return (
-      <div className="flex flex-col gap-3 rounded-[18px] border-2 border-[#e2dcee] bg-white px-4 py-4 dark:border-[#40354f] dark:bg-[#1b1526]">
+      // The rows get tapped like tick boxes: that points at the one button.
+      <div
+         className="flex flex-col gap-3 rounded-[18px] border-2 border-[#e2dcee] bg-white px-4 py-4 dark:border-[#40354f] dark:bg-[#1b1526]"
+         onClick={(event) => pointAtNext(event.currentTarget)}
+      >
          <img
             alt="Moodeng on a video call, inside a bright room"
             className="mx-auto h-[190px] w-auto rounded-[14px] object-contain"

@@ -24,11 +24,13 @@ import { ASSET, type BaseApp, type Net } from '@/views/baseLessons/networks';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { type Basket, createBasket, SH, type Sign } from '@/views/baseLessons/sims/basketSim';
 import { buzz, pop, tone } from '@/views/baseLessons/sound';
-import { BaseCard, canvasImg, coinItems, GameFooter, imgReady, Picker, Slider, useBaseCopy, useReducedMotion, wrongCoinText, Yay } from '@/views/baseLessons/ui';
+import { BaseCard, canvasImg, coinItems, GameFooter, imgReady, Picker, Slider, useBaseCopy, useReducedMotion, useTapAnswer, wrongCoinText, Yay } from '@/views/baseLessons/ui';
 
 /** After the third catch the scene plays out (leaves, three small hops) for this long, then the loop stops. The
  * slide-to-confirm is already there and works from the first moment. */
 const TAIL = 1.2;
+/** Let go this close (px) to where it was picked up = a tap. */
+const TAP_MOVE = 10;
 /** How long a caught name is still seen sinking into the basket. */
 const SINK = 0.34;
 
@@ -54,7 +56,7 @@ export default function BasketGame({
    const [unlocked, setUnlocked] = useState(false);
    const [yay, setYay] = useState({ w: '', n: 0 });
    const [tapRound, setTapRound] = useState(0);
-   const [strays, setStrays] = useState(0);
+   const { sayRef, strays, answerTap } = useTapAnswer();
    const cv = useRef<HTMLCanvasElement>(null);
    const sc = useRef<HTMLDivElement>(null);
    const simRef = useRef<Basket | null>(null);
@@ -399,18 +401,20 @@ export default function BasketGame({
          return [e.clientX - r.left, e.clientY - r.top];
       };
       let pid: number | null = null;
+      let from = [0, 0];
       const down = (e: PointerEvent) => {
-         if (S.won) return;
+         if (S.won) return answerTap();
          e.preventDefault();
          scene.focus({ preventScroll: true });
          run();
          const [x, y] = pos(e);
          if (!S.grab(x, y)) {
-            // touched empty space, often to scroll: the second time, point at the easier way
-            if (y > S.geo().shelfY + 12) setStrays((n) => n + 1);
+            // touched empty space, or while a name still falls: say again what to do, and point at the easier way
+            answerTap();
             return;
          }
          pid = e.pointerId;
+         from = [x, y];
          try {
             canvas.setPointerCapture(e.pointerId);
          } catch {
@@ -425,6 +429,9 @@ export default function BasketGame({
       const up = (e: PointerEvent) => {
          if (pid !== e.pointerId) return;
          pid = null;
+         const [x, y] = pos(e);
+         // put down where it was picked up: a tap on the name, not a drag
+         if (e.type === 'pointerup' && Math.hypot(x - from[0], y - from[1]) < TAP_MOVE) answerTap();
          S.release(e.type !== 'pointerup');
       };
       canvas.addEventListener('pointerdown', down);
@@ -458,7 +465,7 @@ export default function BasketGame({
             <GameFooter
                copy={c}
                done={unlocked ? { label: doneLabel ?? c.showMyAddress, onClick: onDone } : null}
-               nudge={strays >= 2}
+               nudge={strays}
                onTap={
                   tapMode || confirm
                      ? null
@@ -504,7 +511,7 @@ export default function BasketGame({
             ) : null}
             <Yay word={yay.w} n={yay.n} />
          </div>
-         <p className={`bl-cs ${say.k}`} aria-live="polite">
+         <p className={`bl-cs ${say.k}`} aria-live="polite" ref={sayRef}>
             {say.t}
          </p>
          {confirm ? (

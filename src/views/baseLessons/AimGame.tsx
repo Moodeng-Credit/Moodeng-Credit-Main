@@ -27,7 +27,7 @@ import { ASSET, type BaseApp, coinLabel, type Net } from '@/views/baseLessons/ne
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { type Aim, AIM, aimLayout, createAim } from '@/views/baseLessons/sims/aimSim';
 import { buzz, pop, tone } from '@/views/baseLessons/sound';
-import { BaseCard, canvasImg, coinItems, GameFooter, imgReady, Picker, useBaseCopy, useReducedMotion, wrongCoinText, Yay } from '@/views/baseLessons/ui';
+import { BaseCard, canvasImg, coinItems, GameFooter, imgReady, Picker, useBaseCopy, useReducedMotion, useTapAnswer, wrongCoinText, Yay } from '@/views/baseLessons/ui';
 
 /** Moodeng in the corner: how tall, and where her middle is. */
 const MOO_H = 74;
@@ -58,7 +58,7 @@ export default function AimGame({
    const [say, setSay] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: c.aimHow, k: '' });
    const [score, setScore] = useState(0);
    const [won, setWon] = useState(false);
-   const [strays, setStrays] = useState(0);
+   const { sayRef, strays, answerTap } = useTapAnswer();
    const [yay, setYay] = useState({ w: '', n: 0 });
    const [round, setRound] = useState(0);
    // Short phones get a lower scene, so the button under it stays on the screen. Decided once: browser bars come and go.
@@ -100,10 +100,12 @@ export default function AimGame({
          else if (e.type === 'right') showRight(e.score);
          else if (e.type === 'won') showWon();
          else if (e.type === 'wrong') showWrong(e.net, 'aim');
-         else if (e.type === 'nolock') setSay({ t: c.aimNoLock, k: '' });
-         else if (e.type === 'stray') {
+         else if (e.type === 'nolock') {
+            setSay({ t: c.aimNoLock, k: '' });
+            answerTap();
+         } else if (e.type === 'stray') {
             setSay({ t: c.aimStart, k: '' });
-            setStrays((n) => n + 1);
+            answerTap();
          }
       }
    };
@@ -418,7 +420,8 @@ export default function AimGame({
       };
       let pid: number | null = null;
       const down = (e: PointerEvent) => {
-         if (pid !== null || S.won) return;
+         if (S.won) return answerTap();
+         if (pid !== null) return;
          e.preventDefault();
          scene.focus({ preventScroll: true });
          run();
@@ -482,7 +485,7 @@ export default function AimGame({
             <GameFooter
                copy={c}
                done={won ? { label: doneLabel ?? c.continueToCashOut, onClick: onDone } : null}
-               nudge={strays >= 2}
+               nudge={strays}
                onTap={
                   tapMode
                      ? null
@@ -537,7 +540,7 @@ export default function AimGame({
             </div>
             <Yay word={yay.w} n={yay.n} />
          </div>
-         <p className={`bl-cs ${say.k}`} aria-live="polite">
+         <p className={`bl-cs ${say.k}`} aria-live="polite" ref={sayRef}>
             {say.t}
          </p>
       </BaseCard>

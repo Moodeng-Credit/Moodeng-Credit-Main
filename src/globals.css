@@ -1398,6 +1398,20 @@ html[lang='id'] .connect-bubble-in > h3 {
    animation: tapSquish 0.5s ease-out;
 }
 
+/* "Look here": the line or box a tap points at. Without motion it gets a ring instead (taken off after a second). */
+.tap-point {
+   animation: connectShake 0.45s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .tap-point {
+      animation: none;
+      border-radius: 8px;
+      outline: 2px solid #6b55f7;
+      outline-offset: 3px;
+   }
+}
+
 .tap-dizzy {
    transform-origin: 50% 90%;
    animation: tapDizzy 0.8s ease-in-out;
