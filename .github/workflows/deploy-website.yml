@@ -80,6 +80,12 @@ jobs:
       - name: Get the build ready for Cloudflare
         run: node scripts/cloudflare-dist.mjs
 
+      # Pages that are open during a release still find their own files. Never stops a release.
+      - name: Carry the files of the last builds
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node scripts/keep-earlier-files.mjs
+
       - name: Hand the finished site to the upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -29,6 +29,9 @@ describe('the address rules on Cloudflare follow vercel.json', () => {
       expect(old.files).not.toContain('/index.html');
       expect(old.status).toBe(404);
    });
+   it('never answers a missing list of kept files with the app', () => {
+      expect(get('/kept-files.json')).toMatchObject({ files: ['/kept-files.json'], status: 404 });
+   });
    it('sends voucher and Messenger links on, for looking only', () => {
       const id = '00000000-0000-4000-8000-000000000000';
       expect(get(`/v/${id}`).proxy).toMatch(new RegExp(`^https://.+\\?go=${id}$`));
