@@ -18,6 +18,8 @@ export type FamilyPeopleCopy = {
    shares: Record<HelperShare, string>;
    school: string;
    schoolHint: string;
+   /** Said back under the school question: how many she said are in school on "About you" (0 = none). Asked once. */
+   schoolTold: (inSchool: number) => string;
    none: string;
    other: string;
    unsure: string;
@@ -55,6 +57,7 @@ export const FAMILY_PEOPLE_COPY: Record<LocaleCode, FamilyPeopleCopy> = {
       shares: { little: 'A little', half: 'About half', most: 'Most' },
       school: 'School costs in a month?',
       schoolHint: 'Tuition and school things.',
+      schoolTold: (n) => (n === 0 ? 'You told us none are in school.' : `You told us ${n} in school. Tuition and school things.`),
       none: 'None',
       other: 'Other',
       unsure: 'Not sure',
@@ -106,6 +109,7 @@ export const FAMILY_PEOPLE_COPY: Record<LocaleCode, FamilyPeopleCopy> = {
       shares: { little: 'Kaunti', half: 'Mga kalahati', most: 'Halos lahat' },
       school: 'Magkano ang gastos sa school kada buwan?',
       schoolHint: 'Tuition at gamit sa school.',
+      schoolTold: (n) => (n === 0 ? 'Sabi mo, walang nag-aaral.' : `Sabi mo, ${n} ang nag-aaral. Tuition at gamit sa school.`),
       none: 'Wala',
       other: 'Iba',
       unsure: 'Hindi sigurado',
@@ -157,6 +161,8 @@ export const FAMILY_PEOPLE_COPY: Record<LocaleCode, FamilyPeopleCopy> = {
       shares: { little: 'Sedikit', half: 'Sekitar setengah', most: 'Sebagian besar' },
       school: 'Biaya sekolah sebulan?',
       schoolHint: 'Uang sekolah dan perlengkapan sekolah.',
+      schoolTold: (n) =>
+         n === 0 ? 'Kamu bilang tidak ada yang sekolah.' : `Kamu bilang ${n} yang sekolah. Uang sekolah dan perlengkapan sekolah.`,
       none: 'Tidak ada',
       other: 'Lainnya',
       unsure: 'Tidak yakin',
@@ -208,6 +214,7 @@ export const FAMILY_PEOPLE_COPY: Record<LocaleCode, FamilyPeopleCopy> = {
       shares: { little: 'นิดหน่อย', half: 'ราวครึ่งหนึ่ง', most: 'ส่วนใหญ่' },
       school: 'ค่าเรียนเดือนละเท่าไร?',
       schoolHint: 'ค่าเทอมและของใช้ไปโรงเรียน',
+      schoolTold: (n) => (n === 0 ? 'คุณบอกว่าไม่มีใครเรียนอยู่' : `คุณบอกว่ามี ${n} คนเรียนอยู่ ค่าเทอมและของใช้ไปโรงเรียน`),
       none: 'ไม่มี',
       other: 'อื่น ๆ',
       unsure: 'ไม่แน่ใจ',
@@ -259,6 +266,7 @@ export const FAMILY_PEOPLE_COPY: Record<LocaleCode, FamilyPeopleCopy> = {
       shares: { little: 'Một ít', half: 'Khoảng một nửa', most: 'Phần lớn' },
       school: 'Tiền học mỗi tháng?',
       schoolHint: 'Học phí và đồ dùng đi học.',
+      schoolTold: (n) => (n === 0 ? 'Bạn nói không có bé nào đi học.' : `Bạn nói có ${n} bé đi học. Học phí và đồ dùng đi học.`),
       none: 'Không có',
       other: 'Khác',
       unsure: 'Không chắc',
