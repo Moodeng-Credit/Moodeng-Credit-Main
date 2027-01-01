@@ -14,13 +14,14 @@ export const useDress = () => {
    const api = usePandesalApi();
    const client = useQueryClient();
    const saver = useRef<ReturnType<typeof wearSaver> | null>(null);
+   const readPage = async () => {
+      const d = (await api.dress?.()) ?? null;
+      // (read again while she is being dressed: what was tapped here counts, its saving is on the way)
+      return d && saver.current ? { ...d, worn: saver.current.wanted() } : d;
+   };
    const q = useQuery({
       queryKey: PANDESAL_KEYS.dress,
-      queryFn: async () => {
-         const d = (await api.dress?.()) ?? null;
-         // (read again while she is being dressed: what was tapped here counts, its saving is on the way)
-         return d && saver.current ? { ...d, worn: saver.current.wanted() } : d;
-      },
+      queryFn: () => readPage(),
       retry: false,
       staleTime: 30_000,
       refetchOnWindowFocus: false

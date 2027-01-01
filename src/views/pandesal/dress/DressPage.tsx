@@ -484,7 +484,7 @@ function Room({ d, s, lang, still }: { d: ReturnType<typeof useDress>; s: DressS
                            {dt(lang, 'surprise')}
                         </button>
                      ) : null}
-                     {s.worn[tab] && !(tried && tried.slot === tab) ? (
+                     {s.worn[tab] && tried?.slot !== tab ? (
                         <button type="button" className="drs-lnk" onClick={() => d.wear(tab, null)} data-testid="dress-off">
                            {dt(lang, 'takeOff')}
                         </button>

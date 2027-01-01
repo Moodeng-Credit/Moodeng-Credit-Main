@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import clsx from 'clsx';
 import { ChevronRight, Heart, Star } from 'lucide-react';
@@ -12,10 +12,8 @@ import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { MOODENG_TIERS } from '@/views/dashboard-v2/dashboardV2Model';
 import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
 import type { DashboardV2Model, MoodengMood } from '@/views/dashboard-v2/types';
+import DollLazy from '@/views/pandesal/dress/DollLazy';
 import type { DressWorn } from '@/views/pandesal/types';
-
-// The dressed doll and its list of pictures: only for who has dressed her.
-const Doll = lazy(() => import('@/views/pandesal/dress/Doll'));
 
 interface DashboardV2HeroProps {
    model: DashboardV2Model;
@@ -216,14 +214,13 @@ export default function DashboardV2Hero({
    /** Her, piece by piece, standing where the plain picture stands; `label` '' = the link says it. */
    const dollArt = (height: number, label: string, plain: ReactNode) =>
       own ? (
-         <Suspense fallback={plain}>
-            <Doll
-               worn={own.worn}
-               label={label}
-               className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
-               style={{ height, margin: '0 auto' }}
-            />
-         </Suspense>
+         <DollLazy
+            plain={plain}
+            worn={own.worn}
+            label={label}
+            className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
+            style={{ height, margin: '0 auto' }}
+         />
       ) : (
          plain
       );
