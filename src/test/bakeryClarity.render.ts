@@ -16,6 +16,8 @@ export const bakeryPageHtml = async (...presets: string[]) => {
    const client = new QueryClient();
    client.setQueryData(PANDESAL_KEYS.summary, await api.summary());
    client.setQueryData(PANDESAL_KEYS.shelf, await api.bakery());
+   // my_wardrobe answered too (since 2027-01-02 the page waits for it, and is the old one when it says "off")
+   client.setQueryData(PANDESAL_KEYS.wardrobe, await api.wardrobe());
    return renderToStaticMarkup(
       createElement(
          QueryClientProvider,

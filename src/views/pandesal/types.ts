@@ -204,7 +204,8 @@ export type LessonWeek =
    | { ok: true; done: true; passed: boolean }
    | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'too_fast' | 'error' };
 export type LessonAnswerResult =
-   { ok: true; passed: boolean; luck: number | null; triesLeft: number | null } | { ok: false; reason: 'off' | 'not_found' | 'error' };
+   | { ok: true; passed: boolean; luck: number | null; triesLeft: number | null }
+   | { ok: false; reason: 'off' | 'not_found' | 'error' };
 
 /** Raises waiting for "Claim" (existing my_limit_claims): `sureWaiting` = one of them is the sure-path +$1. */
 export type LimitClaimsInfo = { total: number; sureWaiting: boolean };
@@ -278,11 +279,28 @@ export interface PandesalApi {
    dailySpin?(): Promise<DailySpinResult>;
    /** The weekly mission's lucky try (daily_mission_use). */
    missionUse?(): Promise<MissionUseResult>;
+   /** What playing earned her (my_play_prizes, 20270102130000). Optional: older stand-ins have none (no second shelf). */
+   playPrizes?(): Promise<PlayPrizes | null>;
 }
+
+/** my_play_prizes(): her Morning Rush level stars (null = the game is off for her and she has none) and race wins. */
+export type PlayPrizes = { stars: number | null; wins: number };
+
+/**
+ * today_state().week (20270102130000): this week's Manila days with at least one of the three daily things, and where
+ * she stands on each reward. `play.luck` = the played days that bring better luck. Null parts = that part is off for her.
+ */
+export type TodayWeek = {
+   days: string[];
+   steps: { at: number; amount: number }[];
+   play: { days: number; today: boolean; luck: number | null } | null;
+   feed: { every: number; amount: number; to: number } | null;
+};
 
 /** today_state(): the daily loop for one person. `on` false = draw nothing (switch off, Indonesia, unknown). */
 export type TodayGoal =
-   { kind: 'loan'; amount: number; from: string; due: string; now: boolean; daysLeft: number } | { kind: 'next'; amount: number };
+   | { kind: 'loan'; amount: number; from: string; due: string; now: boolean; daysLeft: number }
+   | { kind: 'next'; amount: number };
 export type TodayMission = { days: number; need: number; done: boolean; ready: boolean; used: boolean };
 export type TodayState = {
    on: boolean;
@@ -311,6 +329,8 @@ export type TodayState = {
    earnedToday: number;
    ceiling: number;
    toSpend: number;
+   /** Null on an older server: the card then has no day marks. */
+   week: TodayWeek | null;
 };
 /** The limit slice: open (can land there today) or locked, why, and (month / week) the day it opens again. Never the odds. */
 export type TodayLimitSlice = {
@@ -349,9 +369,37 @@ export const WARDROBE_IDS = ['salakot', 'jeepney', 'crown', 'chef', 'raincoat', 
 export type WardrobeId = (typeof WARDROBE_IDS)[number];
 export type WardrobeItem = { id: WardrobeId; price: number; owned: boolean; worn: boolean };
 /** Moodeng's room (20270101200000): things from the same catalogue that stand in her room instead of being worn. */
-export const ROOM_IDS = ['mat', 'sampaguita', 'plant', 'curtains', 'fan', 'radio', 'capiz', 'rattan', 'painting', 'fishbowl'] as const;
+export const ROOM_IDS = [
+   'mat',
+   'sampaguita',
+   'plant',
+   'curtains',
+   'fan',
+   'radio',
+   'capiz',
+   'rattan',
+   'painting',
+   'fishbowl',
+   // 20270102130000: eight more, the thing of January, and the three gifts of Morning Rush
+   'wateringcan',
+   'cushion',
+   'clock',
+   'lights',
+   'guitar',
+   'kitten',
+   'alkansya',
+   'sewing',
+   'fruits',
+   'breadbasket',
+   'pugon',
+   'goldpin'
+] as const;
 export type RoomId = (typeof ROOM_IDS)[number];
-export type RoomItem = { id: RoomId; price: number; owned: boolean };
+/**
+ * `gift`: cannot be bought, comes with the first star on that Morning Rush level (its price is then 0). `until`: sold
+ * only up to that Manila day.
+ */
+export type RoomItem = { id: RoomId; price: number; owned: boolean; gift?: number; until?: string };
 /** `room` is absent when the server sends none (older server): Moodeng's place then shows without the room. */
 export type WardrobeState = { spend: number; worn: WardrobeId | null; items: WardrobeItem[]; room?: RoomItem[] };
 export type WardrobeRefusal = 'off' | 'unknown_item' | 'too_fast' | 'not_now' | 'owned' | 'short' | 'error';

@@ -22,7 +22,8 @@ import { entryFrom } from '@/views/pandesal/bakeryModel';
 import BakeryPage, { BakeryView } from '@/views/pandesal/BakeryPage';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import type { WardrobeState } from '@/views/pandesal/types';
-import { wardrobeCards, wornOutfit } from '@/views/pandesal/wardrobe';
+import { bakeryView, thingsOf } from '@/views/pandesal/things';
+import { wornOutfit } from '@/views/pandesal/wardrobe';
 
 // Moodeng's wardrobe (switch 'wardrobe', 20261201203000): outfits bought with "to spend", never the limit.
 // Switch off: the bakery and the dashboard are byte-for-byte origin/staging (fixtures captured on the untouched
@@ -186,28 +187,25 @@ describe('the server answers, read defensively', () => {
 
 describe('shelf states', () => {
    const state = async (...p: string[]) => (await createMockPandesalApi(makeWorld(...p)).wardrobe()) as WardrobeState;
-   it('42 to spend, nothing owned: six to get, two short with how far to go', async () => {
-      const cards = wardrobeCards(await state('wardrobe'), 'en');
-      expect(cards.map((c) => [c.id, c.state, c.price, c.button, c.line])).toEqual([
-         ['salakot', 'buy', 20, 'Get', null],
-         ['jeepney', 'buy', 25, 'Get', null],
-         ['crown', 'buy', 25, 'Get', null],
-         ['chef', 'buy', 30, 'Get', null],
-         ['raincoat', 'buy', 35, 'Get', null],
-         ['jersey', 'buy', 40, 'Get', null],
-         ['barong', 'short', 50, null, '8 more to go'],
-         ['gradcap', 'short', 60, null, '18 more to go']
+   it('42 to spend, nothing owned: six to get, two to save for', async () => {
+      const v = bakeryView(thingsOf(await state('wardrobe'), 'en'), 42);
+      expect(v.now.map((t) => [t.id, t.price])).toEqual([
+         ['salakot', 20],
+         ['jeepney', 25],
+         ['crown', 25],
+         ['chef', 30],
+         ['raincoat', 35],
+         ['jersey', 40]
       ]);
+      expect(v.later.map((t) => t.id)).toEqual(['barong', 'gradcap']);
    });
-   it('owned: no price; the worn one says Wearing and has no button; the other owned one says Wear', async () => {
-      const cards = wardrobeCards(await state('dressed'), 'en');
-      expect(cards.find((c) => c.id === 'chef')).toMatchObject({ state: 'worn', price: null, button: null, line: 'Wearing' });
-      expect(cards.find((c) => c.id === 'salakot')).toMatchObject({ state: 'wear', price: null, button: 'Wear', line: null });
-   });
-   it('Filipino', async () => {
-      const cards = wardrobeCards(await state('dressed'), 'fil');
-      expect(cards.find((c) => c.id === 'chef')).toMatchObject({ title: 'Sombrero ng panadero', line: 'Suot niya' });
-      expect(cards.find((c) => c.id === 'salakot')?.button).toBe('Isuot');
+   it('owned: hers, the worn one marked; names in both languages', async () => {
+      const v = bakeryView(thingsOf(await state('dressed'), 'en'), 42);
+      expect(v.hats.map((t) => [t.id, t.worn])).toEqual([
+         ['salakot', false],
+         ['chef', true]
+      ]);
+      expect(thingsOf(await state('dressed'), 'fil').find((t) => t.id === 'chef')?.title).toBe('Sombrero ng panadero');
    });
    it('the hero art: the worn outfit, else null', async () => {
       expect(wornOutfit(await state('dressed'), 'en')).toEqual({ src: '/wardrobe/chef.webp', alt: "Moodeng wearing the baker's hat" });

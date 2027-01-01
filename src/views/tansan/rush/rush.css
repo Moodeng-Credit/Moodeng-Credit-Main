@@ -27,7 +27,7 @@
 .tsn.rush .shead{border-radius:22px 22px 0 0;padding:10px 14px 12px}
 .tsn.rush .srow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .tsn.rush .srow .h1{margin:0;font-size:24px;text-align:left}
-.tsn.rush .purse{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:4px 13px 4px 9px;font-size:18px;font-weight:900;color:#5a3a12;font-variant-numeric:tabular-nums;box-shadow:0 2px 0 rgba(43,35,64,.1)}
+.tsn.rush .purse .purse-in{background:#fff;padding:4px 13px 4px 9px;font-size:18px;font-weight:900;color:#5a3a12;font-variant-numeric:tabular-nums}
 .tsn.rush .purse .roll{height:20px}
 .tsn.rush .shead .line{margin-top:6px;text-align:left}
 .tsn.rush .shead .got{color:#2f6f38;animation:tsn-rise .4s ease-out .2s backwards}
@@ -192,6 +192,11 @@
 .tsn.rush .rcard .line{margin-top:5px}
 .tsn.rush .rcard .pay{display:flex;align-items:center;justify-content:center;gap:8px;margin:9px 0 0;font-size:25px;font-weight:900;color:#6b3f0c;animation:tsn-rise .35s ease-out .5s backwards}
 .tsn.rush .rcard .pay .roll{height:27px}
+/* a gift that cannot be bought: its picture, its line, the way to her room */
+.tsn.rush .rgift{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding-top:12px;border-top:2px dashed var(--tint);text-align:left}
+.tsn.rush .rgift img{flex:0 0 78px;width:78px;height:70px;object-fit:contain;animation:tsn-pop .5s ease-out .9s backwards}
+.tsn.rush .rgift b{display:block;font-size:15px;font-weight:800;line-height:1.25;color:var(--deep)}
+.tsn.rush .rgift .lnk{display:inline-flex;align-items:center;margin:0;padding:4px 0;min-height:44px}
 .tsn.rush .rdots{display:flex;justify-content:center;gap:8px;padding:22px 0 14px}
 .tsn.rush .rdots i{width:11px;height:11px;border-radius:50%;background:#d9b87c;animation:rush-dot .9s ease-in-out infinite alternate}
 .tsn.rush .rdots i:nth-child(2){animation-delay:.2s}
