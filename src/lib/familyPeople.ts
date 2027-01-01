@@ -86,6 +86,8 @@ export type FamilyPeopleState = {
    kids: number | null;
    /** The other people who live on their money, from "About you". Kids 0 and this 0 = the card opens on "Just me". */
    others: number | null;
+   /** How many of the kids are in school, from "About you"; null = not asked. The card says it back under its school question. */
+   inSchool: number | null;
    /** Woman or Man from "About you", for the picture only; null = never said (or an older server). */
    gender: 'female' | 'male' | null;
    helper: FamilyHelper | null;
@@ -97,6 +99,7 @@ export const FAMILY_PEOPLE_OFF: FamilyPeopleState = {
    show: false,
    kids: null,
    others: null,
+   inSchool: null,
    gender: null,
    helper: null,
    sends: false,
@@ -111,6 +114,7 @@ export function familyPeopleStateFrom(data: unknown): FamilyPeopleState {
       show: data.show === true,
       kids: int(data.kids, 0, 20) ? Math.min(data.kids, FAMILY_MAX.kids) : null,
       others: int(data.others, 0, 20) ? data.others : null,
+      inSchool: int(data.in_school, 0, 20) ? data.in_school : null,
       gender: data.gender === 'female' || data.gender === 'male' ? data.gender : null,
       helper: HELPERS.includes(data.helper as FamilyHelper) ? (data.helper as FamilyHelper) : null,
       sends: data.sends === true,

@@ -32,12 +32,14 @@ select pg_temp.sw('yes');
 select pg_temp.check('an unexpected value: off', (pg_temp.state(1) ->> 'on') = 'false' and not public.family_people_on());
 select pg_temp.sw(' ON ');
 select pg_temp.check('on: shown, with what they said before',
-  pg_temp.state(1) = '{"on":true,"show":true,"kids":2,"others":null,"gender":"female","helper":"parents","sends":true,"saved":null}', pg_temp.state(1)::text);
-select pg_temp.check('on: nothing known before', pg_temp.state(2) = '{"on":true,"show":true,"kids":null,"others":null,"gender":"male","helper":null,"sends":false,"saved":null}', pg_temp.state(2)::text);
+  pg_temp.state(1) = '{"on":true,"show":true,"kids":2,"others":null,"in_school":null,"gender":"female","helper":"parents","sends":true,"saved":null}', pg_temp.state(1)::text);
+select pg_temp.check('on: nothing known before', pg_temp.state(2) = '{"on":true,"show":true,"kids":null,"others":null,"in_school":null,"gender":"male","helper":null,"sends":false,"saved":null}', pg_temp.state(2)::text);
 update public.users set about_kids = 0, about_others = 0 where id = pg_temp.u(3);
 select pg_temp.check('nobody on "About you": both zeros come back, so the card opens on "Just me"',
   (pg_temp.state(3) ->> 'kids') = '0' and (pg_temp.state(3) ->> 'others') = '0');
-update public.users set about_kids = null, about_others = null, market = 'ID' where id = pg_temp.u(3);
+update public.users set about_kids = 2, about_kids_in_school = 1 where id = pg_temp.u(3);
+select pg_temp.check('how many are in school comes back, so the card says it', (pg_temp.state(3) ->> 'in_school') = '1');
+update public.users set about_kids = null, about_others = null, about_kids_in_school = null, market = 'ID' where id = pg_temp.u(3);
 select pg_temp.check('Indonesia: on, never shown (its amounts are pesos)', (pg_temp.state(3) ->> 'on') = 'true' and (pg_temp.state(3) ->> 'show') = 'false');
 update public.users set market = null where id = pg_temp.u(3);
 
