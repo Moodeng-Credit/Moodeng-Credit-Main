@@ -410,7 +410,7 @@ export default function VideoCallStep({
                >
                   I&apos;ll be ready — show times
                </PrimaryButton>
-            ) : (
+            ) : (phase === 'picking' && dayGroups.length === 0) || phase === 'error' ? null : ( // No times above to pick from: no button that says so.
                <PrimaryButton
                   busy={isSubmitting}
                   disabled={!isScheduled || isSubmitting}

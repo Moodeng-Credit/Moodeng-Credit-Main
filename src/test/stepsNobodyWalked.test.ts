@@ -1,6 +1,6 @@
 // The steps nobody had walked yet (2027-01-01): codes, answers sent without a signal, grey buttons, the call calendar.
 // Every phone, number and server answer here is made up.
-import { act, createElement as h, type ReactElement } from 'react';
+import { act, type ComponentType, createElement as h, type ReactElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -74,6 +74,7 @@ let root: Root;
 const text = () => host.textContent ?? '';
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const wait = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const SignUp = PasswordlessSignUpScreen as ComponentType<{ initialChannel: string; phoneFirst: boolean }>;
 const Where = () => h('i', { 'data-testid': 'where' }, useLocation().pathname + useLocation().search);
 const show = async (el: ReactElement, url = '/x') => {
    await act(async () =>
@@ -145,11 +146,11 @@ describe('the code screen', () => {
       expect(server.dispatched.at(-1)).toEqual({ ask: { channel: 'sms', phone: '+639170000000', mode: 'signup' } });
    });
    it('sign-up sent here for email opens on the email box', async () => {
-      await show(h(PasswordlessSignUpScreen, { initialChannel: 'sms', phoneFirst: true }), '/x?method=email');
+      await show(h(SignUp, { initialChannel: 'sms', phoneFirst: true }), '/x?method=email');
       expect(host.querySelector('#otp-input')?.getAttribute('type')).toBe('email');
    });
    it('two taps in one moment ask for one code', async () => {
-      await show(h(PasswordlessSignUpScreen, { initialChannel: 'sms', phoneFirst: true }), '/x?method=phone');
+      await show(h(SignUp, { initialChannel: 'sms', phoneFirst: true }), '/x?method=phone');
       const input = host.querySelector<HTMLInputElement>('#otp-input')!;
       await act(async () => {
          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '0917 000 0000');
@@ -288,6 +289,7 @@ describe('the call calendar', () => {
    it('no times: a person is one tap away', async () => {
       await open();
       expect(at('call-no-times')?.textContent).toContain('Message us');
+      expect(text()).not.toContain('Pick a time above');
    });
    it('times left open for a while are asked for again', async () => {
       server.slots = [inHours(20)];
