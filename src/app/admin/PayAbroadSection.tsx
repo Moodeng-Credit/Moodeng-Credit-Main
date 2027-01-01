@@ -218,6 +218,37 @@ export default function PayAbroadSection() {
    const trail = { label: 'Repay from abroad', ids: (people ?? []).map((p) => p.userId) };
    const payingIn = (sellers?.side ?? side) === 'pay_in';
 
+   const asked = people?.filter((p) => p.asked) ?? null;
+   const others = people?.filter((p) => !p.asked) ?? null;
+   const personRow = (p: PersonAbroad) => (
+      <li className="money-row abroad-row" data-open={person?.loanId === p.loanId ? '' : undefined} data-person={p.userId} key={p.loanId}>
+         <div className="money-row-who">
+            <h3>
+               <PersonLink trail={trail} userId={p.userId}>
+                  {p.name}
+               </PersonLink>
+            </h3>
+            <p>
+               {countryName(p.country)}, has {moneyName(p.currency)}.{p.facebookName ? ` Facebook: ${p.facebookName}.` : ''}
+            </p>
+            {p.asked ? (
+               <BentoState className="abroad-asked" tone="warn">
+                  Asked to pay with {p.asked.app}
+               </BentoState>
+            ) : null}
+         </div>
+         <div className="money-row-amount">
+            <span className="money-num">{usd(p.owedUsd)}</span>
+            {p.dueDate ? <small>Due {whenWords(p.dueDate, today)}</small> : null}
+         </div>
+         <div className="money-row-more">
+            <button className="bento-btn" data-kind="ink" disabled={finding} onClick={() => pick(p)} type="button">
+               Find a seller for {firstName(p)}
+            </button>
+         </div>
+      </li>
+   );
+
    return (
       <section className="bento money" data-testid="pay-abroad">
          <BentoPageHead
@@ -243,57 +274,40 @@ export default function PayAbroadSection() {
          <PayAbroadOrders version={ordersVersion} />
          <PayAbroadFloat />
 
+         {/* Only people who ASKED to pay this way (George, 2027-01-02: "this is a list of just loans, it's kind of pointless").
+             Their order starts by itself, so somebody is here only when no seller could be found for them. */}
          <section className="money-section" data-testid="abroad-people">
             <header>
                <h2>
-                  Abroad with an open loan
-                  {people ? <span className="money-count">{people.length}</span> : null}
+                  Asked to pay this way
+                  {asked ? (
+                     <span className="money-count" data-tone={asked.length ? 'warn' : undefined}>
+                        {asked.length}
+                     </span>
+                  ) : null}
                </h2>
             </header>
             {peopleError ? <MoneyNote tone="bad">{peopleError}</MoneyNote> : null}
             {!people ? (
                peopleError ? null : (
-                  <MoneyWait>Reading who is abroad</MoneyWait>
+                  <MoneyWait>Reading who asked</MoneyWait>
                )
-            ) : people.length === 0 ? (
-               <p className="money-words">Nobody with an open loan signed in from abroad in the last 30 days.</p>
+            ) : asked?.length ? (
+               <>
+                  <p className="money-words">No seller was free for them when they asked. Find one here.</p>
+                  <ul className="money-rows">{asked.map(personRow)}</ul>
+               </>
             ) : (
-               <ul className="money-rows">
-                  {people.map((p) => (
-                     <li
-                        className="money-row abroad-row"
-                        data-open={person?.loanId === p.loanId ? '' : undefined}
-                        data-person={p.userId}
-                        key={p.loanId}
-                     >
-                        <div className="money-row-who">
-                           <h3>
-                              <PersonLink trail={trail} userId={p.userId}>
-                                 {p.name}
-                              </PersonLink>
-                           </h3>
-                           <p>
-                              {countryName(p.country)}, has {moneyName(p.currency)}.{p.facebookName ? ` Facebook: ${p.facebookName}.` : ''}
-                           </p>
-                           {p.asked ? (
-                              <BentoState className="abroad-asked" tone="warn">
-                                 Asked to pay with {p.asked.app}
-                              </BentoState>
-                           ) : null}
-                        </div>
-                        <div className="money-row-amount">
-                           <span className="money-num">{usd(p.owedUsd)}</span>
-                           {p.dueDate ? <small>Due {whenWords(p.dueDate, today)}</small> : null}
-                        </div>
-                        <div className="money-row-more">
-                           <button className="bento-btn" data-kind="ink" disabled={finding} onClick={() => pick(p)} type="button">
-                              Find a seller for {firstName(p)}
-                           </button>
-                        </div>
-                     </li>
-                  ))}
-               </ul>
+               <p className="money-words" data-testid="abroad-nobody">
+                  Nobody is waiting. When someone asks, you get a Telegram post and their order starts by itself.
+               </p>
             )}
+            {others?.length ? (
+               <details className="money-code" data-testid="abroad-others">
+                  <summary>Someone told you in a chat instead? Start it for them ({others.length})</summary>
+                  <ul className="money-rows">{others.map(personRow)}</ul>
+               </details>
+            ) : null}
          </section>
 
          <section className="money-section">
