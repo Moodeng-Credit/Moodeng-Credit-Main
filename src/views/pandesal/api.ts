@@ -16,7 +16,8 @@
 //   lesson_week() / lesson_answer(p_attempt, p_answers)
 //   my_wardrobe() / wardrobe_buy(p_item, p_key) / wardrobe_wear(p_item)   Moodeng's wardrobe (never the limit)
 //   screen_event(p)               -> measurement, fire and forget
-//   today_state()                 -> TodayState (the daily loop, 20261201190000)
+//   today_state()                 -> TodayState (the daily loop, 20261201190000; `week` since 20270102130000)
+//   my_play_prizes()              -> PlayPrizes (level stars and race wins, for the shelf "Earned by playing")
 //   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
 //   daily_mission_use()           -> MissionUseResult (the weekly mission's lucky try)
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -49,6 +50,7 @@ import {
    type PandesalApi,
    type PandesalClaim,
    type PandesalSummary,
+   type PlayPrizes,
    type RewardAmounts,
    ROOM_IDS,
    type RoomBuyResult,
@@ -57,6 +59,7 @@ import {
    type TodayGoal,
    type TodayLimitSlice,
    type TodayState,
+   type TodayWeek,
    type TradeRefusal,
    type TradeResult,
    type TradeResultBody,
@@ -506,6 +509,28 @@ const readGoal = (v: unknown): TodayGoal | null => {
    return { kind: 'loan', amount, from, due, now: bool(o.now), daysLeft: whole(o.days_left) ?? 0 };
 };
 
+const readWeek = (v: unknown): TodayWeek | null => {
+   const o = obj(v);
+   if (!o || !Array.isArray(o.days)) return null;
+   const p = obj(o.play);
+   const f = obj(o.feed);
+   const every = f ? whole(f.every) : null;
+   const amount = f ? whole(f.amount) : null;
+   return {
+      days: o.days.map(day).filter((d): d is string => d !== null),
+      steps: (Array.isArray(o.steps) ? o.steps : [])
+         .map((x) => ({ at: whole(obj(x)?.at) ?? 0, amount: whole(obj(x)?.amount) ?? 0 }))
+         .filter((x) => x.at > 0 && x.amount > 0),
+      play: p ? { days: whole(p.days) ?? 0, today: bool(p.today), luck: whole(p.luck) || null } : null,
+      feed: every && amount ? { every, amount, to: whole(f?.to) || every } : null
+   };
+};
+
+export const readPlayPrizes = (raw: unknown): PlayPrizes | null => {
+   const o = obj(raw);
+   return isOk(o) ? { stars: whole(o.stars), wins: whole(o.wins) ?? 0 } : null;
+};
+
 export const readToday = (raw: unknown): TodayState | null => {
    const o = obj(raw);
    if (!isOk(o)) return null;
@@ -556,7 +581,8 @@ export const readToday = (raw: unknown): TodayState | null => {
       waitedOut: woAmount ? { amount: woAmount } : null,
       earnedToday: whole(o.earned_today) ?? 0,
       ceiling: whole(o.ceiling) ?? 0,
-      toSpend: whole(o.to_spend) ?? 0
+      toSpend: whole(o.to_spend) ?? 0,
+      week: readWeek(o.week)
    };
 };
 
@@ -619,9 +645,11 @@ const readRoom = (raw: unknown): RoomItem[] => {
    for (const r of Array.isArray(raw) ? raw : []) {
       const it = obj(r);
       const id = roomId(it?.id);
-      const price = whole(it?.price);
-      if (!it || !id || !price || out.some((x) => x.id === id)) continue;
-      out.push({ id, price, owned: bool(it.owned) });
+      const gift = whole(it?.gift);
+      const price = gift ? 0 : whole(it?.price);
+      const until = day(it?.until);
+      if (!it || !id || !(price || gift) || out.some((x) => x.id === id)) continue;
+      out.push({ id, price: price ?? 0, owned: bool(it.owned), ...(gift ? { gift } : {}), ...(until ? { until } : {}) });
    }
    return out;
 };
@@ -721,6 +749,7 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    today: () => read(rpc, 'today_state', readToday),
    dailySpin: () => act(rpc, 'daily_spin', undefined, readDailySpin),
    missionUse: () => act(rpc, 'daily_mission_use', undefined, readMissionUse),
+   playPrizes: () => read(rpc, 'my_play_prizes', readPlayPrizes),
    wardrobe: () => read(rpc, 'my_wardrobe', readWardrobe),
    wardrobeBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readWardrobeBuy(raw, item)),
    roomBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readRoomBuy(raw, item)),

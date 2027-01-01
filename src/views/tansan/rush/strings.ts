@@ -55,6 +55,10 @@ export const RUSH_STRINGS = {
    // the same words as the hub's (ht 'failed', 'panBal')
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    toSpend: { en: 'Pandesal to spend: {n}', fil: 'Pandesal na pang-trade: {n}' },
+   // the gifts that cannot be bought (the bakery and "What you can get" say the first line too)
+   giftAt: { en: 'A gift at Morning Rush level {n}', fil: 'Regalo sa level {n} ng Morning Rush' },
+   giftGot: { en: "A gift for Moodeng's room: the {thing}", fil: 'Regalo para sa kwarto ni Moodeng: ang {thing}' },
+   giftSee: { en: 'See her room', fil: 'Tingnan ang kwarto niya' },
    // read aloud only
    stars: { en: '{n} of 3 stars', fil: '{n} sa 3 star' },
    trayEmpty: { en: '{bread}: empty tray', fil: '{bread}: ubos na' },

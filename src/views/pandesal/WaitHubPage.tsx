@@ -1,11 +1,12 @@
-// "Moodeng's place" (/while-you-wait; called "While you wait" until 2027-01-01): the home of all play. Her room and
-// the things for it on top (Room.tsx, only when the server sends them), then what the hub always had (spec 6q). Feed
+// "Moodeng's place" (/while-you-wait; called "While you wait" until 2027-01-01): the home of all play. With her room
+// (Room.tsx, only when the server sends its things): the room and the feed button, today's three things, the games, the
+// things for her room, the two shelves of what she earned. Without it the page is what the hub always was (spec 6q). Feed
 // Moodeng once a day, the repay jar, the lesson of the week, play + luck, the streak
 // board (their own rank only) and the bakery. Ported from the approved prototype (scratchpad wait-hub/): painted
 // scene headers, Moodeng cut-outs, numbers on painted objects, one purple button per card, gold only for
 // rewards. Everything comes from hub_state() and the contract's actions; each part shows only when the server
 // sends it. The "+$1 for sure" bar is gone (2026-12-06): every screen opens on home.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -24,7 +25,8 @@ import { PDL_ART } from '@/views/pandesal/art';
 import { BAKERY_PATH, PLAY_PATH, useWornOutfitWhen, WARDROBE_HASH } from '@/views/pandesal/entry';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine } from '@/views/pandesal/hubModel';
 import '@/views/pandesal/pandesal.css';
-import { RoomList, RoomScene, type RoomState, TrophyShelf, useRoom } from '@/views/pandesal/Room';
+import { NearestLine } from '@/views/pandesal/Purse';
+import { PlayShelf, RoomList, RoomScene, type RoomState, TrophyShelf, usePlayPrizes, useRoom } from '@/views/pandesal/Room';
 import { bt, ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim, RoomId } from '@/views/pandesal/types';
@@ -384,6 +386,7 @@ export function WaitHubView({
    }, [api, lang, fromSpin]);
    const inRoom = Boolean(room) || roomPending;
    const hasRoom = Boolean(room) && Boolean(h) && Boolean(parts);
+   const prizes = usePlayPrizes(hasRoom && Boolean(h?.on.games));
    const roomOwned = room?.room.filter((i) => i.owned).length ?? 0;
    const roomSeen = useRef(false);
    useEffect(() => {
@@ -758,6 +761,89 @@ export function WaitHubView({
 
    // ── home ──
    const waiting = h.limitClaims.total > 0;
+   const racesTile =
+      inRoom && h.on.spend && h.on.games ? (
+         <button type="button" className="tile pad" data-tile="races" onClick={() => navigate(PLAY_PATH)}>
+            {CHEV}
+            <h3>{ht(lang, 'raceT')}</h3>
+            <p>{ht(lang, 'raceS')}</p>
+            <img className="art" src={PDL_ART('h-dance')} alt="" draggable={false} />
+         </button>
+      ) : null;
+   const wardrobeTile =
+      inRoom && parts.bakery ? (
+         <button type="button" className="tile pad" data-tile="wardrobe" onClick={() => navigate(`${BAKERY_PATH}#${WARDROBE_HASH}`)}>
+            {CHEV}
+            <h3>{bt(lang, 'wTitle')}</h3>
+            <img className="art" src={WARDROBE_ART('salakot')} alt="" draggable={false} />
+         </button>
+      ) : null;
+   const jarTile = jar ? (
+      <button type="button" className="tile pad" data-tile="jar" onClick={() => open('jar')}>
+         {CHEV}
+         <h3>{ht(lang, 'jarT')}</h3>
+         <span className="big">{jar.tileBig}</span>
+         <p>{jar.tileLine}</p>
+         <img className="art" src={PDL_ART('jar')} alt="" draggable={false} />
+      </button>
+   ) : null;
+   const quizTile = h.lesson ? (
+      <button type="button" className="tile pad" data-tile="quiz" onClick={() => open('quiz')}>
+         {CHEV}
+         <h3>{ht(lang, 'quizT')}</h3>
+         <p>{ht(lang, h.lesson.passedThisWeek ? 'quizTile1' : 'quizTile0')}</p>
+      </button>
+   ) : null;
+   const playTile =
+      parts.play && h.play && h.luck ? (
+         <button type="button" className="tile wide" data-tile="play" onClick={() => open('play')}>
+            {CHEV}
+            <h3>
+               {ht(lang, 'playT')} · {playDaysLine(lang, h.play.daysThisWeek, h.play.target)}
+            </h3>
+            <p>{playLine(lang, h.play.target)}</p>
+            <LuckRow luck={h.luck} lang={lang} />
+         </button>
+      ) : null;
+   const boardTile = feed ? (
+      <button type="button" className="tile pad" data-tile="board" onClick={() => open('board')}>
+         {CHEV}
+         <h3>{ht(lang, 'boardT')}</h3>
+         {board.rank ? (
+            <>
+               <span className="big">#{board.rank}</span>
+               <p>{board.daysLine}</p>
+            </>
+         ) : (
+            <p>{board.title}</p>
+         )}
+         <img className="art" src={PDL_ART('trophy-cup')} alt="" draggable={false} />
+      </button>
+   ) : null;
+   const bakeryTile = parts.bakery ? (
+      <button type="button" className="tile stall" data-tile="bakery" onClick={() => navigate('/bakery')}>
+         {CHEV}
+         <h3>{ht(lang, 'bakT')}</h3>
+         <p>{ht(lang, 'bakS')}</p>
+         <img className="art" src={PDL_ART('roll')} alt="" draggable={false} />
+      </button>
+   ) : null;
+   // In her place the tiles are pairs with no hole: Morning Rush wide on top, and the last one goes wide when it stands
+   // alone. The days-played tile is the "This week" strip there (its page opens from the strip's list).
+   const pairs = (
+      inRoom ? [racesTile, wardrobeTile, jarTile, quizTile, boardTile, bakeryTile] : [jarTile, quizTile, playTile, boardTile, bakeryTile]
+   ).filter((x): x is ReactElement<{ className?: string }> => x !== null);
+   const grid = pairs.map((x, i) => {
+      const alone = inRoom && pairs.length % 2 === 1 && i === pairs.length - 1;
+      return cloneElement(x, { key: String(i), ...(alone ? { className: `${x.props.className} wide` } : {}) });
+   });
+   const tiles = (
+      <div className="tiles">
+         {rushTile}
+         {grid}
+         {extraTile}
+      </div>
+   );
    return (
       <div className="pdl-cell">
          <div className={`ph home t-home${inRoom ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : ''}`} data-hubhome>
@@ -853,15 +939,21 @@ export function WaitHubView({
                         {feed.line}
                      </p>
                      {feed.best ? <p className="line sm">{feed.best}</p> : null}
-                     <div className="feet" data-feet>
-                        {feed.feet.map((f, i) => (
-                           <span key={i} className={`ft1${f.on ? ' on' : ''}${f.now ? ' now' : ''}`}>
-                              <img src={PDL_ART('foot')} alt="" draggable={false} />
-                              {f.label}
-                           </span>
-                        ))}
-                     </div>
-                     {feed.milestoneLine ? <p className="feet7">{feed.milestoneLine}</p> : null}
+                     {/* In her place the week's marks and the feeding reward stand in the daily card (2027-01-02). */}
+                     {inRoom ? null : (
+                        <>
+                           <div className="feet" data-feet>
+                              {feed.feet.map((f, i) => (
+                                 <span key={i} className={`ft1${f.on ? ' on' : ''}${f.now ? ' now' : ''}`}>
+                                    <img src={PDL_ART('foot')} alt="" draggable={false} />
+                                    {f.label}
+                                 </span>
+                              ))}
+                           </div>
+                           {feed.milestoneLine ? <p className="feet7">{feed.milestoneLine}</p> : null}
+                        </>
+                     )}
+                     {room && feed.fed ? <NearestLine have={room.spend} lang={lang} /> : null}
                      {inRoom && feed.fed ? null : (
                         <Go
                            label={once.busy ? ht(lang, 'busy') : feed.button.label}
@@ -873,6 +965,8 @@ export function WaitHubView({
                      {fail}
                   </>
                ) : null}
+               {inRoom ? <TodayCard look="cream" onDays={parts.play && h.play && h.luck ? () => open('play') : undefined} /> : null}
+               {tiles}
                {room ? (
                   <>
                      <RoomList
@@ -884,84 +978,12 @@ export function WaitHubView({
                         }}
                      />
                      {bestStreak !== null ? <TrophyShelf lang={lang} best={bestStreak} /> : null}
+                     {prizes ? <PlayShelf lang={lang} prizes={prizes} /> : null}
                   </>
                ) : roomPending ? (
-                  // the list of things for her room comes here: its space is kept, so the tiles below stay put
+                  // the list of things for her room comes here: its space is kept, so what is below stays put
                   <div className="rl rl-wait" aria-hidden="true" data-roomwait />
                ) : null}
-               <div className="tiles">
-                  {rushTile}
-                  {inRoom && h.on.spend && h.on.games ? (
-                     <button type="button" className="tile pad" data-tile="races" onClick={() => navigate(PLAY_PATH)}>
-                        {CHEV}
-                        <h3>{ht(lang, 'raceT')}</h3>
-                        <p>{ht(lang, 'raceS')}</p>
-                        <img className="art" src={PDL_ART('h-dance')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {inRoom && parts.bakery ? (
-                     <button
-                        type="button"
-                        className="tile pad"
-                        data-tile="wardrobe"
-                        onClick={() => navigate(`${BAKERY_PATH}#${WARDROBE_HASH}`)}
-                     >
-                        {CHEV}
-                        <h3>{bt(lang, 'wTitle')}</h3>
-                        <img className="art" src={WARDROBE_ART('salakot')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {jar ? (
-                     <button type="button" className="tile pad" data-tile="jar" onClick={() => open('jar')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'jarT')}</h3>
-                        <span className="big">{jar.tileBig}</span>
-                        <p>{jar.tileLine}</p>
-                        <img className="art" src={PDL_ART('jar')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {h.lesson ? (
-                     <button type="button" className="tile pad" data-tile="quiz" onClick={() => open('quiz')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'quizT')}</h3>
-                        <p>{ht(lang, h.lesson.passedThisWeek ? 'quizTile1' : 'quizTile0')}</p>
-                     </button>
-                  ) : null}
-                  {parts.play && h.play && h.luck ? (
-                     <button type="button" className="tile wide" data-tile="play" onClick={() => open('play')}>
-                        {CHEV}
-                        <h3>
-                           {ht(lang, 'playT')} · {playDaysLine(lang, h.play.daysThisWeek, h.play.target)}
-                        </h3>
-                        <p>{playLine(lang, h.play.target)}</p>
-                        <LuckRow luck={h.luck} lang={lang} />
-                     </button>
-                  ) : null}
-                  {feed ? (
-                     <button type="button" className="tile pad" data-tile="board" onClick={() => open('board')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'boardT')}</h3>
-                        {board.rank ? (
-                           <>
-                              <span className="big">#{board.rank}</span>
-                              <p>{board.daysLine}</p>
-                           </>
-                        ) : (
-                           <p>{board.title}</p>
-                        )}
-                        <img className="art" src={PDL_ART('trophy-cup')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {parts.bakery ? (
-                     <button type="button" className="tile stall" data-tile="bakery" onClick={() => navigate('/bakery')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'bakT')}</h3>
-                        <p>{ht(lang, 'bakS')}</p>
-                        <img className="art" src={PDL_ART('roll')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {extraTile}
-               </div>
             </div>
          </div>
       </div>
@@ -1010,10 +1032,16 @@ export default function WaitHubPage() {
             <Link to="/dashboard">← {ht(lang, 'back')}</Link>
             {inRoom ? <h1>{ht(lang, 'title')}</h1> : null}
          </div>
-         {/* The daily loop (spend on only; nothing otherwise): below the room when there is one. */}
+         {/* The daily loop (spend on only; nothing otherwise): right under the room when there is one. */}
          {inRoom ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}
-         <WaitHubView extraTile={lessonTile} rushTile={rushTile} phpRate={phpRate} room={room} roomPending={pending} bestStreak={bestStreak} />
-         {inRoom ? <TodayCard className="mx-auto w-full max-w-[370px]" /> : null}
+         <WaitHubView
+            extraTile={lessonTile}
+            rushTile={rushTile}
+            phpRate={phpRate}
+            room={room}
+            roomPending={pending}
+            bestStreak={bestStreak}
+         />
       </main>
    );
 }

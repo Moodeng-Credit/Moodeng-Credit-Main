@@ -1,6 +1,6 @@
 // "Today with Moodeng" (the daily Pandesal loop, 20261201190000): a three-item checklist (Spin, Feed Moodeng,
-// Play), the come-back streak flame, the weekly mission's five dots, the next goal ("Repay from Dec 18 for a
-// sure +$1") and the "You waited it out!" line. One purple button for the next thing left to do; "All done today.
+// Play), the come-back streak flame, the week in one strip (seven marks, the nearest reward, "See all rewards":
+// weekModel.ts, 2027-01-02), the next goal ("Repay from Dec 18 for a sure +$1") and the "You waited it out!" line. One purple button for the next thing left to do; "All done today.
 // See you tomorrow!" when nothing is. Overdue: "Pay first to spin again".
 // Renders NOTHING unless my_pandesal says spending is on for them (so with the switch off the host screen is
 // exactly what it was, and today_state is not even asked), and nothing while loading or when the read fails.
@@ -9,7 +9,7 @@
 // buttons use `!text-…`. The spin sheet is portalled to <body> (no parent can clip or transform a fixed layer).
 import { useContext, useEffect, useRef, useState } from 'react';
 
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientContext, useIsFetching, useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -19,9 +19,11 @@ import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidd
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { BAKERY_PATH } from '@/views/pandesal/entry';
-import { pdlLang, type PdlLang } from '@/views/pandesal/strings';
+import NearestLineLazy, { preloadNearestLine } from '@/views/pandesal/NearestLineLazy';
+import { ht, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import { tt } from '@/views/pandesal/todayStrings';
 import type { TodayGoal, TodayLimitSlice, TodayState } from '@/views/pandesal/types';
+import { nearestReward, weekMarks, weekRewards } from '@/views/pandesal/weekModel';
 
 export const PLAY_PATH = '/play';
 export const REPAY_PATH = '/repay';
@@ -176,34 +178,147 @@ export const useTodayState = (enabled = true): TodayState | null => {
    return on ? (data ?? null) : null;
 };
 
-const ICONS: Record<ItemId, string> = { spin: '🎡', feed: '🥣', play: '🎮' };
-const CARD = 'flex flex-col gap-3 rounded-[24px] bg-white p-4 shadow-[0_2px_14px_rgba(64,22,140,0.10)] dark:bg-[#1E1729]';
-const PURPLE =
-   'h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold !text-white shadow-[0_5px_0_#3d0890] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70';
+const PICS: Record<ItemId, string> = {
+   spin: '/pandesal/today/spin.webp',
+   feed: '/pandesal/today/feed.webp',
+   play: '/pandesal/today/play.webp'
+};
+const CHECK = (
+   <svg viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M2 6.5l2.6 2.6L10 3.6" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+   </svg>
+);
 
-function Flame({ days, lang }: { days: number; lang: PdlLang }) {
-   return (
-      <span
-         className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#FFF1E0] px-2.5 text-[15px] font-extrabold text-[#B4470B] dark:bg-[#3A2416] dark:text-[#FFB27A]"
-         aria-label={tt(lang, 'streak', { n: days })}
-         data-testid="today-flame"
-      >
-         <span aria-hidden="true">🔥</span>
-         <span className="tabular-nums">{days}</span>
-      </span>
-   );
-}
+/**
+ * The card's two looks: the app's own (white and purple, the dashboard) and the cream of Moodeng's place (`.pdl-hub .tc-…`
+ * in pandesal.css, which only that page loads). The same card, parts and words in both.
+ */
+export type TodayLook = 'app' | 'cream';
+const APP = {
+   card: 'flex flex-col gap-3 rounded-[24px] bg-white p-4 shadow-[0_2px_14px_rgba(64,22,140,0.10)] dark:bg-[#1E1729]',
+   head: 'flex items-center justify-between gap-2',
+   title: 'text-[18px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]',
+   flame: 'inline-flex items-center gap-1.5 text-[17px] font-extrabold text-[#8A3D0A] dark:text-[#FFB27A] [&_img]:h-6',
+   waited: 'text-center text-[17px] font-black text-[#8A4B00] dark:text-[#FFD34D] [&_img]:ml-1 [&_img]:inline-block [&_img]:h-[18px]',
+   pay: 'flex flex-col gap-1 rounded-2xl bg-[#FCEDEE] px-3 py-3 dark:bg-[#3A1E24]',
+   payB: 'text-[16px] font-extrabold text-[#9B1C2C] dark:text-[#FF9AA8]',
+   payS: 'text-[14px] text-[#70617F] dark:text-[#A89BB8]',
+   go: 'min-h-[52px] w-full rounded-2xl bg-[#6010D2] px-4 text-[17px] font-extrabold !text-white transition-colors active:bg-[#4A0BA6] disabled:opacity-70',
+   list: 'flex flex-col divide-y divide-[#EFE7FB] dark:divide-[#3A2F55]',
+   item: 'flex min-h-[60px] w-full items-center gap-3 py-2 text-left',
+   pic: 'flex h-[42px] w-[46px] shrink-0 items-center justify-center [&_img]:max-h-full [&_img]:max-w-full [&_img]:object-contain',
+   text: 'flex min-w-0 flex-1 flex-col',
+   name: 'text-[16px] font-bold leading-5 text-[#040033] dark:text-[#F0EAFF]',
+   sub: 'text-[14px] font-semibold leading-5 text-[#70617F] dark:text-[#A89BB8]',
+   tick: 'flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full ring-2 ring-inset ring-[#D8CCEF] data-[on]:bg-[#2F7A3A] data-[on]:ring-0 dark:ring-[#4A3D66] [&_svg]:h-3.5 [&_svg]:w-3.5',
+   done: 'py-1 text-center text-[16px] font-extrabold text-[#2f7a3a] dark:text-[#8FDB9C]',
+   fail: 'text-center text-[13px] font-semibold text-[#D14B4B]',
+   box: 'flex flex-col gap-2 border-t border-[#EFE7FB] pt-3 dark:border-[#3A2F55]',
+   boxT: 'text-[16px] font-extrabold leading-5 text-[#040033] dark:text-[#F0EAFF]',
+   days: 'flex justify-between gap-0.5',
+   day: 'group flex min-w-0 flex-1 flex-col items-center gap-1 text-[13px] font-bold text-[#70617F] data-[today]:text-[#040033] dark:text-[#A89BB8] dark:data-[today]:text-[#F0EAFF]',
+   mark: 'flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#EFE7FB] outline-offset-2 group-data-[on]:bg-[#6010D2] group-data-[today]:outline group-data-[today]:outline-[3px] group-data-[today]:outline-[#8336F0] dark:bg-[#3A2F55] dark:group-data-[on]:bg-[#8336F0] dark:group-data-[today]:outline-[#C4B8FF] [&_svg]:h-[15px] [&_svg]:w-[15px]',
+   near: 'mt-1 text-[15px] font-bold leading-5 text-[#040033] dark:text-[#F0EAFF]',
+   link: '-my-2 min-h-[44px] self-start text-[15px] font-semibold !text-[#6010D2] underline underline-offset-[3px] dark:!text-[#C4B8FF]',
+   use: 'min-h-[44px] rounded-xl border-2 border-[#6010D2] text-[15px] font-extrabold !text-[#6010D2] dark:border-[#C4B8FF] dark:!text-[#C4B8FF]',
+   rule: 'block w-full border-t border-[#EFE7FB] py-2.5 text-left dark:border-[#3A2F55] [&_b]:block [&_b]:text-[15px] [&_b]:font-semibold [&_b]:leading-5 [&_b]:text-[#40344F] dark:[&_b]:text-[#D9CFEA] [&_b[data-had]]:text-[#2f7a3a] dark:[&_b[data-had]]:text-[#8FDB9C] [&_small]:mt-0.5 [&_small]:block [&_small]:text-[14px] [&_small]:font-semibold [&_small]:text-[#70617F] dark:[&_small]:text-[#A89BB8]',
+   line: 'text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]'
+};
+const CREAM: typeof APP = {
+   card: 'tc',
+   head: '',
+   title: '',
+   flame: 'tc-flame',
+   waited: 'tc-line',
+   pay: 'tc-pay',
+   payB: '',
+   payS: '',
+   go: 'tc-go',
+   list: '',
+   item: 'tc-item',
+   pic: 'tc-pic',
+   text: 'tc-tx',
+   name: '',
+   sub: '',
+   tick: 'tc-tick',
+   done: 'tc-line tc-done',
+   fail: 'tc-line',
+   box: 'tc-box',
+   boxT: '',
+   days: 'tc-days',
+   day: 'tc-day',
+   mark: '',
+   near: 'tc-near',
+   link: 'tc-lnk',
+   use: 'tc-use',
+   rule: 'tc-rule',
+   line: 'tc-line'
+};
 
-function Dots({ have, need }: { have: number; need: number }) {
+/** The week in one strip: seven marks, the nearest reward, and the list of every reward behind a link. */
+function Week({ s, lang, L, onDays }: { s: TodayState; lang: PdlLang; L: typeof APP; onDays?: () => void }) {
+   const [all, setAll] = useState(false);
+   const marks = weekMarks(s, lang);
+   const rewards = weekRewards(s, lang);
+   const near = nearestReward(rewards);
+   if (!marks.length && !rewards.length) return null;
    return (
-      <span className="flex gap-1.5" aria-hidden="true">
-         {Array.from({ length: need }, (_, i) => (
-            <span
-               key={i}
-               className={`h-3 w-3 rounded-full ${i < have ? 'bg-[#6010D2] dark:bg-[#C4B8FF]' : 'bg-[#E4DAF5] dark:bg-[#3A2F55]'}`}
-            />
-         ))}
-      </span>
+      <>
+         {marks.length ? (
+            <>
+               <h3 className={L.boxT}>{tt(lang, 'weekT')}</h3>
+               <ol className={L.days} data-testid="today-week">
+                  {marks.map((m, i) => (
+                     <li key={i} className={L.day} data-on={m.on ? '' : undefined} data-today={m.today ? '' : undefined}>
+                        <i className={L.mark}>{m.on ? CHECK : null}</i>
+                        <span aria-hidden="true">{m.letter}</span>
+                        <span className="sr-only">
+                           {m.name}
+                           {m.today ? `, ${tt(lang, 'weekToday')}` : ''}: {ht(lang, m.on ? 'yes' : 'notyet')}
+                        </span>
+                     </li>
+                  ))}
+               </ol>
+            </>
+         ) : null}
+         {near?.near ? (
+            <p className={L.near} data-testid="today-near" data-reward={near.id}>
+               {near.near}
+            </p>
+         ) : null}
+         {rewards.length ? (
+            <button type="button" className={L.link} aria-expanded={all} onClick={() => setAll(!all)} data-testid="today-all-rewards">
+               {tt(lang, 'weekAll')}
+            </button>
+         ) : null}
+         {all ? (
+            <div data-testid="today-rewards">
+               {rewards.map((r) => {
+                  const inner = (
+                     <>
+                        {r.rule.map((x) => (
+                           <b key={x.text} data-had={x.had ? '' : undefined}>
+                              {x.text}
+                              {x.had ? <span className="sr-only">: {ht(lang, 'yes')}</span> : null}
+                           </b>
+                        ))}
+                        <small>{r.stand}</small>
+                     </>
+                  );
+                  // (the days she played have their own page in Moodeng's place: what counts, her luck, every game)
+                  return r.id === 'luck' && onDays ? (
+                     <button key={r.id} type="button" className={L.rule} data-rule={r.id} onClick={onDays}>
+                        {inner}
+                     </button>
+                  ) : (
+                     <div key={r.id} className={L.rule} data-rule={r.id}>
+                        {inner}
+                     </div>
+                  );
+               })}
+            </div>
+         ) : null}
+      </>
    );
 }
 
@@ -249,15 +364,22 @@ type SpinUp = {
    limit: number;
    claim: boolean;
    slice: TodayLimitSlice | null;
+   /** Pandesal to spend after it. */
+   toSpend: number;
 };
 
 export default function TodayCard({
    className = '',
    enabled = true,
-   growth = null
+   growth = null,
+   look = 'app',
+   onDays
 }: {
    className?: string;
    enabled?: boolean;
+   look?: TodayLook;
+   /** Moodeng's place: opens the page about the days she played (from the list of rewards). */
+   onDays?: () => void;
    /** +$1 rule (useLimitGrowth, read by the dashboard): the goal's amount from the server. Null = as before. */
    growth?: LimitGrowth | null;
 }) {
@@ -275,6 +397,10 @@ export default function TodayCard({
    const [mission, setMission] = useState<string | null>(null);
    const [claimed, setClaimed] = useState<number | null>(null);
    const [claiming, setClaiming] = useState(false);
+   const [fedNow, setFedNow] = useState(false);
+   const L = look === 'cream' ? CREAM : APP;
+   const client = queryClient ?? idleClient;
+   const reading = useIsFetching({ queryKey: PANDESAL_KEYS.entry }, client) + useIsFetching({ queryKey: PANDESAL_KEYS.today }, client) > 0;
    const [params, setParams] = useSearchParams();
    const wantsSpin = params.get(SPIN_PARAM) === '1';
    const autoSpun = useRef(false);
@@ -295,6 +421,7 @@ export default function TodayCard({
          if (r.ok) {
             api.event('daily_spin', { amount: r.prize, item: r.kind });
             setClaimed(null);
+            preloadNearestLine(); // it is there when the wheel stops
             setSpinUp({
                prize: r.prize,
                kind: r.kind,
@@ -302,7 +429,8 @@ export default function TodayCard({
                limit: r.limit,
                claim: r.claim,
                // The slice as it was when they spun (a win shows it gold, even if this win just used the week up).
-               slice: r.limit > 0 ? { open: true, amount: r.limit, reason: null, opensAt: null } : s.spin.limit
+               slice: r.limit > 0 ? { open: true, amount: r.limit, reason: null, opensAt: null } : s.spin.limit,
+               toSpend: r.toSpend
             });
             return;
          }
@@ -330,6 +458,8 @@ export default function TodayCard({
    }, [wantsSpin, s]);
 
    // Not in good standing right now (pending, ghosted, blocked): nothing to do here, so nothing is drawn.
+   // In her place the games stand below the card: its space is kept while it is read.
+   if (!s && reading && look === 'cream') return <div className="tc-wait" aria-hidden="true" data-todaywait />;
    if (!s || s.notNow) return null;
 
    const view = todayView(s, lang, hideAmount);
@@ -340,6 +470,7 @@ export default function TodayCard({
          setFailed(false);
          const r = await api.feed();
          if (!r.ok) setFailed(r.reason === 'error');
+         else setFedNow(true);
          refresh();
       });
    const go = (id: ItemId) => {
@@ -373,77 +504,69 @@ export default function TodayCard({
    };
 
    return (
-      <section className={`${CARD} ${className}`} data-testid="today-card" data-state={s.overdue ? 'overdue' : view.next ? 'open' : 'done'}>
-         <header className="flex items-center justify-between gap-2">
-            <h2 className="text-[18px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]">{tt(lang, 'title')}</h2>
-            <Flame days={s.streak.days} lang={lang} />
+      <section
+         className={`${L.card} ${className}`.trim()}
+         data-testid="today-card"
+         data-state={s.overdue ? 'overdue' : view.next ? 'open' : 'done'}
+      >
+         <header className={L.head}>
+            <h2 className={L.title}>{tt(lang, 'title')}</h2>
+            <span className={L.flame} role="img" aria-label={tt(lang, 'streak', { n: s.streak.days })} data-testid="today-flame">
+               <img src="/pandesal/today/flame.webp" alt="" draggable={false} />
+               <span className="tabular-nums">{s.streak.days}</span>
+            </span>
          </header>
 
          {s.waitedOut ? (
-            <p
-               className="rounded-2xl bg-[#FFF6D1] px-3 py-2 text-center text-[17px] font-black text-[#8A4B00] dark:bg-[#3A2E10] dark:text-[#FFD34D]"
-               data-testid="today-waited"
-            >
-               {tt(lang, 'waited', { n: s.waitedOut.amount })}
+            <p className={L.waited} data-testid="today-waited">
+               {tt(lang, 'waited', { n: s.waitedOut.amount }).replace(/\s*🥖/u, '')}
+               <img src="/pandesal/roll.webp" alt="Pandesal" draggable={false} />
             </p>
          ) : null}
 
          {s.overdue ? (
             <>
-               <div className="flex flex-col gap-1 rounded-2xl bg-[#FCEDEE] px-3 py-3 dark:bg-[#3A1E24]" data-testid="today-overdue">
-                  <p className="text-[16px] font-extrabold text-[#9B1C2C] dark:text-[#FF9AA8]">{tt(lang, 'payFirst')}</p>
-                  <p className="text-[14px] text-[#70617F] dark:text-[#A89BB8]">{tt(lang, 'payFirstSub')}</p>
-               </div>
-               <button type="button" className={PURPLE} onClick={() => navigate(REPAY_PATH)} data-testid="today-pay">
+               <p className={L.pay} data-testid="today-overdue">
+                  <b className={L.payB}>{tt(lang, 'payFirst')}</b>
+                  <small className={L.payS}>{tt(lang, 'payFirstSub')}</small>
+               </p>
+               <button type="button" className={L.go} onClick={() => navigate(REPAY_PATH)} data-testid="today-pay">
                   {tt(lang, 'payNow')}
                </button>
             </>
          ) : (
             <>
-               <ul className="flex flex-col gap-2">
+               <ul className={L.list}>
                   {view.items.map((item) => (
                      <li key={item.id}>
                         <button
                            type="button"
                            disabled={item.done || once.busy || Boolean(spinUp)}
                            onClick={() => go(item.id)}
-                           className={`flex min-h-[52px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${
-                              item.done
-                                 ? 'bg-[#F3EEFB] dark:bg-[#2A2138]'
-                                 : 'bg-[#FAF7FF] ring-1 ring-[#E4DAF5] dark:bg-[#251D33] dark:ring-[#3A2F55]'
-                           }`}
+                           className={L.item}
                            data-testid={`today-item-${item.id}`}
                            data-done={item.done ? 'true' : 'false'}
                         >
-                           <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[15px] ${
-                                 item.done && !item.muted
-                                    ? 'bg-[#2f8a4a] text-white'
-                                    : 'bg-white ring-2 ring-[#D8CCEF] dark:bg-[#1E1729] dark:ring-[#4A3D66]'
-                              }`}
-                              aria-hidden="true"
-                           >
-                              {item.done && !item.muted ? '✓' : ''}
+                           <span className={L.pic} aria-hidden="true">
+                              <img src={PICS[item.id]} alt="" draggable={false} />
                            </span>
-                           <span className="flex min-w-0 flex-1 flex-col">
-                              <span
-                                 className={`text-[16px] font-bold leading-5 ${item.done ? 'text-[#70617F] dark:text-[#A89BB8]' : 'text-[#040033] dark:text-[#F0EAFF]'}`}
-                              >
-                                 <span aria-hidden="true">{ICONS[item.id]} </span>
-                                 {tt(lang, item.id === 'spin' ? 'spin' : item.id === 'feed' ? 'feed' : 'play')}
-                              </span>
-                              <span className="truncate text-[13px] font-semibold leading-5 text-[#70617F] dark:text-[#A89BB8]">
-                                 {item.sub}
-                              </span>
+                           <span className={L.text}>
+                              <b className={L.name}>{tt(lang, item.id === 'spin' ? 'spin' : item.id === 'feed' ? 'feed' : 'play')}</b>
+                              <small className={L.sub}>{item.sub}</small>
+                           </span>
+                           <span className={L.tick} data-on={item.done && !item.muted ? '' : undefined} aria-hidden="true">
+                              {item.done && !item.muted ? CHECK : null}
                            </span>
                         </button>
                      </li>
                   ))}
                </ul>
+               {/* (in her place the line stands under the room, where she is fed) */}
+               {fedNow && look === 'app' ? <NearestLineLazy have={s.toSpend} lang={lang} onSpend={refresh} /> : null}
                {view.next ? (
                   <button
                      type="button"
-                     className={PURPLE}
+                     className={L.go}
                      disabled={once.busy || Boolean(spinUp)}
                      onClick={() => go(view.next as ItemId)}
                      data-testid="today-next"
@@ -451,64 +574,49 @@ export default function TodayCard({
                      {once.busy ? tt(lang, 'busy') : tt(lang, view.next === 'spin' ? 'goSpin' : view.next === 'feed' ? 'goFeed' : 'goPlay')}
                   </button>
                ) : (
-                  <p
-                     className="py-1 text-center text-[16px] font-extrabold text-[#2f7a3a] dark:text-[#8FDB9C]"
-                     data-testid="today-all-done"
-                  >
+                  <p className={L.done} data-testid="today-all-done">
                      {tt(lang, 'allDone')}
                   </p>
                )}
                {failed ? (
-                  <p role="alert" className="text-center text-[13px] font-semibold text-[#D14B4B]">
+                  <p role="alert" className={L.fail}>
                      {tt(lang, 'failed')}
+                  </p>
+               ) : null}
+               <div className={L.box}>
+                  {/* The week's lucky try is there to be used: said and done here, above the marks. */}
+                  {s.mission?.ready || mission ? (
+                     <div className={L.card === 'tc' ? 'tc-try' : 'flex flex-col gap-2'} data-testid="today-mission">
+                        {s.mission?.ready && !mission ? (
+                           <>
+                              <p className={L.near}>{tt(lang, 'missionDone')}</p>
+                              <button
+                                 type="button"
+                                 disabled={once.busy}
+                                 onClick={() => void takeMission()}
+                                 className={L.use}
+                                 data-testid="today-mission-use"
+                              >
+                                 {tt(lang, 'missionGo')}
+                              </button>
+                           </>
+                        ) : (
+                           <p role="status" className={L.near}>
+                              {mission}
+                           </p>
+                        )}
+                     </div>
+                  ) : null}
+                  <Week s={s} lang={lang} L={L} onDays={onDays} />
+               </div>
+               {goal ? (
+                  <p className={L.line} data-testid="today-goal">
+                     {goal.line}
+                     {goal.when ? ` · ${goal.when}` : null}
                   </p>
                ) : null}
             </>
          )}
-
-         {s.streak.next && !s.overdue ? (
-            <p className="text-[13px] font-semibold text-[#70617F] dark:text-[#A89BB8]" data-testid="today-streak-next">
-               🔥 {tt(lang, 'streakNext', { d: s.streak.next.at, a: s.streak.next.amount })}
-            </p>
-         ) : null}
-
-         {s.mission && !s.overdue ? (
-            <div className="flex flex-col gap-2 rounded-2xl bg-[#F3EEFB] px-3 py-3 dark:bg-[#2A2138]" data-testid="today-mission">
-               <div className="flex items-center justify-between gap-2">
-                  <span className="text-[14px] font-bold leading-5 text-[#40344F] dark:text-[#D9CFEA]">
-                     {s.mission.ready
-                        ? tt(lang, 'missionDone')
-                        : s.mission.used
-                          ? tt(lang, 'missionUsed')
-                          : tt(lang, 'mission', { need: s.mission.need })}
-                  </span>
-                  <Dots have={s.mission.days} need={s.mission.need} />
-               </div>
-               {s.mission.ready && !mission ? (
-                  <button
-                     type="button"
-                     disabled={once.busy}
-                     onClick={() => void takeMission()}
-                     className="min-h-[44px] rounded-xl border-2 border-[#6010D2] text-[15px] font-extrabold !text-[#6010D2] dark:border-[#C4B8FF] dark:!text-[#C4B8FF]"
-                     data-testid="today-mission-use"
-                  >
-                     {tt(lang, 'missionGo')}
-                  </button>
-               ) : null}
-               {mission ? (
-                  <p role="status" className="text-[14px] font-semibold text-[#40344F] dark:text-[#D9CFEA]">
-                     {mission}
-                  </p>
-               ) : null}
-            </div>
-         ) : null}
-
-         {goal && !s.overdue ? (
-            <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]" data-testid="today-goal">
-               🎯 {goal.line}
-               {goal.when ? <span className="text-[#70617F] dark:text-[#A89BB8]"> · {goal.when}</span> : null}
-            </p>
-         ) : null}
 
          {spinUp && typeof document !== 'undefined'
             ? createPortal(
@@ -530,6 +638,14 @@ export default function TodayCard({
                              onPlay: s.play.on && (s.play.left ?? 0) > 0 ? () => navigate(PLAY_PATH) : null,
                              onBakery: entry?.bakery ? () => navigate(BAKERY_PATH) : null,
                              onClose: closeSpin,
+                             after:
+                                spinUp.limit > 0 ? null : (
+                                   <NearestLineLazy
+                                      have={spinUp.toSpend}
+                                      lang={lang}
+                                      onSpend={(n) => setSpinUp((up) => (up ? { ...up, toSpend: n } : up))}
+                                   />
+                                ),
                              limit: spinUp.slice
                                 ? {
                                      won: spinUp.limit > 0,

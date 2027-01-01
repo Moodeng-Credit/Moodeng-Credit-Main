@@ -13,6 +13,7 @@ import {
    readLessonWeek,
    readLimitClaim,
    readMissionUse,
+   readPlayPrizes,
    readRoomBuy,
    readSummary,
    readToday,
@@ -84,6 +85,8 @@ export type MockWorld = {
    wardrobe: { on: boolean; owned: WardrobeId[]; worn: WardrobeId | null; prices: Record<WardrobeId, number> };
    /** Moodeng's room (needs the wardrobe switch): null = a server without it. */
    room: { owned: RoomId[]; prices: Record<RoomId, number> } | null;
+   /** Morning Rush: the levels with a star (a gift of theirs is hers), her stars in all, and her race wins. */
+   played: { cleared: number[]; stars: number; wins: number };
 };
 
 /** The catalogue's prices (20261201203000_moodeng_wardrobe.sql seed). */
@@ -109,8 +112,27 @@ export const ROOM_PRICES: Record<RoomId, number> = {
    capiz: 25,
    rattan: 30,
    painting: 35,
-   fishbowl: 45
+   fishbowl: 45,
+   // 20270102130000_points_and_prizes.sql
+   wateringcan: 6,
+   cushion: 14,
+   clock: 16,
+   lights: 18,
+   guitar: 22,
+   kitten: 28,
+   alkansya: 32,
+   sewing: 40,
+   fruits: 15,
+   breadbasket: 0,
+   pugon: 0,
+   goldpin: 0
 };
+export const ROOM_GIFTS: Partial<Record<RoomId, number>> = { breadbasket: 10, pugon: 20, goldpin: 30 };
+const ROOM_UNTIL: Partial<Record<RoomId, string>> = { fruits: '2027-01-31' };
+/** The order my_wardrobe sends them in: by price, the gifts last. */
+const ROOM_ORDER = [...ROOM_IDS].sort(
+   (a, b) => (ROOM_GIFTS[a] ?? 0) - (ROOM_GIFTS[b] ?? 0) || ROOM_PRICES[a] - ROOM_PRICES[b] || ROOM_IDS.indexOf(a) - ROOM_IDS.indexOf(b)
+);
 
 export type MockDaily = {
    overdue: boolean;
@@ -138,6 +160,8 @@ export type MockDaily = {
    limitWin: boolean;
    limitClaim: boolean;
    lastLimit: boolean;
+   /** today_state().week (null = an older server). `feed` comes from the hub's numbers. */
+   week: { days: string[]; steps: { at: number; amount: number }[]; played: number; playedToday: boolean } | null;
 };
 
 export const baseDaily = (): MockDaily => ({
@@ -160,7 +184,18 @@ export const baseDaily = (): MockDaily => ({
    limit: null,
    limitWin: false,
    limitClaim: true,
-   lastLimit: false
+   lastLimit: false,
+   // the card's day is Sunday 13 December 2026
+   week: {
+      days: ['2026-12-08', '2026-12-09', '2026-12-11', '2026-12-12'],
+      steps: [
+         { at: 3, amount: 3 },
+         { at: 7, amount: 6 },
+         { at: 14, amount: 10 }
+      ],
+      played: 2,
+      playedToday: false
+   }
 });
 
 const ITEMS: Item[] = [
@@ -207,7 +242,8 @@ export const baseWorld = (): MockWorld => ({
    clarity: true,
    daily: baseDaily(),
    wardrobe: { on: false, owned: [], worn: null, prices: { ...WARDROBE_PRICES } },
-   room: null
+   room: null,
+   played: { cleared: [], stars: 0, wins: 0 }
 });
 
 /** Named starting points (the prototypes' reviewer presets, minus "save for next month"). */
@@ -298,6 +334,7 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
             streakToday: true,
             next: { at: 7, amount: 6 },
             mission: { days: 5, need: 5, done: true, ready: true, used: false },
+            week: w.daily.week ? { ...w.daily.week, played: 5 } : null,
             earned: 11
          }
       }),
@@ -323,6 +360,13 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
       Object.assign(w, {
          wardrobe: { ...w.wardrobe, on: true },
          room: { owned: ['mat', 'plant', 'curtains'], prices: { ...ROOM_PRICES } }
+      }),
+   /** Everything there is: every outfit, every thing, every gift, every prize. */
+   complete: (w) =>
+      Object.assign(w, {
+         wardrobe: { ...w.wardrobe, on: true, owned: [...WARDROBE_IDS] },
+         room: { owned: ROOM_IDS.filter((id) => !ROOM_GIFTS[id]), prices: { ...ROOM_PRICES } },
+         played: { cleared: [10, 20, 30], stars: 90, wins: 25 }
       }),
    dressed: (w) => Object.assign(w, { wardrobe: { ...w.wardrobe, on: true, owned: ['salakot', 'chef'], worn: 'chef' } })
 };
@@ -604,7 +648,20 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                owned: w.wardrobe.owned.includes(id),
                worn: id === w.wardrobe.worn
             })),
-            ...(w.room ? { room: ROOM_IDS.map((id) => ({ id, price: w.room?.prices[id], owned: w.room?.owned.includes(id) })) } : {})
+            ...(w.room
+               ? {
+                    room: ROOM_ORDER.map((id) => {
+                       const gift = ROOM_GIFTS[id];
+                       return {
+                          id,
+                          price: gift ? null : w.room?.prices[id],
+                          owned: gift ? w.played.cleared.includes(gift) : w.room?.owned.includes(id),
+                          ...(gift ? { gift } : {}),
+                          ...(ROOM_UNTIL[id] ? { until: ROOM_UNTIL[id] } : {})
+                       };
+                    })
+                 }
+               : {})
          });
       },
       wardrobeBuy: async (item, key) => {
@@ -627,7 +684,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          if (first && w.room)
             return readRoomBuy({ ok: true, item: first, price: w.room.prices[first], to_spend: w.spend, repeat: true }, item);
          if (!w.wardrobe.on || !spendOn()) return readRoomBuy(off, item);
-         if (!w.room) return readRoomBuy({ ok: false, reason: 'unknown_item' }, item);
+         if (!w.room || ROOM_GIFTS[item]) return readRoomBuy({ ok: false, reason: 'unknown_item' }, item);
          if (w.room.owned.includes(item)) return readRoomBuy({ ok: false, reason: 'owned' }, item);
          const price = w.room.prices[item];
          if (w.spend < price) return readRoomBuy({ ok: false, reason: 'short', need: price - w.spend }, item);
@@ -693,7 +750,19 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          waited_out: d.waitedOut ? { amount: d.waitedOut } : null,
          earned_today: d.earned,
          ceiling: 25,
-         to_spend: w.spend
+         to_spend: w.spend,
+         ...(d.week
+            ? {
+                 week: {
+                    days: d.streakToday || w.feed.week[6] || d.played ? [...new Set([...d.week.days, '2026-12-13'])] : d.week.days,
+                    steps: d.week.steps,
+                    play: w.on.games ? { days: d.week.played, today: d.week.playedToday || d.played, luck: w.on.hub ? 3 : null } : null,
+                    feed: w.on.hub
+                       ? { every: w.feed.every, amount: w.feed.reward, to: w.feed.every - (w.feed.streak % w.feed.every) }
+                       : null
+                 }
+              }
+            : {})
       };
    };
    const daily = {
@@ -755,6 +824,13 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       }
    };
    return {
+      playPrizes: safe(
+         async () => {
+            await wait('my_play_prizes');
+            return readPlayPrizes(w.on.games ? { ok: true, stars: w.played.stars, wins: w.played.wins } : off);
+         },
+         () => null
+      ),
       today: safe(daily.today, () => null),
       dailySpin: safe(daily.dailySpin, () => readDailySpin(err)),
       missionUse: safe(daily.missionUse, () => readMissionUse(err)),

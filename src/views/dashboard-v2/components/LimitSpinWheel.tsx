@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cards2Copy } from '@/components/cards2/copy';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
@@ -252,6 +252,8 @@ function LimitSpinWheelV1({
       onPlay?: (() => void) | null;
       onBakery?: (() => void) | null;
       onClose: () => void;
+      /** One line under the result: what the prize brings nearer. */
+      after?: ReactNode;
       /**
        * The "+$1 limit" slice (sliceValues holds one 'limit'). won: it landed there (amount is the $); locked: drawn
        * grey with a lock; line: said under the wheel; claim: the raise waits for this tap.
@@ -785,6 +787,7 @@ function LimitSpinWheelV1({
                      {pd.limit.line}
                   </p>
                ) : null}
+               {pd.after}
                {pd.limit?.claim ? (
                   // The limit slice's raise waits for this tap: the gold main button, then the rest as usual.
                   <button
