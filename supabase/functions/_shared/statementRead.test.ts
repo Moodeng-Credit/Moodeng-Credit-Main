@@ -6,8 +6,9 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { toPhp } from './foreignPay.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
+import { addDays, manilaToday } from './statementCoverage.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
-import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
+import { betterRead, classifyRead, docKindOf, docWordOf, type FileOut, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
 import { setMainAi } from './mainAi.ts';
 
 // Another test file may have set SUPABASE_URL: the switch is never looked up here.
@@ -963,6 +964,81 @@ Deno.test('pages the AI could not read in time: marked, and every page checked f
    assert(r.ok);
    assertEquals(state.saved[0].summary.page_capped, true);
    assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
+});
+
+Deno.test('pages the AI could not read: the days of the file come from its own text, not from the one row that was read', async () => {
+   const lines = Array.from({ length: 9 }, (_, i) => (i === 8 ? 'LASTPAGE' : `Payment to Shop ${i} 10.00`));
+   lines[0] = 'NINEPDF Transaction History';
+   const go = async (gamblingNames: StatementDeps['gamblingNames']) => {
+      const { deps, state } = world({ files: { [P('n.pdf')]: manyPagePdf(lines) }, reads: { NINEPDF: doc({ transactions: [tx('2026-11-30', -10, 'Payment to Shop A')] }) } });
+      const read = deps.read;
+      deps.read = async (file, password, opts) => ({ ...(await read(file, password, opts)), failedPages: 8 });
+      deps.gamblingNames = gamblingNames;
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('n.pdf')] });
+      assert(r.ok);
+      assertEquals('pages_failed' in r.files[0], false); // for the team, never in the reply
+      const [{ from, to, pages_failed, problem, printed }] = state.saved[0].files as FileOut[];
+      return { file: { from, to, pages_failed, problem, printed }, days: state.saved[0].summary.days_covered, capped: state.saved[0].summary.page_capped };
+   };
+   const month = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+   assertEquals(await go(async () => ({ names: [], days: month })), { file: { from: '2026-11-01', to: '2026-11-30', pages_failed: 8, problem: null, printed: undefined }, days: 30, capped: true });
+   // The text has no days (a scan), the older shape, or no answer: the days of the rows that were read, as before.
+   const one = { file: { from: '2026-11-30', to: '2026-11-30', pages_failed: 8, problem: null, printed: undefined }, days: 1, capped: true };
+   assertEquals(await go(async () => ({ names: [], days: [] })), one);
+   assertEquals(await go(async () => []), one);
+   assertEquals(await go(async () => null), one);
+   // What was read stays in it when it reaches further than the text.
+   assertEquals((await go(async () => ({ names: [], days: month.slice(4, 20) }))).file, { from: '2026-11-05', to: '2026-11-30', pages_failed: 8, problem: null, printed: undefined });
+});
+
+Deno.test('betterRead: fewer pages left out, then more rows, else the first; a read that broke never wins', () => {
+   const of = (failedPages: number | undefined, rows: number | null) => ({ failedPages, doc: rows === null ? null : { transactions: Array.from({ length: rows }) } });
+   const second = (a: ReturnType<typeof of>, b: ReturnType<typeof of>) => betterRead(a, b) === b;
+   assertEquals(second(of(8, 1), of(undefined, 90)), true);
+   assertEquals(second(of(2, 50), of(4, 60)), false);
+   assertEquals(second(of(2, 50), of(2, 60)), true);
+   assertEquals(second(of(2, 50), of(2, 50)), false);
+   assertEquals(second(of(9, null), of(2, 1)), true);
+   // Broke before it counted a page: "0 left out" is not a better read.
+   assertEquals(second(of(8, 1), of(undefined, null)), false);
+   assertEquals(second(of(9, null), of(9, null)), false);
+});
+
+Deno.test('statementDeps.read: pages left out are read once more, and the better read is kept', async () => {
+   const bytes = manyPagePdf(Array.from({ length: 9 }, (_, i) => `2026-11-0${i + 1} Payment to Shop A 10.00`));
+   const real = globalThis.fetch;
+   /** `works(round, page)`: does the batch that starts at this page answer in this round? */
+   const go = async (works: (round: number, page: number) => boolean) => {
+      const asked = new Map<number, number>();
+      globalThis.fetch = (async (_url: unknown, init: { body: string }) => {
+         const page = Number(/Read pages (\d+)/.exec(init.body)?.[1]);
+         const round = (asked.get(page) ?? 0) + 1;
+         asked.set(page, round);
+         if (!works(round, page)) return new Response('busy', { status: 503 });
+         const answer = doc({ transactions: [tx(`2026-11-0${page}`, -10, 'Payment to Shop A')] });
+         return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: 'stop' }] }));
+      }) as unknown as typeof fetch;
+      try {
+         const r = await statementDeps(fakeDb({ settings: {}, market: null, ps: [] }).svc, 'k').read({ name: 'file-1.pdf', mime: 'application/pdf', bytes }, null);
+         return { rounds: Math.max(...asked.values()), failedPages: r.failedPages, broke: r.failed === true, read: Boolean(r.doc) };
+      } finally {
+         globalThis.fetch = real;
+      }
+   };
+   assertEquals(await go(() => true), { rounds: 1, failedPages: undefined, broke: false, read: true });
+   assertEquals(await go((round, page) => round > 1 || page === 9), { rounds: 2, failedPages: undefined, broke: false, read: true });
+   // Not one page the first time.
+   assertEquals(await go((round) => round > 1), { rounds: 2, failedPages: undefined, broke: false, read: true });
+   // The second try is worse: the first stays.
+   assertEquals(await go((round, page) => round === 1 && page === 9), { rounds: 2, failedPages: 8, broke: false, read: true });
+   assertEquals(await go(() => false), { rounds: 2, failedPages: 9, broke: true, read: false });
+});
+
+Deno.test('statementDeps.gamblingNames: also the days the rows of every page print', async () => {
+   const [a, b] = [addDays(manilaToday(), -20), addDays(manilaToday(), -1)];
+   const bytes = manyPagePdf(['Date and Time Description Debit Credit Balance', `${a} 01:49 AM Payment to Shop A 0000123 10.00 7.00`, `${b} 02:10 PM Payment to Shop B 0000124 5.00 2.00`]);
+   const found = await statementDeps(fakeDb({ settings: {}, market: null, ps: [] }).svc, undefined).gamblingNames!(bytes, null, []);
+   assertEquals(found && !Array.isArray(found) ? [found.names, found.days] : null, [[], [a, b]]);
 });
 
 Deno.test('a long scanned PDF: every page photo is read for listed names; unread pages are asked for again', async () => {
