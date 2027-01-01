@@ -250,7 +250,6 @@ describe('the form is kept through a reload on the papers step', () => {
       terms: { loanAmount: '60', totalRepaymentAmount: '66', reason: 'Food and fare until my next payday, for the family', days: '15' },
       referral: null,
       flow: {
-         showReferralStep: false,
          showBorrowerContextStep: false,
          bioPage: 1,
          showContactsStep: false,

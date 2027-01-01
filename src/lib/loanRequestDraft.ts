@@ -40,7 +40,6 @@ export const CLOSED_ON_PAPERS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Which screen of the request flow the borrower was on. Mirrors the boolean step flags inside
 // LoanRequestModal so restoring is a straight assignment, not a re-derivation.
 export interface LoanRequestFlowState {
-   showReferralStep: boolean;
    showBorrowerContextStep: boolean;
    bioPage: 1 | 2;
    showContactsStep: boolean;
@@ -208,7 +207,7 @@ export function clearLoanRequestDraft(): void {
 
 /** A step after the terms is on the screen (not just the filled-in terms, whatever was finished before). */
 export const draftShowsAStep = (flow: LoanRequestFlowState): boolean =>
-   flow.showReferralStep || flow.showBorrowerContextStep || flow.showContactsStep || flow.showVideoCallStep || flow.showPapersStep === true;
+   flow.showBorrowerContextStep || flow.showContactsStep || flow.showVideoCallStep || flow.showPapersStep === true;
 
 /**
  * True when a draft is worth reopening the modal for: the borrower had actually stepped past the

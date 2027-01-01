@@ -91,7 +91,6 @@ describe('photos nobody checked for betting, on the card with the Approve button
 describe('loanRequestStopStep', () => {
    const flags = {
       showIncomeGate: false,
-      showReferralStep: false,
       isLoanAccessGated: false,
       showSocialStep: false,
       showJobStep: false,

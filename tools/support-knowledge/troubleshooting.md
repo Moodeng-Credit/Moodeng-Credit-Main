@@ -120,9 +120,9 @@ They aren't verified yet. Tapping the greyed button now shakes it and highlights
 
 ## Where do I put a referral code?
 
-- Referral codes are entered at the **start of the loan application**: from the Request Board, tap to apply for a loan, and the first step asks for a referral code — type it and tap **Apply code**. (The step only appears for verified borrowers.)
+- In **Account settings → Invite code**: type the code and tap **Apply code**. Do it before your first loan request; after that a code can't be added and the row is gone.
 - What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): the first loan is small either way (never name the amount).
-- If a user doesn't have a code, they just tap **Continue to application** — the code is optional and there's no penalty for skipping it.
+- If a user doesn't have a code, there is nothing to do: the code is optional.
 
 ## "Can I use Coins.ph?"
 

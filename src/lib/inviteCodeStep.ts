@@ -1,6 +1,6 @@
 // "Who invited you?" — a typed code at sign-up. It was the first screen of /sign-up and /screen from 2026-11-21 (friends
 // signed up without the affiliate's code) to 2026-12-28 (George: about 1 in 5 left there and almost nobody had a code).
-// Now it is behind the small "Have an invite code?" link on the sign-up screen, and the loan form's code card asks
+// Now it is behind the small "Have an invite code?" link on the sign-up screen, and Account settings asks
 // everyone without a code before their first request. The code is parked here and attached right after sign-up by the
 // same code paths a /screen/CODE or /invite/CODE link uses.
 import { readParkedAffiliateInvite } from '@/lib/affiliateInvite';
@@ -66,7 +66,7 @@ export const codeStepDone = (now = Date.now()) => {
 /**
  * Show the link unless they already answered, or a link already brought a code (or an affiliate invite). Never on a
  * phone someone has signed in on before: that is a returning borrower who got signed out (George, 2026-12-26). A new
- * person on a shared phone is asked on the loan form.
+ * person on a shared phone finds the code box in Account settings.
  */
 export const shouldAskInviteCodeSignedOut = () =>
    getLastUsedAuth() === null && !codeStepDone() && !readParkedTeamCode() && !readPendingInvite() && !readParkedAffiliateInvite();

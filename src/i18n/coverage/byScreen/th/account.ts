@@ -1,5 +1,11 @@
 // Thai for the "account" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thAccount: Record<string, string> = {
+   'Invite code': 'โค้ดเชิญ',
+   'Add who invited you': 'เพิ่มคนที่ชวนคุณ',
+   'Someone invited you': 'มีคนชวนคุณแล้ว',
+   'Someone invited you already. There’s nothing to add.': 'มีคนชวนคุณแล้ว ไม่ต้องเพิ่มอะไร',
+   'Type the code first.': 'พิมพ์โค้ดก่อน',
+   'Open Account, then Account settings.': 'เปิดบัญชี แล้วเปิดการตั้งค่าบัญชี',
    'This email already has a Moodeng account. Log in with it instead?': 'อีเมลนี้มีบัญชี Moodeng อยู่แล้ว เข้าสู่ระบบด้วยอีเมลนี้แทนไหม?',
    'Please wait a minute before asking for another email.': 'โปรดรอหนึ่งนาทีก่อนขออีเมลอีกครั้ง',
    'Could not save your email. Try again in a moment.': 'บันทึกอีเมลของคุณไม่สำเร็จ ลองอีกครั้งในอีกสักครู่',
