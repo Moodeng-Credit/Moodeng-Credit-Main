@@ -84,11 +84,21 @@ export type FamilyPeopleState = {
    show: boolean;
    /** What we know already, so it opens with it picked. */
    kids: number | null;
+   /** Woman or Man from "About you", for the picture only; null = never said (or an older server). */
+   gender: 'female' | 'male' | null;
    helper: FamilyHelper | null;
    sends: boolean;
    saved: FamilyPeople | null;
 };
-export const FAMILY_PEOPLE_OFF: FamilyPeopleState = { on: false, show: false, kids: null, helper: null, sends: false, saved: null };
+export const FAMILY_PEOPLE_OFF: FamilyPeopleState = {
+   on: false,
+   show: false,
+   kids: null,
+   gender: null,
+   helper: null,
+   sends: false,
+   saved: null
+};
 
 /** Pure: the server's answer as the card reads it; anything unexpected = off. */
 export function familyPeopleStateFrom(data: unknown): FamilyPeopleState {
@@ -97,6 +107,7 @@ export function familyPeopleStateFrom(data: unknown): FamilyPeopleState {
       on: true,
       show: data.show === true,
       kids: int(data.kids, 0, 20) ? Math.min(data.kids, FAMILY_MAX.kids) : null,
+      gender: data.gender === 'female' || data.gender === 'male' ? data.gender : null,
       helper: HELPERS.includes(data.helper as FamilyHelper) ? (data.helper as FamilyHelper) : null,
       sends: data.sends === true,
       saved: familyPeopleFrom(data.saved)

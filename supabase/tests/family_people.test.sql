@@ -32,8 +32,8 @@ select pg_temp.sw('yes');
 select pg_temp.check('an unexpected value: off', (pg_temp.state(1) ->> 'on') = 'false' and not public.family_people_on());
 select pg_temp.sw(' ON ');
 select pg_temp.check('on: shown, with what they said before',
-  pg_temp.state(1) = '{"on":true,"show":true,"kids":2,"helper":"parents","sends":true,"saved":null}', pg_temp.state(1)::text);
-select pg_temp.check('on: nothing known before', pg_temp.state(2) = '{"on":true,"show":true,"kids":null,"helper":null,"sends":false,"saved":null}', pg_temp.state(2)::text);
+  pg_temp.state(1) = '{"on":true,"show":true,"kids":2,"gender":"female","helper":"parents","sends":true,"saved":null}', pg_temp.state(1)::text);
+select pg_temp.check('on: nothing known before', pg_temp.state(2) = '{"on":true,"show":true,"kids":null,"gender":"male","helper":null,"sends":false,"saved":null}', pg_temp.state(2)::text);
 
 -- Saving
 select pg_temp.check('a good answer is saved', pg_temp.save(1, pg_temp.good()) = 'true');

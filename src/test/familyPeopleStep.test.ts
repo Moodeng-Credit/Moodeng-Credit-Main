@@ -87,6 +87,31 @@ describe('"Your family"', () => {
       expect(onDone).toHaveBeenCalledWith(saved()[0]);
    });
 
+   it('the band on top shows who they tapped: a partner beside a woman, the kids in front, nobody on the second screen', async () => {
+      const inBand = () =>
+         [...host.querySelectorAll('[data-testid="family-stage"] [data-person]')].map((el) => el.getAttribute('data-person'));
+      act(() =>
+         root.render(h(FamilyPeopleStep, { onDone, state: { kids: null, helper: null, sends: false, saved: null, gender: 'female' } }))
+      );
+      expect(host.innerHTML).not.toContain('about-you/family.webp');
+      expect(inBand()).toEqual(['you-woman']);
+      await add('home-partner');
+      await add('home-kids');
+      await add('home-parents');
+      expect(inBand().sort()).toEqual(['kid1', 'lola', 'you-man', 'you-woman']);
+      await tap(button('Just me'));
+      await tap(next());
+      expect(at('family-stage')).toBeNull();
+   });
+
+   it('somebody who never said Woman or Man: the soft shape stands for them, and no partner is drawn', async () => {
+      open();
+      await add('home-partner');
+      await add('home-kids');
+      const drawn = [...host.querySelectorAll('[data-testid="family-stage"] [data-person]')].map((el) => el.getAttribute('data-person'));
+      expect(drawn).toEqual(['kid1']);
+   });
+
    it('alone and sends nothing: four taps, all zeros', async () => {
       open();
       for (const b of ['Just me', 'Continue', 'No', 'Continue']) await tap(button(b));

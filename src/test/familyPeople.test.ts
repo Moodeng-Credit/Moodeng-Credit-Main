@@ -182,10 +182,14 @@ describe('what is a whole answer', () => {
          on: true,
          show: true,
          kids: 9,
+         gender: null,
          helper: null,
          sends: true,
          saved: null
       });
+      // Woman or Man is for the picture only: the two words, or nothing.
+      const gender = (g: unknown) => familyPeopleStateFrom({ on: true, show: true, gender: g }).gender;
+      expect([gender('female'), gender('male'), gender('other'), gender(1)]).toEqual(['female', 'male', null, null]);
    });
 });
 

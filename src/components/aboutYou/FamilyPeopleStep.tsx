@@ -5,6 +5,7 @@ import posthog from 'posthog-js';
 
 import { chipClass } from '@/components/aboutYou/familyParts';
 import { FAMILY_PEOPLE_COPY, type FamilyPeopleCopy } from '@/components/aboutYou/familyPeopleCopy';
+import FamilyStage from '@/components/aboutYou/FamilyStage';
 import { chip, ChipText, ChoiceChips, Label, Peso, withCommas } from '@/components/aboutYou/moneyParts';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
@@ -24,7 +25,7 @@ import {
 } from '@/lib/familyPeople';
 import { ANSWER_ICONS, answerIconSrc, type IncomeIcon } from '@/lib/intake/icons';
 import { MAX_PESOS } from '@/lib/pesos';
-import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const track = (action: 'shown' | 'answered' | 'save_failed', extra?: Record<string, unknown>) => {
    try {
@@ -239,7 +240,7 @@ export default function FamilyPeopleStep({
    state,
    onDone
 }: {
-   state: Pick<FamilyPeopleState, 'kids' | 'helper' | 'sends' | 'saved'>;
+   state: Pick<FamilyPeopleState, 'kids' | 'helper' | 'sends' | 'saved'> & { gender?: FamilyPeopleState['gender'] };
    onDone: (saved: FamilyPeople | null) => void;
 }) {
    const { locale } = useLocalization();
@@ -319,13 +320,24 @@ export default function FamilyPeopleStep({
    return (
       <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid="family-people-step" ref={top}>
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
-            <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-               <ConnectHero
-                  image="/hippos/about-you/family.webp"
-                  small
-                  subtitle={`${step + 1}/2 · ${copy.steps[step]}`}
-                  title={copy.title}
-               />
+            {/* No overflow-hidden here: the family band must stay in view while the card scrolls. */}
+            <div className="flex flex-col gap-5 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
+               <div>
+                  <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                     {copy.title}
+                  </h3>
+                  <p className="mt-1 text-[14px] font-normal leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                     {`${step + 1}/2 · ${copy.steps[step]}`}
+                  </p>
+               </div>
+               {/* At home: each tap on a tile puts that person in the band, or takes them out. Woman or Man comes from
+                   "About you"; someone who never said gets the soft shape, and then no partner can be drawn. */}
+               {step === 0 ? (
+                  <FamilyStage
+                     gender={state.gender ?? null}
+                     home={{ kids: home.kids, partner: home.partner, parents: home.parents, otherFamily: home.others }}
+                  />
+               ) : null}
 
                {step === 0 ? (
                   <>

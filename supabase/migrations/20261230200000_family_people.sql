@@ -88,6 +88,8 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'on', auth.uid() is not null and public.family_people_on(),
     'show', coalesce(public.family_people_on() and (select u.family is null from public.users u where u.id = auth.uid()), false),
     'kids', (select u.about_kids from public.users u where u.id = auth.uid()),
+    -- Woman or Man from "About you": only so the card can draw the partner beside them.
+    'gender', (select u.about_gender from public.users u where u.id = auth.uid()),
     'helper', (select case coalesce(l.c #>> '{answers,billsby,who}', l.c #>> '{sign_up,billsby,who}') when 'family' then 'parents' when 'partner' then 'partner' end
                  from (select private.loan_checkin_for_team(auth.uid()) c) l),
     'sends', coalesce((select jsonb_typeof(u.pay_answers -> 'remit') = 'number' and (u.pay_answers ->> 'remit')::numeric > 0
