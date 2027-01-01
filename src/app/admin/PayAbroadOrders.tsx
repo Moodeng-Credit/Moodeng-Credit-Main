@@ -1,13 +1,29 @@
 'use client';
 
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type ClipboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Copy, ExternalLink, ImageUp } from 'lucide-react';
 
 import { BentoState } from '@/app/admin/bento/Bento';
 import { MoneyNote } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
-import { clock, loadOrders, localMoney, moveOrder, openOrder, readOrderShot, type Shot, type TeamOrder, usd } from '@/lib/payAbroad';
+import {
+   type BinanceLink,
+   clock,
+   closePayoutByHand,
+   floatSendNow,
+   floatWhy,
+   loadTeam,
+   localMoney,
+   moveOrder,
+   openOrder,
+   type OrderProblem,
+   readOrderShot,
+   type Shot,
+   type TeamOrder,
+   usd
+} from '@/lib/payAbroad';
+import { txExplorerUrl } from '@/lib/txExplorer';
 
 import { buyLink } from '../../../supabase/functions/_shared/payAbroad';
 
@@ -15,7 +31,7 @@ import { buyLink } from '../../../supabase/functions/_shared/payAbroad';
 // do next, in large type: give the seller's details (a screenshot of the Binance order fills them in), wait for the
 // receipt, tell the seller in Binance, send the USDC on. The page never taps anything in Binance.
 
-const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived'];
+const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem'];
 const first = (name: string) => name.trim().split(/\s+/)[0] || 'the borrower';
 const FITS: Record<string, string> = {
    other_amount: 'The amount on the screenshot is not the amount of this order. Check that it is the right order.',
@@ -47,7 +63,6 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
    const [number, setNumber] = useState(order.pay_to_number ?? '');
    const [note, setNote] = useState(order.pay_to_note ?? '');
    const [minutes, setMinutes] = useState(String(order.pay_minutes ?? 15));
-   const [yes, setYes] = useState(false);
    const [busy, setBusy] = useState<'shot' | 'save' | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [warn, setWarn] = useState<string | null>(null);
@@ -59,10 +74,7 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
       if (shot.bank) setNote(shot.bank);
       if (shot.minutesLeft) setMinutes(String(shot.minutesLeft));
    };
-   const onShot = async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      event.target.value = '';
-      if (!file) return;
+   const readFile = async (file: File) => {
       setBusy('shot');
       setError(null);
       setWarn(null);
@@ -77,11 +89,24 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
          setBusy(null);
       }
    };
+   const onShot = (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (file) void readFile(file);
+   };
+   // A screenshot on the clipboard (⌘⇧⌃4 on a Mac, then ⌘V here): no saving and picking a file. Text pasted into a box stays text.
+   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
+      const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      if (!file || busy !== null) return;
+      event.preventDefault();
+      void readFile(file);
+   };
    const save = async () => {
       setBusy('save');
       setError(null);
       try {
-         await openOrder(order.id, { sellerSaidYes: yes, name, number, note, minutesLeft: Number(minutes) || null });
+         // The button says it: the seller said yes in the order chat. Tapping it is the team's word for that.
+         await openOrder(order.id, { sellerSaidYes: true, name, number, note, minutesLeft: Number(minutes) || null });
          onSaved();
       } catch (err) {
          setError((err as Error).message);
@@ -91,12 +116,13 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
    };
 
    return (
-      <div className="abroad-payto">
+      <div className="abroad-payto" data-testid="abroad-payto" onPaste={onPaste}>
          <label className="bento-btn abroad-shot" data-kind="ink">
             <ImageUp aria-hidden className="size-[22px]" strokeWidth={2.4} />
             {busy === 'shot' ? 'Reading the screenshot…' : 'Add a screenshot of the Binance order'}
-            <input accept="image/jpeg,image/png,image/webp" disabled={busy !== null} hidden onChange={(e) => void onShot(e)} type="file" />
+            <input accept="image/jpeg,image/png,image/webp" disabled={busy !== null} hidden onChange={onShot} type="file" />
          </label>
+         <p className="abroad-paste">Or copy the screenshot and paste it here.</p>
          {read ? <BentoState tone="warn">Read by the computer. Check every letter and digit against Binance.</BentoState> : null}
          {warn ? <MoneyNote tone="warn">{warn}</MoneyNote> : null}
          <div className="abroad-form" data-payto="">
@@ -125,35 +151,191 @@ function PayToForm({ order, onSaved }: { order: TeamOrder; onSaved: () => void }
                />
             </label>
          </div>
-         <label className="abroad-yes">
-            <span className="money-check">
-               <input checked={yes} onChange={(e) => setYes(e.target.checked)} type="checkbox" />
-            </span>
-            The seller said yes in the order chat: a friend may pay from their own account
-         </label>
          {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
          <button
             className="bento-btn"
             data-kind="go"
-            disabled={busy !== null || !yes || !name.trim() || !number.trim()}
+            disabled={busy !== null || !name.trim() || !number.trim()}
             onClick={() => void save()}
             type="button"
          >
-            {busy === 'save' ? 'Opening…' : `Show ${first(order.name)} where to pay`}
+            {busy === 'save' ? 'Opening…' : `The seller said yes: show ${first(order.name)} where to pay`}
          </button>
       </div>
    );
 }
 
-function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void }) {
+const WRONG: ReadonlyArray<{ kind: OrderProblem; label: string }> = [
+   { kind: 'seller_waits', label: 'The seller has not released' },
+   { kind: 'amount', label: 'The amount is not right' },
+   { kind: 'receipt', label: 'I can’t read the receipt' }
+];
+const WRONG_SAYS: Record<OrderProblem, string> = {
+   seller_waits: 'The seller has not released the USDT. Their card says: the money changer has not confirmed yet, do not pay again.',
+   amount: 'The amount is not the order’s. Their card asks them to message us with the receipt, and not to pay again.',
+   receipt: 'The receipt can’t be read. Their card asks for a clearer picture.'
+};
+
+/** "Something is wrong": which of the three it is. The borrower's card then says it in its own words. */
+function SomethingWrong({ busy, onPick }: { busy: boolean; onPick: (kind: OrderProblem) => void }) {
+   const [open, setOpen] = useState(false);
+   if (!open) {
+      return (
+         <button className="bento-btn" data-testid="order-wrong" disabled={busy} onClick={() => setOpen(true)} type="button">
+            Something is wrong
+         </button>
+      );
+   }
+   return (
+      <div className="abroad-acts" data-testid="order-wrong-kinds">
+         {WRONG.map((w) => (
+            <button className="bento-btn" disabled={busy} key={w.kind} onClick={() => onPick(w.kind)} type="button">
+               {w.label}
+            </button>
+         ))}
+      </div>
+   );
+}
+
+/** By hand, as before the float: convert in Binance and send on Base to their wallet. */
+function ByHand({ order }: { order: TeamOrder }) {
+   return (
+      <>
+         <p className="abroad-next" data-testid="order-by-hand">
+            Convert all of it to USDC and send all of it on Base to their Moodeng wallet. The loan takes {usd(Number(order.owed_usd))}.
+         </p>
+         {order.wallet ? (
+            <p className="abroad-wallet">
+               <span className="money-mono">{order.wallet}</span>
+               <CopyLine label="Copy the wallet" text={order.wallet} />
+            </p>
+         ) : null}
+      </>
+   );
+}
+
+/**
+ * After "The USDT arrived": the borrower's USDC. With the float it went out by itself, and this says how it stands;
+ * without it (not set up, switched off) the by-hand steps show, as before.
+ */
+function Payout({ order, who, onChange }: { order: TeamOrder; who: string; onChange: () => void }) {
+   const [busy, setBusy] = useState(false);
+   const [said, setSaid] = useState<string | null>(null);
+   const payout = order.payout ?? null;
+   const again = async () => {
+      setBusy(true);
+      setSaid(null);
+      try {
+         setSaid(await floatSendNow(order.id));
+         onChange();
+      } catch (err) {
+         setSaid((err as Error).message);
+      } finally {
+         setBusy(false);
+      }
+   };
+
+   // The owner looked, or paid from Binance himself: close the payout so the float never pays this order after that.
+   const byHand = async () => {
+      const note = window.prompt('What happened? (kept with the payout)');
+      if (!note || note.trim().length < 3) return;
+      const hash = (window.prompt('If the USDC went out in a transaction, paste its hash. Leave empty if not.') ?? '').trim();
+      setBusy(true);
+      setSaid(null);
+      try {
+         await closePayoutByHand(order.id, note.trim(), hash);
+         onChange();
+      } catch (err) {
+         setSaid((err as Error).message);
+      } finally {
+         setBusy(false);
+      }
+   };
+   const closeByHand = (
+      <button className="bento-link" data-testid="order-payout-by-hand" disabled={busy} onClick={() => void byHand()} type="button">
+         I paid it by hand (owner)
+      </button>
+   );
+
+   if (payout?.state === 'sent' || payout?.state === 'by_hand') {
+      return (
+         <div className="abroad-payout" data-state={payout.state} data-testid="order-payout">
+            <BentoState tone="good">
+               {payout.state === 'sent'
+                  ? `${usd(payout.amount)} USDC went to ${who}’s wallet from the float.`
+                  : `${usd(payout.amount)} USDC was paid by hand.`}
+            </BentoState>
+            {payout.txHash ? (
+               <a className="bento-link" href={txExplorerUrl(payout.txHash)} rel="noopener noreferrer" target="_blank">
+                  See it on Base
+               </a>
+            ) : null}
+         </div>
+      );
+   }
+   if (payout?.needsPerson) {
+      return (
+         <div className="abroad-payout" data-state="needs_person" data-testid="order-payout">
+            <MoneyNote tone="bad">
+               We cannot tell whether {usd(payout.amount)} USDC reached {who}. Nothing more is sent for this order. Look at the float wallet
+               on Basescan; the owner then closes it.
+            </MoneyNote>
+            <ByHand order={order} />
+            {closeByHand}
+            {said ? <p className="abroad-order-line">{said}</p> : null}
+         </div>
+      );
+   }
+   if (payout) {
+      return (
+         <div className="abroad-payout" data-state="waiting" data-testid="order-payout">
+            <MoneyNote tone="warn">
+               {payout.why
+                  ? `${usd(payout.amount)} USDC for ${who} is waiting: ${floatWhy(payout.why)}. It is tried again every 5 minutes.`
+                  : `Sending ${usd(payout.amount)} USDC to ${who} from the float…`}
+            </MoneyNote>
+            <button className="bento-btn" data-testid="order-payout-again" disabled={busy} onClick={() => void again()} type="button">
+               {busy ? 'Trying…' : 'Try again now'}
+            </button>
+            {closeByHand}
+            {said ? <p className="abroad-order-line">{said}</p> : null}
+         </div>
+      );
+   }
+   // No payout on file. With the float set up it is being made this second, or it was refused ("Pay from the float now" says why).
+   return (
+      <div className="abroad-payout" data-state="none" data-testid="order-payout">
+         {order.float ? (
+            <>
+               <button
+                  className="bento-btn"
+                  data-kind="go"
+                  data-testid="order-payout-again"
+                  disabled={busy}
+                  onClick={() => void again()}
+                  type="button"
+               >
+                  {busy ? 'Sending…' : 'Pay from the float now'}
+               </button>
+               {said ? <p className="abroad-order-line">{said}</p> : null}
+               <p className="bento-dim">Or by hand:</p>
+            </>
+         ) : null}
+         <ByHand order={order} />
+      </div>
+   );
+}
+
+function OrderBox({ order, onChange, auto }: { order: TeamOrder; onChange: () => void; auto: boolean }) {
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [again, setAgain] = useState(false);
-   const move = async (to: 'told_seller' | 'arrived' | 'done' | 'cancelled') => {
+   const [anyway, setAnyway] = useState(false);
+   const move = async (to: 'told_seller' | 'arrived' | 'done' | 'cancelled' | 'problem', problem?: OrderProblem) => {
       setBusy(true);
       setError(null);
       try {
-         await moveOrder(order.id, to);
+         await moveOrder(order.id, to, problem);
          onChange();
       } catch (err) {
          setError((err as Error).message);
@@ -163,14 +345,13 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
    };
    const amount = localMoney(Number(order.local_amount), order.fiat);
    const who = first(order.name);
+   const ready = (order.readySeconds ?? 0) > 0;
+   const picked = order.status === 'picked';
+   // The box that needs the team now stands out: they are at their phone, the receipt is in, or something is wrong.
+   const needsUs = (picked && ready) || order.status === 'sent' || order.status === 'problem';
 
    return (
-      <li
-         className="bento-box abroad-order"
-         data-order={order.id}
-         data-state={order.status}
-         data-tone={order.status === 'sent' ? 'butter' : 'white'}
-      >
+      <li className="bento-box abroad-order" data-order={order.id} data-state={order.status} data-tone={needsUs ? 'butter' : 'white'}>
          <header>
             <h3>
                <PersonLink userId={order.user_id}>{order.name}</PersonLink>
@@ -181,12 +362,32 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
             {order.seller}, {(order.pay_apps ?? []).join(' or ')}. Buy {Number(order.usdt)} USDT.
          </p>
 
-         {order.status === 'picked' || again ? (
+         {picked && !ready && !anyway && !again ? (
             <>
-               <p className="abroad-next">
+               <p className="abroad-next" data-testid="order-waits-ready">
+                  Waiting for {who} to tap “I’m ready now”. Do not buy yet: the seller’s clock starts when you buy.
+               </p>
+               {order.toldReady === false ? (
+                  <MoneyNote testid="order-not-told" tone="warn">
+                     The message did not reach {who} on Messenger. Tell them yourself: open the Moodeng app, tap Repay, tap “I’m ready now”.
+                  </MoneyNote>
+               ) : (
+                  <p className="abroad-order-line">{who} got a message asking to open the app.</p>
+               )}
+               <button className="bento-link" onClick={() => setAnyway(true)} type="button">
+                  {who} told me they are ready
+               </button>
+            </>
+         ) : null}
+
+         {(picked && (ready || anyway)) || again ? (
+            <>
+               <p className="abroad-next" data-testid={ready ? 'order-ready' : undefined}>
                   {again
                      ? `Give ${who} the details again`
-                     : 'Next: buy in Binance, ask the seller if a friend may pay, then add the details here'}
+                     : ready
+                       ? `${who} is at their phone now (${clock(order.readySeconds ?? 0)} left). Buy in Binance, ask the seller if a friend may pay, then add the details here.`
+                       : 'Buy in Binance, ask the seller if a friend may pay, then add the details here.'}
                </p>
                <a className="bento-link" href={buyLink(order.adv_no)} rel="noreferrer" target="_blank">
                   <ExternalLink aria-hidden className="size-[18px]" strokeWidth={2.4} />
@@ -207,10 +408,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
                <p className="abroad-next" data-testid="order-open">
                   {who} sees where to pay. {order.secondsLeft !== null ? `${clock(order.secondsLeft)} left.` : ''} Waiting for the receipt.
                </p>
-               <CopyLine
-                  label={`Copy a nudge for ${who}`}
-                  text={`Your payment details are in the Moodeng app now. Open Repay and send ${amount}. The clock is running.`}
-               />
+               <p className="abroad-order-line">{who} got a message that the details are in the app. Never send them in a chat.</p>
             </>
          ) : null}
 
@@ -227,6 +425,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
             <>
                <p className="abroad-next" data-testid="order-sent">
                   {who} sent it. Look at the receipt, then tap “Transferred, notify seller” in Binance.
+                  {auto ? ' This box moves on by itself when Binance shows it.' : ''}
                </p>
                {order.receiptUrl ? (
                   <a className="abroad-receipt" href={order.receiptUrl} rel="noreferrer" target="_blank">
@@ -234,38 +433,80 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
                   </a>
                ) : null}
                <div className="abroad-acts">
-                  <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('told_seller')} type="button">
-                     I tapped it in Binance
+                  {/* With Binance linked nobody has to say so here: it is a way out for when Binance does not show it. */}
+                  <button
+                     className={auto ? 'bento-link' : 'bento-btn'}
+                     data-kind={auto ? undefined : 'go'}
+                     data-testid="order-tapped"
+                     disabled={busy}
+                     onClick={() => void move('told_seller')}
+                     type="button"
+                  >
+                     {auto ? 'Binance does not show it? I tapped it' : 'I tapped it in Binance'}
                   </button>
-                  <button className="bento-btn" disabled={busy} onClick={() => setAgain(true)} type="button">
-                     The receipt is wrong
-                  </button>
+                  <SomethingWrong busy={busy} onPick={(kind) => void move('problem', kind)} />
                </div>
             </>
          ) : null}
 
          {order.status === 'told_seller' ? (
             <>
-               <p className="abroad-next">Waiting for the seller to release the USDT in Binance.</p>
-               <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('arrived')} type="button">
-                  The USDT arrived
-               </button>
+               <p className="abroad-next">
+                  Waiting for the seller to release the USDT in Binance.
+                  {auto ? ` ${who}’s USDC goes out by itself the moment Binance shows the release.` : ''}
+               </p>
+               <div className="abroad-acts">
+                  <button
+                     className={auto ? 'bento-link' : 'bento-btn'}
+                     data-kind={auto ? undefined : 'go'}
+                     data-testid="order-arrived"
+                     disabled={busy}
+                     onClick={() => void move('arrived')}
+                     type="button"
+                  >
+                     {auto ? 'Binance does not show it? The USDT arrived' : 'The USDT arrived'}
+                  </button>
+                  <SomethingWrong busy={busy} onPick={(kind) => void move('problem', kind)} />
+               </div>
+            </>
+         ) : null}
+
+         {order.status === 'problem' && !again ? (
+            <>
+               <p className="abroad-next" data-testid="order-problem">
+                  {WRONG_SAYS[order.problem ?? 'seller_waits']}
+               </p>
+               {order.receiptUrl ? (
+                  <a className="abroad-receipt" href={order.receiptUrl} rel="noreferrer" target="_blank">
+                     <img alt={`Receipt from ${order.name}`} src={order.receiptUrl} />
+                  </a>
+               ) : null}
+               <div className="abroad-acts">
+                  <button className="bento-btn" data-kind="go" disabled={busy} onClick={() => void move('arrived')} type="button">
+                     Solved: the USDT arrived
+                  </button>
+                  <button className="bento-btn" disabled={busy} onClick={() => void move('told_seller')} type="button">
+                     Solved: I told the seller
+                  </button>
+                  <button className="bento-btn" disabled={busy} onClick={() => setAgain(true)} type="button">
+                     Open their card again
+                  </button>
+               </div>
             </>
          ) : null}
 
          {order.status === 'arrived' ? (
             <>
-               <p className="abroad-next">
-                  Convert all of it to USDC and send all of it on Base to their Moodeng wallet. The loan takes {usd(Number(order.owed_usd))}{' '}
-                  by itself.
-               </p>
-               {order.wallet ? (
-                  <p className="abroad-wallet">
-                     <span className="money-mono">{order.wallet}</span>
-                     <CopyLine label="Copy the wallet" text={order.wallet} />
+               <Payout onChange={onChange} order={order} who={who} />
+               {order.closes === false ? (
+                  <MoneyNote testid="order-no-auto" tone="warn">
+                     This loan does not close by itself. After the USDC lands, {who} has to tap Repay; their card tells them so.
+                  </MoneyNote>
+               ) : (
+                  <p className="bento-dim" data-testid="order-auto">
+                     The loan closes by itself when the USDC lands, and this box with it.
                   </p>
-               ) : null}
-               <p className="bento-dim">This box closes by itself when the loan is paid.</p>
+               )}
             </>
          ) : null}
 
@@ -273,7 +514,7 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
          {order.status === 'cancelled' ? <BentoState tone="plain">Stopped.</BentoState> : null}
 
          {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
-         {['picked', 'open', 'sent', 'told_seller', 'expired'].includes(order.status) ? (
+         {['picked', 'open', 'sent', 'told_seller', 'problem', 'expired'].includes(order.status) ? (
             <button className="bento-link" data-tone="bad" disabled={busy} onClick={() => void move('cancelled')} type="button">
                Stop this order
             </button>
@@ -282,18 +523,68 @@ function OrderBox({ order, onChange }: { order: TeamOrder; onChange: () => void 
    );
 }
 
+/**
+ * How the link to Binance stands. With the owner's read-only key the server sees by itself when an order is marked paid and
+ * when the seller released, so two of the team's taps go away. The key can only read; the two taps inside Binance (Buy,
+ * "Transferred, notify seller") stay a person's.
+ */
+function BinanceLine({ link }: { link: BinanceLink | null }) {
+   if (!link) return null;
+   if (link.linked && link.ok === false) {
+      return (
+         <MoneyNote testid="abroad-binance" tone="bad">
+            Binance is linked but could not be read: {link.why ?? 'no answer'} Until it can, use the buttons in each box.
+         </MoneyNote>
+      );
+   }
+   if (link.linked) {
+      return (
+         <p data-testid="abroad-binance">
+            <BentoState tone="good">
+               Binance is linked: an order moves on by itself when you tap “Transferred” and when the seller releases.
+            </BentoState>
+         </p>
+      );
+   }
+   return (
+      <div className="abroad-binance" data-testid="abroad-binance">
+         <MoneyNote tone="warn">
+            Binance is not linked. Link it once and two steps run by themselves: “I tapped it in Binance” and “The USDT arrived”.
+         </MoneyNote>
+         <details className="money-code">
+            <summary>How to link it (the owner, once)</summary>
+            <ol className="abroad-steps">
+               <li>
+                  In Binance: Profile → API Management → Create API. Leave only <b>Enable Reading</b> ticked. Nothing else.
+               </li>
+               <li>
+                  In Supabase: Edge Functions → Secrets. Add <b>BINANCE_READ_KEY</b> (the API key) and <b>BINANCE_READ_SECRET</b> (the
+                  secret key).
+               </li>
+               <li>Come back here. This line turns green at the next order.</li>
+            </ol>
+            <p className="bento-dim">
+               A reading key cannot buy, sell, confirm or withdraw. Buy and “Transferred” stay your taps in Binance.
+            </p>
+         </details>
+      </div>
+   );
+}
+
 /** `version` changes when the page made a new order, so the list reads again. */
 export default function PayAbroadOrders({ version }: { version: number }) {
    const [orders, setOrders] = useState<TeamOrder[] | null>(null);
+   const [binance, setBinance] = useState<BinanceLink | null>(null);
    const [error, setError] = useState<string | null>(null);
    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
    const load = useCallback(async () => {
       try {
-         const next = await loadOrders();
-         setOrders(next);
+         const next = await loadTeam();
+         setOrders(next.orders);
+         setBinance(next.binance);
          setError(null);
-         return next;
+         return next.orders;
       } catch (err) {
          setError((err as Error).message);
          return null;
@@ -305,7 +596,8 @@ export default function PayAbroadOrders({ version }: { version: number }) {
       const tick = async () => {
          const next = await load();
          // While something is running, look again every 8 seconds: the receipt and the clock come from the borrower's side.
-         if (!stopped && next?.some((o) => LIVE.includes(o.status))) timer.current = setTimeout(() => void tick(), 8000);
+         // With nothing running, every 30: an order now starts by itself when a borrower asks, and it should show up here.
+         if (!stopped) timer.current = setTimeout(() => void tick(), next?.some((o) => LIVE.includes(o.status)) ? 8000 : 30_000);
       };
       void tick();
       return () => {
@@ -315,22 +607,29 @@ export default function PayAbroadOrders({ version }: { version: number }) {
    }, [load, version]);
 
    if (error && !orders) return <MoneyNote tone="bad">{error}</MoneyNote>;
-   if (!orders?.length) return null;
+   const auto = Boolean(binance?.linked && binance.ok !== false);
+   if (!orders?.length) return <BinanceLine link={binance} />;
    return (
       <section className="money-section" data-testid="abroad-orders">
          <header>
             <h2>
                Orders
-               <span className="money-count" data-tone={orders.some((o) => o.status === 'sent') ? 'warn' : undefined}>
+               <span
+                  className="money-count"
+                  data-tone={
+                     orders.some((o) => o.status === 'sent' || o.status === 'problem' || (o.readySeconds ?? 0) > 0) ? 'warn' : undefined
+                  }
+               >
                   {orders.filter((o) => LIVE.includes(o.status)).length}
                </span>
             </h2>
          </header>
          <ul className="abroad-orders">
             {orders.map((o) => (
-               <OrderBox key={o.id} onChange={() => void load()} order={o} />
+               <OrderBox auto={auto} key={o.id} onChange={() => void load()} order={o} />
             ))}
          </ul>
+         <BinanceLine link={binance} />
       </section>
    );
 }

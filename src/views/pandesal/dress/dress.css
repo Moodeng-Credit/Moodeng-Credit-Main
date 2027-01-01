@@ -4,8 +4,8 @@
 .drs .top-bar{margin-bottom:4px}
 .drs .drs-card{overflow:visible}
 .drs .drs-top{position:sticky;top:0;z-index:5;border-radius:22px 22px 0 0;background:var(--paper);box-shadow:0 8px 10px -10px rgba(90,52,16,.45)}
-.drs .drs-stage{--dh:clamp(232px,46vh,388px);position:relative;height:calc(var(--dh) + 14px);border-radius:22px 22px 0 0;background:#f8dfb4;overflow:hidden}
-@supports (height:1svh){.drs .drs-stage{--dh:clamp(232px,46svh,388px)}}
+.drs .drs-stage{--dh:clamp(212px,42vh,360px);position:relative;height:calc(var(--dh) + 14px);border-radius:22px 22px 0 0;background:#f8dfb4;overflow:hidden}
+@supports (height:1svh){.drs .drs-stage{--dh:clamp(212px,42svh,360px)}}
 .drs .drs-stage::before{content:"";position:absolute;left:0;right:0;bottom:0;height:17%;background:#e9c48c}
 /* the little round stage she stands on: a top, and its edge below it */
 .drs .drs-wood{position:absolute;left:50%;bottom:6px;width:calc(var(--dh)*.66);height:calc(var(--dh)*.13);margin-left:calc(var(--dh)*-.33)}
@@ -24,6 +24,8 @@
 .doll-hid{opacity:0}
 .doll-on{animation:drs-on .42s cubic-bezier(.22,1,.36,1) both}
 @keyframes drs-on{from{opacity:0;transform:translateY(-16px)}35%{opacity:1}to{transform:none}}
+.doll-tint{animation:drs-tint .24s ease-out both}
+@keyframes drs-tint{from{opacity:0}}
 .doll-off{opacity:0;animation:drs-off .2s ease-out}
 @keyframes drs-off{from{opacity:1}}
 
@@ -43,11 +45,20 @@
 .drs .drs-form button{flex:0 0 auto;min-height:46px;padding:0 16px;border:0;border-radius:12px;background:var(--pu);color:#fff!important;font-size:16px;font-weight:800;cursor:pointer}
 .drs .drs-form p{margin:7px 0 0;font-size:14px;font-weight:700;color:#8a3317}
 
-/* the seven places */
-.drs .drs-tabs{position:relative;display:flex;gap:2px;padding:5px 8px 6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:#fffaf0;border-bottom:1px solid #f0d9b4}
-.drs .drs-tabs::-webkit-scrollbar{display:none}
-.drs .drs-tabs button{flex:1 0 auto;min-width:54px;min-height:54px;padding:4px 7px;border:0;border-radius:13px;background:none;color:#7a5a30!important;font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;cursor:pointer}
-.drs .drs-tabs svg{display:block;width:27px;height:27px;margin:0 auto 2px}
+/* the seven places in two rows of four, all in sight; the eighth spot is the camera */
+.drs .drs-places{position:relative;padding:5px 6px 6px;background:#fffaf0;border-bottom:1px solid #f0d9b4}
+.drs .drs-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:50px;gap:3px}
+.drs .drs-tabs button,.drs .drs-photo{min-width:0;padding:2px 1px;border:0;border-radius:13px;background:none;color:#7a5a30!important;font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;cursor:pointer}
+.drs .drs-places svg{display:block;width:26px;height:26px;margin:0 auto 1px}
+.drs .drs-places .drs-photo{font-size:12px;letter-spacing:-.01em}
+.drs .drs-photo{position:absolute;right:6px;bottom:6px;width:calc((100% - 21px)/4);height:50px;background:#ffd34d;color:#4a2b0c!important;box-shadow:inset 0 0 0 1.500px #d99c22}
+.drs .drs-photo:active{background:#f6c63a}
+/* the colours of what she has on: round dots, 44 px to touch */
+.drs .drs-dots{display:flex;justify-content:center;gap:10px;padding:3px 8px;background:#fffaf0;border-bottom:1px solid #f0d9b4}
+.drs .drs-dots button{flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation}
+.drs .drs-dots i{width:28px;height:28px;border-radius:50%;box-shadow:0 0 0 1.500px rgba(74,43,12,.35)}
+.drs .drs-dots [aria-pressed=true] i{box-shadow:0 0 0 3px #fffaf0,0 0 0 6px #8a5424}
+.drs .drs-dots button:active i{transform:scale(.92)}
 .drs .drs-tabs [aria-selected=true]{background:#8a5424;color:#fff8ea!important}
 
 .drs .body{padding-top:4px;border-radius:0 0 22px 22px}
@@ -125,6 +136,39 @@
 .drs .drs-ask .drs-main{flex:1}
 .drs .drs-ask .drs-lnk{padding:4px 8px}
 
+/* the photo booth: the picture and its two buttons stay in view, the poses and backdrops scroll under them */
+.drs .drs-back{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border:0;background:none;font-size:16px;font-weight:800;color:var(--pud)!important;cursor:pointer}
+.drs .drs-booth .drs-top{padding:12px 12px 10px}
+.drs .drs-pic{position:relative;height:clamp(236px,47vh,430px);max-width:100%;margin:0 auto;border-radius:14px;overflow:hidden;background:#f4e6cd;box-shadow:0 0 0 1px #ecd3aa,0 8px 16px -10px rgba(90,52,16,.6)}
+@supports (height:1svh){.drs .drs-pic{height:clamp(236px,47svh,430px)}}
+.drs .drs-pic canvas,.drs .drs-pic img{position:absolute;inset:0;width:100%;height:100%;max-width:none}
+.drs .drs-pic img{-webkit-touch-callout:default;user-select:auto}
+.drs .drs-send{display:flex;gap:8px;margin-top:10px}
+.drs .drs-send button{min-width:0;min-height:50px;padding:4px 8px;font-size:16px;line-height:1.12;text-wrap:balance}
+.drs .drs-gold{flex:1.450 1 0;border:0;border-radius:14px;background:#ffd34d;color:#4a2b0c!important;font-weight:900;box-shadow:0 4px 0 #d99c22;cursor:pointer}
+.drs .drs-gold:active{transform:translateY(2px);box-shadow:0 2px 0 #d99c22}
+.drs .drs-send .drs-soft{flex:1 1 0}
+.drs .drs-send [disabled]{opacity:.5;cursor:default}
+.drs .drs-says p{margin:8px 2px 0;font-size:15px;font-weight:700;line-height:1.3;color:#6b4417;text-align:center;text-wrap:balance}
+.drs .drs-says .paid{font-size:18px;font-weight:900;color:#2f6f38;animation:drs-tint .3s ease-out}
+.drs .drs-two{display:flex;gap:4px;margin:12px 0 16px;padding:4px;border-radius:16px;background:#f4dfba}
+.drs .drs-two button{flex:1;min-width:0;min-height:44px;padding:2px 6px;border:0;border-radius:12px;background:none;color:#6b4417!important;font-size:16px;font-weight:800;cursor:pointer}
+.drs .drs-two [aria-pressed=true]{background:#8a5424;color:#fff8ea!important}
+.drs .drs-backs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.drs .drs-backs button{aspect-ratio:4/5;padding:0;border:0;border-radius:14px;overflow:hidden;background:#f4e6cd;box-shadow:0 0 0 1px #ecd3aa;cursor:pointer}
+.drs .drs-backs img{display:block;width:100%;height:100%;object-fit:cover}
+.drs .drs-backs [aria-pressed=true]{box-shadow:0 0 0 3px #8a5424}
+
+/* a short phone: a smaller stage, so that a row of the shelf is always in sight under it */
+@media (max-height:640px){
+ .drs .drs-stage{--dh:172px}
+ .drs .drs-tabs{grid-auto-rows:45px}
+ .drs .drs-places svg{width:23px;height:23px}
+ .drs .drs-photo{height:45px}
+ .drs .drs-places .drs-photo svg{width:17px;height:17px;margin-bottom:0}
+ .drs .drs-dots{padding:0 8px}
+}
+@media (max-height:640px) and (max-width:359px){.drs .drs-places .drs-photo{padding:0;font-size:11.500px;line-height:.95}.drs .drs-places .drs-photo svg{width:15px;height:15px}}
 /* a short phone: the prize beside its words, so the button is on the screen */
 @media (max-height:640px){
  .drs .drs-won{display:grid;grid-template-columns:104px 1fr;align-content:center;gap:0 12px;padding:10px 12px;text-align:left}
@@ -134,6 +178,6 @@
  .drs .drs-won p{align-self:end;margin-bottom:10px;font-size:17px}
  .drs .drs-won .go{align-self:start}
 }
-@media (max-width:359px){.drs .drs-name{max-width:122px;font-size:15px}.drs .drs-gift{gap:8px;padding:8px}.drs .drs-gift .drs-box{flex-basis:46px;width:46px;height:46px}.drs .drs-gift b{font-size:15px}.drs .drs-gift .drs-main{padding:4px 14px}.drs .drs-try .drs-main{padding:4px 13px}}
+@media (max-width:359px){.drs .drs-tabs{grid-template-columns:.8fr 1fr 1.100fr 1fr}.drs .drs-tabs button,.drs .drs-photo{font-size:12px;letter-spacing:-.015em}.drs .drs-photo{width:calc((100% - 21px)/3.900);white-space:normal;line-height:1}.drs .drs-places .drs-photo svg{width:19px;height:19px}.drs .drs-send button{font-size:15px}.drs .drs-name{max-width:122px;font-size:15px}.drs .drs-gift{gap:8px;padding:8px}.drs .drs-gift .drs-box{flex-basis:46px;width:46px;height:46px}.drs .drs-gift b{font-size:15px}.drs .drs-gift .drs-main{padding:4px 14px}.drs .drs-try .drs-main{padding:4px 13px}}
 .drs.still *{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){.drs *{animation:none!important;transition:none!important}}

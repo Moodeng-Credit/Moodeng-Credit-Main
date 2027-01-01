@@ -175,6 +175,55 @@ export const findSellers = async (
    };
 };
 
+/**
+ * The loans auto-pay closes by itself once the USDC is in the borrower's wallet: the same conditions as runAutoRepay
+ * (autoRepayRun.ts). The switch is on (or "test" and a test account), the wallet is their own Instant Wallet and the one
+ * on the loan, the loan is not on hold and not Indonesia's, and auto-pay was set up for it (a grant that is still valid, or
+ * a payment already waiting for its day). For every other loan the borrower has one tap left: Repay. Never throws: a
+ * loan we could not check counts as "does not close by itself", so nobody is told less than they have to do.
+ */
+export const closingByThemselves = async (svc: Svc, loanIds: string[], now = Date.now()): Promise<Set<string>> => {
+   const out = new Set<string>();
+   const ids = [...new Set(loanIds)];
+   if (!ids.length) return out;
+   try {
+      const [{ data: setting }, { data: loans }, { data: grants }, { data: waiting }] = await Promise.all([
+         svc.from('telegram_bot_settings').select('value').eq('key', 'auto_repay').maybeSingle(),
+         svc.from('loans').select('id, borrower_user_id, borrower_wallet, market, on_hold_since').in('id', ids),
+         svc
+            .from('auto_repay_grants')
+            .select('loan_id')
+            .in('loan_id', ids)
+            .eq('status', 'active')
+            .gt('valid_until', new Date(now).toISOString()),
+         svc.from('auto_repays').select('loan_id').in('loan_id', ids).eq('status', 'waiting')
+      ]);
+      const mode = String(setting?.value ?? '').toLowerCase();
+      if (mode !== 'on' && mode !== 'test') return out;
+      const setUp = new Set(
+         [...((grants ?? []) as Array<{ loan_id: string }>), ...((waiting ?? []) as Array<{ loan_id: string }>)].map((r) => r.loan_id)
+      );
+      const rows = ((loans ?? []) as Array<Record<string, unknown>>).filter(
+         (l) => l.borrower_user_id && l.borrower_wallet && l.market !== 'ID' && !l.on_hold_since && setUp.has(String(l.id))
+      );
+      if (!rows.length) return out;
+      const { data: users } = await svc
+         .from('users')
+         .select('id, wallet_provider, wallet_address, is_test')
+         .in('id', [...new Set(rows.map((l) => String(l.borrower_user_id)))]);
+      const who = new Map<string, Record<string, unknown>>(((users ?? []) as Array<Record<string, unknown>>).map((u) => [String(u.id), u]));
+      for (const l of rows) {
+         const u = who.get(String(l.borrower_user_id));
+         if (!u || u.wallet_provider !== 'openfort') continue;
+         if (String(u.wallet_address ?? '').toLowerCase() !== String(l.borrower_wallet).toLowerCase()) continue;
+         if (mode === 'on' || u.is_test === true) out.add(String(l.id));
+      }
+   } catch (err) {
+      console.warn('payAbroad closes by itself', err instanceof Error ? err.message : err);
+   }
+   return out;
+};
+
 export type PersonAbroad = {
    userId: string;
    name: string;
@@ -187,6 +236,8 @@ export type PersonAbroad = {
    dueDate: string | null;
    /** Their Moodeng wallet on Base: where the USDC must arrive for the loan to close. */
    wallet: string | null;
+   /** Auto-pay closes this loan by itself when the USDC lands; false = they still have to tap Repay. */
+   closes: boolean;
 };
 
 /**
@@ -248,8 +299,14 @@ export const peopleAbroad = async (svc: Svc, now = Date.now()): Promise<PersonAb
          loanUsd: Number(loan.loan_amount) || 0,
          owedUsd,
          dueDate: typeof loan.due_date === 'string' ? loan.due_date : null,
-         wallet: typeof loan.borrower_wallet === 'string' && /^0x[0-9a-fA-F]{40}$/.test(loan.borrower_wallet) ? loan.borrower_wallet : null
+         wallet: typeof loan.borrower_wallet === 'string' && /^0x[0-9a-fA-F]{40}$/.test(loan.borrower_wallet) ? loan.borrower_wallet : null,
+         closes: false
       });
    }
-   return out;
+   const closes = await closingByThemselves(
+      svc,
+      out.map((p) => p.loanId),
+      now
+   );
+   return out.map((p) => ({ ...p, closes: closes.has(p.loanId) }));
 };

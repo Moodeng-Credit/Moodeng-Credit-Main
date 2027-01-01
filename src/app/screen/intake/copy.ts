@@ -54,8 +54,16 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    billsby: { title: t('Who pays the bills where you live?', 'Sino ang nagbabayad ng bills kung saan ka nakatira?') },
    late: { title: t('Is any bill late right now?', 'May bill ka bang late ngayon?') },
    debts: {
-      title: t('Do you owe money to anyone right now?', 'May utang ka ba ngayon?'),
-      sub: t('So your loan fits you.', 'Para tama ang loan mo.')
+      // 2027-01-02: "owe money to anyone" was answered no by people who were paying a lending app. The list after "Yes" still has
+      // family, friends and stores, so those are named here.
+      title: t(
+         'Do you still pay any loan, lending app or pay-later?',
+         'May binabayaran ka pa bang loan, lending app o pay-later?' // FIL: native check
+      ),
+      sub: t(
+         'Money you owe family, a friend or a store counts too.',
+         'Kasama rin ang utang sa pamilya, kaibigan o tindahan.' // FIL: native check
+      )
    },
    appdebt: { title: t('About the lending app', 'Tungkol sa lending app') },
    bill: {
@@ -742,7 +750,19 @@ export const UI = {
    salesMonth: t('Sales each month', 'Benta kada buwan'),
    keptTitle: t('After costs, about how much is left for you?', 'Pagkatapos ng gastos, mga magkano ang natitira sa iyo?'),
    keptSub: t('Sales are not the same as what you keep.', 'Iba ang benta sa natitira sa iyo.'),
-   keptMonth: t('About how much do you keep each month?', 'Mga magkano ang natitira sa iyo kada buwan?'),
+   keptMonth: t(
+      'After your costs, how much is left for you in a month?',
+      'Pagkatapos ng gastos mo, magkano ang natitira sa iyo sa isang buwan?' // FIL: native check
+   ),
+   // A job: pay before deductions (the levels go by it, George 2026-12-03). "How much comes in" was read both ways (2027-01-02).
+   payTitle: t(
+      'Your pay in a month, before deductions',
+      'Sweldo mo sa isang buwan, bago ang mga bawas' // FIL: native check
+   ),
+   paySub: t(
+      'The bigger number on your payslip. Your best guess is fine.',
+      'Ang mas malaking halaga sa payslip mo. Okay lang kahit tantya.' // FIL: native check
+   ),
    addOther: t('Add the other account', 'Idagdag ang ibang account'),
    appTitleRich: t('Other lending apps', 'Ibang lending apps'),
    appWhyRich: t('Why add Moodeng?', 'Bakit gusto mo rin ang Moodeng?'),
@@ -793,6 +813,7 @@ export const cardTitle = (
    if (card === 'appdebt' && richAppCard(answers)) return UI.appTitleRich[lang];
    // Spec 3.8: sellers give sales first; the band card asks what they keep.
    if (card === 'band' && answers.work === 'sell') return UI.keptTitle[lang];
+   if (card === 'band' && answers.work === 'job') return UI.payTitle[lang];
    if ((card === 'mismatch' || card === 'mismatch2') && answers.band) {
       const shown = card === 'mismatch' ? proofOnlyPhp(answers, reads) : ((proofRead(answers, reads)?.monthly_php as number) ?? null);
       const said = BANDS[answers.band].label[lang];
@@ -808,4 +829,8 @@ export const cardTitle = (
    return CARD_COPY[card].title[lang];
 };
 export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers) =>
-   card === 'band' && answers?.work === 'sell' ? UI.keptSub[lang] : CARD_COPY[card].sub?.[lang];
+   card === 'band' && answers?.work === 'sell'
+      ? UI.keptSub[lang]
+      : card === 'band' && answers?.work === 'job'
+        ? UI.paySub[lang]
+        : CARD_COPY[card].sub?.[lang];

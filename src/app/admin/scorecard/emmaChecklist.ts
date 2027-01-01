@@ -200,6 +200,17 @@ function readAnswers(raw: unknown) {
    return { answers, signUp, fromLoan, get };
 }
 
+/**
+ * What they picked on "What is this loan for?" (the interview, or "Your money now"), to stand beside the reason they wrote on the
+ * loan form: for 4 of 15 people the two were not the same. null = never asked. Pure.
+ */
+export function pickedPurpose(user: { loan_checkin?: unknown } | null | undefined): { text: string; src: string } | null {
+   const said = readAnswers(user?.loan_checkin).get('purpose');
+   const v = obj(said?.v);
+   const text = v ? [label(OPTIONS.purpose, v.v), str(v.other)].filter(Boolean).join(': ') : '';
+   return said && text ? { text, src: said.src === 'at sign-up' ? 'In the interview' : 'Before a loan' } : null;
+}
+
 /** Lending apps, from either shape: used, why not there now, GScore (undefined = never asked), still owed there. */
 function appOf(r: ReturnType<typeof readAnswers>) {
    const app = obj(r.answers.app);
@@ -438,9 +449,11 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    // 8. Why the loan
    const reason = str(d?.loans?.find((l) => str(l.reason))?.reason);
    const purpose = obj(r.get('purpose')?.v);
-   const purposeText = purpose ? [label(OPTIONS.purpose, purpose.v), str(purpose.other)].filter(Boolean).join(': ') : null;
+   const picked = pickedPurpose(u);
+   const purposeText = picked?.text ?? null;
    const q8 = reason
-      ? ok('reason', 'Why the loan', reason, 'newest request')
+      ? // Two answers to one question: both, never one as if it were the other.
+        ok('reason', 'Why the loan', picked ? `They wrote “${reason}”. ${picked.src} they picked: ${picked.text}` : reason, 'newest request')
       : purposeText
         ? ok('reason', 'Why the loan', purposeText, 'at sign-up')
         : missing('reason', 'Why the loan', 'What is this loan for?');

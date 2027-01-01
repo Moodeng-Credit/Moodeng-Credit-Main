@@ -20,20 +20,20 @@ import { costLine } from '@/views/tansan/cost';
 import { type Cup, cupEarned, type CupId, cupNext, cupOf, cupUrl, cupWon } from '@/views/tansan/cups';
 import { Felt, FeltLoop, FeltStill, Head, StallLoop } from '@/views/tansan/Felt';
 import GameLayer, { type FinishCard, type RaceOutcome } from '@/views/tansan/GameLayer';
+import { Sheet } from '@/views/tansan/HowCard';
 import HowDemo from '@/views/tansan/HowDemo';
 import { practiceStart } from '@/views/tansan/practice';
 import { preload } from '@/views/tansan/render/draw';
 import type { SheetId } from '@/views/tansan/render/felt';
 import { openRace, WINS } from '@/views/tansan/render/games';
 import { playsLine, resultView } from '@/views/tansan/result';
-import { useRushOn } from '@/views/tansan/rush/api';
+import { useRushTile } from '@/views/tansan/rush/api';
 import { rushT } from '@/views/tansan/rush/strings';
 import { RUSH_PATH, RushTile } from '@/views/tansan/rush/Tile';
 import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { COACH, GAME_TITLE, type TansanKey, type TansanT, UNIT_KEY, UNIT_ONE_KEY } from '@/views/tansan/strings';
-import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 import type { CapRow, GameResult, GamesInfo, GameStart, MyCaps, PeelResult, RaceRecords } from '@/views/tansan/types';
 
 import './tansan.css';
@@ -113,28 +113,6 @@ function untilManilaMidnight(now = Date.now()) {
 
 /** "bite" or "bites". */
 const unitOf = (t: TansanT, g: GameId, n: number) => t(n === 1 ? UNIT_ONE_KEY[RACES[g].unit] : UNIT_KEY[RACES[g].unit]);
-
-/** A card at the bottom of the screen, on the visual viewport (a zoomed-in page must still show its buttons). */
-function Sheet({ label, onClose, children, ...data }: { label: string; onClose: () => void; children: React.ReactNode } & Record<`data-${string}`, string>) {
-   const ref = useRef<HTMLDivElement>(null);
-   useVisualViewportFit(ref);
-   return (
-      <div
-         ref={ref}
-         className="howwrap"
-         {...data}
-         role="dialog"
-         aria-modal="true"
-         aria-labelledby={label}
-         // a tap outside the card closes it (nothing is running)
-         onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
-         }}
-      >
-         <div className="howcard">{children}</div>
-      </div>
-   );
-}
 
 type How = { g: GameId; start: boolean };
 function HowSheet({ how, t, rm, busy, cost, onClose, onStart, onTry }: { how: How; t: TansanT; rm: boolean; busy: boolean; cost: string | null; onClose: () => void; onStart: () => void; onTry: () => void }) {
@@ -342,7 +320,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<string | null>(null);
    // Morning Rush (its own switch): its tile and its link, or the page exactly as without it
-   const rushOn = useRushOn(on.games);
+   const { on: rushOn, today: rushToday } = useRushTile(on.games);
    const playing = useRef<{ start: Started; tapVersion: boolean } | null>(null);
    const [how, setHow] = useState<How | null>(null);
    const [tried, setTried] = useState<Tried | null>(null);
@@ -741,7 +719,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      )}
                   </div>
                )}
-               {rushOn && canPlay ? <RushTile t={rushT(lang)} /> : null}
+               {rushOn && canPlay ? <RushTile t={rushT(lang)} today={rushToday} /> : null}
                <div className="stalls">
                   {PLAY_IDS.map((g) => {
                      const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));

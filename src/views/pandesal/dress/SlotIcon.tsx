@@ -1,7 +1,7 @@
 // The seven places, drawn in one line weight.
-import type { DressSlot } from '@/views/pandesal/types';
+import type { DressPlace } from '@/views/pandesal/types';
 
-const D: Record<DressSlot, string> = {
+const D: Record<DressPlace, string> = {
    // a salakot
    head: 'M3 18.5c3.4-1 6-3 7.6-5.6L14 7.5l3.4 5.4c1.600 2.600 4.200 4.600 7.600 5.600M3 18.5c6.500 2.200 15.500 2.200 22 0M14 7.5V5',
    // a blouse
@@ -18,7 +18,7 @@ const D: Record<DressSlot, string> = {
    held: 'M14 23 4.500 13.500C7 9 10.200 7 14 7s7 2 9.500 6.500L14 23ZM14 23V7M14 23 9 8.700M14 23l5-14.300'
 };
 
-export const SlotIcon = ({ slot }: { slot: DressSlot }) => (
+export const SlotIcon = ({ slot }: { slot: DressPlace }) => (
    <svg viewBox="0 0 28 28" aria-hidden="true">
       <path d={D[slot]} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
    </svg>

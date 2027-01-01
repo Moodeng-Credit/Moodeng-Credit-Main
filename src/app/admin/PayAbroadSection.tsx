@@ -8,6 +8,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/payAbroad.css';
 import { MoneyNote, MoneyWait, whenWords } from '@/app/admin/moneyLook';
+import PayAbroadFloat from '@/app/admin/PayAbroadFloat';
 import PayAbroadOrders from '@/app/admin/PayAbroadOrders';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import {
@@ -105,7 +106,7 @@ function SellerRow({ choice, fiat, side, showTerms }: { choice: Choice; fiat: st
          <div className="money-row-amount">
             <span className="money-num">{localMoney(choice.local, fiat)}</span>
             <small>
-               {usd(choice.extraUsd)} {side === 'pay_in' ? 'over' : 'under'} the bank rate
+               {usd(choice.extraUsd)} {side === 'pay_in' ? 'over' : 'under'} the market rate
             </small>
          </div>
          {showTerms ? (
@@ -203,7 +204,12 @@ export default function PayAbroadSection() {
       void find(fiat, Number(amount), side);
    };
 
-   const may = useMemo(() => (sellers?.choices ?? []).filter((c) => c.rule === 'silent'), [sellers]);
+   // The sellers the team may use, cheapest first; for a person who asked with one payment app, the sellers that take it first.
+   const wantedApp = person?.asked?.app ?? null;
+   const may = useMemo(() => {
+      const list = (sellers?.choices ?? []).filter((c) => c.rule === 'silent');
+      return wantedApp ? [...list.filter((c) => c.apps.includes(wantedApp)), ...list.filter((c) => !c.apps.includes(wantedApp))] : list;
+   }, [sellers, wantedApp]);
    const refuse = useMemo(() => (sellers?.choices ?? []).filter((c) => c.rule === 'refuses'), [sellers]);
    const best = may[0] ?? null;
    const cost =
@@ -235,6 +241,7 @@ export default function PayAbroadSection() {
          />
 
          <PayAbroadOrders version={ordersVersion} />
+         <PayAbroadFloat />
 
          <section className="money-section" data-testid="abroad-people">
             <header>
@@ -268,6 +275,11 @@ export default function PayAbroadSection() {
                            <p>
                               {countryName(p.country)}, has {moneyName(p.currency)}.{p.facebookName ? ` Facebook: ${p.facebookName}.` : ''}
                            </p>
+                           {p.asked ? (
+                              <BentoState className="abroad-asked" tone="warn">
+                                 Asked to pay with {p.asked.app}
+                              </BentoState>
+                           ) : null}
                         </div>
                         <div className="money-row-amount">
                            <span className="money-num">{usd(p.owedUsd)}</span>
@@ -352,21 +364,11 @@ export default function PayAbroadSection() {
                            </p>
                         </div>
                         <div className="abroad-do">
-                           <a
-                              className="bento-btn"
-                              data-kind="go"
-                              data-testid="abroad-open"
-                              href={best.link}
-                              rel="noreferrer"
-                              target="_blank"
-                           >
-                              <ExternalLink aria-hidden className="size-[22px]" strokeWidth={2.6} />
-                              Open this seller in Binance
-                           </a>
+                           {/* With a borrower picked, the first step is theirs: the card asks if they are at their phone. Buying comes after. */}
                            {payingIn && person ? (
                               <button
                                  className="bento-btn"
-                                 data-kind="ink"
+                                 data-kind="go"
                                  data-testid="abroad-start"
                                  disabled={starting}
                                  onClick={() => void start(person, sellers.fiat, best.advNo)}
@@ -375,6 +377,17 @@ export default function PayAbroadSection() {
                                  {starting ? 'Saving…' : `Use this seller for ${firstName(person)}`}
                               </button>
                            ) : null}
+                           <a
+                              className="bento-btn"
+                              data-kind={payingIn && person ? undefined : 'go'}
+                              data-testid="abroad-open"
+                              href={best.link}
+                              rel="noreferrer"
+                              target="_blank"
+                           >
+                              <ExternalLink aria-hidden className="size-[22px]" strokeWidth={2.6} />
+                              {payingIn && person ? 'Look at this seller in Binance' : 'Open this seller in Binance'}
+                           </a>
                            {startError ? <MoneyNote tone="bad">{startError}</MoneyNote> : null}
                            {payingIn ? (
                               <CopyButton testid="abroad-copy" text={messageFor(person, best, sellers.fiat, cost)}>
@@ -396,11 +409,13 @@ export default function PayAbroadSection() {
                               </dd>
                            </div>
                            <div>
-                              <dt>Bank rate today</dt>
+                              {/* George, 2027-01-01: nobody gets "the bank rate". This is the market's middle rate, a yardstick only; what matters is
+                                  the comparison with GCrypto and PDAX, which have no public price (not built yet). */}
+                              <dt>Market rate today</dt>
                               <dd>{sellers.bankRate.toFixed(3)}</dd>
                            </div>
                            <div>
-                              <dt>{payingIn ? 'Seller takes over the bank rate' : 'Seller pays under the bank rate'}</dt>
+                              <dt>{payingIn ? 'Seller takes over the market rate' : 'Seller pays under the market rate'}</dt>
                               <dd>
                                  {usd(best.extraUsd)} ({percent(best.extraShare)})
                               </dd>
@@ -461,24 +476,46 @@ export default function PayAbroadSection() {
                      </header>
                      <ol className="abroad-steps">
                         <li>
-                           In Binance, type <b>{localMoney(best.local, sellers.fiat)}</b> and tap Buy.
+                           Tap <b>Use this seller for {firstName(person)}</b>.{' '}
+                           {firstName(person) === 'the borrower' ? 'They get' : `${firstName(person)} gets`} a message and a card in the app
+                           that asks: are you at your phone?
+                        </li>
+                        <li>
+                           Wait for the post <b>“Ready to pay from abroad”</b> in the team chat. Only then, in Binance, type{' '}
+                           <b>{localMoney(best.local, sellers.fiat)}</b> and tap Buy. The seller’s clock starts when you buy.
                         </li>
                         <li>
                            In the order chat, ask the seller: may a friend pay from their own account? Go on only after a yes. On a no,
                            cancel the order.
                         </li>
                         <li>
-                           Send {firstName(person)} the seller’s name and number from the order.{' '}
-                           {firstName(person) === 'the borrower' ? 'They send' : `${firstName(person)} sends`} exactly{' '}
-                           <b>{localMoney(best.local, sellers.fiat)}</b> and a screenshot of the receipt.
+                           Add the screenshot of the order to the box under “Orders running”. The seller’s name and number then show in{' '}
+                           {firstName(person) === 'the borrower' ? 'their' : `${firstName(person)}’s`} app.{' '}
+                           <b>Never send them in a chat.</b>
                         </li>
-                        <li>With the receipt in hand, tap “Transferred, notify seller”.</li>
                         <li>
-                           When the USDT is in your Binance, convert all of it to USDC and send all of it on <b>Base</b> to their Moodeng
-                           wallet. The loan takes <b>{person ? usd(person.owedUsd) : 'what is owed'}</b> by itself, and the few cents left
-                           stay theirs.
+                           {firstName(person) === 'the borrower' ? 'They send' : `${firstName(person)} sends`} exactly{' '}
+                           <b>{localMoney(best.local, sellers.fiat)}</b> and adds the receipt in the app. With the receipt in hand, tap
+                           “Transferred, notify seller” in Binance.
+                        </li>
+                        <li>
+                           When the USDT is in your Binance, tap <b>The USDT arrived</b> in the order’s box. With the float set up, their
+                           USDC goes to their Moodeng wallet by itself. Without it, the box shows how to send it from Binance. The loan
+                           takes <b>{person ? usd(person.owedUsd) : 'what is owed'}</b>, and the few cents left stay theirs.
                         </li>
                      </ol>
+                     {person ? (
+                        person.closes === false ? (
+                           <MoneyNote testid="abroad-no-auto" tone="warn">
+                              This loan does not close by itself. After the USDC lands, {firstName(person)} has to tap Repay in the app. The
+                              card tells them so.
+                           </MoneyNote>
+                        ) : (
+                           <MoneyNote testid="abroad-auto" tone="good">
+                              This loan closes by itself when the USDC lands. {firstName(person)} has nothing more to tap.
+                           </MoneyNote>
+                        )
+                     ) : null}
                      {person?.wallet ? (
                         <p className="abroad-wallet">
                            <span className="money-mono" data-testid="abroad-wallet">

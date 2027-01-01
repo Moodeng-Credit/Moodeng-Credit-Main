@@ -32,6 +32,7 @@ export const filipinoCoverageH: Record<string, string> = {
    'Do it first, then tap the yellow button': 'Gawin muna, saka i-tap ang dilaw na button',
    // src/views/repay/Repay.tsx — step-by-step repay
    'How much': 'Magkano',
+   'Amount and app': 'Halaga at app', // FIL: native check
    'Pick an app': 'Pumili ng app',
    'Send USDC': 'Magpadala ng USDC',
    'Which app do you use?': 'Anong app ang gamit mo?',

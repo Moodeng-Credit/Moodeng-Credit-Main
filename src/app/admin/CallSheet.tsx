@@ -56,6 +56,7 @@ import { newestDataAt } from '@/app/admin/user/userDossierModel';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 
+import { familyChangeLine } from '../../../supabase/functions/_shared/familyChange';
 import { saidPayText } from '../../../supabase/functions/_shared/saidPay';
 
 // Admin → Call approvals → Call sheet: everything the host needs on a borrower's onboarding call in
@@ -554,6 +555,8 @@ export default function CallSheet({
    const [referralMsg, setReferralMsg] = useState<{ ok: boolean; text: string } | null>(null);
    /** Their sign-up answers, from the same dossier the scorecard reads: what they said they earn (saidPay.ts). */
    const [signUp, setSignUp] = useState<unknown>(null);
+   /** Who lives on their money, when the interview changed what sign-up said. */
+   const [family, setFamily] = useState<string | null>(null);
    /** Files they sent with something to look at: a dot on "Files" in the bar. */
    const [filesToLook, setFilesToLook] = useState(0);
    useEffect(() => setFilesToLook(0), [row.userId]);
@@ -577,10 +580,12 @@ export default function CallSheet({
       void loadBotAnswers(row.userId).then((b) => !cancelled && setBotAnswers(b));
       setNewestAt(null);
       setSignUp(null);
+      setFamily(null);
       sharedDossier(row.userId)
          .then((d) => {
             if (cancelled) return;
             setNewestAt(d ? newestDataAt(d) : null);
+            setFamily(familyChangeLine(d?.user.family_changes));
             setSignUp((d?.user.loan_checkin as { sign_up?: unknown } | null | undefined)?.sign_up ?? null);
          })
          .catch(() => undefined);
@@ -998,7 +1003,7 @@ export default function CallSheet({
                         </div>
                         <div className={PART} data-part="videos" id="part-videos">
                            {/* What they recorded in the pre-screening, question by question. Hidden when there is nothing. */}
-                           <InterviewVideosBlock userId={row.userId} />
+                           <InterviewVideosBlock family={family} userId={row.userId} />
                            {/* Three surprise questions about their own papers, answered on camera before the call. */}
                            <VideoAnswersBlock userId={row.userId} />
                         </div>

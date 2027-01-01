@@ -18,6 +18,13 @@ import { CURRENCY_OF_COUNTRY } from '../../supabase/functions/_shared/payAbroadR
 
 const io = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ functions: { invoke: io.invoke } }) }));
+// The float panel on this page reads the connected wallet; these tests are about the rest of the page.
+vi.mock('wagmi', () => ({ useAccount: () => ({ address: undefined }) }));
+vi.mock('@rainbow-me/rainbowkit', () => ({ useConnectModal: () => ({ openConnectModal: vi.fn() }) }));
+vi.mock('@wagmi/core', () => ({ readContract: vi.fn(), waitForTransactionReceipt: vi.fn(), writeContract: vi.fn() }));
+vi.mock('@/config/wagmiConfig', () => ({ config: {}, ALLOWED_CHAIN_ID: 8453 }));
+vi.mock('@/config/loanFundingConfig', () => ({ USDC_ADDRESS: '0x00000000000000000000000000000000000000dc' }));
+vi.mock('@/lib/web3/loanManager/abi', () => ({ ERC20_ABI: [] }));
 
 const BANK = 8.078;
 const offer = (advNo: string, seller: string, price: number, apps: string[], terms: string, more: Partial<Offer> = {}): Offer => ({
@@ -163,6 +170,28 @@ describe('the page', () => {
       expect(box.textContent).toContain('1 sellers left out');
       expect(box.querySelector('[data-testid="abroad-refuse"]')).toBeNull();
       expect(box.querySelector('a[href*="22222222222222222222"]')).toBeNull();
+   });
+
+   it('says who asked with which app, and puts the sellers that take that app first', async () => {
+      io.invoke.mockImplementation(async (_name: string, { body }: { body: Record<string, unknown> }) => {
+         if (body.payAbroad === 'people')
+            return { data: { people: [{ ...MARIA, asked: { app: 'Bank Transfer', at: '2027-02-09T10:00:00Z' } }] }, error: null };
+         if (body.payAbroad === 'orders') return { data: { orders: [] }, error: null };
+         const usdt = usdtToBuy(Number(body.owedUsd));
+         const sellers = [...OFFERS, offer('55555555555555555555', 'bank-desk', 8.6, ['Bank Transfer'], '')];
+         return {
+            data: { ok: true, fiat: body.fiat, side: body.side, usdt, bankRate: BANK, choices: choose(sellers, usdt, BANK), listed: 31 },
+            error: null
+         };
+      });
+      await act(async () => root.render(h(MemoryRouter, { key: 'asked' }, h(PayAbroadSection))));
+      await settle();
+      expect(text('[data-person]')).toContain('Asked to pay with Bank Transfer');
+      const button = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Find a seller for Maria');
+      await act(async () => button?.click());
+      await settle();
+      // wallet-one is cheaper, but she asked to pay by bank transfer.
+      expect(text('[data-testid="abroad-best"]')).toContain('bank-desk');
    });
 
    it('says so when every seller that fits refuses, and offers none', async () => {

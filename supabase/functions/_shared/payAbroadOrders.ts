@@ -8,15 +8,33 @@
 //   sent         the borrower sent the money and added the receipt: the team is told, with the picture
 //   told_seller  the team tapped "Transferred, notify seller" in Binance
 //   arrived      the USDT is in the team's Binance: now it goes on to the borrower's wallet
+//   problem      something is wrong after "I sent it" (the seller waits, the amount, the receipt): the borrower is told
 //   done         the loan is paid (auto-pay closed it)
 //   cancelled / expired   nothing more happens; the seller's details are wiped
 //
 // Nothing here buys, confirms or sends anything on Binance: those taps are the team member's, in their own Binance. This
 // file is pure: the moves an order may make, what the borrower is shown, and the reading of an order screenshot.
 
-export const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived'] as const;
+export const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem'] as const;
 export const STATES = [...LIVE, 'done', 'cancelled', 'expired'] as const;
 export type OrderState = (typeof STATES)[number];
+
+/**
+ * THE READY CHECK. The seller gives about 15 minutes from the moment the team buys. A borrower who is at work then loses
+ * the order, and an order that runs out counts against the team's Binance account. So the team buys only after the
+ * borrower tapped "I'm ready now", and that tap counts for this many minutes.
+ */
+export const READY_MINUTES = 20;
+
+/**
+ * WHEN SOMETHING IS WRONG after "I sent it". The borrower is told what is going on and never to pay again:
+ *   seller_waits  the seller has not confirmed the money yet
+ *   amount        what arrived is not the amount of the order
+ *   receipt       the receipt cannot be read: they add a clearer one
+ */
+export const PROBLEMS = ['seller_waits', 'amount', 'receipt'] as const;
+export type Problem = (typeof PROBLEMS)[number];
+export const problemOf = (v: unknown): Problem | null => PROBLEMS.find((p) => p === v) ?? null;
 
 /** Minutes kept back from the seller's limit: the borrower's clock ends before the seller's does. */
 export const CLOCK_SPARE_MIN = 2;
@@ -27,9 +45,11 @@ const MOVES: Record<OrderState, OrderState[]> = {
    picked: ['open', 'cancelled'],
    open: ['sent', 'cancelled', 'expired'],
    // A receipt can be wrong or the seller can refuse after all: the team may open the card again or stop.
-   sent: ['told_seller', 'open', 'cancelled'],
-   told_seller: ['arrived', 'cancelled'],
+   sent: ['told_seller', 'open', 'problem', 'cancelled'],
+   told_seller: ['arrived', 'problem', 'cancelled'],
    arrived: ['done'],
+   // Solved one way or the other: a new receipt came, the seller was told, the USDT arrived, the card opens again, or stop.
+   problem: ['sent', 'told_seller', 'arrived', 'open', 'cancelled'],
    done: [],
    cancelled: [],
    // The money may already be with the seller when the clock ends: a receipt is still taken.
@@ -59,8 +79,20 @@ export type OrderRow = {
    pay_to_note: string | null;
    pay_by: string | null;
    receipt_path: string | null;
+   /** When the borrower last tapped "I'm ready now". */
+   ready_at?: string | null;
+   problem?: string | null;
+   /** The order on Binance that is this one, once Binance's own history showed it (payAbroadBinance.ts), and its state there. */
+   binance_order_no?: string | null;
+   binance_status?: string | null;
    created_at: string;
    updated_at: string;
+};
+
+/** Seconds the borrower's "I'm ready now" still counts for; 0 = not ready (never said, or it ran out). */
+export const readySeconds = (order: Pick<OrderRow, 'ready_at'>, now: number): number => {
+   const at = order.ready_at ? Date.parse(order.ready_at) : NaN;
+   return Number.isFinite(at) ? Math.max(0, Math.floor((at + READY_MINUTES * 60_000 - now) / 1000)) : 0;
 };
 
 const num = (v: unknown): number => {
@@ -103,6 +135,7 @@ export const payBy = (now: number, minutesLeft: number): string => new Date(now 
  */
 export type Card =
    | { state: 'none' }
+   | { state: 'ready_check'; id: string; fiat: string; local: number; apps: string[]; minutes: number }
    | { state: 'getting_ready'; id: string; fiat: string; local: number; apps: string[] }
    | {
         state: 'pay';
@@ -118,14 +151,24 @@ export type Card =
         cost: { loanUsd: number; lenderFeeUsd: number; sellerUsd: number; sendFeeUsd: number; keptUsd: number; paysUsd: number };
      }
    | { state: 'time_up'; id: string }
-   | { state: 'checking'; id: string; fiat: string; local: number }
+   | { state: 'checking'; id: string; fiat: string; local: number; needsTap: boolean }
+   | { state: 'problem'; id: string; kind: Problem }
    | { state: 'done'; id: string };
 
-export const cardFor = (order: OrderRow | null, now: number): Card => {
+/**
+ * `closesByItself` = auto-pay will close this loan when the USDC lands (payAbroadRun.ts, closesByItself). When it will
+ * not, the borrower is told that one tap on Repay is still theirs.
+ */
+export const cardFor = (order: OrderRow | null, now: number, closesByItself = true): Card => {
    if (!order) return { state: 'none' };
    const base = { id: order.id, fiat: order.fiat, local: num(order.local_amount) };
    const apps = order.pay_apps ?? [];
-   if (order.status === 'picked') return { state: 'getting_ready', ...base, apps };
+   if (order.status === 'picked') {
+      // The team buys only when they said they are at their phone now.
+      return readySeconds(order, now) > 0
+         ? { state: 'getting_ready', ...base, apps }
+         : { state: 'ready_check', ...base, apps, minutes: Math.max(3, num(order.pay_minutes) || 15) };
+   }
    if (order.status === 'open') {
       const end = order.pay_by ? Date.parse(order.pay_by) : NaN;
       const secondsLeft = Number.isFinite(end) ? Math.floor((end - now) / 1000) : 0;
@@ -156,7 +199,10 @@ export const cardFor = (order: OrderRow | null, now: number): Card => {
       };
    }
    if (order.status === 'expired') return { state: 'time_up', id: order.id };
-   if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived') return { state: 'checking', ...base };
+   if (order.status === 'sent' || order.status === 'told_seller' || order.status === 'arrived')
+      return { state: 'checking', ...base, needsTap: !closesByItself };
+   // A problem without a kind is a wait: the least alarming thing to say.
+   if (order.status === 'problem') return { state: 'problem', id: order.id, kind: problemOf(order.problem) ?? 'seller_waits' };
    if (order.status === 'done') return { state: 'done', id: order.id };
    return { state: 'none' };
 };

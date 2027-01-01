@@ -58,6 +58,30 @@ export function payRouteViewOf(user: RouteUser | null | undefined): PayRouteView
    };
 }
 
+/** Her answer to "Which is right?" when her two numbers for a month of pay were more than 10 % apart (pay_picks). */
+export type PayPickView = {
+   text: string;
+   /** What they say lands is more than the pay before deductions they typed: no number was changed, somebody asks. */
+   ask: boolean;
+};
+const TIMES: Record<string, string> = { once: 'once a month', twice: 'twice a month', weekly: 'every week', changes: 'in a normal month' };
+/** Null when they were never asked (or the server is older). Pure. */
+export function payPickOf(user: { pay_pick?: unknown } | null | undefined): PayPickView | null {
+   const p = user?.pay_pick && typeof user.pay_pick === 'object' ? (user.pay_pick as Record<string, unknown>) : null;
+   const n = (k: string) => (typeof p?.[k] === 'number' ? (p[k] as number) : null);
+   const [each, month, said, gross] = [n('each_php'), n('month_php'), n('said_php'), n('gross_php')];
+   const times = TIMES[String(p?.pay_when)];
+   if (!p || each == null || month == null || said == null || gross == null || !times || (p.picked !== 'each' && p.picked !== 'month')) return null;
+   const peso = (v: number) => `₱${v.toLocaleString('en-US')}`;
+   const both = `They gave two numbers for a month of pay: ${peso(each)} ${times}${month === each ? '' : ` (${peso(month)} a month)`}, and ${peso(said)} on “Your pay”.`;
+   if (p.picked === 'each' && p.corrected !== true)
+      return {
+         text: `They say ${peso(month)} a month lands; their pay before deductions is typed as ${peso(gross)}. ${both} Asked which is right, they picked ${peso(month)}; nothing was changed.`,
+         ask: true
+      };
+   return { text: `${both} Asked which is right, they picked ${peso(p.picked === 'each' ? month : said)} a month; the other answer was corrected.`, ask: false };
+}
+
 /** The three things the server compared, one by one: the day, the amount and who sent it. null = could not be compared. */
 export type PayRouteParts = {
    status: string;

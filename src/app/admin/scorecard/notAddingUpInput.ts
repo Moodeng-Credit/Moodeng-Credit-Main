@@ -4,6 +4,7 @@ import type { ScorecardLoads } from '@/app/admin/scorecard/scorecardStore';
 import { idNameOf } from '@/app/admin/user/evidenceInput';
 
 import { betsSeen } from '../../../../supabase/functions/_shared/betFind';
+import { nameWords } from '../../../../supabase/functions/_shared/ownName';
 import { type DoubtInput, type Doubts, landedFromSelf } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // The profile's own reads, put in the shape notAddingUp.ts compares. The team's post builds the same shape from the
@@ -59,6 +60,21 @@ export function withJobDoubt(checklist: EmmaChecklist | null, doubts: Doubts | n
 
 /** The names they go by: the one on their approved ID check, and the ones on the profile. */
 export const ownNamesOf = (d: ScorecardLoads['dossier']): Array<string | null> => [idNameOf(d), str(d?.user?.display_name)];
+
+/**
+ * The name they use here against the one on their approved ID, when the two share no word. Everywhere else the display name counts as
+ * their own name, so this is the one place that says it. A line to read, never a finding: a nickname is normal. "mariasantos" shares
+ * a word with Maria. Pure.
+ */
+export function displayNameNote(d: ScorecardLoads['dossier'] | undefined): string | null {
+   const id = idNameOf(d ?? null);
+   const shown = str(d?.user?.display_name);
+   if (!id || !shown) return null;
+   const words = (name: string) => nameWords(name).map((w) => w.letters);
+   const [a, b] = [words(shown), words(id)];
+   if (!b.length || a.some((x) => b.some((y) => x === y || (x.length >= 4 && y.includes(x)) || (y.length >= 4 && x.includes(y))))) return null;
+   return `The name they use here is “${shown}”. Their ID says ${id}. No word is the same.`;
+}
 
 /**
  * The dossier with `from_self` on its pay landing when that pay came in under their own name, as the server does for the

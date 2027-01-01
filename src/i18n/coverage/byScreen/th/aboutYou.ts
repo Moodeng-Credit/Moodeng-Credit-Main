@@ -48,6 +48,8 @@ export const thAboutYou: Record<string, string> = {
    'What you actually receive.': 'จำนวนที่คุณได้รับจริง',
    'Just one payday, not the whole month.': 'แค่รอบเดียว ไม่ใช่ทั้งเดือน',
    'Yes, that’s right': 'ใช่ ถูกต้อง',
+   'Which is right?': 'อันไหนถูกต้อง?',
+   'Neither, change it': 'ไม่ใช่ทั้งสองอัน แก้ไข',
    'No, change it': 'ไม่ใช่ แก้ไข',
    'Who pays you?': 'ใครเป็นคนจ่ายเงินให้คุณ?',
    'My customers': 'ลูกค้าของฉัน',

@@ -10,13 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPandesalApi, readDress, readDressBox, readDressBuy, readDressLook, readDressWear } from '@/views/pandesal/api';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';
+import { COLOURS } from '@/views/pandesal/dress/colours';
 import DressPage from '@/views/pandesal/dress/DressPage';
 import { DRESS_IDS } from '@/views/pandesal/dress/ids';
 import { LAYERS } from '@/views/pandesal/dress/layers';
 import { changed, cleanName, howLine, lookOf, nameOk, pieceName, shelfOf, stack, surprise, wearSaver } from '@/views/pandesal/dress/model';
 import { DRESS_STRINGS } from '@/views/pandesal/dress/strings';
 import { useDressedDoll } from '@/views/pandesal/entry';
-import { createMockPandesalApi, DRESS_CATALOGUE, makeWorld, type MockWorld } from '@/views/pandesal/mockApi';
+import { createMockPandesalApi, DRESS_CATALOGUE, makeWorld, type MockWorld, POSE_CATALOGUE } from '@/views/pandesal/mockApi';
 import { DRESS_SLOTS, type DressState, type DressWorn, type PandesalApi } from '@/views/pandesal/types';
 
 const box = vi.hoisted(() => ({ locale: 'en' as 'en' | 'fil' }));
@@ -60,8 +61,15 @@ describe('the catalogue', () => {
          'toes',
          ...Object.values(LAYERS).flatMap((l) => l.map((x) => x[0]))
       ]);
+      // the colours and the photo booth have their own test (photoBooth.test.ts)
+      const later = (f: string) =>
+         /^(bg-|pose-|thumbs-poses)/.test(f) || Object.keys(COLOURS).some((id) => f.startsWith(`${id}.`) && f !== `${id}.webp`);
       for (const f of used) expect(existsSync(`${dir}${f}.webp`), f).toBe(true);
-      expect(readdirSync(dir).sort()).toEqual([...used].map((f) => `${f}.webp`).sort());
+      expect(
+         readdirSync(dir)
+            .filter((f) => !later(f))
+            .sort()
+      ).toEqual([...used].map((f) => `${f}.webp`).sort());
       const size = (f: string) => statSync(`${dir}${f}.webp`).size;
       const heaviest: DressWorn = {};
       for (const slot of DRESS_SLOTS)
@@ -116,7 +124,7 @@ describe('how she is drawn', () => {
       ]));
    it('the umbrella opens behind her, and its bamboo is in front', () =>
       expect(files({ held: 'held-th_umbrella' })).toEqual(['held-th_umbrella-behind', 'doll', 'head', 'held-th_umbrella', 'toes']));
-   it('cuffs on her legs go under a skirt, those on her wrists over a sleeve; the nails over everything', () => {
+   it('cuffs on her legs go under a skirt, those on her wrists over a sleeve; the nails over a sleeve too, but never over what she holds', () => {
       expect(files({ hands: 'hands-kh_armlets', bottom: 'bottom-ph_saya', top: 'top-ph_camisa' })).toEqual([
          'doll',
          'hands-kh_armlets-low',
@@ -125,7 +133,14 @@ describe('how she is drawn', () => {
          'hands-kh_armlets',
          'head'
       ]);
-      expect(files({ hands: 'hands-th_nails', held: 'held-ph_parol' }).at(-1)).toBe('hands-th_nails');
+      expect(files({ hands: 'hands-th_nails', top: 'top-ph_camisa' })).toEqual(['doll', 'top-ph_camisa', 'head', 'hands-th_nails']);
+      expect(files({ hands: 'hands-th_nails', held: 'held-ph_parol' })).toEqual([
+         'doll',
+         'head',
+         'hands-th_nails',
+         'held-ph_parol',
+         'toes'
+      ]);
    });
    it('a try-on takes its own place only, and is not what she wears', () => {
       const worn: DressWorn = { top: 'top-ph_camisa', bottom: 'bottom-ph_saya' };
@@ -137,7 +152,7 @@ describe('how she is drawn', () => {
 describe('the rules', () => {
    it('a new user: the four free pieces', async () => {
       const s = await stateOf(worldOf());
-      expect(s.pieces.filter((p) => p.owned).map((p) => p.id)).toEqual([
+      expect(s.pieces.filter((p) => p.owned && p.slot !== 'pose').map((p) => p.id)).toEqual([
          'head-ph_flowers',
          'top-ph_camisa',
          'bottom-ph_saya',
@@ -146,7 +161,9 @@ describe('the rules', () => {
    });
    it('gold follows the on-time streak', async () => {
       const gold = async (best: number) =>
-         (await stateOf(worldOf((w) => (w.dress.best = best)))).pieces.filter((p) => p.how === 'gold' && p.owned).map((p) => p.id);
+         (await stateOf(worldOf((w) => (w.dress.best = best)))).pieces
+            .filter((p) => p.how === 'gold' && p.owned && p.slot !== 'pose')
+            .map((p) => p.id);
       expect(await gold(0)).toEqual([]);
       expect(await gold(1)).toEqual(['neck-ph_tamborin']);
       expect(await gold(4)).toEqual(['neck-ph_tamborin', 'hands-gold_bangles']);
@@ -206,7 +223,7 @@ describe('boxes', () => {
    it('everything is hers: Pandesal instead', async () => {
       const w = worldOf((x) => {
          x.played.stars = 10;
-         x.dress.owned = DRESS_CATALOGUE.filter((p) => p.how === 'buy' || p.how === 'box').map((p) => p.id);
+         x.dress.owned = [...DRESS_CATALOGUE, ...POSE_CATALOGUE].filter((p) => p.how === 'buy' || p.how === 'box').map((p) => p.id);
       });
       expect(await createMockPandesalApi(w).dressBox?.()).toEqual({ ok: true, piece: null, points: 5, spend: 47, waiting: 0 });
    });

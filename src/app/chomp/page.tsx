@@ -1,8 +1,17 @@
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import {
+   type ComponentType,
+   type ReactNode,
+   type PointerEvent as ReactPointerEvent,
+   useCallback,
+   useEffect,
+   useRef,
+   useState
+} from 'react';
 
 import { Video } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
+import { BackLink } from '@/app/chomp/BackLink';
 import { heroAt, overAt, snackIcon } from '@/app/chomp/cardArt';
 import { housePixels } from '@/app/chomp/guardArt';
 import { HouseScene, MooGuard } from '@/app/chomp/HouseScene';
@@ -18,8 +27,11 @@ import {
    type GameLuck,
    type LevelReward,
    luckyTryLine,
+   PROOF_GAP_MS,
    startChompSession
 } from '@/lib/chompRewards';
+import { keepaliveRpc, onPageLeft, readyKeepalive } from '@/lib/keepaliveRpc';
+import { loadWithRetry } from '@/lib/lazyPage';
 import { completeChompQuest, freeAfterQuest, type PaceCompleteResult, paceCopy } from '@/lib/pace';
 import {
    aimAt,
@@ -32,6 +44,10 @@ import {
    type Food,
    FOOD_LIST,
    FOODS,
+   guidedWave,
+   guideStep,
+   guideSwim,
+   guideWeed,
    lessonFor,
    moveHippo,
    newWave,
@@ -50,7 +66,8 @@ import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { PaceResultCard } from '@/views/pace/PaceCards';
 import { useRewardsArePandesal } from '@/views/pandesal/entry';
-import { tansanLangOf, tansanText } from '@/views/tansan/strings';
+import { Hand } from '@/views/tansan/Hand';
+import { tansanLangOf, tansanT, tansanText } from '@/views/tansan/strings';
 
 // moodeng.app/chomp — Shark Chomp, a little game for while they wait for their call. Public (the
 // 30 / 15-minute reminders open it from Messenger, often signed out). Optional query:
@@ -97,6 +114,26 @@ const saveBest = (n: number) => {
       /* private mode: the best score just isn't kept */
    }
 };
+
+// The guide of the first run has been seen (or level 1 was cleared without it): never again on this phone.
+const TAUGHT_KEY = 'md_chomp_taught';
+const isTaught = (): boolean => {
+   try {
+      return window.localStorage.getItem(TAUGHT_KEY) === '1';
+   } catch {
+      return true;
+   }
+};
+const markTaught = () => {
+   try {
+      window.localStorage.setItem(TAUGHT_KEY, '1');
+   } catch {
+      /* private mode */
+   }
+};
+/** "Now bite the sharks" stays this long after they have started. */
+const SHARKS_LINE_MS = 4000;
+type Guide = { swum: number; bit: boolean; heldMs: number; last: number; step: 1 | 2 | 3; since: number };
 
 // The short link's code (moodeng.app/game/CODE, George 2026-11-28: "the link is super long"): the call's start
 // time in seconds, base 36 (videoCall.ts buildWaitGameUrl). Anything else → no call.
@@ -168,6 +205,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
    // checked session completes the quest on the server (pace_complete_chomp) and shows the result card.
    const questMode = params.get('quest') === '1';
    const { locale } = useLocalization();
+   const t = tansanT(tansanLangOf(locale));
    const questLanguage = locale === 'fil' ? 'fil' : 'en';
    const [questResult, setQuestResult] = useState<PaceCompleteResult | null>(null);
    const [questFree, setQuestFree] = useState<number | null>(null);
@@ -230,6 +268,46 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
    // This run's proof-of-play session (chomp_start), as a promise so a quick first level still waits for it.
    // A new run (Play / Play again) starts a new one. Resolves to null when signed out or it failed: points only.
    const runSession = useRef<Promise<string | null> | null>(null);
+   // When the server may take this run's next level (it wants a little time between the start and a level, and between two).
+   const nextClaimAt = useRef(0);
+   // How this run goes, for the one report at its end (chomp_run_end). `open`: it has begun and has not ended.
+   const run = useRef({ id: null as string | null, open: false, at: 0, bitten: 0, lost: 0, guided: false });
+   const tellEnd = useRef((_how: 'over' | 'left') => {});
+   tellEnd.current = (how) => {
+      const r = run.current;
+      if (!r.open) return;
+      if (how === 'over') r.open = false;
+      const p = {
+         end_how: how,
+         end_wave: stateRef.current.wave,
+         end_seconds: Math.round((Date.now() - r.at) / 1000),
+         sharks_bitten: r.bitten,
+         hearts_lost: r.lost,
+         guided: r.guided
+      };
+      const mine = runSession.current;
+      const send = (session: string | null) => void (session && keepaliveRpc('chomp_run_end', { p_session: session, p }));
+      // known already: at once, the page may be gone in a moment
+      if (r.id) send(r.id);
+      else void mine?.then(send);
+   };
+   useEffect(() => {
+      readyKeepalive();
+      const stop = onPageLeft(() => tellEnd.current('left'));
+      return () => stop(true);
+   }, []);
+   // The first run on this phone: what has been done so far, and which line is shown (0 = the usual one).
+   const guide = useRef<Guide | null>(null);
+   const guideHand = useRef<HTMLSpanElement | null>(null);
+   const [guideLine, setGuideLine] = useState<0 | 1 | 2 | 3>(0);
+   // "How to play", fetched when it is opened (never the page loader: that one may reload the page, and this can be a window over an upload).
+   const [howSheet, setHowSheet] = useState<ComponentType<{ t: typeof t; rm: boolean; onClose: () => void }> | null>(null);
+   const HowSheet = howSheet;
+   const openHow = () =>
+      void loadWithRetry(() => import('@/app/chomp/ChompHow')).then(
+         (m) => setHowSheet(() => m.default),
+         () => {}
+      );
    const [hud, setHud] = useState({ score: 0, hearts: 3, wave: 1, reach: 2 });
    const [best, setBest] = useState(0);
    const [now, setNow] = useState(() => Date.now());
@@ -292,6 +370,9 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
       setPowers({ fast: s.fastUntil, shield: s.shieldUntil });
       setCoins(s.coins);
       if (s.over) {
+         tellEnd.current('over');
+         guide.current = null;
+         setGuideLine(0);
          setPhase('over');
          heldDir.current = null;
          if (s.score > readBest()) {
@@ -317,6 +398,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
          stateRef.current = next;
          const where = next.hippo;
          if (next.hearts < before.hearts) {
+            run.current.lost += before.hearts - next.hearts;
             fx.current.push({ kind: 'hit', at: next.hippo, start: at });
             buzz(70);
          }
@@ -338,11 +420,13 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
          const left = new Set(next.sharks.map((k) => k.id));
          for (const k of before.sharks) {
             if (left.has(k.id)) continue;
+            run.current.bitten++;
             const g = sharkGlides.current.get(k.id);
             fx.current.push({ kind: 'poof', at: g ? glideAt(g, at) : k, start: at, text: '+100', flip: g ? g.to.x > g.from.x : false });
          }
          if (!before.portal && next.portal) {
             clarityEvent('chomp_wave_cleared');
+            if (before.wave === 1) markTaught();
             fx.current.push({ kind: 'pickup', at: next.portal, start: at, text: 'Door open! 🚪' });
             buzz(40);
          }
@@ -352,7 +436,14 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
             setLevelReward(null);
             const level = before.wave;
             void (runSession.current ?? Promise.resolve(null))
-               .then((session) => claimLevelReward(level, session).then((r) => ({ r, session })))
+               .then(async (session) => {
+                  // A quick level: the server would not count it yet. The house is shown meanwhile; only the answer comes a moment later.
+                  const early = session ? nextClaimAt.current - Date.now() : 0;
+                  if (early > 0) await new Promise((go) => window.setTimeout(go, early));
+                  const r = await claimLevelReward(level, session);
+                  nextClaimAt.current = Date.now() + PROOF_GAP_MS;
+                  return { r, session };
+               })
                .then(({ r, session }) => {
                   setLevelReward(r);
                   if (r?.lucky) {
@@ -397,6 +488,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
                start: at,
                dur: at < before.fastUntil ? FAST_MOVE_MS : MOVE_MS
             };
+            if (guide.current) guide.current.swum++;
          }
          afterUpdate(before, next, at);
       },
@@ -409,6 +501,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
       const before = stateRef.current;
       const next = chomp(before, at, Math.random);
       if (next === before) return;
+      if (guide.current) guide.current.bit = true;
       lungeAt.current = at;
       const cleared = false;
       // The dash: a quick glide to where the bite landed.
@@ -430,8 +523,18 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
 
    const start = () => {
       const at = Date.now();
-      stateRef.current = newWave(1, Math.random);
-      runSession.current = startChompSession();
+      const guided = !isTaught();
+      stateRef.current = guided ? guidedWave(Math.random) : newWave(1, Math.random);
+      guide.current = guided ? { swum: 0, bit: false, heldMs: 0, last: at, step: 1, since: at } : null;
+      setGuideLine(guided ? 1 : 0);
+      const mine = { id: null as string | null, open: true, at, bitten: 0, lost: 0, guided };
+      run.current = mine;
+      runSession.current = startChompSession().then((id) => {
+         // the server's own clock started before this answer, so counting from here is always late enough
+         nextClaimAt.current = Date.now() + PROOF_GAP_MS;
+         mine.id = id;
+         return id;
+      });
       snapAll(stateRef.current, at);
       fx.current = [];
       lastSharkStep.current = at + 900; // a breath before the sharks start swimming
@@ -503,12 +606,54 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
       [tile, active]
    );
 
+   // The first run: the sharks wait while the finger shows the two moves, one after the other.
+   const guideTick = useCallback(
+      (at: number) => {
+         const g = guide.current;
+         if (!g) return;
+         g.heldMs += Math.min(250, Math.max(0, at - g.last));
+         g.last = at;
+         const step = g.step === 3 ? 3 : guideStep(g);
+         if (step !== g.step) {
+            g.step = step;
+            g.since = at;
+            setGuideLine(step);
+         }
+         // the sharks' first stroke comes one whole beat after they are let go
+         if (step < 3 || g.since === at) lastSharkStep.current = at;
+         const el = guideHand.current;
+         if (step === 3) {
+            if (el) el.style.opacity = '0';
+            if (at - g.since < SHARKS_LINE_MS) return;
+            guide.current = null;
+            markTaught();
+            setGuideLine(0);
+            return;
+         }
+         if (!el) return;
+         const s = stateRef.current;
+         const calm = calmMotion();
+         const u = ((at - g.since) % (step === 1 ? 1700 : 900)) / (step === 1 ? 1700 : 900);
+         const spot = step === 1 ? guideSwim(s) : (guideWeed(s) ?? s.hippo);
+         // it slides from her to the open water, or taps the seaweed; her own finger on the glass is not covered by it
+         const k = step === 1 ? (calm ? 1 : Math.min(1, Math.max(0, (u - 0.15) / 0.55))) : 1;
+         const e = k * k * (3 - 2 * k);
+         const x = step === 1 ? s.hippo.x + (spot.x - s.hippo.x) * e : spot.x;
+         const y = step === 1 ? s.hippo.y + (spot.y - s.hippo.y) * e : spot.y;
+         const down = calm || (step === 1 ? u > 0.1 && u < 0.78 : u < 0.28);
+         el.style.transform = `translate(${((x + 0.5) * tile - 18).toFixed(1)}px,${((y + 0.55) * tile - 6 + (down ? 0 : -8)).toFixed(1)}px) scale(${down ? 0.92 : 1})`;
+         el.style.opacity = finger.current ? '0' : calm || step === 2 ? '1' : Math.min(1, u / 0.1, (1 - u) / 0.14).toFixed(2);
+      },
+      [tile]
+   );
+
    // ── the loop: held movement on a steady beat, sharks on their clock, a redraw every frame ──────
    useEffect(() => {
       let raf = 0;
       const loop = () => {
          const at = Date.now();
          if (active) {
+            guideTick(at);
             // A finger held still is steering too (press and hold on a spot = swim there).
             const f = finger.current;
             if (f && !f.steering && at - f.at >= HOLD_MS) f.steering = true;
@@ -536,7 +681,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
       };
       raf = window.requestAnimationFrame(loop);
       return () => window.cancelAnimationFrame(raf);
-   }, [active, draw, afterUpdate, applyMove]);
+   }, [active, draw, afterUpdate, applyMove, guideTick]);
 
    // Keyboard (desktop): hold arrows / WASD to swim, space or enter chomps.
    useEffect(() => {
@@ -624,7 +769,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
 
    // A card over the lagoon: solid, so its words are calm to read; it grows upward when it needs more room.
    const cardBox =
-      'absolute inset-x-0 bottom-0 z-[1] flex min-h-full flex-col items-center justify-center gap-3 rounded-[22px] border-[3px] border-[#7661f9] bg-[#fffaf0] px-4 py-3 text-center shadow-[0_10px_28px_rgba(43,35,64,0.35)]';
+      'absolute inset-x-0 bottom-0 z-[1] flex min-h-full flex-col items-center justify-center gap-3 rounded-[22px] border-[3px] border-[#7661f9] bg-[#fffaf0] px-4 py-3 [@media(max-height:620px)]:gap-2 text-center shadow-[0_10px_28px_rgba(43,35,64,0.35)]';
 
    const Frame = embedded ? 'div' : 'main';
    return (
@@ -652,21 +797,27 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
                </div>
             ) : null}
 
-            {/* A cream pill (it reaches out past its line, so nothing below it moves). */}
-            <div className="-mx-2 -my-[5px] flex shrink-0 items-center justify-between rounded-full bg-[#fffaf0] px-3 py-[5px] text-[14px] font-bold shadow-[0_2px_0_rgba(43,35,64,0.18)]">
-               <span className="flex items-center gap-1.5">
-                  <span aria-label={`${hud.hearts} hearts`}>{'❤️'.repeat(Math.max(0, hud.hearts))}</span>
-                  <img alt="Bite" className="ml-1 h-[18px] w-auto" {...snackPic('mango')} />
-                  <span>{hud.reach}</span>
-                  {Date.now() < powers.shield ? <img alt="Shield on" className="h-[18px] w-auto" {...snackPic('halohalo')} /> : null}
-                  {Date.now() < powers.fast ? <img alt="Fast" className="h-[16px] w-auto" {...snackPic('pandesal')} /> : null}
-               </span>
-               <span>Level {hud.wave}</span>
-               <span className="flex items-center gap-1">
-                  🍞 {coins}
-                  <span className="font-semibold text-[#7b6b8c]">· {hud.score}</span>
-               </span>
-            </div>
+            {/* Between runs the way out stands where her hearts and points are while she plays (the cards say those themselves), so
+                nothing moves when a run starts. */}
+            {phase !== 'playing' && !embedded ? (
+               <div className="-my-[7px] flex h-[45px] shrink-0 items-center">{phase === 'house' ? null : <BackLink t={t} />}</div>
+            ) : (
+               /* A cream pill (it reaches out past its line, so nothing below it moves). */
+               <div className="-mx-2 -my-[5px] flex shrink-0 items-center justify-between rounded-full bg-[#fffaf0] px-3 py-[5px] text-[14px] font-bold shadow-[0_2px_0_rgba(43,35,64,0.18)]">
+                  <span className="flex items-center gap-1.5">
+                     <span aria-label={`${hud.hearts} hearts`}>{'❤️'.repeat(Math.max(0, hud.hearts))}</span>
+                     <img alt="Bite" className="ml-1 h-[18px] w-auto" {...snackPic('mango')} />
+                     <span>{hud.reach}</span>
+                     {Date.now() < powers.shield ? <img alt="Shield on" className="h-[18px] w-auto" {...snackPic('halohalo')} /> : null}
+                     {Date.now() < powers.fast ? <img alt="Fast" className="h-[16px] w-auto" {...snackPic('pandesal')} /> : null}
+                  </span>
+                  <span>Level {hud.wave}</span>
+                  <span className="flex items-center gap-1">
+                     🍞 {coins}
+                     <span className="font-semibold text-[#7b6b8c]">· {hud.score}</span>
+                  </span>
+               </div>
+            )}
 
             {/* The whole lagoon area takes the finger (the edges too, so a thumb near the side still steers). The
                 lagoon sits at the bottom, in thumb reach. */}
@@ -681,6 +832,17 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
             >
                <div className="relative border-[3px] border-transparent">
                   <canvas className="block" ref={canvasRef} />
+                  {phase === 'playing' && (guideLine === 1 || guideLine === 2) ? (
+                     <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 top-0 block text-[48px] leading-none drop-shadow-[0_2px_2px_rgba(43,35,64,0.4)]"
+                        data-guide={guideLine}
+                        ref={guideHand}
+                        style={{ opacity: 0, transformOrigin: '18px 6px' }}
+                     >
+                        <Hand />
+                     </span>
+                  ) : null}
 
                   {showCallScreen ? (
                      <div className={cardBox}>
@@ -712,7 +874,7 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
                      <div className={cardBox}>
                         <PixelActor
                            at={heroAt}
-                           className="h-auto w-[300px] max-w-full"
+                           className="h-auto w-[300px] max-w-full [@media(max-height:620px)]:w-[180px]"
                            clip="hero"
                            label="Moodeng the hippo chasing off an illegal OLA shark"
                         />
@@ -720,14 +882,25 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
                         <span className="text-[15px] leading-snug">
                            Illegal OLAs and 5-6 lenders trap people with huge interest. Help Moodeng chase them away.
                         </span>
-                        <button className={goldBtn} onClick={start} type="button">
-                           ▶ Play
+                        <button className={goldBtn} data-i18n-skip="" onClick={start} type="button">
+                           {t('chompPlay')}
                         </button>
-                        <span className="text-[13px] text-[#6d5f7d]">Move your finger to swim · tap to chomp · grab snacks for power</span>
+                        <button
+                           className="flex min-h-[48px] w-full items-center justify-center rounded-full border-2 border-[#7661f9] bg-white text-[16px] font-bold text-[#4a35c9]"
+                           data-act="howto"
+                           data-i18n-skip=""
+                           onClick={openHow}
+                           type="button"
+                        >
+                           {t('howH')}
+                        </button>
+                        <span className="text-balance text-[14px] leading-snug text-[#594d65]" data-i18n-skip="">
+                           {t('chompUnder')}
+                        </span>
                      </div>
                   ) : phase === 'over' ? (
                      <div className={cardBox}>
-                        <PixelActor at={overAt} className="h-auto w-[300px] max-w-full" clip="over" />
+                        <PixelActor at={overAt} className="h-auto w-[300px] max-w-full [@media(max-height:620px)]:w-[180px]" clip="over" />
                         <span className="text-[26px] font-bold">The sharks got you!</span>
                         <span className="text-[16px]">
                            Level <b>{hud.wave}</b> · 🍞 {coins} · Score {hud.score}
@@ -746,8 +919,19 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
                </div>
             </div>
 
-            <p className="shrink-0 pb-1 text-center text-[13px] font-semibold text-[#594d65]">
-               {phase === 'playing' ? (
+            <p className="relative shrink-0 pb-1 text-center text-[13px] font-semibold text-[#594d65]">
+               {phase === 'playing' && guideLine ? (
+                  // It grows upward over the lagoon's edge of rocks when it needs two lines: nothing on the page moves.
+                  <span
+                     aria-live="polite"
+                     className="absolute bottom-0 left-1/2 w-max max-w-full -translate-x-1/2 text-balance rounded-[18px] bg-[#fffaf0] px-4 py-[5px] text-[16px] font-bold leading-tight shadow-[0_2px_0_rgba(43,35,64,0.18)]"
+                     data-guideline={guideLine}
+                     data-i18n-skip=""
+                  >
+                     {t(guideLine === 1 ? 'chompSwim' : guideLine === 2 ? 'chompBite' : 'chompSharks')}
+                  </span>
+               ) : null}
+               {phase === 'playing' && !guideLine ? (
                   <span className="rounded-full bg-[#fffaf0] px-3 py-[3px]">Move your finger to swim · tap to chomp</span>
                ) : (
                   '\u00a0'
@@ -758,8 +942,10 @@ export default function SharkChompPage({ embedded = false }: { embedded?: boolea
          {/* Sky, sea, beach and grass, behind everything. In the house it already turns to the next level's hour. */}
          <Shore lagoon={canvasRef} resting={phase === 'house' || hidden} tile={tile} wave={phase === 'house' ? hud.wave + 1 : hud.wave} />
 
+         {HowSheet ? <HowSheet onClose={() => setHowSheet(null)} rm={calmMotion()} t={t} /> : null}
          {phase === 'house' ? (
             <HouseRoom
+               back={embedded ? null : <BackLink t={t} />}
                callLabel={callLabel}
                coins={coins}
                joinUrl={joinNow}
@@ -942,8 +1128,10 @@ export function HouseRoom(props: {
    luck?: GameLuck | null;
    /** Quest mode: the quest's own card says the limit to use; the lucky try's number is not repeated. */
    hideLuckyLimit?: boolean;
+   /** The way out, above everything else in the house. */
+   back?: ReactNode;
 }) {
-   const { wave, coins, pending, wheel, callLabel, joinUrl, onBuy, onSpin, onExit, reward, luck, hideLuckyLimit } = props;
+   const { wave, coins, pending, wheel, callLabel, joinUrl, onBuy, onSpin, onExit, reward, luck, hideLuckyLimit, back } = props;
    const { locale } = useLocalization();
    const rule = lessonFor(wave);
    const said = `${rule.text}`;
@@ -975,6 +1163,7 @@ export function HouseRoom(props: {
          `}</style>
          {pixels ? <HouseScene guard={guardBox} /> : null}
          <div className="mx-auto flex min-h-full w-full max-w-[440px] flex-col gap-3 px-4">
+            {back ? <div className="flex">{back}</div> : null}
             {callLabel ? (
                <div className="flex items-center justify-between gap-2 rounded-full bg-white/95 px-4 py-2 text-[14px] font-semibold text-[#594d65] shadow-sm">
                   <span>{callLabel}</span>

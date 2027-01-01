@@ -78,6 +78,7 @@ const AffiliateDashboardPage = /* @__PURE__ */ walletPage(() => import('@/app/af
 const AuthConfirm = /* @__PURE__ */ lazyPage(() => import('@/app/auth/confirm/page'));
 const AuthStartPage = /* @__PURE__ */ lazyPage(() => import('@/app/auth/start/page'));
 const AuthSuccess = /* @__PURE__ */ lazyPage(() => import('@/app/auth-success/page'));
+const AuthMessengerSignIn = /* @__PURE__ */ lazyPage(() => import('@/app/auth/messenger/page'));
 const AuthVerifyCode = /* @__PURE__ */ lazyPage(() => import('@/app/auth/verify-code/page'));
 const Benefits = /* @__PURE__ */ lazyPage(() => import('@/app/benefits/page'));
 const BlogDetailPage = /* @__PURE__ */ lazyPage(() => import('@/app/blogs/[slug]/page'));
@@ -252,6 +253,7 @@ const PRELOAD_NEXT = {
    '/sign-in': [AuthVerifyCode, DashboardV2],
    '/sign-up': [AuthVerifyCode, ConnectBeforeKycPage],
    '/auth/verify-code': [DashboardV2, RoleSelection],
+   '/auth/messenger': [DashboardV2],
    '/auth-success': [RoleSelection],
    '/onboarding/role': [ConnectBeforeKycPage],
    '/onboarding/connect': [DashboardV2],
@@ -1388,6 +1390,7 @@ export default function App() {
             <Route path="/auth-success" element={<AuthSuccess />} />
             <Route path="/auth/confirm" element={<AuthConfirm />} />
             <Route path="/auth/verify-code" element={<AuthVerifyCode />} />
+            <Route path="/auth/messenger" element={<AuthMessengerSignIn />} />
             <Route path="/auth/telegram/callback" element={<TelegramCallback />} />
             <Route path="/auth/line/callback" element={<LineCallback />} />
             <Route path="/auth/tiktok/callback" element={<TikTokCallback />} />

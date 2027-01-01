@@ -212,3 +212,67 @@
    border-radius: 16px;
    border: 2px solid var(--bento-rice-edge);
 }
+
+/* Somebody asked on their Repay screen: said on their row, large enough to catch. */
+.abroad-asked {
+   margin-top: 6px;
+   font-size: 17px;
+   font-weight: 800;
+}
+
+.abroad-paste {
+   margin-top: -4px;
+   font-size: 16px;
+   color: var(--bento-ink2);
+}
+
+/* The float: the wallet borrowers are paid from by itself. */
+.abroad-float {
+   display: grid;
+   gap: 14px;
+}
+.abroad-float-setup {
+   display: grid;
+   gap: 10px;
+   padding-top: 14px;
+   border-top: 2px solid var(--bento-rice-edge);
+}
+.abroad-float-setup h3 {
+   margin: 0;
+   font-size: 18px;
+}
+.abroad-float-approve {
+   display: grid;
+   gap: 10px;
+   max-width: 460px;
+}
+.abroad-float-approve label {
+   display: grid;
+   gap: 4px;
+   font-weight: 700;
+}
+.abroad-float-approve .bento-field {
+   min-height: 52px;
+   font-size: 20px;
+   font-weight: 700;
+}
+.abroad-float-setup .bento-btn {
+   min-height: 52px;
+   font-size: 18px;
+   justify-self: start;
+}
+/* The payout of one order, in its box. */
+.abroad-payout {
+   display: grid;
+   gap: 8px;
+}
+
+/* How the link to Binance stands, under the orders. */
+.abroad-binance {
+   display: grid;
+   gap: 8px;
+}
+.abroad-binance summary {
+   font-size: 17px;
+   font-weight: 700;
+}

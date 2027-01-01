@@ -3,7 +3,7 @@ import { createBrowserClient } from '@supabase/ssr';
 import { fetchWithEarlyAnswers } from '@/lib/supabase/earlyAnswers';
 import { fetchNearDatabase } from '@/lib/supabase/functionRegion';
 
-function readSupabaseBrowserEnv(): { url: string; key: string } {
+export function readSupabaseBrowserEnv(): { url: string; key: string } {
    const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
    const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim();
    return { url, key };

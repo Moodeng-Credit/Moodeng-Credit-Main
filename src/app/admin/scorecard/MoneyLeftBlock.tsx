@@ -39,7 +39,7 @@ type Line = { key: string; art: BentoIconName; label: string; php: number | null
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
-   const { rentPhp, rentShared, rentHome, billsPhp, debtsPhp } = h.costs;
+   const { rentPhp, rentShared, rentHome, debtsPhp } = h.costs;
    const cost = (key: string, art: BentoIconName, label: string, php: number | null, from = 'they say'): Line => ({
       key,
       art,
@@ -47,10 +47,8 @@ function linesOf(h: HouseholdBudget): Line[] {
       php: php == null ? null : -php,
       from: php == null ? 'not asked yet' : from
    });
-   // The photo's amount counts only where it is more than they typed; then both are said.
-   const billsFrom = h.billsUsed.photo
-      ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
-      : undefined;
+   // They gave no amount: the one bill on file stands in for what we know.
+   const billsFrom = h.billsUsed.photo ? `one ${h.billsUsed.photo} bill, the rest not asked yet` : undefined;
    const lines: Line[] = [
       {
          key: 'pay',
@@ -62,7 +60,7 @@ function linesOf(h: HouseholdBudget): Line[] {
       },
       cost('rent', 'home', rentShared ? 'Rent, their share' : 'Rent', rentPhp, rentHome && NO_RENT[rentHome]),
       cost('bills', 'home', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
-      ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
+      ...(h.internetPhp != null ? [cost('internet', 'home', 'Internet or phone', h.internetPhp, 'one bill')] : []),
       cost('debts', 'loan', 'Debts', debtsPhp)
    ];
    const f = h.family;
@@ -200,7 +198,13 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
          ) : null}
          <TileBox art="family" name="who" title="Who lives on this money" tone="rice">
             <p data-testid="household-who">{whoText(h)}</p>
+            {h.familyChanged ? <p className="ev-note">{h.familyChanged}</p> : null}
          </TileBox>
+         {h.payPick && !h.payPick.ask ? (
+            <TileBox art="pay" name="pay-pick" title="Two numbers for their pay" tone="rice">
+               <p data-testid="household-pay-pick">{h.payPick.text}</p>
+            </TileBox>
+         ) : null}
          {loans || h.pay?.advance ? (
             <StatGroup name="taken" title="Already taken from the pay">
                <StatGrid>
@@ -256,9 +260,10 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                />
             </AnswerPair>
          ) : null}
-         {h.payGap || h.flag ? (
+         {h.payGap || h.flag || h.payPick?.ask ? (
             <TileBox art="ask" name="ask" title="To ask" tone="butter">
                <div className="space-y-2">
+                  {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
                   {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
                   {h.flag ? (
                      <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />

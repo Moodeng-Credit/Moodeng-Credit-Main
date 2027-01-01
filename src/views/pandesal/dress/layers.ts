@@ -50,7 +50,7 @@ export const LAYERS: Readonly<Record<string, readonly Layer[]>> = {
    'hands-gold_rings': [['hands-gold_rings', 8, 85, 503, 451, 53], ['hands-gold_rings-low', 2, 179, 638, 265, 27]],
    'hands-pearls': [['hands-pearls', 6, 181, 395, 266, 78], ['hands-pearls-ear', 12.5, 153, 196, 324, 62]],
    'hands-th_belt': [['hands-th_belt', 8, 128, 414, 379, 204]],
-   'hands-th_nails': [['hands-th_nails', 15, 62, 524, 492, 92]],
+   'hands-th_nails': [['hands-th_nails', 12.8, 62, 524, 492, 92]],
    'hands-kh_armlets': [['hands-kh_armlets', 8, 89, 452, 448, 98], ['hands-kh_armlets-low', 2, 171, 619, 280, 60]],
    'held-ph_abaniko': [['held-ph_abaniko', 13, 448, 405, 175, 167]],
    'held-ph_bayong': [['held-ph_bayong', 13, 436, 547, 120, 159]],

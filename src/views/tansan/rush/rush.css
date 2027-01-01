@@ -85,12 +85,30 @@
 /* the button stays in reach of the thumb while the street scrolls behind it */
 .tsn.rush .sfoot{position:sticky;bottom:0;z-index:6;padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px));background:var(--paper);border-radius:0 0 22px 22px}
 .tsn.rush .sfoot .notice{margin:0 0 9px}
+.tsn.rush .srow2{display:flex;gap:9px;align-items:stretch}
+.tsn.rush .srow2 .quiet{flex:0 1 35%;width:auto;margin:0;min-height:52px;line-height:1.1}
+.tsn.rush .srow2 .go{flex:1 1 60%;width:auto}
+/* she came for it: it asks to be tapped once */
+.tsn.rush .dailyb.came{box-shadow:0 0 0 3px var(--gold),0 4px 0 3px var(--goldd);animation:tsn-pick .6s cubic-bezier(.3,1.5,.5,1) .25s}
 
 /* ---- a level ---- */
 .tsn.rush .rhud{gap:6px;padding:6px 8px;box-shadow:none}
 .tsn.rush .rhud b{font-size:17px;overflow-wrap:normal}
 .tsn.rush .rback{flex:0 0 40px;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#f4ead4;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#5a3a12}
 .tsn.rush .rcount{flex:0 0 auto;font-size:14px;font-weight:800;color:#5a3a12;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* served in a row: a flame beside the count, a step bigger at 6 and at 10. Its place is kept from the start, so nothing moves. flame.webp: 4 cells of 84 x 100 */
+.tsn.rush .streak{position:relative;flex:0 0 54px;height:40px;display:flex;align-items:center;justify-content:flex-end;gap:1px}
+.tsn.rush .streak i{display:block;height:29px;aspect-ratio:.84;overflow:hidden}
+.tsn.rush .streak i::before{content:"";display:block;width:400%;height:100%;background:url(/tansan/rush/flame.webp) 0 0/100% 100% no-repeat;animation:rush-burn .5s step-end infinite}
+.tsn.rush .streak[data-size="2"] i{height:34px}
+.tsn.rush .streak[data-size="3"] i{height:40px}
+.tsn.rush .streak em{font-style:normal;font-size:17px;font-weight:900;line-height:20px;color:#a8410c;font-variant-numeric:tabular-nums}
+.tsn.rush .streak[data-size="0"] i,.tsn.rush .streak[data-size="0"] em{display:none}
+.tsn.rush .streak.up{animation:rush-up3 .42s cubic-bezier(.3,1.7,.5,1)}
+.tsn.rush .streak{transform-origin:60% 100%}
+@keyframes rush-burn{0%{transform:none}25%{transform:translateX(-25%)}50%{transform:translateX(-50%)}75%,100%{transform:translateX(-75%)}}
+@keyframes rush-up3{from{transform:scale(.3)}}
+.tsn.rush .puff{position:absolute;right:8px;top:-2px;width:44px;height:44px;background-position:66.6667% 66.6667%}
 .tsn.rush .rtrack{flex:0 0 auto;position:relative;z-index:2;background:#fff9ee;padding:1px 26px 11px 16px;box-shadow:0 3px 0 rgba(90,58,18,.28)}
 .tsn.rush .rrail{position:relative;height:12px;border-radius:999px;background:#ecdfc4}
 .tsn.rush .rrail i{position:absolute;inset:0;border-radius:999px;background:var(--gold);transform:scaleX(0);transform-origin:0 50%;transition:transform .3s ease-out}
@@ -183,10 +201,10 @@
 .tsn.rush .bigstars .bd{position:absolute;inset:0}
 .tsn.rush .bigstars .land{animation:rush-land .45s cubic-bezier(.3,1.5,.5,1) backwards}
 /* three sparks where a star lands */
-.tsn.rush .spk{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;opacity:0;animation:rush-spk .55s ease-out .2s}
-.tsn.rush .spk:nth-of-type(2){--sx:3px;--sy:-40px;animation-delay:.25s}
-.tsn.rush .spk:nth-of-type(3){--sx:38px;--sy:12px;animation-delay:.3s}
-@keyframes rush-spk{0%{opacity:1;transform:scale(.3)}50%{opacity:1;transform:translate(var(--sx,-38px),var(--sy,10px)) scale(1)}100%{opacity:0;transform:translate(calc(var(--sx,-38px)*1.15),calc(var(--sy,10px)*1.15)) scale(.4) rotate(50deg)}}
+.tsn.rush .spark{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;opacity:0;animation:rush-spark .55s ease-out .2s}
+.tsn.rush .spark:nth-of-type(2){--sx:3px;--sy:-40px;animation-delay:.25s}
+.tsn.rush .spark:nth-of-type(3){--sx:38px;--sy:12px;animation-delay:.3s}
+@keyframes rush-spark{0%{opacity:1;transform:scale(.3)}50%{opacity:1;transform:translate(var(--sx,-38px),var(--sy,10px)) scale(1)}100%{opacity:0;transform:translate(calc(var(--sx,-38px)*1.15),calc(var(--sy,10px)*1.15)) scale(.4) rotate(50deg)}}
 @keyframes rush-land{0%{transform:scale(2.6) rotate(-40deg);opacity:0}55%{transform:scale(.86) rotate(6deg);opacity:1}}
 .tsn.rush .rcard .h1{font-size:23px;min-height:27px}
 .tsn.rush .rcard .line{margin-top:5px}
@@ -218,12 +236,20 @@
 @keyframes rush-late{from{transform:translateX(-1.500px)}to{transform:translateX(1.500px)}}
 .tsn.rush .demo{width:116px;margin-bottom:20px}
 .tsn.rush .demo .finger{position:absolute;left:54%;top:30%;font-size:42px;line-height:1;animation:tsn-tap .7s ease-in-out infinite;filter:drop-shadow(0 2px 2px rgba(60,30,0,.35))}
+/* how to play, moving (HowPic.tsx) */
+.tsn.rush .npic{position:relative}
+.tsn.rush .gf.play i{transform:none}
+.tsn.rush .nguest .gw{animation:none}
+.tsn.rush .demo .taps{position:absolute;left:54%;top:30%;transform-origin:30% 10%}
+.tsn.rush .demo .taps .finger{position:static;animation:none}
+.tsn.rush .bfly{position:absolute;left:0;top:0;width:40px;height:40px;pointer-events:none}
+.tsn.rush .bfly .bd{width:40px;height:40px}
 .tsn.rush .bakes{width:150px}
 .tsn.rush .bakes .bd{animation:rush-rise 2.4s ease-out infinite}
 @keyframes rush-rise{0%,18%{opacity:0;transform:scale(.4)}70%,100%{opacity:1;transform:none}}
 .tsn.rush .nbig{width:112px;height:112px;margin-bottom:10px}
 
-@media (max-width:350px){.tsn.rush .rcount{font-size:13px}.tsn.rush .rhud b{font-size:16px}}
+@media (max-width:350px){.tsn.rush .rhud{gap:3px;padding:6px}.tsn.rush .streak{flex-basis:47px}.tsn.rush .streak i{height:25px}.tsn.rush .streak[data-size="2"] i{height:30px}.tsn.rush .streak[data-size="3"] i{height:35px}.tsn.rush .streak em{font-size:15px}.tsn.rush .rcount{font-size:13px}.tsn.rush .rhud b{font-size:16px}}
 @media (max-height:600px){
 .tsn.rush .npic,.tsn.rush .newsrow:only-of-type .npic{height:130px}
 .tsn.rush .newsrow+.newsrow{margin-top:8px}

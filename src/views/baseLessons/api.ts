@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useSelector } from 'react-redux';
 
+import { keepaliveRpc } from '@/lib/keepaliveRpc';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
 import type { RootState } from '@/store/store';
@@ -35,6 +36,12 @@ export async function sendBaseLessonEvent(payload: BaseEventPayload, call: Rpc =
    } catch {
       return null;
    }
+}
+
+/** The same call for the moment the page goes away (keepaliveRpc.ts). */
+export async function sendBaseLessonLeaving(payload: BaseEventPayload): Promise<string | null> {
+   const data = (await keepaliveRpc('base_lesson_event', { p: payload })) as { attempt_id?: unknown } | null;
+   return typeof data?.attempt_id === 'string' ? data.attempt_id : null;
 }
 
 /** Call at the top of a flow (Withdraw, Repay) so the answer is in before the address step. */

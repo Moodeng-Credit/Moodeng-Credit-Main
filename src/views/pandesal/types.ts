@@ -294,22 +294,45 @@ export interface PandesalApi {
    /** '' = no name. */
    dressName?(name: string): Promise<DressNameResult>;
    dressBox?(): Promise<DressBoxResult>;
+   /** She shared her picture (or saved it with the link copied). */
+   dressShare?(): Promise<DressShareResult>;
+   /** The zoo gift (my_zoo_gift, 20270103070000). null = off or failed; older stand-ins have none. */
+   zooGift?(): Promise<ZooGift | null>;
+   /** She closed the card (zoo_gift_seen). */
+   zooGiftSeen?(): Promise<boolean>;
 }
 
+/** What the company gives to the zoo in her Moodeng's name for every `every` on-time payments in a row. Never hers to spend. */
+export type ZooGift = {
+   every: number;
+   /** Her run of on-time payments now. */
+   current: number;
+   toGo: number;
+   gifts: number;
+   newest: { step: number; status: 'owed' | 'sent'; seen: boolean; usd: number; name: string | null } | null;
+};
+
 // ── the dressing room (20270102160000_dressing_room.sql): she dresses her Moodeng piece by piece. Points only. ──
+/** The seven places clothes go. */
 export const DRESS_SLOTS = ['head', 'top', 'bottom', 'feet', 'neck', 'hands', 'held'] as const;
-export type DressSlot = (typeof DRESS_SLOTS)[number];
-/** A piece's id says its place: `top-ph_kimona`. */
+export type DressPlace = (typeof DRESS_SLOTS)[number];
+/** And her pose, for the photo booth only (20270103030000_photo_booth.sql). */
+export type DressSlot = DressPlace | 'pose';
+export const WEAR_SLOTS: readonly DressSlot[] = [...DRESS_SLOTS, 'pose'];
+/** A piece's id says its place: `top-ph_kimona`. In another colour than its own, the colour stands behind it: `top-ph_kimona.blue`. */
 export type DressWorn = Partial<Record<DressSlot, string>>;
 export type DressPiece = {
    id: string;
    slot: DressSlot;
-   country: 'ph' | 'th' | 'kh' | 'id';
+   /** any = of no country (poses). */
+   country: 'ph' | 'th' | 'kh' | 'id' | 'any';
    /** free: hers from the start; gold: on-time payments in a row (`gold`); buy: `price`, or a box; box: only in a prize box. */
    how: 'free' | 'gold' | 'buy' | 'box';
    price: number | null;
    gold: number | null;
    owned: boolean;
+   /** The colours it comes in beside its own; all hers with the piece. */
+   colors: string[];
 };
 export type DressState = {
    spend: number;
@@ -318,10 +341,16 @@ export type DressState = {
    pieces: DressPiece[];
    /** `stars` null = Morning Rush is off for her. */
    boxes: { waiting: number; stars: { n: number; of: number } | null; week: { n: number; of: number } | null };
+   /** Pandesal for sharing her picture: paid this week (`done`), or what a share pays now. null = say nothing about it. */
+   share: { amount: number; done: boolean } | null;
 };
 export type DressWearResult =
    | { ok: true; worn: DressWorn }
-   | { ok: false; reason: 'off' | 'too_fast' | 'unknown_piece' | 'not_owned' | 'error' };
+   | { ok: false; reason: 'off' | 'too_fast' | 'unknown_piece' | 'not_owned' | 'unknown_color' | 'error' };
+/** `paid` 0 = this week's was paid before, or the day has no room for it. */
+export type DressShareResult =
+   | { ok: true; paid: number; spend: number | null }
+   | { ok: false; reason: 'off' | 'too_fast' | 'not_now' | 'error' };
 export type DressBuyResult =
    | { ok: true; piece: string; price: number; spend: number; repeat: boolean }
    | { ok: false; reason: 'off' | 'unknown_piece' | 'too_fast' | 'not_now' | 'owned' | 'short' | 'error'; need: number | null };

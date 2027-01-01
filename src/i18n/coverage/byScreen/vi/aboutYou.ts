@@ -50,6 +50,8 @@ export const viAboutYou: Record<string, string> = {
    'What you actually receive.': 'Số tiền bạn thực nhận.',
    'Just one payday, not the whole month.': 'Chỉ một kỳ lương, không phải cả tháng.',
    'Yes, that’s right': 'Đúng rồi',
+   'Which is right?': 'Số nào đúng?',
+   'Neither, change it': 'Cả hai đều không đúng, sửa lại',
    'No, change it': 'Không, sửa lại',
    'Who pays you?': 'Ai trả tiền cho bạn?',
    'My customers': 'Khách hàng của tôi',

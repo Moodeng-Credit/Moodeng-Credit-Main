@@ -343,21 +343,17 @@ describe('rent and bills', () => {
       ...over
    });
    const person = (bills: unknown) => ({ about_kids: 0, about_others: 0, loan_checkin: { answers: { ...checkin.answers, bills } } });
-   it('the bill photo says its amount; clearly more than they typed is something to ask about', () => {
+   it('the photo is one bill: shown with its amount, never set against what they typed for a month', () => {
       const papers = [paper('bill', 'ok')];
-      expect(view({ user: person({ none: false, amount: 1000 }), papers, bills: [photo()] }).row('bills')).toMatchObject({
-         state: 'ask',
-         word: 'Does not match',
-         fact: 'Says ₱3,000 rent, ₱1,000 water and electricity, but the electricity bill alone is more',
-         more: 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec'
-      });
+      const more = 'One electricity bill (Sample Electric): ₱2,450, due 22 Dec';
+      for (const amount of [1000, 5000]) {
+         const r = view({ user: person({ none: false, amount }), papers, bills: [photo()] }).row('bills');
+         expect(r).toMatchObject({ state: 'covered', more });
+         expect(r.fact).not.toMatch(/but|more/);
+      }
       expect(view({ user: person({ none: true }), papers, bills: [photo()] }).row('bills').fact).toBe(
-         'Says ₱3,000 rent, no water or electricity to pay, but they sent the electricity bill'
+         'The bill is on file. Says ₱3,000 rent, no water or electricity to pay'
       );
-      expect(view({ user: person({ none: false, amount: 5000 }), papers, bills: [photo()] }).row('bills')).toMatchObject({
-         state: 'covered',
-         more: 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec'
-      });
    });
    it('older months on the bill are said on the row, with what the bill says, also when they said the month right', () => {
       const papers = [paper('bill', 'ok')];
@@ -365,27 +361,27 @@ describe('rent and bills', () => {
       expect(view({ user: person({ none: false, amount: 1900 }), papers, bills: [old] }).row('bills')).toMatchObject({
          state: 'ask',
          word: 'Overdue',
-         fact: 'Says ₱3,000 rent, ₱1,900 water and electricity, but the electricity bill says ₱9,400',
-         more: 'Electricity bill (Sample Electric): ₱9,400, due 22 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
+         fact: 'Says ₱3,000 rent, ₱1,900 water and electricity. One electricity bill says ₱9,400, with older months in it',
+         more: 'One electricity bill (Sample Electric): ₱9,400, due 22 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
       });
       // Read before we asked for the two parts: the total and how late are still said.
       const before = photo({ amountPhp: 9400, monthsLate: 3, behind: true, parts: null, monthly: false });
       expect(view({ user: person({ none: false, amount: 1900 }), papers, bills: [before] }).row('bills')).toMatchObject({
          word: 'Overdue',
-         more: 'Electricity bill (Sample Electric): ₱9,400, due 22 Dec, 3 months overdue, so not one month’s cost'
+         more: 'One electricity bill (Sample Electric): ₱9,400, due 22 Dec, 3 months overdue, so not one month’s cost'
       });
-      expect(view({ user: {}, papers, bills: [old] }).row('bills').fact).toBe('The electricity bill says ₱9,400');
+      expect(view({ user: {}, papers, bills: [old] }).row('bills').fact).toBe('One electricity bill says ₱9,400, with older months in it');
       const missing = view({ user: person({ none: false, amount: 1900 }), papers: [paper('bill', 'missing')], bills: [old] }).row('bills');
       expect(missing).toMatchObject({ state: 'missing', word: 'Missing' });
-      expect(missing.fact).toContain('but the electricity bill says ₱9,400');
+      expect(missing.fact).toContain('One electricity bill says ₱9,400');
    });
-   it('a missing paper is never hidden by the two figures that do not agree', () => {
+   it('a missing paper is never hidden by the bill in hand', () => {
       const r = view({ user: person({ none: false, amount: 1000 }), papers: [paper('bill', 'missing')], bills: [photo()] }).row('bills');
       expect(r).toMatchObject({ state: 'missing', word: 'Missing' });
       expect(r.fact).toBe(
-         'The bill this loan is for is not on file. Says ₱3,000 rent, ₱1,000 water and electricity, but the electricity bill alone is more'
+         'The bill this loan is for is not on file. Says ₱3,000 rent, ₱1,000 water and electricity'
       );
-      expect(r.more).toBe('Not the paper this loan needs: Electricity bill (Sample Electric): ₱2,450, due 22 Dec');
+      expect(r.more).toBe('Not the paper this loan needs: One electricity bill (Sample Electric): ₱2,450, due 22 Dec');
       const medical = { ...paper('bill', 'missing'), label: 'The prescription or hospital bill' };
       expect(view({ user: {}, papers: [medical], bills: [photo()] }).row('bills').fact).toBe(
          'The prescription or hospital bill is not on file'
@@ -395,20 +391,20 @@ describe('rent and bills', () => {
       );
    });
    it('the amount shows with no pay and no family on file, and while a new send waits', () => {
-      const more = 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec';
+      const more = 'One electricity bill (Sample Electric): ₱2,450, due 22 Dec';
       expect(view({ user: {}, papers: [paper('bill', 'ok')], bills: [photo()] }).row('bills').more).toBe(more);
       expect(view({ user: {}, papers: [paper('bill', 'unknown', 'Sent, waiting')], bills: [photo()] }).row('bills')).toMatchObject({
          state: 'waiting'
       });
       expect(
          JSON.stringify(view({ user: {}, papers: [paper('bill', 'unknown', 'Sent, waiting')], bills: [photo()] }).row('bills'))
-      ).toContain('The one before it: Electricity bill (Sample Electric): ₱2,450');
+      ).toContain('The one before it: One electricity bill (Sample Electric): ₱2,450');
    });
    it('a bill that cannot count is still shown, and changes no state', () => {
       const r = view({ user: person({ none: false, amount: 100 }), bills: [photo({ kind: 'other', biller: null, monthly: false })] }).row(
          'bills'
       );
-      expect(r).toMatchObject({ state: 'partly', more: 'Bill: ₱2,450, due 22 Dec' });
+      expect(r).toMatchObject({ state: 'partly', more: 'One bill: ₱2,450, due 22 Dec' });
       expect(view({ bills: [photo()] }).row('bills').state).toBe('not_asked');
    });
 });

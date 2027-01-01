@@ -11,9 +11,12 @@ export type News = {
    bread?: number;
 };
 
+/** How to play: what level 1 brings. */
+export const HOW_NEWS: News[] = [{ key: 'how1', pic: 'how' }];
+
 /** What is new in this level against the one before it. Level 1 is how to play. */
 export function newsOf(level: RushLevel, before: RushLevel | undefined): News[] {
-   if (level.level === 1 || !before) return level.level === 1 ? [{ key: 'how1', pic: 'how' }] : [];
+   if (level.level === 1 || !before) return level.level === 1 ? HOW_NEWS : [];
    const out: News[] = [];
    if (level.counter > before.counter) out.push(level.counter === 2 ? { key: 'newTwo', pic: 'two' } : { key: 'newThree', pic: 'three' });
    if (level.oven && !before.oven) out.push({ key: 'newOven', pic: 'oven' });
