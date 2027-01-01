@@ -3,6 +3,7 @@
 //
 //   pnpm exec vite build && node scripts/phone-load.mjs dist                     each page, three times, the middle one
 //   node scripts/phone-load.mjs before/dist after/dist                           two builds next to each other
+//   node scripts/phone-load.mjs dist --page /repay                                one page
 //   node scripts/phone-load.mjs dist --shots folder [--dark]                     a picture of each page, and one of the moment before
 //
 // The build must have VITE_SUPABASE_URL=https://placeholder.supabase.co: our database is stood in here, with one made-up borrower. Nothing leaves the
@@ -19,7 +20,7 @@ const args = process.argv.slice(2);
 const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const dark = args.includes('--dark');
 const RUNS = shots ? 1 : 3;
-const dists = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--shots');
+const dists = args.filter((a, i) => !a.startsWith('--') && !['--shots', '--page'].includes(args[i - 1]));
 const DB = 'https://placeholder.supabase.co';
 const ALLOWED =
    'authorization, apikey, content-type, x-client-info, x-supabase-api-version, accept-profile, content-profile, prefer, x-region, x-retry-count, accept';
@@ -225,7 +226,8 @@ const browser = await chromium.launch().catch(() => chromium.launch({ channel: '
 const sites = await Promise.all(dists.map(async (dist) => ({ dist, ...(await serve(path.resolve(dist))) })));
 if (shots) mkdirSync(shots, { recursive: true });
 console.log(`${'page'.padEnd(22)}${sites.map((s) => `${s.dist}: first screen / biggest thing / KB by then / jump`.padEnd(66)).join('')}`);
-for (const page of PAGES) {
+const only = args.includes('--page') ? args[args.indexOf('--page') + 1] : null;
+for (const page of PAGES.filter((p) => !only || p.at === only)) {
    const got = sites.map(() => []);
    // In turns, so a busy moment of this computer hits both.
    for (let n = 0; n < RUNS; n++)
