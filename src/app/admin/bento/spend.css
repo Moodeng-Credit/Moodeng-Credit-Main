@@ -610,6 +610,114 @@
    min-width: 0;
 }
 
+/* ── Time of day: a row per part of the day, and a bar per hour ── */
+.spend-clock-days {
+   padding: 0 8px 12px;
+}
+.spend-clock-days .ck-switch {
+   flex-wrap: wrap;
+   border-radius: 22px;
+}
+.spend-row.spend-clock-row {
+   grid-template-columns: minmax(0, 1fr) auto;
+   align-items: baseline;
+   gap: 6px 12px;
+}
+.spend-clock-row > :is(p, div):not(.spend-row-name) {
+   min-width: 0;
+   padding: 0 4px;
+   font-variant-numeric: tabular-nums;
+}
+.spend-clock-row > :is(.spend-clock-yes, .spend-clock-more) {
+   grid-column: 1 / -1;
+}
+.spend-clock-best {
+   font-size: 15px;
+   font-weight: 700;
+}
+.spend-clock-people {
+   font-weight: 700;
+}
+.spend-clock-people.bento-dim {
+   font-weight: 500;
+}
+.spend-clock-yes {
+   display: grid;
+   gap: 5px;
+   justify-items: start;
+}
+.spend-clock-more {
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.spend-clock-more span {
+   display: inline-block;
+   white-space: pre;
+}
+.spend-clock-fold {
+   margin-top: 8px;
+}
+.spend-clock-strip {
+   display: grid;
+   grid-template-columns: repeat(24, minmax(0, 1fr));
+   gap: 2px;
+   height: 132px;
+   margin-top: 8px;
+   border-bottom: 2px solid var(--bento-rice-edge);
+}
+.spend-clock-strip li {
+   position: relative;
+   min-width: 0;
+}
+.spend-clock-col {
+   display: flex;
+   align-items: end;
+   height: 100%;
+}
+.spend-clock-bar {
+   display: flex;
+   align-items: end;
+   width: 100%;
+   max-width: 26px;
+   margin: 0 auto;
+   overflow: hidden;
+   border-radius: 4px 4px 0 0;
+   background: var(--bento-taro-edge);
+}
+.spend-clock-bar > span {
+   width: 100%;
+   background: var(--bento-purple);
+}
+/* Each word stands at the start of its hour; the first and the last stay inside the strip. */
+.spend-clock-axis {
+   position: relative;
+   height: 22px;
+   margin-top: 4px;
+   color: var(--bento-ink2);
+   font-size: 14px;
+   white-space: nowrap;
+}
+.spend-clock-axis span {
+   position: absolute;
+   left: 0;
+}
+.spend-clock-axis span:nth-child(2) {
+   left: 25%;
+   translate: -50%;
+}
+.spend-clock-axis span:nth-child(3) {
+   left: 50%;
+   translate: -50%;
+}
+.spend-clock-axis span:nth-child(4) {
+   left: 75%;
+   translate: -50%;
+}
+.spend-clock-axis span:nth-child(5) {
+   right: 0;
+   left: auto;
+}
+
 /* ── Small boxes (scorecard/StatTiles): one figure each. A little larger here than on the evidence card. ── */
 :is(.bento-spend, .spend-home) .ev-tile {
    font-size: 15px;
@@ -855,6 +963,13 @@
    }
    .spend-who-row {
       grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr) minmax(0, 1.9fr);
+   }
+   .spend-row.spend-clock-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr) minmax(0, 1.1fr) minmax(0, 1.7fr);
+      align-items: center;
+   }
+   .spend-clock-row > :is(.spend-clock-yes, .spend-clock-more) {
+      grid-column: auto;
    }
    .spend-item-row {
       grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);

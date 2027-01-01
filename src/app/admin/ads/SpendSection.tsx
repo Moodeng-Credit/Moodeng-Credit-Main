@@ -6,6 +6,7 @@ import { RotateCw } from 'lucide-react';
 
 import { AdsOffError, loadAdsReport, loadPosters, readMetaAgain } from '@/app/admin/ads/spendApi';
 import { AdsBorrowers } from '@/app/admin/ads/SpendBorrowers';
+import { AdsClock } from '@/app/admin/ads/SpendClock';
 import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
 import { AdsAds, AdsWho, AdsWinBack } from '@/app/admin/ads/SpendLists';
 import {
@@ -229,6 +230,7 @@ export default function AdsSection({ preview }: Props) {
                <AdsBorrowers report={report} />
                <AdsPlan report={report} scope={scope} unit={money} />
                <AdsPath report={report} scope={scope} unit={money} />
+               <AdsClock report={report} scope={scope} />
                <Suspense fallback={<span aria-label="Loading the chart" className="bento-wait spend-chart-wait" role="status" />}>
                   <AdsDaysChart
                      days={report.days}
