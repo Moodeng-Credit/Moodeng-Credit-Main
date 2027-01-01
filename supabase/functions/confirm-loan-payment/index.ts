@@ -489,6 +489,7 @@ serve(async (req) => {
          userId: loan.borrower_user_id ?? callerId,
          amount: Number(transfer.micros) / 1e6,
          waits: 'booked',
+         spends: spendHashes,
          what: `The money arrived but is NOT recorded: ${what}.`,
          todo: next,
          tx: recordHash
@@ -533,6 +534,7 @@ serve(async (req) => {
             userId: loan.borrower_user_id ?? callerId,
             amount: Number(transfer.micros) / 1e6,
             waits: 'booked',
+            spends: spendHashes,
             what: `${action === 'fund' ? 'Funding' : 'Returned interest'} HELD, not recorded: ${heldBecause}.${action === 'fund' ? ' The request still shows as open: nobody should fund it again.' : ''}`,
             todo: aboveRequest
                ? 'Settle the difference with the borrower and the lender first, then record it for the lender.'
@@ -590,6 +592,7 @@ serve(async (req) => {
                userId: loan.borrower_user_id ?? callerId,
                amount: Number(transfer.micros) / 1e6,
                waits: 'booked',
+               spends: spendHashes,
                what: `Repayment HELD, not recorded: ${why}.`,
                todo: alreadyListed
                   ? 'It is probably counted already: do NOT record it again unless Basescan shows a second transfer from them.'

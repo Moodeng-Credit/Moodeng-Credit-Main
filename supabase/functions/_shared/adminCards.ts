@@ -142,6 +142,12 @@ export const linkRows = (keyboard: TelegramInlineKeyboard | null | undefined): C
       .map((row) => row.filter((b): b is CardLink => 'url' in b && typeof b.url === 'string').map((b) => ({ text: b.text, url: b.url })))
       .filter((row) => row.length > 0);
 
+/** What is kept of a card's keyboard: its links, and all of it when it has buttons that do something (a post that is only open too long keeps them). */
+export const keptKeyboard = (keyboard: TelegramInlineKeyboard | null | undefined): { links: CardLink[][]; keyboard?: TelegramInlineKeyboard } => ({
+   links: linkRows(keyboard),
+   ...(keyboard?.some((row) => row.some((b) => 'callback_data' in b)) ? { keyboard } : {})
+});
+
 // Same env order as loanAccess.ts SITE_URL (kept separate: loanAccess imports this file).
 const siteUrl = () =>
    (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(
@@ -197,7 +203,7 @@ export const rememberAdminCard = async (
       chat_id: String(message.chat.id),
       message_id: String(message.message_id),
       original_text: card.text,
-      original_payload: { links: linkRows(card.keyboard) }
+      original_payload: keptKeyboard(card.keyboard)
    });
    if (error) console.error('adminCards: remembering card failed', card.kind, card.refId, error.message);
 };

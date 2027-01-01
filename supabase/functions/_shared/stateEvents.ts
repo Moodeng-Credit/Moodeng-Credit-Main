@@ -49,7 +49,7 @@ export const stateEventStamp = (event: StateEvent): EventStamp | null => {
             case 'overdue':
                return { ...loan, header: '⚠️ OVERDUE', final: false };
             case 'extended': {
-               // More days after it was overdue (20270101230000): the card stops saying so.
+               // More days after it was overdue (20270102010000): the card stops saying so.
                const due = Date.parse(str(meta.due_date) ?? '');
                const day = Number.isFinite(due) ? new Date(due).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' }) : null;
                const lender = str(meta.lender);

@@ -27,9 +27,11 @@ export type MoneyNote = {
    loanId?: string | null;
    /**
     * What ends it, so the post stops asking (app_private.team_post_outcome, kind money): the payment is booked, the due date
-    * is moved, the limit went up. None = nothing in the database says it: closed after 7 days.
+    * is moved, the limit went up. None = nothing in the database says it: only a person closes it, and it never runs out.
     */
    waits?: 'booked' | 'due' | 'limit';
+   /** Every key this payment would spend in used_payment_hashes: a smart wallet's payment does not spend its transaction hash. */
+   spends?: string[];
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -65,7 +67,7 @@ export const sendMoneyNote = async (svc: Svc, note: MoneyNote): Promise<boolean>
             ref: `${note.loanId ?? note.loan}:${note.tx ?? note.kind}`,
             user: note.userId,
             name: user?.display_name?.trim() || who,
-            extra: { ...(note.waits ? { waits: note.waits } : {}), ...(note.tx ? { tx: note.tx } : {}) }
+            extra: { ...(note.waits ? { waits: note.waits } : {}), ...(note.tx ? { tx: note.tx } : {}), ...(note.spends?.length ? { spends: note.spends.map((h) => h.toLowerCase()) } : {}) }
          },
          chat,
          moneyNoteText(note, who),

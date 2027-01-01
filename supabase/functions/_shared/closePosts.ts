@@ -4,10 +4,15 @@
 // The database says which posts and what the first line is (admin_message_refs.close_line, written by
 // app_private.close_team_posts) and calls security-heartbeat {action: 'close_posts', refs: [row ids]}. The line is read from
 // the row at this moment, never from the call, so a late try can not write an older decision over a newer one.
-// "NEEDS YOU · " is taken off by the way out itself (teamPostPlan.ts): none of the new first lines matches an "act" rule.
-import type { CardLink } from './adminCards.ts';
-import { TELEGRAM_TEXT_LIMIT, truncateForTelegram } from './adminCards.ts';
-import { callTelegramApi } from './telegram.ts';
+// "NEEDS YOU · " is taken off by the way out itself (teamPostPlan.ts): none of the new first lines matches an "act" rule,
+// but the one of a decision that was taken back ("↩️ Open again"), which asks again.
+//
+// Two of the changes are no outcome, so all the text and ALL the buttons stay under the new first line: open too long
+// (state old), and opened again (state again).
+import { type CardLink, TELEGRAM_TEXT_LIMIT, truncateForTelegram } from './adminCards.ts';
+import { buildMessengerVerifyCallback } from './messengerStuckAlert.ts';
+import { callTelegramApi, type TelegramInlineKeyboard } from './telegram.ts';
+import { testAccountRow } from './testAccount.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -21,7 +26,9 @@ export type OpenPost = {
    message_id: string;
    user_id: string | null;
    original_text: string | null;
-   original_payload: { links?: CardLink[][] } | null;
+   original_payload: { links?: CardLink[][]; keyboard?: TelegramInlineKeyboard } | null;
+   state: string;
+   rewrite: boolean;
    close_line: string | null;
    close_detail: string | null;
    close_at: string | null;
@@ -34,18 +41,35 @@ const KEEPS_FIRST_LINE = new Set(['money', 'security', 'bets', 'cashout_help']);
 /** Room for the "👤 Facebook" line that the way out adds. */
 const ROOM = 300;
 
+/** No outcome: nothing is taken off the post. Pure. */
+export const keepsAll = (post: Pick<OpenPost, 'state'>): boolean => post.state === 'old' || post.state === 'again';
+
 /** The closed post: outcome first, then what was there. Pure. */
-export const closedText = (post: Pick<OpenPost, 'kind' | 'original_text' | 'close_line' | 'close_detail'>): string => {
+export const closedText = (post: Pick<OpenPost, 'kind' | 'state' | 'original_text' | 'close_line' | 'close_detail'>): string => {
    const text = (post.original_text ?? '').trim();
    const was = text.startsWith(MARK) ? text.slice(MARK.length) : text;
+   if (keepsAll(post)) return truncateForTelegram(`${post.close_line}\n${was}`, TELEGRAM_TEXT_LIMIT - ROOM);
    const body = KEEPS_FIRST_LINE.has(post.kind) ? `\n${was}` : was.split('\n').slice(1).join('\n');
    const head = [post.close_line, post.close_detail?.trim()].filter(Boolean).join('\n');
    return truncateForTelegram(body.trim() ? `${head}\n${body.replace(/\s+$/, '')}` : head, TELEGRAM_TEXT_LIMIT - ROOM);
 };
 
-/** Only what opens a page. Pure. */
-export const closedButtons = (post: Pick<OpenPost, 'original_payload'>): CardLink[][] =>
+const linksOf = (post: Pick<OpenPost, 'original_payload'>): CardLink[][] =>
    (post.original_payload?.links ?? []).map((row) => row.filter((b) => b?.url)).filter((row) => row.length > 0);
+/** Only what opens a page; every button when it is no outcome. Pure. */
+export const closedButtons = (post: Pick<OpenPost, 'kind' | 'ref_id' | 'state' | 'original_text' | 'original_payload'>): TelegramInlineKeyboard => {
+   const links = linksOf(post);
+   if (!keepsAll(post)) return links;
+   if (post.original_payload?.keyboard?.length) return post.original_payload.keyboard;
+   // Facebook cards from before their buttons were kept: the two cards of messengerStuckAlert.ts.
+   if (post.kind === 'messenger')
+      return [
+         [{ text: post.original_text?.includes('🤔 Is this them') ? "✅ Yes, it's them" : '✅ Mark Facebook verified', callback_data: buildMessengerVerifyCallback(post.ref_id) }],
+         ...links,
+         ...testAccountRow(post.ref_id)
+      ];
+   return links;
+};
 
 /** Nothing to do: still open, or it reads like this already. Pure. */
 export const isSettled = (post: Pick<OpenPost, 'close_line' | 'closed_at'>): boolean => !post.close_line || Boolean(post.closed_at);
@@ -56,14 +80,22 @@ const TAPPED_KINDS = new Set(['paper', 'prescreen_card']);
  * The tap's own edit came after the decision: it stands. A tap with a typed reason edits no text, so that one is ours.
  * `editedAt` = team_posts.edited_at of this message. Pure.
  */
-export const stampedByTap = (post: Pick<OpenPost, 'kind' | 'close_at'>, editedAt: string | null | undefined): boolean =>
-   TAPPED_KINDS.has(post.kind) && Date.parse(editedAt ?? '') >= Date.parse(post.close_at ?? '') - 5000;
+export const stampedByTap = (post: Pick<OpenPost, 'kind' | 'close_at' | 'state' | 'rewrite'>, editedAt: string | null | undefined): boolean =>
+   // We changed this post before: the tap's text stands on top of our old line, so it is written once more, clean.
+   TAPPED_KINDS.has(post.kind) && post.state === 'over' && !post.rewrite && Date.parse(editedAt ?? '') >= Date.parse(post.close_at ?? '') - 5000;
 
-/** Telegram will never take this edit: the post was deleted, or is not ours. Trying again would go on for ever. Pure. */
-export const isGone = (why: string): boolean => /message to edit not found|message can't be edited|MESSAGE_ID_INVALID|chat not found|bot was kicked|message to be replied not found/i.test(why);
+/** Telegram will never take this edit. Trying again would go on for ever. Pure. */
+export const isGone = (why: string): boolean =>
+   /message to edit not found|message can't be edited|MESSAGE_ID_INVALID|message to be replied not found|chat not found|bot is not a member|bot was kicked|bot was blocked|upgraded to a supergroup|not enough rights/i.test(why);
+/** How many seconds Telegram wants us to wait, or null: it is another error. Pure. */
+export const retryAfter = (why: string): number | null => {
+   const m = /retry after (\d+)/i.exec(why);
+   return m ? Number(m[1]) : null;
+};
+const LONGEST_WAIT_S = 30;
 const unchanged = (why: string) => /message is not modified/i.test(why);
 
-const COLUMNS = 'id, kind, ref_id, chat_id, message_id, user_id, original_text, original_payload, close_line, close_detail, close_at, closed_at';
+const COLUMNS = 'id, kind, ref_id, chat_id, message_id, user_id, original_text, original_payload, close_line, close_detail, close_at, closed_at, state, rewrite';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** The row ids in the call. Pure. */
 export const readCloseIds = (body: unknown): string[] => {
@@ -72,6 +104,21 @@ export const readCloseIds = (body: unknown): string[] => {
 };
 
 const why = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The database stops listening after 110 seconds (telegram_outbox_try). */
+const LONGEST_RUN_MS = 70_000;
+type Wait = (ms: number) => Promise<unknown>;
+/** One more try when Telegram says how long to wait. Longer than half a minute = this call gives up and the database calls again. */
+const patient = (api: Api, wait: Wait): Api => async (method, payload, options) => {
+   try {
+      return await api(method, payload, options);
+   } catch (err) {
+      const s = retryAfter(why(err));
+      if (s === null || s > LONGEST_WAIT_S) throw err;
+      await wait(s * 1000 + 500);
+      return await api(method, payload, options);
+   }
+};
 
 const editOne = async (post: OpenPost, api: Api): Promise<'closed' | 'gone'> => {
    const place = { chat_id: post.chat_id, message_id: Number(post.message_id) };
@@ -113,10 +160,12 @@ const editOne = async (post: OpenPost, api: Api): Promise<'closed' | 'gone'> => 
 export const closePosts = async (
    svc: Svc,
    ids: string[],
-   deps: { api?: Api; wait?: (ms: number) => Promise<unknown> } = {}
+   deps: { api?: Api; wait?: Wait; now?: () => number } = {}
 ): Promise<{ ok: boolean; closed: number; description?: string }> => {
-   const api = deps.api ?? (callTelegramApi as Api);
-   const wait = deps.wait ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
+   const wait: Wait = deps.wait ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+   const api = patient(deps.api ?? (callTelegramApi as Api), wait);
+   const now = deps.now ?? Date.now;
+   const began = now();
    if (!ids.length) return { ok: true, closed: 0 };
    const { data, error } = await svc.from('admin_message_refs').select(COLUMNS).in('id', ids);
    if (error) return { ok: false, closed: 0, description: error.message };
@@ -125,7 +174,13 @@ export const closePosts = async (
    if (posts.some((p) => TAPPED_KINDS.has(p.kind))) await wait(4000);
    let closed = 0;
    let failed: string | null = null;
-   for (const post of posts) {
+   for (const [n, post] of posts.entries()) {
+      // One edit a second: Telegram counts them per group. The rest of a run that takes too long is done by the next call.
+      if (n > 0) await wait(1000);
+      if (now() - began > LONGEST_RUN_MS) {
+         failed = `${posts.length - n} left for the next call`;
+         break;
+      }
       let outcome: string;
       try {
          let tapped = false;
