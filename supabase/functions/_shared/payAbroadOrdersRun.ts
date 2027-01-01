@@ -83,7 +83,7 @@ export const problemText = (name: string, kind: Problem): string | null =>
  * written down like every message the team sends. Once an order and kind. Never throws, and never stops the order: a
  * message that did not go out only means the team nudges by hand.
  */
-const tell = async (svc: Svc, userId: string, key: string, text: string): Promise<void> => {
+export const tell = async (svc: Svc, userId: string, key: string, text: string): Promise<void> => {
    try {
       const token = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
       const base = (Deno.env.get('SUPABASE_URL') ?? '').trim();
@@ -105,7 +105,7 @@ const tell = async (svc: Svc, userId: string, key: string, text: string): Promis
    }
 };
 
-const nameOfUser = async (svc: Svc, userId: string): Promise<string> => {
+export const nameOfUser = async (svc: Svc, userId: string): Promise<string> => {
    const { data } = await svc.from('users').select('display_name, username').eq('id', userId).maybeSingle();
    return String(data?.display_name || data?.username || 'there');
 };
