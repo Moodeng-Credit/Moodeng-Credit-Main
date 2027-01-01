@@ -132,7 +132,6 @@ const APPROVED = {
 const NEW = { ...APPROVED, isWorldId: 'INACTIVE' };
 const VERIFIED = { ...APPROVED, isWorldId: 'ACTIVE', isDidit: 'ACTIVE' };
 const FLOW = {
-   showReferralStep: false,
    showBorrowerContextStep: false,
    bioPage: 1,
    showContactsStep: false,
@@ -169,7 +168,6 @@ const open = async (user: object, extra: Record<string, unknown> = {}) => {
       onAutoSubmitStarted: vi.fn(),
       isSubmitting: false,
       availableCreditLimit: 15,
-      offersInviteCode: false,
       requireBorrowerContextStep: false,
       loanFlow: 'approval',
       ...extra

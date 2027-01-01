@@ -188,7 +188,6 @@ const modalProps = (extra: Record<string, unknown> = {}) => ({
    handleSubmit: vi.fn(),
    isSubmitting: false,
    availableCreditLimit: 20,
-   offersInviteCode: false,
    requireBorrowerContextStep: false,
    // Approved through the call flow already: no call to book at the send.
    loanFlow: 'approval',
@@ -481,7 +480,6 @@ describe('papers step: a send before the open-time answer came', () => {
 describe('papers step: back after a reload (draft resume)', () => {
    const resume = {
       flow: {
-         showReferralStep: false,
          showBorrowerContextStep: false,
          bioPage: 1,
          showContactsStep: false,

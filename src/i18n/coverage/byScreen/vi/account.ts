@@ -1,5 +1,11 @@
 // Vietnamese for the "account" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viAccount: Record<string, string> = {
+   'Invite code': 'Mã mời',
+   'Add who invited you': 'Thêm người đã mời bạn',
+   'Someone invited you': 'Đã có người mời bạn',
+   'Someone invited you already. There’s nothing to add.': 'Đã có người mời bạn rồi. Không cần thêm gì nữa.',
+   'Type the code first.': 'Hãy nhập mã trước.',
+   'Open Account, then Account settings.': 'Mở Tài khoản, rồi Cài đặt tài khoản.',
    'This email already has a Moodeng account. Log in with it instead?': 'Email này đã có tài khoản Moodeng. Đăng nhập bằng email này nhé?',
    'Please wait a minute before asking for another email.': 'Hãy chờ một phút trước khi yêu cầu gửi lại email.',
    'Could not save your email. Try again in a moment.': 'Không lưu được email của bạn. Hãy thử lại sau ít phút.',

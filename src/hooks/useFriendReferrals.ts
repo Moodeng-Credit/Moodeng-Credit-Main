@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import {
    clearPendingInvite,
@@ -9,6 +9,7 @@ import {
    getMyInviteCode,
    getMyRewards,
    getVouchersBlockedByOverdue,
+   hasAnyLoanRow,
    isAccountNewerThanInvite,
    readPendingInvite,
    redeemFriendInvite,
@@ -17,7 +18,9 @@ import {
    type VoucherReward
 } from '@/lib/friendReferrals';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
-import type { RootState } from '@/store/store';
+import { fetchUser } from '@/store/slices/authSlice';
+import type { AppDispatch, RootState } from '@/store/store';
+import { useIdTrackStatus } from '@/views/indonesia/idFlow';
 
 const rewardsKey = (userId: string) => ['friend-referrals', 'rewards', userId] as const;
 const inviteCodeKey = (userId: string) => ['friend-referrals', 'invite-code', userId] as const;
@@ -50,10 +53,10 @@ export function useFriendReferrals(enabled = true) {
 }
 
 /**
- * The loan form's code card is only for people nobody has invited yet: a team code (users.redeemed_referral_code_id) or
- * a friend's code both count. Held still while the form is open: a code added there must not start the form over.
+ * Did somebody invite them already: a team code (users.redeemed_referral_code_id) or a friend's code, both count.
+ * `has` undefined = not known (still asked, or the read failed).
  */
-export function useHasInviter(hasTeamCode: boolean, formOpen: boolean, enabled: boolean) {
+function useInviter(hasTeamCode: boolean, enabled: boolean): { has: boolean | undefined; isLoading: boolean } {
    const userId = useSelector((state: RootState) => state.auth?.user?.id) ?? '';
    const rewards = useQuery({
       queryKey: rewardsKey(userId),
@@ -61,14 +64,43 @@ export function useHasInviter(hasTeamCode: boolean, formOpen: boolean, enabled: 
       enabled: enabled && !hasTeamCode && Boolean(userId) && isSupabaseBrowserConfigured(),
       staleTime: 60_000
    });
-   const hasInviter = hasTeamCode || rewards.data?.wasReferred === true;
-   const [held, setHeld] = useState(hasInviter);
+   return { has: hasTeamCode || rewards.data?.wasReferred, isLoading: rewards.isLoading };
+}
 
-   useEffect(() => {
-      if (!formOpen) setHeld(hasInviter);
-   }, [formOpen, hasInviter]);
+/**
+ * The "Invite code" row of Account settings. 'ask' = a code can still be taken: the server's own rule (redeem_friend_invite,
+ * redeem_referral_code): nobody invited them yet and they never made a loan request. 'invited' = somebody did. null = no row
+ * (a loan, not a borrower here, turned down, or the read failed). 'asking' = not known yet.
+ */
+export type InviteRow = 'ask' | 'invited' | 'asking' | null;
+export function useInviteRow(): InviteRow {
+   const user = useSelector((state: RootState) => state.auth?.user);
+   const idTrack = useIdTrackStatus();
+   const mayHave =
+      user?.userRole === 'borrower' && user.loanAccessStatus !== 'rejected' && !idTrack.isLoading && !idTrack.isIndo;
+   const inviter = useInviter(Boolean(user?.hasReferral), mayHave);
+   const invited = inviter.has;
+   const loans = useQuery({
+      queryKey: ['friend-referrals', 'loan-rows', user?.id ?? ''] as const,
+      queryFn: hasAnyLoanRow,
+      enabled: mayHave && invited === false && isSupabaseBrowserConfigured(),
+      staleTime: 0
+   });
+   if (idTrack.isLoading) return 'asking';
+   if (!mayHave) return null;
+   if (invited) return 'invited';
+   if (invited === undefined) return inviter.isLoading ? 'asking' : null;
+   if (loans.isLoading) return 'asking';
+   return loans.data === false ? 'ask' : null;
+}
 
-   return held;
+/** After a code was taken: the row says so, and everything that reads the inviter. */
+export function useInviteTaken() {
+   const queryClient = useQueryClient();
+   const dispatch = useDispatch<AppDispatch>();
+   const userId = useSelector((state: RootState) => state.auth?.user?.id) ?? '';
+   return () =>
+      Promise.allSettled([dispatch(fetchUser()).unwrap(), queryClient.invalidateQueries({ queryKey: rewardsKey(userId) })]);
 }
 
 /**
