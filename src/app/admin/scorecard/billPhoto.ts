@@ -164,3 +164,10 @@ export function billMonthOf(photos: readonly BillPhoto[]): {
    const php = (b: BillPhoto | undefined) => (b ? billMonthPhp(b) : null);
    return { utilityPhp: php(utility), utility: utility?.kind ?? null, internetPhp: php(internet) };
 }
+
+/** Each water or electricity bill whose month is known, with that month's amount: to say next to what they typed. Pure. */
+export const utilityBills = (photos: readonly BillPhoto[]): Array<{ kind: BillKind; php: number }> =>
+   photos.flatMap((b) => {
+      const php = b.parts?.month ?? b.amountPhp;
+      return b.monthly && php && (b.kind === 'electricity' || b.kind === 'water') ? [{ kind: b.kind, php }] : [];
+   });

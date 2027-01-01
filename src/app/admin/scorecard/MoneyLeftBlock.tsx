@@ -14,10 +14,13 @@ import {
    householdText,
    unbroken
 } from '@/app/admin/scorecard/householdBudget';
+import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { payBoxOf } from '@/app/admin/scorecard/payBox';
+import { type PaperOf, PayBoxView } from '@/app/admin/scorecard/PayBoxView';
 import { Stat, StatGrid, StatGroup, TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
 
-// Opened under the evidence card's "Money left each month" row. At once: what is left after bills and after basics, and the
-// questions the sums raise. One tap further: what the sum is made of, one box for each amount with where it comes from (a
+// Opened under the evidence card's "Money left each month" row. At once: the pay as one box (PayBoxView.tsx), the questions the
+// sums raise, and what is left after bills and after basics. One tap further: what the sum is made of, one box for each amount with where it comes from (a
 // payslip, their history, a bill photo, or only their word), and who lives on the money. Drawn from householdBudget.ts; display only.
 
 const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'company', coop: 'co-op' } as const;
@@ -48,7 +51,11 @@ function linesOf(h: HouseholdBudget): Line[] {
       from: php == null ? 'not asked yet' : from
    });
    // They gave no amount: the one bill on file stands in for what we know.
-   const billsFrom = h.billsUsed.photo ? `one ${h.billsUsed.photo} bill, the rest not asked yet` : undefined;
+   const billsFrom = h.billsUsed.photo
+      ? `one ${h.billsUsed.photo} bill, the rest not asked yet`
+      : h.billsBeside
+        ? `they say; ${h.billsBeside}`
+        : undefined;
    const lines: Line[] = [
       {
          key: 'pay',
@@ -75,7 +82,7 @@ function linesOf(h: HouseholdBudget): Line[] {
       lines.push({
          key: 'needs',
          art: 'family',
-         label: `Basics for ${basicsFor(h)}`,
+         label: `Basics${h.kids ? ' and school' : ''} for ${basicsFor(h)}`,
          php: -h.needsPhp,
          text: unbroken(`${amount(-h.needsPhp)} to ${amount(-h.needsHighPhp)}`),
          from: basicsNote(h)
@@ -169,7 +176,22 @@ function Question({ text, id }: { text: string; id: string }) {
    );
 }
 
-export function MoneyLeftBlock({ household: h, narrow = false }: { household: HouseholdBudget; narrow?: boolean }) {
+export function MoneyLeftBlock({
+   household: h,
+   income = null,
+   man = false,
+   narrow = false,
+   paperOf
+}: {
+   household: HouseholdBudget;
+   /** Their payslips, for what is taken before the pay lands. */
+   income?: IncomePicture | null;
+   man?: boolean;
+   narrow?: boolean;
+   /** Opens the papers of an evidence row; undefined = it has none. */
+   paperOf?: PaperOf;
+}) {
+   const box = payBoxOf(h, income);
    const lines = linesOf(h);
    const loans = h.pay?.loans.length ? h.pay : null;
    /** What family costs is not known, so neither answer is worked out. */
@@ -234,8 +256,22 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
          ) : null}
       </>
    );
+   const ask =
+      h.payGap || h.flag || h.payPick?.ask ? (
+         <TileBox art="ask" name="ask" title="To ask" tone="butter">
+            <div className="space-y-2">
+               {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
+               {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
+               {h.flag ? (
+                  <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />
+               ) : null}
+            </div>
+         </TileBox>
+      ) : null;
    return (
       <div className="space-y-2" data-narrow={narrow || undefined} data-testid="scorecard-household">
+         {box ? <PayBoxView box={box} man={man} narrow={narrow} paperOf={paperOf} /> : null}
+         {ask}
          {h.payMonth != null ? (
             <AnswerPair>
                <Answer
@@ -253,23 +289,12 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                   low={h.leftAfterNeedsLow}
                   missing={notSure ?? 'kids not asked yet'}
                   name="after-basics"
-                  of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}`}
+                  of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}${h.kids ? ', with school' : ''}`}
                   php={h.leftAfterNeeds}
                   title={h.notAsked && h.leftAfterNeeds != null ? `Left before ${h.notAsked}` : 'Left after basics'}
                   tone="nori"
                />
             </AnswerPair>
-         ) : null}
-         {h.payGap || h.flag || h.payPick?.ask ? (
-            <TileBox art="ask" name="ask" title="To ask" tone="butter">
-               <div className="space-y-2">
-                  {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
-                  {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
-                  {h.flag ? (
-                     <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />
-                  ) : null}
-               </div>
-            </TileBox>
          ) : null}
          {/* No pay known: no sum and no answers, so there is nothing to keep this behind. */}
          {h.payMonth != null ? <MoreDetail>{later}</MoreDetail> : later}
