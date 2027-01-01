@@ -53,7 +53,7 @@ export const LIBRARY_FILES: Library[] = [
          'redux-persist': { leaveOut: /^(createMigrate|persistCombineReducers|purgeStoredState)$/ },
          'redux-persist/integration/react': {},
          'redux-persist/lib/storage': {},
-         // For a server, for <Suspense>, and many questions at once: 3 KB.
+         // For a server, for <Suspense>, and many questions at once: 2 KB.
          '@tanstack/react-query': {
             leaveOut: /^(HydrationBoundary|hydrate|dehydrate|experimental_\w+|use\w*Suspense\w+|useQueries|QueriesObserver)$/
          }
