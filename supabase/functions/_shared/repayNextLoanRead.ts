@@ -6,6 +6,7 @@ import { claimedIncome, isPlacedBand, withSaidPay } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { chatFetch } from './mainAi.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
@@ -222,6 +223,7 @@ const askDeepSeek = async (apiKey: string, userContent: string, definitions = fa
          return null;
       }
       const body = await res.json();
+      logAiUsage('repay_next_loan', MODEL, chatTokens(body));
       return JSON.parse(body?.choices?.[0]?.message?.content ?? '{}') as Read;
    } finally {
       clearTimeout(timer);
