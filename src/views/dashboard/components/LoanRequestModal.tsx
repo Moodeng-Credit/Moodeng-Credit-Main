@@ -45,6 +45,7 @@ import { currentSentences } from '@/i18n/sentences';
 import { LettersLeftLabel, LettersMissingLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
 import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
+import { useEarlierJob } from '@/lib/earlierAnswers';
 import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '@/lib/incomeDocSteps';
@@ -1421,6 +1422,8 @@ export default function LoanRequestModal({
    }, [isOpen, contactsBeforeFront, contactsUnknown, showContactsStep]);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
+   // She typed it in the interview: shown there with "Still right?" (src/lib/earlierAnswers.ts).
+   const earlierJob = useEarlierJob(user.id, isOpen && needsJobStep);
 
    // The real, path-aware list of steps for THIS borrower — drives the progress rail so the dot
    // count and "Step X of Y" match exactly what they'll go through.
@@ -3127,7 +3130,13 @@ export default function LoanRequestModal({
                   onSubmitted={handleLoanAccessSubmitted}
                />
             ) : showJobStep ? (
-               <JobStep initialValue={borrowerContext.profession ?? ''} onBack={handleJobStepBack} onSave={handleJobStepSave} />
+               <JobStep
+                  earlier={earlierJob}
+                  initialValue={borrowerContext.profession ?? ''}
+                  looking={earlierJob === undefined}
+                  onBack={handleJobStepBack}
+                  onSave={handleJobStepSave}
+               />
             ) : showContactsStep ? (
                <ContactsStep
                   requireAllLines={!user.hasMessengerLink || !user.whatsappVerified}
