@@ -1,4 +1,4 @@
--- Tests for 20270103110000_kids_in_school on ONE throwaway local database: stand-ins, the two "About you" migrations as they are, this one twice, then
+-- Tests for 20270103120000_kids_in_school on ONE throwaway local database: stand-ins, the two "About you" migrations as they are, this one twice, then
 -- the checks. Made-up people only. Run from the repo root: createdb x && psql -X -v ON_ERROR_STOP=1 -d x -f supabase/tests/kids_in_school.test.sql
 \set ON_ERROR_STOP 1
 set client_min_messages = warning;
@@ -19,8 +19,8 @@ set check_function_bodies = on;
 \i supabase/migrations/20261124230000_about_you_card.sql
 \i supabase/migrations/20261214180000_about_family_size.sql
 insert into public.users (id) select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 3) n;
-\i supabase/migrations/20270103110000_kids_in_school.sql
-\i supabase/migrations/20270103110000_kids_in_school.sql
+\i supabase/migrations/20270103120000_kids_in_school.sql
+\i supabase/migrations/20270103120000_kids_in_school.sql
 
 create function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 -- One call as somebody; the answer, or ERR and its code.

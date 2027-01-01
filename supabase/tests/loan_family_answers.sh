@@ -20,7 +20,7 @@ create table public.users (id uuid primary key,
   about_gender text check (about_gender in ('female', 'male')), about_age smallint check (about_age between 18 and 99),
   about_kids smallint check (about_kids between 0 and 20), about_others smallint check (about_others between 0 and 20),
   about_you_at timestamptz, about_others_at timestamptz,
-  -- The newest save_about_you writes these too (20270103110000).
+  -- The newest save_about_you writes these too (20270103120000).
   about_kids_in_school smallint check (about_kids_in_school between 0 and 20), about_kids_in_school_at timestamptz);
 create table public.loans (id uuid primary key default gen_random_uuid(), borrower_user_id uuid references public.users (id),
   loan_amount numeric not null, loan_status text default 'Requested', funded_at timestamptz, on_hold_since timestamptz, created_at timestamptz default now());

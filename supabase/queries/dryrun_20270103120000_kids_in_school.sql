@@ -1,4 +1,4 @@
--- DRY RUN of 20270103110000_kids_in_school. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is rolled
+-- DRY RUN of 20270103120000_kids_in_school. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is rolled
 -- back and the answer comes back in the error text. Only counts, never a name or an amount.
 --
 -- It runs the whole migration and then, as 25 real people with kids, saves "About you" again with their own answers. "tried" = how many. MUST hold:
