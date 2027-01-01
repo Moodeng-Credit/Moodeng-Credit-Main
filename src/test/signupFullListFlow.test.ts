@@ -6,6 +6,12 @@ import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { answerLines } from '@/app/admin/incomeCheck/incomeCheckModel';
+import { CARD_COPY, cardSub, cardTitle, UI } from '@/app/screen/intake/copy';
+import { indonesianByScreen } from '@/i18n/coverage/byScreen/id';
+import { thaiByScreen } from '@/i18n/coverage/byScreen/th';
+import { vietnameseByScreen } from '@/i18n/coverage/byScreen/vi';
+
 import IntakeFlow from '@/app/screen/intake/IntakeFlow';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -123,13 +129,13 @@ describe('sign-up full list (mounted, evidence off)', () => {
       await settle(800);
       expect(api.saveIntakeCard).toHaveBeenCalledWith(TOKEN, 'jobstart', '4to12');
       expect(api.saveEvidence).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('How much comes in each month?');
+      expect(container.textContent).toContain('Your pay in a month, before deductions');
    });
 
    it('a saved draft with it resumes past it', async () => {
       await mount(boot({ ...UP_TO_START, jobstart: 'gt12' }));
       await settle();
-      expect(container.textContent).toContain('How much comes in each month?');
+      expect(container.textContent).toContain('Your pay in a month, before deductions');
       expect(container.textContent).not.toContain('When did you start this job?');
    });
 
@@ -143,6 +149,31 @@ describe('sign-up full list (mounted, evidence off)', () => {
       await settle();
       expect(container.textContent).not.toContain('Hours a day');
       expect(container.textContent).not.toContain('When did you start this job?');
-      expect(container.textContent).toContain('How much comes in each month?');
+      expect(container.textContent).toContain('Your pay in a month, before deductions');
+   });
+});
+
+// 2027-01-02: two questions whose words made honest people answer differently. Only the words changed.
+describe('the pay question and the debts question', () => {
+   it('a job is asked for pay before deductions; everyone else as before', () => {
+      expect(cardTitle('band', { work: 'job' }, 'en')).toBe('Your pay in a month, before deductions');
+      expect(cardSub('band', 'en', { work: 'job' })).toContain('The bigger number on your payslip.');
+      expect(cardTitle('band', { work: 'sell' }, 'en')).toBe('After costs, about how much is left for you?');
+      for (const work of ['family', 'student', 'none'] as const) expect(cardTitle('band', { work }, 'en')).toBe('How much comes in each month?');
+   });
+   it('debts name a lending app and pay-later, and what the list after "Yes" still has', () => {
+      expect(cardTitle('debts', { work: 'job' }, 'en')).toBe('Do you still pay any loan, lending app or pay-later?');
+      expect(cardSub('debts', 'en')).toBe('Money you owe family, a friend or a store counts too.');
+   });
+   it('the new lines are there in Indonesian, Thai and Vietnamese', () => {
+      for (const list of [indonesianByScreen, thaiByScreen, vietnameseByScreen] as Record<string, string>[])
+         for (const text of [UI.payTitle.en, UI.paySub.en, UI.keptMonth.en, CARD_COPY.debts.title.en, CARD_COPY.debts.sub!.en])
+            expect(list[text], text).toBeTruthy();
+   });
+   it('the team sees one name for older and newer answers, and how it was asked', () => {
+      const lines = answerLines({ work: 'job', band: 'b14', debts: { has: 'no', who: [], monthly: null, late: null } }, {}, null);
+      const band = lines.find((l) => l.card === 'band');
+      expect(band?.title).toBe('Pay in a month');
+      expect(lines.find((l) => l.card === 'debts')?.title).toBe('Loans and debts');
    });
 });

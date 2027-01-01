@@ -1,5 +1,10 @@
 // Vietnamese for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viScreen: Record<string, string> = {
+   'Your pay in a month, before deductions': 'Lương của bạn trong một tháng, trước khi trừ các khoản',
+   'The bigger number on your payslip. Your best guess is fine.': 'Con số lớn hơn trên phiếu lương của bạn. Ước lượng là được.',
+   'Do you still pay any loan, lending app or pay-later?': 'Bạn có còn đang trả khoản vay, ứng dụng cho vay hoặc mua trước trả sau nào không?',
+   'Money you owe family, a friend or a store counts too.': 'Tiền bạn nợ gia đình, bạn bè hoặc cửa hàng cũng tính.',
+   'After your costs, how much is left for you in a month?': 'Sau khi trừ chi phí, mỗi tháng bạn còn lại bao nhiêu?',
    'Your answers are saved. Press Back again to leave.': 'Câu trả lời đã được lưu. Nhấn Quay lại lần nữa để thoát.',
    'This answer is not sent yet. Press Back again to go back without it.': 'Câu trả lời này chưa được gửi. Nhấn Quay lại lần nữa để bỏ qua.',
    'Could not start. Check your connection and tap Start again.': 'Không bắt đầu được. Kiểm tra mạng rồi nhấn Bắt đầu lần nữa.',
@@ -338,8 +343,6 @@ export const viScreen: Record<string, string> = {
    'Electricity, water, internet, phone.': 'Điện, nước, internet, điện thoại.',
    'Who pays the bills where you live?': 'Ai trả hóa đơn ở nơi bạn sống?',
    'Is any bill late right now?': 'Hiện có hóa đơn nào bị trễ không?',
-   'Do you owe money to anyone right now?': 'Hiện bạn có đang nợ tiền ai không?',
-   'So your loan fits you.': 'Để khoản vay phù hợp với bạn.',
    'Show one bill': 'Cho xem một hóa đơn',
    'Any recent bill with your name or address.': 'Hóa đơn gần đây bất kỳ có tên hoặc địa chỉ của bạn.',
    'Show your last 30 days in GCash': 'Cho xem 30 ngày gần nhất của bạn trong GCash',
@@ -469,7 +472,6 @@ export const viScreen: Record<string, string> = {
    'From 0 to 1,000': 'Từ 0 đến 1,000',
    'Sales each month': 'Doanh số mỗi tháng',
    'After costs, about how much is left for you?': 'Sau khi trừ chi phí, bạn còn lại khoảng bao nhiêu?',
-   'About how much do you keep each month?': 'Mỗi tháng bạn giữ lại khoảng bao nhiêu?',
    'Add the other account': 'Thêm tài khoản kia',
    'Other lending apps': 'Ứng dụng cho vay khác',
    'Why add Moodeng?': 'Sao bạn muốn thêm Moodeng?',
