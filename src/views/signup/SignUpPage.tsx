@@ -79,7 +79,7 @@ export default function SignUpPage() {
    const [searchParams] = useSearchParams();
    // "Who invited you?" is no longer the first screen (George, 2026-12-28: about 1 in 5 left there, almost nobody typed
    // a code). A link still carries its code (/sign-up?ref=MAHJID is parked here); a typed code is behind the small
-   // "Have an invite code?" link on the sign-up screen, and the loan form asks everyone else.
+   // "Have an invite code?" link on the sign-up screen, and Account settings has it for later.
    const [offerCode, setOfferCode] = useState(() => {
       const ref = cleanInviteInput(searchParams.get('ref') ?? searchParams.get('code') ?? '');
       if (ref.length >= 2) {

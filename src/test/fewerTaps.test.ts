@@ -54,12 +54,6 @@ const onClose = vi.fn();
 const send = vi.fn((event: FormEvent) => event.preventDefault());
 const text = () => host.textContent ?? '';
 const settle = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
-const tap = async (words: string) => {
-   const el = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(words));
-   if (!el) throw new Error(`no "${words}" in: ${text()}`);
-   await act(async () => el.click());
-   await settle();
-};
 const open = async (extra: Record<string, unknown> = {}) => {
    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
    const noop = () => undefined;

@@ -98,8 +98,8 @@ export default function InviteCodeCard({ row, onBack }: { row: InviteRow; onBack
                      autoCapitalize="characters"
                      autoComplete="off"
                      autoCorrect="off"
-                     className={`min-h-[56px] w-full rounded-[16px] border-2 bg-white px-4 text-center text-[21px] font-extrabold uppercase tracking-[0.06em] text-[#3b2f4a] outline-none placeholder:text-[17px] placeholder:font-semibold placeholder:normal-case placeholder:tracking-normal placeholder:text-[#8d809c] focus:border-[#6b55f7] dark:bg-[#1a1326] dark:text-[#f5f0ff] dark:placeholder:text-[#8f82a1] ${
-                        problem ? 'border-[#c0392b] dark:border-[#ff9d92]' : 'border-[#d9cfe6] dark:border-[#3a2d4f]'
+                     className={`min-h-[56px] w-full rounded-[16px] border-2 bg-white px-4 text-center text-[21px] font-extrabold uppercase tracking-[0.06em] text-[#3b2f4a] outline-none placeholder:text-[17px] placeholder:font-semibold placeholder:normal-case placeholder:tracking-normal placeholder:text-[#7b6e8b] dark:bg-[#1a1326] dark:text-[#f5f0ff] dark:placeholder:text-[#8f82a1] ${
+                        problem ? 'border-[#c0392b] dark:border-[#ff9d92]' : 'border-[#d9cfe6] focus:border-[#6b55f7] dark:border-[#3a2d4f]'
                      }`}
                      data-testid="invite-code-box"
                      enterKeyHint="go"

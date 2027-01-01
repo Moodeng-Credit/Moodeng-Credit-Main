@@ -441,7 +441,7 @@ Reached only from the Dashboard's **Withdraw your USDC** card (not a nav tab). F
 
 From the **Request Board** tab, tap **Apply For A Loan** to open the application.
 
-1. Eligible verified borrowers first see an **Invited by someone?** step — a referral code field with **Apply code**, or **Continue to application** if you don't have one. A code only records who invited them; it does not change the credit limit. It's optional.
+1. The loan form has no invite or referral code. A code goes in **Account settings → Invite code** (it only records who invited them; it does not change the credit limit). It's optional, and only possible before their first loan request.
 2. If you're not verified yet, you'll be prompted to **Verify Yourself** first.
 3. Then the terms: **Borrow Amount** (filled in with your **Current Limit**; you can borrow less). In the Philippines **Set Repayment Amount** (the amount + a flat 10%, e.g. $15 → $16.50) and **Set Repayment Date** (30 days) are filled in for you and can't be changed. Then **Reason For Borrowing**. The reason must be **at least 40 characters and written in English** — lenders are in the US and Europe, so Tagalog or Taglish is not accepted and the form won't move on until it's rewritten. The field checks as you type and says what's missing; Mecha can translate it or help word it. Submit with **Make Your Request**.
 4. First-time borrowers also fill in a short bio (friendly name, optional photo, work type, payday window, income/expenses) — this is the same **Bio Info** editable later from Account Settings. The free-text **Describe your situation** answer also needs to be in English; the job title itself can use the local term (sari-sari store owner, jeepney driver).
@@ -681,9 +681,9 @@ They aren't verified yet. Tapping the greyed button now shakes it and highlights
 
 ## Where do I put a referral code?
 
-- Referral codes are entered at the **start of the loan application**: from the Request Board, tap to apply for a loan, and the first step asks for a referral code — type it and tap **Apply code**. (The step only appears for verified borrowers.)
+- In **Account settings → Invite code**: type the code and tap **Apply code**. Do it before your first loan request; after that a code can't be added and the row is gone.
 - What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): the first loan is small either way (never name the amount).
-- If a user doesn't have a code, they just tap **Continue to application** — the code is optional and there's no penalty for skipping it.
+- If a user doesn't have a code, there is nothing to do: the code is optional.
 
 ## "Can I use Coins.ph?"
 
