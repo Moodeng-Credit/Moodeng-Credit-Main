@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { askBackupTiny, backupKey, backupUnusable } from './backupReader.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -84,6 +85,8 @@ const askTiny = async (key: string): Promise<CreditAnswer> => {
          })
       });
       const body = res.ok ? '' : await res.text().catch(() => '');
+      // The hourly "Say ok" is paid for too.
+      if (res.ok) logAiUsage('credit_ping', GEMINI_MODEL, geminiTokens(await res.json().catch(() => null)));
       const answer = creditAnswer(res.status, body);
       // So a refused question (our mistake) is told apart from an overloaded Gemini in the function log.
       if (answer === 'unknown') console.warn(`gemini credit: no answer, ${res.status} ${body.replace(/\s+/g, ' ').slice(0, 200)}`);

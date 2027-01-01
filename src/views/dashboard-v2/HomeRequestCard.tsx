@@ -85,6 +85,7 @@ export default function HomeRequestCard({
                language={language}
                onAction={act}
                onDismiss={request.stage === 'draft' ? home.dismiss : undefined}
+               onOpen={act}
                request={request}
             />
          ) : null}

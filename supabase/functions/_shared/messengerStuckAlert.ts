@@ -54,7 +54,17 @@ export type EmailOutcome = 'sent' | 'failed' | 'no_email' | 'telegram_sent' | 't
 
 // Another account with the same email (one of the two a guest sign-up whose typed email it is):
 // same_email_accounts. Usually the person signed in again by email and got a second account.
-export type TwinAccount = { id: string; username: string | null; messenger_verified_at: string | null; is_guest: boolean };
+// Or (`via: 'messenger'`, refusedTwin below) the account whose Facebook this one's code was sent from.
+export type TwinAccount = {
+   id: string;
+   username: string | null;
+   messenger_verified_at: string | null;
+   is_guest: boolean;
+   /** Their name, when we have it: the post says whose second account this is. */
+   display_name?: string | null;
+   /** How we know it is the same person. Not set = the same email. */
+   via?: 'email' | 'messenger';
+};
 
 // Lenders are skipped like in sendpulse-messenger-verify (explicit 'lender' only — some real
 // borrowers still have a NULL role). Banned/blocked accounts can't borrow, so no point chasing them.
@@ -86,6 +96,9 @@ export const connectedTwin = (twins: TwinAccount[] | null | undefined) => (twins
 const twinLine = (twin: TwinAccount) => {
    const handle = twin.username ? `@${twin.username}` : 'another account';
    const kind = twin.is_guest ? 'guest account (Facebook-browser sign-up)' : 'account';
+   if (twin.via === 'messenger') {
+      return `👯 Same person as ${handle}: they sent this code from the Facebook that is connected to that ${kind}, and our bot told them to sign in there. Nothing to do unless they write in.`;
+   }
    return twin.messenger_verified_at
       ? `👯 Same person as ${handle}: that ${kind} has the same email and Facebook IS connected. Nothing to do unless they write in.`
       : `👯 Same email as ${handle}'s ${kind}, probably the same person.`;
@@ -101,11 +114,18 @@ export const buildMessengerStuckAlert = (
    const who = [borrower.username ? `@${borrower.username}` : null, borrower.email].filter(Boolean).join(' · ');
    const minutes = Math.max(1, Math.round((now - Date.parse(code.created_at)) / 60_000));
    const duplicate = Boolean(twin?.messenger_verified_at);
+   // Whose second account: the name of the account that has Facebook. The first lines have a rule each in
+   // public.team_post_rules ("Facebook not confirmed" = NEEDS YOU, "Second account" = nobody has to act): change one
+   // here = change it there.
+   const owner = twin?.display_name?.trim() || (twin?.username ? `@${twin.username}` : borrowerName(borrower));
    return [
-      duplicate ? `👯 Second account — ${borrowerName(borrower)}` : `📵 Facebook not confirmed — ${borrowerName(borrower)}`,
+      duplicate ? `👯 Second account of ${owner}` : `📵 Facebook not confirmed — ${borrowerName(borrower)}`,
       twin ? twinLine(twin) : null,
       who || null,
-      `Tapped "Verify via Messenger" ${minutes} min ago (code ${code.code}), and our bot never heard from them.`,
+      // The bot did hear from them when it refused their code: only say "never heard" when that is true.
+      duplicate && twin?.via === 'messenger'
+         ? `Tapped "Verify via Messenger" ${minutes} min ago (code ${code.code}).`
+         : `Tapped "Verify via Messenger" ${minutes} min ago (code ${code.code}), and our bot never heard from them.`,
       code.suggested_contact_name ? `🤔 Possible match: "${code.suggested_contact_name}" messaged the Page without a code.` : null,
       EMAIL_LINE[email],
       duplicate ? null : 'If they stay stuck, find them in the Page inbox. Once you have them, tap ✅ Mark Facebook verified.'
@@ -233,6 +253,45 @@ export const messengerVerifiedStamp = (name: string, by: string, facebookName?: 
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
+
+/**
+ * The account whose Facebook this account's code came from. Our bot refuses such a code (one Messenger = one account,
+ * messengerOneAccount.ts) and saves the refusal as duplicate_account_events 'messenger_refused'. That is a second
+ * account of the same person, also when the two emails differ (same_email_accounts does not find those). Only while
+ * the other account still has its Facebook connected. Could not check = null, so the post goes out as before.
+ */
+export const refusedTwin = async (supabase: SupabaseClient, userId: string): Promise<TwinAccount | null> => {
+   const { data: refusals, error } = await supabase
+      .from('duplicate_account_events')
+      .select('other_user_id, created_at')
+      .eq('user_id', userId)
+      .eq('kind', 'messenger_refused')
+      .order('created_at', { ascending: false })
+      .limit(5);
+   if (error) console.error('messenger-stuck-alerts: refusal lookup failed', error.message);
+   const ids = ((refusals ?? []) as { other_user_id: string | null }[]).map((r) => r.other_user_id).filter((id): id is string => Boolean(id));
+   if (error || !ids.length) return null;
+
+   const { data: owners, error: ownersError } = await supabase
+      .from('users')
+      .select('id, username, display_name, email, messenger_verified_at')
+      .in('id', ids)
+      .not('messenger_verified_at', 'is', null);
+   if (ownersError) console.error('messenger-stuck-alerts: refusal owner lookup failed', ownersError.message);
+   type Owner = { id: string; username: string | null; display_name: string | null; email: string | null; messenger_verified_at: string | null };
+   const byId = new Map(((owners ?? []) as Owner[]).map((o) => [o.id, o]));
+   // The newest refusal whose account still has Facebook.
+   const owner = ids.map((id) => byId.get(id)).find((o): o is Owner => Boolean(o?.messenger_verified_at));
+   if (!owner) return null;
+   return {
+      id: owner.id,
+      username: owner.username,
+      display_name: owner.display_name,
+      messenger_verified_at: owner.messenger_verified_at,
+      is_guest: /^guest_[^@]+@moodeng\.app$/i.test((owner.email ?? '').trim()),
+      via: 'messenger'
+   };
+};
 
 /** Did the "finish signing up" email reach them in the last hours? Could not check = no, so they get the help as before. */
 export const emailedLately = async (supabase: SupabaseClient, userId: string, now = Date.now()): Promise<boolean> => {

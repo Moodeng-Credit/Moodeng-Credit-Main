@@ -19,7 +19,8 @@ import { oldLoanLeft, PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
 import { DAY_MIN, HOUR_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
-import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
+import { pingReplyWait } from './replyWaitCard.ts';
+import { alertTeam, postToTicket } from './supportTickets.ts';
 import { smartAckText } from './messengerSmartAck.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -288,11 +289,13 @@ export const buildMessengerPing = (opts: {
    const head = opts.startsConversation ? `💬 New Messenger chat from ${who}` : `💬 ${who} on Messenger`;
    // A photo arrives as a long Facebook CDN link; the 📎 line already says there's one.
    const body = opts.body.replace(/https:\/\/\S*fbcdn\.net\S*/g, '').replace(/\n{2,}/g, '\n').trim();
-   const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}${opts.closed ? `${CLOSED_LINES[opts.closed]}\n` : ''}Reply from the Discord ticket or the Page inbox.`;
+   const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}${opts.closed ? `${CLOSED_LINES[opts.closed]}\n` : ''}Reply in the Page inbox.`;
    const keyboard: TelegramInlineKeyboard = [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]];
    if (opts.borrower) keyboard.push([{ text: '👤 Borrower in admin', url: adminUserUrl(opts.borrower.id, opts.borrower.username) }]);
    if (opts.incomeDoc) keyboard.push([{ text: '📄 Income docs', url: INCOME_DOCS_ADMIN_URL }]);
-   return { text, keyboard };
+   /** What stands under the message, for the card with more than one (replyWaitCard.ts). */
+   const under = [opts.incomeDoc, opts.closed ? CLOSED_LINES[opts.closed] : null, 'Reply in the Page inbox.'].filter((l): l is string => Boolean(l));
+   return { text, keyboard, under };
 };
 
 // "It's not working" in English or Filipino/Taglish: the person is stuck somewhere in the app.
@@ -380,7 +383,7 @@ const maybeAlertStuck = async (svc: Svc, conversationId: string, borrower: Borro
    await alertTeam(svc, `🆘 ${who} says something isn't working:\n> ${body.slice(0, 300)}\n\nWhere they are:\n${journey}`, [
       [{ text: '👤 Borrower in admin', url: adminUserUrl(borrower.id, borrower.username) }],
       [{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]
-   ]);
+   ], { user: borrower.id, name: borrower.display_name });
 };
 
 const RECENT_REPLY_MS = 30 * 60 * 1000;
@@ -523,12 +526,21 @@ export const openMessengerTicket = async (
       // The ticket couldn't be posted: still make sure someone sees it.
       await alertTeam(
          svc,
-         `💬 Messenger message from ${input.facebookName ?? 'someone'} couldn't reach the Discord support ticket:\n> ${body.slice(0, 500)}\nAnswer in the Page inbox.`,
+         `💬 Messenger message from ${input.facebookName ?? 'someone'} couldn't be saved as a ticket:\n> ${body.slice(0, 500)}\nAnswer in the Page inbox.`,
          [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]]
       );
    } else {
       const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc, closed: closed.state });
-      await pingTeam(svc, ping.text, ping.keyboard, 'messenger_alert_chat_id');
+      await pingReplyWait(svc, {
+         contactId: input.contactId,
+         userId: borrower?.id ?? null,
+         name: borrower?.display_name?.trim() || input.facebookName || borrower?.username || null,
+         text: input.text,
+         hasFile: input.hasAttachment,
+         at: input.at,
+         ping,
+         under: ping.under
+      });
    }
    if (borrower && !input.hidden && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
 

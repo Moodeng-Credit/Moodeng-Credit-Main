@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { useKept } from '@/lib/keptField';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 /**
@@ -16,7 +17,7 @@ export default function JobStep({
    // Saves the job; rejects with a message to show when it didn't save.
    onSave: (job: string) => Promise<void>;
 }) {
-   const [job, setJob] = useState(initialValue);
+   const [job, setJob] = useKept('loan:job', initialValue);
    const [saving, setSaving] = useState(false);
    const [error, setError] = useState('');
    const ready = job.trim().length >= 3;

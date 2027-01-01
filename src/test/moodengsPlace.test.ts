@@ -88,11 +88,12 @@ describe('the list and the trophies', () => {
       expect(at(5)).toEqual(['1', '3', '5', '10?']);
       expect(at(12)).toEqual(['1', '3', '5', '10']);
    });
-   it('every picture is in the app, and the things for the room stay under 100 KB together', () => {
+   it('every picture is in the app: no thing over 15 KB, all 22 under 210 KB (only what is hers is loaded in the room)', () => {
       const file = (src: string) => `public${src}`;
       const pics = [...new Set(ROOM_IDS.flatMap((id) => [ROOM_ART(id), roomPieceArt(id)]))].map(file);
       for (const f of [...pics, ...trophies(10, 'en').map((t) => file(t.art)), file(ROOM_ART('bg'))]) expect(existsSync(f), f).toBe(true);
-      expect(pics.reduce((n, f) => n + statSync(f).size, 0)).toBeLessThan(100 * 1024);
+      for (const f of pics) expect(statSync(f).size, f).toBeLessThanOrEqual(15 * 1024);
+      expect(pics.reduce((n, f) => n + statSync(f).size, 0)).toBeLessThan(210 * 1024);
       expect(statSync(file(ROOM_ART('bg'))).size).toBeLessThan(100 * 1024);
    });
    it("the dashboard's way in pulls in no room code or picture", () => {
@@ -165,8 +166,8 @@ describe('her place, mounted', () => {
       for (let i = 0; i < 8; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
    };
    const Place = ({ best }: { best: number | null }) => {
-      const { room } = useRoom();
-      return createElement(WaitHubView, { phpRate: 58.5, room, bestStreak: best }) as ReactElement;
+      const { pending, room } = useRoom();
+      return createElement(WaitHubView, { phpRate: 58.5, room, roomPending: pending, bestStreak: best }) as ReactElement;
    };
    const mount = async (presets: string[], best: number | null = 0, change?: (api: PandesalApi) => Partial<PandesalApi>) => {
       const world = makeWorld(...presets);
@@ -202,10 +203,31 @@ describe('her place, mounted', () => {
       expect(host.querySelector('[data-feet]')).toBeTruthy();
       expect(w.events.some((e) => e.kind.startsWith('room_'))).toBe(false);
    });
+   it('a slow read of her room holds nothing up: the page is there, her things come into the painted room', async () => {
+      let answer: () => void = () => {};
+      const wait = new Promise<void>((r) => {
+         answer = r;
+      });
+      const w = await mount(['room'], 0, (api) => ({ wardrobe: () => wait.then(() => api.wardrobe()) }));
+      expect(host.querySelector('[data-room] .room-bg')).toBeTruthy();
+      expect(host.querySelector('[data-testid=hub-feed]')).toBeTruthy();
+      expect(host.querySelector('[data-tile=bakery]')).toBeTruthy();
+      expect(host.querySelector('[data-roomwait]')).toBeTruthy();
+      expect(host.querySelector('[data-roomlist]')).toBeNull();
+      expect(w.events.some((e) => e.kind.startsWith('room_'))).toBe(false);
+      const scene = host.querySelector('[data-room]');
+      answer();
+      await flush();
+      expect(host.querySelector('[data-room]')).toBe(scene);
+      expect(host.querySelector('[data-roomwait]')).toBeNull();
+      expect(host.querySelector('[data-roomlist]')).toBeTruthy();
+   });
    it('everything the hub offered is still there, plus the races and her wardrobe', async () => {
       const w = await mount(['room']);
       const tiles = [...host.querySelectorAll('[data-tile]')].map((e) => e.getAttribute('data-tile'));
-      expect(tiles).toEqual(['races', 'wardrobe', 'jar', 'quiz', 'play', 'board', 'bakery']);
+      // (the days she played are the strip in the daily card; that page opens from its list)
+      expect(tiles).toEqual(['races', 'wardrobe', 'jar', 'quiz', 'board', 'bakery']);
+      expect(host.querySelector('[data-feet]')).toBeNull();
       expect(host.querySelector('[data-testid=hub-feed]')).toBeTruthy();
       expect(pieces()).toEqual([]);
       expect(w.events.filter((e) => e.kind === 'room_open')).toEqual([{ kind: 'room_open', count: 0 }]);
@@ -218,6 +240,9 @@ describe('her place, mounted', () => {
       await tap('[data-testid=room-yes]');
       expect(w.spend).toBe(34);
       expect(pieces()).toEqual(['mat']);
+      // (it waits for the room to be in view, then drops into its place)
+      for (let i = 0; i < 60 && !host.querySelector('[data-piece=mat].in'); i++)
+         await act(async () => void (await new Promise((ok) => setTimeout(ok, 50))));
       expect(host.querySelector('[data-room]')?.textContent).toContain('Thank you! Look at my room.');
       expect(host.querySelector('[data-roomrow=mat]')?.getAttribute('data-state')).toBe('owned');
       expect(host.querySelector('[data-roomspend]')?.textContent).toBe('Pandesal to spend: 34');

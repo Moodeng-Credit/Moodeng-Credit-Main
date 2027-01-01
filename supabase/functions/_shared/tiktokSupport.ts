@@ -54,7 +54,7 @@ export const tiktokTicketContext = (opts: { name: string | null; username: strin
 export const buildTikTokPing = (opts: { name: string | null; username: string | null; body: string; startsConversation: boolean }) => {
    const who = [opts.name ?? 'Someone', opts.username ? `@${opts.username}` : null].filter(Boolean).join(' ');
    const head = opts.startsConversation ? `🎵 New TikTok chat from ${who}` : `🎵 ${who} on TikTok`;
-   const text = `${head}:\n> ${opts.body.slice(0, 800)}\nReply from the Discord ticket or SendPulse.`;
+   const text = `${head}:\n> ${opts.body.slice(0, 800)}\nReply in SendPulse.`;
    const keyboard: TelegramInlineKeyboard = [[{ text: '💬 Open SendPulse chats', url: TIKTOK_INBOX_URL }]];
    return { text, keyboard };
 };
@@ -89,7 +89,7 @@ export const openTikTokTicket = async (svc: Svc, input: { contactId: string; tex
    if (!posted) {
       await alertTeam(
          svc,
-         `🎵 TikTok message from ${name ?? 'someone'} couldn't reach the Discord support ticket:\n> ${body.slice(0, 500)}\nAnswer in SendPulse.`,
+         `🎵 TikTok message from ${name ?? 'someone'} couldn't be saved as a ticket:\n> ${body.slice(0, 500)}\nAnswer in SendPulse.`,
          [[{ text: '💬 Open SendPulse chats', url: TIKTOK_INBOX_URL }]]
       );
    } else {

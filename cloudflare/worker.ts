@@ -2,9 +2,10 @@
 // this code. Every other address comes here, and is answered by the rules in vercel.json (rules.ts).
 import config from '../vercel.json';
 import always from './always-headers.json';
+import { imageStrips, type StripsEnv } from './imageStrips';
 import { answerFor, partOf, type Rule } from './rules';
 
-type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> } };
+type Env = StripsEnv & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
 
 const RULES = config.routes as Rule[];
 
@@ -40,7 +41,9 @@ const video = async (request: Request, env: Env, url: URL, headers: Record<strin
 export default {
    async fetch(request: Request, env: Env): Promise<Response> {
       const url = new URL(request.url);
-      // The picture cutter was a Vercel function and did not move: say so plainly, never answer with the app's page.
+      // The picture cutter, for our own Supabase functions.
+      if (url.pathname === '/api/image-strips') return withHeaders(await imageStrips(request, env), {}, url);
+      // Nothing else lives under /api/: say so plainly, never answer with the app's page.
       if (url.pathname.startsWith('/api/')) return withHeaders(new Response('Not found', { status: 404 }), {}, url);
 
       const answer = answerFor(RULES, url.pathname, request.method);

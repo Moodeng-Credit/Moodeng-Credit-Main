@@ -109,6 +109,21 @@ export const TODAY_STRINGS = {
    spinGotLimit: { en: '+${a} limit', fil: '+${a} limit' },
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    hSpinGotLimit: { en: 'Limit boost', fil: 'Dagdag sa limit' },
+   // "This week" (2027-01-02): seven day marks, the nearest reward, the list. NEEDS A NATIVE SPEAKER CHECK (this block)
+   weekT: { en: 'This week', fil: 'Ngayong linggo' },
+   /** Monday to Sunday, one letter each, in this order */
+   weekLetters: { en: 'M T W T F S S', fil: 'L M M H B S L' },
+   weekToday: { en: 'Today', fil: 'Ngayon' },
+   weekAll: { en: 'See all rewards', fil: 'Tingnan lahat ng gantimpala' },
+   nearLuck: { en: '{n} more days this week: better luck on your spin', fil: '{n} araw pa ngayong linggo: mas swerte ang spin mo' },
+   nearLuck1: { en: '1 more day this week: better luck on your spin', fil: '1 araw pa ngayong linggo: mas swerte ang spin mo' },
+   nearTry: { en: '{n} more days this week: a free lucky try', fil: '{n} araw pa ngayong linggo: libreng lucky try' },
+   nearTry1: { en: '1 more day this week: a free lucky try', fil: '1 araw pa ngayong linggo: libreng lucky try' },
+   nearFeed: { en: 'Feed her {n} more days: {a} Pandesal', fil: 'Pakainin siya nang {n} araw pa: {a} Pandesal' },
+   nearFeed1: { en: 'Feed her 1 more day: {a} Pandesal', fil: 'Pakainin siya nang 1 araw pa: {a} Pandesal' },
+   /** NEW words of the port, in the same shape (the rule's own line "Day 3: +3 Pandesal" reads as a weekday next to the marks) */
+   nearBack: { en: '{n} more days in a row: {a} Pandesal', fil: '{n} araw pa na sunod-sunod: {a} Pandesal' },
+   nearBack1: { en: '1 more day in a row: {a} Pandesal', fil: '1 araw pa na sunod-sunod: {a} Pandesal' },
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    busy: { en: 'One moment…', fil: 'Sandali lang…' }
 } satisfies Record<string, Pair>;

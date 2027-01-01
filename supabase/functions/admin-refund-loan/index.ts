@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
+import { sendMoneyNote } from '../_shared/moneyNote.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { withoutBotKey } from '../_shared/withoutBotKey.ts';
@@ -282,6 +283,16 @@ serve(async (req) => {
          },
          { prefer: PAYMENT_NOTE_KEYS }
       );
+      await sendMoneyNote(admin, {
+         kind: 'payment',
+         loan: loan.tracking_id ?? loanId,
+         loanId,
+         userId: loan.lender_user_id,
+         amount: Number(transfer.micros) / 1e6,
+         what: 'A second refund reached this lender after the loan was refunded already: they were paid twice.',
+         todo: 'Get the extra back from the lender.',
+         tx: recordHash
+      });
       return json({ error: 'This loan has already been refunded' }, 409);
    }
 
@@ -338,6 +349,16 @@ serve(async (req) => {
             { content: `⚠️ ${loan.tracking_id}: lender paid in full (${recordHash}) but the payment-plan loan was NOT created: ${createError?.message ?? 'unknown'}. Create it by hand.` },
             { prefer: PAYMENT_NOTE_KEYS }
          );
+         await sendMoneyNote(admin, {
+            kind: 'payment',
+            loan: loan.tracking_id ?? loanId,
+            loanId,
+            userId: borrowerId,
+            amount: Number(transfer.micros) / 1e6,
+            what: 'The lender was paid in full, but the payment-plan loan for the borrower was NOT created.',
+            todo: 'Create the payment-plan loan by hand.',
+            tx: recordHash
+         });
       } else {
          rolloverLoan = created;
          // The admin's account carries a credit facility (Bitrepo); a rescued loan isn't funded from it.

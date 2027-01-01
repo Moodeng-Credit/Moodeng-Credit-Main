@@ -16,12 +16,15 @@
 //   lesson_week() / lesson_answer(p_attempt, p_answers)
 //   my_wardrobe() / wardrobe_buy(p_item, p_key) / wardrobe_wear(p_item)   Moodeng's wardrobe (never the limit)
 //   screen_event(p)               -> measurement, fire and forget
-//   today_state()                 -> TodayState (the daily loop, 20261201190000)
+//   today_state()                 -> TodayState (the daily loop, 20261201190000; `week` since 20270102130000)
+//   my_play_prizes()              -> PlayPrizes (level stars and race wins, for the shelf "Earned by playing")
+//   my_dress() / my_dress_look() / dress_wear / dress_wear_all / dress_buy / dress_name / dress_box_open   the dressing room
 //   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
 //   daily_mission_use()           -> MissionUseResult (the weekly mission's lucky try)
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
 import { parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
+import { DRESS_IDS } from '@/views/pandesal/dress/ids';
 import {
    type Awards,
    type BakeryItem,
@@ -29,6 +32,15 @@ import {
    type ClaimKind,
    type ClaimPandesalResult,
    type DailySpinResult,
+   DRESS_SLOTS,
+   type DressBoxResult,
+   type DressBuyResult,
+   type DressNameResult,
+   type DressPiece,
+   type DressSlot,
+   type DressState,
+   type DressWearResult,
+   type DressWorn,
    type EarnRates,
    type FeedResult,
    type HubJar,
@@ -49,6 +61,7 @@ import {
    type PandesalApi,
    type PandesalClaim,
    type PandesalSummary,
+   type PlayPrizes,
    type RewardAmounts,
    ROOM_IDS,
    type RoomBuyResult,
@@ -57,6 +70,7 @@ import {
    type TodayGoal,
    type TodayLimitSlice,
    type TodayState,
+   type TodayWeek,
    type TradeRefusal,
    type TradeResult,
    type TradeResultBody,
@@ -506,6 +520,28 @@ const readGoal = (v: unknown): TodayGoal | null => {
    return { kind: 'loan', amount, from, due, now: bool(o.now), daysLeft: whole(o.days_left) ?? 0 };
 };
 
+const readWeek = (v: unknown): TodayWeek | null => {
+   const o = obj(v);
+   if (!o || !Array.isArray(o.days)) return null;
+   const p = obj(o.play);
+   const f = obj(o.feed);
+   const every = f ? whole(f.every) : null;
+   const amount = f ? whole(f.amount) : null;
+   return {
+      days: o.days.map(day).filter((d): d is string => d !== null),
+      steps: (Array.isArray(o.steps) ? o.steps : [])
+         .map((x) => ({ at: whole(obj(x)?.at) ?? 0, amount: whole(obj(x)?.amount) ?? 0 }))
+         .filter((x) => x.at > 0 && x.amount > 0),
+      play: p ? { days: whole(p.days) ?? 0, today: bool(p.today), luck: whole(p.luck) || null } : null,
+      feed: every && amount ? { every, amount, to: whole(f?.to) || every } : null
+   };
+};
+
+export const readPlayPrizes = (raw: unknown): PlayPrizes | null => {
+   const o = obj(raw);
+   return isOk(o) ? { stars: whole(o.stars), wins: whole(o.wins) ?? 0 } : null;
+};
+
 export const readToday = (raw: unknown): TodayState | null => {
    const o = obj(raw);
    if (!isOk(o)) return null;
@@ -556,7 +592,8 @@ export const readToday = (raw: unknown): TodayState | null => {
       waitedOut: woAmount ? { amount: woAmount } : null,
       earnedToday: whole(o.earned_today) ?? 0,
       ceiling: whole(o.ceiling) ?? 0,
-      toSpend: whole(o.to_spend) ?? 0
+      toSpend: whole(o.to_spend) ?? 0,
+      week: readWeek(o.week)
    };
 };
 
@@ -619,9 +656,11 @@ const readRoom = (raw: unknown): RoomItem[] => {
    for (const r of Array.isArray(raw) ? raw : []) {
       const it = obj(r);
       const id = roomId(it?.id);
-      const price = whole(it?.price);
-      if (!it || !id || !price || out.some((x) => x.id === id)) continue;
-      out.push({ id, price, owned: bool(it.owned) });
+      const gift = whole(it?.gift);
+      const price = gift ? 0 : whole(it?.price);
+      const until = day(it?.until);
+      if (!it || !id || !(price || gift) || out.some((x) => x.id === id)) continue;
+      out.push({ id, price: price ?? 0, owned: bool(it.owned), ...(gift ? { gift } : {}), ...(until ? { until } : {}) });
    }
    return out;
 };
@@ -673,6 +712,92 @@ export const readWardrobeWear = (raw: unknown): WardrobeWearResult => {
    return { ok: false, reason: r === 'off' || r === 'too_fast' || r === 'not_owned' ? r : 'error' };
 };
 
+// ── the dressing room ──
+const dressSlot = (v: unknown): DressSlot | null => DRESS_SLOTS.find((s) => s === v) ?? null;
+/** A piece the app has pictures for; anything else the server lists is left out. */
+const dressId = (v: unknown): string | null => (typeof v === 'string' && DRESS_IDS.has(v) ? v : null);
+
+/** {slot: piece}: only a piece in its own place. */
+const readWorn = (raw: unknown): DressWorn => {
+   const o = obj(raw) ?? {};
+   const out: DressWorn = {};
+   for (const slot of DRESS_SLOTS) {
+      const id = dressId(o[slot]);
+      if (id?.startsWith(`${slot}-`)) out[slot] = id;
+   }
+   return out;
+};
+const readDressPiece = (raw: unknown): DressPiece | null => {
+   const o = obj(raw);
+   const id = dressId(o?.id);
+   const slot = dressSlot(o?.slot);
+   const country = (['ph', 'th', 'kh', 'id'] as const).find((c) => c === o?.country);
+   const how = (['free', 'gold', 'buy', 'box'] as const).find((h) => h === o?.how);
+   if (!o || !id || !slot || !id.startsWith(`${slot}-`) || !country || !how) return null;
+   const price = whole(o.price);
+   const gold = whole(o.gold);
+   if ((how === 'buy' && !price) || (how === 'gold' && !gold)) return null;
+   return { id, slot, country, how, price: how === 'buy' ? price : null, gold: how === 'gold' ? gold : null, owned: bool(o.owned) };
+};
+const readOf = (raw: unknown): { n: number; of: number } | null => {
+   const o = obj(raw);
+   const n = whole(o?.n);
+   const of = whole(o?.of);
+   return n === null || !of ? null : { n: Math.min(n, of), of };
+};
+/** my_dress(): {ok:false} / garbage / no piece with a picture = null (the room is closed). */
+export const readDress = (raw: unknown): DressState | null => {
+   const o = obj(raw);
+   if (!isOk(o)) return null;
+   const spend = whole(o.to_spend);
+   const pieces = (Array.isArray(o.pieces) ? o.pieces : []).map(readDressPiece).filter((p): p is DressPiece => p !== null);
+   if (spend === null || !pieces.length) return null;
+   const b = obj(o.boxes) ?? {};
+   return {
+      spend,
+      name: str(o.name),
+      worn: readWorn(o.worn),
+      pieces,
+      boxes: { waiting: whole(b.waiting) ?? 0, stars: readOf(b.stars), week: readOf(b.week) }
+   };
+};
+export const readDressLook = (raw: unknown): DressWorn | null => {
+   const o = obj(raw);
+   return isOk(o) ? readWorn(o.worn) : null;
+};
+export const readDressWear = (raw: unknown): DressWearResult => {
+   const o = obj(raw);
+   return isOk(o)
+      ? { ok: true, worn: readWorn(o.worn) }
+      : { ok: false, reason: refusal(o, ['off', 'too_fast', 'unknown_piece', 'not_owned'] as const) };
+};
+export const readDressBuy = (raw: unknown, asked: string): DressBuyResult => {
+   const o = obj(raw);
+   if (isOk(o)) {
+      const spend = whole(o.to_spend);
+      const price = whole(o.price);
+      if (spend === null || price === null) return { ok: false, reason: 'error', need: null };
+      return { ok: true, piece: dressId(o.piece) ?? asked, price, spend, repeat: bool(o.repeat) };
+   }
+   const reason = refusal(o, ['off', 'unknown_piece', 'too_fast', 'not_now', 'owned', 'short'] as const);
+   return { ok: false, reason, need: reason === 'short' ? whole(obj(raw)?.need) : null };
+};
+export const readDressName = (raw: unknown): DressNameResult => {
+   const o = obj(raw);
+   return isOk(o) ? { ok: true, name: str(o.name) } : { ok: false, reason: refusal(o, ['off', 'too_fast', 'bad_name'] as const) };
+};
+export const readDressBox = (raw: unknown): DressBoxResult => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'too_fast', 'not_now', 'none'] as const) };
+   const piece = dressId(o.piece);
+   const points = whole(o.points) ?? 0;
+   const spend = whole(o.to_spend);
+   // (a piece this app has no picture of: read the page again, it is hers)
+   return spend === null || (!piece && !points)
+      ? { ok: false, reason: 'error' }
+      : { ok: true, piece, points, spend, waiting: whole(o.waiting) ?? 0 };
+};
+
 // ── the adapter ──
 const call = async (rpc: Rpc, fn: string, args?: Record<string, unknown>): Promise<unknown> => {
    const { data, error } = await withTimeout(Promise.resolve(rpc(fn, args)), PANDESAL_TIMEOUT_MS, `${fn} timeout`);
@@ -721,10 +846,18 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    today: () => read(rpc, 'today_state', readToday),
    dailySpin: () => act(rpc, 'daily_spin', undefined, readDailySpin),
    missionUse: () => act(rpc, 'daily_mission_use', undefined, readMissionUse),
+   playPrizes: () => read(rpc, 'my_play_prizes', readPlayPrizes),
    wardrobe: () => read(rpc, 'my_wardrobe', readWardrobe),
    wardrobeBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readWardrobeBuy(raw, item)),
    roomBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readRoomBuy(raw, item)),
    wardrobeWear: (item) => act(rpc, 'wardrobe_wear', { p_item: item }, readWardrobeWear),
+   dress: () => read(rpc, 'my_dress', readDress),
+   dressLook: () => read(rpc, 'my_dress_look', readDressLook),
+   dressWear: (slot, piece) => act(rpc, 'dress_wear', { p_slot: slot, p_piece: piece }, readDressWear),
+   dressWearAll: (outfit) => act(rpc, 'dress_wear_all', { p_outfit: outfit }, readDressWear),
+   dressBuy: (piece, key) => act(rpc, 'dress_buy', { p_piece: piece, p_key: key }, (raw) => readDressBuy(raw, piece)),
+   dressName: (name) => act(rpc, 'dress_name', { p_name: name }, readDressName),
+   dressBox: () => act(rpc, 'dress_box_open', undefined, readDressBox),
    event: (kind, fields) => {
       // screen_event: at most 2 kB and 60 a minute on the server; dropped quietly on any failure.
       if (!/^[a-z0-9_]{1,40}$/.test(kind)) return;

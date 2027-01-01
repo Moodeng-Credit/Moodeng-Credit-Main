@@ -1,4 +1,5 @@
 import FirstLoanLine from '@/app/screen/deal/FirstLoanLine';
+import EmmaLine from '@/app/screen/EmmaLine';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { type LoanLineAnswer, useLoanAnswerSoon, useLoanLineView, useSeenOnce } from '@/lib/firstLoanLine';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -70,6 +71,9 @@ function ReadyCard({ onReady, firstLoan, maxSeconds, quiet = false }: Props) {
                </li>
             ))}
          </ul>
+         {/* A person before the camera (owner, 2027-01-01): most who stop here never try to record. Right above the
+             button, away from the small hippo picture: two pictures in a row read as clutter. */}
+         <EmmaLine>Just be yourself. It doesn’t have to be perfect.</EmmaLine>
          <PrimaryButton
             data-testid="record-ready"
             onClick={() => {

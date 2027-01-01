@@ -161,7 +161,7 @@ describe('PostHog itself', () => {
 
    it('is switched on in main.tsx, for events and for the addresses in a recording', () => {
       const main = readFileSync(resolve(process.cwd(), 'src/main.tsx'), 'utf8');
-      expect(main).toMatch(/before_send: \[dropSyntheticExceptions, hideSecretAddresses\]/);
+      expect(main).toMatch(/before_send: \[dropExceptionsNotOurs, hideSecretAddresses\]/);
       expect(main).toMatch(/data\.name = withoutKeysOrContacts\(data\.name\)/);
       expect(main).toMatch(/maskAttributeFn: maskReplayAttribute/);
       expect(main).toMatch(/maskInputOptions: REPLAY_INPUT_KINDS,\s+(\/\/.*\s+)?maskInputFn: maskReplayInput/);

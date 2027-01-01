@@ -7,6 +7,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import { useSelector } from 'react-redux';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { AffiliatePayoutPanel } from '@/app/admin/AffiliatePayCard';
 import { DATE_LOCALE, money, PURPLE_GRADIENT, shortDate } from '@/app/affiliate/format';
 import { NeverTakeAPayment, PartnerLines, PartnerTotals, RewardName } from '@/app/affiliate/PartnerMoney';
@@ -656,6 +657,29 @@ function Milestones({ repaid }: { repaid: number }) {
             })}
          </ul>
       </section>
+   );
+}
+
+/** The dashboard did not come, or has no code yet: the words said "try again" and "message us" with nothing to tap. */
+function TryAgain({ onRetry, withHelp = false }: { onRetry: () => void; withHelp?: boolean }) {
+   return (
+      <span className="mt-4 flex flex-col items-center gap-1">
+         <button
+            className="min-h-[48px] w-full rounded-full bg-[#6b55f7] px-5 text-[16px] font-bold text-white active:scale-[0.98]"
+            onClick={onRetry}
+            type="button"
+         >
+            Try again
+         </button>
+         {withHelp ? (
+            <a
+               {...messengerSupportLinkProps('affiliate_no_code', 'My Moodeng invite code does not show.')}
+               className="inline-flex min-h-[44px] items-center text-[16px] font-bold text-[#5a43ea] underline underline-offset-4 dark:text-[#b4a6ff]"
+            >
+               Message us
+            </a>
+         ) : null}
+      </span>
    );
 }
 
@@ -1761,7 +1785,8 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
                   <p className="mt-8 rounded-[12px] bg-dv2-card p-4 text-[16px] text-[#45556c] dark:text-[#b9adc9]">
                      {adminView
                         ? `Couldn't open ${viewAs}'s dashboard: ${error instanceof Error ? error.message : ((error as { message?: string }).message ?? 'unknown error')}`
-                        : 'We couldn\u2019t load your dashboard. Pull to refresh or try again in a minute.'}
+                        : 'We couldn\u2019t load your dashboard. Check your internet, then try again.'}
+                     {adminView ? null : <TryAgain onRetry={() => void query.refetch()} />}
                   </p>
                ) : (
                   <div className="mt-8 rounded-[12px] bg-dv2-card p-5 text-center">
@@ -1771,6 +1796,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
                      <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
                         Try again in a minute. If it still doesn&apos;t show, message us and we&apos;ll set it up.
                      </p>
+                     {adminView ? null : <TryAgain onRetry={() => void query.refetch()} withHelp />}
                   </div>
                )}
             </div>

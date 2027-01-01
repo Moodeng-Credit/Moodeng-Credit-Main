@@ -1,4 +1,4 @@
-import type { AdsGroupMeta, AdsMeta, AdsReport, AdsSlice, StepCounts } from '@/app/admin/ads/spendModel';
+import type { AdsGroupMeta, AdsMeta, AdsReport, AdsSlice, AdsSource, ClockRow, StepCounts } from '@/app/admin/ads/spendModel';
 
 // Made-up numbers for tests and for looking at the page without the database. Not our real ones: this repo is public.
 
@@ -56,6 +56,30 @@ const sample = {
    words: 'A sample text of an ad.\nIt has a second line.',
    button: 'Apply now'
 };
+
+/** Time of day: one text per hour from midnight on, one digit per person = how far that person got. More in the evening. */
+const CLOCK_STEPS = [
+   ...['33211', '421', '21', '1', '2', '31'],
+   ...['321', '3211', '43221', '3211'],
+   ...['3221', '43211', '533211', '2211'],
+   ...['4321', '3221', '53321', '643211'],
+   ...['654332211', '76544332211', '7543322111'],
+   ...['643322111', '54332211', '43211']
+];
+const CLOCK_SOURCES: AdsSource[] = [
+   ...(['ad', 'facebook', 'facebook', 'ad', 'facebook'] as const),
+   ...(['facebook', 'other', 'facebook', 'unknown', 'facebook'] as const)
+];
+const clock = CLOCK_STEPS.flatMap((reached, hour) => [...reached].map((step) => ({ hour, step: Number(step) }))).map(
+   ({ hour, step }, i): ClockRow => [
+      hour,
+      `2026-03-${String(((i * 5) % 14) + 1).padStart(2, '0')}`,
+      CLOCK_SOURCES[i % CLOCK_SOURCES.length],
+      step,
+      step === 3 && i % 2 === 0,
+      step === 6 && hour === 21
+   ]
+);
 
 export const adsFixture: AdsReport = {
    from: '2026-03-01',
@@ -197,10 +221,12 @@ export const adsFixture: AdsReport = {
       lent: 15 + i * 5,
       paidBack: i === 2,
       late: i === 3
-   }))
+   })),
+   clock,
+   clockMarks: [{ day: '2026-03-10', words: 'Ads start at 6 pm, not at midnight' }]
 };
 
-/** The first days: money spent, nobody has a loan yet, and Meta could not be read this time. */
+/** The first days: money spent, nobody has a loan yet, and Meta could not be read this time. An older report: no `clock`. */
 export const adsEarlyFixture: AdsReport = {
    ...adsFixture,
    readError: 'Facebook did not answer',
@@ -219,6 +245,8 @@ export const adsEarlyFixture: AdsReport = {
    hoursTo: { finished: 5, interview: null, funded: null },
    reach: null,
    borrowers: [],
+   clock: undefined,
+   clockMarks: undefined,
    days: adsFixture.days.slice(0, 3),
    ads: adsFixture.ads.slice(0, 1),
    saidNo: { all: 6, tagged: 2, facebook: most(6, 2) },

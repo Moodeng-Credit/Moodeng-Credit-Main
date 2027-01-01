@@ -13,6 +13,10 @@ name: Deploy website
 #     secret    CLOUDFLARE_API_TOKEN   a Cloudflare token that may only edit Workers scripts
 #     variable  CLOUDFLARE_ACCOUNT_ID
 #     variables VITE_...               the site's build settings (scripts/cloudflare-settings.mjs)
+# - One secret lives in the worker itself and never passes through GitHub: IMAGE_STRIPS_SECRET, the key of the picture
+#   cutter (cloudflare/imageStrips.ts). Set it in the Cloudflare dashboard: Workers → moodeng-app → Settings → Variables
+#   and Secrets, the same value as the Supabase vault secret of that name. An upload keeps it. Without it the cutter
+#   answers 503 "not set up"; the website does not need it.
 # - Two jobs on purpose: "build" runs the project's own code and packages and never sees the key; "upload" has the
 #   key and runs nothing of the project, only Cloudflare's tool on the finished files.
 # - Back to the version before: Cloudflare dashboard → Workers → moodeng-app → Deployments → Rollback.
@@ -80,6 +84,14 @@ jobs:
       - name: Get the build ready for Cloudflare
         run: node scripts/cloudflare-dist.mjs
 
+      # Pages that are open during a release still find their own files. Never stops a release.
+      - name: Carry the files of the last builds
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node scripts/keep-earlier-files.mjs
+
+      # bandBoxes.ts is the one file the worker needs from outside its own folder: the picture cutter and the Supabase
+      # functions cut the same strips from it. Without it the upload can't put the worker together.
       - name: Hand the finished site to the upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -92,6 +104,7 @@ jobs:
             cloudflare
             wrangler.jsonc
             vercel.json
+            supabase/functions/_shared/bandBoxes.ts
 
   upload:
     needs: build

@@ -5,7 +5,10 @@ import path from 'path';
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
 import mkcert from 'vite-plugin-mkcert';
 
+import { libraryFilesPlugin } from './scripts/libraryFiles';
 import { routePreloadsPlugin } from './scripts/routePreloads';
+import { stableChunks, wordsApartPlugin } from './scripts/stableChunks';
+import { steadyNamesPlugin } from './scripts/steadyNames';
 
 const require = createRequire(import.meta.url);
 
@@ -107,6 +110,9 @@ export default defineConfig(() => {
          react(),
          isLocal ? mkcert() : null,
          routePreloadsPlugin(() => readFileSync(path.resolve(__dirname, 'src/App.tsx'), 'utf8')),
+         libraryFilesPlugin(__dirname),
+         steadyNamesPlugin(),
+         wordsApartPlugin(__dirname),
          forceExitAfterBuildPlugin()
       ].filter(Boolean),
       resolve: {
@@ -117,6 +123,10 @@ export default defineConfig(() => {
       build: {
          rollupOptions: {
             output: {
+               // What does not change keeps its file name from release to release (scripts/stableChunks.ts).
+               manualChunks: stableChunks(),
+               // Only what it names: else each of those files also takes along whatever its code mentions, used or not.
+               onlyExplicitManualChunks: true,
                // Vite's default name, with "admin-" in front for the team route pages (see ADMIN_ROUTE_ROOTS).
                // A lazily loaded chunk that holds one of those pages (by its modules: a page other team files
                // import from has no "facade" id of its own).

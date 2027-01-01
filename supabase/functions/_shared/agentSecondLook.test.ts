@@ -48,15 +48,17 @@ Deno.test('what counts of an answer: sure, on our list, one direction, a real da
 });
 
 /** A database with one history saved twice (two tables), on two pages. */
-const world = (o: { rows?: unknown[]; ask?: boolean; gone?: boolean; model?: string } = {}) => {
+const world = (o: { rows?: unknown[]; ask?: boolean; gone?: boolean; model?: string; pdf?: boolean } = {}) => {
    const rows = o.rows ?? [
       saved('2026-11-23', '01:55 PM', 'Payment to Casino Plus', -120, 880),
       saved('2026-11-24', '03:59 PM', 'Payment to Casino Plus', -120, 760)
    ];
    const model = o.model ?? 'deepseek-flash';
+   const paths = o.pdf ? ['u1/a.pdf'] : ['u1/a.jpg', 'u1/b.jpg'];
+   const file_hashes = o.pdf ? ['h1'] : ['h1', 'h2'];
    const tables: Record<string, unknown[]> = {
-      document_scans: [{ id: 's1', origin: 'income_doc', paths: ['u1/a.jpg', 'u1/b.jpg'], file_hashes: ['h1', 'h2'], model }],
-      income_documents: [{ id: 'i1', files: [{ path: 'u1/a.jpg' }, { path: 'u1/b.jpg' }], file_hashes: ['h1', 'h2'], model }]
+      document_scans: [{ id: 's1', origin: 'income_doc', paths, file_hashes, model }],
+      income_documents: [{ id: 'i1', files: paths.map((path) => ({ path })), file_hashes, model }]
    };
    const downloads: string[] = [];
    const svc = {
@@ -75,6 +77,8 @@ const world = (o: { rows?: unknown[]; ask?: boolean; gone?: boolean; model?: str
       from: (t: string) => ({
          select: () => ({
             eq: () => ({
+               // The copy of a PDF without its password: none here.
+               eq: () => ({ maybeSingle: () => Promise.resolve({ data: null }) }),
                in: (_c: string, ids: string[]) =>
                   Promise.resolve({ data: tables[t].filter((r) => ids.includes((r as { id: string }).id)), error: null })
             })
@@ -84,7 +88,7 @@ const world = (o: { rows?: unknown[]; ask?: boolean; gone?: boolean; model?: str
          from: (bucket: string) => ({
             download: (path: string) => {
                downloads.push(`${bucket}/${path}`);
-               return Promise.resolve({ data: o.gone ? null : new Blob([path], { type: 'image/jpeg' }) });
+               return Promise.resolve({ data: o.gone ? null : new Blob([path], { type: o.pdf ? 'application/pdf' : 'image/jpeg' }) });
             }
          })
       }
@@ -160,4 +164,56 @@ Deno.test('the question does not tell what the saved history says', () => {
    const p = lookPrompt(SITES);
    assertStringIncludes(p, 'Play Zone, ArionPlay');
    assert(!/2026-11|15:59|120/.test(p));
+});
+
+// A PDF history that Gemini read before: `whole` and the saved read are the same AI, and there are no strips.
+const PDF_ROW = '2026-11-23 01:55 PM   Payment to Casino Plus   0000123456789   120.00      880.00';
+const lookAtPdf = (o: { lines: string[] | null; row?: unknown; saved?: number; model?: string }) =>
+   secondLook(
+      world({
+         pdf: true,
+         model: o.model ?? 'gemini-3.8-flash',
+         rows: [saved('2026-11-23', '01:55 PM', 'Payment to Casino Plus', o.saved ?? -120, 880)]
+      }).svc,
+      'u1',
+      {
+         looks: { whole: reader({ 'u1/a.pdf': [o.row ?? REAL] }), big: () => Promise.resolve(null) },
+         pdfLines: () => Promise.resolve(o.lines)
+      }
+   );
+
+Deno.test('a PDF: what its own text prints makes a payment sure', async () => {
+   const r = await lookAtPdf({ lines: ['GCash Transaction History', PDF_ROW] });
+   assertEquals(r.picked, { paid: [{ php: 120, who: 'Casino Plus', day: '2026-11-23', at: '13:55' }], back: [] });
+   assertEquals([r.unsure, r.read], [false, { whole: 1, text: 1 }]);
+});
+
+Deno.test('a PDF: another amount in its text, or no text at all (a scan), and nothing is sure', async () => {
+   const other = await lookAtPdf({ lines: [PDF_ROW.replace('120.00', '125.00')] });
+   assertEquals([other.picked, other.unsure, other.read.text], [null, true, 1]);
+   for (const lines of [null, []]) {
+      const scan = await lookAtPdf({ lines });
+      assertEquals([scan.picked, scan.unsure, scan.read], [null, true, { whole: 1 }]);
+   }
+});
+
+Deno.test('a PDF: the AI copied the running balance as the amount, and the text does not say yes to it', async () => {
+   const r = await lookAtPdf({ lines: [PDF_ROW], row: line('2026-11-23', '01:55 PM', 'Payment to Casino Plus', -880), saved: -880 });
+   assertEquals([r.picked, r.unsure, r.read.text], [null, true, 1]);
+});
+
+Deno.test('a PDF: one look saw the money go out and the other saw it come in, and the text can not settle that', async () => {
+   const r = await lookAtPdf({ lines: [PDF_ROW], saved: 120, model: 'deepseek-flash' });
+   assertEquals([r.picked, r.unsure], [null, true]);
+});
+
+Deno.test('a picture has no text of its own: the text reader is not asked', async () => {
+   let asked = 0;
+   const both = reader({ 'u1/a.jpg': [REAL] });
+   const pdfLines = () => {
+      asked++;
+      return Promise.resolve([PDF_ROW]);
+   };
+   const r = await secondLook(world().svc, 'u1', { looks: { whole: both, big: both }, pdfLines });
+   assertEquals([asked, r.unsure, r.read], [0, false, { whole: 2, big: 2 }]);
 });

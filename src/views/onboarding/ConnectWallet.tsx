@@ -10,6 +10,8 @@ import { useAccount, useConnect } from 'wagmi';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+
 import type { WalletConnectorKey } from '@/config/wagmiConfig';
 import { WALLET_CONNECTOR_NAMES } from '@/config/wagmiConfig';
 import { useLocalization } from '@/i18n';
@@ -17,9 +19,12 @@ import { checkCoinbaseKeysReachability } from '@/lib/coinbaseReachability';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { isStaleChunkError, reloadOnceForStaleChunk } from '@/lib/staleChunkReload';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
+import { PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 import { getBaseAccountConnector, getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { useCreateInstantWallet, useOpenfort, type WalletSetupPhase } from '@/lib/web3/openfort';
 import type { RootState } from '@/store/store';
+import ConnectLoading from '@/views/onboarding/ConnectLoading';
 import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import WalletConnectHelp from '@/views/onboarding/WalletConnectHelp';
@@ -48,6 +53,7 @@ export default function ConnectWallet() {
    const { showToast } = useToast();
    const { locale } = useLocalization();
    const openfort = useOpenfort();
+   const walletAtSend = useWalletMadeAtSend();
    const [pendingKey, setPendingKey] = useState<WalletConnectorKey | null>(null);
    const [selectedKey, setSelectedKey] = useState<WalletConnectorKey | null>(null);
    const [userInitiatedConnection, setUserInitiatedConnection] = useState(false);
@@ -181,6 +187,13 @@ export default function ConnectWallet() {
       return <Navigate to="/onboarding/wallet/connected" replace state={{ returnTo }} />;
    }
 
+   // Wallet last: hers is made when she sends her loan request. An old link or a typed address leads to her real next step.
+   // Only someone who came here to repay still sets one up now.
+   if (!isPreview && returnTo !== 'repay') {
+      if (walletAtSend.isLoading) return <ConnectLoading />;
+      if (walletAtSend.later) return <Navigate to={PRE_KYC_CONNECT_PATH} replace state={{ returnTo }} />;
+   }
+
    if (role === 'borrower') {
       return (
          <BorrowerConnectView
@@ -202,6 +215,7 @@ export default function ConnectWallet() {
 
    return (
       <LenderConnectView
+         nothingDone={role === 'lender' && !user?.walletAddress && !isConnected && !selectedKey && !instantWallet.isCreating}
          selectedKey={selectedKey}
          onSelect={setSelectedKey}
          onConnect={(key) => handleConnect(key)}
@@ -436,6 +450,7 @@ function ConnectBaseAccountButton({ onClick, isDisabled }: { onClick: () => void
 }
 
 function LenderConnectView({
+   nothingDone,
    selectedKey,
    onSelect,
    onConnect,
@@ -450,6 +465,8 @@ function LenderConnectView({
    instantWalletPhase,
    instantWalletError
 }: {
+   /** A lender with no wallet yet, and none being connected or made. */
+   nothingDone: boolean;
    selectedKey: WalletConnectorKey | null;
    onSelect: (key: WalletConnectorKey) => void;
    onConnect: (key: WalletConnectorKey) => void;
@@ -523,6 +540,19 @@ function LenderConnectView({
                <h2 className="text-md-display text-md-heading">Connect Your Wallet</h2>
                <p className="text-md-b1 font-medium text-md-neutral-700">Think of this as your digital checking account.</p>
             </div>
+
+            {/* One tap picks the role and only our team can change it: the way out of a wrong tap, until they start on a wallet. */}
+            {nothingDone ? (
+               <p className="-my-md-2 flex flex-wrap items-center gap-x-2 text-[15px] font-medium text-md-neutral-1200" data-testid="lender-by-mistake">
+                  <span>Here to borrow instead?</span>
+                  <a
+                     {...messengerSupportLinkProps('lender_by_mistake', 'I picked lender by mistake. I want to borrow.')}
+                     className="inline-flex min-h-[44px] items-center font-semibold text-md-primary-1200 underline underline-offset-4 dark:text-md-primary-500"
+                  >
+                     Message us
+                  </a>
+               </p>
+            ) : null}
 
             {/* Lenders who don't already own a wallet had no way through this screen — every
                 tile assumes an app they've installed. The instant wallet is that way through:

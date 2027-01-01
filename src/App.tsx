@@ -20,11 +20,10 @@ import Header from '@/components/Header/Header';
 import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import Loading from '@/components/Loading';
-import { WalletLoadingOverlay } from '@/components/loading/WalletLoadingOverlay';
 import LoanFormLink from '@/components/LoanFormLink';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
 import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
-import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
+import { JourneyNudgeHost } from '@/components/onboarding/JourneyNudgeHost';
 import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { RoleGuard } from '@/components/RoleGuard';
@@ -63,18 +62,19 @@ import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { walletPage, withWalletStack } from '@/lib/walletPage';
 import { type RootState } from '@/store/store';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 
 // Every page is its own file, loaded when it is opened (or just before: see PRELOAD_NEXT below and
 // scripts/routePreloads.ts). Until 2026-12-23 they were all in one 6.7 MB file that a phone had to download before
 // it could show even the sign-in box. Never go back to a plain `import X from '@/app/…/page'` here:
-// src/test/routeSplit.test.ts stops it. PURE lets the build drop the preview pages that production never uses.
-const Account = /* @__PURE__ */ lazyPage(() => import('@/views/account/Account'));
-const AccountRestrictedPage = /* @__PURE__ */ lazyPage(() => import('@/app/account-restricted/page'));
-const AccountSettings = /* @__PURE__ */ lazyPage(() => import('@/views/account/AccountSettings'));
-const AccountWalletPreview = /* @__PURE__ */ lazyPage(() => import('@/views/account/AccountWalletPreview'));
-const AffiliateDashboardPage = /* @__PURE__ */ lazyPage(() => import('@/app/affiliate/page'));
+// src/test/routeSplit.test.ts stops it. walletPage = lazyPage for a page that uses a wallet (src/lib/walletPage.tsx). PURE lets the build drop the preview pages that production never uses.
+const Account = /* @__PURE__ */ walletPage(() => import('@/views/account/Account'));
+const AccountRestrictedPage = /* @__PURE__ */ walletPage(() => import('@/app/account-restricted/page'));
+const AccountSettings = /* @__PURE__ */ walletPage(() => import('@/views/account/AccountSettings'));
+const AccountWalletPreview = /* @__PURE__ */ walletPage(() => import('@/views/account/AccountWalletPreview'));
+const AffiliateDashboardPage = /* @__PURE__ */ walletPage(() => import('@/app/affiliate/page'));
 const AuthConfirm = /* @__PURE__ */ lazyPage(() => import('@/app/auth/confirm/page'));
 const AuthStartPage = /* @__PURE__ */ lazyPage(() => import('@/app/auth/start/page'));
 const AuthSuccess = /* @__PURE__ */ lazyPage(() => import('@/app/auth-success/page'));
@@ -91,7 +91,7 @@ const ConnectLinesPreview = /* @__PURE__ */ lazyPage(() => import('@/app/connect
 const ContinuePage = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/ContinuePage'));
 const CreatorApplyPage = /* @__PURE__ */ lazyPage(() => import('@/app/creator/page'));
 const CreditLevelingGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/credit-leveling-guide/page'));
-const CreditLineLenderPage = /* @__PURE__ */ lazyPage(() => import('@/views/creditline/CreditLineLenderPage'));
+const CreditLineLenderPage = /* @__PURE__ */ walletPage(() => import('@/views/creditline/CreditLineLenderPage'));
 const DashboardV2 = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/DashboardV2'));
 const DashboardV2InviteLanding = /* @__PURE__ */ lazyPage(() =>
    import('@/views/dashboard-v2/DashboardV2Rewards').then((m) => ({ default: m.DashboardV2InviteLanding }))
@@ -106,7 +106,7 @@ const FollowUpPage = /* @__PURE__ */ lazyPage(() => import('@/app/follow-up/page
 const RecruitPage = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/page'));
 const RecruitTeamPreview = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/TeamPreview'));
 const ForgotPassword = /* @__PURE__ */ lazyPage(() => import('@/app/forgot-password/page'));
-const FundWalletPreview = /* @__PURE__ */ lazyPage(() => import('@/views/fund/FundWalletPreview'));
+const FundWalletPreview = /* @__PURE__ */ walletPage(() => import('@/views/fund/FundWalletPreview'));
 const Guide = /* @__PURE__ */ lazyPage(() => import('@/app/guide/page'));
 const GoodbyeScreen = /* @__PURE__ */ lazyPage(() => import('@/components/goodbye/GoodbyeScreen'));
 const GoodbyePreview = /* @__PURE__ */ lazyPage(() => import('@/components/goodbye/GoodbyePreview'));
@@ -126,8 +126,8 @@ const LenderDashboard = /* @__PURE__ */ lazyPage(() => import('@/app/lender/dash
 const LenderDiversityPage = /* @__PURE__ */ lazyPage(() => import('@/app/lender-diversity/page'));
 const LenderPerformance = /* @__PURE__ */ lazyPage(() => import('@/app/lender/performance/page'));
 const LenderRequestBoard = /* @__PURE__ */ lazyPage(() => import('@/app/lender/request-board/page'));
-const LenderSupportedPage = /* @__PURE__ */ lazyPage(() => import('@/app/lender/supported/page'));
-const LendLoanPage = /* @__PURE__ */ lazyPage(() => import('@/app/lend/loan/[loanId]/page'));
+const LenderSupportedPage = /* @__PURE__ */ walletPage(() => import('@/app/lender/supported/page'));
+const LendLoanPage = /* @__PURE__ */ walletPage(() => import('@/app/lend/loan/[loanId]/page'));
 const LineCallback = /* @__PURE__ */ lazyPage(() => import('@/app/auth/line/callback/page'));
 const LoanRequestPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard/LoanRequestPreview'));
 const Login = /* @__PURE__ */ lazyPage(() => import('@/app/login/page'));
@@ -145,24 +145,26 @@ const PayRoutePreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard
 const PreScreeningPage = /* @__PURE__ */ lazyPage(() => import('@/app/screen/page'));
 const PrivacyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy/page'));
 const PrivacyPolicyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy-policy/page'));
-const Profile = /* @__PURE__ */ lazyPage(() => import('@/app/profile/page'));
+const Profile = /* @__PURE__ */ walletPage(() => import('@/app/profile/page'));
 const ProofPreview = /* @__PURE__ */ lazyPage(() => import('@/app/proof/ProofPreview'));
 const MyFamilyPage = /* @__PURE__ */ lazyPage(() => import('@/app/family/page'));
 const MyPapersPage = /* @__PURE__ */ lazyPage(() => import('@/app/papers/page'));
 const ProofRequestPage = /* @__PURE__ */ lazyPage(() => import('@/app/proof/page'));
 const PublicGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/learn/[slug]/page'));
 const ReachPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/ReachPreview'));
-const RepaidCreditLinePage = /* @__PURE__ */ lazyPage(() => import('@/views/creditline/RepaidCreditLinePage'));
-const Repay = /* @__PURE__ */ lazyPage(() => import('@/views/repay/Repay'));
+const RepaidCreditLinePage = /* @__PURE__ */ walletPage(() => import('@/views/creditline/RepaidCreditLinePage'));
+const Repay = /* @__PURE__ */ walletPage(() => import('@/views/repay/Repay'));
 const NextStepPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/NextStepPreview'));
-const RepayRoute = /* @__PURE__ */ lazyPage(() => import('@/views/repay/RepayRoute'));
-const RequestBoard = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard/RequestBoard'));
+const RepayRoute = /* @__PURE__ */ walletPage(() => import('@/views/repay/RepayRoute'));
+const RequestBoard = /* @__PURE__ */ walletPage(() => import('@/views/dashboard/RequestBoard'));
 const RequestStatusPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/RequestStatusPreview'));
 const ResetPassword = /* @__PURE__ */ lazyPage(() => import('@/app/reset-password/page'));
 const RoleSelection = /* @__PURE__ */ lazyPage(() => import('@/app/role-selection/page'));
 const SendPage = /* @__PURE__ */ lazyPage(() => import('@/app/send/page'));
 const SendPreview = /* @__PURE__ */ lazyPage(() => import('@/app/send/SendPreview'));
-const SettingsStylePreview = /* @__PURE__ */ lazyPage(() => import('@/views/account/SettingsStylePreview'));
+const SentPapers = /* @__PURE__ */ lazyPage(() => import('@/views/account/SentPapers'));
+const SentPapersPreview = /* @__PURE__ */ lazyPage(() => import('@/views/account/SentPapersPreview'));
+const SettingsStylePreview = /* @__PURE__ */ walletPage(() => import('@/views/account/SettingsStylePreview'));
 const SharkChompRoute = /* @__PURE__ */ lazyPage(() => import('@/app/chomp/SharkChompRoute'));
 const SignOutPage = /* @__PURE__ */ lazyPage(() => import('@/app/sign-out/page'));
 const SignUp = /* @__PURE__ */ lazyPage(() => import('@/app/signup/page'));
@@ -181,31 +183,32 @@ const TermsPage = /* @__PURE__ */ lazyPage(() => import('@/app/terms/page'));
 const Test = /* @__PURE__ */ lazyPage(() => import('@/app/test/page'));
 const TikTokCallback = /* @__PURE__ */ lazyPage(() => import('@/app/auth/tiktok/callback/page'));
 const TodayPreview = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/TodayPreview'));
-const TransactionDetail = /* @__PURE__ */ lazyPage(() => import('@/views/transactions/TransactionDetail'));
+const TransactionDetail = /* @__PURE__ */ walletPage(() => import('@/views/transactions/TransactionDetail'));
 const TransactionHistory = /* @__PURE__ */ lazyPage(() => import('@/views/transactions/TransactionHistory'));
 const UnsubscribePage = /* @__PURE__ */ lazyPage(() => import('@/app/unsubscribe/page'));
 const UserLenderDiversityPage = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/lender-diversity/page'));
 const UserProfile = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/page'));
 const UserProgressHistoryPage = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/progress-history/page'));
 const Ut = /* @__PURE__ */ lazyPage(() => import('@/app/ut/page'));
-const VerifyFirst = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/VerifyFirst'));
+const VerifyFirst = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/verify/page'));
 const VerifyFlow = /* @__PURE__ */ lazyPage(() => import('@/app/verify/page'));
 const VerifyGuide = /* @__PURE__ */ lazyPage(() => import('@/views/academy/VerifyGuide'));
 const VideoAnswersPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/VideoAnswersPreview'));
-const WalletBlocked = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/wallet/blocked/page'));
-const WalletConnect = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/wallet/page'));
-const WalletConnected = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/wallet/connected/page'));
-const WalletFaceCheckPage = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/wallet/face-check/page'));
+const WalletBlocked = /* @__PURE__ */ walletPage(() => import('@/app/onboarding/wallet/blocked/page'));
+const WalletConnect = /* @__PURE__ */ walletPage(() => import('@/app/onboarding/wallet/page'));
+const WalletConnected = /* @__PURE__ */ walletPage(() => import('@/app/onboarding/wallet/connected/page'));
+const WalletFaceCheckPage = /* @__PURE__ */ walletPage(() => import('@/app/onboarding/wallet/face-check/page'));
 const WhatsAppRemindersPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard/WhatsAppRemindersPreview'));
 const WhyLend = /* @__PURE__ */ lazyPage(() => import('@/app/whylend/page'));
-const Withdraw = /* @__PURE__ */ lazyPage(() => import('@/views/withdraw/Withdraw'));
-const WithdrawRoute = /* @__PURE__ */ lazyPage(() => import('@/views/withdraw/WithdrawRoute'));
+const Withdraw = /* @__PURE__ */ walletPage(() => import('@/views/withdraw/Withdraw'));
+const WithdrawRoute = /* @__PURE__ */ walletPage(() => import('@/views/withdraw/WithdrawRoute'));
 const WorldIdVerification = /* @__PURE__ */ lazyPage(() => import('@/app/verify-world-id/page'));
 
 // Base lessons hook: the Play list loads as its own chunk.
 const BasePlayPage = /* @__PURE__ */ lazyPage(() => import('@/views/baseLessons/BasePlayPage'));
 // Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
 const BakeryPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/BakeryPage'));
+const DressPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/dress/DressPage'));
 const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/WaitHubPage'));
 
 // The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
@@ -216,7 +219,7 @@ const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/Wait
 // `pnpm run check:bundle` checks the built files.
 const loadAdminPanel = () => import('@/app/admin/page');
 const loadPersonPage = () => import('@/app/admin/user/UserDossierPage');
-const AdminPanel = lazy(loadAdminPanel);
+const AdminPanel = lazy(() => withWalletStack(loadAdminPanel));
 const UserDossierPage = lazy(loadPersonPage);
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
@@ -241,13 +244,16 @@ function Layout({ children }: { children: React.ReactNode }) {
 
 // Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
 const TansanPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/TansanPage'));
+const RushPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/rush/RushPage'));
 
 /** <Routes> whose pages load from their own files: the loading screen while one is on its way, one button if it fails. */
 // Page → the pages people usually open from it. Their files are fetched once the first one has settled.
 const PRELOAD_NEXT = {
    '/sign-in': [AuthVerifyCode, DashboardV2],
    '/sign-up': [AuthVerifyCode, ConnectBeforeKycPage],
-   '/auth/verify-code': [DashboardV2],
+   '/auth/verify-code': [DashboardV2, RoleSelection],
+   '/auth-success': [RoleSelection],
+   '/onboarding/role': [ConnectBeforeKycPage],
    '/onboarding/connect': [DashboardV2],
    '/dashboard': [RequestBoard, RepayRoute, TransactionHistory, Account],
    '/request-board': [DashboardV2, RepayRoute, Account],
@@ -416,9 +422,9 @@ export default function App() {
          claimPreScreening(user.id);
          // Came from a team-code pre-screening link (moodeng.app/screen/MAHJID): attach that code.
          void redeemParkedTeamCode(user.createdAt);
-         // Answered "About you" before the account existed: save it now.
+         // Answered "About you" on the old sign-up, before the account existed: save it now.
          void saveParkedAboutYou();
-         // Answered "Just you" (no mule accounts / household) before the account existed: save it now.
+         // The same for "Just you" (no mule accounts / household).
          void saveParkedHouseholdPledge();
          // Came from an affiliate's pre-screening link: Facebook → pre-screening → team ✅ → wallet.
          void joinPrescreenPath().then((joined) => {
@@ -533,7 +539,6 @@ export default function App() {
          <PendingCodeBanner />
          {/* Tells the static home page whether to show "Continue where you left off" or "Sign out". */}
          <LandingSessionCookie />
-         <WalletLoadingOverlay />
          <ExpiredLoanRequestNotifier />
          <SocialContactRequiredNotifier />
          <VerifiedCelebrationNotifier />
@@ -643,7 +648,6 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
-            {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
             {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
             {showPreviewRoutes ? (
                <Route
@@ -659,6 +663,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/onboarding/verify-preview" element={<VerifyFirst />} /> : null}
             {import.meta.env.DEV ? <Route path="/connect-preview" element={<ConnectLinesPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/account-wallet-preview" element={<AccountWalletPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/account-papers-preview" element={<SentPapersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/account-settings-preview" element={<SettingsStylePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/fund-wallet-preview" element={<FundWalletPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
@@ -889,6 +894,19 @@ export default function App() {
                      <RoleGuard>
                         <Suspense fallback={null}>
                            <TansanPage startAt="cap" />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* Morning Rush, its own chunk (switch `rush`; off = back to the dashboard). */}
+            <Route
+               path="/play/rush"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <RushPage />
                         </Suspense>
                      </RoleGuard>
                   </ProtectedRoute>
@@ -1241,6 +1259,14 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
+            <Route
+               path="/account/papers"
+               element={
+                  <ProtectedRoute>
+                     <SentPapers />
+                  </ProtectedRoute>
+               }
+            />
             {/* Base lessons hook: the Play list (three Base games, replay for fun), opened from Account. */}
             <Route
                path="/base-games"
@@ -1260,6 +1286,19 @@ export default function App() {
                      <RoleGuard>
                         <Suspense fallback={null}>
                            <BakeryPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The dressing room (switch `dress`; off = "closed", as the bakery). */}
+            <Route
+               path="/dress"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <DressPage />
                         </Suspense>
                      </RoleGuard>
                   </ProtectedRoute>
@@ -1548,7 +1587,7 @@ export default function App() {
             {/* Fallback */}
             <Route path="*" element={<Navigate to={user?.id && username ? '/' : '/request-board'} replace />} />
          </PageRoutes>
-         <JourneyNudge bottomNavVisible={showBottomNav} />
+         <JourneyNudgeHost bottomNavVisible={showBottomNav} />
          {showBottomNav ? <BottomNav payOnly={bottomNavMode === 'pay-only'} /> : null}
       </BottomNavActionProvider>
    );

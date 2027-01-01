@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import type { ImagesBinding } from '../../cloudflare/imageStrips';
 import { answerFor, partOf, type Rule } from '../../cloudflare/rules';
 import worker from '../../cloudflare/worker';
 import config from '../../vercel.json';
@@ -28,6 +29,9 @@ describe('the address rules on Cloudflare follow vercel.json', () => {
       const old = get('/assets/index-old.js');
       expect(old.files).not.toContain('/index.html');
       expect(old.status).toBe(404);
+   });
+   it('never answers a missing list of kept files with the app', () => {
+      expect(get('/kept-files.json')).toMatchObject({ files: ['/kept-files.json'], status: 404 });
    });
    it('sends voucher and Messenger links on, for looking only', () => {
       const id = '00000000-0000-4000-8000-000000000000';
@@ -62,6 +66,8 @@ describe('the address rules on Cloudflare follow vercel.json', () => {
 describe('the worker answers like the live site', () => {
    const files: Record<string, string> = { '/index.html': 'APP', '/landing/about.html': 'ABOUT', '/clip.mp4': '0123456789' };
    const env = {
+      // Only the picture cutter uses it (cloudflareImageStrips.test.ts).
+      IMAGES: {} as ImagesBinding,
       ASSETS: {
          fetch: async (req: Request) => {
             const body = files[new URL(req.url).pathname];
@@ -81,7 +87,7 @@ describe('the worker answers like the live site', () => {
       expect(about.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
       expect(await (await ask('/dashboard')).text()).toBe('APP');
       expect((await ask('/assets/gone.js')).status).toBe(404);
-      expect((await ask('/api/image-strips', { method: 'POST' })).status).toBe(404);
+      expect((await ask('/api/other', { method: 'POST' })).status).toBe(404);
       expect((await ask('/dashboard', { method: 'POST' })).status).toBe(405);
    });
    it('gives a video in parts', async () => {

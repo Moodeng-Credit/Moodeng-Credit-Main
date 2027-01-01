@@ -8,9 +8,9 @@ import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
 import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import BizExample from '@/app/screen/intake/BizExample';
-import { BIZ, EVIDENCE, PARTS, UI } from '@/app/screen/intake/copy';
+import { BIZ, EVIDENCE, PARTS } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
-import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import { NextButton, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import type { LocaleCode } from '@/i18n';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -181,12 +181,12 @@ export function BizAskCard({
                prefix={ask.kind === 'peso'}
                value={n}
             />
-            <PrimaryButton
-               disabled={whole == null || !bizAnswerOk(ask, { n: whole })}
+            <NextButton
+               lang={lang}
+               missing={ask.kind === 'peso' ? BIZ.inPesos : BIZ.howMany}
+               ok={whole != null && bizAnswerOk(ask, { n: whole })}
                onClick={() => whole != null && send({ n: whole }, false)}
-            >
-               {UI.next[lang]}
-            </PrimaryButton>
+            />
          </div>
       );
    }
@@ -201,12 +201,12 @@ export function BizAskCard({
                onChange={setText}
                value={text}
             />
-            <PrimaryButton
-               disabled={!bizAnswerOk(ask, { v: BIZ_OTHER.id, text })}
+            <NextButton
+               lang={lang}
+               missing={BIZ.otherWhat}
+               ok={bizAnswerOk(ask, { v: BIZ_OTHER.id, text })}
                onClick={() => send({ v: BIZ_OTHER.id, text: text.trim() }, false)}
-            >
-               {UI.next[lang]}
-            </PrimaryButton>
+            />
          </div>
       );
    return (

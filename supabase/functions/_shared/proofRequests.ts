@@ -26,6 +26,7 @@ import { sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { wantedNote } from './paperAskWords.ts';
 import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
+import { askingExtra, editPosted, keepPosted, postedCard, rekeepPosted, sendAsking } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // Proof requests (see the proof_requests migration): the team asks an applicant for papers or
@@ -344,9 +345,11 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       { text: '👀 Review', url: ADMIN_URL }
    ];
    if (chat?.value) {
-      await sendTelegramMessage(chat.value, text.slice(0, 3900), { inlineKeyboard: [buttons] }).catch(
-         (err) => console.error('proof request ping failed', err)
-      );
+      const options = { inlineKeyboard: [buttons] };
+      await (asked && !emailed
+         ? sendAsking(supabase, { kind: 'proof_link', ref: row.id, user: row.user_id, name: who, extra: { send: row.submit_count, applicant: true } }, chat.value, text.slice(0, 3900), options)
+         : sendTelegramMessage(chat.value, text.slice(0, 3900), options)
+      ).catch((err) => console.error('proof request ping failed', err));
    }
    await postDiscord(
       {
@@ -853,10 +856,33 @@ const decideLine = async (supabase: SupabaseClient, id: string): Promise<string 
    }
 };
 
+/** Where the post of a read is kept: one per send. */
+export const readPostRef = (row: { id: string; submit_count?: unknown }) => `${row.id}:${Number(row.submit_count) || 1}`;
+/**
+ * What a read says that a person would act on: the colour, what waits for them, and what our own checks found. The AI's own
+ * lines are worded anew in every read, so they are not news. Pure.
+ */
+export const readOutcome = (read: Pick<FollowupRead, 'worry' | 'checks'>, decide: string | null): string =>
+   JSON.stringify([read.worry, decide, [...new Set((read.checks ?? []).map(checkLine))].sort()]);
+/**
+ * A read of a send that has its post already: nothing new = nothing is posted, something changed = that post is edited.
+ * Their answers go under it as one short reply (answersNote), never as a second read. Pure.
+ */
+export const readPostPlan = (before: { extra: Record<string, unknown> } | null, outcome: string): 'new' | 'edit' | 'none' =>
+   !before ? 'new' : before.extra.outcome === outcome ? 'none' : 'edit';
+
+const NOTE_LINES = 6;
+/** Their answers to the AI's questions, short: the reply under the first read. Pure. */
+export const answersNote = (answered: string[], who: string): string => {
+   const lines = answered.flatMap((a) => a.split('\n')).map((l) => l.trim()).filter(Boolean);
+   const shown = lines.length > NOTE_LINES - 1 ? [...lines.slice(0, NOTE_LINES - 2), `… and ${lines.length - NOTE_LINES + 2} more lines, see 👀 Review`] : lines;
+   return [`💬 They answered: ${who}`, ...shown.map((l) => (l.length > 220 ? `${l.slice(0, 219)}…` : l))].join('\n');
+};
+
 /** `answered` = their answers to our questions (this read writes no new ones). Without it, questions may follow. */
 const postFollowupRead = async (
    supabase: SupabaseClient,
-   sent: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown; ai_ask?: unknown },
+   sent: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown; submit_count?: unknown; ai_ask?: unknown },
    who: string,
    chatId: string | null,
    scans = false,
@@ -909,7 +935,15 @@ const postFollowupRead = async (
             theirName: () => loadAccountHolderName(supabase, row.user_id)
          }
       );
+      // Posted already for this same send = this is our own second look (a typed PDF password, a second call).
+      const ref = readPostRef(sent);
+      const before = chatId ? await postedCard(supabase, 'proof_read', ref, chatId) : null;
       if (!read) {
+         // A read of this same send is posted already: it still stands.
+         if (before && !answered) {
+            await ask(null);
+            return;
+         }
          // Never leave the team waiting for a read that isn't coming.
          const sorry = answered
             ? [
@@ -919,8 +953,10 @@ const postFollowupRead = async (
               ].join('\n\n')
             : `⚠️ The AI couldn't read ${who}'s proof — please read it by hand. We also try again by ourselves.`;
          if (chatId) {
-            await sendTelegramMessage(chatId, sorry.slice(0, 3900), {
-               inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]]
+            const about = { kind: 'proof_link' as const, ref: row.id, user: row.user_id, name: who, extra: { send: Number(sent.submit_count) || 1 } };
+            await sendAsking(supabase, about, before?.chat ?? chatId, sorry.slice(0, 3900), {
+               inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]],
+               ...(before ? { replyToMessageId: before.message } : {})
             }).catch(() => undefined);
          }
          if (answered) {
@@ -936,28 +972,53 @@ const postFollowupRead = async (
          .from('proof_requests')
          .update({ ai_read: { ...read, at: new Date().toISOString() } })
          .eq('id', row.id);
-      const head = readPostHead(read, who, await decideLine(supabase, row.id));
+      const decide = await decideLine(supabase, row.id);
+      const head = readPostHead(read, who, decide);
+      const outcome = readOutcome(read, decide);
+      const plan = readPostPlan(before, outcome);
+      if (answered && before && chatId) {
+         await sendTelegramMessage(before.chat, answersNote(answered, who), { replyToMessageId: before.message, aboutUserIds: [row.user_id] }).catch((err) =>
+            console.error('proof answers note failed', err)
+         );
+      }
+      if (plan === 'none') {
+         if (answered) {
+            await postDiscord(
+               { embeds: [{ title: `💬 Answers — ${who}`, description: `${answered.join('\n').slice(0, 3800)}\nThe AI's read is the same as before.\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+               { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
+            ).catch(() => undefined);
+         }
+         await ask(read);
+         return;
+      }
+      // On the post itself only when it began with them (no first read was kept). Else they stand under it.
+      const said = before ? (Array.isArray(before.extra.answered) ? (before.extra.answered as string[]) : null) : answered;
       const checked = (read.checks ?? []).map(checkLine);
-      const body = [
-         ...(answered ? [`They answered the AI's questions:`, ...answered, '', 'With the answers:'] : []),
+      const answers = (list: string[] | null) => (list?.length ? [`They answered the AI's questions:`, ...list, '', 'With the answers:'] : []);
+      const found = [
          ...(checked.length ? ['Checked by our system:', ...checked, '', 'What the AI noticed:'] : []),
          ...read.lines.map((l) => `• ${l}`)
       ];
-      const text = [
-         ...head.telegram,
-         ...body
-      ].join('\n');
+      const text = [...head.telegram, ...answers(said), ...found].join('\n');
       if (chatId) {
-         await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch(
-            (err) => console.error('proof AI read ping failed', err)
-         );
+         const keyboard = [[{ text: '👀 Review', url: ADMIN_URL }]];
+         const body = text.slice(0, 3900);
+         // "your decision" = it asks for someone: closed when the link is decided (closePosts.ts).
+         const extra = askingExtra({ name: who, extra: { outcome, send: Number(sent.submit_count) || 1, ...(said?.length ? { answered: said } : {}) } }, keyboard);
+         if (plan === 'edit' && before && (await editPosted(before, body, keyboard))) {
+            await rekeepPosted(supabase, 'proof_read', ref, before, body, extra, Boolean(decide));
+         } else {
+            await sendTelegramMessage(chatId, body, { inlineKeyboard: keyboard })
+               .then((post) => keepPosted(supabase, 'proof_read', ref, chatId, post, body, extra, { asks: Boolean(decide), user: row.user_id }))
+               .catch((err) => console.error('proof AI read ping failed', err));
+         }
       }
       await postDiscord(
          {
             embeds: [
                {
                   title: head.discord,
-                  description: `${[...head.telegram.slice(1), ...body].join('\n').slice(0, 3800)}\n${ADMIN_URL}`,
+                  description: `${[...head.telegram.slice(1), ...answers(answered ?? said), ...found].join('\n').slice(0, 3800)}\n${ADMIN_URL}`,
                   color: 0x6b55f7
                }
             ]

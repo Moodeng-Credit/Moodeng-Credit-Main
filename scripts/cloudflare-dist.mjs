@@ -2,6 +2,8 @@
 // Runs last, after the pages are pre-built. Only the Cloudflare upload uses it (.github/workflows/deploy-website.yml).
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 
+import { firstFiles } from './check-first-load.mjs';
+
 // 1. dist/_headers: what Cloudflare sends along with a file it serves by itself. The same as vercel.json says for
 //    Vercel under "handle": "hit". Addresses that are not a file get their headers from cloudflare/worker.ts.
 const { routes } = JSON.parse(await readFile('vercel.json', 'utf8'));
@@ -21,6 +23,9 @@ lines.push(
    '/assets/*',
    '  ! Cache-Control',
    `  Cache-Control: ${YEAR}`,
+   // What the next build reads (scripts/keep-earlier-files.mjs): always the live one.
+   '/kept-files.json',
+   '  Cache-Control: no-store',
    '/manifest.webmanifest',
    '  ! Content-Type',
    '  Content-Type: application/manifest+json'
@@ -38,7 +43,9 @@ const files = await readdir('dist/assets');
 if (files.length < 300) throw new Error(`cloudflare-dist: only ${files.length} files in dist/assets`);
 const database = process.env.VITE_SUPABASE_URL;
 if (process.env.CI && !database) throw new Error('cloudflare-dist: VITE_SUPABASE_URL is not set');
-if (database && !(await readFile(`dist/assets/${main}`, 'utf8')).includes(database))
+// In one of the files everybody loads first: which one is scripts/stableChunks.ts's business.
+const firstCode = await Promise.all(firstFiles('dist').scripts.map((file) => readFile(`dist/${file}`, 'utf8')));
+if (database && !firstCode.some((code) => code.includes(database)))
    throw new Error('cloudflare-dist: the app was built without its settings');
 for (const need of ['landing/index.html', 'sitemap.xml', 'robots.txt', 'sw.js']) await readFile(`dist/${need}`);
 

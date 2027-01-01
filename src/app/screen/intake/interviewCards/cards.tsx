@@ -12,6 +12,7 @@ import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewC
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
 import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
 import { PickerHelp } from '@/app/screen/PickerHelp';
+import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import type { ILang } from '@/lib/intake/interview';
 import { isSilent, shortQuestion, silentStepOf } from '@/lib/intake/voice';
@@ -45,8 +46,11 @@ export function Footer({ children }: { children?: ReactNode }) {
 export function Main({
    busy = false,
    children,
+   picks = false,
    ...p
 }: {
+   /** It opens the phone's file picker: a tap on her words ("Put it on my desk") may do the same (Scene.tsx). */
+   picks?: boolean;
    busy?: boolean;
    children: ReactNode;
    disabled?: boolean;
@@ -54,9 +58,17 @@ export function Main({
    type?: 'button' | 'submit';
 }) {
    return (
-      <button aria-busy={busy || undefined} className={busy ? 'go rise busy' : 'go rise'} data-main="1" {...p} type={p.type ?? 'button'}>
+      <button aria-busy={busy || undefined} className={busy ? 'go rise busy' : 'go rise'} data-main="1" data-picks={picks ? '1' : undefined} {...p} type={p.type ?? 'button'}>
          {children}
       </button>
+   );
+}
+/** What is missing, right above the button they tapped. */
+function NeedLine({ children }: { children: ReactNode }) {
+   return (
+      <p className="cap rise" data-testid="need-line" role="alert">
+         {children}
+      </p>
    );
 }
 export function LinkBtn({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
@@ -100,12 +112,15 @@ function Picker({ multiple, onFiles, children }: { multiple?: boolean; onFiles: 
 }
 
 export function TypeBox({
+   keep,
    lang,
    busy,
    placeholder,
    note,
    onSend
 }: {
+   /** Where the words are kept until they are sent (keptField.ts). */
+   keep?: string;
    lang: ILang;
    busy?: boolean;
    placeholder?: string;
@@ -113,12 +128,18 @@ export function TypeBox({
    onSend: (t: string) => void;
 }) {
    const L = useL(lang);
-   const [text, setText] = useState('');
+   const [text, setText] = useKept(keep ?? null, '');
+   const [asked, setAsked] = useState(false);
    return (
       <form
          onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim() && !busy) onSend(text.trim());
+            if (busy) return;
+            if (text.trim()) {
+               writeKept(keep ?? null, null);
+               onSend(text.trim());
+            }
+            else setAsked(true);
          }}
       >
          <Body>
@@ -140,7 +161,8 @@ export function TypeBox({
             ) : null}
          </Body>
          <Footer>
-            <Main busy={busy} disabled={busy || !text.trim()} type="submit">
+            {asked && !text.trim() ? <NeedLine>{L('needWords')}</NeedLine> : null}
+            <Main busy={busy} disabled={busy} type="submit">
                {busy ? L('checking') : L('send')}
             </Main>
          </Footer>
@@ -158,7 +180,8 @@ export function AskCard({
    note,
    tiles,
    onVideo,
-   onNext
+   onNext,
+   draft
 }: Base & {
    options: Array<{ id: string; label: string; sub?: string }>;
    allowType: boolean;
@@ -166,14 +189,20 @@ export function AskCard({
    tiles?: Array<{ top: string; big: string; low: string }> | null;
    onVideo?: (() => void) | null;
    onNext: (a: { id: string } | { text: string }) => void;
+   /** What they picked or typed on this card, held by the flow: there again after a look at the video way or a resend. */
+   draft?: { current: { pick: string | null; text: string } | null };
 }) {
    const L = useL(lang);
-   const [pick, setPick] = useState<string | null>(null);
+   const [pick, setPick] = useState<string | null>(draft?.current?.pick ?? null);
    // Nothing to tap (they explain it in their own words): the box is open from the start.
    const own = options.length === 0;
-   const [typed, setTyped] = useState(false);
+   const [typed, setTyped] = useState(Boolean(draft?.current?.text));
    const typing = own || typed;
-   const [text, setText] = useState('');
+   const [text, setText] = useState(draft?.current?.text ?? '');
+   useEffect(() => {
+      if (draft) draft.current = { pick, text };
+   }, [draft, pick, text]);
+   const [asked, setAsked] = useState(false);
    if (!said) return <Body />;
    let i = 0;
    const ready = typing ? text.trim().length > 0 : pick !== null;
@@ -181,7 +210,8 @@ export function AskCard({
       <form
          onSubmit={(e) => {
             e.preventDefault();
-            if (!ready || busy) return;
+            if (busy) return;
+            if (!ready) return setAsked(true);
             onNext(typing ? { text: text.trim() } : { id: pick as string });
          }}
       >
@@ -252,6 +282,11 @@ export function AskCard({
                   {L('typeInstead')}
                </button>
             ) : null}
+            {typed && !own ? (
+               <button className="link rise" onClick={() => setTyped(false)} style={rise(i++)} type="button">
+                  {L('tapInstead')}
+               </button>
+            ) : null}
             {onVideo && (own || !typing) ? (
                <button className="link rise" onClick={onVideo} style={rise(i++)} type="button">
                   {L('byVideo')}
@@ -259,7 +294,8 @@ export function AskCard({
             ) : null}
          </Body>
          <Footer>
-            <Main busy={busy} disabled={!ready || busy} type="submit">
+            {asked && !ready ? <NeedLine>{L(typing ? 'needWords' : 'needPick')}</NeedLine> : null}
+            <Main busy={busy} disabled={busy} type="submit">
                {busy ? L('checking') : L('next')}
             </Main>
          </Footer>
@@ -360,8 +396,11 @@ export function VideoCard({
    notHeard = null,
    typeFirst = false,
    workedBefore = false,
-   needed = false
+   needed = false,
+   keep
 }: Base & {
+   /** This interview and question: words typed here survive a reload, and a recording that did not is said. */
+   keep?: string;
    /** This video is required (not the "or answer by video" ways): reasons not to record get an answer, never a skip. */
    needed?: boolean;
    /** A video of theirs already came through in this interview (so the camera works). */
@@ -385,7 +424,9 @@ export function VideoCard({
    const rec = useClip(maxSeconds, show ? 'environment' : 'user');
    const [made, setMade] = useState(0);
    const [early, setEarly] = useState(false);
-   const [typing, setTyping] = useState(false);
+   const typedKey = keep ? `iv-typed:${keep}` : undefined;
+   const [typing, setTyping] = useState(() => Boolean(typedKey && readKept<string>(typedKey)));
+   const lostClip = useLostFile(keep ? `iv-clip:${keep}` : null, rec.phase === 'preview').lost;
    const [chrome, setChrome] = useState(false);
    // "I can't record this": the reasons to tap, then what to do about the one they tapped (src/lib/videoExcuses.ts).
    const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(null);
@@ -480,6 +521,7 @@ export function VideoCard({
       return (
          <TypeBox
             busy={busy}
+            keep={typedKey}
             lang={lang}
             note={pushes > 0 ? EXCUSE_COPY.typed[lang] : null}
             onSend={(text) => {
@@ -623,6 +665,11 @@ export function VideoCard({
                ref={camApp}
                type="file"
             />
+            {lostClip && rec.phase === 'ready' ? (
+               <p className="cap rise" data-testid="lost-recording" role="status">
+                  {L('lostClip')}
+               </p>
+            ) : null}
             {rec.phase === 'ready' || rec.phase === 'starting' || rec.phase === 'rec' ? (
                <div className="recw">
                   <RecButton
@@ -661,7 +708,12 @@ export function VideoCard({
             {failedHere ? (
                <>
                   {fallbacks.includes('again') ? <Main onClick={record}>{L('vAgain')}</Main> : null}
-                  {fallbacks.includes('camera_app') ? <LinkBtn onClick={() => camApp.current?.click()}>{L('vCameraApp')}</LinkBtn> : null}
+                  {/* One filled button always: with nothing left to try here, the phone's own camera is the next step. */}
+                  {!fallbacks.includes('camera_app') ? null : fallbacks.includes('again') ? (
+                     <LinkBtn onClick={() => camApp.current?.click()}>{L('vCameraApp')}</LinkBtn>
+                  ) : (
+                     <Main onClick={() => camApp.current?.click()}>{L('vCameraApp')}</Main>
+                  )}
                   {fallbacks.includes('chrome') && !chrome ? (
                      <LinkBtn
                         onClick={() => {
@@ -702,7 +754,7 @@ export function DropCard({
          <Footer>
             <Picker onFiles={onFiles}>
                {(open) => (
-                  <Main busy={busy} disabled={busy} onClick={open}>
+                  <Main busy={busy} disabled={busy} onClick={open} picks>
                      {busy ? L('checking') : btn}
                   </Main>
                )}
@@ -769,6 +821,7 @@ export function HistoryCard({
    const L = useL(lang);
    const [pages, setPages] = useState<File[]>([]);
    const n = pages.length;
+   const lostPages = useLostFile('iv-pages', n > 0).lost;
    useEffect(() => {
       if (n === 1) stage({ lines: [{ text: L('hL1') }] });
       else if (n >= 4) stage({ lines: [{ text: L('hL4') }] });
@@ -779,6 +832,11 @@ export function HistoryCard({
    return (
       <>
          <Body>
+            {lostPages && !n ? (
+               <p className="cap rise" data-testid="lost-pages" role="status">
+                  {L('lostPages')}
+               </p>
+            ) : null}
             <div className="howto rise">
                <span>{L('hS1')}</span>
                <em>›</em>
@@ -810,7 +868,7 @@ export function HistoryCard({
             <Picker multiple onFiles={add}>
                {(open) =>
                   n === 0 ? (
-                     <Main disabled={busy} onClick={open}>
+                     <Main disabled={busy} onClick={open} picks>
                         {L('hAdd')}
                      </Main>
                   ) : (
@@ -888,7 +946,7 @@ export function AlmostCard({
          <Footer>
             <Picker multiple={multiple} onFiles={onFiles}>
                {(open) => (
-                  <Main busy={busy} disabled={busy} onClick={open}>
+                  <Main busy={busy} disabled={busy} onClick={open} picks>
                      {busy ? L('checking') : L('alAdd')}
                   </Main>
                )}

@@ -189,7 +189,30 @@ export const BAKERY_STRINGS = {
    w_raincoat: { en: 'raincoat', fil: 'kapote' },
    w_jersey: { en: 'jersey', fil: 'jersey' },
    w_barong: { en: 'barong vest', fil: 'barong na vest' },
-   w_gradcap: { en: 'graduation cap', fil: 'graduation cap' }
+   w_gradcap: { en: 'graduation cap', fil: 'graduation cap' },
+   // Points and prizes (2027-01-02): one list of everything Pandesal can get, a goal, the line after a payout.
+   // NEEDS A NATIVE SPEAKER CHECK (all Filipino lines in this block)
+   getT: { en: 'What you can get', fil: 'Ano ang makukuha mo' },
+   getNow: { en: 'You can get these now', fil: 'Makukuha mo na ngayon' },
+   getNext: { en: 'Almost there', fil: 'Kaunti na lang' },
+   getNone: { en: 'Nothing yet. {n} more for the {thing}.', fil: 'Wala pa. {n} pa para sa {thing}.' },
+   getHow: { en: 'How to get more Pandesal', fil: 'Paano makakuha ng mas maraming Pandesal' },
+   goalSet: { en: 'Make this my goal', fil: 'Gawin kong goal' },
+   goalMine: { en: 'Your goal', fil: 'Goal mo' },
+   /** read aloud */
+   goalAria: {
+      en: 'Pandesal to spend: {n}. {m} more for your goal, the {thing}',
+      fil: 'Pandesal na pang-trade: {n}. {m} pa para sa goal mo, ang {thing}'
+   },
+   canGet: { en: 'You can get the {thing} now', fil: 'Makukuha mo na ang {thing}' },
+   seeIt: { en: 'See it', fil: 'Tingnan' },
+   moreFor: { en: '{n} more for the {thing}', fil: '{n} pa para sa {thing}' },
+   /** the same words as the races page's link (tansan strings goBakery) */
+   goBakery: { en: 'Go to the bakery', fil: 'Pumunta sa panaderya' },
+   notOpen: { en: 'Not open yet', fil: 'Hindi pa bukas' },
+   onlyJan: { en: 'Only in January', fil: 'Ngayong Enero lang' },
+   /** read aloud only: the sheet's close button */
+   close: { en: 'Close', fil: 'Isara' }
 } satisfies Record<string, Pair>;
 
 export const HUB_STRINGS = {
@@ -312,8 +335,6 @@ export const HUB_STRINGS = {
    busy: { en: 'One moment…', fil: 'Sandali lang…' },
    /** NEW */
    closed: { en: 'Nothing here for now.', fil: 'Wala pa rito sa ngayon.' },
-   /** NEW (the entry button after a missed spin) */
-   wyw: { en: 'While you wait', fil: 'Habang naghihintay ka' },
    // NEW (play entry: the dashboard card + the Account row). Filipino: DRAFT, native check needed.
    peTitle: { en: 'Play & earn Pandesal', fil: 'Maglaro at kumita ng Pandesal' },
    peLine: {
@@ -331,6 +352,8 @@ export const HUB_STRINGS = {
    raceT: { en: 'Races', fil: 'Mga karera' },
    raceS: { en: "Race Moodeng's friends", fil: 'Makipagkarera sa mga kaibigan ni Moodeng' },
    roomAlt: { en: "Moodeng's room", fil: 'Kwarto ni Moodeng' },
+   mooTap: { en: 'Moodeng. Tap to make her giggle', fil: 'Si Moodeng. Pindutin para mapatawa siya' },
+   mooAsleep: { en: 'Moodeng is asleep', fil: 'Tulog si Moodeng' },
    roomT: { en: 'For her room', fil: 'Para sa kwarto niya' },
    roomGet: { en: 'Get it', fil: 'Kunin' },
    roomIn: { en: 'In her room', fil: 'Nasa kwarto na niya' },
@@ -347,6 +370,26 @@ export const HUB_STRINGS = {
    r_rattan: { en: 'rattan chair', fil: 'silyang rattan' },
    r_painting: { en: 'painting', fil: 'painting' },
    r_fishbowl: { en: 'fish bowl', fil: 'fish bowl' },
+   // 2027-01-02. NEEDS A NATIVE SPEAKER CHECK (down to the prizes)
+   r_wateringcan: { en: 'watering can', fil: 'pandilig' },
+   r_cushion: { en: 'floor cushion', fil: 'unan sa sahig' },
+   r_clock: { en: 'wall clock', fil: 'orasan' },
+   r_lights: { en: 'string of lights', fil: 'mga ilaw na nakasabit' },
+   r_guitar: { en: 'guitar', fil: 'gitara' },
+   r_kitten: { en: 'sleeping kitten', fil: 'kuting na tulog' },
+   r_alkansya: { en: 'alkansya shelf', fil: 'estante at alkansya' },
+   r_sewing: { en: 'sewing machine', fil: 'makinang panahi' },
+   r_fruits: { en: 'basket of round fruits', fil: 'basket ng bilog na prutas' },
+   r_breadbasket: { en: 'basket of pandesal', fil: 'basket ng pandesal' },
+   r_pugon: { en: 'little clay oven', fil: 'munting pugon' },
+   r_goldpin: { en: 'golden rolling pin', fil: 'gintong rolling pin' },
+   priT: { en: 'Earned by playing', fil: 'Nakuha sa paglalaro' },
+   priStars: { en: '{n} stars', fil: '{n} bituin' },
+   priWins: { en: '{n} race wins', fil: '{n} panalo sa karera' },
+   priStarsMore: { en: '{n} more stars to earn this', fil: '{n} bituin pa para makuha ito' },
+   priStarsMore1: { en: '1 more star to earn this', fil: '1 bituin pa para makuha ito' },
+   priWinsMore: { en: '{n} more wins to earn this', fil: '{n} panalo pa para makuha ito' },
+   priWinsMore1: { en: '1 more win to earn this', fil: '1 panalo pa para makuha ito' },
    troT: { en: 'Earned by paying on time', fil: 'Nakuha sa pagbabayad on time' },
    troNext: { en: 'Pay on time to earn this', fil: 'Magbayad on time para makuha ito' },
    tro1: { en: 'First time', fil: 'Unang beses' },

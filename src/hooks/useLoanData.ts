@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useDispatch } from 'react-redux';
 
@@ -20,6 +20,7 @@ export function useLoanData({ userId, enabled = true }: UseLoanDataOptions) {
    const [isLoading, setIsLoading] = useState(false);
    const [hasFetched, setHasFetched] = useState(false);
    const [error, setError] = useState<string | null>(null);
+   const [tries, setTries] = useState(0);
 
    useEffect(() => {
       if (!enabled || !userId) {
@@ -56,7 +57,8 @@ export function useLoanData({ userId, enabled = true }: UseLoanDataOptions) {
       return () => {
          isMounted = false;
       };
-   }, [dispatch, userId, enabled]);
+   }, [dispatch, userId, enabled, tries]);
+   const retry = useCallback(() => setTries((n) => n + 1), []);
 
-   return { error, hasFetched, isLoading };
+   return { error, hasFetched, isLoading, retry };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { cards2Copy } from '@/components/cards2/copy';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
@@ -8,9 +8,12 @@ import { useFloatingParticles } from '@/components/motion/TapDelight';
 import { useLocalization } from '@/i18n';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
+import { useStill } from '@/views/pandesal/apiContext';
 // Pandesal hub hook (spec 6q): a missed spin hands off to "While you wait" when the hub is on.
 import { LostSpinHandoff } from '@/views/pandesal/entry';
-import { pdlLang } from '@/views/pandesal/strings';
+import { flyRolls } from '@/views/pandesal/moo/fly';
+import { landOn, pointerFrames, spinPlan, wheelFrames } from '@/views/pandesal/spinPlan';
+import { ht, pdlLang } from '@/views/pandesal/strings';
 import { tt } from '@/views/pandesal/todayStrings';
 // Tansan hook (spec 6r): "…but you got a cap!" under a spin's result when the server has a cap to peel.
 import CapHandoff from '@/views/tansan/CapHandoffLazy';
@@ -34,6 +37,9 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // slices and the prize are Pandesal (server-drawn, always a prize) and nothing about the limit is shown: no "$",
 // no "New limit", no badge, no bottle cap, no "So close" extra turn, no Shark offer. It ends on "Play a game"
 // (games on) and "Visit the bakery" (bakery on). Always this drawing, also with cards v2.
+// 2027-01-01 (Moodeng alive): in `pandesal` mode the turn is spinPlan.ts (a pull back, a long slowing down, a hair too far
+// and back), the pointer ticks at each edge, a tap on the wheel goes straight to the result, and the rolls won fly from the
+// slice into the purse in the corner, which counts up. Motion off: the result at once. Every other spin is as it was.
 // 2026-12-22 (switch raise_amount_hidden): before it lands, no slice says how many dollars: a winning slice shows a
 // star (WIN_MARK), "Try again" stays as it is. The slice it lands on, and the big number, show the amount.
 type Slice = { value: number | 'again' | 'limit'; fill: string; light: string; ink: string };
@@ -94,6 +100,12 @@ const STYLES = `
 @keyframes lswMedal { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.18) rotate(8deg); } 100% { transform: scale(1) rotate(0deg); } }
 @keyframes lswTwinkle { 0%, 100% { transform: scale(0.4); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
 @keyframes lswBar { from { width: 0; } }
+`;
+
+/** The daily Pandesal wheel only. */
+const PD_STYLES = `
+@keyframes lswPurse { 40% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { [data-mode='pandesal'] * { animation: none !important; transition: none !important; } }
 `;
 
 // Achievement badges (a limit milestone they just reached, else "On-time payer") live in limitSpinDisplay:
@@ -252,6 +264,10 @@ function LimitSpinWheelV1({
       onPlay?: (() => void) | null;
       onBakery?: (() => void) | null;
       onClose: () => void;
+      /** Under the result: what the prize brings nearer. */
+      after?: ReactNode;
+      /** Her purse before and after this spin: the rolls won fly into it. */
+      purse?: { from: number; to: number } | null;
       /**
        * The "+$1 limit" slice (sliceValues holds one 'limit'). won: it landed there (amount is the $); locked: drawn
        * grey with a lock; line: said under the wheel; claim: the raise waits for this tap.
@@ -295,6 +311,7 @@ function LimitSpinWheelV1({
    const pd = pandesal;
    const lang = pdlLang(locale);
    const hideAmount = useRaiseAmountHidden();
+   const still = useStill();
    const [rotation, setRotation] = useState(0);
    const limitLocked = Boolean(pandesal?.limit?.locked);
    const limitWon = Boolean(pandesal?.limit?.won);
@@ -370,6 +387,122 @@ function LimitSpinWheelV1({
       };
    }, [won, fromLimit, toLimit]);
 
+   // ── the daily Pandesal wheel ──
+   const wheel = useRef<SVGSVGElement>(null);
+   const pointer = useRef<HTMLDivElement>(null);
+   const stage = useRef<HTMLDivElement>(null);
+   const purseEl = useRef<HTMLSpanElement>(null);
+   const [inPurse, setInPurse] = useState(pandesal?.purse?.from ?? 0);
+   const turn = useRef<{ since: number; stop: () => void; finish: () => void } | null>(null);
+   const flight = useRef<(() => void) | null>(null);
+   const tick = useRef<((kind: 'tick') => void) | null>(null);
+   const isPd = Boolean(pandesal);
+   useEffect(() => {
+      if (!isPd) return;
+      import('@/views/tansan/sound').then(
+         (m) => {
+            tick.current = m.tone;
+         },
+         () => undefined
+      );
+      return () => {
+         turn.current?.stop();
+         flight.current?.();
+      };
+   }, [isPd]);
+   const toPurse = () => {
+      const purse = pandesal?.purse;
+      if (!purse) return;
+      const a = wheel.current?.getBoundingClientRect();
+      const b = purseEl.current?.getBoundingClientRect();
+      const n = Math.min(6, purse.to - purse.from);
+      if (still || limitWon || !a || !b || n <= 0) {
+         setInPurse(purse.to);
+         return;
+      }
+      const fly = flyRolls({
+         host: stage.current ?? undefined,
+         // the slice it won stands at the top
+         from: { x: a.left + a.width / 2, y: a.top + a.height * 0.2 },
+         to: { x: b.left + 18, y: b.top + b.height / 2 },
+         n,
+         ms: 520,
+         gap: 75,
+         size: 34,
+         lift: 16,
+         end: 0.6,
+         onLand: (i) => setInPurse(i === n - 1 ? purse.to : purse.from + Math.round(((purse.to - purse.from) * (i + 1)) / n))
+      });
+      flight.current = fly.stop;
+   };
+   const spinPandesal = (index: number) => {
+      const to = landOn(index, slices.length, rotation, Math.random());
+      setLanded(index);
+      let over = false;
+      const anims: Animation[] = [];
+      const timers: number[] = [];
+      const stop = () => {
+         over = true;
+         timers.forEach((t) => window.clearTimeout(t));
+         turn.current = null;
+      };
+      const finish = () => {
+         if (over) return;
+         stop();
+         setRotation(to);
+         land(anims);
+      };
+      if (still) {
+         finish();
+         return;
+      }
+      const plan = spinPlan(rotation, to, slices.length);
+      const el = wheel.current;
+      if (el && typeof el.animate === 'function') {
+         const o = { duration: plan.ms, fill: 'forwards' as const };
+         anims.push(el.animate(wheelFrames(plan), o));
+         const back = wheelFrames(plan, -1);
+         el.querySelectorAll('[data-upright]').forEach((g) => anims.push(g.animate(back, o)));
+         if (pointer.current) anims.push(pointer.current.animate(pointerFrames(plan), { duration: plan.ms }));
+      }
+      plan.ticks.forEach((t) => timers.push(window.setTimeout(() => tick.current?.('tick'), t)));
+      timers.push(window.setTimeout(finish, plan.ms));
+      turn.current = { since: Date.now(), stop, finish };
+      setPhase('spinning');
+   };
+   /** A second tap goes to the result (not the other half of a double tap). */
+   const skip = () => {
+      if (turn.current && Date.now() - turn.current.since > 350) turn.current.finish();
+   };
+   // The frames the browser played are let go once the wheel itself stands there.
+   const [spent, setSpent] = useState<Animation[] | null>(null);
+   useLayoutEffect(() => {
+      if (!spent) return;
+      spent.forEach((a) => a.cancel());
+      // (now: the result has given the sheet its new height)
+      toPurse();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [spent]);
+   const land = (anims: Animation[]) => {
+      setSpent(anims);
+      setPhase('done');
+      playChime();
+      try {
+         navigator.vibrate?.([40, 60, 40, 60, 120]);
+      } catch {
+         /* no vibration on this device */
+      }
+      if (!still) confetti();
+   };
+   const confetti = () =>
+      burst((index) => <span className="block h-2.5 w-1.5 rounded-[2px]" style={{ background: CONFETTI[index % CONFETTI.length] }} />, {
+         count: 44,
+         fullCircle: true,
+         spreadX: 170,
+         rise: 140,
+         originY: '50%'
+      });
+
    const spin = () => {
       if (phase !== 'ready' && phase !== 'again') return;
       // The first spin sometimes lands on "Try again"; the next one always lands on their real result.
@@ -385,6 +518,10 @@ function LimitSpinWheelV1({
              );
       const target = { index: landing.indexes[Math.floor(Math.random() * landing.indexes.length)] ?? 0 };
       if (landing.relabel !== null) setRelabel({ index: target.index, value: landing.relabel });
+      if (pd) {
+         spinPandesal(target.index);
+         return;
+      }
       // Land inside the slice, not dead centre, so it feels like a real wheel.
       const sliceCenter = target.index * sliceDeg + sliceDeg / 2 + (Math.random() - 0.5) * sliceDeg * 0.5;
       // Always forward: 6 more turns from wherever it stopped, then onto the slice.
@@ -407,13 +544,7 @@ function LimitSpinWheelV1({
          } catch {
             /* no vibration on this device */
          }
-         burst((index) => <span className="block h-2.5 w-1.5 rounded-[2px]" style={{ background: CONFETTI[index % CONFETTI.length] }} />, {
-            count: 44,
-            fullCircle: true,
-            spreadX: 170,
-            rise: 140,
-            originY: '50%'
-         });
+         confetti();
       }, SPIN_MS);
    };
 
@@ -424,6 +555,7 @@ function LimitSpinWheelV1({
          data-mode={pd ? 'pandesal' : undefined}
       >
          <style>{STYLES}</style>
+         {pd ? <style>{PD_STYLES}</style> : null}
          {done ? (
             <>
                <p
@@ -453,8 +585,10 @@ function LimitSpinWheelV1({
          {/* The stage: a hand-painted twilight landscape, with soft light rays turning behind the wheel. */}
          {noWheel ? null : (
             <div
+               ref={stage}
                className="relative w-full overflow-hidden rounded-[24px] bg-[#6b4fb8] bg-cover bg-center px-4 py-6"
                style={{ backgroundImage: `url(${STAGE_BG})` }}
+               onClick={pd && spinning ? skip : undefined}
             >
                <div
                   aria-hidden="true"
@@ -508,9 +642,13 @@ function LimitSpinWheelV1({
 
                   {/* The slices (turn). Numbers turn back so they always read upright. */}
                   <svg
+                     ref={wheel}
                      viewBox="0 0 240 240"
                      className="absolute inset-0 h-full w-full"
-                     style={{ transform: `rotate(${rotation}deg)`, transition: spinning ? `transform ${SPIN_MS}ms ${EASE}` : 'none' }}
+                     style={{
+                        transform: `rotate(${rotation}deg)`,
+                        transition: spinning && !pd ? `transform ${SPIN_MS}ms ${EASE}` : 'none'
+                     }}
                      role="img"
                      aria-label={pd ? 'Pandesal spin wheel' : 'Limit spin wheel'}
                   >
@@ -556,9 +694,10 @@ function LimitSpinWheelV1({
                               <circle cx={px} cy={py} r="2.6" fill="#ffe27a" stroke="#a86b00" strokeWidth="0.8" />
                               <g transform={`translate(${tx} ${ty})`}>
                                  <g
+                                    data-upright={pd ? '' : undefined}
                                     style={{
                                        transform: `rotate(${-rotation}deg)`,
-                                       transition: spinning ? `transform ${SPIN_MS}ms ${EASE}` : 'none'
+                                       transition: spinning && !pd ? `transform ${SPIN_MS}ms ${EASE}` : 'none'
                                     }}
                                  >
                                     {slice.value === 'again' ? (
@@ -644,11 +783,12 @@ function LimitSpinWheelV1({
 
                   {/* The pointer: ticks while the wheel turns. */}
                   <div
+                     ref={pointer}
                      aria-hidden="true"
                      className="absolute left-1/2 top-[-5%] z-30 h-[15%] w-[11%] drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]"
                      style={{
                         transformOrigin: '50% 20%',
-                        animation: spinning ? 'lswTick 140ms ease-in-out infinite' : 'none',
+                        animation: spinning && !pd ? 'lswTick 140ms ease-in-out infinite' : 'none',
                         transform: 'translateX(-50%)'
                      }}
                   >
@@ -705,6 +845,21 @@ function LimitSpinWheelV1({
                         </span>
                      )}
                   </div>
+               ) : null}
+               {pd?.purse ? (
+                  // Her purse, over everything on the stage: the rolls land in it.
+                  <span
+                     key={inPurse === pd.purse.from ? 'before' : inPurse}
+                     ref={purseEl}
+                     role="img"
+                     aria-label={ht(lang, 'panBal', { n: inPurse })}
+                     className="absolute right-3 top-3 z-30 inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#fff5e4] py-1 pl-2 pr-3 text-[16px] font-extrabold tabular-nums text-[#6b4417]"
+                     style={inPurse === pd.purse.from ? undefined : { animation: 'lswPurse 180ms ease-out' }}
+                     data-testid="spin-purse"
+                  >
+                     <img src="/pandesal/roll.webp" alt="" draggable={false} className="h-[18px] w-[22px] object-contain" />
+                     {inPurse}
+                  </span>
                ) : null}
                {layer}
             </div>
@@ -776,7 +931,7 @@ function LimitSpinWheelV1({
          ) : null}
          {phase === 'done' && pd ? (
             // Pandesal mode: what to do with it. Play a game (games on) / Visit the bakery (bakery on) / Done.
-            <div className="flex w-full flex-col items-center gap-2" style={{ animation: 'lswBadge 400ms ease-out 1.1s both' }}>
+            <div className="flex w-full flex-col items-center gap-2" style={{ animation: 'lswBadge 400ms ease-out 0.55s both' }}>
                {pd.limit?.line ? (
                   <p
                      className="w-full rounded-2xl bg-[#F3EEFB] px-4 py-2.5 text-center text-[14px] font-semibold leading-5 text-[#40344F] dark:bg-[#2A2138] dark:text-[#D9CFEA]"
@@ -785,6 +940,7 @@ function LimitSpinWheelV1({
                      {pd.limit.line}
                   </p>
                ) : null}
+               {pd.after}
                {pd.limit?.claim ? (
                   // The limit slice's raise waits for this tap: the gold main button, then the rest as usual.
                   <button
@@ -898,8 +1054,8 @@ function LimitSpinWheelV1({
          {phase !== 'done' ? (
             <button
                type="button"
-               disabled={spinning}
-               onClick={spin}
+               disabled={spinning && !pd}
+               onClick={pd && spinning ? skip : spin}
                className="h-12 w-full rounded-2xl bg-[#ffce1b] text-[17px] font-extrabold text-[#704518] shadow-[0_4px_0_#d99a00] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00] disabled:opacity-70"
             >
                {phase === 'again' ? t.spinAgain : t.spin}

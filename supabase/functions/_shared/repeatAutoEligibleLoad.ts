@@ -14,6 +14,7 @@
 // only then works out the verdict (so the card's own verdict, saved before its id, can't overwrite it).
 import { loadCountedLinks } from './linkedRead.ts';
 import type { CapStatus } from './loanCap.ts';
+import { chatOf } from './teamPostMoves.ts';
 import { statementForRequest } from './statementTeam.ts';
 import {
    autoApproveLine,
@@ -174,14 +175,14 @@ export async function repeatRequestLines(
    }
 }
 
-/** Keeps the team card's Telegram message id for this request (only sent with why_now_card on). Never throws. */
+/** Keeps the team card's Telegram message id for this request: replies go under it, and it is edited when its hold ends (requestCard.ts). Never throws. */
 export const rememberRequestCard = async (svc: Svc, loanId: string, chatId: string | number, sent: unknown) => {
    const messageId = (sent as { message_id?: unknown } | null)?.message_id;
    if (typeof messageId !== 'number') return false;
    try {
       const { error } = await svc
          .from('loan_request_cards')
-         .upsert({ loan_id: loanId, chat_id: String(chatId), message_id: messageId, created_at: new Date().toISOString() });
+         .upsert({ loan_id: loanId, chat_id: chatOf(sent, chatId), message_id: messageId, created_at: new Date().toISOString() });
       if (error) console.error('why-now: card id not saved', error.message);
       return !error;
    } catch (err) {

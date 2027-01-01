@@ -31,13 +31,15 @@ vi.mock('react-redux', () => ({
 vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 
 const { ConnectFacebookLoginCard } = await import('@/components/account/ConnectFacebookLoginCard');
-const { markFacebookConnectPending, rememberFacebookConnectError, isFacebookTakenError } = await import('@/lib/facebookConnect');
+const { usePhoneOnlyAccount } = await import('@/components/account/usePhoneOnlyAccount');
+const { markFacebookConnectPending, rememberFacebookConnectError, isFacebookTakenError, isPhoneOnlyAccount } =
+   await import('@/lib/facebookConnect');
 
 let container: HTMLDivElement;
 let root: Root;
 
-async function render(language: 'en' | 'fil' = 'en') {
-   await act(async () => root.render(createElement(ConnectFacebookLoginCard, { language })));
+async function render(language: 'en' | 'fil' = 'en', urgent = false) {
+   await act(async () => root.render(createElement(ConnectFacebookLoginCard, { language, urgent })));
    await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
    });
@@ -147,5 +149,77 @@ describe('ConnectFacebookLoginCard', () => {
       expect(sessionStorage.length).toBe(0);
       expect(isFacebookTakenError('Identity is already linked to another user')).toBe(true);
       expect(isFacebookTakenError('access_denied')).toBe(false);
+   });
+   // A text code is their only way in (George, 2027-01-01): the card says so, at the top of the home page.
+   it('phone-only account, urgent card: says why in plain words, one Facebook button that links this account', async () => {
+      await render('en', true);
+      expect(container.textContent).toContain('Add Facebook to keep your account');
+      expect(container.textContent).toContain('Text codes are ending for your security. A lost number would lock you out.');
+      expect(container.textContent).not.toContain('Next time, just tap Facebook');
+      await act(async () => button('Add Facebook')?.click());
+      expect(h.linkIdentity).toHaveBeenCalledWith({
+         provider: 'facebook',
+         options: { redirectTo: 'https://moodeng.app/auth/confirm', scopes: 'email,public_profile' }
+      });
+   });
+
+   it('urgent card in Filipino, and gone once Facebook is on the account', async () => {
+      await render('fil', true);
+      expect(container.textContent).toContain('I-add ang Facebook para hindi mawala ang account mo');
+      expect(button('I-add ang Facebook')).toBeTruthy();
+      act(() => root.unmount());
+      root = createRoot(container);
+      h.identities = [{ provider: 'phone' }, { provider: 'facebook' }];
+      await render('en', true);
+      expect(container.textContent).toBe('');
+   });
+
+   it('urgent card: "Not now" hides it for a day, not a week, and the week-long tip stays apart', async () => {
+      await render('en', true);
+      await act(async () => (container.querySelector('button[aria-label="Not now"]') as HTMLButtonElement).click());
+      expect(container.textContent).toBe('');
+      const at = Number(localStorage.getItem('moodeng:fb-connect-later:u1'));
+      expect(at).toBeGreaterThan(0);
+      expect(localStorage.getItem('moodeng:fb-connect-dismissed:u1')).toBeNull();
+      // Two days later it is back.
+      localStorage.setItem('moodeng:fb-connect-later:u1', String(Date.now() - 2 * 24 * 60 * 60 * 1000));
+      act(() => root.unmount());
+      root = createRoot(container);
+      await render('en', true);
+      expect(container.textContent).toContain('Add Facebook to keep your account');
+   });
+
+   it('isPhoneOnlyAccount: only when every way in is a text code', () => {
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }])).toBe(true);
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }, { provider: 'facebook' }])).toBe(false);
+      expect(isPhoneOnlyAccount([{ provider: 'phone' }, { provider: 'email' }])).toBe(false);
+      expect(isPhoneOnlyAccount([{ provider: 'email' }])).toBe(false);
+      expect(isPhoneOnlyAccount([])).toBe(false);
+      expect(isPhoneOnlyAccount(null)).toBe(false);
+   });
+
+   it('usePhoneOnlyAccount: null until the server answers, then true or false; false when it cannot say', async () => {
+      const seen: Array<boolean | null> = [];
+      const Probe = () => {
+         seen.push(usePhoneOnlyAccount('u1'));
+         return null;
+      };
+      await act(async () => root.render(createElement(Probe)));
+      await act(async () => {
+         await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(seen[0]).toBeNull();
+      expect(seen[seen.length - 1]).toBe(true);
+      act(() => root.unmount());
+      root = createRoot(container);
+      seen.length = 0;
+      h.readServerAuthUser.mockImplementation(async () => {
+         throw new Error('offline');
+      });
+      await act(async () => root.render(createElement(Probe)));
+      await act(async () => {
+         await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(seen[seen.length - 1]).toBe(false);
    });
 });

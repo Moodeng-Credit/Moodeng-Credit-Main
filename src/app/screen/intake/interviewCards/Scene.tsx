@@ -96,6 +96,8 @@ export default function Scene({
       void next.offsetWidth;
       next.classList.add('nudge');
       window.setTimeout(() => next.classList.remove('nudge'), 900);
+      // Her line asks for a paper: the tap does what the button under it does. Never for anything that sends or goes on.
+      if (next.dataset.picks === '1') next.click();
    };
 
    return (

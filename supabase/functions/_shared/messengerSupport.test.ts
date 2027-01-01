@@ -241,13 +241,13 @@ Deno.test('closed answer: money still to pay, loans not readable or switch off =
 Deno.test('closed answer goes out before the ping that tells the team about it', async () => {
    const src = await Deno.readTextFile(new URL('./messengerSupport.ts', import.meta.url));
    const ticket = src.slice(src.indexOf('export const openMessengerTicket'));
-   assert(ticket.indexOf('await answerClosed(') < ticket.indexOf('await pingTeam('));
+   assert(ticket.indexOf('await answerClosed(') < ticket.indexOf('await pingReplyWait('));
    assert(ticket.indexOf('if (!closed.firstReply) return;') < ticket.indexOf('await smartAckText('));
 });
 
 Deno.test('Telegram ping: one line for someone turned down for good, nobody else', () => {
    const ask = { facebookName: 'Ana Cruz', borrower: null, body: 'why?', startsConversation: true };
-   const end = '\nReply from the Discord ticket or the Page inbox.';
+   const end = '\nReply in the Page inbox.';
    const lines = {
       answered: '🚫 Turned down for good. The bot gave the kind answer, with no reason. Never tell them why.',
       answered_before: '🚫 Turned down for good. They got the kind answer before. Never tell them why.',

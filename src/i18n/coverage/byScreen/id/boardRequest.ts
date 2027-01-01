@@ -1,5 +1,6 @@
 // Indonesian for the "boardRequest" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idBoardRequest: Record<string, string> = {
+   'A short call with our team.': 'Panggilan singkat dengan tim kami.',
    'Tap your 2 paydays': 'Ketuk 2 tanggal gajianmu',
    'Last day': 'Hari terakhir',
    'Day 5': 'Tanggal 5',

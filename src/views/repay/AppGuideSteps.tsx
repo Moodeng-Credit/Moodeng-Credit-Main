@@ -23,7 +23,8 @@ const buildCards = ({
    howMuch = null,
    buyField = null,
    topUp = null,
-   renderCopyCard
+   renderCopyCard,
+   copyAgain
 }: {
    appId: GuideAppId;
    appName: string;
@@ -35,6 +36,8 @@ const buildCards = ({
    buyField?: ReactNode;
    topUp?: string | null;
    renderCopyCard?: (card: ReactNode) => ReactNode;
+   /** Their address, one tap to copy, on the card where they paste it. */
+   copyAgain?: ReactNode;
 }): GuideCard[] => {
    const copy: GuideCard = {
       key: 'copy',
@@ -90,6 +93,7 @@ const buildCards = ({
             title: 'Paste it, tap MAX, Send',
             text: 'Check it says USDC (Base).',
             img: `${GCRYPTO_IMG}/step3-send.webp`,
+            content: copyAgain,
             doneLabel: 'I tapped Send'
          },
          {
@@ -155,6 +159,7 @@ const buildCards = ({
             title: 'Paste your address, tap Max, Send',
             text: 'PDAX may send a code to your email.',
             img: `${PDAX_IMG}/step10-max-send.webp`,
+            content: copyAgain,
             danger: 'USDCBASE only',
             tip: 'You’ll see “Your USDCBASE is on its way!”',
             doneLabel: 'I sent it'
@@ -180,7 +185,7 @@ const buildCards = ({
          doneLabel: 'I bought it'
       },
       copy,
-      { key: 'send', title: 'Send it to your address', text: 'Paste your address. Pick Base.', path, doneLabel: 'I sent it' }
+      { key: 'send', title: 'Send it to your address', text: 'Paste your address. Pick Base.', path, content: copyAgain, doneLabel: 'I sent it' }
    ];
 };
 
@@ -211,6 +216,7 @@ type Props = {
    topUp?: string | null;
    /** Wraps the address card (Repay: the Base games show in its place until they're done). */
    renderCopyCard?: (card: ReactNode) => ReactNode;
+   copyAgain?: ReactNode;
    memoryKey?: string;
    onStep?: (index: number, key: string) => void;
    onAway?: (index: number, key: string, seconds: number) => void;
@@ -233,6 +239,7 @@ export default function AppGuideSteps({
    howMuch,
    buyField,
    topUp,
+   copyAgain,
    renderCopyCard,
    memoryKey,
    onStep,
@@ -243,7 +250,7 @@ export default function AppGuideSteps({
       <GuideCards
          appName={appName}
          appLogo={appLogo}
-         cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, topUp, renderCopyCard })}
+         cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, topUp, renderCopyCard, copyAgain })}
          onOpenApp={openApp}
          openAppNote={openAppNote}
          openAppHelp={openAppHelp}

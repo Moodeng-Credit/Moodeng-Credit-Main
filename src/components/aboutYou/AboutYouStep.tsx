@@ -5,10 +5,11 @@ import posthog from 'posthog-js';
 
 import { chipClass as chip, CountChips, FAMILY_COPY, labelClass as label } from '@/components/aboutYou/familyParts';
 import FamilyStage from '@/components/aboutYou/FamilyStage';
+import type { FirstQuestionsPlace } from '@/components/aboutYou/FirstQuestions';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
-import { type AboutGender, MAX_AGE, MIN_AGE, parkAboutYou, saveAboutYou } from '@/lib/aboutYou';
+import { type AboutGender, MAX_AGE, MIN_AGE, saveAboutYou } from '@/lib/aboutYou';
 import { familyPeopleOn } from '@/lib/familyPeople';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -80,20 +81,20 @@ const COPY = {
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
 
-const track = (action: 'shown' | 'answered' | 'save_failed', source: string, extra?: Record<string, unknown>) => {
+const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestionsPlace, extra?: Record<string, unknown>) => {
    try {
-      posthog.capture('about_you_step', { action, source, ...extra });
+      // source as it always was. With has_account the counts from before 2027-01-02, when sign-up asked this first, stay apart.
+      posthog.capture('about_you_step', { action, source: where === 'screen' ? 'screen' : 'signup', where, has_account: true, ...extra });
    } catch {
       // Analytics must never block the step.
    }
 };
 
 /**
- * "About you" — one card after "Who invited you?" on sign-up and pre-screening: Woman / Man (hippo
- * tiles), age (number), kids (0–5+), other people who live on their money (0–5+). Signed out the answers are parked and saved after sign-up;
- * signed in they're saved now — a failed save never blocks them (they can go on).
+ * "About you": Woman / Man (hippo tiles), age (number), kids (0–5+), other people who live on their money (0–5+). Shown once, right after the
+ * account (FirstQuestions.tsx). A failed save never blocks them (they can go on).
  */
-export default function AboutYouStep({ source, signedIn, onDone }: { source: 'signup' | 'screen'; signedIn: boolean; onDone: () => void }) {
+export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsPlace; onDone: () => void }) {
    const { locale } = useLocalization();
    const copy = COPY[locale] ?? COPY.en;
    const family = FAMILY_COPY[locale] ?? FAMILY_COPY.en;
@@ -116,7 +117,7 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
       };
    }, []);
 
-   useEffect(() => track('shown', source), [source]);
+   useEffect(() => track('shown', where), [where]);
 
    const age = Number(ageText);
    const tooYoung = ageText.length === 2 && age < MIN_AGE;
@@ -148,21 +149,17 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
          return;
       }
       const answers = { gender, age, kids, ...(others !== null ? { others } : {}) };
-      if (!signedIn) {
-         parkAboutYou(answers);
-      } else {
-         setBusy(true);
-         const ok = await saveAboutYou(answers);
-         setBusy(false);
-         // One retry shown; a second failure lets them go on (the card isn't worth losing a borrower).
-         if (!ok && !failedOnce) {
-            setFailedOnce(true);
-            setError(copy.error);
-            track('save_failed', source);
-            return;
-         }
+      setBusy(true);
+      const ok = await saveAboutYou(answers);
+      setBusy(false);
+      // One retry shown; a second failure lets them go on (the card isn't worth losing a borrower).
+      if (!ok && !failedOnce) {
+         setFailedOnce(true);
+         setError(copy.error);
+         track('save_failed', where);
+         return;
       }
-      track('answered', source, answers);
+      track('answered', where, answers);
       onDone();
    };
 

@@ -1,7 +1,9 @@
 import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 
+import '@/components/nextStep.css';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
+import { PendingPaymentLine } from '@/components/PendingPaymentLine';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
@@ -11,6 +13,7 @@ import { AddDueToCalendar } from '@/views/dashboard-v2/components/RepayStreak';
 import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
 import { dayWords, dueDay, orderDues } from '@/views/dashboard-v2/homeRules';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
+import { RequestHelp } from '@/views/dashboard/components/RequestStatusCard';
 
 // "What do I pay, and by when" (design "credit line dial", 2026-12-22): one card, one gold button. The late loan or the
 // soonest due is the main one; the others are rows under it. Late = the card turns red and says "Pay now".
@@ -38,6 +41,7 @@ export default function PayBlock({
    limitLine = null,
    pesos = null,
    testAccount = false,
+   language = 'en',
    onMoved,
    className
 }: {
@@ -52,6 +56,8 @@ export default function PayBlock({
    pesos?: ((usd: number) => string) | null;
    /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
    testAccount?: boolean;
+   /** For "Message us". */
+   language?: 'en' | 'fil';
    /** "Move my due date": reload the loans after a move. */
    onMoved?: () => void;
    className?: string;
@@ -61,7 +67,8 @@ export default function PayBlock({
    const late = main.isOverdue;
    const amount = `$${formatCurrency(main.amount)}`;
    const line = late ? 'border-[#f6c9cf] dark:border-[#5a1f29]' : 'border-[#e7d8ff] dark:border-[#34294a]';
-   const payBy = late ? null : dueDay(main);
+   // Late too: which day it was is what they look for first.
+   const payBy = dueDay(main);
    return (
       <section
          className={clsx(
@@ -75,6 +82,8 @@ export default function PayBlock({
          data-testid="pay-block"
          data-late={late || undefined}
       >
+         {/* Paid, and not written down yet: said before anything that asks for money. */}
+         <PendingPaymentLine className="mb-3" />
          <div data-i18n-skip="">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                <h2
@@ -88,7 +97,7 @@ export default function PayBlock({
                </h2>
                <DueChip due={main} copy={copy} />
             </div>
-            <div className="mt-2 flex items-end justify-between gap-2.5">
+            <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2.5 gap-y-1">
                <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
                   <span className="text-[34px] font-bold leading-[38px] tracking-[-0.04em] text-[#040033] tabular-nums dark:text-[#f3eefc]">
                      {amount}
@@ -101,7 +110,9 @@ export default function PayBlock({
                </p>
                {payBy ? (
                   <p className="shrink-0 text-right" data-testid="pay-by">
-                     <span className="block text-[12px] font-medium leading-[15px] text-[#70617f] dark:text-[#a99cb8]">{copy.payBy}</span>
+                     <span className="block text-[12px] font-medium leading-[15px] text-[#70617f] dark:text-[#a99cb8]">
+                        {late ? copy.wasDue : copy.payBy}
+                     </span>
                      <span className="block whitespace-nowrap text-[20px] font-bold leading-6 text-[#040033] dark:text-[#f3eefc]">
                         {dayWords(payBy, locale)}
                      </span>
@@ -118,7 +129,7 @@ export default function PayBlock({
             <Link
                to="/repay"
                className={clsx(
-                  'flex h-[52px] w-full items-center justify-center rounded-full bg-[#ffce1b] text-[17px] font-bold text-[#5c3608] tabular-nums shadow-[inset_0_2px_1px_rgba(255,255,255,0.35),0_2px_1px_rgba(63,89,79,0.4)] transition-transform duration-150 active:scale-[0.98]',
+                  'flex min-h-[52px] w-full items-center justify-center rounded-full bg-[#ffce1b] px-4 py-1 text-center text-[17px] font-bold text-[#5c3608] tabular-nums shadow-[inset_0_2px_1px_rgba(255,255,255,0.35),0_2px_1px_rgba(63,89,79,0.4)] transition-transform duration-150 active:scale-[0.98]',
                   late ? 'mt-3.5' : 'mt-2.5'
                )}
             >
@@ -164,6 +175,10 @@ export default function PayBlock({
             testAccount={testAccount}
             onMoved={onMoved}
          />
+         {/* A person, right where the payment is: with a loan running it was Account, Help, chat. */}
+         <div className="ns-scope">
+            <RequestHelp language={language} source="pay_block" />
+         </div>
       </section>
    );
 }

@@ -123,6 +123,21 @@ export interface AdsReport {
    saidNo: Record<AdsScope, number>;
    /** Who got a loan, newest first (50 at most). */
    borrowers: AdsBorrower[];
+   /** "Time of day" (spendClockModel.ts): one row per person of these days. An older report does not have it. */
+   clock?: ClockRow[];
+   /** Changes to when the ads run, oldest first. */
+   clockMarks?: ClockMark[];
+}
+
+/**
+ * One person: the hour they first opened our site (0 to 23, Philippine time), the day the account was made, where they
+ * came from, how far they got (1 account, 2 Messenger, 3 finished sign-up, 4 our yes, 5 asked for a loan, 6 got a loan,
+ * 7 paid it back), did we say no or close the account, and is a loan late now.
+ */
+export type ClockRow = [hour: number, day: string, source: AdsSource, step: number, saidNo: boolean, late: boolean];
+export interface ClockMark {
+   day: string;
+   words: string;
 }
 
 /** Below this many people a cost can jump with the next one: shown, but marked as "too few to trust". */

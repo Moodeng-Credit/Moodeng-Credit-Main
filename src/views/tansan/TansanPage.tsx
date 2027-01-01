@@ -4,26 +4,37 @@
 // server switch is on (my_pandesal().on); with both off the route goes back to the dashboard.
 // The server decides everything that is won: the cap's value (peel_cap), the entry and plays left
 // (game_start), place, rivals' scores and payout (game_finish). This page only animates and shows answers.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
+import { WAIT_HUB_PATH } from '@/views/pandesal/entry';
+import { NearestLine, PurseButton } from '@/views/pandesal/Purse';
+import { ht, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
-import { basket, headOf, howBiteAt, howMunchAt, howTugAt, mooIdleAt, mooThinkAt, mooWaveAt, podiumAt, roll, squareAt, stallAt, type StallId } from '@/views/tansan/aroundArt';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
-import { ASSET, type GameId, PLAY_IDS, RIVAL_IDS, type RivalId, RIVALS } from '@/views/tansan/config';
+import { ASSET, type GameId, PLAY_IDS, RACES, RIVAL_IDS, type RivalId, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
+import { costLine } from '@/views/tansan/cost';
+import { type Cup, cupEarned, type CupId, cupNext, cupOf, cupUrl, cupWon } from '@/views/tansan/cups';
+import { Felt, FeltLoop, FeltStill, Head, StallLoop } from '@/views/tansan/Felt';
 import GameLayer, { type FinishCard, type RaceOutcome } from '@/views/tansan/GameLayer';
-import { Pix } from '@/views/tansan/Pix';
-import { isShortPhone } from '@/views/tansan/pixelSize';
+import HowDemo from '@/views/tansan/HowDemo';
+import { practiceStart } from '@/views/tansan/practice';
+import { preload } from '@/views/tansan/render/draw';
+import type { SheetId } from '@/views/tansan/render/felt';
+import { openRace, WINS } from '@/views/tansan/render/games';
 import { playsLine, resultView } from '@/views/tansan/result';
+import { useRushOn } from '@/views/tansan/rush/api';
+import { rushT } from '@/views/tansan/rush/strings';
+import { RUSH_PATH, RushTile } from '@/views/tansan/rush/Tile';
 import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
-import { GAME_TITLE, type TansanKey, type TansanT } from '@/views/tansan/strings';
+import { COACH, GAME_TITLE, type TansanKey, type TansanT, UNIT_KEY, UNIT_ONE_KEY } from '@/views/tansan/strings';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
-import type { CapRow, GameResult, GamesInfo, GameStart, MyCaps, PeelResult } from '@/views/tansan/types';
+import type { CapRow, GameResult, GamesInfo, GameStart, MyCaps, PeelResult, RaceRecords } from '@/views/tansan/types';
 
 import './tansan.css';
 
@@ -38,17 +49,17 @@ type View =
    | { v: 'nocap' }
    | { v: 'fiesta' }
    | { v: 'game'; start: Started; finals: { id: string; score: number }[] | null; fin?: FinishCard | null }
+   | { v: 'practice'; start: Started }
    | { v: 'saving'; game: GameId }
-   | { v: 'result'; r: GameResult }
+   | { v: 'result'; r: GameResult; play: string }
    | { v: 'notSaved'; line: 'notSaved' | 'notCounted' | 'savedCheck' }
    | { v: 'returned'; entry: number | null };
 
 /** The entry each game asked last time (the contract gives it only on game_start). Memory only. */
 const ENTRY_SEEN = new Map<GameId, number>();
-/** A picture that never moves needs no clock to speak of. */
-const STILL_FPS = 0.2;
 
-/** How to play: one picture and two lines, shown before the first 2 races of each game, then behind "?". */
+/** How to play: she plays it for a moment, then what to do, how to win, what it costs. Shown before the first 2 races of each game,
+ *  then behind "How to play". These are the lines of what to do. */
 const HOW: Record<GameId, [TansanKey, TansanKey]> = {
    munch: ['howMunch1', 'howMunch2'],
    bite: ['howBite1', 'howBite2'],
@@ -100,75 +111,124 @@ function untilManilaMidnight(now = Date.now()) {
    return { h: Math.floor(mins / 60), m: mins % 60 };
 }
 
-const Finger = () => (
-   <span className="finger" aria-hidden="true">
-      👆
-   </span>
-);
-/** The how-to picture: the game's own characters plus the gesture. */
-function HowPic({ g, t }: { g: GameId; t: TansanT }) {
-   const rm = useReducedMotion();
-   return (
-      <div className={`howpic hp-${g}`} aria-hidden="true">
-         {g === 'munch' ? <Pix className="all" at={howMunchAt} clip="munch" rm={rm} /> : null}
-         {g === 'bite' ? (
-            <>
-               <Pix className="food" at={roll} clip="roll" fps={STILL_FPS} />
-               <Pix className="a" at={howBiteAt} clip="bite" rm={rm} />
-            </>
-         ) : null}
-         {g === 'tug' ? <Pix className="all" at={howTugAt} clip="tug" rm={rm} /> : null}
-         {g === 'bangka' ? (
-            <>
-               <img className="a" src={ASSET('h-bangka.webp')} alt="" />
-               <span className="mp l">{t('left')}</span>
-               <span className="mp r">{t('right')}</span>
-            </>
-         ) : null}
-         {g !== 'bangka' ? <Finger /> : null}
-      </div>
-   );
-}
+/** "bite" or "bites". */
+const unitOf = (t: TansanT, g: GameId, n: number) => t(n === 1 ? UNIT_ONE_KEY[RACES[g].unit] : UNIT_KEY[RACES[g].unit]);
 
-/** The how-to card, on the visual viewport (a zoomed-in page must still show its Start button). */
-function HowSheet({ how, t, busy, onClose, onStart }: { how: { g: GameId; start: boolean }; t: TansanT; busy: boolean; onClose: () => void; onStart: () => void }) {
+/** A card at the bottom of the screen, on the visual viewport (a zoomed-in page must still show its buttons). */
+function Sheet({ label, onClose, children, ...data }: { label: string; onClose: () => void; children: React.ReactNode } & Record<`data-${string}`, string>) {
    const ref = useRef<HTMLDivElement>(null);
    useVisualViewportFit(ref);
    return (
       <div
          ref={ref}
          className="howwrap"
-         data-how={how.g}
+         {...data}
          role="dialog"
          aria-modal="true"
-         aria-labelledby="tsn-howh"
-         // a tap outside the card closes it (nothing has started yet)
+         aria-labelledby={label}
+         // a tap outside the card closes it (nothing is running)
          onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
          }}
       >
-         <div className="howcard">
-            <h2 className="h1" id="tsn-howh">
-               {t('howH')}: {t(GAME_TITLE[how.g])}
-            </h2>
-            <HowPic g={how.g} t={t} />
-            <p className="line">{t(HOW[how.g][0])}</p>
-            <p className="line sm">{t(HOW[how.g][1])}</p>
-            <div className="ft">
-               {how.start ? (
-                  <button type="button" className="go" data-act="howstart" disabled={busy} onClick={onStart}>
-                     {t('howStart')}
-                  </button>
-               ) : (
-                  <button type="button" className="go" data-act="howok" onClick={onClose}>
-                     {t('howOk')}
-                  </button>
-               )}
-            </div>
-         </div>
+         <div className="howcard">{children}</div>
       </div>
    );
 }
+
+type How = { g: GameId; start: boolean };
+function HowSheet({ how, t, rm, busy, cost, onClose, onStart, onTry }: { how: How; t: TansanT; rm: boolean; busy: boolean; cost: string | null; onClose: () => void; onStart: () => void; onTry: () => void }) {
+   return (
+      <Sheet label="tsn-howh" data-how={how.g} onClose={onClose}>
+         <h2 className="h1" id="tsn-howh">
+            {t('howH')}: {t(GAME_TITLE[how.g])}
+         </h2>
+         {how.g !== 'bangka' ? <HowDemo key={how.g} game={how.g} rm={rm} /> : null}
+         <p className="line">
+            {t(HOW[how.g][0])} {t(HOW[how.g][1])}
+         </p>
+         <p className="line sm">{t('howWin')}</p>
+         {cost ? (
+            <p className="line sm" data-cost="">
+               {cost}
+            </p>
+         ) : null}
+         <div className="ft">
+            {how.start ? (
+               <button type="button" className="go" data-act="howstart" disabled={busy} onClick={onStart}>
+                  {t('howStart')}
+               </button>
+            ) : (
+               <button type="button" className="go" data-act="howok" onClick={onClose}>
+                  {t('howOk')}
+               </button>
+            )}
+            <button type="button" className="quiet" data-act="try" disabled={busy} onClick={onTry}>
+               {t('tryFirst')}
+            </button>
+         </div>
+      </Sheet>
+   );
+}
+
+/** After a practice: nothing happened to her Pandesal, and the real race is one tap away. */
+type Tried = { g: GameId; score: number };
+function TriedSheet({ tried, t, busy, entry, onClose, onStart, onTry }: { tried: Tried; t: TansanT; busy: boolean; entry: number | undefined; onClose: () => void; onStart: () => void; onTry: () => void }) {
+   return (
+      <Sheet label="tsn-tried" data-tried={tried.g} onClose={onClose}>
+         <Felt className="flagpic" name="felt/flag.webp" />
+         <p className="bigtry">
+            {tried.score} <small>{unitOf(t, tried.g, tried.score)}</small>
+         </p>
+         <h2 className="h1" id="tsn-tried">
+            {t('practiceEnd')}
+         </h2>
+         <div className="ft">
+            <button type="button" className="go" data-act="trystart" disabled={busy} onClick={onStart}>
+               <span>{t('howStart')}</span>
+               {entry ? (
+                  <>
+                     <Roll />
+                     {entry}
+                  </>
+               ) : null}
+            </button>
+            <button type="button" className="quiet" data-act="tryagain" disabled={busy} onClick={onTry}>
+               {t('tryAgain')}
+            </button>
+         </div>
+         <button type="button" className="lnk" data-act="tryclose" onClick={onClose}>
+            {t('backFi')}
+         </button>
+      </Sheet>
+   );
+}
+
+/** The cup this race is about: the one just won lands where the last one stood; else the one she has, and what the next one takes. */
+function CupRow({ g, wins, won, t }: { g: GameId; wins: number; won: Cup | null; t: TansanT }) {
+   const has = cupOf(wins);
+   const next = cupNext(t, wins);
+   useEffect(() => {
+      if (!won) return;
+      const id = window.setTimeout(() => tone('gold'), CUP_LANDS_MS);
+      return () => window.clearTimeout(id);
+   }, [won]);
+   return (
+      <div className={`cuprow${won ? ' won' : ''}`} data-cup={has ?? ''} data-cupwon={won?.id}>
+         <span className="cupbox" aria-hidden="true">
+            {won ? <Felt className="was" name={cupUrl(cupOf(wins - 1))} /> : null}
+            <Felt className="cup" name={cupUrl(has)} />
+            {won ? <i style={{ WebkitMaskImage: `url(${ASSET(cupUrl(has))})`, maskImage: `url(${ASSET(cupUrl(has))})` }} /> : null}
+         </span>
+         <span className="cuptx" role="status">
+            {won ? <b>{cupWon(t, won, g)}</b> : null}
+            {next ? <span>{next}</span> : null}
+         </span>
+      </div>
+   );
+}
+/** When the cup touches down (tansan.css, tsn-cup): its chime belongs to that moment. */
+const CUP_LANDS_MS = 1250;
 
 const Edge = () => (
    <svg className="edge" viewBox="0 0 370 20" preserveAspectRatio="none" aria-hidden="true">
@@ -181,39 +241,98 @@ const Say = ({ a, b }: { a: string; b?: string }) => (
       {b ? <small>{b}</small> : null}
    </div>
 );
-/** The fiesta square behind the picker and the podium. */
-const Square = ({ rm }: { rm: boolean }) => <Pix className="sq" at={squareAt} clip="square" fps={4} cover rm={rm} />;
-const Roll = ({ unit }: { unit: number }) => <Pix className="roll" at={roll} clip="roll" unit={unit} fps={STILL_FPS} />;
-function Basket({ pts, t, short }: { pts: number; t: TansanT; short: boolean }) {
+/** The fiesta ground behind the picker and the podium. */
+const Scene = ({ children }: { children: React.ReactNode }) => (
+   <div className="scene" style={{ backgroundImage: `url(${ASSET('bg-fiesta.webp')})` }}>
+      {children}
+      <Edge />
+   </div>
+);
+const Roll = () => <Felt className="roll" name="roll.webp" />;
+/** Where the rolls lie in the basket (left, top in px), the first ones first. */
+const ROLLS: readonly [number, number][] = [[10, 20], [38, 24], [64, 20], [24, 9], [51, 9], [37, -2], [4, 9], [70, 8]];
+function Basket({ pts, t, lang, onSpend }: { pts: number; t: TansanT; lang: PdlLang; onSpend: (n: number) => void }) {
    const n = pts <= 0 ? 0 : Math.min(8, Math.ceil(pts / 8));
    return (
       <div className="bsk" data-bsk="">
-         <Pix at={() => basket(n)} clip={`basket${n}`} unit={short ? 1.5 : 2} fps={STILL_FPS} />
-         <span className="cnt">
+         <div className="rolls">
+            {ROLLS.slice(0, n).map(([left, top]) => (
+               <Felt key={`${left},${top}`} name="roll.webp" style={{ left, top }} />
+            ))}
+         </div>
+         <Felt name="basket-empty.webp" />
+         <PurseButton have={pts} lang={lang} className="cnt-b" onSpend={onSpend}>
             {/* keyed by the number: a new count mounts again, so its small pop plays */}
             <span key={pts} data-pts="">
                {pts}
             </span>
             <small>{t('pandesal')}</small>
-         </span>
+         </PurseButton>
       </div>
    );
 }
 
-const StallPic = ({ g, busy, rm }: { g: StallId; busy: boolean; rm: boolean }) => (
-   <Pix at={(s) => stallAt(g, busy, s)} clip={`${g}${busy ? 'on' : 'off'}`} unit={1.5} rm={rm} />
+/** Who stands behind each stall's counter, and the colour of its cloth (a turn of the yellow one). */
+type StallId = Exclude<GameId, 'bangka'> | 'chomp';
+const STALL: Record<StallId, { src: string; hue: number; plays?: SheetId }> = {
+   munch: { src: ASSET('felt/bamboo-1.webp'), hue: 45, plays: 'munch' },
+   bite: { src: ASSET('h-open.webp'), hue: 0, plays: 'bite' },
+   tug: { src: ASSET('felt/shark-1.webp'), hue: 215, plays: 'shark' },
+   chomp: { src: '/chomp/chomp-open.webp', hue: 150 }
+};
+/** `on`: this is the chosen one, so whoever stands in it moves. */
+const StallPic = ({ g, on = false }: { g: StallId; on?: boolean }) => {
+   const { src, hue, plays } = STALL[g];
+   return (
+      <span className={`pic st-${g}`}>
+         <Felt className="s" name="stall.webp" />
+         <Felt className="s awning" name="stall.webp" style={{ filter: `hue-rotate(${hue}deg)` }} />
+         {plays ? <StallLoop id={plays} on={on} still={src} /> : <img className="p" src={src} alt="" draggable={false} />}
+         <Felt className="s counter" name="stall.webp" />
+         <Felt className="s cloth" name="stall.webp" style={{ filter: `hue-rotate(${hue}deg)` }} />
+      </span>
+   );
+};
+/** The cup of a race, small, on its stall. */
+const CUP_NAME: Record<CupId, TansanKey> = { bronze: 'cupBronze', silver: 'cupSilver', gold: 'cupGold' };
+const StallCup = ({ wins, t }: { wins: number; t: TansanT }) => {
+   const id = cupOf(wins);
+   return (
+      <span className="stcup" data-stallcup={id ?? ''}>
+         <Felt name={cupUrl(id)} />
+         {id ? <span className="vh">{t(CUP_NAME[id])}</span> : null}
+      </span>
+   );
+};
+
+/** No races left, or too few Pandesal: two games that cost nothing. */
+const FreeGames = ({ rush, t, lang }: { rush: boolean; t: TansanT; lang: string }) => (
+   <div className="freeg">
+      {rush ? (
+         <Link className="quiet" to={RUSH_PATH} data-act="freerush">
+            {rushT(lang as Parameters<typeof rushT>[0])('name')}
+         </Link>
+      ) : null}
+      <a className="quiet" href={CHOMP_PATH} data-act="freechomp">
+         {t('gChomp')}
+      </a>
+   </div>
 );
-const Face = ({ id }: { id: 'you' | RivalId }) => <Pix className="face" at={() => headOf(id)} clip={id} unit={1.5} fps={STILL_FPS} />;
+
+/** On the podium: the winner plays their own frames, the others stand. */
+const Podium = ({ id, place, game, rm }: { id: 'you' | RivalId; place: number; game: GameId; rm: boolean }) => {
+   if (place === 1) return <FeltLoop id={id === 'you' ? WINS[game] : id} tall={82} secs={id === 'pio' ? 1.9 : id === 'tala' ? 1.1 : 1.4} rm={rm} />;
+   return id === 'you' ? <FeltStill id="bite" style={{ height: 68 }} /> : <FeltStill id={id} style={{ height: 58 }} />;
+};
 
 export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' | 'cap' }) {
    const api = useTansanApi();
-   const { t } = useTansanCopy();
+   const { t, lang } = useTansanCopy();
    const rm = useReducedMotion();
-   const shortPhone = useMemo(isShortPhone, []);
    const navigate = useNavigate();
    const [view, setView] = useState<View>({ v: 'loading' });
    const hideAmount = useRaiseAmountHidden();
-   const [on, setOn] = useState({ caps: false, games: false });
+   const [on, setOn] = useState({ caps: false, games: false, hub: false });
    const [caps, setCaps] = useState<MyCaps | null>(null);
    const [toSpend, setToSpend] = useState(0);
    const [playsLeft, setPlaysLeft] = useState<number | null>(null);
@@ -222,14 +341,21 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    const [need, setNeed] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<string | null>(null);
+   // Morning Rush (its own switch): its tile and its link, or the page exactly as without it
+   const rushOn = useRushOn(on.games);
    const playing = useRef<{ start: Started; tapVersion: boolean } | null>(null);
-   const [how, setHow] = useState<{ g: GameId; start: boolean } | null>(null);
+   const [how, setHow] = useState<How | null>(null);
+   const [tried, setTried] = useState<Tried | null>(null);
+   // her wins and best in each race (null until known, and on an older server: then no cup is shown), and the best the board knows
+   const [records, setRecords] = useState<RaceRecords | null>(null);
+   const [winsNow, setWinsNow] = useState<{ play: string; n: number } | null>(null);
+   const [bests, setBests] = useState<Partial<Record<GameId, number | null>>>({});
    const [today, setToday] = useState<TodayRow[]>(readToday);
 
    const refresh = useCallback(
       async (game: GameId) => {
          const [p, c, b] = await Promise.all([api.myPandesal(), api.myCaps(), api.gameBoard(game)]);
-         const next = { caps: Boolean(p?.capsOn) && c.enabled, games: Boolean(p?.gamesOn) };
+         const next = { caps: Boolean(p?.capsOn) && c.enabled, games: Boolean(p?.gamesOn), hub: Boolean(p?.hubOn) };
          setOn(next);
          setCaps(c.enabled ? c : null);
          if (p?.toSpend != null) setToSpend(p.toSpend);
@@ -239,6 +365,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             setPlaysLeft(p.games.playsLeft);
          }
          if (b?.playsLeft != null) setPlaysLeft(b.playsLeft);
+         if (b) setBests((old) => ({ ...old, [game]: b.best }));
          return { next, c };
       },
       [api]
@@ -293,6 +420,15 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       }
    };
 
+   const readRecords = useCallback(async () => {
+      const x = await api.raceRecords();
+      if (x) setRecords(x);
+      return x;
+   }, [api]);
+   useEffect(() => {
+      if (on.games) void readRecords();
+   }, [on.games, readRecords]);
+
    const toFiesta = () => {
       setNote(null);
       if (on.games) {
@@ -311,10 +447,23 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       void startRace();
    };
 
+   /** The same race on the phone only: nothing is asked of the server, nothing is kept. */
+   const practise = (g: GameId) => {
+      if (busy) return;
+      setHow(null);
+      setTried(null);
+      setNote(null);
+      openRace(g, rm);
+      setView({ v: 'practice', start: practiceStart(g, Math.floor(Math.random() * 2147483646)) });
+   };
+
    const startRace = async () => {
       if (busy) return;
+      setTried(null);
       setBusy(true);
       setNote(null);
+      // the race opens: its pictures come along while the server answers
+      openRace(sel, rm);
       const s = await api.gameStart(sel);
       setBusy(false);
       if (s.ok) {
@@ -367,12 +516,20 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       // server's place + Pandesal, then the result board (server numbers only)
       addToday({ g: start.game, place: r.place, pay: r.pay, at: Date.now() });
       setToday(readToday());
+      // read again now that this race is in it: only these wins can say that it brought a cup
+      setWinsNow(null);
+      void readRecords().then((x) => {
+         if (!x) return;
+         const n = x[start.game]?.wins ?? 0;
+         preload([cupUrl(cupOf(n))]);
+         setWinsNow({ play: start.playId, n });
+      });
       setView({ v: 'game', start, finals: r.rivals, fin: { place: r.place, pay: r.pay, dailyFull: r.dailyFull } });
       await new Promise((res) => setTimeout(res, rm ? 1600 : Math.max(FINAL_EASE_MS + 250, 2200)));
       setToSpend(r.balance);
       setPlaysLeft(r.playsLeft);
       tone(r.place <= 1 && r.score > 0 ? 'win' : r.score > 0 ? 'grab' : 'low');
-      setView({ v: 'result', r });
+      setView({ v: 'result', r, play: start.playId });
    };
 
    const opened = (o: Opened) => {
@@ -480,18 +637,22 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       const perDay = games?.playsPerDay ?? 0;
       // the entry for the short card: the stall's price, else what game_start said was missing
       const entry = ent != null && ent > 0 ? ent : need != null ? toSpend + need : null;
+      const missing = entry != null ? entry - toSpend : shortBy;
+      const best = records?.[sel]?.best ?? bests[sel] ?? 0;
+      // (not said before it is known: a null from the board means she has no result yet)
+      const neverRaced = records ? !records[sel] : bests[sel] === null;
+      const cost = games && !dailyFull ? costLine(t, games.pay, games.entry, 'page') : null;
       body = (
          // data-going: Play was tapped and game_start is on its way (the picked stall gets ready, the others step back)
          <div className="ph t-fiesta fi" data-going={busy ? '' : undefined}>
-            <div className="scene">
-               <Square rm={rm} />
+            <Scene>
                <Say a={t('fiSay')} b={t('fiSub')} />
-               <Basket pts={toSpend} t={t} short={shortPhone} />
-               <Pix className="hip" at={mooWaveAt} clip="wave" unit={shortPhone ? 1.5 : 2} rm={rm} />
-               <Edge />
-            </div>
+               <Basket pts={toSpend} t={t} lang={pdlLang(lang)} onSpend={setToSpend} />
+               <Felt className="hip" name="hop-1.webp" />
+            </Scene>
             <div className="body">
-               {playsLeft != null ? (
+               {/* (none left: the card below says it, once) */}
+               {playsLeft != null && !(noPlays && rushOn) ? (
                   <div className="plays" data-plays="">
                      <span className="pips" aria-hidden="true">
                         {Array.from({ length: Math.min(9, Math.max(playsLeft, games?.playsPerDay ?? 0)) }, (_, i) => (
@@ -505,18 +666,25 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   <p className="line sm" data-dailyfull="">
                      {t('dailyFull')}
                   </p>
-               ) : games && games.pay.length >= 4 ? (
+               ) : cost && !noPlays ? (
                   <p className="line sm" data-paytable="">
-                     {t('payTable', { a: games.pay[0], b: games.pay[1], c: games.pay[2], d: games.pay[3] })}
+                     {cost}
                   </p>
                ) : null}
                {/* out of plays / short of Pandesal: said first, above the stalls */}
                {canPlay ? null : noPlays ? (
                   // out of plays: say so plainly, never send them to the bakery (a quiet link only)
                   <div className="outcard" data-out="">
-                     <Pix at={mooIdleAt} clip="idle" rm={rm} />
-                     <h2 className="h1">{perDay > 1 ? t('outH', { n: perDay }) : t('outH1')}</h2>
-                     <p className="line">{t('outL')}</p>
+                     <Felt name="hop-1.webp" />
+                     {rushOn ? (
+                        <h2 className="h1">{t('outFree')}</h2>
+                     ) : (
+                        <>
+                           <h2 className="h1">{perDay > 1 ? t('outH', { n: perDay }) : t('outH1')}</h2>
+                           <p className="line">{t('outL')}</p>
+                        </>
+                     )}
+                     <FreeGames rush={rushOn} t={t} lang={lang} />
                      <p className="line sm" data-reset="">
                         {t('outReset', untilManilaMidnight())}
                      </p>
@@ -541,22 +709,39 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                ) : (
                   // not enough Pandesal to enter: the numbers, and how to get more
                   <div className="outcard" data-short="">
-                     <Pix at={(s) => mooThinkAt(s, 'S')} clip="think" rm={rm} />
-                     {entry != null ? (
+                     <Felt name="h-think.webp" />
+                     {rushOn && missing != null && missing > 0 ? (
                         <h2 className="h1" data-need="">
-                           {t('shortH', { n: entry, m: toSpend })}
+                           {t('shortMore', { n: missing })}
                         </h2>
-                     ) : short && shortBy != null && shortBy > 0 ? (
-                        <h2 className="h1" data-need="">
-                           {t('need', { n: shortBy })}
-                        </h2>
-                     ) : null}
-                     <p className="line sm">{t('shortEarn')}</p>
-                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
-                        {t('outVisit')}
-                     </button>
+                     ) : (
+                        <>
+                           {entry != null ? (
+                              <h2 className="h1" data-need="">
+                                 {t('shortH', { n: entry, m: toSpend })}
+                              </h2>
+                           ) : short && shortBy != null && shortBy > 0 ? (
+                              <h2 className="h1" data-need="">
+                                 {t('need', { n: shortBy })}
+                              </h2>
+                           ) : null}
+                           <p className="line sm">{t('shortEarn')}</p>
+                        </>
+                     )}
+                     <FreeGames rush={rushOn} t={t} lang={lang} />
+                     {on.hub ? (
+                        // where she spins and feeds
+                        <Link className="lnk" to={WAIT_HUB_PATH} data-act="earn">
+                           {ht(pdlLang(lang), 'title')}
+                        </Link>
+                     ) : (
+                        <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
+                           {t('outVisit')}
+                        </button>
+                     )}
                   </div>
                )}
+               {rushOn && canPlay ? <RushTile t={rushT(lang)} /> : null}
                <div className="stalls">
                   {PLAY_IDS.map((g) => {
                      const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));
@@ -571,16 +756,18 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                            onClick={() => {
                               setSel(g);
                               setNeed(null);
-                              void api.gameBoard(g).then((b) => b?.playsLeft != null && setPlaysLeft(b.playsLeft));
+                              void api.gameBoard(g).then((b) => {
+                                 if (b?.playsLeft != null) setPlaysLeft(b.playsLeft);
+                                 if (b) setBests((old) => ({ ...old, [g]: b.best }));
+                              });
                            }}
                         >
-                           <span className="pic">
-                              {g !== 'bangka' ? <StallPic g={g} busy={sel === g} rm={rm} /> : null}
-                           </span>
+                           {g !== 'bangka' ? <StallPic g={g} on={sel === g && !rm} /> : null}
+                           {records ? <StallCup wins={records[g]?.wins ?? 0} t={t} /> : null}
                            <b>{t(GAME_TITLE[g])}</b>
                            {c != null ? (
                               <span className="cost">
-                                 <Roll unit={1} />
+                                 <Roll />
                                  {c}
                               </span>
                            ) : null}
@@ -589,13 +776,21 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   })}
                   {/* The fourth tile (2026-12-01, in Bangka's old slot): Shark Chomp, free to play; its levels pay Pandesal inside today's cap. */}
                   <a className="stall chomp" href={CHOMP_PATH} data-chomp="">
-                     <span className="pic">
-                        <StallPic g="chomp" busy={false} rm={rm} />
-                     </span>
+                     <StallPic g="chomp" />
                      <b>{t('gChomp')}</b>
                      <span className="cost free">{t('free')}</span>
                   </a>
                </div>
+               {canPlay ? (
+                  <p className="line about" data-about={sel}>
+                     <span>{t(COACH[sel])}</span>
+                     {best > 0 ? (
+                        <span data-best={best}>
+                           {t('yourBest')}: {best} {unitOf(t, sel, best)}
+                        </span>
+                     ) : null}
+                  </p>
+               ) : null}
                {note ? (
                   <p className="notice" role="alert">
                      {note}
@@ -608,14 +803,21 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                            <span>{t('play', { g: t(GAME_TITLE[sel]) })}</span>
                            {ent != null && ent > 0 ? (
                               <>
-                                 <Roll unit={2} />
+                                 <Roll />
                                  {ent}
                               </>
                            ) : null}
                         </button>
-                        <button type="button" className="howq" data-act="howto" aria-label={t('howH')} onClick={() => setHow({ g: sel, start: false })}>
-                           ?
+                     </div>
+                     <div className="quiets">
+                        <button type="button" className="quiet" data-act="howto" onClick={() => setHow({ g: sel, start: false })}>
+                           {t('howH')}
                         </button>
+                        {neverRaced ? (
+                           <button type="button" className="quiet" data-act="tryfirst" disabled={busy} onClick={() => practise(sel)}>
+                              {t('tryFirst')}
+                           </button>
+                        ) : null}
                      </div>
                      <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
                         {t('goBakery')}
@@ -628,7 +830,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   <h3>{t('rivalsH')}</h3>
                   {RIVAL_IDS.map((id) => (
                      <div key={id} className="riv">
-                        <Pix className="face" at={() => headOf(id)} clip={id} fps={STILL_FPS} />
+                        <Head className="face" id={id} tall={34} />
                         <span>
                            <b>{RIVALS[id].name}</b> · {t(RIVALS[id].line)}
                         </span>
@@ -652,11 +854,9 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    } else if (view.v === 'saving' || view.v === 'notSaved' || view.v === 'returned') {
       body = (
          <div className="ph t-res" data-result={view.v}>
-            <div className="scene">
-               <Square rm={rm} />
-               <Pix className="hip" at={view.v === 'saving' ? mooWaveAt : mooThinkAt} clip={view.v} unit={shortPhone ? 1.5 : 2} rm={rm} />
-               <Edge />
-            </div>
+            <Scene>
+               <Felt className="hip" name={view.v === 'saving' ? 'hop-1.webp' : 'h-think.webp'} />
+            </Scene>
             <div className="body">
                <p className="line" role={view.v === 'notSaved' ? 'alert' : 'status'} data-notsaved={view.v === 'notSaved' ? '' : undefined}>
                   {view.v === 'saving' ? t('saving') : view.v === 'returned' ? t('stoppedH') : t(view.line)}
@@ -687,6 +887,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       );
    } else if (view.v === 'result') {
       const rv = resultView(view.r, t);
+      const wins = winsNow?.play === view.play ? winsNow.n : null;
       body = (
          <div
             className="ph t-res"
@@ -695,25 +896,23 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             data-score={view.r.score}
             data-testid="tansan-result"
          >
-            <div className="scene">
-               <Square rm={rm} />
+            <Scene>
                <div className="podium" style={{ position: 'absolute', left: 0, right: 0, bottom: 14 }}>
                   {rv.podium.map((p) => (
                      <div key={p.id} className={`pod p${p.place}${p.me ? ' me' : ''}`}>
-                        <Pix at={(s) => podiumAt(p.id, p.place === 1, s)} clip={`${p.id}${p.place}`} rm={rm} />
+                        <Podium id={p.id} place={p.place} game={view.r.game} rm={rm} />
                         <i>{p.place}</i>
                      </div>
                   ))}
                </div>
-               <Edge />
-            </div>
+            </Scene>
             <div className="body">
                <h2 className="h1" data-res="">
                   {rv.headline}
                </h2>
                {rv.big != null ? (
                   <div className="big" aria-hidden="true">
-                     <Roll unit={shortPhone ? 2 : 3} />+{rv.big}
+                     <Roll />+{rv.big}
                   </div>
                ) : null}
                <p className="line" data-pay="">
@@ -725,6 +924,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      {rv.dailyLine}
                   </p>
                ) : null}
+               {view.r.pay > 0 ? <NearestLine have={toSpend} lang={pdlLang(lang)} onSpend={setToSpend} /> : null}
                {rv.beatLine ? (
                   <p className="line sm" data-beat="">
                      {rv.beatLine}
@@ -738,7 +938,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   {rv.board.map((b) => (
                      <div key={b.id} className={`brow${b.me ? ' me' : b.ghost ? ' gh' : ''}`} data-row={b.id}>
                         <span className="rk">{b.rank != null ? `#${b.rank}` : ''}</span>
-                        {b.id === 'best' ? null : <Face id={b.id} />}
+                        {b.id === 'best' ? null : <Head className="face" id={b.id} tall={28} />}
                         <span className="nm">
                            {b.name}
                            {b.tag ? <span className="tag">{b.tag}</span> : null}
@@ -747,6 +947,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      </div>
                   ))}
                </div>
+               {wins != null ? <CupRow g={view.r.game} wins={wins} won={cupEarned(wins, view.r.place === 0 && view.r.score > 0)} t={t} /> : null}
                {rv.fasterLine ? (
                   <p className="line sm" data-faster="">
                      {rv.fasterLine}
@@ -765,6 +966,11 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
                   {t('goBakery')}
                </button>
+               {rushOn ? (
+                  <button type="button" className="lnk" data-act="rush" onClick={() => navigate(RUSH_PATH)}>
+                     {rushT(lang)('tryIt')}
+                  </button>
+               ) : null}
                {/* share_wins: "Share my win" for this round (place only, never Pandesal); nothing when off. */}
                <ShareWinButton moment={{ kind: 'game', game: view.r.game, place: view.r.place }} className="lnk" />
             </div>
@@ -775,6 +981,14 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    return (
       <main className={`tsn${rm ? ' still' : ''}`} data-i18n-skip="" data-view={view.v}>
          <div className="topbar">
+            {on.hub ? (
+               <Link className="home" to={WAIT_HUB_PATH} data-act="home">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                     <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  {ht(pdlLang(lang), 'title')}
+               </Link>
+            ) : null}
             <SoundButton t={t} onToggle={(s) => api.event('sound', { on: s })} />
          </div>
          <div className="cell">{body}</div>
@@ -794,11 +1008,31 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                }}
             />
          ) : null}
+         {view.v === 'practice' ? (
+            <GameLayer
+               key={view.start.playId}
+               start={view.start}
+               t={t}
+               rm={rm}
+               onDone={(o) => {
+                  setTried({ g: view.start.game, score: o.score });
+                  setView({ v: 'fiesta' });
+               }}
+               onHiddenTooLong={() => setView({ v: 'fiesta' })}
+               onLeave={() => setView({ v: 'fiesta' })}
+            />
+         ) : null}
+         {tried && view.v === 'fiesta' ? (
+            <TriedSheet tried={tried} t={t} busy={busy} entry={games?.dailyFull ? undefined : games?.entry} onClose={() => setTried(null)} onStart={() => void startRace()} onTry={() => practise(tried.g)} />
+         ) : null}
          {how ? (
             <HowSheet
                how={how}
                t={t}
+               rm={rm}
                busy={busy}
+               cost={!games ? null : games.dailyFull ? t('dailyFull') : costLine(t, games.pay, games.entry, 'card')}
+               onTry={() => practise(how.g)}
                onClose={() => setHow(null)}
                onStart={() => {
                   howMark(how.g);

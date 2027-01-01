@@ -35,6 +35,26 @@ export const CARD_STRINGS = {
       en: 'That didn’t go through. Try again, or tap “I don’t have one right now”.',
       fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako nito ngayon”.'
    },
+   notSent: {
+      en: 'Your answer did not reach me. Check your signal, then send it again.',
+      fil: 'Hindi nakarating sa akin ang sagot mo. I-check ang signal mo, tapos ipadala ulit.' // FIL: native check
+   },
+   sendAgain: { en: 'Send it again', fil: 'Ipadala ulit' }, // FIL: native check
+   goOnUnsaved: { en: 'Go on without it', fil: 'Magpatuloy nang wala ito' }, // FIL: native check
+   tapInstead: {
+      en: 'Show the answers to tap',
+      fil: 'Ipakita ang mga sagot na pipiliin' // FIL: native check
+   },
+   lostPages: {
+      en: 'The page was loaded again. Please pick your pictures again.',
+      fil: 'Na-load ulit ang page. Piliin ulit ang mga picture mo.' // FIL: native check
+   },
+   lostClip: {
+      en: 'The page was loaded again. Please record this answer again.',
+      fil: 'Na-load ulit ang page. Paki-record ulit ang sagot na ito.' // FIL: native check
+   },
+   needPick: { en: 'Tap an answer first.', fil: 'Pumili muna ng sagot.' }, // FIL: native check
+   needWords: { en: 'Type your answer first.', fil: 'I-type muna ang sagot mo.' }, // FIL: native check
    noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako nito ngayon' },
    // 0 · receive
    kProof: { en: 'Your proof', fil: 'Proof mo' },

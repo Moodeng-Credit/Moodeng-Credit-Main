@@ -11,7 +11,8 @@ vi.mock('@/app/admin/adminSupabase', () => ({ getAdminCallFaces: async () => ({}
 
 const ROOT = 'supabase/functions';
 // These look a person up in admin_users to choose what to show, not to let them do staff work.
-const NOT_STAFF_WORK = ['_shared/messengerSpinReply.ts', 'stableyard-deposit-address/relay.ts'];
+// preScreenDaily.ts (2027-01-01): reads who is on the team only to leave them out of the nightly list.
+const NOT_STAFF_WORK = ['_shared/messengerSpinReply.ts', '_shared/preScreenDaily.ts', 'stableyard-deposit-address/relay.ts'];
 
 const files = readdirSync(ROOT, { recursive: true, encoding: 'utf8' })
    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules'))

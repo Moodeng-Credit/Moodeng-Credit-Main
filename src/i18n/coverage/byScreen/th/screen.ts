@@ -1069,6 +1069,8 @@ export const thScreen: Record<string, string> = {
    'First, a quick sound test': 'ก่อนอื่น ทดสอบเสียงสั้น ๆ',
    'Hold the phone close to your mouth. Tap the button and say:': 'ถือโทรศัพท์ใกล้ปาก แตะปุ่มแล้วพูดว่า:',
    'Start sound test': 'เริ่มทดสอบเสียง',
+   'Say it now': 'พูดได้เลย',
+   'I can’t hear you yet. Come closer.': 'ยังไม่ได้ยินเสียงคุณ เข้ามาใกล้อีกนิด',
    'Listening… say it now': 'กำลังฟัง… พูดได้เลย',
    'Checking your sound…': 'กำลังตรวจสอบเสียงของคุณ…',
    'I can hear you clearly.': 'ได้ยินเสียงคุณชัดเจน',
@@ -1250,5 +1252,20 @@ export const thScreen: Record<string, string> = {
       'มีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ ประมาณเดือนละเท่าไหร่?',
    // The slide that sends a video answer.
    'Slide to send your video': 'เลื่อนเพื่อส่งวิดีโอของคุณ',
-   'Send my video': 'ส่งวิดีโอของฉัน'
+   'Send my video': 'ส่งวิดีโอของฉัน',
+   // The start card and "Before you record" (2027-01-01): one small step first, Emma's line, what is done already.
+   'Start with your name. We go one small step at a time.': 'เริ่มจากชื่อของคุณ แล้วค่อย ๆ ไปทีละขั้นเล็ก ๆ',
+   'Hi, I’m Emma from Moodeng. This helps me and the team get to know you before you apply.':
+      'สวัสดีค่ะ เอ็มม่าจาก Moodeng ค่ะ ขั้นตอนนี้ช่วยให้เอ็มม่าและทีมงานรู้จักคุณก่อนที่คุณจะสมัคร',
+   'Account made': 'สร้างบัญชีแล้ว',
+   'We can message you': 'เราส่งข้อความหาคุณได้แล้ว',
+   'Then a few questions, a short video, your job and your income.': 'จากนั้นเป็นคำถามไม่กี่ข้อ วิดีโอสั้น ๆ งานของคุณ และรายได้ของคุณ',
+   'Then a few questions and a short video.': 'จากนั้นเป็นคำถามไม่กี่ข้อและวิดีโอสั้น ๆ',
+   'Then a few questions.': 'จากนั้นเป็นคำถามไม่กี่ข้อ',
+   'About 30 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'ทั้งหมดประมาณ 30 นาที ทำทีละส่วนได้ หยุดได้ทุกเมื่อ เราเก็บคำตอบของคุณไว้ 20 ชั่วโมง',
+   'About 15 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'ทั้งหมดประมาณ 15 นาที ทำทีละส่วนได้ หยุดได้ทุกเมื่อ เราเก็บคำตอบของคุณไว้ 20 ชั่วโมง',
+   'Just be yourself. It doesn’t have to be perfect.': 'เป็นตัวของคุณเองได้เลย ไม่ต้องสมบูรณ์แบบ',
+   'Emma, co-founder of Moodeng Credit': 'เอ็มม่า ผู้ร่วมก่อตั้ง Moodeng Credit'
 };

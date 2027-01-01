@@ -1,5 +1,6 @@
 // Thai for the "boardRequest" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thBoardRequest: Record<string, string> = {
+   'A short call with our team.': 'คุยสั้น ๆ กับทีมของเรา',
    'Tap your 2 paydays': 'แตะวันเงินเดือนออก 2 วันของคุณ',
    'Last day': 'สิ้นเดือน',
    'Day 5': 'วันที่ 5',

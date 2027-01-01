@@ -12,19 +12,25 @@
 
 /* the card */
 .tsn .ph{position:relative;background:var(--paper);border-radius:22px;overflow:hidden;box-shadow:0 1px 0 rgba(43,35,64,.08),0 10px 24px -12px rgba(43,35,64,.35)}
-.tsn .scene{position:relative;height:176px;background:#5db9e8;overflow:hidden}
+.tsn .scene{position:relative;height:176px;background:#8fcdea center 74%/cover no-repeat;overflow:hidden}
 .tsn .edge{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:20px;display:block;z-index:3;pointer-events:none}
 .tsn .edge path{fill:var(--paper)}
 .tsn .say{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);z-index:6;background:#fff;border-radius:16px 16px 16px 5px;padding:8px 13px 9px;box-shadow:0 3px 0 rgba(43,35,64,.14)}
 .tsn .say b{display:block;font-size:18px;font-weight:800;letter-spacing:-.01em;line-height:1.15}
 .tsn .say small{display:block;font-size:13px;font-weight:600;color:#5c5670;margin-top:1px}
 .tsn .px{display:block;flex:0 0 auto}
-.tsn .hip{position:absolute;z-index:4;right:-28px;bottom:11px}
-.tsn .scene .sq{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
+.tsn .head{background:no-repeat 0 0/400% 100%}
+/* a sheet of 4 x 4 frames, one after the other: across four times while it goes down once */
+.tsn .loop{background:no-repeat 0 0/400% 400%;animation:tsn-across .32s steps(4) infinite,tsn-down 1.28s steps(4) infinite}
+@keyframes tsn-across{from{background-position-x:0}to{background-position-x:133.3333%}}
+@keyframes tsn-down{from{background-position-y:0}to{background-position-y:133.3333%}}
+.tsn .hip{position:absolute;z-index:4;height:126px;right:12px;bottom:10px;transform-origin:50% 100%;animation:tsn-breathe 2.6s ease-in-out infinite}
+@keyframes tsn-breathe{50%{transform:scale(1.015,.982)}}
 .tsn .body{position:relative;padding:8px 14px 16px;background:radial-gradient(var(--tint) 1.2px,transparent 1.4px) 0 0/14px 14px,var(--paper)}
 .tsn .h1{margin:6px 2px 0;font-size:21px;font-weight:900;letter-spacing:-.01em;line-height:1.15;text-align:center}
 .tsn .line{margin:8px 2px 0;text-align:center;font-size:15px;font-weight:700;color:var(--deep)}
 .tsn .line.sm{font-size:13px;font-weight:600}
+.tsn .line,.tsn .h1{text-wrap:balance}
 .tsn .ft{margin-top:14px}
 .tsn .go{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:52px;border:0;border-radius:16px;background:var(--pu);color:#fff!important;font-size:17px;font-weight:800;box-shadow:0 4px 0 var(--pud);cursor:pointer;padding:6px 14px}
 .tsn .go:active{transform:translateY(2px);box-shadow:0 2px 0 var(--pud)}
@@ -74,18 +80,34 @@
 .tsn.still .ac.new{animation:none}
 
 /* fiesta home */
-.tsn .bsk{position:absolute;left:12px;bottom:20px;width:132px;z-index:4}
-.tsn .bsk>.px{margin:0 auto}
-.tsn .bsk .cnt{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);background:#fff;border-radius:999px;padding:2px 10px 3px;font-weight:900;font-size:17px;white-space:nowrap;box-shadow:0 2px 0 rgba(43,35,64,.18);display:flex;gap:4px;align-items:baseline}
-.tsn .bsk .cnt small{font-size:10px;font-weight:800;color:#77604a;text-transform:uppercase;letter-spacing:.04em}
+.tsn .bsk{position:absolute;left:14px;bottom:20px;width:112px;z-index:4}
+.tsn .bsk>.px{width:100%}
+.tsn .bsk .rolls{position:absolute;left:5px;top:-8px;width:100%;height:40px}
+.tsn .bsk .rolls .px{position:absolute;width:30px}
+.tsn .bsk .cnt-b{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);white-space:nowrap}
+.tsn .bsk .cnt-b .purse-in{background:#fff;padding:3px 11px 4px;font-weight:900;font-size:17px;box-shadow:0 2px 0 rgba(43,35,64,.18);gap:4px;align-items:baseline}
+.tsn .bsk .cnt-b[data-ring] .purse-in{box-shadow:none}
+.tsn .bsk .cnt-b small{font-size:10px;font-weight:800;color:#77604a;text-transform:uppercase;letter-spacing:.04em}
 .tsn .plays{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 0;font-size:14px;font-weight:800;color:var(--deep)}
 .tsn .pips{display:inline-flex;gap:4px}
 .tsn .pips i{width:12px;height:12px;border-radius:50%;background:#e4d6b8}
 .tsn .pips i.f{background:var(--pu)}
 .tsn .stalls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
 .tsn .stall{position:relative;border:0;border-radius:16px;background:#fff;box-shadow:0 3px 0 rgba(43,35,64,.12);padding:6px 6px 8px;text-align:center;cursor:pointer;min-height:132px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-.tsn .stall .pic{position:relative;display:block}
+.tsn .stall .pic{position:relative;display:block;width:88px;height:102px}
+.tsn .stall .pic .s{position:absolute;inset:0;width:100%;height:100%}
+/* the cloth has the stall's own colour, the bamboo keeps its own; whoever is in it stands behind the counter */
+.tsn .stall .pic .awning{clip-path:inset(18.5% 0 60% 0)}
+.tsn .stall .pic .counter{clip-path:inset(66.5% 0 0 0)}
+.tsn .stall .pic .cloth{clip-path:inset(76% 13% 1.5% 13%)}
+.tsn .stall .pic .p{position:absolute;left:50%;bottom:20%;height:50px;transform:translateX(-50%);transform-origin:50% 100%;transition:transform .3s cubic-bezier(.3,1.5,.5,1)}
+.tsn .stall .st-munch .p{height:54px;bottom:22%}
+.tsn .stall .st-tug .p{height:40px;bottom:27%}
+.tsn .stall .st-chomp .p{height:60px;bottom:13%}
+.tsn .stall[aria-pressed=true] .p{transform:translateX(-50%) translateY(-3px) scale(1.1)}
 .tsn .stall b{display:block;font-size:14px;font-weight:900;line-height:1.1;margin-top:2px}
+.tsn .roll{height:22px}
+.tsn .stall .cost .roll{height:12px}
 .tsn .stall .cost{display:inline-flex;align-items:center;gap:3px;margin-top:3px;background:#fbf0d6;border-radius:999px;padding:1px 8px 2px;font-size:12px;font-weight:800;color:#7a5200}
 .tsn .stall .cost.free{background:#e3f6e8;color:#2f7a3a}
 .tsn .stall[aria-pressed=true]{outline:3px solid var(--pu);outline-offset:-3px}
@@ -97,6 +119,7 @@
 .tsn .chip img{height:28px}
 
 /* result + bakery */
+.tsn .big .roll{height:42px}
 .tsn .big{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 0;font-size:44px;font-weight:900;color:#7a4a12;line-height:1}
 
 /* the game layer: fills the screen, nothing scrolls */
@@ -134,8 +157,8 @@
 .tsn .podium{display:flex;align-items:flex-end;justify-content:center;gap:6px;height:150px;padding:0 10px}
 .tsn .pod{flex:1;max-width:96px;display:flex;flex-direction:column;align-items:center}
 .tsn .pod>.px{position:relative;z-index:1;margin-bottom:-2px}
-.tsn .pod i{display:flex;align-items:flex-start;justify-content:center;width:100%;border-radius:4px 4px 0 0;font-style:normal;font-weight:900;font-size:20px;color:#fff;padding-top:7px;background:#8f7fe0;box-shadow:inset 0 0 0 2px #4a3a86,inset 0 6px 0 #b3a7f2}
-.tsn .pod.p1 i{height:66px;background:var(--gold);color:#5a3a00;box-shadow:inset 0 0 0 2px #7a5208,inset 0 6px 0 #ffe08a}.tsn .pod.p2 i{height:48px}.tsn .pod.p3 i{height:36px;background:#b98a5a;box-shadow:inset 0 0 0 2px #6b4524,inset 0 6px 0 #dcb184}
+.tsn .pod i{display:flex;align-items:flex-start;justify-content:center;width:100%;border-radius:10px 10px 0 0;font-style:normal;font-weight:900;font-size:20px;color:#fff;padding-top:7px;background:#8f7fe0;box-shadow:inset 0 5px 0 #aa9df0}
+.tsn .pod.p1 i{height:66px;background:var(--gold);color:#5a3a00;box-shadow:inset 0 5px 0 #ffd873}.tsn .pod.p2 i{height:48px}.tsn .pod.p3 i{height:36px;background:#b98a5a;box-shadow:inset 0 5px 0 #d0a577}
 .tsn .board{margin-top:10px;background:#fff;border-radius:16px;padding:8px 8px 6px;box-shadow:0 3px 0 rgba(43,35,64,.1)}
 .tsn .board h3{margin:0 4px 6px;font-size:14px;font-weight:900;display:flex;justify-content:space-between}
 .tsn .board h3 small{font-size:11px;font-weight:700;color:#8a86a0;text-transform:uppercase;letter-spacing:.05em}
@@ -151,7 +174,9 @@
 .tsn .cell{max-width:400px;margin:0 auto}
 .tsn button.capfront{border:0;padding:0;background:none;cursor:pointer;display:block}
 .tsn .notice{margin:10px 0 0;padding:10px 12px;border-radius:14px;background:#fff;font-size:14px;font-weight:700;color:#5c5670;text-align:center}
-.tsn .topbar{display:flex;justify-content:flex-end;max-width:400px;margin:0 auto 6px}
+.tsn .topbar .home{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:-4px auto -4px -6px;padding:0 8px 0 2px;font-size:15px;font-weight:800;color:var(--pud);text-decoration:none}
+.tsn .topbar .home svg{width:20px;height:20px}
+.tsn .topbar{display:flex;align-items:center;justify-content:flex-end;max-width:400px;margin:0 auto 6px}
 .tsn .stall.chomp{cursor:pointer;text-decoration:none;color:inherit}
 
 /* games phone fix: the course strip, the big banner, the coach, the finish card, pad splash */
@@ -169,7 +194,7 @@
 .tsn .gban.on{opacity:1;transform:translate(-50%,-50%);animation:tsn-land .72s ease-out both}
 .tsn .gban::after{content:"";position:absolute;inset:-6px;border-radius:999px;border:5px solid currentColor;opacity:0;pointer-events:none}
 .tsn .gban.on::after{animation:tsn-ring .55s ease-out .16s backwards}
-.tsn .gban::before{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;opacity:0;pointer-events:none;box-shadow:-106px -6px 0 0 #fff,106px 6px 0 0 #fff,-80px -60px 0 1px #ffd76a,82px -58px 0 1px #ffd76a,-84px 54px 0 0 #fff,80px 56px 0 0 #fff,-24px -82px 0 -1px #ffd76a,28px 82px 0 -1px #ffd76a}
+.tsn .gban::before{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;margin:-6px 0 0 -6px;opacity:0;pointer-events:none;box-shadow:-106px -6px 0 0 #fff,106px 6px 0 0 #fff,-80px -60px 0 1px #ffd76a,82px -58px 0 1px #ffd76a,-84px 54px 0 0 #fff,80px 56px 0 0 #fff,-24px -82px 0 -1px #ffd76a,28px 82px 0 -1px #ffd76a}
 .tsn .gban[data-b=go]{background:var(--gold);color:#5a3a00;font-size:min(72px,10vh);box-shadow:0 0 0 4px #fff,0 0 0 7px #8a5600,0 9px 0 7px #6b4200}
 .tsn .gban[data-b=go].on{animation:tsn-go .55s ease-out both}
 .tsn .gban[data-b=go]::after{border-color:#fff}
@@ -209,39 +234,39 @@
 @keyframes tsn-splash{from{transform:scale(.4);opacity:1}to{transform:scale(3.2);opacity:0}}
 .tsn .gfin{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(34,24,58,.55);padding:16px}
 .tsn .gfin .card{position:relative;background:#fff;border-radius:22px;padding:16px 20px 18px;text-align:center;min-width:230px;max-width:100%;box-shadow:0 0 0 5px #6b55f7,0 11px 0 5px #3a2aa6;animation:tsn-ban-card .3s cubic-bezier(.2,1.5,.4,1) backwards,tsn-thump .22s ease-out .3s;display:flex;flex-direction:column;align-items:center;gap:4px}
-.tsn .gfin .card>.moo{margin-top:-24px}
+.tsn .gfin .card>.moo{height:112px;margin:-6px auto 2px}
 .tsn .gfin .pl{font-size:46px;font-weight:900;line-height:1;color:#4a35c9}
 .tsn .gfin .pl.p1{color:var(--goldd)}
 .tsn .gfin strong{font-size:19px;font-weight:900}
 .tsn .gfin .got{display:inline-flex;align-items:center;gap:6px;margin-top:4px;background:#fbf0d6;color:#7a4a12;border-radius:999px;padding:4px 14px;font-size:20px;font-weight:900}
 .tsn .gfin .sub{font-size:15px;font-weight:700;color:#5c5670}
 @keyframes tsn-ban-card{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
-/* picker: Play + "?", the how-to card, out of plays / short */
+/* picker: Play, the quiet buttons under it, the how-to card, out of plays / short */
 .tsn .playrow{display:flex;gap:8px;align-items:stretch}
 .tsn .playrow .go{flex:1;width:auto}
-.tsn .howq{flex:0 0 52px;min-height:52px;border:0;border-radius:16px;background:#fff;color:var(--pud)!important;font-size:24px;font-weight:900;box-shadow:0 4px 0 #d9d3ee;cursor:pointer}
+.tsn .quiet{display:flex;flex:1;align-items:center;justify-content:center;width:100%;min-height:46px;border:0;border-radius:14px;background:#fff;color:var(--pud)!important;font-size:15px;font-weight:800;line-height:1.15;text-align:center;text-decoration:none;box-shadow:0 3px 0 #d9d3ee;cursor:pointer;padding:6px 10px}
+.tsn .quiet:active{transform:translateY(2px);box-shadow:0 1px 0 #d9d3ee}
+.tsn .quiet[disabled]{opacity:.6}
+.tsn .quiets,.tsn .freeg{display:flex;gap:8px;margin-top:10px}
+.tsn .freeg .quiet{background:#efeafc;box-shadow:0 3px 0 #d3c9f3}
+.tsn .outcard .lnk,.tsn .howcard .lnk{min-height:44px}
+.tsn a.lnk{display:flex;align-items:center;justify-content:center;width:max-content}
+.tsn .howcard .quiet{margin-top:10px}
+.tsn .line.about{display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px}
+.tsn .line.about [data-best]{color:#5c5670;font-weight:600}
 .tsn .howwrap{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center;background:rgba(43,35,64,.45);padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
 .tsn .howcard{width:100%;max-width:400px;max-height:100%;overflow:auto;background:var(--paper);border-radius:22px;padding:14px 16px 16px;box-shadow:0 10px 30px -10px rgba(43,35,64,.6);animation:tsn-up .3s ease-out both}
 @keyframes tsn-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
-.tsn .howpic{position:relative;height:132px;margin:10px auto 2px;max-width:280px;border-radius:16px;background:radial-gradient(circle at 50% 70%,#fff 0,#e9f6f1 60%,#cfe9e1 100%);overflow:hidden}
-.tsn .howpic .all{position:absolute;left:50%;bottom:0;margin-left:-140px}
-.tsn .howpic .a{position:absolute;left:50%;bottom:6px;transform:translateX(-50%)}
-.tsn .howpic img.a{height:108px}
-.tsn .howpic .finger{position:absolute;font-size:40px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
-.tsn .hp-munch .finger{left:64%;top:40%;animation:tsn-tap .5s ease-in-out infinite}
-.tsn .hp-bite .a{animation:tsn-slide2 1.6s ease-in-out infinite alternate}
-.tsn .hp-bite .food{position:absolute;left:50%;top:6px;transform:translateX(-50%);animation:tsn-fall 1.6s ease-in infinite}
-.tsn .hp-bite .finger{bottom:2px;left:56%;animation:tsn-slide3 1.6s ease-in-out infinite alternate}
-@keyframes tsn-slide2{from{left:30%}to{left:66%}}
-@keyframes tsn-slide3{from{left:38%}to{left:74%}}
-@keyframes tsn-fall{from{top:-30px}to{top:40px}}
-.tsn .hp-tug .finger{top:58%;animation:tsn-swipe 1s ease-out infinite}
-.tsn .howpic.hp-bangka .a{left:50%;bottom:28px;height:92px}
-.tsn .hp-bangka .mp{position:absolute;bottom:6px;width:42%;text-align:center;background:#fff;border-radius:10px;font-size:13px;font-weight:900;color:#1f6a62;padding:3px 0;box-shadow:0 2px 0 #8fc7bd;animation:tsn-cue 1s steps(1,end) infinite}
-.tsn .hp-bangka .mp.l{left:5%}
-.tsn .hp-bangka .mp.r{right:5%;animation-delay:.5s}
+.tsn .howpic{position:relative;height:150px;margin:10px auto 2px;max-width:320px;border-radius:16px;background:#dfe9d8;overflow:hidden}
+.tsn .howpic canvas{display:block;width:100%;height:100%}
+.tsn .howpic .hd{position:absolute;left:0;top:0;transform-origin:15px 5px}
+.tsn .howpic .finger{display:block;font-size:40px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.tsn .howpic .finger svg{display:block}
+.tsn .howcard .flagpic{height:64px;margin:2px auto 0}
+.tsn .bigtry{margin:4px 0 0;text-align:center;font-size:38px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.tsn .bigtry small{font-size:16px;font-weight:800;color:#5c5670}
 .tsn .outcard{margin-top:12px;background:#fff;border-radius:18px;padding:12px 12px 8px;text-align:center;box-shadow:0 3px 0 rgba(43,35,64,.1)}
-.tsn .outcard>.px{margin:0 auto}
+.tsn .outcard>.px{height:92px;margin:0 auto}
 .tsn .outcard .h1{font-size:19px}
 .tsn .outcard .board{text-align:left;box-shadow:none;background:#faf7f0}
 .tsn .outcard .brow .nm{white-space:normal;overflow:visible}
@@ -280,6 +305,16 @@
 @keyframes tsn-say{from{transform:scale(.7);opacity:0}}
 @keyframes tsn-count-pop{from{transform:scale(1.6)}}
 @keyframes tsn-pip{from{transform:scale(0)}}
+
+/* Morning Rush: the wide tile above the four (only with its own switch on) */
+.tsn .rushtile{display:flex;align-items:stretch;margin:10px 0 0;min-height:104px;border-radius:16px;background:#fff;box-shadow:0 3px 0 rgba(43,35,64,.12);overflow:hidden;color:inherit;text-decoration:none;text-align:left;animation:tsn-stall-in .42s cubic-bezier(.3,1.4,.5,1) backwards}
+.tsn .rushtile:active{transform:scale(.97)}
+.tsn .rushtile .shop{position:relative;flex:0 0 42%;background:#cfe5f7 50% 78%/180% auto}
+.tsn .rushtile .shop .px{position:absolute;left:50%;bottom:-20px;height:106px;transform:translateX(-50%)}
+.tsn .rushtile .tx{flex:1;min-width:0;padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.tsn .rushtile b{font-size:18px;font-weight:900;line-height:1.1}
+.tsn .rushtile .tx span{font-size:14px;font-weight:600;color:#5c5670;line-height:1.25}
+.tsn .rushtile small{font-size:13px;font-weight:800;color:#2f7a3a}
 
 /* going in: the bars drop into place and the stall curtains part on the race (the countdown lands on top of them) */
 .tsn .ghud{animation:tsn-hud-in .42s cubic-bezier(.3,1.3,.5,1) backwards}
@@ -393,6 +428,45 @@
 @keyframes tsn-tag{from{transform:scale(0) rotate(-14deg)}}
 @keyframes tsn-twinkle{50%{transform:scale(1.16) rotate(-3deg)}}
 
+/* the chosen stall: whoever stands in it plays the race's frames, slowly */
+.tsn .stall .pic .p.loop{width:auto;animation-duration:.5s,2s}
+.tsn .stall .pic .lp-bite{height:55px;bottom:14%}
+.tsn .stall .stcup{position:absolute;right:7px;top:7px}
+.tsn .stall .stcup .px{height:30px}
+
+/* a practice: its flag where the race's name stands, and the way out */
+.tsn .gleave{flex:0 0 44px;width:44px;height:44px;margin:-4px 0 -4px -8px;border:0;background:none;color:#4b4760;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.tsn .gleave svg{width:22px;height:22px}
+.tsn .ghud .gprac{display:flex;align-items:center;gap:5px;color:#3f6d1f}
+.tsn .ghud .gprac .px{height:26px}
+@media (max-width:374px){.tsn .brow.me{gap:5px}.tsn .brow.me .tag{margin-left:3px;padding:1px 6px}.tsn .ghud .gprac{gap:3px;font-size:13px;line-height:1.05}.tsn .ghud .gprac .px{height:22px}.tsn .ghud:has(.gprac) .won small{display:none}}
+
+/* before Go the four of them stand side by side on the start line and rock with each count; on Go they close up and run */
+.tsn .rail .dot .px{transition:left .28s cubic-bezier(.3,.9,.4,1)}
+.tsn .glayer[data-ready] .rail .dot.r0 .px{left:4px}
+.tsn .glayer[data-ready] .rail .dot.r1 .px{left:34px}
+.tsn .glayer[data-ready] .rail .dot.r2 .px{left:64px}
+.tsn .glayer[data-ready] .rail .dot .px{animation:tsn-ready .6s ease-in-out infinite}
+@keyframes tsn-ready{0%,100%{transform:none}22%{transform:translateY(2px) scale(1.06,.92)}50%{transform:translateY(-2px)}}
+.tsn .gban[data-b^=n].on{animation-duration:.56s}
+
+/* the cup of this race, under the board. One just won comes down where the last one stood, settles, and a light runs over it once */
+.tsn .cuprow{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 2px;min-height:44px}
+.tsn .cupbox{position:relative;flex:0 0 auto;height:42px;aspect-ratio:152/168}
+.tsn .cupbox .px,.tsn .cupbox i{position:absolute;inset:0;width:100%;height:100%}
+.tsn .cuptx{display:flex;flex-direction:column;gap:1px;font-size:14px;font-weight:700;color:var(--deep);line-height:1.25}
+.tsn .cuptx b{font-size:17px;font-weight:900;color:var(--ink)}
+.tsn .cuprow.won{justify-content:flex-start;padding:0 8px}
+.tsn .cuprow.won .cupbox{height:84px}
+.tsn .cuprow.won .was{opacity:0;animation:tsn-was 1.25s linear backwards}
+.tsn .cuprow.won .cup{transform-origin:50% 100%;animation:tsn-cup .62s .9s backwards}
+.tsn .cupbox i{-webkit-mask:0 0/100% 100% no-repeat;mask:0 0/100% 100% no-repeat;overflow:hidden}
+.tsn .cupbox i::after{content:"";position:absolute;inset:-10% 0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.95) 50%,transparent 70%);transform:translateX(-110%);animation:tsn-cupshine .7s ease-in-out 1.6s backwards}
+.tsn .cuprow.won .cuptx{animation:tsn-rise .36s cubic-bezier(.16,1,.3,1) 1.3s backwards}
+@keyframes tsn-was{0%,90%{opacity:1}100%{opacity:0}}
+@keyframes tsn-cup{0%{transform:translateY(-130px) rotate(-10deg);opacity:0;animation-timing-function:cubic-bezier(.5,0,.9,.5)}12%{opacity:1}56%{transform:translateY(0) scale(1.12,.84)}74%{transform:translateY(-5px) scale(.97,1.04)}100%{transform:none}}
+@keyframes tsn-cupshine{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+
 /* short phones (360 × 640): the picker's Play button and the board's main button on the first screen. Only space
    goes, no words get smaller than 13px */
 @media (max-height:700px){
@@ -400,8 +474,20 @@
 .tsn .topbar{margin-bottom:3px}
 .tsn .scene{height:146px}
 .tsn .t-res .scene{height:146px}
-.tsn .hip{bottom:12px;right:-14px}
-.tsn .bsk{bottom:19px;left:4px}
+.tsn .hip{height:102px;bottom:12px;right:8px}
+.tsn .bsk{bottom:19px;left:18px;width:90px}
+.tsn .bsk .rolls{transform:scale(.8);transform-origin:0 100%;top:-14px}
+.tsn .stall .pic{width:62px;height:72px}
+.tsn .stall .pic .p{height:36px}
+.tsn .stall .st-munch .p{height:39px}
+.tsn .stall .st-tug .p{height:29px}
+.tsn .stall .st-chomp .p{height:43px}
+.tsn .stall .pic .lp-bite{height:39px}
+.tsn .stall .stcup .px{height:24px}
+.tsn .cuprow{margin-top:6px}
+.tsn .howpic{height:120px}
+.tsn .pod>.px{transform:scale(.8);transform-origin:50% 100%}
+.tsn .outcard>.px{height:70px}
 .tsn .say{top:8px;left:8px;padding:5px 11px 6px}
 .tsn .body{padding-top:4px}
 .tsn .plays{margin-top:2px}
@@ -423,4 +509,4 @@
 .tsn.still *,.tsn.still *::before,.tsn.still *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion: reduce){.tsn *,.tsn *::before,.tsn *::after{animation:none!important;transition:none!important}}
 /* phone held sideways: the race is drawn small, so a slim time bar keeps clear of the rivals' counts */
-@media (max-height:450px){.tsn .gtrack{box-shadow:0 3px 0 #3a3055}.tsn .tbar{top:0;height:3px}}
+@media (max-height:450px){.tsn .howpic{height:96px}.tsn .howcard .ft{display:flex;gap:10px;margin-top:10px}.tsn .howcard .ft>*{flex:1;margin-top:0;min-height:48px}.tsn .gtrack{box-shadow:0 3px 0 #3a3055}.tsn .tbar{top:0;height:3px}}

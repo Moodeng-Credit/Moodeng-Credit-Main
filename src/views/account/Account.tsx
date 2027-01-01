@@ -5,12 +5,14 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import ReservedSlot from '@/components/ReservedSlot';
 import UserAvatar from '@/components/UserAvatar';
 import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { otherLanguage } from '@/lib/otherLanguages';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useLoanToRepay } from '@/lib/walletMoneyIn';
 import { formatPointsMajor } from '@/shared/points';
@@ -40,8 +42,8 @@ const ICON_MASK_BASE: React.CSSProperties = {
 const ACCOUNT_ITEMS = [
    { id: 'settings', path: '/account/settings', icon: '/icons/clay/settings.webp' },
    { id: 'loanHistory', path: '/history', icon: '/icons/clay/receipt.webp' },
-   // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
-   { id: 'income', path: '/documents?again=1', icon: '/icons/clay/coins.webp' },
+   // Always reachable (George 2026-12-02): everything they sent, and from there /documents to send one more.
+   { id: 'income', path: '/account/papers', icon: '/icons/clay/coins.webp' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
    { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.webp' }
 ] as const;
@@ -303,6 +305,7 @@ export default function Account() {
 
    const displayName = user?.displayName || user?.username || 'User';
    const hasWallet = Boolean(user?.walletAddress);
+   const walletAtSend = useWalletMadeAtSend();
    const isLender = user?.userRole === 'lender';
    // The wallet card below needs to know if a borrower owes (Add money → /repay); this page doesn't read loans otherwise.
    useLoanToRepay({ fetchIfMissing: !isLender && hasWallet });
@@ -414,7 +417,7 @@ export default function Account() {
                   </button>
                </div>
                {/* Its own full-width row: next to Help it squeezed the name and badge on phones. */}
-               {!hasWallet ? (
+               {!hasWallet && !walletAtSend.later && !walletAtSend.isLoading ? (
                   <button
                      type="button"
                      onClick={() => navigate('/onboarding/wallet')}
@@ -454,7 +457,8 @@ export default function Account() {
                      <button
                         key={item.id}
                         type="button"
-                        onClick={() => navigate(item.path)}
+                        // The list has words in English and Filipino; the other languages keep the page they had.
+                        onClick={() => navigate(item.id === 'income' && otherLanguage(locale) ? '/documents?again=1' : item.path)}
                         className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                      >
                         <span className="flex items-center gap-3">

@@ -1,6 +1,7 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch, modelUsed } from './mainAi.ts';
 import { withSaidPay } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
@@ -255,6 +256,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    }
    if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
    const body = await res.json();
+   logAiUsage('call_brief', MODEL, chatTokens(body));
    const parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? '{}') as Record<string, unknown>;
    const brief: CallBrief = {
       headline: typeof parsed.headline === 'string' ? headlineWithFacts(parsed.headline, userRes.data as BriefUser).slice(0, 200) : '',

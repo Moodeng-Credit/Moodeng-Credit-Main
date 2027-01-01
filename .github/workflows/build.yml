@@ -53,6 +53,10 @@ jobs:
           VITE_WORLD_ID_ACTION_ID: placeholder
           CI: 'false'
 
+      # What everybody downloads before the first screen must not grow unseen.
+      - name: Check the size of the first load
+        run: node scripts/check-first-load.mjs
+
       - name: Run unit tests
         run: pnpm test
 

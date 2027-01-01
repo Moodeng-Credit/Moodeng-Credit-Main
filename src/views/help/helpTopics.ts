@@ -616,14 +616,14 @@ export const HELP_TOPICS: HelpTopic[] = [
             'Repay on time. On-time repayment earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.',
             'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.',
             'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.',
-            'A referral code tells us who invited you — entered at the start of the loan application.'
+            'A referral code tells us who invited you. Add it in Account settings, under “Invite code”.'
          ],
          fil: [
             // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (this line and the third)
             'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, malamang tataas ang limit mo.',
             'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong limit mo ngayon — at bayaran nang buo at on time.',
             'Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti. Nasa Dashboard mo ito.',
-            'Sinasabi ng referral code kung sino ang nag-invite sa iyo — inilalagay sa simula ng loan application.'
+            'Sinasabi ng referral code kung sino ang nag-invite sa iyo. Ilagay ito sa Mga setting ng account, sa “Invite code”.' // FIL: native check
          ]
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
@@ -675,14 +675,15 @@ export const HELP_TOPICS: HelpTopic[] = [
       question: { en: 'Where do I enter a referral code?', fil: 'Saan ko ilalagay ang referral code?' },
       steps: {
          en: [
-            'From the Request Board, tap to apply for a loan.',
-            'The first step of the application asks for a referral code — type it and tap "Apply code". (This step only appears for verified borrowers.)',
-            'No code? Just tap "Continue to application" — the code is optional and there is no penalty for skipping it.'
+            'Open Account, then Account settings.',
+            'Tap “Invite code”, type the code and tap “Apply code”.',
+            'Do it before your first loan request. After that a code can’t be added, and the row is gone. No code? That is fine, you don’t need one.'
          ],
          fil: [
-            'Mula sa Request Board, i-tap para mag-apply ng loan.',
-            'Sa unang hakbang ng application, hihingin ang referral code — i-type ito at i-tap ang "I-apply ang code". (Lalabas lang ang hakbang na ito para sa mga verified na borrower.)',
-            'Walang code? I-tap lang ang "Magpatuloy sa application" — opsyonal ang code at walang penalty kung i-skip mo.'
+            // FIL: native check (these three lines)
+            'Buksan ang Account, tapos ang Mga setting ng account.',
+            'I-tap ang “Invite code”, i-type ang code at i-tap ang “I-apply ang code”.',
+            'Gawin ito bago ang unang loan request mo. Pagkatapos noon, hindi na puwedeng magdagdag ng code at wala na ang row. Walang code? Okay lang, hindi mo ito kailangan.'
          ]
       },
       watchOut: {

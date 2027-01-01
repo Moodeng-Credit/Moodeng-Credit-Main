@@ -28,6 +28,19 @@ export const dupAccountLine = (ev: DupEvent, me: DupPerson | null, other: DupPer
       : `${test}👥 ${who(me, ev.user_id)} already has an account: ${who(other, ev.other_user_id)}${why}. The app asked them to sign in there · ${admin}`;
 };
 
+type Refused = { other_user_id: string; created_at: string };
+/**
+ * Did "… tried to connect Messenger, which is already on …" (messengerOneAccount.ts) say this already? The card in the app
+ * shows about 20 seconds after that refusal, so the team read the same thing twice. That post goes out once a day per
+ * person: a second first account on the same day was not in it, so then this line still goes. Pure.
+ */
+export const refusalSaidIt = (ev: Pick<DupEvent, 'kind' | 'other_user_id'>, refused: readonly Refused[]): boolean => {
+   const same = ev.kind === 'shown' ? refused.find((r) => r.other_user_id === ev.other_user_id) : undefined;
+   if (!same) return false;
+   const at = Date.parse(same.created_at);
+   return !refused.some((r) => r.other_user_id !== ev.other_user_id && Date.parse(r.created_at) <= at && at - Date.parse(r.created_at) < 86_400_000);
+};
+
 /** Posts the line for one event. Never throws. */
 export async function postDuplicateAccount(svc: SupabaseClient, eventId: number, opts: { dry?: boolean } = {}) {
    try {
@@ -37,6 +50,10 @@ export async function postDuplicateAccount(svc: SupabaseClient, eventId: number,
          .eq('id', eventId)
          .maybeSingle();
       if (!ev) return { ok: false, error: 'no such event' };
+      if (ev.kind === 'shown') {
+         const { data: refused } = await svc.from('duplicate_account_events').select('other_user_id, created_at').eq('user_id', ev.user_id).eq('kind', 'messenger_refused');
+         if (refusalSaidIt(ev as DupEvent, (refused ?? []) as Refused[])) return { ok: true, posted: false, skipped: 'said with the refusal' };
+      }
       const { data: people } = await svc
          .from('users')
          .select('id, username, display_name, is_test')

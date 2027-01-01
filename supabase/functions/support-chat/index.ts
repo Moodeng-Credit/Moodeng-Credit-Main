@@ -9,6 +9,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { KNOWLEDGE } from './knowledge.ts';
 import { clipContext } from './context.ts';
 import { firstAnswer } from '../_shared/firstAnswer.ts';
+import { chatTokens, logAiUsage } from '../_shared/aiUsage.ts';
 import { chatFetch } from '../_shared/mainAi.ts';
 
 const corsHeaders = {
@@ -308,6 +309,7 @@ const callDeepSeek = async (
       });
       if (!res.ok) return { ok: false, status: res.status };
       const data = await res.json();
+      logAiUsage('support_chat', DEEPSEEK_MODEL, chatTokens(data));
       return { ok: true, content: data?.choices?.[0]?.message?.content ?? '' };
    };
    const started = Date.now();

@@ -32,6 +32,48 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Your wallet is not ready yet': 'Hindi pa handa ang wallet mo', // FIL: native check
+   'Your request is saved.': 'Naka-save ang request mo.', // FIL: native check
+   'This is taking too long. Your request is saved.': 'Masyado nang matagal. Naka-save ang request mo.', // FIL: native check
+   'Still working. Keep this page open.': 'Ginagawa pa. Huwag isara ang page na ito.', // FIL: native check
+   'No wallet yet': 'Wala pang wallet', // FIL: native check
+   'We make it when you send a loan request.': 'Ginagawa namin ito kapag nag-send ka ng loan request.', // FIL: native check
+   'Your loan shows here when it arrives': 'Makikita rito ang loan mo kapag dumating na', // FIL: native check
+   'Here to borrow instead?': 'Gusto mo palang humiram?', // FIL: native check
+   'We could not load your loans': 'Hindi namin ma-load ang mga loan mo', // FIL: native check
+   'Nothing here': 'Walang laman dito', // FIL: native check
+   'Show all': 'Ipakita lahat', // FIL: native check
+   'We couldn’t load your dashboard. Check your internet, then try again.': 'Hindi namin ma-load ang dashboard mo. I-check ang internet mo, tapos subukan ulit.', // FIL: native check
+   'Press and hold the box, then tap Paste.': 'Pindutin nang matagal ang box, tapos i-tap ang Paste.', // FIL: native check
+   'Too big. Send a screenshot of it.': 'Masyadong malaki. Screenshot nito ang i-send.', // FIL: native check
+   'All ✓': 'Lahat ✓', // FIL: native check
+   'Your address': 'Address mo', // FIL: native check
+   'Tick the box first': 'I-tick muna ang box', // FIL: native check
+   'Paste your address first': 'I-paste muna ang address mo', // FIL: native check
+   'Around': 'Mga', // FIL: native check
+   'Not in Maya yet? Ask us': 'Wala pa sa Maya? Tanong lang', // FIL: native check
+   'The page was loaded again. Please record this answer again.': 'Na-load ulit ang page. Paki-record ulit ang sagot na ito.', // FIL: native check
+   'The page was loaded again. Please pick your file again.': 'Na-load ulit ang page. Piliin ulit ang file mo.', // FIL: native check
+   'The page was loaded again. Please take or pick your photo again.': 'Na-load ulit ang page. Kumuha o pumili ulit ng photo.', // FIL: native check
+   'The page was loaded again. Pick your photo again.': 'Na-load ulit ang page. Piliin ulit ang photo mo.', // FIL: native check
+   'Your payment was sent.': 'Na-send na ang bayad mo.', // FIL: native check
+   'We are writing it down. Do not pay again.': 'Isinusulat na namin ito. Huwag nang magbayad ulit.', // FIL: native check
+   'Our team is checking it. Do not pay again.': 'Tinitingnan ito ng team namin. Huwag nang magbayad ulit.', // FIL: native check
+   'Your payment went through. We are still writing it down. Do not pay again.': 'Pumasok na ang bayad mo. Isinusulat pa namin ito. Huwag nang magbayad ulit.', // FIL: native check
+   'Look at your balance first, then try again.': 'Tingnan muna ang balance mo, tapos subukan ulit.', // FIL: native check
+   'In your wallet:': 'Nasa wallet mo:', // FIL: native check
+   'Still to add:': 'Idadagdag pa:', // FIL: native check
+   'A short call with our team.': 'Maikling call kasama ang team namin.', // FIL: native check
+   'Cash out your loan': 'I-cash out ang loan mo', // FIL: native check
+   'Send it to GCash or your bank.': 'Ipadala sa GCash o bangko mo.', // FIL: native check
+   'That code is wrong. Look at the newest text from Unisoft.': 'Mali ang code. Tingnan ang pinakabagong text mula sa Unisoft.', // FIL: native check
+   'New code sent. Use the newest text from Unisoft.': 'Naipadala na ang bagong code. Gamitin ang pinakabagong text mula sa Unisoft.', // FIL: native check
+   'No signal. Keep this page open: your answer goes out by itself.': 'Walang signal. Huwag isara ang page na ito: kusang maipapadala ang sagot mo.', // FIL: native check
+   'Please tap an answer first.': 'Pumili muna ng sagot.', // FIL: native check
+   'Please write your answer first.': 'Isulat muna ang sagot mo.', // FIL: native check
+   'Couldn\'t book that time. Check your signal and try again.': 'Hindi na-book ang oras na iyan. I-check ang signal mo at subukan ulit.', // FIL: native check
+   'Type a smaller amount.': 'Mag-type ng mas maliit na halaga.', // FIL: native check
+   'Please write this in English so moo-lenders can read it.': 'Isulat ito sa English para mabasa ng mga moo-lender.', // FIL: native check
    'Can’t make it? Message us for a new time': 'Hindi ka puwede? I-message kami para sa bagong oras', // FIL: native check
    'Go to my dashboard': 'Pumunta sa dashboard ko', // FIL: native check
    'Your answers are saved. Press Back again to leave.': 'Naka-save ang mga sagot mo. Pindutin ulit ang Back para umalis.', // FIL: native check

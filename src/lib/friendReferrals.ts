@@ -117,6 +117,73 @@ export async function redeemFriendInvite(code: string): Promise<RedeemInviteResu
    return data as RedeemInviteResult;
 }
 
+/** Any loan request of theirs, whatever became of it: after one, the server takes no code any more. */
+export async function hasAnyLoanRow(): Promise<boolean> {
+   const db = getSupabaseBrowserClient();
+   const { data: me } = await db.auth.getSession();
+   const id = me.session?.user.id;
+   if (!id) throw new Error('signed out');
+   const { data, error } = await db.from('loans').select('id').eq('borrower_user_id', id).limit(1);
+   if (error) throw error;
+   return (data ?? []).length > 0;
+}
+
+/** taken: friend = a friend's own code (rewards for both), team = a code of the team or a partner. */
+export type InviteCodeAnswer = { taken: 'friend' | 'team'; code: string } | { taken: 'already' } | { refused: string };
+
+const WRONG_CODE = 'Referral code incorrect. If you have issues, contact support.';
+export const NO_CODE_AFTER_LOAN = "Friend codes are for new accounts that haven't borrowed yet.";
+const REFUSED: Record<Exclude<RedeemInviteResult, 'joined' | 'invalid_code' | 'already_referred'>, string> = {
+   self_referral: "That's your own code. Share it with a friend instead.",
+   not_a_new_account: NO_CODE_AFTER_LOAN
+};
+
+// A team code typed in Account settings goes along with her first request (loans.referral_code_id), as it did from the loan form:
+// two server checks read it there. Kept on this phone, for this account only.
+const TYPED_TEAM_CODE_KEY = 'moodeng.typedTeamCode';
+type TypedTeamCode = { id: string; code: string; boostAmount: number };
+export function typedTeamCode(userId: string | undefined): TypedTeamCode | null {
+   try {
+      const kept = JSON.parse(window.localStorage.getItem(TYPED_TEAM_CODE_KEY) ?? 'null');
+      return userId && kept?.userId === userId ? { id: kept.id, code: kept.code, boostAmount: Number(kept.boostAmount) || 0 } : null;
+   } catch {
+      return null;
+   }
+}
+function keepTypedTeamCode(userId: string, team: TypedTeamCode) {
+   try {
+      window.localStorage.setItem(TYPED_TEAM_CODE_KEY, JSON.stringify({ userId, ...team }));
+   } catch {
+      // No storage: the code is on her account all the same.
+   }
+}
+
+/** One typed code, checked by the server: a friend's code first, else a code of the team. Never throws. */
+export async function takeInviteCode(typed: string, userId = ''): Promise<InviteCodeAnswer> {
+   const code = normalizeInviteCode(typed);
+   try {
+      // Friend codes look like ABCDEF12345; anything else is a code of the team.
+      if (isValidInviteCode(code)) {
+         const result = await redeemFriendInvite(code);
+         if (result === 'joined') return { taken: 'friend', code };
+         if (result === 'already_referred') return { taken: 'already' };
+         if (result !== 'invalid_code') return { refused: REFUSED[result] };
+      }
+      const { data, error } = await getSupabaseBrowserClient().rpc('redeem_referral_code', { code_input: code }).single();
+      if (error && /already/i.test(error.message)) return { taken: 'already' };
+      if (error) throw error;
+      if (!data) return { refused: WRONG_CODE };
+      // They have one already: the server answers with that one, and takes no second.
+      if (data.already_redeemed) return { taken: 'already' };
+      if (userId) keepTypedTeamCode(userId, { id: data.id, code: data.code, boostAmount: Number(data.boost_amount) || 0 });
+      return { taken: 'team', code: data.code };
+   } catch (error) {
+      const message = (error as Error).message || '';
+      console.error('Error checking an invite code:', message);
+      return { refused: message.includes('Referral code') ? message : "We couldn't check that code. Please try again." };
+   }
+}
+
 const toNumber = (value: unknown) => (typeof value === 'number' ? value : Number(value) || 0);
 const toNumberOrNull = (value: unknown) => (value === null || value === undefined ? null : toNumber(value));
 

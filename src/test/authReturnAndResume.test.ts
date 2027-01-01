@@ -73,7 +73,7 @@ describe('screens', () => {
          root.render(
             createElement(
                MemoryRouter,
-               { initialEntries: [url] },
+               { initialEntries: [url], key: url },
                createElement(
                   Routes,
                   null,
@@ -120,11 +120,11 @@ describe('screens', () => {
       expect(container.textContent).not.toContain('Finish logging in');
    });
 
-   it('new account in the Philippines: asks once, "New to Moodeng" goes on to Account created', async () => {
+   it('new account in the Philippines: asks once, "New to Moodeng" goes straight to borrow or lend', async () => {
       await render('/auth-success?type=created&new=1', createElement(AuthSuccessPage));
       expect(container.textContent).toContain('Have you used Moodeng before?');
       await act(async () => button('New to Moodeng')?.click());
-      expect(container.textContent).toContain('Your account has been created');
+      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/onboarding/role');
    });
 
    it('"I\'ve used Moodeng before": one "Log in to my account" button to sign-in (signing this new account out)', async () => {
@@ -159,9 +159,9 @@ describe('screens', () => {
    it('not asked outside the Philippines, or for a returning account', async () => {
       h.inPh = false;
       await render('/auth-success?type=created&new=1', createElement(AuthSuccessPage));
-      expect(container.textContent).toContain('Your account has been created');
+      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/onboarding/role');
       h.inPh = true;
       await render('/auth-success?type=created', createElement(AuthSuccessPage));
-      expect(container.textContent).not.toContain('Have you used Moodeng before?');
+      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/onboarding/role');
    });
 });

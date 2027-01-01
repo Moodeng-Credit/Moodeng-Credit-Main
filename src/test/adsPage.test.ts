@@ -137,10 +137,56 @@ describe('Admin → Facebook ads', () => {
       await page({ ...adsFixture, dailyBudget: 0 });
    });
 
+   it('shows the time of day people came, and compares the days since the ads start later', async () => {
+      await page(adsFixture);
+      const clock = () => host.querySelector('[aria-labelledby=spend-clock-title]')!;
+      const rows = () => [...clock().querySelectorAll('.spend-clock-row')].map((li) => li.textContent!);
+      await press('Everyone');
+      expect(rows()).toHaveLength(6);
+      expect(rows()[4]).toContain('6 to 9 pmBest share so far30 people11 got our yes (37%)');
+      expect(rows().filter((text) => text.includes('Best share so far'))).toHaveLength(1);
+      expect(clock().querySelector('.spend-say')?.textContent).toMatch(
+         /^Ads start at 6 pm, not at midnight, since Mar 10\. Since then \d+ of \d+ people got our yes \(\d+%\); before, \d+ of \d+ \(\d+%\)\. New people have had less time to get our yes, so the newest days look weaker at first\.$/
+      );
+      const everybody = rows().join();
+      await press('Since Mar 10');
+      expect(rows().join()).not.toBe(everybody);
+      await press('All these days');
+      await unfold('Hour by hour');
+      const hours = [...clock().querySelectorAll('.spend-clock-strip li')].map((li) => li.textContent);
+      expect(hours).toHaveLength(24);
+      expect(hours[19]).toBe('7 pm: 11 people, 5 got our yes');
+   });
+
+   it('time of day: a handful of people gets no percentage, and a mark without people on both sides no switch', async () => {
+      await page({
+         ...adsFixture,
+         clock: [
+            [7, '2026-03-02', 'ad', 4, false, false],
+            [7, '2026-03-03', 'ad', 1, false, false]
+         ]
+      });
+      const clock = host.querySelector('[aria-labelledby=spend-clock-title]')!;
+      const rows = [...clock.querySelectorAll('.spend-clock-row')].map((li) => li.textContent!);
+      expect(rows[0]).toBe('Midnight to 6 amNobody');
+      expect(rows[1]).toContain('2 people1 got our yesToo few to trust');
+      expect(clock.textContent).not.toContain('%');
+      expect(clock.querySelector('.ck-switch')).toBeNull();
+      expect(clock.textContent).toContain('Ads start at 6 pm, not at midnight, since Mar 10.');
+   });
+
+   it('time of day: an older report without the hours says nobody, and nothing breaks', async () => {
+      await page(adsEarlyFixture);
+      const clock = host.querySelector('[aria-labelledby=spend-clock-title]')!;
+      expect(clock.textContent).toContain('Nobody in these days yet.');
+      expect(clock.querySelector('.spend-clock-row')).toBeNull();
+   });
+
    it('has no name an ad blocker hides: classes, ids and pictures', async () => {
       const names = () =>
          [...host.querySelectorAll('*')].flatMap((el) => [...el.classList, el.id, el.getAttribute('src')?.split('/').pop() ?? '']);
       await page(adsFixture);
+      await unfold('Hour by hour');
       expect(names().filter((name) => /(^|-)(ads?|fb|facebook|sponsor|promo|banner)(-|$)/i.test(name))).toEqual([]);
       await card();
       expect(names().filter((name) => /(^|-)(ads?|fb|facebook|sponsor|promo|banner)(-|$)/i.test(name))).toEqual([]);

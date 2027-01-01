@@ -1,5 +1,13 @@
 // Vietnamese for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viSignup: Record<string, string> = {
+   'That code is wrong. Look at the newest text from Unisoft.': 'Mã không đúng. Hãy xem tin nhắn mới nhất từ Unisoft.',
+   'New code sent. Use the newest text from Unisoft.': 'Đã gửi mã mới. Hãy dùng tin nhắn mới nhất từ Unisoft.',
+   'No signal. Keep this page open: your answer goes out by itself.': 'Mất sóng. Giữ trang này mở: câu trả lời sẽ tự gửi đi.',
+   'Please tap an answer first.': 'Hãy chọn câu trả lời trước.',
+   'Please write your answer first.': 'Hãy viết câu trả lời trước.',
+   "Couldn't book that time. Check your signal and try again.": 'Không đặt được giờ đó. Kiểm tra sóng rồi thử lại.',
+   'Type a smaller amount.': 'Nhập số tiền nhỏ hơn.',
+   'Please write this in English so moo-lenders can read it.': 'Hãy viết bằng tiếng Anh để moo-lender đọc được.',
    'Have an invite code?': 'Bạn có mã mời không?',
    'Check your email address and try again.': 'Kiểm tra địa chỉ email rồi thử lại.',
    'Check your mobile number and try again.': 'Kiểm tra số điện thoại rồi thử lại.',

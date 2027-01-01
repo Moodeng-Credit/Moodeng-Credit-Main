@@ -210,6 +210,28 @@
 .pdl-bak .w-ask .sum{justify-content:center;text-align:center}
 .pdl-bak .w-keep{margin:-4px 0 12px;font-size:13.5px;font-weight:700;color:#6b5a48}
 
+/* points and prizes (2027-01-02): the order of what is open to her (ThingShelf.tsx), her purse on the basket */
+.pdl-bak .btag-b{position:absolute;left:-3px;right:-3px;bottom:-3px;z-index:3;border-radius:12px}
+.pdl-bak .btag-b .purse-in{display:block;width:100%;background:#fffaf0;border:2px solid var(--woodd);border-radius:9px;padding:2px 8px 3px;text-align:center;color:#4a2b0c;box-shadow:0 2px 0 rgba(60,30,10,.25)}
+.pdl-bak .btag-b b{display:block;font-size:27px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+.pdl-bak .btag-b small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.1}
+.pdl-bak .ward{scroll-margin-top:12px}
+.pdl-bak .w-h{margin:22px 2px 10px;font-size:18px;font-weight:900;letter-spacing:-.01em;line-height:1.2;color:var(--ink)}
+.pdl-bak .w-none{margin:18px 2px 14px;font-size:16px;font-weight:800;text-align:center;color:var(--deep)}
+.pdl-bak .w-wait{height:420px}
+.pdl-bak .w-card .w-art{max-width:104px;max-height:104px}
+.pdl-bak .w-card .w-only{margin-top:5px;font-size:13px;font-weight:800;color:var(--deep)}
+/* an odd one at the end goes wide, as the last tile in Moodeng's place */
+.pdl-bak .w-grid > :last-child:nth-child(odd){grid-column:1/-1}
+.pdl-bak .w-card .purse-goal{font-size:13px;gap:4px;margin:auto 0 -6px;padding-top:6px;justify-content:center;text-align:center}
+.pdl-bak .w-card .w-only + .go{margin-top:8px}
+.pdl-bak .w-card.gift .w-art{opacity:.42;filter:grayscale(.75)}
+.pdl-bak .w-own{list-style:none;margin:0;padding:12px 8px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px 6px;background:#fffdf7;border-radius:14px}
+.pdl-bak .w-own li{font-size:12.5px;font-weight:700;line-height:1.2;text-align:center;color:#4a3a2a;overflow-wrap:anywhere}
+.pdl-bak .w-own span{display:flex;align-items:center;justify-content:center;height:52px;margin-bottom:5px}
+.pdl-bak .w-own img{max-width:100%;max-height:100%;object-fit:contain}
+.pdl-bak .w-shut{margin-top:8px;border-top:2px dashed var(--tint)}
+
 /* ---------- While you wait ---------- */
 
 .pdl-hub{--pu:#6b55f7;--pud:#4a35c9;--ink:#2b2340;--paper:#fff1df;--tint:#f8d9b0;--deep:#96531a;--gold:#f2b632;--goldd:#b97a06;
@@ -338,6 +360,13 @@
 .pdl-hub .tile .art{position:absolute;right:8px;bottom:6px;height:50px;pointer-events:none}
 .pdl-hub .tile .chev{position:absolute;right:10px;top:10px;width:18px;height:18px;opacity:.35}
 .pdl-hub .tile.pad p,.pdl-hub .tile.pad .big{padding-right:50px}
+.pdl-hub .tile .new{font-weight:800;color:#2f7a3a}
+.pdl-hub .tile[data-tile=rush]{min-height:84px}
+.pdl-hub .tile[data-tile=rush] .art{height:78px;bottom:0;right:34px}
+.pdl-hub .tile[data-tile=rush] p{padding-right:110px}
+.pdl-hub .tile[data-tile=dress]{min-height:112px}
+.pdl-hub .tile[data-tile=dress] p{padding-right:112px}
+.pdl-hub .tile[data-tile=dress] .art{position:absolute!important;height:106px;right:26px;bottom:-2px}
 .pdl-hub .tile.stall{background:#fbe9c9 url(/pandesal/bg-stall.webp) center 30%/cover;min-height:112px}
 .pdl-hub .tile.stall h3,.pdl-hub .tile.stall p{position:relative;z-index:2}
 .pdl-hub .tile.stall::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,250,238,.97) 0,rgba(255,250,238,.93) 52%,rgba(255,250,238,0) 84%)}
@@ -445,48 +474,86 @@
 
 /* ---------- Moodeng's room (2027-01-01) ---------- */
 /* Everything in the scene is placed in % of the picture, so it keeps its spot at every width. Left = the middle of the
-   thing, bottom = where it stands (hanging things use top). */
+   thing, bottom = where it stands (hanging things use top). Since 2027-01-02 the picture has more floor, so that all 22
+   things find a place: on the wall, along the wall, in the middle (with her, on the mat) and in front. */
 .pdl-hub .top-bar h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.01em;line-height:1.2}
+.pdl-hub .top-bar{gap:8px}
+.pdl-hub .top-bar h1{flex:1;text-align:center}
+.pdl-hub .top-bar a,.pdl-hub .tb-purse{flex:0 0 auto}
+@media (max-width:359px){.pdl-hub .top-bar h1{font-size:17px}}
 .pdl-hub .room-wrap{scroll-margin-top:10px}
-.pdl-hub .room{position:relative;aspect-ratio:1080/802;overflow:hidden;background:#f1d9a6}
+.pdl-hub .room{position:relative;aspect-ratio:1080/1050;overflow:hidden;background:#f1d9a6}
 .pdl-hub .room img{position:absolute}
 .pdl-hub .room .room-bg{inset:0;width:100%;height:100%;object-fit:cover}
 .pdl-hub .room .rm{transform:translateX(-50%);height:auto;z-index:2}
-.pdl-hub .room .rm-curtains{left:30.3%;top:9.5%;width:62%;z-index:1}
-.pdl-hub .room .rm-painting{left:84%;top:29%;width:21%;z-index:1;filter:drop-shadow(0 2px 2px rgba(80,45,15,.3))}
-.pdl-hub .room .rm-capiz{left:61.5%;top:4%;width:11.5%;z-index:2}
-.pdl-hub .room .rm-sampaguita{left:16.5%;bottom:45.6%;width:9.5%}
-.pdl-hub .room .rm-fishbowl{left:26%;bottom:45.6%;width:10.5%}
-.pdl-hub .room .rm-radio{left:36.6%;bottom:45.6%;width:10.5%}
-.pdl-hub .room .rm-fan{left:70%;bottom:24%;width:16.5%}
-.pdl-hub .room .rm-rattan{left:86%;bottom:14%;width:26%}
-.pdl-hub .room .rm-plant{left:10.5%;bottom:17%;width:20%}
-.pdl-hub .room .rm-mat{left:52%;bottom:5.5%;width:56%}
-.pdl-hub .room .hip{z-index:4;height:45%;left:52%;clip-path:inset(0 0 1.8% 0);right:auto;bottom:9%;transform:translateX(-50%);filter:drop-shadow(0 4px 3px rgba(70,35,10,.3))}
-.pdl-hub .room .hip.dressed{height:51%;left:52%;clip-path:none;right:auto;bottom:8%}
-.pdl-hub .room .room-shelf{position:absolute;z-index:2;left:65.5%;width:30.5%;bottom:75.6%;height:18%;display:flex;align-items:flex-end;justify-content:space-around}
+.pdl-hub .room .rm-curtains{left:30.3%;top:7.24%;width:62%;z-index:1}
+.pdl-hub .room .rm-lights{left:29.5%;top:3.43%;width:52%;z-index:2}
+.pdl-hub .room .rm-capiz{left:60.5%;top:3.05%;width:10%;z-index:2}
+.pdl-hub .room .rm-clock{left:68.5%;top:20.76%;width:10.5%;z-index:1}
+.pdl-hub .room .rm-painting{left:86.5%;top:20.76%;width:20%;z-index:1;filter:drop-shadow(0 2px 2px rgba(80,45,15,.3))}
+.pdl-hub .room .rm-goldpin{left:68.5%;top:32.19%;width:14.5%;z-index:1}
+.pdl-hub .room .rm-sampaguita{left:17.5%;bottom:58.38%;width:9.5%;z-index:2}
+.pdl-hub .room .rm-fishbowl{left:28%;bottom:58.38%;width:10.5%;z-index:2}
+.pdl-hub .room .rm-radio{left:39%;bottom:58.38%;width:10.5%;z-index:2}
+.pdl-hub .room .rm-fan{left:6.5%;bottom:39.05%;width:13.5%;z-index:2}
+.pdl-hub .room .rm-sewing{left:73%;bottom:39.05%;width:19%;z-index:2}
+.pdl-hub .room .rm-alkansya{left:91%;bottom:39.43%;width:17.5%;z-index:2}
+.pdl-hub .room .rm-plant{left:9.8%;bottom:23.81%;width:19%;z-index:3}
+.pdl-hub .room .rm-wateringcan{left:24%;bottom:24.57%;width:11%;z-index:3}
+.pdl-hub .room .rm-guitar{left:73.5%;bottom:22.67%;width:9.5%;z-index:3;rotate:8deg}
+.pdl-hub .room .rm-rattan{left:88%;bottom:21.14%;width:23%;z-index:3}
+.pdl-hub .room .rm-mat{left:50%;bottom:14.29%;width:60%;z-index:2}
+.pdl-hub .room .rm-pugon{left:14%;bottom:6.19%;width:24%;z-index:5}
+.pdl-hub .room .rm-fruits{left:35%;bottom:7.81%;width:15.5%;z-index:5}
+.pdl-hub .room .rm-breadbasket{left:66%;bottom:9.71%;width:14%;z-index:5}
+.pdl-hub .room .rm-cushion{left:51%;bottom:5.71%;width:15%;z-index:5}
+.pdl-hub .room .rm-kitten{left:86.5%;bottom:6.19%;width:22%;z-index:6}
+/* the clock: a painted face with its two hands over it */
+.pdl-hub .room .rm-clock{position:absolute;display:block}
+.pdl-hub .room .rm-clock img{position:static;display:block;width:100%;height:auto}
+.pdl-hub .room .rm-clock svg{position:absolute;inset:0;width:100%;height:100%}
+.pdl-hub .room .hip{z-index:4;height:40.5%;left:50.5%;clip-path:inset(0 0 1.8% 0);right:auto;bottom:17.3%;transform:translateX(-50%);filter:drop-shadow(0 4px 3px rgba(70,35,10,.3))}
+.pdl-hub .room .hip.dressed{height:45.5%;left:50.5%;clip-path:none;right:auto;bottom:16.5%}
+.pdl-hub .room .room-shelf{position:absolute;z-index:2;left:65.5%;width:30.5%;bottom:81.35%;height:13.7%;display:flex;align-items:flex-end;justify-content:space-around}
 .pdl-hub .room .room-shelf img{position:static;height:auto}
 .pdl-hub .room .room-shelf .t1{height:46%}
 .pdl-hub .room .room-shelf .t3{height:70%}
 .pdl-hub .room .room-shelf .t5{height:80%}
 .pdl-hub .room .room-shelf .t10{height:100%}
 .pdl-hub .room .say{left:auto;right:12px;top:12px;max-width:calc(100% - 24px);border-radius:16px 16px 16px 5px;animation:pdl-say .22s cubic-bezier(.2,.9,.3,1)}
-.pdl-hub .room .roll{left:55%;right:auto;bottom:26%;width:40px}
-.pdl-hub .room .heart{position:absolute;left:61%;right:auto;bottom:52%}
+.pdl-hub .room .roll{left:54%;right:auto;bottom:32%;width:40px}
+.pdl-hub .room .heart{position:absolute;left:60%;right:auto;bottom:55%}
 /* The feed's bite, kept centred (the shared keyframes would drop the translateX). */
 .pdl-hub .place.fx-fed .hip{animation:pdl-munch-c .5s ease .8s 2}
-.pdl-hub .room .rm.in{animation:pdl-settle .42s cubic-bezier(.22,1,.36,1)}
+/* A bought thing comes from a little above, bounces once, and lifts a little dust. */
+.pdl-hub .room .rm.in{transform-origin:50% 100%;animation:pdl-land .68s both}
+.pdl-hub .room .rm.due{visibility:hidden}
+.pdl-hub .room .puff{position:absolute;height:0;pointer-events:none}
+.pdl-hub .room .puff i{position:absolute;bottom:-4px;width:17px;height:12px;border-radius:50%;background:#f6dfb8;filter:blur(1.5px);opacity:0;animation:pdl-puff .5s cubic-bezier(.2,.7,.4,1) .24s}
+.pdl-hub .room .puff i:nth-child(1){left:12%;--dx:-20px;--dy:-7px}
+.pdl-hub .room .puff i:nth-child(2){left:30%;--dx:-9px;--dy:-13px}
+.pdl-hub .room .puff i:nth-child(3){right:30%;--dx:9px;--dy:-13px}
+.pdl-hub .room .puff i:nth-child(4){right:12%;--dx:20px;--dy:-7px}
+.pdl-hub .fx-full .heart{animation:pdl-heart 1.5s ease both}
 @keyframes pdl-munch-c{50%{transform:translateX(-50%) translateY(-6px) scale(1.03)}}
-@keyframes pdl-settle{from{transform:translateX(-50%) translateY(-14px) scale(1.07)}55%{transform:translateX(-50%) translateY(0) scale(.98,.96)}to{transform:translateX(-50%)}}
+@keyframes pdl-land{0%{opacity:0;transform:translate(-50%,-64px);animation-timing-function:cubic-bezier(.5,0,.9,.6)}14%{opacity:1}38%{transform:translate(-50%,0) scale(1.07,.9);animation-timing-function:cubic-bezier(.1,.6,.5,1)}62%{transform:translate(-50%,-9px) scale(.99,1.02);animation-timing-function:cubic-bezier(.5,0,.9,.6)}84%{transform:translate(-50%,0) scale(1.025,.97)}to{transform:translate(-50%,0)}}
+@keyframes pdl-puff{0%{opacity:0;transform:scale(.4)}20%{opacity:.85}to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.5)}}
 @keyframes pdl-say{from{transform:translateY(6px)}}
-.pdl-hub.still .room .rm.in,.pdl-hub.still .room .say,.pdl-hub.still .place.fx-fed .hip{animation:none}
+.pdl-hub.still .room .rm.in,.pdl-hub.still .room .say,.pdl-hub.still .place.fx-fed .hip,.pdl-hub.still .tc-stamp,.pdl-hub.still .tc-stamp svg path{animation:none}
+.pdl-hub.still .puff{display:none}
 
 /* For her room: one surface, a line between things */
 .pdl-hub .rl{margin-top:22px}
+.pdl-hub .rl-wait{height:258px;padding-top:30px}
+.pdl-hub .rl-wait::after{content:"";display:block;height:100%;background:#fffdf8;border-radius:18px}
 .pdl-hub .tro-s{margin-top:18px}
 .pdl-hub .rl h2,.pdl-hub .tro-s h2{margin:0;font-size:18px;font-weight:900;letter-spacing:-.01em;line-height:1.2}
 .pdl-hub .rl-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;margin:0 2px 8px}
-.pdl-hub .rl-h span{font-size:14px;font-weight:700;color:var(--deep);font-variant-numeric:tabular-nums}
+.pdl-hub .rl-h{align-items:center}
+.pdl-hub .rl-purse .purse-in{min-height:34px;padding:3px 12px 3px 8px;background:#fffdf8;font-size:14px;font-weight:800;color:#6b4417;font-variant-numeric:tabular-nums}
+.pdl-hub .rl-purse img{width:22px;height:18px;object-fit:contain}
+.pdl-hub .rl-only{display:block;margin-top:2px;font-size:14px;font-weight:700;color:var(--deep)}
+.pdl-hub .rl li[data-state=gift] .rl-art img{opacity:.42;filter:grayscale(.75)}
 .pdl-hub .rl ul{list-style:none;margin:0;padding:0 12px;background:#fffdf8;border-radius:18px}
 .pdl-hub .rl li{display:flex;align-items:center;gap:12px;min-height:76px;padding:8px 0}
 .pdl-hub .rl li + li{border-top:1px solid #f3dfc0}
@@ -524,5 +591,68 @@
 .pdl-hub .tro-s .next img{opacity:.32;filter:grayscale(1)}
 .pdl-hub .tro-s .next b{font-weight:700;color:#6d6078}
 .pdl-hub .tro-s p{margin:6px 2px 0;font-size:14px;font-weight:700;color:var(--deep)}
+/* Earned by playing: the same board, up to five on it, each next one with what is missing */
+.pdl-hub .pri-s li{flex:0 1 25%}
+.pdl-hub .pri-s li:first-child:nth-last-child(5),.pdl-hub .pri-s li:first-child:nth-last-child(5) ~ li{flex-basis:20%}
+.pdl-hub .pri-s .p-stars-30{height:66px}
+.pdl-hub .pri-s .p-stars-60{height:74px}
+.pdl-hub .pri-s .p-stars-90{height:86px}
+.pdl-hub .pri-s .p-wins-10{height:74px}
+.pdl-hub .pri-s .p-wins-25{height:62px}
+.pdl-hub .pri-s li small{display:block;padding:2px 3px 0;font-size:13px;font-weight:700;line-height:1.25;color:var(--deep)}
+.pdl-hub .pri-s .next{flex-basis:36%}
 /* Two-line name above the picture, so a narrow phone never draws her over it. */
 .pdl-hub .tile[data-tile=wardrobe]{padding-bottom:50px}
+.pdl-hub .tile[data-tile=wardrobe].wide{padding-bottom:11px;min-height:72px}
+
+/* ---------- Today with Moodeng, in her place (TodayCard look="cream"; on the dashboard it wears the app's own look) ---------- */
+.pdl-hub .tc{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+.pdl-hub .tc-wait{height:330px;margin-top:20px;border-radius:18px;background:#fffdf8}
+.pdl-hub .tc header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px}
+.pdl-hub .tc h2{margin:0;font-size:18px;font-weight:900;letter-spacing:-.01em;line-height:1.2}
+.pdl-hub .tc-flame{display:inline-flex;align-items:center;gap:5px;font-size:17px;font-weight:900;color:#8a3d0a;font-variant-numeric:tabular-nums}
+.pdl-hub .tc-flame img{height:24px}
+.pdl-hub .tc > ul{list-style:none;margin:0;padding:0 12px;background:#fffdf8;border-radius:18px}
+.pdl-hub .tc > ul > li + li{border-top:1px solid #f3dfc0}
+.pdl-hub .tc-item{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:7px 0;border:0;background:none;text-align:left;cursor:pointer}
+.pdl-hub .tc-item[disabled]{cursor:default}
+.pdl-hub .tc-pic{flex:0 0 46px;height:42px;display:flex;align-items:center;justify-content:center}
+.pdl-hub .tc-pic img{max-width:100%;max-height:100%;object-fit:contain}
+.pdl-hub .tc-tx{flex:1;min-width:0}
+.pdl-hub .tc-tx b{display:block;font-size:16px;font-weight:800;line-height:1.2}
+.pdl-hub .tc-tx small{display:block;margin-top:1px;font-size:14px;font-weight:700;line-height:1.25;color:var(--deep)}
+.pdl-hub .tc-tick{flex:0 0 26px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #e0c594}
+.pdl-hub .tc-tick svg{width:14px;height:14px}
+.pdl-hub .tc-tick[data-on]{border:0;background:#2f7a3a}
+.pdl-hub .tc-go{min-height:52px;width:100%;padding:6px 14px;border:0;border-radius:16px;background:var(--pu);color:#fff!important;font-size:17px;font-weight:800;cursor:pointer}
+.pdl-hub .tc-go:active{background:var(--pud)}
+.pdl-hub .tc-go[disabled]{opacity:.7}
+.pdl-hub .tc-line{margin:0 2px;font-size:15px;font-weight:700;line-height:1.3;color:var(--deep);text-align:center;text-wrap:balance}
+.pdl-hub .tc-line img{display:inline-block;width:22px;height:18px;object-fit:contain;vertical-align:-3px;margin-left:4px}
+.pdl-hub .tc-done{color:#2f6f38}
+.pdl-hub .tc-pay{margin:0;padding:12px;border-radius:16px;background:#fbe3dc;text-align:center}
+.pdl-hub .tc-pay b{display:block;font-size:16px;font-weight:800;color:#8a2317}
+.pdl-hub .tc-pay small{display:block;margin-top:2px;font-size:14px;font-weight:600;color:#6d4038}
+.pdl-hub .tc-box{padding:12px;border-radius:18px;background:#fffdf8;display:flex;flex-direction:column;gap:8px}
+.pdl-hub .tc-box h3{margin:0;font-size:16px;font-weight:900;line-height:1.2}
+.pdl-hub .tc-days{list-style:none;margin:0;padding:4px 0 0;display:flex;justify-content:space-between;gap:2px}
+.pdl-hub .tc-day{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:800;color:#7a5a30}
+.pdl-hub .tc-day i{width:30px;height:30px;border-radius:50%;background:#f6e6c8;display:flex;align-items:center;justify-content:center}
+.pdl-hub .tc-day i svg{width:15px;height:15px}
+.pdl-hub .tc-day[data-on] i{background:#b9783a}
+.pdl-hub .tc-day[data-today]{color:#4a2b0c}
+.pdl-hub .tc-day[data-today] i{outline:3px solid #d98a12;outline-offset:2px}
+.pdl-hub .tc-stamp{animation:tc-stamp .42s cubic-bezier(.3,0,.3,1) both}
+.pdl-hub .tc-stamp svg path{stroke-dasharray:14;animation:tc-check .26s ease-out .2s both}
+@keyframes tc-stamp{0%{transform:scale(1.5);opacity:.2}45%{transform:scale(.84);opacity:1}72%{transform:scale(1.07)}to{transform:none}}
+@keyframes tc-check{from{stroke-dashoffset:14}to{stroke-dashoffset:0}}
+.pdl-hub .tc-try{display:flex;flex-direction:column;gap:8px}
+.pdl-hub .tc-near{margin:2px 0 0;font-size:15px;font-weight:800;line-height:1.3;color:#4a2b0c}
+.pdl-hub .tc-lnk{align-self:flex-start;min-height:44px;margin:-8px 0 -8px -2px;padding:4px 2px;border:0;background:none;color:var(--pud)!important;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pdl-hub .tc-use{min-height:44px;border:2px solid var(--pu);border-radius:14px;background:none;color:var(--pud)!important;font-size:15px;font-weight:800;cursor:pointer}
+.pdl-hub .tc dl{margin:0}
+.pdl-hub .tc-rule{display:block;width:100%;padding:9px 0;border:0;border-top:1px solid #f3dfc0;background:none;text-align:left}
+.pdl-hub button.tc-rule{cursor:pointer}
+.pdl-hub .tc-rule b{display:block;font-size:15px;font-weight:700;line-height:1.3}
+.pdl-hub .tc-rule b[data-had]{color:#2f6f38}
+.pdl-hub .tc-rule small{display:block;margin-top:2px;font-size:14px;font-weight:700;color:var(--deep)}

@@ -6,6 +6,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount, useConnect, useDisconnect } from 'wagmi';
 
+import InviteCodeCard from '@/components/invite/InviteCodeCard';
 import { PhFlag } from '@/components/auth/PhFlag';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import TelegramAuthButton from '@/components/TelegramAuthButton';
@@ -17,6 +18,8 @@ import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder'
 import { SetPasswordForm } from '@/components/auth/SetPasswordForm';
 
 import { useAuthProvider } from '@/hooks/useAuthProvider';
+import { useInviteRow } from '@/hooks/useFriendReferrals';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useNotificationPrefs } from '@/hooks/useNotificationPrefs';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
@@ -158,16 +161,17 @@ export function Toggle({
    );
 }
 
-type SettingsSectionKey = 'profile' | 'preferences' | 'security' | 'wallet' | 'notifications';
+type SettingsSectionKey = 'profile' | 'preferences' | 'security' | 'wallet' | 'notifications' | 'invite';
 
-const SETTINGS_SECTION_KEYS: SettingsSectionKey[] = ['profile', 'preferences', 'security', 'wallet', 'notifications'];
+const SETTINGS_SECTION_KEYS: SettingsSectionKey[] = ['profile', 'preferences', 'security', 'wallet', 'notifications', 'invite'];
 
 const SETTINGS_SECTION_TITLES: Record<SettingsSectionKey, string> = {
    profile: 'Personal details',
    preferences: 'Appearance & language',
    security: 'Security & verification',
    wallet: 'Wallet',
-   notifications: 'Notifications'
+   notifications: 'Notifications',
+   invite: 'Invite code'
 };
 
 const SETTINGS_SECTION_DESCRIPTIONS: Record<SettingsSectionKey, string> = {
@@ -175,7 +179,9 @@ const SETTINGS_SECTION_DESCRIPTIONS: Record<SettingsSectionKey, string> = {
    preferences: 'These choices apply throughout Moodeng.',
    security: 'Manage sign-in security and identity checks.',
    wallet: 'Manage the wallet used for loans and repayments.',
-   notifications: 'Choose which account and loan alerts you receive.'
+   notifications: 'Choose which account and loan alerts you receive.',
+   // The card says it all.
+   invite: ''
 };
 
 const VERIFICATION_PRESENTATION: Record<
@@ -267,13 +273,18 @@ export function SettingsRow({
    icon: React.ReactNode;
    summaryIcon?: React.ReactNode;
    iconStyle?: 'standard' | 'avatar';
-   onClick: () => void;
+   /** Left out = there is nothing to do: plain words, no button. */
+   onClick?: () => void;
 }) {
+   const Row = onClick ? 'button' : 'div';
    return (
-      <button
-         type="button"
-         onClick={onClick}
-         className="group flex min-h-[72px] w-full items-center gap-md-2 px-md-3 py-md-2 text-left transition-colors duration-150 hover:bg-md-primary-100/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900 active:bg-md-primary-100/70"
+      <Row
+         {...(onClick ? { type: 'button' as const, onClick } : {})}
+         className={`group flex min-h-[72px] w-full items-center gap-md-2 px-md-3 py-md-2 text-left ${
+            onClick
+               ? 'transition-colors duration-150 hover:bg-md-primary-100/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900 active:bg-md-primary-100/70'
+               : ''
+         }`}
       >
          <span
             className={
@@ -292,11 +303,13 @@ export function SettingsRow({
                <span className="truncate">{summary}</span>
             </span>
          </span>
-         <ChevronRight
-            className="size-[18px] shrink-0 text-md-neutral-800 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-md-primary-900"
-            aria-hidden="true"
-         />
-      </button>
+         {onClick ? (
+            <ChevronRight
+               className="size-[18px] shrink-0 text-md-neutral-800 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-md-primary-900"
+               aria-hidden="true"
+            />
+         ) : null}
+      </Row>
    );
 }
 
@@ -1565,6 +1578,8 @@ export default function AccountSettings() {
 
    const instantWallet = useCreateInstantWallet('account-settings');
    const hasWallet = Boolean(user?.walletAddress);
+   const walletAtSend = useWalletMadeAtSend();
+   const inviteRow = useInviteRow();
    const isInstantWallet = user?.walletProvider === OPENFORT_WALLET_PROVIDER;
    // Borrowers can now create an Instant Wallet as well as connect a Base Account, so the old
    // "Connect Base Account" label misdescribed the screen it opens.
@@ -1886,8 +1901,9 @@ export default function AccountSettings() {
               ? 'Password & sign-in'
               : 'Sign in with a code'
            : 'Sign-in',
-      wallet: hasWallet ? `${walletLabel} · ${truncateAddress(user?.walletAddress || '')}` : 'No wallet connected',
-      notifications: `${activeNotificationCount} of 3 preferences enabled`
+      wallet: hasWallet ? `${walletLabel} · ${truncateAddress(user?.walletAddress || '')}` : walletAtSend.later ? 'No wallet yet' : 'No wallet connected',
+      notifications: `${activeNotificationCount} of 3 preferences enabled`,
+      invite: ''
    };
 
    const handlePushToggle = async () => {
@@ -1992,6 +2008,14 @@ export default function AccountSettings() {
                         summaryIcon={showIdentityVerification ? <VerificationStateIcon state={verificationState} /> : undefined}
                         onClick={() => openSettingsSection('security')}
                      />
+                     {inviteRow === 'ask' || inviteRow === 'invited' ? (
+                        <SettingsRow
+                           title="Invite code"
+                           summary={inviteRow === 'ask' ? 'Add who invited you' : 'Someone invited you'}
+                           icon={<img src="/icons/clay/people.webp" alt="" className="size-7 object-contain" />}
+                           onClick={inviteRow === 'ask' ? () => openSettingsSection('invite') : undefined}
+                        />
+                     ) : null}
                   </SettingsGroup>
 
                   <SettingsGroup label="Money">
@@ -2026,7 +2050,8 @@ export default function AccountSettings() {
                </main>
             ) : (
                <main className="px-md-4 pb-md-6 pt-md-4">
-                  <p className="mb-md-5 px-1 text-md-b2 font-medium leading-5 text-md-neutral-1200">
+                  {activeSection === 'invite' ? <InviteCodeCard onBack={closeSettingsSection} row={inviteRow} /> : null}
+                  <p className={activeSection === 'invite' ? 'hidden' : 'mb-md-5 px-1 text-md-b2 font-medium leading-5 text-md-neutral-1200'}>
                      {activeSection === 'wallet'
                         ? isBorrower
                            ? 'This wallet receives your loans and records your repayments.'
@@ -2272,6 +2297,11 @@ export default function AccountSettings() {
                                        </button>
                                     )}
                                  </>
+                              ) : walletAtSend.later ? (
+                                 <div className="min-w-0 flex-1">
+                                    <p className="text-md-b1 font-semibold text-md-heading">No wallet yet</p>
+                                    <p className="text-md-b2 font-medium text-md-neutral-1200">We make it when you send a loan request.</p>
+                                 </div>
                               ) : (
                                  <>
                                     <div className="min-w-0 flex-1">
@@ -2294,6 +2324,7 @@ export default function AccountSettings() {
                                someone discovers they have no wallet app to reconnect with, and
                                before this the only offer was "connect one you already own". */}
                            {!hasWallet &&
+                           !walletAtSend.later &&
                            instantWallet.isConfigured &&
                            (!isBorrower || (WALLET_FACE_GATE_ENABLED && isLikelyPhilippines(locale))) ? (
                               <div className="flex flex-col gap-md-2 border-t border-md-neutral-300 px-md-3 py-md-3">

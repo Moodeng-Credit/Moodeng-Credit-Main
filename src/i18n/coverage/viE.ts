@@ -304,12 +304,12 @@ export const vietnameseCoverageE: Record<string, string> = {
       'Bán USDC ở đó, rồi rút peso về ngân hàng hoặc ví điện tử của bạn.',
    'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.':
       'Để lên hạng, hãy vay một Credit-Building Loan — khoản vay bằng toàn bộ hạn mức hiện tại — và trả đầy đủ, đúng hạn.',
-   'A referral code tells us who invited you — entered at the start of the loan application.':
-      'Mã giới thiệu cho chúng tôi biết ai đã mời bạn — nhập ở bước đầu của hồ sơ vay.',
-   'The first step of the application asks for a referral code — type it and tap "Apply code". (This step only appears for verified borrowers.)':
-      'Bước đầu tiên của hồ sơ vay sẽ hỏi mã giới thiệu — nhập mã và nhấn "Áp dụng mã". (Bước này chỉ hiện với người vay đã xác minh.)',
-   'No code? Just tap "Continue to application" — the code is optional and there is no penalty for skipping it.':
-      'Không có mã? Chỉ cần nhấn "Tiếp tục đến hồ sơ vay" — mã không bắt buộc và bỏ qua cũng không bị ảnh hưởng gì.',
+   'A referral code tells us who invited you. Add it in Account settings, under “Invite code”.':
+      'Mã giới thiệu cho chúng tôi biết ai đã mời bạn. Thêm mã trong Cài đặt tài khoản, mục “Mã mời”.',
+   'Tap “Invite code”, type the code and tap “Apply code”.':
+      'Nhấn “Mã mời”, nhập mã rồi nhấn “Áp dụng mã”.',
+   'Do it before your first loan request. After that a code can’t be added, and the row is gone. No code? That is fine, you don’t need one.':
+      'Hãy làm trước yêu cầu vay đầu tiên. Sau đó không thể thêm mã và mục này sẽ không còn. Không có mã? Không sao, bạn không cần mã.',
 
    // src/views/dashboard/components/ConnectStep.tsx
    "Glad you're here!": 'Rất vui được gặp bạn!',

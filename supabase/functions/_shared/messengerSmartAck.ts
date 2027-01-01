@@ -10,6 +10,7 @@
 // AI down, a bad answer or switch `messenger_smart_ack` = off → the old canned reply.
 // People without an account keep the canned reply + sign-up card (buildAutoReply).
 import { withToday } from './aiToday.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { fmtDate, loanTimingFor, payFromAt } from './messengerLoanTiming.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
@@ -108,6 +109,7 @@ async function askGemini(svc: Svc, facts: AckFacts, now: number): Promise<string
          return null;
       }
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+      logAiUsage('messenger_smart_ack', GEMINI_MODEL, geminiTokens(json));
       const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       return (JSON.parse(out || '{}') as { reply?: string }).reply ?? null;
    } catch (err) {

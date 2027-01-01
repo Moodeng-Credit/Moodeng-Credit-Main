@@ -11,6 +11,8 @@
 //     names, no AI: deps.gamblingNames). The rows go to the statement's draft (service role only), merged with the
 //     rows read before, so overlapping screenshots count once; the numbers are worked out in code from the
 //     merged rows (intakeHistory.historyFacts: money in, betting, other lenders, gaps).
+//   - Pages the AI left out are read once more (betterRead). When some are still missing, the file's days come from the
+//     text of every page too (textRowDays.ts), not only from the few rows that were read.
 //   - The reply says what she can see and what is still missing (statementCoverage.ts) so the card can say
 //     "I can see 12 Nov to 28 Nov. I still need 1 Nov to 11 Nov."
 //   - Every photo in it (a screenshot, a photo of a screen, a scanned PDF) is also read line by line for betting, the
@@ -59,6 +61,7 @@ import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname, typedTries } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 import { countedCurrency, moneyInOnce, pesosOf, rowsInPesos, type StatementTx } from './statementMoney.ts';
+import { rowDaysInLines } from './textRowDays.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -72,6 +75,8 @@ export const STATEMENT_MAX_PAGES = 100;
 /** Page photos of a scanned PDF the reader looks at (incomeDocs.pdfJpegs' default). */
 export const STATEMENT_SCAN_PAGES = 6;
 export const STATEMENT_BATCH_TIMEOUT_MS = 60_000;
+/** The second try, when the first left pages out: 60 s + 40 s stays under the 120 s the borrower's app waits (src/lib/statement/api.ts READ_TIMEOUT_MS). */
+export const STATEMENT_RETRY_TIMEOUT_MS = 40_000;
 // Rows kept in the statement's draft (was 600: a 92-page month has about 550, and a second file would push rows out).
 export const STATEMENT_DRAFT_ROWS = 2500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,7 +92,7 @@ export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'ol
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
 /** What a statement's first page prints: its last day and its two balances. They tell when the last pages were not sent. */
 export type Printed = { to: string; open: number; close: number };
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null; printed?: Printed | null; clash?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null; printed?: Printed | null; clash?: string | null; pages_failed?: number | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
 export type FileOut = {
    path: string;
    mime: string;
@@ -101,6 +106,8 @@ export type FileOut = {
    bet?: BetSize;
    /** A long PDF: not every page was read, and its text could not be searched for betting names. For the team too. */
    names_unchecked?: boolean;
+   /** How many pages the AI could not read, also on the second try: its rows are not complete. For the team too. */
+   pages_failed?: number;
    /** The last day and balances printed on it, for the count of days over all files (cutOf). Never in the reply. */
    printed?: Printed;
    /**
@@ -117,7 +124,7 @@ export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp' | 'made_up'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp' | 'made_up' | 'pages_failed'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -163,11 +170,12 @@ export type StatementDeps = {
     */
    asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
    /**
-    * A PDF longer than STATEMENT_MAX_PAGES: the listed gambling names found in the text of EVERY page (no AI, no
-    * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
-    * Null = its text could not be read. Absent = not checked.
+    * A PDF longer than STATEMENT_MAX_PAGES, or with pages the AI could not read: the listed gambling names found in the
+    * text of EVERY page (no AI, no page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting,
+    * the reader stops at 12).
+    * `days` = the days its rows print (textRowDays.ts). Null = its text could not be read. Absent = not checked.
     */
-   gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<{ names: string[]; bet?: BetSize } | string[] | null>;
+   gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<{ names: string[]; bet?: BetSize; days?: string[] } | string[] | null>;
    /**
     * A scanned PDF (photos of pages, no text) longer than the reader's STATEMENT_SCAN_PAGES photos: the listed
     * gambling names from an AI read of every page photo (the text check above finds nothing in a scan). Null = not
@@ -218,6 +226,23 @@ const ownWalletList = (doc: Extracted | null, accountNames: readonly string[]): 
    if (doc?.doc_type !== 'freelance_earnings' || !doc.holder_name || !accountNames.some((n) => namesMatch(doc.holder_name, n))) return false;
    const dated = doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(String(t.date ?? '')) && Number.isFinite(t.amount));
    return dated.some((t) => t.amount > 0) && dated.some((t) => t.amount < 0);
+};
+
+/**
+ * The better of two reads of one file: one that read something, then the one with fewer pages left out, then the one with
+ * more rows; else the first. A read with no doc broke before it could count its pages, so its count says nothing. Pure.
+ */
+export const betterRead = <T extends { failedPages?: number; doc: { transactions: readonly unknown[] } | null }>(a: T, b: T): T => {
+   if (!a.doc || !b.doc) return !a.doc && b.doc ? b : a;
+   const fewer = (a.failedPages ?? 0) - (b.failedPages ?? 0);
+   return fewer > 0 || (fewer === 0 && b.doc.transactions.length > a.doc.transactions.length) ? b : a;
+};
+
+/** The days a file shows: what was read of it and the days its own text prints (sorted), together. Pure. */
+const withTextDays = (read: Range | null, days: readonly string[]): Range | null => {
+   if (!days.length) return read;
+   const [first, last] = [days[0], days[days.length - 1]];
+   return read ? { from: read.from < first ? read.from : first, to: read.to > last ? read.to : last } : { from: first, to: last };
 };
 
 /** One file's read → its problem (if any) and the rows that count. Pure. */
@@ -381,6 +406,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             pageCapped = true;
             longPdfNames.push(...scanned.names);
          }
+         if (r?.failedPages) base.pages_failed = r.failedPages;
+         let textDays: string[] = [];
          // Not every page reached the AI (over the page limit, or pages it could not read in time): the amounts
          // are incomplete, so every page's text is checked for the listed gambling names (no AI, no page limit).
          if (base.mime === 'application/pdf' && ((base.pages ?? 0) > STATEMENT_MAX_PAGES || (r?.failedPages ?? 0) > 0)) {
@@ -388,6 +415,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
             const names = Array.isArray(found) ? found : (found?.names ?? []);
             longPdfNames.push(...names);
+            if (found && !Array.isArray(found)) textDays = found.days ?? [];
             // Not searched, and no page photos read either: nobody has seen those pages (app_private.paper_not_checked says so).
             if (!found && !base.gambling) base.names_unchecked = true;
             if (names.length && found && !Array.isArray(found) && found.bet) base.bet = found.bet;
@@ -413,7 +441,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          // Every page of the file was read: what it prints can be held against its rows (cutOf).
          const { period_end: end, opening_balance: open, closing_balance: close } = r.doc ?? {};
          if (!c.problem && !longScan && !(r.failedPages ?? 0) && (base.pages ?? 0) <= STATEMENT_MAX_PAGES && isIsoDay(end) && open != null && close != null) base.printed = { to: end, open: pesosOf(open, cur), close: pesosOf(close, cur) };
-         const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today, { photo: base.mime.startsWith('image/') });
+         const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : withTextDays(fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today, { photo: base.mime.startsWith('image/') }), textDays);
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
          return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true, cut: c.cut === true };
       })
@@ -583,7 +611,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, made_up: _madeUp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, made_up: _madeUp, pages_failed: _pagesFailed, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
@@ -702,23 +730,31 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
    read: async (file, password, opts) => {
       if (!apiKey) throw new Error('no reader key');
       // income_definitions (incomeDefinitions.ts): from the settings query above, already on its way.
-      const definitions = incomeDefinitionsOnValue((await settingsOf(svc))[INCOME_DEFINITIONS_KEY]);
-      let failedPages = 0;
-      const out = await readIncomeDoc(apiKey, [file], {
-         note: STATEMENT_NOTE,
-         maxPages: STATEMENT_MAX_PAGES,
-         batchTimeoutMs: STATEMENT_BATCH_TIMEOUT_MS,
-         onPagesFailed: (n) => {
-            failedPages += n;
-         },
-         ...(password ? { passwords: { [file.name]: password } } : {}),
-         ...(opts?.scan ? { scan: true } : {}),
-         ...(definitions ? { definitions: true } : {}),
-         ...photoReaderIf(photoReaderOnValue((await settingsOf(svc))[PHOTO_READER_KEY]), svc),
-         ...(paperCutOffOn([{ key: PAPER_CUT_OFF_KEY, value: (await settingsOf(svc))[PAPER_CUT_OFF_KEY] }]) ? { refuseCutOff: true } : {}),
-         ...(unreadPhotosOn([{ key: UNREAD_PHOTOS_KEY, value: (await settingsOf(svc))[UNREAD_PHOTOS_KEY] }]) ? { refuseUnread: true } : {})
-      });
-      return failedPages ? { ...out, failedPages } : out;
+      const settings = await settingsOf(svc);
+      const definitions = incomeDefinitionsOnValue(settings[INCOME_DEFINITIONS_KEY]);
+      const readOnce = async (batchTimeoutMs: number) => {
+         let failedPages = 0;
+         const out = await readIncomeDoc(apiKey, [file], {
+            note: STATEMENT_NOTE,
+            maxPages: STATEMENT_MAX_PAGES,
+            batchTimeoutMs,
+            onPagesFailed: (n) => {
+               failedPages += n;
+            },
+            ...(password ? { passwords: { [file.name]: password } } : {}),
+            ...(opts?.scan ? { scan: true } : {}),
+            ...(definitions ? { definitions: true } : {}),
+            ...photoReaderIf(photoReaderOnValue(settings[PHOTO_READER_KEY]), svc),
+            ...(paperCutOffOn([{ key: PAPER_CUT_OFF_KEY, value: settings[PAPER_CUT_OFF_KEY] }]) ? { refuseCutOff: true } : {}),
+            ...(unreadPhotosOn([{ key: UNREAD_PHOTOS_KEY, value: settings[UNREAD_PHOTOS_KEY] }]) ? { refuseUnread: true } : {})
+         });
+         return failedPages ? { ...out, failedPages } : out;
+      };
+      const first: Awaited<ReturnType<StatementDeps['read']>> = await readOnce(STATEMENT_BATCH_TIMEOUT_MS);
+      // Pages left out, some or all of them ("no page could be read in time" comes back as failed, with every page counted):
+      // it mostly passes, so the file is read once more. Anything else that broke is answered as before.
+      if (!first.failedPages) return first;
+      return betterRead(first, await readOnce(STATEMENT_RETRY_TIMEOUT_MS).catch(() => first));
    },
    account: async (userId) => {
       // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);
@@ -747,7 +783,7 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       if (!lines) return null;
       const { merchants } = (await intakeSettingsOf(svc)).lists;
       const hits = gamblingInLines(lines, merchants, ownNames);
-      return { names: [...new Set(hits.map((h) => h.name))], bet: sizeOfLines(hits) };
+      return { names: [...new Set(hits.map((h) => h.name))], bet: sizeOfLines(hits), days: rowDaysInLines(lines, manilaToday()) };
    },
    scanNames: async (bytes, ownNames) => {
       const [geminiKey, settings] = await Promise.all([geminiKeyOnce(svc), intakeSettingsOf(svc)]);

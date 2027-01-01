@@ -63,12 +63,10 @@ vi.mock('@/hooks/usePushNotifications', () => ({
 vi.mock('@/lib/privacyConsent', () => ({ usePrivacyConsent: () => ({ needed: false, on: false, version: '', done: () => undefined }) }));
 vi.mock('@/lib/aboutYou', async (real) => ({
    ...(await real<object>()),
-   aboutYouDoneHere: () => true,
    aboutYouDoneOnAccount: async () => true
 }));
 vi.mock('@/lib/householdPledge', async (real) => ({
    ...(await real<object>()),
-   householdPledgeDoneHere: () => true,
    householdPledgeDoneOnAccount: async () => true
 }));
 
@@ -171,6 +169,14 @@ describe('"Start sound test" answers the first tap', () => {
       await tap('Start sound test');
       expect(broken).toHaveBeenCalledTimes(1);
    });
+   it('after the first miss: "Try again" is the main button, and "Go on to the video" is offered too', async () => {
+      const onDone = vi.fn();
+      await show(h(SoundTest, { token: 't', locale: 'en', onDone, previewResult: 'none' }));
+      expect(text()).toContain(SOUND_COPY.none.en);
+      expect(button('Try again')).toBeDefined();
+      await tap('Go on to the video');
+      expect(onDone).toHaveBeenCalledTimes(1);
+   });
    it('no signal while the sound goes up: "Checking your sound…" ends', async () => {
       vi.useFakeTimers();
       server.upload = () => new Promise(() => undefined);
@@ -196,6 +202,20 @@ describe('the first screen of the interview', () => {
       server.start = { data: { status: 'ready', videos: [], questions: [] }, error: null };
       await tap('Try again');
       expect(text()).toContain('Say hi to Moodeng!');
+   });
+   it('opens with one small step: Emma, what is done already, the name; the time is said lower, not first', async () => {
+      await show(page(), '/screen');
+      expect(text()).toContain('Start with your name. We go one small step at a time.');
+      expect(text()).toContain('Hi, I’m Emma from Moodeng.');
+      expect(host.querySelector('img[alt="Emma, co-founder of Moodeng Credit"]')).not.toBeNull();
+      expect(text()).toContain('Account made');
+      expect(text()).toContain('We can message you');
+      expect(text()).toContain('Stop any time: we keep your answers for 20 hours.');
+      // The old opening: the time first, then a list of jobs.
+      expect(text()).not.toContain('It helps the team get to know you before you apply.');
+      expect(text()).not.toContain('Record a short video of yourself');
+      expect(host.querySelector('#screen-name')).not.toBeNull();
+      expect(button('Start')?.disabled).toBe(false);
    });
    it('Start without a name says what is missing; a start that fails says what to do', async () => {
       await show(page(), '/screen');

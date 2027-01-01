@@ -12,7 +12,7 @@ import {
    useState
 } from 'react';
 
-import { Check, CheckCircle, ChevronLeft, ChevronRight, HelpCircle, Loader2, Ticket, TriangleAlert, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, TriangleAlert, X } from 'lucide-react';
 import posthog from 'posthog-js';
 import { DayPicker } from 'react-day-picker';
 import { useDispatch } from 'react-redux';
@@ -24,8 +24,6 @@ import OldLoanLine from '@/components/OldLoanLine';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import SlideAcross from '@/components/slide/SlideAcross';
 import AskSupportButton from '@/components/support/AskSupportButton';
-import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
-import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import SendingCover from '@/components/waiting/SendingCover';
@@ -47,11 +45,11 @@ import { currentSentences } from '@/i18n/sentences';
 import { LettersLeftLabel, LettersMissingLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
 import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
-import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
 import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate, incomeDocWaits } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
+import { dropKept, readKept, useKept, writeKept } from '@/lib/keptField';
 import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
 import { dayMonthOf, type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
@@ -125,7 +123,7 @@ import {
 } from '@/lib/whichLoan';
 import { isVagueReason, keepSickAnswers, keptSickAnswers, mentionsSickness, papersReason, type SickAnswers } from '@/lib/sickReason';
 import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
-import { shouldShowWhyNow } from '@/lib/whyNowCopy';
+import { shouldShowWhyNow, type WhyNowAnswer } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import { type User } from '@/types/authTypes';
@@ -172,8 +170,6 @@ interface LoanRequestModalProps {
    today: string;
    handleDays: (e: ChangeEvent<HTMLInputElement>) => void;
    handleSubmit: (e: FormEvent<HTMLFormElement>, borrowerContext?: BorrowerContextState) => void;
-   onReferralApplied?: (referral: AppliedReferralCode | null) => void;
-   onReferralRedeemed?: () => Promise<void>;
    isSubmitting: boolean;
    availableCreditLimit: number;
    /** Their old loan plan adds this to what they pay back (src/lib/oldLoanPlan.ts); 0 for everyone else. */
@@ -189,10 +185,8 @@ interface LoanRequestModalProps {
     * repaid loan. Null (the default, and always with the which_loan_card switch off) = the form as before.
     */
    whichLoan?: WhichLoanView | null;
-   canUseReferralBoost?: boolean;
    requireBorrowerContextStep?: boolean;
    startOnBorrowerContextStep?: boolean;
-   startOnReferralStep?: boolean;
    /** Which borrower flow is live (useLoanFlow in RequestBoard). Defaults to 'open' — no gate. */
    loanFlow?: LoanFlow;
    /**
@@ -202,10 +196,10 @@ interface LoanRequestModalProps {
     */
    resume?: LoanRequestResume | null;
    /**
-    * Reports the modal's live step + bio + referral state so the parent (RequestBoard) can persist a
+    * Reports the modal's live step + bio state so the parent (RequestBoard) can persist a
     * resumable draft. Should be a stable callback so it doesn't re-fire on every parent render.
     */
-   onFlowStateChange?: (state: LoanRequestResume) => void;
+   onFlowStateChange?: (state: LoanRequestFlowReport) => void;
    /**
     * Called right before the ID check opens, so the parent can save the terms and send them once the borrower
     * comes back verified. `done` = the ID check was the only thing left: which steps they finished on the way.
@@ -236,7 +230,7 @@ interface LoanRequestModalProps {
    previewSecondContact?: boolean;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
-    * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
+    * chips, 7/14-day terms and capped repayment chips, and skips the bio, contacts, video
     * call, income-doc and ID-check steps — they were all done in /id/onboarding.
     */
    idLoanRules?: IdLoanRules | null;
@@ -273,23 +267,16 @@ export interface LoanRequestResume {
    stopStep?: LoanRequestStopStep;
 }
 
+/** What the form tells RequestBoard while it is open. The form itself has no invite code (Account settings has). */
+export type LoanRequestFlowReport = Omit<LoanRequestResume, 'referral'>;
+
 export type AppliedReferralCode = {
    id: string;
    code: string;
    boostAmount: number;
 };
 
-type DismissGestureMode = 'down' | 'side' | 'referral';
-
-const FRIEND_INVITE_ERRORS: Record<Exclude<RedeemInviteResult, 'joined' | 'invalid_code'>, string> = {
-   self_referral: "That's your own code. Share it with a friend instead.",
-   already_referred: "You've already joined with a friend's code.",
-   not_a_new_account: "Friend codes are for new accounts that haven't borrowed yet."
-};
-
-const REFERRAL_TEST_CODES: Record<string, AppliedReferralCode> = {
-   BELLE: { id: 'referral-test-belle', code: 'BELLE', boostAmount: 0 }
-};
+type DismissGestureMode = 'down' | 'side';
 
 type TooltipId = 'terms' | 'limit' | 'left' | 'usdc';
 
@@ -553,11 +540,15 @@ function UsdcAmountChip({ amount }: { amount: string }) {
    );
 }
 
-function FieldError({ message }: { message: string }) {
+function FieldError({ message, more }: { message: string; more?: string }) {
    return (
       <div role="alert" className="flex items-start gap-1.5 text-md-b3 font-medium leading-[18px] text-md-red-500">
          <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-         <span>{message}</span>
+         <span>
+            <span>{message}</span>
+            {/* What to do about it, as its own sentence. */}
+            {more ? <span className="block">{more}</span> : null}
+         </span>
       </div>
    );
 }
@@ -882,7 +873,7 @@ function StepDots({ steps, current }: { steps: RequestStepKey[]; current: number
                   ? 'bg-md-green-700 text-md-neutral-100'
                   : isNow
                     ? 'bg-md-primary-1200 text-md-neutral-100 ring-4 ring-md-primary-100'
-                    : 'border-2 border-md-neutral-500 bg-md-neutral-300 text-md-neutral-600'
+                    : 'text-md-neutral-1200'
             }`}
          >
             {isDone ? <Check className="size-3.5" strokeWidth={3} /> : step}
@@ -928,8 +919,6 @@ export default function LoanRequestModal({
    today,
    handleDays,
    handleSubmit,
-   onReferralApplied,
-   onReferralRedeemed,
    isSubmitting,
    availableCreditLimit,
    oldLoanExtra = 0,
@@ -937,10 +926,8 @@ export default function LoanRequestModal({
    creditInUse = false,
    topNotice = null,
    whichLoan = null,
-   canUseReferralBoost = true,
    requireBorrowerContextStep = true,
    startOnBorrowerContextStep = false,
-   startOnReferralStep = true,
    loanFlow = 'open',
    resume = null,
    onFlowStateChange,
@@ -969,7 +956,6 @@ export default function LoanRequestModal({
    const isIdLoan = idLoanRules !== null;
    const dispatch = useDispatch<AppDispatch>();
    const navigate = useNavigate();
-   const { showToast } = useToast();
    // After the ID check, come back to this form (the draft keeps what they typed — loanRequestDraft).
    const { open: openVerify, modal: verifyModal } = useVerifyYourself('loan-request');
    // They reached the ID check in this open of the form: nothing else was left. Its button says so then, and
@@ -1009,17 +995,6 @@ export default function LoanRequestModal({
    const [dismissOffset, setDismissOffset] = useState({ x: 0, y: 0 });
    const [isCalendarOpen, setIsCalendarOpen] = useState(false);
    const [activeTooltip, setActiveTooltip] = useState<TooltipId | null>(null);
-   // Skip the referral card for a borrower already waiting on the team (gated flows) — also on the
-   // very first paint, not just after the open-reset effect runs.
-   const [showReferralStep, setShowReferralStep] = useState(
-      startOnReferralStep && !(loanFlow !== 'open' && user.loanAccessStatus === 'pending')
-   );
-   const [referralCode, setReferralCode] = useState('');
-   const [appliedReferral, setAppliedReferral] = useState<AppliedReferralCode | null>(null);
-   const [referralCodeError, setReferralCodeError] = useState('');
-   // A friend's invite code (not an admin promo code): links them as the inviter, no limit boost.
-   const [friendInviteCode, setFriendInviteCode] = useState<string | null>(null);
-   const [isApplyingReferralCode, setIsApplyingReferralCode] = useState(false);
    const [showBorrowerContextStep, setShowBorrowerContextStep] = useState(startOnBorrowerContextStep);
    // The bio step is split into two short pages so borrowers never face one long scroll.
    const [bioPage, setBioPage] = useState<1 | 2>(1);
@@ -1053,19 +1028,41 @@ export default function LoanRequestModal({
    // device: require them here too, whatever else reaches them (George, 2026-10-19). Blocked ones aren't
    // asked again (the step makes them optional), and Facebook's browser / iPhone Safari can't show them.
    const [pushOffHere, setPushOffHere] = useState(false);
+   // 'yes' once the line above is an answer and not only its start value.
+   const [pushKnown, setPushKnown] = useState<'no' | 'yes' | 'failed'>('no');
    useEffect(() => {
-      if (!isPushSupported() || !isPushConfigured() || getPushPermission() === 'denied') return undefined;
+      if (!isPushSupported() || !isPushConfigured() || getPushPermission() === 'denied') {
+         setPushKnown('yes');
+         return undefined;
+      }
       let cancelled = false;
       hasActivePushSubscription()
          .then((on) => {
-            if (!cancelled) setPushOffHere(!on);
+            if (cancelled) return;
+            setPushOffHere(!on);
+            setPushKnown('yes');
          })
-         .catch(() => undefined);
+         .catch(() => !cancelled && setPushKnown('failed'));
       return () => {
          cancelled = true;
       };
    }, [user.id]);
    const needsReminders = (onlyEmail || pushOffHere) && Boolean(user.hasVerifiedContact);
+   // The same switch ContactsStep reads: false = it asks for no WhatsApp. null = not answered yet; no answer = as if it asks.
+   const [whatsappAsked, setWhatsappAsked] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (!isOpen) return undefined;
+      let cancelled = false;
+      void Promise.resolve(getSupabaseBrowserClient().rpc('get_whatsapp_reminders_enabled')).then(
+         ({ data, error }) => {
+            if (!cancelled) setWhatsappAsked(error || data !== false);
+         },
+         () => !cancelled && setWhatsappAsked(true)
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, [isOpen]);
    useEffect(() => {
       if (!user.id) return undefined;
       let cancelled = false;
@@ -1127,7 +1124,7 @@ export default function LoanRequestModal({
    const [socialStepDone, setSocialStepDone] = useState(false);
    // Their reason mentions illness: who, how serious, more costs, who else pays (@/lib/sickReason). Asked after the
    // terms; the answers wait on the phone with this exact reason until the request is created (RequestBoard saves them).
-   const [showSickStep, setShowSickStep] = useState(false);
+   const [showSickStep, setShowSickStep] = useKept('loan:sick-open', false);
    // "Which do you use most?" (WhatsApp or Viber): the last question, once, and never in the way of the request.
    const secondContactAsked = useSecondContactAsk(isOpen && !isIdLoan ? user?.id : null) || previewSecondContact;
    const [showSecondContact, setShowSecondContact] = useState(false);
@@ -1351,21 +1348,6 @@ export default function LoanRequestModal({
    const [typedDateDigits, setTypedDateDigits] = useState(selectedDateDigits);
    const [calendarMonth, setCalendarMonth] = useState(selectedCalendarDate ?? todayDate);
    const isRepaymentDateFilled = Boolean(inferLoanDate(typedDateDigits, todayDate, maxLoanDate, allowYearEditing));
-   const hasReferralCode = referralCode.trim().length > 0;
-   const hasAppliedReferralCode = appliedReferral !== null || friendInviteCode !== null;
-   const hasReferralCodeError = referralCodeError.length > 0;
-   const isReferralTestMode = import.meta.env.DEV && new URLSearchParams(window.location.search).has('referralTest');
-   // Unapproved borrowers (call/approval flows) go from the referral card to "Let's connect", not to
-   // the application.
-   const referralContinueText =
-      loanFlow !== 'open' && (user.loanAccessStatus === 'none' || user.loanAccessStatus === 'rejected')
-         ? 'Continue'
-         : 'Continue to application';
-   const referralPrimaryActionText =
-      hasAppliedReferralCode || !hasReferralCode ? referralContinueText : hasReferralCodeError ? 'Try again' : 'Apply code';
-   // Before the ID check too (verifyAtSubmit): the referral card is where a code gets entered.
-   const canOfferReferral = (isVerified || verifyAtSubmit) && canUseReferralBoost && !isIdLoan;
-   const shouldShowReferralStep = showReferralStep && canOfferReferral;
    const canContinueBorrowerContext = Boolean(
       borrowerContext.incomeSetup &&
       readPaydayWindow(borrowerContext.paydayWindow).exact &&
@@ -1389,7 +1371,7 @@ export default function LoanRequestModal({
    //   * no referral → the round-robin call ('call' flow) or admin approval ('approval' flow).
    // undefined status = the column isn't deployed yet → treated as approved, so this can never lock
    // anyone out ahead of the migration.
-   const hasReferral = Boolean(user.hasReferral || appliedReferral);
+   const hasReferral = Boolean(user.hasReferral);
    const isGateOn = loanFlow !== 'open';
    const connectMode: 'call' | 'approval' = hasReferral || loanFlow === 'call' ? 'call' : 'approval';
    const loanAccessStatus = user.loanAccessStatus ?? 'approved';
@@ -1415,7 +1397,12 @@ export default function LoanRequestModal({
    // Indonesia track: Telegram + WhatsApp + Messenger were verified in /id/onboarding.
    // Every request needs both lines on the account (George, 2026-11-15): Messenger with its ID (sent the
    // code) AND a confirmed WhatsApp. Whoever is missing either does the step; once both are saved it's skipped.
-   const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
+   // Messenger is there, reminders are in order, and WhatsApp is not asked for at all now (its switch is off): the step would
+   // hold one green card and a Continue. Only when all of that is known; else it shows, as before.
+   const contactsAskNothing = Boolean(user.hasMessengerLink) && whatsappAsked === false && pushKnown === 'yes' && !needsReminders;
+   const contactsUnknown = Boolean(user.hasMessengerLink) && (whatsappAsked === null || pushKnown === 'no');
+   const needsContactsStep =
+      !isIdLoan && contactSteps.contacts && !contactsAskNothing && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
    // Contact lines BEFORE the statement / income front step (George, 2026-12-12): a returning borrower was sent
    // off for proof of income first, waited on the team, and would only then have met the WhatsApp step. Everything
    // that decides whether they can send at all comes first; the income screens are the last stop.
@@ -1424,15 +1411,14 @@ export default function LoanRequestModal({
       showFrontStep &&
       needsContactsStep &&
       !contactsStepDone &&
-      !shouldShowReferralStep &&
       !isLoanAccessPending &&
       !isLoanAccessRejected &&
       !needsLoanAccessConnect;
    useEffect(() => {
-      if (!isOpen || !contactsBeforeFront || showContactsStep) return;
+      if (!isOpen || !contactsBeforeFront || contactsUnknown || showContactsStep) return;
       setContactsFirst(true);
       setShowContactsStep(true);
-   }, [isOpen, contactsBeforeFront, showContactsStep]);
+   }, [isOpen, contactsBeforeFront, contactsUnknown, showContactsStep]);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
 
@@ -1487,9 +1473,8 @@ export default function LoanRequestModal({
                      : 'bio2'
                   : 'terms';
    const currentStep = Math.max(1, requestSteps.indexOf(currentStepKey) + 1);
-   // Show the rail whenever the borrower is inside the request flow (verified, approved, past the
-   // optional referral step) and the journey is more than a single screen.
-   const showStepProgress = isVerified && !isLoanAccessGated && !shouldShowReferralStep && requestSteps.length > 1;
+   // Show the rail whenever the borrower is inside the request flow (verified, approved) and the journey is more than a single screen.
+   const showStepProgress = isVerified && !isLoanAccessGated && requestSteps.length > 1;
 
    useEffect(() => {
       setTypedDateDigits(selectedDateDigits);
@@ -1512,6 +1497,8 @@ export default function LoanRequestModal({
    autoSubmitAtOpenRef.current = autoSubmit;
    useEffect(() => {
       if (!isOpen) {
+         // Closed or sent: nothing of it waits for the next request.
+         if (wasOpenRef.current) dropKept('loan:');
          wasOpenRef.current = false;
          return;
       }
@@ -1519,7 +1506,8 @@ export default function LoanRequestModal({
       wasOpenRef.current = true;
       // A popup left up when the form last closed must not greet them on the next open.
       setReturnNudge(null);
-      setShowSickStep(false);
+      // Open again after a reload of this tab: the questions they were on stay open.
+      if (readKept<boolean>('loan:sick-open') !== true) setShowSickStep(false);
       setIdCheckReached(false);
 
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
@@ -1537,7 +1525,6 @@ export default function LoanRequestModal({
          videoAnswersDoneRef.current = false;
          setShowSecondContact(false);
          setShowJobStep(false);
-         setShowReferralStep(resume.flow.showReferralStep);
          setShowBorrowerContextStep(resume.flow.showBorrowerContextStep);
          setBioPage(resume.flow.bioPage);
          setShowContactsStep(resume.flow.showContactsStep);
@@ -1550,11 +1537,6 @@ export default function LoanRequestModal({
          setTermErrors({});
          setBorrowerProfileError('');
          setShowBorrowerAvatarModal(false);
-         setReferralCode('');
-         setAppliedReferral(resume.referral);
-         onReferralApplied?.(resume.referral);
-         setReferralCodeError('');
-         setIsApplyingReferralCode(false);
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
          // Something to look at first: they are still on their way to the papers.
@@ -1583,10 +1565,8 @@ export default function LoanRequestModal({
          return;
       }
 
-      // A borrower already waiting on the team (gated flows) goes straight to their "reviewing"
-      // card — not back through the referral card first.
-      const isWaitingOnTeam = loanFlow !== 'open' && user.loanAccessStatus === 'pending';
-      setShowReferralStep(startOnReferralStep && canOfferReferral && !isWaitingOnTeam);
+      // Reloaded in the middle: the "Why now?" they gave is still theirs.
+      const whyBefore = readKept<WhyNowAnswer>('loan:answered-why');
       setShowBorrowerContextStep(startOnBorrowerContextStep);
       setBioPage(1);
       setIncomeGate(null);
@@ -1608,33 +1588,23 @@ export default function LoanRequestModal({
       // Back from sending proof of income to send the request (autoSubmit): their "Why now?" answer from
       // before is kept, so the card is not asked again and the answer is still saved with the request.
       const keepWhyNow = autoSubmitAtOpenRef.current && peekPendingWhyNow() !== null;
-      setWhyNowAnswered(keepWhyNow);
-      if (!keepWhyNow) setPendingWhyNow(null);
+      setWhyNowAnswered(keepWhyNow || whyBefore !== null);
+      if (!keepWhyNow) setPendingWhyNow(whyBefore);
       setBorrowerProfileName(user.displayName ?? user.username ?? '');
       setBorrowerProfileError('');
       setShowBorrowerAvatarModal(false);
-      setReferralCode('');
-      setAppliedReferral(null);
-      setReferralCodeError('');
-      setIsApplyingReferralCode(false);
-      onReferralApplied?.(null);
    }, [
-      canOfferReferral,
-      canUseReferralBoost,
       isOpen,
       isVerified,
-      onReferralApplied,
       resume,
       reason,
       isIdLoan,
       startOnBorrowerContextStep,
-      startOnReferralStep,
       user.displayName,
       user.username,
       loanFlow,
       user.loanAccessStatus
    ]);
-
    // Back from the ID check with the terms they'd already sent off: send them now, through the same
    // submit path as a tap (so every check — limit, reason, bio, location — still runs and can stop it
    // on screen). Once per open; waits a frame so the restored terms are on the form first. Also before the
@@ -1767,13 +1737,12 @@ export default function LoanRequestModal({
       verifyToSend(done);
    };
 
-   // Report the live step + bio + referral up so RequestBoard can snapshot a resumable draft. Runs
+   // Report the live step + bio up so RequestBoard can snapshot a resumable draft. Runs
    // only while open; the parent decides whether the snapshot is far enough along to keep.
    useEffect(() => {
       if (!isOpen || !onFlowStateChange) return;
       onFlowStateChange({
          flow: {
-            showReferralStep,
             showBorrowerContextStep,
             bioPage,
             showContactsStep,
@@ -1784,12 +1753,10 @@ export default function LoanRequestModal({
             // The video questions come after the papers: the same draft rule (kept for the day, nothing sent by itself).
             showPapersStep: papersStep !== null || showVideoAnswers || papersBack
          },
-         referral: appliedReferral,
          borrowerContext,
          profileName: borrowerProfileName,
          stopStep: loanRequestStopStep({
             showIncomeGate,
-            showReferralStep: shouldShowReferralStep,
             isLoanAccessGated,
             showSocialStep,
             showJobStep,
@@ -1807,11 +1774,9 @@ export default function LoanRequestModal({
       isOpen,
       onFlowStateChange,
       showIncomeGate,
-      shouldShowReferralStep,
       isLoanAccessGated,
       showSocialStep,
       showJobStep,
-      showReferralStep,
       showBorrowerContextStep,
       bioPage,
       showContactsStep,
@@ -1824,20 +1789,19 @@ export default function LoanRequestModal({
       showVideoAnswers,
       showSecondContact,
       showSickStep,
-      appliedReferral,
       borrowerContext,
       borrowerProfileName
    ]);
 
    useEffect(() => {
-      if (!isOpen || shouldShowReferralStep) return;
+      if (!isOpen) return;
 
       window.requestAnimationFrame(() => {
          if (!formRef.current) return;
 
          formRef.current.scrollTop = 0;
       });
-   }, [isOpen, shouldShowReferralStep, showVerify]);
+   }, [isOpen, showVerify]);
 
    // Lock the page behind the modal while it's open. Without this, over-scrolling inside the
    // modal chains through to the Request Board underneath (it scrolls instead of the card).
@@ -2063,113 +2027,6 @@ export default function LoanRequestModal({
       setShowContactsStep(false);
       setShowVideoCallStep(false);
    }, [reasonWarning]);
-
-   const handleReferralCodeChange = (value: string) => {
-      setReferralCode(value);
-      setReferralCodeError('');
-      if (friendInviteCode && value.trim().toUpperCase() !== friendInviteCode) setFriendInviteCode(null);
-
-      if (appliedReferral && value.trim().toUpperCase() !== appliedReferral.code) {
-         setAppliedReferral(null);
-         onReferralApplied?.(null);
-      }
-   };
-
-   const applyReferralCode = async (): Promise<boolean> => {
-      const cleanCode = referralCode.trim().toUpperCase();
-      if (!cleanCode) return false;
-
-      setReferralCode(cleanCode);
-      setIsApplyingReferralCode(true);
-
-      try {
-         if (isReferralTestMode) {
-            const testReferral = REFERRAL_TEST_CODES[cleanCode];
-
-            if (!testReferral) {
-               setAppliedReferral(null);
-               onReferralApplied?.(null);
-               setReferralCodeError('Referral code incorrect. If you have issues, contact support.');
-               return false;
-            }
-
-            setAppliedReferral(testReferral);
-            onReferralApplied?.(testReferral);
-            setReferralCodeError('');
-            return true;
-         }
-
-         // Friend invite codes (ABCDEF12345) link the friend who shared it; anything else is a promo code.
-         if (isValidInviteCode(cleanCode)) {
-            const result = await redeemFriendInvite(cleanCode);
-            if (result === 'joined') {
-               setFriendInviteCode(cleanCode);
-               return true;
-            }
-            // Someone already invited them (one inviter per person): nothing to do, just carry on.
-            if (result === 'already_referred') {
-               setReferralCode('');
-               setReferralCodeError('');
-               setShowReferralStep(false);
-               return true;
-            }
-            if (result !== 'invalid_code') {
-               setReferralCodeError(FRIEND_INVITE_ERRORS[result]);
-               return false;
-            }
-         }
-
-         const supabase = getSupabaseBrowserClient();
-         const { data, error } = await supabase.rpc('redeem_referral_code', { code_input: cleanCode }).single();
-
-         // A friend's invite is already on the account (migration 20261121200000): carry on, no error.
-         if (error && /already/i.test(error.message)) {
-            setReferralCode('');
-            setReferralCodeError('');
-            setShowReferralStep(false);
-            return true;
-         }
-         if (error) throw error;
-
-         if (!data) {
-            setAppliedReferral(null);
-            onReferralApplied?.(null);
-            setReferralCodeError('Referral code incorrect. If you have issues, contact support.');
-            return false;
-         }
-
-         const nextReferral = {
-            id: data.id,
-            code: data.code,
-            boostAmount: Number(data.boost_amount)
-         };
-
-         setReferralCode(nextReferral.code);
-         setAppliedReferral(nextReferral);
-         onReferralApplied?.(nextReferral);
-         setReferralCodeError('');
-         await onReferralRedeemed?.();
-         return true;
-      } catch (error) {
-         console.error('Error validating referral code:', (error as Error).message || error);
-         setAppliedReferral(null);
-         onReferralApplied?.(null);
-         const message = (error as Error).message || '';
-         setReferralCodeError(message.includes('Referral code') ? message : "We couldn't check that code. Please try again.");
-         return false;
-      } finally {
-         setIsApplyingReferralCode(false);
-      }
-   };
-
-   const handleReferralPrimaryAction = async () => {
-      if (!hasReferralCode || hasAppliedReferralCode) {
-         setShowReferralStep(false);
-         return;
-      }
-
-      await applyReferralCode();
-   };
 
    const recordBorrowerProfileMilestone = async (milestoneId: 'profile-name-added' | 'profile-image-added') => {
       if (isPreviewUser || !user.id) return;
@@ -2794,7 +2651,10 @@ export default function LoanRequestModal({
    // page 1's Continue (not the final submit) — the borrower sees it where the field is.
    // Same soft nudge as the loan reason: warn once, then let a second tap of the same text through.
    // Returns true = ok to proceed, false = we warned (stop here).
+   // Said under the box it is about: it was a message at the top of the screen, gone after a moment.
+   const [bioNote, setBioNote] = useState<{ field: 'work' | 'situation'; text: string } | null>(null);
    const runBioInputLowEffortCheck = async (): Promise<boolean> => {
+      setBioNote(null);
       const professionText = borrowerContext.profession?.trim() ?? '';
       const situationText = borrowerContext.incomeDescription?.trim() ?? '';
       const bioSignature = `${professionText}||${situationText}`;
@@ -2806,18 +2666,13 @@ export default function LoanRequestModal({
       // in another language, and its own rubric already accepts those terms.
       if (looksNotEnglish(situationText)) {
          bioInputWarnedRef.current = bioSignature;
-         showToast(
-            TOAST_TYPES.WARNING,
-            'Write this in English',
-            'Moo-lenders reading your profile are in the US and Europe — please describe your situation in English.',
-            'OK',
-            'acknowledge'
-         );
+         setBioNote({ field: 'situation', text: 'Please write this in English so moo-lenders can read it.' });
          return false;
       }
 
       setIsCheckingBio(true);
       let hint = '';
+      let hintFor: 'work' | 'situation' = 'work';
       try {
          if (professionText) {
             const r = await checkBioInput(professionText, 'profession');
@@ -2825,7 +2680,10 @@ export default function LoanRequestModal({
          }
          if (!hint && situationText) {
             const r = await checkBioInput(situationText, 'situation');
-            if (!r.ok) hint = r.hint;
+            if (!r.ok) {
+               hint = r.hint;
+               hintFor = 'situation';
+            }
          }
       } finally {
          setIsCheckingBio(false);
@@ -2833,13 +2691,7 @@ export default function LoanRequestModal({
 
       if (hint) {
          bioInputWarnedRef.current = bioSignature;
-         showToast(
-            TOAST_TYPES.WARNING,
-            'Add more to your info',
-            hint || 'Some of your info looks too short for moo-lenders to understand — tap again to continue anyway.',
-            'OK',
-            'acknowledge'
-         );
+         setBioNote({ field: hintFor, text: hint });
          return false;
       }
       return true;
@@ -2882,6 +2734,8 @@ export default function LoanRequestModal({
 
    const handleSickStepDone = (answers: SickAnswers) => {
       keepSickAnswers(user.id, reason, answers);
+      // Answered: another reason asks from the first question again.
+      dropKept('loan:sick');
       setShowSickStep(false);
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };
@@ -3004,14 +2858,7 @@ export default function LoanRequestModal({
       }
    };
 
-   // Back from the Connect step returns to the referral card when there is one, else closes.
-   const handleConnectBack = () => {
-      if (canOfferReferral) {
-         setShowReferralStep(true);
-         return;
-      }
-      onClose();
-   };
+   const handleConnectBack = () => onClose();
 
    const handleBorrowerContextBack = () => {
       // From bio page 2, Back returns to page 1; from page 1, Back returns to the terms step.
@@ -3059,8 +2906,15 @@ export default function LoanRequestModal({
          onMonthlyIncomeSelect={(v) => setBorrowerContext((prev) => ({ ...prev, monthlyIncome: v }))}
          onMonthlyExpensesSelect={(v) => setBorrowerContext((prev) => ({ ...prev, monthlyExpenses: v }))}
          onOtherIncomeChange={(v) => setBorrowerContext((prev) => ({ ...prev, otherIncome: v }))}
-         onProfessionChange={(v) => setBorrowerContext((prev) => ({ ...prev, profession: v }))}
-         onIncomeDescriptionChange={(v) => setBorrowerContext((prev) => ({ ...prev, incomeDescription: v }))}
+         fieldNote={bioNote}
+         onProfessionChange={(v) => {
+            if (bioNote?.field === 'work') setBioNote(null);
+            setBorrowerContext((prev) => ({ ...prev, profession: v }));
+         }}
+         onIncomeDescriptionChange={(v) => {
+            if (bioNote?.field === 'situation') setBioNote(null);
+            setBorrowerContext((prev) => ({ ...prev, incomeDescription: v }));
+         }}
          onPaydaySelect={(value) => {
             setBorrowerContext((current) => ({ ...current, paydayWindow: value }));
             // The same answer as the payday screen: the date follows it, and it's saved for next time.
@@ -3080,12 +2934,7 @@ export default function LoanRequestModal({
 
    if (!isOpen) return null;
 
-   const isInteractiveReferralTarget = (target: EventTarget | null) =>
-      target instanceof HTMLElement && Boolean(target.closest('input, button, textarea, select, a'));
-
    const startDismissGesture = (event: PointerEvent<HTMLElement>, mode: DismissGestureMode) => {
-      if (mode === 'referral' && isInteractiveReferralTarget(event.target)) return;
-
       dismissGestureRef.current = { x: event.clientX, y: event.clientY, mode };
       dismissOffsetRef.current = { x: 0, y: 0 };
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -3100,9 +2949,7 @@ export default function LoanRequestModal({
       const nextOffset =
          gesture.mode === 'down'
             ? { x: 0, y: Math.max(0, deltaY) }
-            : gesture.mode === 'referral'
-              ? { x: Math.max(-120, Math.min(120, deltaX)), y: 0 }
-              : { x: Math.max(0, deltaX), y: 0 };
+            : { x: Math.max(0, deltaX), y: 0 };
 
       dismissOffsetRef.current = nextOffset;
       setDismissOffset(nextOffset);
@@ -3115,19 +2962,11 @@ export default function LoanRequestModal({
       event.currentTarget.releasePointerCapture(event.pointerId);
       const shouldClose =
          (gesture.mode === 'down' && dismissOffsetRef.current.y > 88) || (gesture.mode === 'side' && dismissOffsetRef.current.x > 76);
-      const shouldSkipReferral = gesture.mode === 'referral' && dismissOffsetRef.current.x > 88;
-      const shouldCancelReferral = gesture.mode === 'referral' && dismissOffsetRef.current.x < -88;
-
       dismissGestureRef.current = null;
       dismissOffsetRef.current = { x: 0, y: 0 };
       setDismissOffset({ x: 0, y: 0 });
 
-      if (shouldSkipReferral) {
-         setShowReferralStep(false);
-         return;
-      }
-
-      if (shouldClose || shouldCancelReferral) onClose();
+      if (shouldClose) onClose();
    };
 
    return (
@@ -3146,17 +2985,15 @@ export default function LoanRequestModal({
             className="relative mx-auto flex max-h-[94dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[28px] border border-[#e7e0ec] bg-[#fdfcfd] shadow-[0_24px_80px_rgba(44,19,82,0.18)] transition-transform duration-150 ease-out sm:max-h-[calc(100dvh-48px)] sm:rounded-[24px]"
             style={{ transform: `translate(${dismissOffset.x}px, ${dismissOffset.y}px)` }}
          >
-            {!shouldShowReferralStep ? (
-               <div
-                  aria-label="Swipe right to close loan form"
-                  className="absolute bottom-0 left-0 top-0 z-10 w-8 touch-none cursor-ew-resize select-none"
-                  onPointerDown={(event) => startDismissGesture(event, 'side')}
-                  onPointerMove={moveDismissGesture}
-                  onPointerUp={endDismissGesture}
-                  onPointerCancel={endDismissGesture}
-                  role="presentation"
-               />
-            ) : null}
+            <div
+               aria-label="Swipe right to close loan form"
+               className="absolute bottom-0 left-0 top-0 z-10 w-8 touch-none cursor-ew-resize select-none"
+               onPointerDown={(event) => startDismissGesture(event, 'side')}
+               onPointerMove={moveDismissGesture}
+               onPointerUp={endDismissGesture}
+               onPointerCancel={endDismissGesture}
+               role="presentation"
+            />
             <div className="pointer-events-none absolute left-1/2 top-2 z-20 h-1 w-11 -translate-x-1/2 rounded-full bg-[#cec6d7] sm:hidden" />
             <header
                // Above the cover: they can still close it.
@@ -3178,7 +3015,6 @@ export default function LoanRequestModal({
                         {papersStep ? <div className="relative z-[11] min-w-0 flex-1" ref={setPillSlot} /> : null}
                      </>
                   ) : showPaydayFirst &&
-                  !shouldShowReferralStep &&
                   !isLoanAccessGated &&
                   !showJobStep &&
                   !showContactsStep &&
@@ -3187,7 +3023,6 @@ export default function LoanRequestModal({
                      <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">Your payday</h2>
                   ) : frontStatement &&
                   showFrontStep &&
-                  !shouldShowReferralStep &&
                   !isLoanAccessGated &&
                   !showJobStep &&
                   !showContactsStep &&
@@ -3196,8 +3031,6 @@ export default function LoanRequestModal({
                   !showSocialStep &&
                   !showVideoCallStep ? (
                      <h2 className="sr-only">Your last 30 days</h2>
-                  ) : shouldShowReferralStep ? (
-                     <h2 className="text-md-h6 text-md-heading">Invited by someone?</h2>
                   ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate ? (
                      // These screens carry their own hippo hero + title (Figma style) — no duplicate header.
                      <h2 className="sr-only">
@@ -3227,7 +3060,7 @@ export default function LoanRequestModal({
                         <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">
                            How moo-lenders see you
                         </h2>
-                        <p className="mt-1 text-[13px] font-normal leading-[18px] text-md-neutral-1200">
+                        <p className="mt-1 text-[13px] font-normal leading-[18px] text-md-neutral-1200 [@media(max-height:640px)]:hidden">
                            Add practical context without sharing private details.
                         </p>
                      </div>
@@ -3269,96 +3102,6 @@ export default function LoanRequestModal({
                   onDone={privacyConsent.done}
                   onNotNow={onClose}
                />
-            ) : shouldShowReferralStep ? (
-               <div
-                  className="flex min-h-0 touch-pan-y flex-col gap-md-2 overflow-y-auto overscroll-contain p-md-2 text-md-b2 text-md-heading"
-                  onPointerDown={(event) => startDismissGesture(event, 'referral')}
-                  onPointerMove={moveDismissGesture}
-                  onPointerUp={endDismissGesture}
-                  onPointerCancel={endDismissGesture}
-               >
-                  <div className="flex items-start gap-md-2 rounded-md-lg border border-md-neutral-400 bg-[#faf7ff] p-md-2 dark:border-[#3a3046] dark:bg-[#241c30]">
-                     <div className="flex min-w-0 flex-1 flex-col gap-md-1">
-                        <span className="w-fit rounded-full bg-md-primary-100 px-md-2 py-md-0 text-md-b3 font-normal text-md-primary-900 dark:bg-[#3b2a5c] dark:text-[#d9c8ff]">
-                           Optional
-                        </span>
-                        <div>
-                           <h3 className="text-md-h6 font-medium leading-[26px] text-md-heading dark:text-[#f8f4ff]">
-                              Have a referral code?
-                           </h3>
-                           <p className="mt-md-0 text-md-b3 font-normal leading-[20px] text-md-neutral-1200 dark:text-[#c9bfd6]">
-                              Add it so we know who invited you.
-                           </p>
-                        </div>
-                     </div>
-                     <img
-                        alt=""
-                        aria-hidden="true"
-                        className="-my-md-1 h-[112px] w-[112px] shrink-0 self-center object-contain"
-                        src="/hippos/referral-boost.webp"
-                     />
-                  </div>
-
-                  <label className="sr-only" htmlFor="referral-code">
-                     Referral code
-                  </label>
-                  <div
-                     className={`flex items-center gap-md-2 rounded-md-input border border-solid bg-md-neutral-100 px-md-3 py-md-1 shadow-md-card transition duration-150 ease-out focus-within:ring-2 ${
-                        hasReferralCodeError
-                           ? 'border-md-red-500 focus-within:ring-md-red-100'
-                           : hasAppliedReferralCode
-                             ? 'border-[#178447] focus-within:ring-[#d7f5df]'
-                             : 'border-md-neutral-600 focus-within:border-md-primary-900 focus-within:ring-md-primary-100'
-                     }`}
-                  >
-                     <Ticket
-                        aria-hidden="true"
-                        className={`h-6 w-6 shrink-0 ${hasReferralCodeError ? 'text-md-red-500' : 'text-md-primary-900'}`}
-                        strokeWidth={1.7}
-                     />
-                     <input
-                        className="min-w-0 flex-1 bg-transparent text-md-b1 font-normal text-md-heading placeholder:text-md-neutral-1200 focus:outline-none"
-                        id="referral-code"
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => handleReferralCodeChange(event.target.value)}
-                        placeholder="Enter code"
-                        type="text"
-                        value={referralCode}
-                     />
-                  </div>
-
-                  {hasReferralCodeError ? (
-                     <div className="rounded-md-md bg-md-red-100 px-md-2 py-md-1 text-md-b3 font-normal text-md-red-500 dark:bg-[#3a1a1f] dark:text-[#ff9aa5]">
-                        {referralCodeError}
-                     </div>
-                  ) : appliedReferral ? (
-                     <div className="flex items-center gap-md-1 rounded-md-md bg-[#eefbf2] px-md-2 py-md-1 text-md-b3 font-normal text-[#178447] dark:bg-[#12301f] dark:text-[#7be0a0]">
-                        <CheckCircle aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        <span>
-                           Code <span data-i18n-skip>{appliedReferral.code}</span> added. Thanks for telling us!
-                        </span>
-                     </div>
-                  ) : friendInviteCode ? (
-                     <div className="flex items-center gap-md-1 rounded-md-md bg-[#eefbf2] px-md-2 py-md-1 text-md-b3 font-normal text-[#178447] dark:bg-[#12301f] dark:text-[#7be0a0]">
-                        <CheckCircle aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        <span>
-                           Friend code <span data-i18n-skip>{friendInviteCode}</span> added. You both earn rewards when you repay.
-                        </span>
-                     </div>
-                  ) : null}
-
-                  <button
-                     className="w-full rounded-md-lg bg-md-primary-1200 px-md-4 py-md-2 text-md-b1 font-medium text-md-neutral-100 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-md-neutral-600 disabled:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
-                     disabled={isApplyingReferralCode}
-                     onClick={handleReferralPrimaryAction}
-                     type="button"
-                  >
-                     {isApplyingReferralCode ? 'Checking code...' : referralPrimaryActionText}
-                  </button>
-
-                  <p className="text-center text-md-b3 font-normal text-md-neutral-1200 dark:text-[#c9bfd6]">
-                     No code needed. You can continue normally.
-                  </p>
-               </div>
             ) : isLoanAccessPending ? (
                <LoanAccessPendingCard mode={connectMode} withEmma={hasReferral} userId={user.id} onClose={onClose} />
             ) : isLoanAccessRejected ? (
@@ -3367,7 +3110,6 @@ export default function LoanRequestModal({
                <ConnectStep
                   userId={user.id}
                   displayName={currentBorrowerDisplayName}
-                  referralCode={appliedReferral?.code}
                   missedCall={loanAccessStatus === 'none' && Boolean(user.missedLastCall)}
                   mode={connectMode}
                   withEmma={hasReferral}
@@ -3533,7 +3275,11 @@ export default function LoanRequestModal({
             ) : showSickStep ? (
                <SickStep
                   askWhatHappened={!mentionsSickness(reason)}
-                  onBack={() => setShowSickStep(false)}
+                  onBack={() => {
+                     // Back to the form: they may write another reason, so nothing of this one is carried over.
+                     dropKept('loan:sick');
+                     setShowSickStep(false);
+                  }}
                   onDone={handleSickStepDone}
                />
             ) : showSocialStep ? (
@@ -3560,6 +3306,8 @@ export default function LoanRequestModal({
                   question={whyNowQuestion}
                   onNext={(answer) => {
                      setPendingWhyNow(answer);
+                     // A photo cannot be kept: then the card is asked once more after a reload.
+                     writeKept('loan:answered-why', answer.photo ? null : answer);
                      setWhyNowAnswered(true);
                   }}
                />
@@ -3780,7 +3528,12 @@ export default function LoanRequestModal({
                                              value={loanAmount}
                                           />
                                        </div>
-                                       {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
+                                       {termErrors.amount ? (
+                                          <FieldError
+                                             message={termErrors.amount}
+                                             more={termErrors.amount === overLimitText ? 'Type a smaller amount.' : undefined}
+                                          />
+                                       ) : null}
                                        {!termErrors.amount && overTwoMonths ? (
                                           // Before they fill in the rest: over $20 the history is two months.
                                           <p className="text-md-b3 font-medium text-md-heading" data-testid="amount-two-months">
@@ -3812,19 +3565,20 @@ export default function LoanRequestModal({
                                due in 30 days (George: "I just wanted it prefilled"). The amount is the only choice. */}
                                     <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-amount">
                                        <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repayment-amount">
-                                          Set Repayment Amount
+                                          You pay back
                                        </label>
+                                       {/* Ours to work out, so it does not look like a box to fill in: 9 people tapped it, 22 times (Dec 2026). */}
                                        <input
                                           readOnly
                                           aria-readonly="true"
-                                          className={`${inputShellClass} px-md-3 py-md-2 text-md-b1 font-normal text-md-heading focus:outline-none ${
-                                             termErrors.repayment ? '!border-md-red-500' : fixedTermTotal ? '!border-md-primary-900' : ''
-                                          }`}
+                                          className="w-full border-0 bg-transparent p-0 text-[22px] font-semibold leading-[28px] text-md-heading focus:outline-none"
+                                          tabIndex={-1}
                                           id="repayment-amount"
                                           type="text"
                                           value={fixedTermTotal ? (fixedTermTotal - feeDiscount).toFixed(2) : ''}
                                        />
-                                       {termErrors.repayment ? <FieldError message={termErrors.repayment} /> : null}
+                                       {/* It follows from the amount: never asked for on its own. */}
+                                       {termErrors.repayment && !termErrors.amount ? <FieldError message={termErrors.repayment} /> : null}
                                        {fixedTermTotal && Number(loanAmount) > 0 ? (
                                           <>
                                              <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />

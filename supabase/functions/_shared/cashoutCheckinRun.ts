@@ -55,6 +55,7 @@ import {
    type SendPulseContact,
    sendWhatsAppTemplateTo
 } from './sendpulse.ts';
+import { sendAsking } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -138,7 +139,10 @@ const whoLabel = (u: { username?: string | null; display_name?: string | null; i
 
 const postTeam = async (svc: Svc, userId: string, text: string) => {
    try {
-      await sendTelegramMessage(await teamChat(svc), text, { aboutUserIds: [userId] });
+      const chat = await teamChat(svc);
+      // 🚨 = they need help: closed when one of the team writes to them (closePosts.ts).
+      if (text.startsWith('🚨')) await sendAsking(svc, { kind: 'cashout_help', ref: userId, user: userId }, chat, text, { aboutUserIds: [userId] });
+      else await sendTelegramMessage(chat, text, { aboutUserIds: [userId] });
    } catch (err) {
       console.error('[cashout-checkin] team post failed', err instanceof Error ? err.message : err);
    }

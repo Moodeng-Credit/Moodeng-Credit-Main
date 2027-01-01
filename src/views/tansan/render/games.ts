@@ -1,10 +1,12 @@
-// The four game pictures: each one is a pixel scene in its own file. Logical width is always 320; H is
+// The four game pictures, each in its own file: the three races are felt characters on painted places (felt.ts), Bangka
+// Race is still a pixel scene. Logical width is always 320; H is
 // the play area's height in those units. Reduced motion (rm) keeps everything readable and still playable,
 // without bobbing, squash, particles or glow. Particles are picture-only (Math.random is fine here).
 import type { DebugBox } from '@/views/tansan/debug';
 import { createBangkaScene } from '@/views/tansan/render/bangkaScene';
 import { type BiteRenderer, createBiteScene } from '@/views/tansan/render/biteScene';
-import type { Ctx } from '@/views/tansan/render/draw';
+import { type Ctx, preload } from '@/views/tansan/render/draw';
+import { HEADS_URL, keepPictures, picture, type SheetId, sheetUrl, stillUrl } from '@/views/tansan/render/felt';
 import { createMunchScene } from '@/views/tansan/render/munchScene';
 import { createTugScene } from '@/views/tansan/render/tugScene';
 import type { BangkaSim } from '@/views/tansan/sims/bangka';
@@ -46,7 +48,7 @@ export function biteRenderer(sim: BiteSim, rm: boolean): BiteRenderer {
    return createBiteScene(sim, rm);
 }
 
-/** Tug of War: the beach scene (tugScene.ts). */
+/** Tug of War: the river bank scene (tugScene.ts). */
 export function tugRenderer(sim: TugSim, rm: boolean): Renderer {
    return createTugScene(sim, rm);
 }
@@ -55,3 +57,26 @@ export function tugRenderer(sim: TugSim, rm: boolean): Renderer {
 export function bangkaRenderer(sim: BangkaSim, rm: boolean, w: Words): Renderer {
    return createBangkaScene(sim, rm, w);
 }
+
+/** What a race draws with. Nothing of it is asked for before the race opens. */
+const PICTURES: Partial<Record<keyof typeof FIELD_H, { bg: string; cast: readonly SheetId[]; more: readonly string[] }>> = {
+   munch: { bg: 'felt/bg-grove.webp', cast: ['munch', 'pio', 'kiko', 'tala'], more: [] },
+   bite: { bg: 'felt/bg-market.webp', cast: ['bite'], more: ['f-loaf.webp', 'f-bamboo.webp', 'f-mango.webp', 'f-kangkong.webp', HEADS_URL, 'h-think.webp'] },
+   tug: { bg: 'felt/bg-river.webp', cast: ['tug', 'shark'], more: [HEADS_URL, 'h-star.webp', 'h-think.webp'] }
+};
+/** Start loading a race's pictures: the place and the stills first, then the frames (never with motion off). */
+export function openRace(game: keyof typeof FIELD_H, rm: boolean): void {
+   const p = PICTURES[game];
+   if (!p) return;
+   const names = [p.bg, ...p.cast.map(stillUrl), ...p.more, ...(rm ? [] : p.cast.map(sheetUrl))];
+   keepPictures(names);
+   names.forEach(picture);
+}
+
+/** On the podium the winner plays their own frames. Moodeng eats what the race was about. */
+export const WINS: Record<keyof typeof FIELD_H, SheetId> = { munch: 'munch', bite: 'bite', tug: 'munch', bangka: 'munch' };
+/** What the finish card and the board show: asked for while the race runs, so that they are there when it ends. */
+export const finishPictures = (game: keyof typeof FIELD_H, rm: boolean): string[] => [
+   ...new Set(['h-star.webp', 'hop-1.webp', 'h-think.webp', 'roll.webp', ...(['bite', 'pio', 'kiko', 'tala', WINS[game]] as const).map(stillUrl), ...(rm ? [] : [sheetUrl(WINS[game])])])
+];
+export const loadFinish = (game: keyof typeof FIELD_H, rm: boolean): void => preload(finishPictures(game, rm));

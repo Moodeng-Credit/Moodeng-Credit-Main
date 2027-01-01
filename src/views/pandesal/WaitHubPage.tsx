@@ -1,11 +1,12 @@
-// "Moodeng's place" (/while-you-wait; called "While you wait" until 2027-01-01): the home of all play. Her room and
-// the things for it on top (Room.tsx, only when the server sends them), then what the hub always had (spec 6q). Feed
+// "Moodeng's place" (/while-you-wait; called "While you wait" until 2027-01-01): the home of all play. With her room
+// (Room.tsx, only when the server sends its things): the room and the feed button, today's three things, the games, the
+// things for her room, the two shelves of what she earned. Without it the page is what the hub always was (spec 6q). Feed
 // Moodeng once a day, the repay jar, the lesson of the week, play + luck, the streak
 // board (their own rank only) and the bakery. Ported from the approved prototype (scratchpad wait-hub/): painted
 // scene headers, Moodeng cut-outs, numbers on painted objects, one purple button per card, gold only for
 // rewards. Everything comes from hub_state() and the contract's actions; each part shows only when the server
 // sends it. The "+$1 for sure" bar is gone (2026-12-06): every screen opens on home.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { cloneElement, type MouseEvent, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -20,15 +21,27 @@ import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import type { RootState } from '@/store/store';
 import { PANDESAL_KEYS, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
-import { PDL_ART } from '@/views/pandesal/art';
-import { BAKERY_PATH, PLAY_PATH, useWornOutfitWhen, WARDROBE_HASH } from '@/views/pandesal/entry';
+import { PDL_ART, RollIcon } from '@/views/pandesal/art';
+import Doll from '@/views/pandesal/dress/Doll';
+import { dt } from '@/views/pandesal/dress/strings';
+import { BAKERY_PATH, DRESS_PATH, PLAY_PATH, useDressLook, useWornOutfitWhen, WARDROBE_HASH } from '@/views/pandesal/entry';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine } from '@/views/pandesal/hubModel';
+import { takeArrivals, useArrivals } from '@/views/pandesal/moo/arrivals';
+import { flyRolls } from '@/views/pandesal/moo/fly';
+import LiveMoo from '@/views/pandesal/moo/LiveMoo';
+import { MEAL_MS, ROLL_MS } from '@/views/pandesal/moo/model';
+import type { MooHandle } from '@/views/pandesal/moo/Moo';
+import { useDialogUp } from '@/views/pandesal/moo/useDialogUp';
 import '@/views/pandesal/pandesal.css';
-import { RoomList, RoomScene, type RoomState, TrophyShelf, useRoom } from '@/views/pandesal/Room';
+import { NearestLine, PurseButton } from '@/views/pandesal/Purse';
+import { PlayShelf, RoomList, RoomScene, type RoomState, TrophyShelf, usePlayPrizes, useRoom } from '@/views/pandesal/Room';
 import { bt, ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim, RoomId } from '@/views/pandesal/types';
 import { WARDROBE_ART } from '@/views/pandesal/wardrobe';
+import { useRushOn } from '@/views/tansan/rush/api';
+import { rushText } from '@/views/tansan/rush/strings';
+import { RUSH_PATH } from '@/views/tansan/rush/Tile';
 
 type HubView = 'home' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
 
@@ -136,7 +149,17 @@ function Hip({ pose, alt, outfit = null }: { pose: string; alt: string; outfit?:
    if (outfit && pose !== 'sleep') return <img className="hip dressed" src={outfit.src} alt={outfit.alt} draggable={false} />;
    return <img className="hip" src={PDL_ART(`h-${pose}`)} alt={alt} draggable={false} />;
 }
-function Go({ label, onClick, disabled, testId }: { label: string; onClick: () => void; disabled?: boolean; testId?: string }) {
+function Go({
+   label,
+   onClick,
+   disabled,
+   testId
+}: {
+   label: string;
+   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+   disabled?: boolean;
+   testId?: string;
+}) {
    return (
       <div className="ft">
          <button type="button" className="go" onClick={onClick} disabled={disabled} data-testid={testId}>
@@ -308,14 +331,23 @@ export function WaitHubView({
    phpRate,
    initialView,
    extraTile,
+   rushTile,
+   dressTile,
    room = null,
+   roomPending = false,
    bestStreak = null
 }: {
    phpRate: number;
    initialView?: HubView;
    extraTile?: ReactNode;
+   /** Morning Rush, above the races (its own switch); nothing = the page without it. */
+   rushTile?: ReactNode;
+   /** The dressing room (its own switch), under it. */
+   dressTile?: ReactNode;
    /** Her room (useRoom); null = the page without it. */
    room?: RoomState | null;
+   /** Her room is still being read: the empty painted room holds its place, and her things appear in it. */
+   roomPending?: boolean;
    /** Their longest on-time run, for the trophies; null = not known (no trophies are drawn). */
    bestStreak?: number | null;
 }) {
@@ -344,11 +376,19 @@ export function WaitHubView({
       refetchOnWindowFocus: false
    });
    const [view, setView] = useState<HubView>(initialView ?? 'home');
-   const [fx, setFx] = useState<'fed' | 'pan' | null>(null);
+   const [fx, setFx] = useState<'fed' | 'full' | 'pan' | null>(null);
    const [failed, setFailed] = useState(false);
    const [panDone, setPanDone] = useState<{ amount: number; spend: number } | null>(null);
    const [milestone, setMilestone] = useState<PandesalClaim | null>(null);
-   const [fresh, setFresh] = useState<RoomId | null>(null);
+   const [fresh, setFresh] = useState<RoomId[]>([]);
+   // Bought, and on its way into the room (from here, or from the bakery or the purse sheet: arrivals.ts).
+   const [due, setDue] = useState<RoomId[]>([]);
+   const arrivals = useArrivals();
+   const dialog = useDialogUp();
+   const moo = useRef<MooHandle | null>(null);
+   const [eating, setEating] = useState(false);
+   // Counts the meals of this visit: each presses today's mark into the week strip.
+   const [stamp, setStamp] = useState(0);
    const sceneRef = useRef<HTMLDivElement>(null);
    const h = hubQ.data ?? null;
    const parts = hubParts(h);
@@ -373,8 +413,12 @@ export function WaitHubView({
    useEffect(() => {
       api.event('hub_open', { lang, from_spin: fromSpin });
    }, [api, lang, fromSpin]);
+   const inRoom = Boolean(room) || roomPending;
    const hasRoom = Boolean(room) && Boolean(h) && Boolean(parts);
-   const roomOwned = room?.room.filter((i) => i.owned).length ?? 0;
+   const prizes = usePlayPrizes(hasRoom && Boolean(h?.on.games));
+   const owned = room?.room.filter((i) => i.owned).map((i) => i.id) ?? [];
+   const roomOwned = owned.length;
+   const worn = outfit ? (room?.worn ?? null) : null;
    const roomSeen = useRef(false);
    useEffect(() => {
       if (!hasRoom || roomSeen.current) return;
@@ -383,8 +427,8 @@ export function WaitHubView({
    }, [api, hasRoom, roomOwned]);
    // Her thank-you stays a few seconds, then the room is quiet again.
    useEffect(() => {
-      if (!fresh) return;
-      const t = window.setTimeout(() => setFresh(null), 6000);
+      if (!fresh.length) return;
+      const t = window.setTimeout(() => setFresh([]), 6000);
       return () => window.clearTimeout(t);
    }, [fresh]);
    const open = (v: HubView) => {
@@ -394,13 +438,58 @@ export function WaitHubView({
       setView(v);
       window.scrollTo?.(0, 0);
    };
+   const dropTimer = useRef<number | undefined>(undefined);
+   /** The room comes into view, then what was bought drops into its place and she claps. */
+   const arrive = useCallback(
+      (ids: RoomId[]) => {
+         setDue(ids);
+         const el = sceneRef.current;
+         const top = el?.getBoundingClientRect().top ?? 0;
+         if (el && (top < 0 || top > window.innerHeight * 0.4))
+            el.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+         const t0 = Date.now();
+         const look = () => {
+            const r = sceneRef.current?.getBoundingClientRect();
+            const inView = !r || (r.top > -r.height * 0.15 && r.top < window.innerHeight * 0.5);
+            // she claps when she is there; a slow line is not waited for
+            if (!still && Date.now() - t0 < (inView ? 1600 : 2500) && !(inView && moo.current)) {
+               dropTimer.current = window.setTimeout(look, 80);
+               return;
+            }
+            setDue([]);
+            setFresh(ids);
+            moo.current?.cheer();
+         };
+         window.clearTimeout(dropTimer.current);
+         if (still) look();
+         else dropTimer.current = window.setTimeout(look, 240);
+      },
+      [still]
+   );
+   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
+   const waitingIds = arrivals.filter((id) => room?.room.some((i) => i.id === id && i.owned));
+   const canArrive = hasRoom && view === 'home' && !dialog && waitingIds.length > 0;
+   useEffect(() => {
+      if (canArrive) arrive(takeArrivals());
+   }, [canArrive, arrive]);
    useEffect(() => {
       if (!fx || still) return;
-      const t = window.setTimeout(() => setFx((cur) => (cur === 'fed' ? null : cur)), 2200);
+      const t = window.setTimeout(() => setFx((cur) => (cur === 'fed' || cur === 'full' ? null : cur)), 2200);
       return () => window.clearTimeout(t);
    }, [fx, still]);
 
-   if (hubQ.isLoading) return <div className="pdl-cell" aria-busy="true" style={{ height: 480 }} />;
+   if (hubQ.isLoading)
+      return (
+         <div className="pdl-cell" aria-busy="true" style={{ minHeight: 480 }}>
+            {inRoom ? (
+               <div className="ph home t-home place">
+                  <RoomScene lang={lang} items={[]} best={null} fresh={[]}>
+                     <Edge />
+                  </RoomScene>
+               </div>
+            ) : null}
+         </div>
+      );
    if (!h || !parts) {
       return (
          <div className="pdl-cell">
@@ -426,7 +515,35 @@ export function WaitHubView({
    const jar = h.jar ? jarView(h.jar, lang, fmt) : null;
    const board = boardView(h, lang);
 
-   const doFeed = () =>
+   /** The server took the meal: a roll flies to her, she eats, and when she is full the result may show. */
+   const meal = async (button: Element | null) => {
+      const her = moo.current;
+      const el = sceneRef.current;
+      setEating(true);
+      if (her && !still) {
+         const r = el?.getBoundingClientRect();
+         if (el && r && (r.top < -r.height * 0.3 || r.top > window.innerHeight * 0.5)) {
+            el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            await new Promise((ok) => window.setTimeout(ok, 450));
+         }
+         const from = button?.getBoundingClientRect();
+         const mouth = her.mouth();
+         if (from && mouth)
+            flyRolls({
+               from: { x: from.left + from.width / 2, y: Math.min(from.top + 8, window.innerHeight + 20) },
+               to: mouth,
+               ms: ROLL_MS,
+               lift: 70,
+               end: 0.8
+            });
+      }
+      // (whatever happens to the picture, the result is never held longer)
+      if (her) await Promise.race([her.feed(), new Promise<void>((ok) => window.setTimeout(ok, MEAL_MS + 1500))]);
+      setFx(her && !still ? 'full' : 'fed');
+      setStamp((n) => n + 1);
+      setEating(false);
+   };
+   const doFeed = (button: Element | null) =>
       void once.run(async () => {
          setFailed(false);
          const r = await api.feed();
@@ -434,6 +551,7 @@ export function WaitHubView({
             setFailed(true);
             return;
          }
+         if (!r.already) await meal(button);
          setHub((old) =>
             old.feed
                ? {
@@ -451,7 +569,6 @@ export function WaitHubView({
          );
          api.event('hub_feed', { streak: r.streak, already: r.already, milestone: Boolean(r.milestone) });
          if (r.milestone) setMilestone({ id: r.milestone.claimId, kind: 'feed_7', amount: r.milestone.amount });
-         if (!r.already) setFx('fed');
          refresh();
       });
 
@@ -737,16 +854,123 @@ export function WaitHubView({
 
    // ── home ──
    const waiting = h.limitClaims.total > 0;
+   const racesTile =
+      inRoom && h.on.spend && h.on.games ? (
+         <button type="button" className="tile pad" data-tile="races" onClick={() => navigate(PLAY_PATH)}>
+            {CHEV}
+            <h3>{ht(lang, 'raceT')}</h3>
+            <p>{ht(lang, 'raceS')}</p>
+            <img className="art" src={PDL_ART('h-dance')} alt="" draggable={false} />
+         </button>
+      ) : null;
+   const wardrobeTile =
+      inRoom && parts.bakery ? (
+         <button type="button" className="tile pad" data-tile="wardrobe" onClick={() => navigate(`${BAKERY_PATH}#${WARDROBE_HASH}`)}>
+            {CHEV}
+            <h3>{bt(lang, 'wTitle')}</h3>
+            <img className="art" src={WARDROBE_ART('salakot')} alt="" draggable={false} />
+         </button>
+      ) : null;
+   const jarTile = jar ? (
+      <button type="button" className="tile pad" data-tile="jar" onClick={() => open('jar')}>
+         {CHEV}
+         <h3>{ht(lang, 'jarT')}</h3>
+         <span className="big">{jar.tileBig}</span>
+         <p>{jar.tileLine}</p>
+         <img className="art" src={PDL_ART('jar')} alt="" draggable={false} />
+      </button>
+   ) : null;
+   const quizTile = h.lesson ? (
+      <button type="button" className="tile pad" data-tile="quiz" onClick={() => open('quiz')}>
+         {CHEV}
+         <h3>{ht(lang, 'quizT')}</h3>
+         <p>{ht(lang, h.lesson.passedThisWeek ? 'quizTile1' : 'quizTile0')}</p>
+      </button>
+   ) : null;
+   const playTile =
+      parts.play && h.play && h.luck ? (
+         <button type="button" className="tile wide" data-tile="play" onClick={() => open('play')}>
+            {CHEV}
+            <h3>
+               {ht(lang, 'playT')} · {playDaysLine(lang, h.play.daysThisWeek, h.play.target)}
+            </h3>
+            <p>{playLine(lang, h.play.target)}</p>
+            <LuckRow luck={h.luck} lang={lang} />
+         </button>
+      ) : null;
+   const boardTile = feed ? (
+      <button type="button" className="tile pad" data-tile="board" onClick={() => open('board')}>
+         {CHEV}
+         <h3>{ht(lang, 'boardT')}</h3>
+         {board.rank ? (
+            <>
+               <span className="big">#{board.rank}</span>
+               <p>{board.daysLine}</p>
+            </>
+         ) : (
+            <p>{board.title}</p>
+         )}
+         <img className="art" src={PDL_ART('trophy-cup')} alt="" draggable={false} />
+      </button>
+   ) : null;
+   const bakeryTile = parts.bakery ? (
+      <button type="button" className="tile stall" data-tile="bakery" onClick={() => navigate('/bakery')}>
+         {CHEV}
+         <h3>{ht(lang, 'bakT')}</h3>
+         <p>{ht(lang, 'bakS')}</p>
+         <img className="art" src={PDL_ART('roll')} alt="" draggable={false} />
+      </button>
+   ) : null;
+   // In her place the tiles are pairs with no hole: Morning Rush wide on top, and the last one goes wide when it stands
+   // alone. The days-played tile is the "This week" strip there (its page opens from the strip's list).
+   const pairs = (
+      inRoom ? [racesTile, wardrobeTile, jarTile, quizTile, boardTile, bakeryTile] : [jarTile, quizTile, playTile, boardTile, bakeryTile]
+   ).filter((x): x is ReactElement<{ className?: string }> => x !== null);
+   const grid = pairs.map((x, i) => {
+      const alone = inRoom && pairs.length % 2 === 1 && i === pairs.length - 1;
+      return cloneElement(x, { key: String(i), ...(alone ? { className: `${x.props.className} wide` } : {}) });
+   });
+   const tiles = (
+      <div className="tiles">
+         {rushTile}
+         {dressTile}
+         {grid}
+         {extraTile}
+      </div>
+   );
    return (
       <div className="pdl-cell">
-         <div className={`ph home t-home${room ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : ''}`} data-hubhome>
-            {room ? (
-               <div ref={sceneRef} className="room-wrap">
-                  <RoomScene lang={lang} items={room.room} best={bestStreak} fresh={fresh}>
-                     <Hip pose={fresh ? 'star' : (feed?.pose ?? 'ready')} alt={ht(lang, 'altM')} outfit={outfit} />
+         <div
+            className={`ph home t-home${inRoom ? ' place' : ''}${fx === 'fed' ? ' fx-fed' : fx === 'full' ? ' fx-full' : ''}`}
+            data-hubhome
+         >
+            {inRoom ? (
+               <div ref={sceneRef} className="room-wrap" aria-busy={roomPending || undefined}>
+                  <RoomScene
+                     lang={lang}
+                     items={room?.room ?? []}
+                     best={room ? bestStreak : null}
+                     fresh={fresh}
+                     due={canArrive ? waitingIds : due}
+                  >
+                     {/* After the page has drawn she moves (moo/); until then, and when that never comes, the still of before. */}
+                     <LiveMoo
+                        key={worn ?? 'default'}
+                        lang={lang}
+                        outfit={worn}
+                        known={!roomPending && !summaryQ.isPending}
+                        hungry={Boolean(feed && !feed.fed)}
+                        seated={!worn && (feed?.pose === 'hungry' || feed?.pose === 'eat')}
+                        asleepBefore={feed?.pose === 'sleep'}
+                        owned={owned}
+                        still={still}
+                        handle={moo}
+                     >
+                        <Hip pose={fresh.length ? 'star' : (feed?.pose ?? 'ready')} alt={ht(lang, 'altM')} outfit={outfit} />
+                     </LiveMoo>
                      <img className="roll" src={PDL_ART('roll')} alt="" draggable={false} />
                      {HEART}
-                     <div aria-live="polite">{fresh ? <Say b={ht(lang, 'roomThanks')} /> : null}</div>
+                     <div aria-live="polite">{fresh.length ? <Say b={ht(lang, 'roomThanks')} /> : null}</div>
                      <Edge />
                   </RoomScene>
                </div>
@@ -778,7 +1002,7 @@ export function WaitHubView({
             )}
             <div className="body">
                {/* With the room the same three things stand right below as a button and tiles. */}
-               {room ? null : (
+               {inRoom ? null : (
                   <div className="today" aria-label={ht(lang, 'today')}>
                      {feed ? (
                         <button
@@ -832,111 +1056,52 @@ export function WaitHubView({
                         {feed.line}
                      </p>
                      {feed.best ? <p className="line sm">{feed.best}</p> : null}
-                     <div className="feet" data-feet>
-                        {feed.feet.map((f, i) => (
-                           <span key={i} className={`ft1${f.on ? ' on' : ''}${f.now ? ' now' : ''}`}>
-                              <img src={PDL_ART('foot')} alt="" draggable={false} />
-                              {f.label}
-                           </span>
-                        ))}
-                     </div>
-                     {feed.milestoneLine ? <p className="feet7">{feed.milestoneLine}</p> : null}
-                     {room && feed.fed ? null : (
+                     {/* In her place the week's marks and the feeding reward stand in the daily card (2027-01-02). */}
+                     {inRoom ? null : (
+                        <>
+                           <div className="feet" data-feet>
+                              {feed.feet.map((f, i) => (
+                                 <span key={i} className={`ft1${f.on ? ' on' : ''}${f.now ? ' now' : ''}`}>
+                                    <img src={PDL_ART('foot')} alt="" draggable={false} />
+                                    {f.label}
+                                 </span>
+                              ))}
+                           </div>
+                           {feed.milestoneLine ? <p className="feet7">{feed.milestoneLine}</p> : null}
+                        </>
+                     )}
+                     {room && feed.fed ? <NearestLine have={room.spend} lang={lang} /> : null}
+                     {inRoom && feed.fed ? null : (
                         <Go
-                           label={once.busy ? ht(lang, 'busy') : feed.button.label}
-                           onClick={doFeed}
-                           disabled={feed.button.disabled || once.busy}
+                           label={once.busy && !eating ? ht(lang, 'busy') : feed.button.label}
+                           onClick={(e) => doFeed(e.currentTarget)}
+                           disabled={feed.button.disabled || once.busy || eating}
                            testId="hub-feed"
                         />
                      )}
                      {fail}
                   </>
                ) : null}
+               {inRoom ? (
+                  <TodayCard
+                     look="cream"
+                     onDays={parts.play && h.play && h.luck ? () => open('play') : undefined}
+                     onFed={meal}
+                     eating={eating}
+                     stamp={stamp}
+                  />
+               ) : null}
+               {tiles}
                {room ? (
                   <>
-                     <RoomList
-                        lang={lang}
-                        state={room}
-                        onBought={(id) => {
-                           setFresh(id);
-                           sceneRef.current?.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-                        }}
-                     />
+                     <RoomList lang={lang} state={room} onBought={(id) => arrive([id])} />
                      {bestStreak !== null ? <TrophyShelf lang={lang} best={bestStreak} /> : null}
+                     {prizes ? <PlayShelf lang={lang} prizes={prizes} /> : null}
                   </>
+               ) : roomPending ? (
+                  // the list of things for her room comes here: its space is kept, so what is below stays put
+                  <div className="rl rl-wait" aria-hidden="true" data-roomwait />
                ) : null}
-               <div className="tiles">
-                  {room && h.on.spend && h.on.games ? (
-                     <button type="button" className="tile pad" data-tile="races" onClick={() => navigate(PLAY_PATH)}>
-                        {CHEV}
-                        <h3>{ht(lang, 'raceT')}</h3>
-                        <p>{ht(lang, 'raceS')}</p>
-                        <img className="art" src={PDL_ART('h-dance')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {room && parts.bakery ? (
-                     <button
-                        type="button"
-                        className="tile pad"
-                        data-tile="wardrobe"
-                        onClick={() => navigate(`${BAKERY_PATH}#${WARDROBE_HASH}`)}
-                     >
-                        {CHEV}
-                        <h3>{bt(lang, 'wTitle')}</h3>
-                        <img className="art" src={WARDROBE_ART('salakot')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {jar ? (
-                     <button type="button" className="tile pad" data-tile="jar" onClick={() => open('jar')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'jarT')}</h3>
-                        <span className="big">{jar.tileBig}</span>
-                        <p>{jar.tileLine}</p>
-                        <img className="art" src={PDL_ART('jar')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {h.lesson ? (
-                     <button type="button" className="tile pad" data-tile="quiz" onClick={() => open('quiz')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'quizT')}</h3>
-                        <p>{ht(lang, h.lesson.passedThisWeek ? 'quizTile1' : 'quizTile0')}</p>
-                     </button>
-                  ) : null}
-                  {parts.play && h.play && h.luck ? (
-                     <button type="button" className="tile wide" data-tile="play" onClick={() => open('play')}>
-                        {CHEV}
-                        <h3>
-                           {ht(lang, 'playT')} · {playDaysLine(lang, h.play.daysThisWeek, h.play.target)}
-                        </h3>
-                        <p>{playLine(lang, h.play.target)}</p>
-                        <LuckRow luck={h.luck} lang={lang} />
-                     </button>
-                  ) : null}
-                  {feed ? (
-                     <button type="button" className="tile pad" data-tile="board" onClick={() => open('board')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'boardT')}</h3>
-                        {board.rank ? (
-                           <>
-                              <span className="big">#{board.rank}</span>
-                              <p>{board.daysLine}</p>
-                           </>
-                        ) : (
-                           <p>{board.title}</p>
-                        )}
-                        <img className="art" src={PDL_ART('trophy-cup')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {parts.bakery ? (
-                     <button type="button" className="tile stall" data-tile="bakery" onClick={() => navigate('/bakery')}>
-                        {CHEV}
-                        <h3>{ht(lang, 'bakT')}</h3>
-                        <p>{ht(lang, 'bakS')}</p>
-                        <img className="art" src={PDL_ART('roll')} alt="" draggable={false} />
-                     </button>
-                  ) : null}
-                  {extraTile}
-               </div>
             </div>
          </div>
       </div>
@@ -953,7 +1118,9 @@ export default function WaitHubPage() {
    // "3 things to know before your call" (switch call_lesson): a tile while the switch is on for them.
    const userId = useSelector((state: RootState) => state.auth.user?.id ?? null);
    const { state: callLesson } = useCallLesson(userId);
+   // The page never waits for this read (up to 6 seconds on a bad connection).
    const { pending, room } = useRoom();
+   const inRoom = pending || Boolean(room);
    const bestStreak = useBestOnTimeStreak();
    const lessonTile =
       callLesson?.on === true ? (
@@ -963,22 +1130,53 @@ export default function WaitHubPage() {
             <p>{ht(lang, callLesson.done ? 'callLessonDone' : 'callLessonS')}</p>
          </button>
       ) : null;
+   // Morning Rush (its own switch), asked only while the games are on: the hub's own read, from the same cache.
+   const pandesal = usePandesalApi();
+   const { data: hub } = useQuery({ queryKey: PANDESAL_KEYS.hub, queryFn: () => pandesal.hub(), enabled: false });
+   const rushTile = useRushOn(Boolean(hub?.on.spend && hub.on.games)) ? (
+      <button type="button" className="tile wide pad" data-tile="rush" onClick={() => navigate(RUSH_PATH)}>
+         {CHEV}
+         <h3>{rushText(lang, 'name')}</h3>
+         <p>{rushText(lang, 'tile')}</p>
+         <p className="new">
+            {rushText(lang, 'isNew')} · {rushText(lang, 'free')}
+         </p>
+         <img className="art" src="/tansan/felt/baker-1.webp" alt="" draggable={false} />
+      </button>
+   ) : null;
+   // The dressing room (its own switch), with her as she is dressed now.
+   const look = useDressLook(Boolean(hub?.on.spend));
+   const dressTile = look ? (
+      <button type="button" className="tile wide pad" data-tile="dress" onClick={() => navigate(DRESS_PATH)}>
+         {CHEV}
+         <h3>{dt(lang, 'title')}</h3>
+         <p>{dt(lang, 'tile')}</p>
+         <Doll worn={look} label="" className="art" />
+      </button>
+   ) : null;
    return (
       <main className={`pdl-hub${still ? ' still' : ''}`} lang={lang === 'fil' ? 'fil' : 'en'}>
          <div className="top-bar">
             <Link to="/dashboard">← {ht(lang, 'back')}</Link>
-            {room ? <h1>{ht(lang, 'title')}</h1> : null}
+            {inRoom ? <h1>{ht(lang, 'title')}</h1> : null}
+            {room ? (
+               <PurseButton have={room.spend} lang={lang} className="rl-purse tb-purse">
+                  <RollIcon />
+                  <span data-topspend>{room.spend}</span>
+               </PurseButton>
+            ) : null}
          </div>
-         {pending ? (
-            <div className="pdl-cell" aria-busy="true" style={{ height: 480 }} />
-         ) : (
-            <>
-               {/* The daily loop (spend on only; nothing otherwise): below the room when there is one. */}
-               {room ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}
-               <WaitHubView extraTile={lessonTile} phpRate={phpRate} room={room} bestStreak={bestStreak} />
-               {room ? <TodayCard className="mx-auto w-full max-w-[370px]" /> : null}
-            </>
-         )}
+         {/* The daily loop (spend on only; nothing otherwise): right under the room when there is one. */}
+         {inRoom ? null : <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />}
+         <WaitHubView
+            extraTile={lessonTile}
+            rushTile={rushTile}
+            dressTile={dressTile}
+            phpRate={phpRate}
+            room={room}
+            roomPending={pending}
+            bestStreak={bestStreak}
+         />
       </main>
    );
 }

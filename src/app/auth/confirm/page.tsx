@@ -22,7 +22,8 @@ import type { AppDispatch } from '@/store/store';
 const VERIFY_FALLBACK = '/auth-success?type=verify';
 // The link was accepted but signed nobody in here: "Email confirmed", with the sign-in button.
 const CONFIRMED_PATH = '/auth-success?type=confirmed';
-const CREATED_PATH = '/auth-success?type=created';
+// A new account: borrow or lend comes next.
+const CREATED_PATH = '/onboarding/role';
 // A NEW account made by Facebook login: usually a borrower whose Facebook isn't connected to their old
 // (phone/email/Google) account yet, so "Have you used Moodeng before?" is asked first, everywhere.
 const FACEBOOK_CREATED_PATH = '/auth-success?type=created&new=1&via=facebook';

@@ -13,6 +13,7 @@
 // cover them; deliverSecurityAlert is the thin I/O wrapper (masterplan §2.8).
 import { type DiscordEmbed, postDiscord } from './discord.ts';
 import { sendEmail } from './email.ts';
+import { sendAsking } from './postedCard.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export type SecuritySource = 'fraud-scan' | 'risk-score' | 'realtime' | 'heartbeat' | 'kyc' | 'vault' | 'old-wallet';
@@ -134,7 +135,10 @@ export const deliverSecurityAlert = async (supabase: SecuritySupabase, alert: Se
       try {
          const chatId = await resolveSecurityChatId(supabase);
          if (chatId) {
-            await sendTelegramMessage(chatId, formatTelegramMessage(alert));
+            const text = formatTelegramMessage(alert);
+            // Critical = NEEDS YOU. No row says that somebody dealt with it, so it is closed after 7 days (closePosts.ts).
+            if (alert.severity === 'critical') await sendAsking(supabase, { kind: 'security', ref: `${alert.source}: ${alert.title}`.slice(0, 200) }, chatId, text);
+            else await sendTelegramMessage(chatId, text);
             telegramOk = true;
          } else {
             errors.push('telegram: no fraud_alert_chat_id (or kyc_alert_chat_id) configured');

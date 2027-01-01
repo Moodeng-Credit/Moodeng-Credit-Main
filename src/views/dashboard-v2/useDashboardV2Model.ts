@@ -152,7 +152,7 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
          paceCapped: creditLimit < storedLimit || !paceKnown,
          creditInUse,
          creditHint: credit.hint,
-         showConnectWallet: !getBaseWalletLockStatus(user).isConfirmedBorrowerWallet && !(walletLast && borrowerLoans.length === 0),
+         showConnectWallet: !getBaseWalletLockStatus(user).isConfirmedBorrowerWallet && !(walletLast && (borrowerLoans.length === 0 || (!user.walletAddress && dues.length === 0))),
          showWithdraw: hasFundedLoan && !getBaseWalletLockStatus(user).isConfirmedOpenfort,
          milestones: toDashboardV2Milestones(sharedMilestones),
          allMilestones: toDashboardV2MilestoneList(sharedMilestones),

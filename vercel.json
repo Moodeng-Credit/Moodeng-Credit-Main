@@ -1,6 +1,5 @@
 {
   "git": { "deploymentEnabled": { "*": false, "**": false, "staging": false } },
-  "functions": { "api/image-strips.ts": { "maxDuration": 30 } },
   "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs && node scripts/precompress.mjs",
   "routes": [
     {
@@ -100,6 +99,7 @@
     },
     { "handle": "filesystem" },
     { "src": "^/assets(?:-br)?/.*$", "status": 404 },
+    { "src": "^/kept-files\\.json$", "status": 404 },
     { "src": "^/.*$", "dest": "/index.html" },
     { "handle": "hit" },
     {

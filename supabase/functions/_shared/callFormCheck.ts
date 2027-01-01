@@ -13,6 +13,7 @@
 import { postDiscord } from './discord.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch } from './mainAi.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -210,6 +211,7 @@ export const checkCallForm = async (svc: SupabaseClient, transcriptId: string): 
       }
       if (!res.ok) return await fail(`${aiName(res)} ${res.status}`);
       const body = await res.json();
+      logAiUsage('call_form_check', MODEL, chatTokens(body));
       const check = buildFormCheck(JSON.parse(body?.choices?.[0]?.message?.content ?? '{}'), hostAnswers);
       const { error } = await svc
          .from('call_transcripts')

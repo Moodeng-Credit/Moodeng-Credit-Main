@@ -70,7 +70,6 @@ const PREVIEW_STATUS: Record<string, RequestCard> = {
 
 const previewResume = (isOver: boolean): LoanRequestResume => ({
    flow: {
-      showReferralStep: false,
       showBorrowerContextStep: false,
       bioPage: 1,
       showContactsStep: false,
@@ -121,10 +120,9 @@ export default function LoanRequestPreview() {
    const showVerify = params.has('unverified') || params.has('locked');
    // ?flow=open|call|approval picks the borrower flow (default open). In call/approval,
    // ?access=none|pending|rejected renders the Connect gate (PART 1 / the "reviewing" card) — a
-   // gated flow defaults to 'none', i.e. a brand-new borrower. ?referral adds the referral card.
+   // gated flow defaults to 'none', i.e. a brand-new borrower.
    const flow = (params.get('flow') as LoanFlow | null) ?? 'open';
    const access = (params.get('access') as LoanAccessStatus | null) ?? (flow === 'open' ? 'approved' : 'none');
-   const withReferral = params.has('referral');
    // ?linked: Messenger + WhatsApp already on the account, so the flow skips the contacts step (it needs live keys).
    const linked = params.has('linked');
    // ?second: "Which do you use most?" (WhatsApp or Viber) before the request goes out. Nothing is saved here.
@@ -197,10 +195,8 @@ export default function LoanRequestPreview() {
                extraAgreed={deal !== null}
                oldLoanExtra={oldLoan ? 1 : (deal?.extra ?? 0)}
                creditInUse={params.has('left')}
-               canUseReferralBoost={withReferral}
                // ?short: nothing is asked after the terms, so the terms send the request.
                requireBorrowerContextStep={!params.has('short')}
-               startOnReferralStep={withReferral}
                previewSecondContact={second}
                resume={resume}
                // ?changed: the request was changed on another phone before it could send itself.

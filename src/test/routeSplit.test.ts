@@ -35,6 +35,19 @@ describe('pages load as their own files', () => {
       expect(routeFiles(bundle, all)['/sign-in']).toEqual(['page.js', 'form.js']);
    });
 
+   it('asks for the wallet stack with a page that uses a wallet, and for the style files of both', () => {
+      const all = Object.values(PRELOADED_ROUTES)
+         .map((page) => `const ${page} = /* @__PURE__ */ ${page === 'RequestBoard' ? 'walletPage' : 'lazyPage'}(() => import('@/app/x/page'));`)
+         .join('\n');
+      const bundle = {
+         'main.js': { type: 'chunk', isEntry: true, imports: [], viteMetadata: { importedCss: new Set(['main.css']) } },
+         'page.js': { type: 'chunk', facadeModuleId: '/repo/src/app/x/page.tsx', imports: ['main.js'], viteMetadata: { importedCss: new Set(['page.css', 'main.css']) } },
+         'wallet.js': { type: 'chunk', facadeModuleId: '/repo/src/components/WalletStack.tsx', imports: [], viteMetadata: { importedCss: new Set(['wallet.css']) } }
+      };
+      expect(routeFiles(bundle, all)['/sign-in']).toEqual(['page.css', 'page.js']);
+      expect(routeFiles(bundle, all)['/request-board']).toEqual(['page.css', 'wallet.css', 'page.js', 'wallet.js']);
+   });
+
    it('the script in index.html adds the files for the open address only', () => {
       const script = preloadScript({ '/sign-in': ['a.js', 'b.js'], '/screen': ['c.js'] });
       const asked = (path: string) => {
@@ -47,6 +60,9 @@ describe('pages load as their own files', () => {
       expect(asked('/screen/ABC')).toEqual(['/c.js']);
       expect(asked('/team')).toEqual([]);
       expect(asked('/constructor')).toEqual([]);
+      new Function(preloadScript({ '/constructor': ['p.css'] }))();
+      const style = document.head.querySelector('link');
+      expect([style?.rel, (style as HTMLLinkElement | null)?.as, style?.getAttribute('href')]).toEqual(['preload', 'style', '/p.css']);
    });
 });
 
@@ -88,7 +104,15 @@ describe('page stylesheets', () => {
       // New on 2026-12-31: a question about a paper slides in. Every class starts with pq-, so no other page changes.
       'src/components/paperQuestion.css',
       // New on 2026-12-31: the repayment day on the loan request. Every class starts with repay-, so no other page changes.
-      'src/views/dashboard/components/repayDay.css'
+      'src/views/dashboard/components/repayDay.css',
+      // New on 2027-01-01: Morning Rush, its own page. Every rule starts with .tsn.rush, so no other page changes.
+      'src/views/tansan/rush/rush.css',
+      // New on 2027-01-02: the purse and "What you can get". Every class starts with purse or wyg, so no other page changes.
+      'src/views/pandesal/purse.css',
+      // New on 2027-01-02: the dressing room, its own page. Every rule starts with .drs or doll-, so no other page changes.
+      'src/views/pandesal/dress/dress.css',
+      // New on 2027-01-01: Moodeng who moves, in her room. Every class is moo or starts with moo-, so no other page changes.
+      'src/views/pandesal/moo/moo.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
