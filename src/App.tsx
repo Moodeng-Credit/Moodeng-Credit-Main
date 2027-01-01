@@ -161,6 +161,8 @@ const ResetPassword = /* @__PURE__ */ lazyPage(() => import('@/app/reset-passwor
 const RoleSelection = /* @__PURE__ */ lazyPage(() => import('@/app/role-selection/page'));
 const SendPage = /* @__PURE__ */ lazyPage(() => import('@/app/send/page'));
 const SendPreview = /* @__PURE__ */ lazyPage(() => import('@/app/send/SendPreview'));
+const SentPapers = /* @__PURE__ */ lazyPage(() => import('@/views/account/SentPapers'));
+const SentPapersPreview = /* @__PURE__ */ lazyPage(() => import('@/views/account/SentPapersPreview'));
 const SettingsStylePreview = /* @__PURE__ */ walletPage(() => import('@/views/account/SettingsStylePreview'));
 const SharkChompRoute = /* @__PURE__ */ lazyPage(() => import('@/app/chomp/SharkChompRoute'));
 const SignOutPage = /* @__PURE__ */ lazyPage(() => import('@/app/sign-out/page'));
@@ -657,6 +659,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/onboarding/verify-preview" element={<VerifyFirst />} /> : null}
             {import.meta.env.DEV ? <Route path="/connect-preview" element={<ConnectLinesPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/account-wallet-preview" element={<AccountWalletPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/account-papers-preview" element={<SentPapersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/account-settings-preview" element={<SettingsStylePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/fund-wallet-preview" element={<FundWalletPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
@@ -1225,6 +1228,14 @@ export default function App() {
                element={
                   <ProtectedRoute>
                      <Account />
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/account/papers"
+               element={
+                  <ProtectedRoute>
+                     <SentPapers />
                   </ProtectedRoute>
                }
             />
