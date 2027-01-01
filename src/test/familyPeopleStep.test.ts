@@ -220,7 +220,7 @@ describe('"Your pay" after it', () => {
 describe('"About you" with the card on', () => {
    const about = async (on: boolean) => {
       server.rpc.mockResolvedValue({ data: on, error: null });
-      await act(async () => root.render(h(AboutYouStep, { onDone, signedIn: true, source: 'signup' })));
+      await act(async () => root.render(h(AboutYouStep, { onDone, where: 'loan_form' })));
    };
    it('leaves out the other people, says 3 taps, and the family band is still there', async () => {
       await about(true);
