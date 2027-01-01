@@ -18,6 +18,9 @@ import GameLayer, { type FinishCard, type RaceOutcome } from '@/views/tansan/Gam
 import type { SheetId } from '@/views/tansan/render/felt';
 import { openRace } from '@/views/tansan/render/games';
 import { playsLine, resultView } from '@/views/tansan/result';
+import { useRushOn } from '@/views/tansan/rush/api';
+import { rushT } from '@/views/tansan/rush/strings';
+import { RUSH_PATH, RushTile } from '@/views/tansan/rush/Tile';
 import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
@@ -242,7 +245,7 @@ const Podium = ({ id, place, game, rm }: { id: 'you' | RivalId; place: number; g
 
 export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' | 'cap' }) {
    const api = useTansanApi();
-   const { t } = useTansanCopy();
+   const { t, lang } = useTansanCopy();
    const rm = useReducedMotion();
    const navigate = useNavigate();
    const [view, setView] = useState<View>({ v: 'loading' });
@@ -256,6 +259,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    const [need, setNeed] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<string | null>(null);
+   // Morning Rush (its own switch): its tile and its link, or the page exactly as without it
+   const rushOn = useRushOn(on.games);
    const playing = useRef<{ start: Started; tapVersion: boolean } | null>(null);
    const [how, setHow] = useState<{ g: GameId; start: boolean } | null>(null);
    const [today, setToday] = useState<TodayRow[]>(readToday);
@@ -591,6 +596,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      </button>
                   </div>
                )}
+               {rushOn ? <RushTile t={rushT(lang)} /> : null}
                <div className="stalls">
                   {PLAY_IDS.map((g) => {
                      const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));
@@ -791,6 +797,11 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
                   {t('goBakery')}
                </button>
+               {rushOn ? (
+                  <button type="button" className="lnk" data-act="rush" onClick={() => navigate(RUSH_PATH)}>
+                     {rushT(lang)('tryIt')}
+                  </button>
+               ) : null}
                {/* share_wins: "Share my win" for this round (place only, never Pandesal); nothing when off. */}
                <ShareWinButton moment={{ kind: 'game', game: view.r.game, place: view.r.place }} className="lnk" />
             </div>

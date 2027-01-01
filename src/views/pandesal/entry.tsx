@@ -294,8 +294,8 @@ export function TradePandesalLink() {
 }
 
 /**
- * A missed spin (spec 6q): with the hub on, the wheel's one button becomes "While you wait" and hands off to the
- * hub (its home screen). `before` runs first (the wheel marks the
+ * A missed spin (spec 6q): with the hub on, the wheel's one button becomes "Visit Moodeng" and hands off to
+ * her place (the hub). `before` runs first (the wheel marks the
  * spin seen); the hand-off happens only when it answers true. Hub off / unknown: `children` exactly as before.
  */
 type HandoffRender = (go: { label: string; onGo: (before: () => Promise<boolean>) => Promise<void> }) => ReactNode;
@@ -306,7 +306,7 @@ function WhileYouWaitButton({ render }: { render: HandoffRender }) {
    return (
       <>
          {render({
-            label: ht(pdlLang(locale), 'wyw'),
+            label: ht(pdlLang(locale), 'visit'),
             onGo: async (before) => {
                if (await before()) navigate(WAIT_HUB_PATH);
             }
