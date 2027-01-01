@@ -182,8 +182,8 @@ describe('the phone’s Back in the interview', () => {
 });
 
 describe('finding things again', () => {
-   it('a person is one tap away on every step that is theirs', async () => {
-      for (const key of ['finish_interview', 'answer_papers', 'send_papers', 'call_booked'] as const) {
+   it('a person is one tap away on every step that is theirs, and while lenders look', async () => {
+      for (const key of ['finish_interview', 'answer_papers', 'send_papers', 'call_booked', 'on_board'] as const) {
          const card = nextStepCard(NEXT_STEP_SAMPLES[key])!;
          await show(h(NextStepCard, { card, language: 'en' }), `/${key}`);
          expect(host.querySelectorAll('.rs-help'), key).toHaveLength(1);

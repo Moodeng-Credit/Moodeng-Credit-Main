@@ -187,7 +187,7 @@ export default function NextStepCard({
             {words.more ? <p className="rs-sub">{words.more}</p> : null}
             {words.action ? <NextStepButton card={card} label={words.action} where={where} /> : null}
             {/* A person, one tap away, on their turn too: before, only our turn had it and the way was Account, Help, chat. */}
-            {words.help || (card.turn === 'you' && card.link !== 'messenger') ? (
+            {words.help || (card.turn === 'you' && card.link !== 'messenger') || card.step === 'on_board' ? (
                <RequestHelp language={language} source={`next_step_${where}`} />
             ) : null}
          </div>
