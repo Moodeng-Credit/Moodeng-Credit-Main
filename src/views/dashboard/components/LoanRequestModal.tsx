@@ -3820,19 +3820,20 @@ export default function LoanRequestModal({
                                due in 30 days (George: "I just wanted it prefilled"). The amount is the only choice. */}
                                     <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-amount">
                                        <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repayment-amount">
-                                          Set Repayment Amount
+                                          You pay back
                                        </label>
+                                       {/* Ours to work out, so it does not look like a box to fill in: 9 people tapped it, 22 times (Dec 2026). */}
                                        <input
                                           readOnly
                                           aria-readonly="true"
-                                          className={`${inputShellClass} px-md-3 py-md-2 text-md-b1 font-normal text-md-heading focus:outline-none ${
-                                             termErrors.repayment ? '!border-md-red-500' : fixedTermTotal ? '!border-md-primary-900' : ''
-                                          }`}
+                                          className="w-full border-0 bg-transparent p-0 text-[22px] font-semibold leading-[28px] text-md-heading focus:outline-none"
+                                          tabIndex={-1}
                                           id="repayment-amount"
                                           type="text"
                                           value={fixedTermTotal ? (fixedTermTotal - feeDiscount).toFixed(2) : ''}
                                        />
-                                       {termErrors.repayment ? <FieldError message={termErrors.repayment} /> : null}
+                                       {/* It follows from the amount: never asked for on its own. */}
+                                       {termErrors.repayment && !termErrors.amount ? <FieldError message={termErrors.repayment} /> : null}
                                        {fixedTermTotal && Number(loanAmount) > 0 ? (
                                           <>
                                              <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
