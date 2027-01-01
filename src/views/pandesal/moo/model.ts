@@ -103,14 +103,14 @@ export const actPause = (rng: Rng) => between(rng, 12_000, 20_000);
 
 /** Where the things she turns to stand (pandesal.css `.rm-…`). */
 const THING_X = { kitten: 86.5, rattan: 88, radio: 39, guitar: 73.5 } as const;
-/** Over the pot: where the water has to come down. */
+/** Over the pot: where the water has to come down. Where the spout is short she stays clear of the plant, and it falls in an arc. */
 const POT_X = 15;
 export const spotFor = (act: 'mat' | 'cushion' | 'plant', sheet: MooSheet): Spot =>
    act === 'mat'
       ? { x: 59, y: 18 }
       : act === 'cushion'
         ? { x: 51, y: 10.6, front: true }
-        : { x: POT_X - sheet.spout[0] * pxToW(sheet), y: 19.5 };
+        : { x: Math.max(27.5, POT_X - sheet.spout[0] * pxToW(sheet)), y: 19.5 };
 
 const HOP_MS = 300;
 /** Two small hops, her eyes on where she goes. Nothing when she is there already. */
