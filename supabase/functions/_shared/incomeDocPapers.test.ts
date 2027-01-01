@@ -531,7 +531,7 @@ Deno.test('p5: a file question that asks for the money history, in their languag
    assert(!/payslip|certificate|contract/i.test(ph.en));
 });
 
-Deno.test('p5 is asked only when no month of money history is on file (28 days, the raise\'s bar)', () => {
+Deno.test('p5 is asked only when no month of money history is on file (26 days, the raise\'s bar)', () => {
    const d = (doc_type: string, verdict: string | null = 'needs_review', decision: string | null = null, period: [string | null, string | null] = ['2026-11-01', '2026-11-28']) => ({
       doc_type,
       verdict,
@@ -544,18 +544,18 @@ Deno.test('p5 is asked only when no month of money history is on file (28 days, 
    assert(!historyOnFile([], []));
    assert(!historyOnFile(null, null));
    assert(!historyOnFile([d('payslip'), d('other'), d('business_permit')], []));
-   assert(!historyOnFile([d('gcash_history', 'resend'), d('bank_statement', 'needs_review', 'declined')], [{ days_covered: 27 }, { days_covered: null }]));
-   // A month of read history (any of the three kinds), or a statement of 28+ days: on file → not asked.
+   assert(!historyOnFile([d('gcash_history', 'resend'), d('bank_statement', 'needs_review', 'declined')], [{ days_covered: 25 }, { days_covered: null }]));
+   // A month of read history (any of the three kinds), or a statement of 26+ days: on file → not asked.
    for (const kind of ['gcash_history', 'maya_history', 'bank_statement']) assert(historyOnFile([d(kind)], []));
    assert(historyOnFile([d('gcash_history', 'looks_good', 'approved')], []));
-   assert(historyOnFile([], [{ days_covered: 28 }]));
-   // 27 days no, 28 yes; no start date read = not a month; no end date = up to the day it was sent.
-   assert(!historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-01', '2026-11-27'])], []));
-   assert(historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-01', '2026-11-28'])], []));
+   assert(historyOnFile([], [{ days_covered: 26 }]));
+   // 25 days no, 26 yes; no start date read = not a month; no end date = up to the day it was sent.
+   assert(!historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-01', '2026-11-25'])], []));
+   assert(historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-01', '2026-11-26'])], []));
    assert(!historyOnFile([d('gcash_history', 'needs_review', null, [null, '2026-11-28'])], []));
    assert(!historyOnFile([d('gcash_history', 'needs_review', null, ['not a date', '2026-11-28'])], []));
-   assert(historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-04', null])], []));
-   assert(!historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-05', null])], []));
+   assert(historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-06', null])], []));
+   assert(!historyOnFile([d('gcash_history', 'needs_review', null, ['2026-11-07', null])], []));
    // The old 14-day bar no longer counts.
    assert(!historyOnFile([d('bank_statement', 'needs_review', null, ['2026-11-01', '2026-11-14'])], [{ days_covered: 14 }]));
 });

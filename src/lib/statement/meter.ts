@@ -74,7 +74,7 @@ export const meterOf = (f: MeterFacts, before?: MeterFacts | null) => {
    return { zone: meterZone(f), fill, move: prev === null || prev === fill ? null : fill < prev ? ('down' as const) : ('up' as const) };
 };
 
-export const NO_FACTS: MeterFacts = { answered: 0, proof: false, days: 0, minDays: 28, skips: 0, wrong: 0 };
+export const NO_FACTS: MeterFacts = { answered: 0, proof: false, days: 0, minDays: 26, skips: 0, wrong: 0 };
 
 /** Readable proof among the income cards' reads (the server's prescreen_proof rule, app side). Pure. */
 export const readsHaveProof = (reads: IntakeReads) =>

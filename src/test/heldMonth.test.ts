@@ -37,7 +37,7 @@ describe('the days we hold, the days to send', () => {
       ['last-22', 'Your history shows 10 Dec to 31 Dec | Send 2 Dec to 9 Dec too. | dates | add'],
       ['middle-10', 'Your history shows 8 Dec to 17 Dec | Send 2 Dec to 7 Dec and 18 Dec to today too. | dates | add'],
       ['two-stretches', 'Your history is missing some days | Send 11 Dec to 17 Dec too. | gap | add'],
-      ['four-holes', 'Your history is missing some days | Send 2 Dec to today too. | gap | add'],
+      ['four-holes', 'Your history is missing some days | Send 9 Dec to today too. | gap | add'],
       // The server names the app the days came from; a few days only are asked all over again, from any account.
       ['gcash-first-22', 'Your history shows 2 Dec to 23 Dec | Send 24 Dec to today too. Same GCash. | dates | add'],
       ['gotyme-two-stretches', 'Your history is missing some days | Send 11 Dec to 17 Dec too. Same GoTyme. | gap | add'],
@@ -84,24 +84,26 @@ describe('the days we hold, the days to send', () => {
          expect(appOf(bad), String(bad)).toEqual(ROW.window);
    });
 
-   it('what is asked is always enough: at most two days stay out', () => {
+   it('what is asked is always enough: at most four days stay out', () => {
       const month = { from: '2026-12-02', to: '2026-12-31' };
       const asks = (...seen: DayRange[]) => missingDays({ ...month, seen }, MONTH_SPARE);
       const day = (a: number, b: number) => ({
          from: `2026-12-${String(a).padStart(2, '0')}`,
          to: `2026-12-${String(b).padStart(2, '0')}`
       });
-      // A hole of two days is let go, a second one is not.
-      expect(asks(day(2, 9), day(12, 31))).toEqual([]);
-      expect(asks(day(2, 5), day(8, 12), day(15, 20))).toEqual([day(13, 14), day(21, 31)]);
-      expect(asks(day(3, 9), day(11, 15), day(17, 20))).toEqual([day(16, 16), day(21, 31)]);
+      // Four days are let go, in one hole or two (George, 2027-01-02). Five are not, and a third hole is not.
+      expect(asks(day(2, 8), day(13, 31))).toEqual([]);
+      expect(asks(day(2, 9), day(12, 20), day(23, 31))).toEqual([]);
+      expect(asks(day(2, 8), day(14, 31))).toEqual([day(9, 13)]);
+      expect(asks(day(2, 5), day(8, 12), day(15, 17), day(20, 31))).toEqual([day(18, 19)]);
+      expect(asks(day(2, 5), day(8, 12), day(15, 20))).toEqual([day(21, 31)]);
       // Two months: every small hole, as before.
       expect(missingDays({ ...month, seen: [day(2, 5), day(8, 12), day(15, 20)] })).toEqual([day(21, 31)]);
       // "1 Dec" instead of "30 Nov" costs a day too.
       const late = { from: '2026-11-30', to: '2026-12-29' };
       expect(missingDays({ ...late, seen: [day(10, 29)] }, MONTH_SPARE)).toEqual([day(1, 9)]);
-      expect(missingDays({ ...late, seen: [day(10, 15), day(18, 29)] }, MONTH_SPARE)).toEqual([{ from: '2026-11-30', to: '2026-12-09' }]);
-      // Any month with holes: what stays out is two days or less.
+      expect(missingDays({ ...late, seen: [day(10, 15), day(18, 29)] }, MONTH_SPARE)).toEqual([day(1, 9)]);
+      // Any month with holes: what stays out is four days or less.
       const n = (r: DayRange) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 + 1;
       for (let i = 1; i < 2 ** 10; i++) {
          const seen = Array.from({ length: 10 }, (_, k) => k)
@@ -109,7 +111,7 @@ describe('the days we hold, the days to send', () => {
             .map((k) => day(2 + k * 3, 2 + k * 3 + (i % 3)));
          const asked = asks(...seen);
          const covered = seen.reduce((t, r) => t + n(r), 0) + asked.reduce((t, r) => t + n(r), 0);
-         expect(covered, String(i)).toBeGreaterThanOrEqual(28);
+         expect(covered, String(i)).toBeGreaterThanOrEqual(26);
       }
    });
 
