@@ -7,6 +7,7 @@ import LoansNotLoaded from '@/components/LoansNotLoaded';
 import { AddEmailCard } from '@/components/account/AddEmailCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
+import { usePhoneOnlyAccount } from '@/components/account/usePhoneOnlyAccount';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
@@ -418,6 +419,9 @@ export default function DashboardV2() {
         }
       : () => setIsVerifyOpen(true);
 
+   // A text code is their only way in: the Facebook card moves to the top and says why (null = not known yet).
+   const phoneOnly = usePhoneOnlyAccount(isReal ? userId : null);
+
    // Same as /dashboard: lenders have their own dashboard. Sample states stay viewable for the team.
    if (isReal && !isBorrower) {
       return <Navigate to="/lender/dashboard" replace />;
@@ -556,6 +560,8 @@ export default function DashboardV2() {
                      ) : (
                         nextBlock
                      )}
+                     {/* Their only way in is a text code: "Add Facebook to keep your account", right under the next step. */}
+                     {isReal && phoneOnly ? <ConnectFacebookLoginCard language={language} urgent /> : null}
                      {/* Out to the edges: these cards bring their own side room. */}
                      {cashFirst ? <div className="-mx-5 mb-3.5 mt-1.5 flex flex-col gap-4 empty:hidden">{money}</div> : null}
                      {payFirst ? payBlock : null}
@@ -678,7 +684,7 @@ export default function DashboardV2() {
                      </ReservedSlot>
                      {/* Existing accounts: attach Facebook so "Continue with Facebook" opens this account next time. */}
                      <ReservedSlot slot="home-17" userId={slotUserId}>
-                        {isReal ? <ConnectFacebookLoginCard language={language} /> : null}
+                        {isReal && phoneOnly === false ? <ConnectFacebookLoginCard language={language} /> : null}
                      </ReservedSlot>
                      {showConnectFacebook ? (
                         <ConnectFacebookBanner
@@ -692,7 +698,7 @@ export default function DashboardV2() {
                            <RewardsWaitingCard claimable={waitingRewards} onClaim={() => setClaimingVoucher(waitingRewards[0])} />
                         ) : null}
                      </ReservedSlot>
-                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet')} /> : null}
+                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet', model.dues.length ? { state: { returnTo: 'repay' } } : undefined)} /> : null}
                      {showRemindersBanner ? (
                         <TurnOnRemindersBanner
                            language={language}

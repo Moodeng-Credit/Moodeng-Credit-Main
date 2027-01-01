@@ -3,7 +3,10 @@
 // browser at the very start costs nothing (there's no account yet), while leaving later loses a guest's
 // sign-in, so it's only offered to people who aren't signed in. "Continue here" keeps everyone.
 // The static home page shows the same screen (public/landing/open-in-browser.js) and shares the
-// "continue here" choice through localStorage. Switch: telegram_bot_settings.iab_open_prompt_enabled.
+// "continue here" choice through localStorage. Switch: telegram_bot_settings.iab_open_prompt_enabled
+// ('true' = every phone, 'ios' = iPhone and iPad only, 'android' = Android only, else nobody; the database answers
+// per phone since 2027-01-01, migration 20270101122531). Set to 'ios' that day: on Android, people sent to Chrome are
+// mostly not signed in to Facebook there and take the text code, while inside Facebook's browser it is one tap.
 import { FIRST_TOUCH_STORAGE_KEY, REFERRER_PARAM } from '@/lib/attribution';
 import { detectInAppBrowser, type InAppBrowserInfo } from '@/lib/inAppBrowser';
 

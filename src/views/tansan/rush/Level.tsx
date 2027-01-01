@@ -15,7 +15,7 @@ import { arrivalOrder, type Fate } from '@/views/tansan/rush/poses';
 import { createScene, NEEDED, openShop, shopReady, THINGS } from '@/views/tansan/rush/scene';
 import { BAKE, BREADS, createRush, type Guest, RUSH_DT, type RushLevel, starMarks, TRAY } from '@/views/tansan/rush/sim';
 import { breadName, type RushT } from '@/views/tansan/rush/strings';
-import { tone } from '@/views/tansan/sound';
+import { hit, tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
@@ -306,7 +306,7 @@ export default function Level({
                   el.classList.remove('no');
                   restart(el, 'hop');
                }
-               tone('tick');
+               hit('bite');
             } else if (c.k === 'served') {
                tone('grab');
                fates.push({ who: c.guest.who, happy: true });

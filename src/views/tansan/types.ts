@@ -27,7 +27,7 @@ export type PeelResult = { capId: string; kind: CapKind; pts: number; design: nu
 /** my_pandesal().games (contract #23): the same numbers for all four games; null while games are off. */
 export type GamesInfo = { entry: number; playsPerDay: number; playsLeft: number; pay: number[]; firstPremium: number; dailyFull: boolean };
 /** my_pandesal: which surfaces are on, the basket, the stall numbers. */
-export type Pandesal = { capsOn: boolean; gamesOn: boolean; toSpend: number | null; games: GamesInfo | null };
+export type Pandesal = { capsOn: boolean; gamesOn: boolean; /** Moodeng's place is open to her (/while-you-wait). */ hubOn: boolean; toSpend: number | null; games: GamesInfo | null };
 
 export type StartRefusal = 'no_plays' | 'short' | 'off' | 'not_now' | 'too_fast' | 'error';
 export type GameStart =
@@ -95,6 +95,9 @@ export type Abandon = { ok: true; already: boolean; entryRefunded: boolean; toSp
 
 export type Board = { game: GameId; rows: BoardRow[]; best: number | null; playsLeft: number | null; fasterThan: number | null };
 
+/** What she did in each race she has finished at least once (my_play_prizes, 'races'): wins = finished in 1st place. */
+export type RaceRecords = Partial<Record<GameId, { wins: number; best: number }>>;
+
 export interface TansanApi {
    myCaps(): Promise<MyCaps>;
    peelCap(capId: string): Promise<PeelResult | null>;
@@ -102,6 +105,8 @@ export interface TansanApi {
    gameStart(game: GameId, device?: string): Promise<GameStart>;
    gameFinish(input: FinishInput): Promise<GameFinish>;
    gameBoard(game: GameId): Promise<Board | null>;
+   /** For the cups. null = not known (older server, failed): no cup is shown. */
+   raceRecords(): Promise<RaceRecords | null>;
    /** Leaving a race (or a long hidden tab): the server gives the entry back. Never throws. */
    gameAbandon(playId: string): Promise<Abandon>;
    /** A golden cap's +$1 (existing claim_limit_increase(p_id)). The new limit, or null. */

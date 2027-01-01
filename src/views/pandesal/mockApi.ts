@@ -1042,7 +1042,9 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       playPrizes: safe(
          async () => {
             await wait('my_play_prizes');
-            return readPlayPrizes(w.on.games ? { ok: true, stars: w.played.stars, wins: w.played.wins } : off);
+            // (the server's own shape; the cups of 'races' are read by the races page, src/views/tansan/api.ts)
+            const races = w.played.wins ? { bamboo: { wins: w.played.wins, best: 96 } } : {};
+            return readPlayPrizes(w.on.games ? { ok: true, stars: w.played.stars, wins: w.played.wins, races } : off);
          },
          () => null
       ),

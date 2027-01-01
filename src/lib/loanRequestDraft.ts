@@ -273,3 +273,13 @@ export function clearKeptLoanTerms(): void {
       // Stale terms still fail the user and age checks on load.
    }
 }
+
+/**
+ * Signing out wipes this browser. Someone told to sign in again in the middle of sending gets their form back: call this
+ * before, and the answer after. Both records carry the account's id, so nobody else who signs in here ever sees them.
+ */
+export const holdLoanRequestThroughSignOut = (): (() => void) => {
+   const store = getStore();
+   const held = [STORAGE_KEY, KEPT_TERMS_KEY].map((key) => [key, store?.getItem(key) ?? null] as const);
+   return () => held.forEach(([key, value]) => value !== null && store?.setItem(key, value));
+};

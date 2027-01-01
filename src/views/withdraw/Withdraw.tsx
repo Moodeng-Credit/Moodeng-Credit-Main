@@ -40,6 +40,7 @@ import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
 import { useMyApp } from '@/hooks/useMyApp';
@@ -699,6 +700,7 @@ function CashoutBanner({ balanceLine, title }: { balanceLine: string; title: str
 
 function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) => void; onLater: () => void }) {
    const { spendable, walletConnected, isPreview, userId } = useWithdrawData();
+   const walletAtSend = useWalletMadeAtSend();
    const navigate = useNavigate();
    const isIndo = useIsIndo(isPreview);
    const inEurope = useInEurope(isPreview);
@@ -813,7 +815,9 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
    };
 
    const balanceLine = !walletConnected
-      ? 'Connect your wallet to see your balance'
+      ? walletAtSend.later
+         ? 'Your loan shows here when it arrives'
+         : 'Connect your wallet to see your balance'
       : spendable == null
         ? 'Checking your balance…'
         : `${spendable} USDC available`;

@@ -52,6 +52,32 @@ export function FeltLoop({ id, tall, secs = 1.3, rm, className = '' }: { id: She
    return <span className={`px loop ${className}`} aria-hidden="true" style={{ ...size, backgroundImage: `url(${src})`, animationDuration: `${secs / 4}s,${secs}s` }} />;
 }
 
+/** Whether a sheet has arrived. It is asked for only while `on`, and a moment later: whatever is on the screen comes first. */
+function useSheet(id: SheetId, on: boolean): boolean {
+   const [got, setGot] = useState<SheetId | null>(null);
+   useEffect(() => {
+      if (!on || typeof Image === 'undefined') return;
+      const i = new Image();
+      i.onload = () => setGot(id);
+      const wait = window.setTimeout(() => (i.src = ASSET(sheetUrl(id))), 500);
+      return () => {
+         window.clearTimeout(wait);
+         i.onload = null;
+      };
+   }, [id, on]);
+   return on && got === id;
+}
+/** Who stands in the chosen stall, playing their frames slowly; the still until they are there. Its height is the style sheet's. */
+export function StallLoop({ id, on, still }: { id: SheetId; on: boolean; still: string }) {
+   const here = useSheet(id, on);
+   const { w, h } = SHEETS[id];
+   return here ? (
+      <span className={`px p loop lp-${id}`} data-loop={id} style={{ aspectRatio: `${w} / ${h}`, backgroundImage: `url(${ASSET(sheetUrl(id))})` }} />
+   ) : (
+      <img className="p" src={still} alt="" draggable={false} />
+   );
+}
+
 /** The hand that shows the gesture. */
 export const Hand = () => (
    <span className="finger" aria-hidden="true">
