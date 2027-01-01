@@ -1,8 +1,8 @@
--- Behaviour tests for 20270102200000_where_people_stop.sql, on ONE throwaway local database. Never against production.
+-- Behaviour tests for 20270103000000_where_people_stop.sql, on ONE throwaway local database. Never against production.
 -- Order: part 1 of supabase/tests/base_lessons.test.sql (its stand-ins), 20261130110000_base_lessons.sql,
 -- 20261206000000_base_lesson_repay_saves.sql, then
 --   a. this file (no variables)                     the table of 20261128200000_chomp_bonus_proof.sql, nothing else of it
---   b. 20270102200000_where_people_stop.sql         once and twice
+--   b. 20270103000000_where_people_stop.sql         once and twice
 --   c. this file with -v run_tests=1                expected final line: "N/N passed"
 -- Everyone here is made up.
 \set ON_ERROR_STOP 1
