@@ -27,7 +27,7 @@ vi.mock('@/lib/supabase/client', () => ({
       rpc: async (fn: string, args: Record<string, unknown>) => {
          supa.calls.push([fn, args]);
          if (fn === 'get_proof_request') return { data: supa.link, error: null };
-         if (fn === 'proof_link_questions') return { data: supa.questions, error: null };
+         if (fn === 'proof_link_questions') return { data: await supa.questions, error: null };
          return { data: null, error: null };
       },
       storage: { from: () => ({ upload: async () => ({ error: null }) }) }
@@ -117,6 +117,27 @@ const got = () =>
    ]);
 const need = (id: string) => el.querySelector(`[data-testid=proof-need-${id}]`);
 const events = (name: string) => seen.filter(([e]) => e === name).map(([, p]) => p);
+
+describe('a sent link is drawn once (it jumped by half a screen when the second answer came)', () => {
+   it('waits for what the server says next, then shows it whole', async () => {
+      let say = (_: object) => undefined as void;
+      Object.assign(supa, { questions: new Promise((done) => (say = done as never)) });
+      await open();
+      expect([el.querySelector('[aria-busy=true]') !== null, el.textContent?.includes('we got it')]).toEqual([true, false]);
+      await act(async () => say({ ask: null, reading: true, can_add: false }));
+      expect(el.querySelector('[aria-busy=true]')).toBeNull();
+      expect(el.textContent).toContain('We’re reading it now.');
+   });
+   it('never longer than a few seconds: no answer, and the page is there', async () => {
+      vi.useFakeTimers();
+      Object.assign(supa, { link: link(rows('ok')), questions: new Promise(() => undefined) });
+      await open();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3900)));
+      expect(el.textContent).not.toContain('we got it');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+      expect(el.textContent).toContain('Thanks, we got it!');
+   });
+});
 
 describe('a sent link: ticks only for what is enough', () => {
    it('everything is enough, or a server without a word for it: the screen as it always was', async () => {

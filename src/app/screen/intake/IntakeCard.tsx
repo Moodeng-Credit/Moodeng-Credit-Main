@@ -445,7 +445,8 @@ export default function IntakeCard({
                />
             ) : have && !halfLine ? (
                <div
-                  className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
+                  // A line that says it, not a green box: that one was tapped like a button (5 people).
+                  className="flex items-center justify-center gap-2 text-[15px] font-bold text-[#2f7a3a] dark:text-[#8fe0a0]"
                   role="status"
                >
                   {halves?.got.length ? (

@@ -380,6 +380,12 @@ describe('on the loan form', () => {
       expect(clicks).toHaveBeenCalledTimes(1);
       expect(circle('papers_payslips')).toBeNull();
       expect(circle('papers_pay_lands')).toBeNull();
+      // So does its name and what it asks for: the whole head is one target. A closed row is one button already; a finished one has nothing to do.
+      const head = (id: string) => host.querySelector(`[data-testid=paper-head-${id}]`) as HTMLButtonElement | null;
+      await act(async () => head('papers_history')?.click());
+      expect(clicks).toHaveBeenCalledTimes(2);
+      expect([head('papers_history')?.tabIndex, head('papers_history')?.getAttribute('aria-hidden')]).toEqual([-1, 'true']);
+      expect([head('papers_payslips'), head('papers_pay_lands')]).toEqual([null, null]);
    });
 
    it('a fix card goes straight to the picker; its link opens the guide, its example pictures the sheet', async () => {

@@ -28,6 +28,7 @@ import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { fetchIncomeDocStatus, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { AskCard, Body, DropCard, Footer, LinkBtn, Main, ReadingCard, ReadingProp } from '@/app/screen/intake/interviewCards/cards';
+import Keep, { kept } from '@/app/screen/intake/interviewCards/Keep';
 import type { Bg } from '@/app/screen/intake/interviewCards/look';
 import Scene from '@/app/screen/intake/interviewCards/Scene';
 import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
@@ -1596,27 +1597,31 @@ function Card({
    /** The upload stack stays on screen while she talks (its count and bar are the point of the card). */
    showWhileTalking?: boolean;
 }) {
-   if (!said && !showWhileTalking) return <Body />;
    return (
       <>
          <Body>
-            {children}
-            {said && note ? (
-               <p className="cap rise" role="status">
-                  {note}
-               </p>
+            <Keep waiting={!said && !showWhileTalking}>{children}</Keep>
+            {note || links ? (
+               <Keep waiting={!said}>
+                  {note ? (
+                     <p className="cap rise" role="status">
+                        {note}
+                     </p>
+                  ) : null}
+                  {links}
+               </Keep>
             ) : null}
-            {said ? links : null}
          </Body>
-         <Footer>{said ? actions : null}</Footer>
+         <Keep waiting={!said}>
+            <Footer>{actions}</Footer>
+         </Keep>
       </>
    );
 }
 
 /** Options with a tap-to-select and the purple Next (the approved AskCard), plus a quiet "none" link. */
 /** Options: a tap selects, the purple Next confirms (the approved AskCard look); a quiet "none" link above it. */
-function OptionsCard({
-   said,
+function OptionsCardView({
    lang,
    options,
    onPick,
@@ -1631,7 +1636,6 @@ function OptionsCard({
    extra?: ReactNode;
 }) {
    const [sel, setSel] = useState<string | null>(null);
-   if (!said) return <Body />;
    return (
       <>
          <Body>
@@ -1664,9 +1668,9 @@ function OptionsCard({
       </>
    );
 }
+const OptionsCard = kept(OptionsCardView);
 
-function WhichCard({
-   said,
+function WhichCardView({
    lang,
    ids,
    app,
@@ -1681,7 +1685,6 @@ function WhichCard({
    onPick: (id: ProviderId) => void;
 }) {
    const [sel, setSel] = useState<ProviderId | null>(app && ids.includes(app) ? app : null);
-   if (!said) return <Body />;
    return (
       <>
          <Body>
@@ -1710,6 +1713,7 @@ function WhichCard({
       </>
    );
 }
+const WhichCard = kept(WhichCardView);
 
 function Steps({ steps, lang, label }: { steps: Array<{ pic: HowToPic; en: string; fil: string }>; lang: ILang; label: string }) {
    const strip = useRef<HTMLDivElement>(null);
@@ -1801,8 +1805,7 @@ function Stack({
  * A locked file: "Which number is your GCash under?", or for the other banks "What is its password?". One plain text
  * field (not a password-manager field), used once for this file. Screenshots are always the other way.
  */
-function LockCard({
-   said,
+function LockCardView({
    lang,
    hint,
    byNumber,
@@ -1823,7 +1826,6 @@ function LockCard({
    onPassword?: () => void;
 }) {
    const [pw, setPw] = useState('');
-   if (!said) return <Body />;
    const label = S(byNumber ? 'p_lock_num_ph' : 'p_lock_ph', lang);
    const ready = byNumber ? pw.replace(/\D/g, '').length >= 10 : Boolean(pw.trim());
    return (
@@ -1869,6 +1871,7 @@ function LockCard({
       </form>
    );
 }
+const LockCard = kept(LockCardView);
 
 /** The step in its own Scene (the loan request form, the income questions' GCash card, after the questions). */
 export default function StatementStep(props: StatementStepProps) {

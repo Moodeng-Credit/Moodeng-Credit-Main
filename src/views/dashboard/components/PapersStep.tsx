@@ -1100,7 +1100,18 @@ function PaperRow({
                {note.text}
             </p>
          ) : null}
-         <div className={card || howOpen ? 'hidden' : 'flex items-start gap-3'}>
+         <div className={card || howOpen ? 'hidden' : 'relative flex items-start gap-3'}>
+            {canUpload && !closed && !card && !howOpen ? (
+               // Its name and what it asks for were tapped like a link: the whole head does what the circle and the button do.
+               <button
+                  aria-hidden="true"
+                  className="absolute -inset-x-2 -inset-y-1 z-[1] touch-manipulation rounded-[12px] active:bg-[#6b55f7]/10"
+                  data-testid={`paper-head-${paper.id}`}
+                  onClick={upload}
+                  tabIndex={-1}
+                  type="button"
+               />
+            ) : null}
             {canUpload && !closed ? (
                // People tap the circle like a tick box: it does what the row's own button does. Screen readers get that button.
                <button

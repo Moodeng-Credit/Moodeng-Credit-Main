@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircl
 import posthog from 'posthog-js';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import BigPicture from '@/components/BigPicture';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import DoorFault, { useMyPapers } from '@/components/papersGuide/DoorFault';
@@ -688,7 +689,9 @@ export default function DocumentsPage({
                            className={`relative aspect-[3/4] overflow-hidden rounded-[12px] border-2 ${p.error ? 'border-[#f2b8b5] bg-[#fff4f3]' : p.warn ? 'border-[#e8b84a] bg-[#fff9e8]' : 'border-[#4aa256] bg-[#f6f5f9] dark:bg-[#1b1526]'}`}
                         >
                            {p.preview ? (
-                              <img alt="" className="size-full object-cover" src={p.preview} />
+                              <BigPicture className="block size-full cursor-zoom-in" label={p.file.name} own src={p.preview}>
+                                 <img alt="" className="size-full object-cover" src={p.preview} />
+                              </BigPicture>
                            ) : (
                               <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[11px] font-semibold text-[#7b6b8c]">
                                  <FileText aria-hidden="true" className="size-6" strokeWidth={2} />
@@ -697,12 +700,12 @@ export default function DocumentsPage({
                            )}
                            {p.error || p.warn ? (
                               <span
-                                 className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[11px] font-bold ${p.error ? 'bg-[#c0392b] text-white' : 'bg-[#f5c542] text-[#5c3d00]'}`}
+                                 className={`pointer-events-none absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[11px] font-bold ${p.error ? 'bg-[#c0392b] text-white' : 'bg-[#f5c542] text-[#5c3d00]'}`}
                               >
                                  {p.error ?? p.warn}
                               </span>
                            ) : (
-                              <span className="absolute bottom-1 left-1 grid size-6 place-items-center rounded-full bg-[#4aa256] text-white">
+                              <span className="pointer-events-none absolute bottom-1 left-1 grid size-6 place-items-center rounded-full bg-[#4aa256] text-white">
                                  <Check aria-hidden="true" className="size-4" strokeWidth={3.5} />
                               </span>
                            )}

@@ -1,7 +1,7 @@
 // The dialogue box (designer handoff, reg-cards/HANDOFF.md): Moodeng's name tag, the line typed letter by
 // letter at 36 characters a second with pauses after punctuation, peso amounts and **x** typed in bold, a
-// faint ▸ while typing and nothing when complete (a blinking one was tapped like a "next" button). The whole line is laid out first (invisible), so words
-// never jump to the next row. aria-label carries the full sentence from the first frame; the letters are
+// nothing else: a ▸ in the corner was tapped like a "next" button, also the faint one (12 people in three weeks). The whole line is laid out first
+// (invisible), so words never jump to the next row. aria-label carries the full sentence from the first frame; the letters are
 // aria-hidden. A tap anywhere on the card (Scene) finishes the line; a second tap skips the pause between
 // lines; a tap on her words once they are said points at what to do (Scene). Reduced motion: the whole turn at once, no blink. No sound.
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -10,7 +10,9 @@ import { wholeSentences } from '@/app/screen/intake/copy';
 import { plainOf, revealed, segmentsOf, startTurn, tapTurn, tickTurn, type Turn, type TurnLine } from '@/lib/intake/typewriter';
 
 export const reducedMotion = () =>
-   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   typeof window !== 'undefined' &&
+   typeof window.matchMedia === 'function' &&
+   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export type DialogueHandle = { tap: () => void };
 
@@ -18,7 +20,10 @@ const DialogueBox = forwardRef<DialogueHandle, { name: string; lines: TurnLine[]
    function DialogueBox({ name, lines, big, kick, onSaid }, ref) {
       const key = lines.map((l) => `${l.think ? '~' : ''}${l.now ? '!' : ''}${l.text}`).join('\n');
       // The turn and the words it was started for (so "said" is told once, for these words only).
-      const [st, setSt] = useState<{ key: string; turn: Turn }>(() => ({ key, turn: startTurn(lines, performance.now(), reducedMotion()) }));
+      const [st, setSt] = useState<{ key: string; turn: Turn }>(() => ({
+         key,
+         turn: startTurn(lines, performance.now(), reducedMotion())
+      }));
       const turn = st.key === key ? st.turn : startTurn(lines, performance.now(), reducedMotion());
       const said = useRef<string | null>(null);
       const onSaidRef = useRef(onSaid);
@@ -61,20 +66,27 @@ const DialogueBox = forwardRef<DialogueHandle, { name: string; lines: TurnLine[]
          <div className={`dlg${big ? ' big' : ''}`} data-s={turn.phase === 'done' ? 'done' : 'typing'} data-testid="dialogue">
             <span className="who">{name}</span>
             {kick ? <span className="kick">{kick}</span> : null}
-            <p aria-label={plainOf(line.text)} aria-live="polite" className={`line${line.think ? ' think' : ''}`}>
-               {segs.map((s, i) => {
-                  const Tag = s.bold ? 'b' : 'span';
-                  return (
-                     <Tag aria-hidden="true" data-i18n-skip={swap && !typed ? '' : undefined} key={swap ? `${turn.i}-${i}-${typed}` : i}>
-                        <span>{s.shown}</span>
-                        <span className="ghost">{s.rest}</span>
-                     </Tag>
-                  );
-               })}
-            </p>
-            <i aria-hidden="true" className="cur">
-               ▸
-            </i>
+            <div className="says">
+               {/* Every line of this turn takes its room from the start: a longer one later never pushes her up. */}
+               {lines.length > 1
+                  ? lines.map((l, i) => (
+                       <p aria-hidden="true" className="room" key={i}>
+                          {plainOf(l.text)}
+                       </p>
+                    ))
+                  : null}
+               <p aria-label={plainOf(line.text)} aria-live="polite" className={`line${line.think ? ' think' : ''}`}>
+                  {segs.map((s, i) => {
+                     const Tag = s.bold ? 'b' : 'span';
+                     return (
+                        <Tag aria-hidden="true" data-i18n-skip={swap && !typed ? '' : undefined} key={swap ? `${turn.i}-${i}-${typed}` : i}>
+                           <span>{s.shown}</span>
+                           <span className="ghost">{s.rest}</span>
+                        </Tag>
+                     );
+                  })}
+               </p>
+            </div>
          </div>
       );
    }

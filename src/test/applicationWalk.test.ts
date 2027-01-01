@@ -273,6 +273,28 @@ describe('recording an answer', () => {
       expect(button('Camera won’t open?')).toBeDefined();
       expect(stop).toHaveBeenCalled();
    });
+   it('a tap on the dark camera strip does what the button under it does', async () => {
+      const ask = vi.fn(async () => {
+         throw new Error('NotAllowedError');
+      });
+      phone(ask);
+      vi.stubGlobal(
+         'AudioContext',
+         class {
+            resume = async () => undefined;
+            close = async () => undefined;
+         }
+      );
+      vi.stubGlobal(
+         'MediaRecorder',
+         class {
+            static isTypeSupported = () => true;
+         }
+      );
+      await show(recorder());
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-testid=camera-strip]')!.click());
+      expect(ask).toHaveBeenCalledOnce();
+   });
    it('an empty file, or a picture: the reason, not "too big"', async () => {
       await show(recorder());
       await pick(camera(), [new File([], 'clip.mp4', { type: 'video/mp4' })]);

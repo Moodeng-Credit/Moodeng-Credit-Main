@@ -269,6 +269,8 @@ describe('the IncomeAskStep ("show your income", Not now)', () => {
       await submit();
       expect(container.querySelector('[data-testid=income-ask-step]')).toBeNull();
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      // The sheet keeps one height here: it moved up and down under the finger each time a picture landed (CLS 0.34).
+      expect(container.querySelector('section.max-h-\\[94dvh\\]')?.classList.contains('h-[94dvh]')).toBe(true);
       expect(container.textContent).not.toContain('Not now');
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
