@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { handleToastAction } from '@/components/ToastSystem/config/utils';
 
-// The support-reply toast's "Open chat" button was dead because LiveChatHost
-// passed a *function* as buttonAction, while the toast system dispatches
-// buttonAction as a *string key* through handleToastAction. These tests lock in
-// the string-key contract so the button can't silently regress to a no-op.
+import { openSupportChat } from '@/lib/support/liveChat';
+
+// A toast's "Get help" button takes the person to our team. The toast system
+// dispatches buttonAction as a *string key* through handleToastAction; a toast
+// that once passed a *function* had a dead button. These tests lock in the
+// string-key contract so the button can't silently regress to a no-op.
 
 vi.mock('@/lib/support/liveChat', () => ({
    openSupportChat: vi.fn()
@@ -15,16 +17,14 @@ vi.mock('@/components/support/supportContacts', () => ({
    openSupportContacts: vi.fn()
 }));
 
-import { openSupportChat } from '@/lib/support/liveChat';
-
-describe('support-reply toast action', () => {
+describe('support toast action', () => {
    const navigate = vi.fn();
 
    beforeEach(() => {
       vi.clearAllMocks();
    });
 
-   it('opens the chat widget for the open_support_chat action key', () => {
+   it('takes the person to our team for the open_support_chat action key', () => {
       handleToastAction('open_support_chat', {}, navigate);
 
       expect(openSupportChat).toHaveBeenCalledTimes(1);

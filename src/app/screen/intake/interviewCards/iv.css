@@ -57,8 +57,9 @@
 .ivx .line.think{color:var(--muted);font-style:italic}
 .ivx .cur{position:absolute;right:12px;bottom:4px;font-style:normal;font-size:20px;line-height:20px;color:var(--purple);opacity:0}
 .ivx .dlg[data-s=typing] .cur{opacity:.5}
-.ivx .dlg[data-s=done] .cur{opacity:1;animation:ivx-blink 1s steps(2,jump-none) infinite}
-@keyframes ivx-blink{50%{opacity:.15}}
+/* Said: no arrow. It blinked like a "next" button and did nothing (22 dead taps in 30 days). */
+.ivx .nudge{animation:ivx-nudge .45s ease}
+@keyframes ivx-nudge{0%,100%{translate:0 0}25%{translate:-6px 0}60%{translate:5px 0}}
 .ivx .dlg.big .line{font-size:19px;line-height:25px;font-weight:750}
 .ivx .body{padding:8px 20px 0;flex-shrink:0}
 .ivx .body>*+*{margin-top:8px}
@@ -106,7 +107,7 @@
 .ivx .cover+small{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:var(--muted);margin-top:2px}
 .ivx .icons{display:flex;gap:4px}
 .ivx .icons figure{flex:1;min-width:0;margin:0;text-align:center}
-.ivx .icons .im{width:100%;aspect-ratio:1;max-width:58px;margin:0 auto;border-radius:14px;background:var(--lilac) center/contain no-repeat;display:grid;place-items:center;color:var(--purple)}
+.ivx .icons .im{width:100%;aspect-ratio:1;max-width:58px;margin:0 auto;background:center/contain no-repeat;display:grid;place-items:center;color:var(--purple)}
 .ivx .icons .im svg{display:none}
 .ivx .icons figcaption{font-size:11px;line-height:13px;font-weight:700;color:#594d65;margin-top:3px}
 .ivx .say{padding:10px 12px;border-radius:14px;border:2px solid var(--line);font-size:15px;line-height:19px;font-weight:650}
@@ -203,7 +204,7 @@
 }
 @media (prefers-reduced-motion: reduce){
 .ivx *,.ivx *::before,.ivx *::after{animation:none!important;transition:none!important}
-.ivx .dlg[data-s=done] .cur{opacity:1}
+.ivx .nudge{animation:none;outline:3px solid #2a1c9c;outline-offset:2px}
 }
 /* added for the app: an indeterminate send bar, the typed-answer form, the link line */
 .ivx .meter u.busybar{width:38%;animation:ivx-busy 1.3s ease-in-out infinite alternate}

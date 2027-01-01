@@ -188,6 +188,8 @@ export default function IntakeCard({
    const [draft, setDraft] = useState<unknown>(answers[card]);
    const [folded, setFolded] = useState(true);
    const fileRef = useRef<HTMLInputElement>(null);
+   /** They picked more than this card holds: how many it holds (0 = no). */
+   const [tooMany, setTooMany] = useState(0);
    // The papers guide's example sheet over the card (proof / GCash card), or null.
    const [guideSheet, setGuideSheet] = useState<Exclude<GuideKey, 'lands'> | null>(null);
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
@@ -355,7 +357,9 @@ export default function IntakeCard({
                className="hidden"
                multiple={MAX_FILES[card as 'proof' | 'bill' | 'gcash'] > 1}
                onChange={(e) => {
-                  const files = e.target.files ? Array.from(e.target.files).slice(0, MAX_FILES[card as 'proof' | 'bill' | 'gcash']) : [];
+                  const most = MAX_FILES[card as 'proof' | 'bill' | 'gcash'];
+                  const files = e.target.files ? Array.from(e.target.files).slice(0, most) : [];
+                  setTooMany((e.target.files?.length ?? 0) > most ? most : 0);
                   if (fileRef.current) fileRef.current.value = '';
                   const add = adding.current && onAddMore;
                   adding.current = false;
@@ -365,6 +369,11 @@ export default function IntakeCard({
                type="file"
             />
             {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
+            {tooMany ? (
+               <p className="text-center text-[14px] font-semibold text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+                  {UI.tooMany(tooMany)[lang]}
+               </p>
+            ) : null}
             {busy ? (
                waitRow
             ) : seen ? (

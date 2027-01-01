@@ -121,7 +121,8 @@ function StandardTab({ tab, isActive, isBorrower, isLocked }: { tab: NavTab; isA
          </div>
          <span
             className={[
-               'w-full text-center text-md-b4 font-medium leading-[11px]',
+               // Five words in one row: at large phone text they ran into each other, so these keep their size.
+               'w-full text-center text-md-b4 font-medium leading-[11px] [-webkit-text-size-adjust:100%] [text-size-adjust:100%]',
                isLocked ? 'text-md-neutral-700' : isActive ? 'text-md-primary-900' : 'text-md-neutral-1000'
             ].join(' ')}
          >

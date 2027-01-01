@@ -94,6 +94,12 @@ describe('whose move, and the one line', () => {
       expect(both(clean)).toEqual(['app', 'All filled out correctly. The app closes this by itself. Nothing to do.']);
       expect(both({ ...clean, closes: false })).toEqual(['team', 'All filled out correctly. One of you decides.']);
    });
+   it('something missing and one paper they can’t get: the app asks, and a person still decides that one', () => {
+      expect(both({ ...missing, also: 'they say they cannot get: Where your pay arrives' })).toEqual([
+         'app',
+         'Something missing: Electric bill. The app asks them again by itself, between 8 AM and 9 PM Philippine time. Also: they say they cannot get: Where your pay arrives. One of you decides that.'
+      ]);
+   });
    it('something missing: the app asks, 2 times at most', () => {
       expect(both(missing)).toEqual([
          'app',

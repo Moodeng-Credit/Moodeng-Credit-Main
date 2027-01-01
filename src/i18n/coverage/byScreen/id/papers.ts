@@ -1,5 +1,10 @@
 // Indonesian for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'Tidak bisa? Kirim pesan untuk jadwal baru',
+   'Go to my dashboard': 'Ke dasbor saya',
+   'This code is too old': 'Kode ini sudah lama',
+   'We took the first 6. Message us to send the rest.': 'Kami ambil 6 yang pertama. Kirim pesan untuk mengirim sisanya.',
+   'We took the first 6. Please add the rest too.': 'Kami ambil 6 yang pertama. Tambahkan sisanya juga.',
    // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
    'Add everything at once': 'Tambahkan semuanya sekaligus',
    'All your screenshots, any order. We sort them.': 'Semua screenshot kamu, urutan bebas. Kami yang mengurutkan.',
@@ -160,6 +165,16 @@ export const idPapers: Record<string, string> = {
    '1 file': '1 file',
    '2 files': '2 file',
    'You told us you can’t get this': 'Kamu bilang tidak bisa dapat ini',
+   'We need a bit more from you': 'Kami masih perlu sedikit lagi darimu',
+   'One paper is not complete yet. You can add the rest right here.': 'Satu dokumen belum lengkap. Kamu bisa menambahkan sisanya di sini.',
+   'Some papers are not complete yet. You can add the rest right here.':
+      'Beberapa dokumen belum lengkap. Kamu bisa menambahkan sisanya di sini.',
+   'One paper is not complete yet.': 'Satu dokumen belum lengkap.',
+   'Some papers are not complete yet.': 'Beberapa dokumen belum lengkap.',
+   '1 file · not complete yet': '1 file · belum lengkap',
+   '2 files · not complete yet': '2 file · belum lengkap',
+   '1 file · reading it now': '1 file · sedang kami baca',
+   '2 files · reading it now': '2 file · sedang kami baca',
    'Only if the team asked you for one more.': 'Hanya jika tim memintamu mengirim satu lagi.',
    'Added ✓': 'Sudah ditambahkan ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':

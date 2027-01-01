@@ -212,6 +212,8 @@ export default function DocumentsPage({
    const [phase, setPhase] = useState<DocumentsPhase>(preview?.phase ?? 'loading');
    const [closed, setClosed] = useState<ClosedAccount | null>(preview?.closed ?? null);
    const [picked, setPicked] = useState<Picked[]>([]);
+   // They picked more than one send takes: said, with what to do about the rest.
+   const [overFull, setOverFull] = useState(false);
    const [note, setNote] = useState('');
    const [noteOpen, setNoteOpen] = useState(false);
    // The pick card's own steps: how they earn, then which document.
@@ -422,6 +424,8 @@ export default function DocumentsPage({
 
    const addFiles = (list: FileList | null) => {
       if (!list?.length) return;
+      // Never drop files quietly.
+      setOverFull(picked.length + list.length > MAX_FILES);
       const next = Array.from(list)
          .slice(0, MAX_FILES - picked.length)
          .map((file, i) => ({
@@ -607,7 +611,7 @@ export default function DocumentsPage({
    return (
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-5 pb-28">
-            <header className="relative flex h-16 items-end justify-center pb-1">
+            <header className="relative flex min-h-16 items-end justify-center pb-1 pt-3">
                <Link
                   to="/dashboard"
                   className="absolute -bottom-1.5 -left-2.5 p-2.5 text-[#594d65] dark:text-[#d9cfe6]"
@@ -615,7 +619,7 @@ export default function DocumentsPage({
                >
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                </Link>
-               <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
+               <h1 className="px-9 text-center text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
                   {phase === 'closed' ? 'Your account' : 'Proof of income'}
                </h1>
             </header>
@@ -704,7 +708,10 @@ export default function DocumentsPage({
                            <button
                               aria-label={`${REMOVE[locale]} ${p.file.name}`}
                               className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"
-                              onClick={() => setPicked((prev) => prev.filter((x) => x.key !== p.key))}
+                              onClick={() => {
+                                 setOverFull(false);
+                                 setPicked((prev) => prev.filter((x) => x.key !== p.key));
+                              }}
                               type="button"
                            >
                               <X aria-hidden="true" className="size-4" strokeWidth={3} />
@@ -758,6 +765,11 @@ export default function DocumentsPage({
                      <PickerHelp onCamera={() => cameraRef.current?.click()} place="documents" sendLink waiting />
                   ) : null}
 
+                  {overFull ? (
+                     <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]" role="alert">
+                        {`That’s ${MAX_FILES}, the most at one time. Send these first, then add the rest.`}
+                     </p>
+                  ) : null}
                   {picked.some((p) => p.warn) ? (
                      <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]">
                         One photo is too small to read. Send the full screenshot, not a preview.
@@ -1345,7 +1357,7 @@ function StepRow({ state, label }: { state: 'done' | 'active' | 'todo'; label: s
             <span className="size-7 shrink-0 rounded-full border-2 border-[#e2dcee] dark:border-[#3a2d4f]" />
          )}
          <span
-            className={`line-clamp-2 min-w-0 break-words text-[16px] leading-[21px] ${state === 'todo' ? 'text-[#a49cb5]' : 'font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]'}`}
+            className={`line-clamp-3 min-w-0 break-words text-[16px] leading-[21px] ${state === 'todo' ? 'text-[#a49cb5]' : 'font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]'}`}
          >
             {label}
          </span>

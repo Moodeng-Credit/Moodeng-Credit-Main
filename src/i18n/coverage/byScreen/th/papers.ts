@@ -1,5 +1,10 @@
 // Thai for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'ไม่ว่างใช่ไหม ส่งข้อความหาเราเพื่อนัดเวลาใหม่',
+   'Go to my dashboard': 'ไปที่แดชบอร์ดของฉัน',
+   'This code is too old': 'รหัสนี้หมดอายุแล้ว',
+   'We took the first 6. Message us to send the rest.': 'เราเก็บ 6 ไฟล์แรกไว้ ส่งข้อความหาเราเพื่อส่งที่เหลือ',
+   'We took the first 6. Please add the rest too.': 'เราเก็บ 6 ไฟล์แรกไว้ กรุณาเพิ่มที่เหลือด้วย',
    // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
    'Add everything at once': 'เพิ่มทั้งหมดในครั้งเดียว',
    'All your screenshots, any order. We sort them.': 'ภาพหน้าจอทั้งหมดของคุณ เรียงอย่างไรก็ได้ เราจะจัดให้',
@@ -155,6 +160,15 @@ export const thPapers: Record<string, string> = {
    '1 file': '1 ไฟล์',
    '2 files': '2 ไฟล์',
    'You told us you can’t get this': 'คุณบอกเราว่าหาสิ่งนี้ไม่ได้',
+   'We need a bit more from you': 'เรายังต้องการจากคุณอีกนิด',
+   'One paper is not complete yet. You can add the rest right here.': 'มีเอกสารหนึ่งอย่างที่ยังไม่ครบ เพิ่มส่วนที่เหลือได้ที่นี่เลย',
+   'Some papers are not complete yet. You can add the rest right here.': 'มีเอกสารบางอย่างที่ยังไม่ครบ เพิ่มส่วนที่เหลือได้ที่นี่เลย',
+   'One paper is not complete yet.': 'มีเอกสารหนึ่งอย่างที่ยังไม่ครบ',
+   'Some papers are not complete yet.': 'มีเอกสารบางอย่างที่ยังไม่ครบ',
+   '1 file · not complete yet': '1 ไฟล์ · ยังไม่ครบ',
+   '2 files · not complete yet': '2 ไฟล์ · ยังไม่ครบ',
+   '1 file · reading it now': '1 ไฟล์ · กำลังอ่านอยู่',
+   '2 files · reading it now': '2 ไฟล์ · กำลังอ่านอยู่',
    'Only if the team asked you for one more.': 'เฉพาะเมื่อทีมขอเพิ่มอีกหนึ่งอย่าง',
    'Added ✓': 'เพิ่มแล้ว ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':

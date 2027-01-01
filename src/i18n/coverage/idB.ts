@@ -1009,8 +1009,8 @@ export const indonesianCoverageB: Record<string, string> = {
       'Cari di bawah, atau telusuri topiknya. Di setiap jawaban, kamu bisa menghubungi orang sungguhan dengan satu ketukan.',
    'Search help — wallet, cash out, verify…': 'Cari bantuan — dompet, cairkan dana, verifikasi…',
    'Message the Moodeng team': 'Kirim pesan ke tim Moodeng',
-   'Payouts, verification, wallets, repayments — anything. We answer here and by email, so you will not miss the reply.':
-      'Pencairan, verifikasi, dompet, pembayaran kembali — apa saja. Kami menjawab di sini dan lewat email, jadi kamu tidak akan melewatkan balasannya.',
+   'Payouts, verification, wallets, repayments — anything. A real person answers you on Messenger.':
+      'Pencairan, verifikasi, dompet, pembayaran kembali — apa saja. Orang sungguhan akan menjawabmu di Messenger.',
    'Start a conversation': 'Mulai percakapan',
    'We usually reply within a few hours.': 'Kami biasanya membalas dalam beberapa jam.',
    Results: 'Hasil',

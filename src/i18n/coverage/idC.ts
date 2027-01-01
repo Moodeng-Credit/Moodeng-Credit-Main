@@ -924,8 +924,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Using USDC on Moodeng Credit': 'Menggunakan USDC di Moodeng Credit',
 
    // src/views/support/components/NeedMoreHelp.tsx
-   'Message the team and a real person will reply — here and by email.':
-      'Kirim pesan ke tim, dan orang sungguhan akan membalas — di sini dan lewat email.',
+   'Message the team and a real person will reply on Messenger.': 'Kirim pesan ke tim, dan orang sungguhan akan membalas di Messenger.',
    'Get In Touch': 'Hubungi kami',
 
    // src/views/transactions/TransactionDetail.tsx

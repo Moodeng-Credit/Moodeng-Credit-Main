@@ -56,7 +56,7 @@ export function ConnectHero({
    return (
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
-         <div className={alone ? 'flex flex-col gap-3' : 'flex items-end gap-1'}>
+         <div className={alone ? 'flex flex-col gap-3' : 'flex flex-wrap items-end gap-1'}>
             {scene ??
                film ??
                (image ? (
@@ -68,8 +68,10 @@ export function ConnectHero({
                      src={image}
                   />
                ) : null)}
+            {/* No thick bottom edge: that is what our buttons have, and people tapped her words (30 days to 2027-01-01).
+                With large text a long word does not fit beside her: then the words go under her (min-w-min + wrap). */}
             <div
-               className={`connect-bubble-in relative ${alone ? '' : small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
+               className={`connect-bubble-in relative ${alone ? '' : small ? 'mb-1.5' : 'mb-5'} min-w-min flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left dark:border-[#3a2d4f]`}
             >
                {alone ? null : (
                   <span
@@ -77,7 +79,7 @@ export function ConnectHero({
                      className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
                   />
                )}
-               <h3 className="relative text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
+               <h3 className="relative text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff] max-[339px]:text-[18px] max-[339px]:leading-[22px]">
                   {title}
                </h3>
                {subtitle ? (
@@ -116,7 +118,8 @@ export function StepTrail({ steps, current }: { steps: string[]; current: number
          aria-label={
             current >= steps.length ? `All ${steps.length} steps done` : `Step ${current + 1} of ${steps.length}: ${steps[current]}`
          }
-         className={`flex w-full items-start justify-between ${many ? 'max-[359px]:-mx-2 max-[359px]:w-[calc(100%+16px)]' : ''}`}
+         // The names under the circles keep their size: with large text they printed over each other. Read out in full above.
+         className={`flex w-full items-start justify-between [-webkit-text-size-adjust:100%] [text-size-adjust:100%] ${many ? 'max-[359px]:-mx-2 max-[359px]:w-[calc(100%+16px)]' : ''}`}
       >
          {steps.map((label, index) => {
             const done = index < current;
@@ -185,7 +188,8 @@ export function OptionCard({
    disabled,
    done,
    doneLabel = 'Confirmed',
-   onDoneTap
+   onDoneTap,
+   main = false
 }: {
    icon: ReactNode;
    title: string;
@@ -200,11 +204,24 @@ export function OptionCard({
    doneLabel?: string;
    // A tap on the green "done" card: the screen points at what to do next (see ContactsStep).
    onDoneTap?: () => void;
+   /** The one thing to do on this screen: drawn as the filled button, not as one of a few choices. */
+   main?: boolean;
 }) {
    if (done) {
       return <DoneOptionCard doneLabel={doneLabel} onTap={onDoneTap} title={title} />;
    }
-   return <OpenOptionCard badge={badge} disabled={disabled} href={href} icon={icon} onClick={onClick} subtitle={subtitle} title={title} />;
+   return (
+      <OpenOptionCard
+         badge={badge}
+         disabled={disabled}
+         href={href}
+         icon={icon}
+         onClick={onClick}
+         subtitle={subtitle}
+         title={title}
+         main={main}
+      />
+   );
 }
 
 // Green "done" card. PostHog (Nov 2026): 13 people a week tapped it and nothing happened, so the
@@ -237,8 +254,10 @@ function OpenOptionCard({
    subtitle,
    onClick,
    href,
-   disabled
+   disabled,
+   main = false
 }: {
+   main?: boolean;
    icon: ReactNode;
    title: string;
    badge?: string;
@@ -248,24 +267,31 @@ function OpenOptionCard({
    disabled?: boolean;
 }) {
    const cardClass =
-      'flex min-h-[88px] w-full items-center gap-3 rounded-[18px] border-2 border-b-[5px] px-4 py-3 text-left transition duration-100 ease-out hover:brightness-[0.98] active:translate-y-[3px] active:border-b-2 disabled:cursor-not-allowed disabled:opacity-60 border-[#7661f9] border-b-[#4a35c9] bg-[#f8f1ff] dark:bg-[#221a31]';
+      'flex min-h-[88px] w-full items-center gap-3 rounded-[18px] border-2 border-b-[5px] px-4 py-3 text-left transition duration-100 ease-out hover:brightness-[0.98] active:translate-y-[3px] active:border-b-2 disabled:cursor-not-allowed disabled:opacity-60 border-[#7661f9] border-b-[#4a35c9] ' +
+      (main ? 'bg-[#6b55f7]' : 'bg-[#f8f1ff] dark:bg-[#221a31]');
    const cardStyle = undefined;
    const body = (
       <>
-         <span className="grid size-11 shrink-0 place-items-center">{icon}</span>
+         <span className={`grid size-11 shrink-0 place-items-center ${main ? 'rounded-full bg-white dark:!bg-white' : ''}`}>{icon}</span>
          <span className="flex min-w-0 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-2">
-               <span className="text-[20px] font-bold leading-[24px] text-[#6b55f7] dark:text-[#b4a6ff]">{title}</span>
+               <span className={`text-[20px] font-bold leading-[24px] ${main ? 'text-white' : 'text-[#6b55f7] dark:text-[#b4a6ff]'}`}>
+                  {title}
+               </span>
                {badge ? (
                   <span
-                     className="rounded-br-[12px] rounded-tl-[12px] rounded-tr-[12px] px-2 py-0.5 text-[12px] font-semibold leading-[16px] text-white"
-                     style={{ background: FIGMA.purple }}
+                     className={`rounded-br-[12px] rounded-tl-[12px] rounded-tr-[12px] px-2 py-0.5 text-[12px] font-semibold leading-[16px] ${main ? 'text-[#4b36d6] dark:!text-[#4b36d6]' : 'text-white'}`}
+                     style={{ background: main ? '#fff' : FIGMA.purple }}
                   >
                      {badge}
                   </span>
                ) : null}
             </span>
-            {subtitle ? <span className="text-[14px] leading-[18px] text-[#6b55f7]/85 dark:text-[#c9bdff]">{subtitle}</span> : null}
+            {subtitle ? (
+               <span className={`text-[14px] leading-[18px] ${main ? 'text-white' : 'text-[#6b55f7]/85 dark:text-[#c9bdff]'}`}>
+                  {subtitle}
+               </span>
+            ) : null}
          </span>
       </>
    );

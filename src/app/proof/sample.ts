@@ -96,6 +96,41 @@ export const PROOF_PAGE_SENT_SAMPLE: ProofPagePreview = {
    }
 };
 
+// Sent and read: a history of a few hours, a bill that is fine, and one paper she told us she can't get. Made up.
+const MARIA_SENT = {
+   first_name: 'Maria',
+   message: null,
+   stage: 'submitted' as const,
+   ask_again: null,
+   papers_rule: true,
+   file_counts: { papers_history: 2, papers_bill: 3 },
+   answers: { papers_pay_lands: { text: 'My pay is in cash', missing: true } },
+   items: [
+      {
+         id: 'papers_history',
+         kind: 'proof' as const,
+         label: 'One month of GCash or bank history',
+         hint: 'Every day of the last 30 days, all pages'
+      },
+      { id: 'papers_bill', kind: 'proof' as const, label: 'The prescription or hospital bill', hint: null },
+      { id: 'papers_pay_lands', kind: 'proof' as const, label: 'Where your pay arrives', hint: null }
+   ]
+};
+const sentRows = (history: 'ok' | 'more' | 'reading', over: Partial<ProofPagePreview> = {}): ProofPagePreview => ({
+   stage: 'submitted',
+   canAdd: true,
+   request: { ...MARIA_SENT, rows: { papers_history: history, papers_bill: 'ok', papers_pay_lands: 'told' } },
+   ...over
+});
+/** The history is not enough: /proof-preview/sent-more. With ?row=short_history-gap: signed in, so the card names the days. */
+export const PROOF_PAGE_SENT_MORE_SAMPLE = sentRows('more');
+/** The same on a link that takes nothing after the send (the papers rule's own): /proof-preview/sent-more-closed. */
+export const PROOF_PAGE_SENT_MORE_CLOSED_SAMPLE = sentRows('more', { canAdd: false });
+/** Everything is enough: /proof-preview/sent-ok. */
+export const PROOF_PAGE_SENT_OK_SAMPLE = sentRows('ok');
+/** The history is being read: /proof-preview/sent-reading. */
+export const PROOF_PAGE_SENT_READING_SAMPLE = sentRows('reading', { reading: true });
+
 // Betting we accepted before, new betting now (migration 20261223150000): /proof-preview/betting and /proof-preview/promise.
 export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
    stage: 'open',

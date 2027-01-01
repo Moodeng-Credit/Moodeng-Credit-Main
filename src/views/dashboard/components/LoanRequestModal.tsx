@@ -4107,8 +4107,7 @@ export default function LoanRequestModal({
                                                       ? 'Message us to help write this in English'
                                                       : 'Message us for help wording this'
                                                 }
-                                                context={{ page: 'Loan request', step: 'loan-reason' }}
-                                                topic={`Loan reason flagged (${liveReasonCheck.category || reasonQuality.code || 'weak'}): "${reason}"`}
+                                                topic={`Please help me word my loan reason: "${reason}"`}
                                              />
                                           </div>
                                        );
@@ -4229,6 +4228,11 @@ export default function LoanRequestModal({
                         ) : null}
                         {/* Deliberately not aria-disabled: the button *does* act — it explains why it
                             can't submit yet. Point screen readers at that explanation instead. */}
+                        {/* Stays on the screen: on a small phone it was under the fold and nothing said so. Not while the keyboard is up. */}
+                        <div
+                           className="sticky -bottom-5 z-10 -mx-5 -mb-5 bg-md-neutral-100 px-5 pb-4 pt-3 [@media(max-height:430px)]:static"
+                           data-testid="loan-form-main"
+                        >
                         {sendsNow ? (
                            <SlideAcross
                               busy={working}
@@ -4263,6 +4267,7 @@ export default function LoanRequestModal({
                            )}
                         </button>
                         )}
+                        </div>
                      </>
                   )}
                </form>

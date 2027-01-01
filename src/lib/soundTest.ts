@@ -36,10 +36,12 @@ export const checkSoundTest = async (token: string, wav: Blob, tries: number): P
    try {
       const path = `${token}/soundtest-${crypto.randomUUID()}.wav`;
       const supabase = getSupabaseBrowserClient();
-      const { error } = await supabase.storage.from('pre-screenings').upload(path, wav, { contentType: 'audio/wav', upsert: false });
-      if (error) return 'skip';
+      // One clock over both: with no signal the upload itself could wait for ever under "Checking your sound…".
+      const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 15000));
+      const upload = supabase.storage.from('pre-screenings').upload(path, wav, { contentType: 'audio/wav', upsert: false });
+      const up = await Promise.race([upload, timeout]);
+      if (!up || up.error) return 'skip';
       const call = supabase.functions.invoke('check-loan-input', { body: { kind: 'prescreen_sound_test', token, path, tries } });
-      const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 12000));
       const result = (await Promise.race([call, timeout])) as { data?: { heard?: unknown } | null } | null;
       const heard = result?.data?.heard;
       return heard === 'ok' || heard === 'none' || heard === 'hard' ? heard : 'skip';
@@ -55,7 +57,7 @@ const lang = (locale: string): Lang => (locale === 'fil' || locale === 'id' ? lo
 export const SOUND_LINE = 'Hello, one, two, three, I am ready.';
 
 export const SOUND_COPY: Record<
-   'title' | 'ask' | 'start' | 'listening' | 'checking' | 'ok' | 'none' | 'hard' | 'again' | 'goOn',
+   'title' | 'ask' | 'start' | 'asking' | 'allow' | 'listening' | 'checking' | 'ok' | 'none' | 'hard' | 'again' | 'goOn',
    Record<Lang, string>
 > = {
    title: { en: 'First, a quick sound test', fil: 'Una, mabilis na sound test', id: 'Pertama, tes suara singkat' },
@@ -65,6 +67,12 @@ export const SOUND_COPY: Record<
       id: 'Dekatkan HP ke mulut. Ketuk tombol lalu ucapkan:'
    },
    start: { en: 'Start sound test', fil: 'Simulan ang sound test', id: 'Mulai tes suara' },
+   asking: { en: 'Turning on your microphone…', fil: 'Binubuksan ang mic…', id: 'Menyalakan mikrofonmu…' }, // FIL: native check
+   allow: {
+      en: 'Tap Allow if your phone asks.',
+      fil: 'I-tap ang Allow kung magtanong ang phone mo.',
+      id: 'Ketuk Izinkan jika HP-mu bertanya.'
+   }, // FIL: native check
    listening: { en: 'Listening… say it now', fil: 'Nakikinig… sabihin na', id: 'Mendengarkan… ucapkan sekarang' },
    checking: { en: 'Checking your sound…', fil: 'Chine-check ang sound mo…', id: 'Memeriksa suaramu…' },
    ok: { en: 'I can hear you clearly.', fil: 'Malinaw kitang naririnig.', id: 'Suaramu terdengar jelas.' },

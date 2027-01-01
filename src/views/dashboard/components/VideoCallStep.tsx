@@ -370,11 +370,12 @@ export default function VideoCallStep({
 // confirm button opens. Also on ConnectStep's "See you on the call" screen.
 export function ConfirmLaterNotice() {
    return (
-      <div className="flex w-full items-start gap-2.5 rounded-[14px] border-2 border-[#f5b83d] bg-[#fff8e6] px-3 py-3 text-left">
+      // Words, not a box with an outline: people tapped it to confirm (30 days to 2027-01-01).
+      <div className="flex w-full items-start gap-2.5 px-1 text-left">
          <AlarmClock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[#c27c00]" strokeWidth={2.2} />
          <span className="flex flex-col gap-0.5">
-            <b className="text-[14px] leading-[19px] text-[#7a4b00]">Confirm 1 hour before your call</b>
-            <span className="text-[13px] leading-[18px] text-[#7a4b00]">
+            <b className="text-[14px] leading-[19px] text-[#7a4b00] dark:text-[#ffd27a]">Confirm 1 hour before your call</b>
+            <span className="text-[13px] leading-[18px] text-[#7a4b00] dark:text-[#ffd27a]">
                We&apos;ll message you 1 hour before. Tap “I&apos;ll be there” then, or the call is cancelled.
             </span>
          </span>

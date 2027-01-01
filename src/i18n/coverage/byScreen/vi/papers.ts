@@ -1,5 +1,10 @@
 // Vietnamese for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viPapers: Record<string, string> = {
+   'Can’t make it? Message us for a new time': 'Bạn bận? Nhắn cho chúng tôi để đổi giờ',
+   'Go to my dashboard': 'Đến trang của tôi',
+   'This code is too old': 'Mã này đã hết hạn',
+   'We took the first 6. Message us to send the rest.': 'Chúng tôi lấy 6 tệp đầu tiên. Nhắn cho chúng tôi để gửi phần còn lại.',
+   'We took the first 6. Please add the rest too.': 'Chúng tôi lấy 6 tệp đầu tiên. Hãy thêm phần còn lại nữa.',
    // All papers at once, sorted (2026-12-31). Not yet checked by a native speaker.
    'Add everything at once': 'Thêm tất cả một lần',
    'All your screenshots, any order. We sort them.': 'Mọi ảnh chụp màn hình, thứ tự nào cũng được. Chúng tôi sẽ sắp xếp.',
@@ -164,6 +169,16 @@ export const viPapers: Record<string, string> = {
    '1 file': '1 tệp',
    '2 files': '2 tệp',
    'You told us you can’t get this': 'Bạn đã cho biết bạn không lấy được cái này',
+   'We need a bit more from you': 'Chúng tôi cần thêm một chút từ bạn',
+   'One paper is not complete yet. You can add the rest right here.': 'Một giấy tờ chưa đủ. Bạn có thể thêm phần còn lại ngay tại đây.',
+   'Some papers are not complete yet. You can add the rest right here.':
+      'Một số giấy tờ chưa đủ. Bạn có thể thêm phần còn lại ngay tại đây.',
+   'One paper is not complete yet.': 'Một giấy tờ chưa đủ.',
+   'Some papers are not complete yet.': 'Một số giấy tờ chưa đủ.',
+   '1 file · not complete yet': '1 tệp · chưa đủ',
+   '2 files · not complete yet': '2 tệp · chưa đủ',
+   '1 file · reading it now': '1 tệp · đang đọc',
+   '2 files · reading it now': '2 tệp · đang đọc',
    'Only if the team asked you for one more.': 'Chỉ khi đội ngũ yêu cầu bạn gửi thêm.',
    'Added ✓': 'Đã thêm ✓',
    'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':

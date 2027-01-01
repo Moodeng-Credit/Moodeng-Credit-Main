@@ -712,6 +712,9 @@ export const UI = {
    tooBig: t('Too big', 'Masyadong malaki'),
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),
    badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng photo (JPG o PNG) o PDF.'),
+   /** More files than the card holds: never dropped without a word. */
+   tooMany: (n: number) =>
+      t(`You can add ${n} here. We took the first ${n}.`, `${n} lang ang puwede rito. Kinuha namin ang unang ${n}.`), // FIL: native check
    bigFile: t('That file is too big. Send a screenshot instead.', 'Masyadong malaki ang file. Screenshot na lang.'),
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
    fromWhat: t('From what?', 'Galing saan?'),
