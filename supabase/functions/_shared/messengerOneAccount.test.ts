@@ -10,6 +10,8 @@ Deno.test('alert names both accounts and the Facebook', () => {
    assert(text.includes('(Facebook: Some Name)'));
    assert(text.includes('@firstacct (approved)'));
    assert(text.includes('/admin/user/user-abcd-efgh'));
+   // The link the second post used to bring.
+   assert(text.endsWith('The first account: https://moodeng.app/admin/user/owner-1234-5678'));
 });
 
 Deno.test('reply in Filipino when they chose it, English otherwise', () => {

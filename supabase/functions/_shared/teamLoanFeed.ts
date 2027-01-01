@@ -157,6 +157,23 @@ const editRequestCard = async (svc: SupabaseClient, loan: TeamFeedLoan, lender: 
    }
 };
 
+/**
+ * Does the request have its card in the team group (loan-request-lender-suggestions)? state-events-dispatch writes
+ * "✅ FUNDED by …" on it, and on the request in Approvals & Risk, so a third post says nothing new. Unreadable = no: the
+ * post goes out, a funded loan is never told to nobody.
+ */
+const hasBoardCard = async (svc: SupabaseClient, loanId: string): Promise<boolean> => {
+   try {
+      const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'team_group_chat_id').maybeSingle();
+      const chatId = (chat?.value as string | undefined)?.trim();
+      if (!chatId) return false;
+      const { data, error } = await svc.from('admin_message_refs').select('id').eq('kind', 'loan').eq('ref_id', loanId).eq('channel', 'telegram').eq('chat_id', chatId).limit(1);
+      return !error && Boolean(data?.length);
+   } catch {
+      return false;
+   }
+};
+
 /** "💰 Loan funded" → the request card on #loans Discord (or a post of its own) + admin Telegram. Never throws. */
 export const postLoanFundedToTeam = async (svc: SupabaseClient, loanId: string): Promise<boolean> => {
    try {
@@ -196,8 +213,8 @@ export const postLoanFundedToTeam = async (svc: SupabaseClient, loanId: string):
          { prefer: ['DISCORD_REQUESTS_WEBHOOK_URL'], ref: { svc, kind: 'loan', refId: loan.id } }
       ));
 
-      let telegramOk = false;
-      const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
+      let telegramOk = await hasBoardCard(svc, loan.id);
+      const { data: chat } = telegramOk ? { data: null } : await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
       if (chat?.value) {
          telegramOk = await sendTelegramMessage(chat.value as string, lines.join('\n'), {
             inlineKeyboard: [[{ text: 'View loan', url }]]

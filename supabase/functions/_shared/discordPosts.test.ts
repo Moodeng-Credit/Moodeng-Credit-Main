@@ -201,6 +201,19 @@ Deno.test('funded: no card, a failed edit, only a payment warning, or paid alrea
    for (const refs of [[], [ref('💸 New loan request')]]) assertEquals((await funded(scene(refs))).telegram.length, 1);
 });
 
+Deno.test('funded: the card in the team group says it, so Telegram gets no third post; no such card = the post', async () => {
+   const told = async (chat: string) => {
+      const svc = scene([ref('💸 New loan request'), ref('x', { channel: 'telegram', chat_id: chat, message_id: '5', webhook_key: null })]);
+      svc.rows.telegram_bot_settings.push({ key: 'team_group_chat_id', value: '-200' });
+      const { telegram } = await funded(svc);
+      return [telegram.length, svc.rows.loan_notifications.length];
+   };
+   // Claimed either way: it never comes later.
+   assertEquals(await told('-200'), [0, 1]);
+   // Only the card in Approvals & Risk: that one is stamped without a sound, so the post still goes.
+   assertEquals(await told('-100'), [1, 1]);
+});
+
 Deno.test('the payment link is added once, and never without a payment', () => {
    const card = { embeds: [{ title: 'a', description: 'b' }] };
    const once = withPaymentLink(card, 'https://basescan.org/tx/1');
