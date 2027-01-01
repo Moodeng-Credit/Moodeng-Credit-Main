@@ -39,6 +39,7 @@ import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { pickedPurpose } from '@/app/admin/scorecard/emmaChecklist';
+import { familyText } from '@/app/admin/scorecard/householdBudget';
 import StuckLine from '@/app/admin/stuck/StuckLine';
 import TeamNotes from '@/app/admin/TeamNotes';
 import { noteRecentPerson } from '@/app/admin/trail/recentPeople';
@@ -125,6 +126,7 @@ import {
 } from '@/app/admin/user/userDossierModel';
 import WaitingForYou from '@/app/admin/user/WaitingForYou';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
+import { familyPeopleFrom } from '@/lib/familyPeople';
 
 import { familyChangeLine } from '../../../../supabase/functions/_shared/familyChange';
 import { saidPayText } from '../../../../supabase/functions/_shared/saidPay';
@@ -884,6 +886,7 @@ function Income({ d }: { d: Dossier }) {
    const job = jobText(d);
    const payday = paydayText(d);
    const payslips = payslipText(d);
+   const family = familyPeopleFrom(u.family);
    const empty = !job && !payday && !payslips && !u.monthly_income && !u.income_type && !u.about_age;
    return (
       <Card flat title="Work and income">
@@ -898,7 +901,7 @@ function Income({ d }: { d: Dossier }) {
          <Row label="About them">{u.income_description}</Row>
          <Row label="Age / kids">
             {u.about_age || u.about_kids
-               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_kids && u.about_kids_in_school != null ? ` (${u.about_kids_in_school} in school)` : ''}${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
+               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 && !family ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_kids && u.about_kids_in_school != null ? ` (${u.about_kids_in_school} in school)` : ''}${family ? ` · ${familyText(family)}` : u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
          <Row label="Lives with someone on Moodeng">

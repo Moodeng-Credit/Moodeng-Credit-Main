@@ -6,6 +6,8 @@ import {
    type Answer,
    baseNetwork,
    clientId,
+   directPaidPost,
+   directWaitingPost,
    queryOf,
    type Refill,
    refilledPost,
@@ -329,4 +331,46 @@ Deno.test('the test of the refill only reads, and says what would stop a withdra
    });
    assertEquals([rule.key?.ok, rule.withdrawByCode], [true, false]);
    assertEquals(await testRefill({} as never, { linked: false }), { linked: false, key: null, withdrawByCode: null, base: null });
+});
+
+Deno.test(
+   'straight from Binance: the USDC is withdrawn to the wallet on the borrower’s loan, and the team is told she is paid',
+   async () => {
+      const HER = '0x00000000000000000000000000000000000000a1';
+      const w = world({ dest: 'borrower', to_wallet: HER });
+      assertEquals((await w.run()).state, 'withdrawing');
+      // The same swap, and the withdrawal goes to HER wallet, on Base, never to the float.
+      assertEquals(w.asked('/sapi/v1/capital/withdraw/apply')[0].params, {
+         coin: 'USDC',
+         network: 'BASE',
+         address: HER,
+         amount: '33.29',
+         withdrawOrderId: clientId(ORDER, 0),
+         walletType: 1
+      });
+      w.binance['/sapi/v1/capital/withdraw/history'] = () => ({
+         status: 200,
+         body: [{ withdrawOrderId: clientId(ORDER, 0), status: 6, txId: `0x${'b'.repeat(64)}` }]
+      });
+      assertEquals((await w.run(T + 300_000)).state, 'withdrawn');
+      assertEquals(w.posts, ['💸 Paid from Binance · Maria Santos']);
+      assertEquals(w.asked('/sapi/v1/capital/withdraw/apply').length, 1);
+   }
+);
+
+Deno.test('straight from Binance with no wallet on the refill: nothing is withdrawn anywhere', async () => {
+   const w = world({ state: 'converted', usdc: 33.29, dest: 'borrower', to_wallet: null });
+   await w.run();
+   assertEquals([w.asked('/sapi/v1/capital/withdraw/apply').length, w.row.last_error], [0, 'no_wallet']);
+   // The team hears that she is NOT paid yet, in those words.
+   assertEquals(w.posts, ['⚠️ Payment from Binance waiting · Maria Santos']);
+});
+
+Deno.test('the posts for a payment straight from Binance never read as if she were paid when she is not', () => {
+   assertEquals(directPaidPost('Maria Santos', 33.29, null).includes('straight to their Moodeng wallet'), true);
+   const waiting = directWaitingPost('Maria Santos', 33.3, 'no_usdc', false);
+   assertEquals(waiting.includes('is not paid yet') && waiting.includes('every 5 minutes'), true);
+   const person = directWaitingPost('Maria Santos', 33.3, 'the withdrawal was refused', true);
+   assertEquals(person.split('\n')[0], '🧑‍🔧 Payment from Binance needs a person · Maria Santos');
+   assertEquals(person.includes('is NOT paid unless Binance shows the withdrawal'), true);
 });

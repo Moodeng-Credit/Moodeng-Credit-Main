@@ -246,6 +246,12 @@ export const filSignup: Record<string, string> = {
    'Use Base Account to connect': 'Gamitin ang Base Account para i-connect ang',
    'Moodeng needs to confirm the saved wallet before you borrow or repay.':
       'Kailangang i-confirm ng Moodeng ang naka-save na wallet bago ka humiram o magbayad.',
+   // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
+   'Use email': 'Gamitin ang email',
+   'Please type your email. A phone number works only for logging in.':
+      'Pakilagay ang email mo. Pang-log in lang ang phone number.',
+   'Google sign-in did not finish. Try again, or get a code by email.':
+      'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa email.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':
       'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa phone o email.',
    'Or open in Chrome': 'O buksan sa Chrome',

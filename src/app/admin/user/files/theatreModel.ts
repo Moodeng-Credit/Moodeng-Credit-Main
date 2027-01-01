@@ -58,6 +58,8 @@ export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; k
       none: 'No amount marked on this page.'
    },
    gambling: { groups: ['history'], kinds: ['betting'], none: 'No betting marked on this page.' },
+   // Their own answers: the row has no paper to open (useRowPapers.ts).
+   family: { groups: [], kinds: [], none: 'Nothing about family marked on this page.' },
    left: {
       groups: ['pay', 'bill', 'history'],
       kinds: ['net_pay', 'deductions', 'pay_in', 'bill_total', 'bill_month', 'loan', 'late', 'big_out'],

@@ -31,11 +31,11 @@ const sign = async (secret: string, query: string): Promise<string> => {
    return [...mac].map((b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-/** The owner's BUY orders on Binance P2P since `sinceMs`. Throws with the reason in words. */
-export const readHistory = async (sinceMs: number, now = Date.now()): Promise<BinanceOrder[]> => {
+/** The owner's orders on Binance P2P since `sinceMs`: the ones bought (a borrower paying in) or sold (cashing out). Throws with the reason in words. */
+export const readHistory = async (sinceMs: number, now = Date.now(), tradeType: 'BUY' | 'SELL' = 'BUY'): Promise<BinanceOrder[]> => {
    const k = keys();
    if (!k) throw new Error('No Binance key is set.');
-   const query = historyQuery(sinceMs, now);
+   const query = historyQuery(sinceMs, now, tradeType);
    const signature = await sign(k.secret, query);
    let last = 'Binance did not answer.';
    for (const host of HOSTS) {

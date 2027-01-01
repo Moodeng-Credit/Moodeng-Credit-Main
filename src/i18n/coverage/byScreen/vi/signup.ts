@@ -483,6 +483,12 @@ export const viSignup: Record<string, string> = {
    'Need help?': 'Cần trợ giúp?',
    'Use phone number': 'Dùng số điện thoại',
    'Use phone or email': 'Dùng số điện thoại hoặc email',
+   // New accounts by text code are off (phoneAuth.ts, SMS_SIGNUP_ON). Drafts: a native speaker has not read them.
+   'Use email': 'Dùng email',
+   'Please type your email. A phone number works only for logging in.':
+      'Vui lòng nhập email. Số điện thoại chỉ dùng để đăng nhập.',
+   'Google sign-in did not finish. Try again, or get a code by email.':
+      'Đăng nhập bằng Google chưa hoàn tất. Thử lại, hoặc nhận mã qua email.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':
       'Đăng nhập bằng Google chưa hoàn tất. Thử lại, hoặc nhận mã qua điện thoại hoặc email.',
    'Sign up to Moodeng': 'Đăng ký Moodeng',

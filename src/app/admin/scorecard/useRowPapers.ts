@@ -19,7 +19,8 @@ const IDLE_MS = 2000;
 const NO_IDLE_MS = 300;
 /** These say something was seen, so there may be a paper to look at. */
 const SEEN: ReadonlySet<EvidenceRow['state']> = new Set(['covered', 'partly', 'ask', 'found']);
-export const mayHavePaper = (r: EvidenceRow): boolean => SEEN.has(r.state);
+/** The family row is their own answers: there is no paper behind it. */
+export const mayHavePaper = (r: EvidenceRow): boolean => r.key !== 'family' && SEEN.has(r.state);
 
 /** The window's id: the row's button says that it opens it. */
 export const PAPER_WINDOW_ID = 'paper-window';

@@ -118,7 +118,8 @@ export function MoneyLeftBlock({
          {h.payMonth != null && h.leftAfterBills != null ? (
             <AfterBills
                about={h.payAbout}
-               of={`of ${fromPay(h, h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}, before the family`}
+               // With the "Your family" card their own school figure is off already (householdBudget.ts): said, so the box below adds up.
+               of={`of ${fromPay(h, h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}, ${h.family?.schoolPhp ? 'after school, before the basics' : 'before the family'}`}
                php={h.leftAfterBills}
                tone={h.leftAfterBills < 0 ? 'butter' : 'rice'}
             />

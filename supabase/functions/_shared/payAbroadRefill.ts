@@ -45,9 +45,12 @@ export type Refill = {
    alerted_at: string | null;
    needs_person_at: string | null;
    updated_at: string;
+   /** Where the USDC is withdrawn to: the float (which paid the borrower already), or the borrower's own wallet, straight. */
+   dest?: 'float' | 'borrower';
+   to_wallet?: string | null;
 };
 const FIELDS =
-   'id, order_id, usdt, state, quote_id, quote_valid_until, convert_order_id, usdc, withdraw_client_id, withdraw_amount, withdraw_wallet, withdraw_id, withdraw_tx, withdraw_asked_at, attempts, last_error, alerted_at, needs_person_at, updated_at';
+   'dest, to_wallet, id, order_id, usdt, state, quote_id, quote_valid_until, convert_order_id, usdc, withdraw_client_id, withdraw_amount, withdraw_wallet, withdraw_id, withdraw_tx, withdraw_asked_at, attempts, last_error, alerted_at, needs_person_at, updated_at';
 
 // deno-lint-ignore no-explicit-any
 export type Answer = { status: number; body?: any; error?: string };
@@ -114,6 +117,7 @@ export const refused = (a: Answer): string | null => {
 /** Why a refill waits, in the team's words. */
 export const refillWhy = (why: string): string => {
    if (why === 'no_float') return 'no float wallet is set';
+   if (why === 'no_wallet') return 'the loan has no usable wallet';
    if (why === 'travel_rule')
       return 'Binance asks its travel-rule questions for withdrawals from this account, so the USDC is swapped and waits in Binance: withdraw it by hand';
    if (why === 'no_base') return 'Binance does not list a Base network for USDC that we can be sure of';
@@ -127,6 +131,28 @@ export const refillWhy = (why: string): string => {
 };
 
 const usd = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
+
+/** Binance paid the borrower straight. Its first line is the rule in team_post_rules. */
+export const directPaidPost = (name: string, usdc: number, tx: string | null): string =>
+   [
+      `💸 Paid from Binance · ${name}`,
+      `${name}’s USDT was swapped in Binance, and ${usd(usdc)} USDC is on its way straight to their Moodeng wallet (Binance takes its sending fee from it).`,
+      ...(tx ? [`https://basescan.org/tx/${tx}`] : [])
+   ].join('\n');
+
+/** The borrower is NOT paid yet, and why; or a person must look. */
+export const directWaitingPost = (name: string, usdt: number, why: string, person: boolean): string =>
+   person
+      ? [
+           `🧑‍🔧 Payment from Binance needs a person · ${name}`,
+           `We cannot tell how a step ended for the ${usd(usdt)} that should reach ${name}: ${why}.`,
+           `Nothing more is asked of Binance for this payment. ${name} is NOT paid unless Binance shows the withdrawal: look there (Convert history, Withdrawal history) and finish it by hand.`
+        ].join('\n')
+      : [
+           `⚠️ Payment from Binance waiting · ${name}`,
+           `${name} is not paid yet: ${refillWhy(why)}.`,
+           'It is tried again every 5 minutes. Or send the USDC from Binance by hand, on Base, to the wallet on the order.'
+        ].join('\n');
 
 export const refilledPost = (name: string, usdc: number, tx: string | null): string =>
    [
@@ -202,6 +228,8 @@ const step = async (
 ): Promise<'again' | 'wait'> => {
    const now = deps.now();
    const iso = new Date(now).toISOString();
+   /** Binance pays the borrower straight (no float in between): the words to the team say so. */
+   const direct = r.dest === 'borrower';
    /** Compare-and-set on the state we read: two runs at once cannot both move a refill. */
    const move = async (set: Record<string, unknown>): Promise<boolean> => {
       const { data } = await svc
@@ -216,14 +244,14 @@ const step = async (
    const person = async (note: string): Promise<'wait'> => {
       const first = !r.needs_person_at;
       await move({ needs_person_at: r.needs_person_at ?? iso, needs_person_note: note.slice(0, 500), last_error: note.slice(0, 300) });
-      if (first) await deps.post(refillWaitingPost(who.name, Number(r.usdt), note, true), who.userId);
+      if (first) await deps.post((direct ? directWaitingPost : refillWaitingPost)(who.name, Number(r.usdt), note, true), who.userId);
       return 'wait';
    };
    /** Waiting for something that is not a failure of ours: said once to the team, then tried again quietly. */
    const waiting = async (why: string, set: Record<string, unknown> = {}): Promise<'wait'> => {
       const first = !r.alerted_at;
       await move({ ...set, last_error: why.slice(0, 300), alerted_at: r.alerted_at ?? iso });
-      if (first) await deps.post(refillWaitingPost(who.name, Number(r.usdt), why, false), who.userId);
+      if (first) await deps.post((direct ? directWaitingPost : refillWaitingPost)(who.name, Number(r.usdt), why, false), who.userId);
       return 'wait';
    };
 
@@ -333,8 +361,10 @@ const step = async (
    if (r.state === 'converted') {
       if (r.attempts >= MAX_TRIES + 2)
          return person(`the withdrawal was refused ${r.attempts} times (${r.last_error ?? 'no reason given'})`);
-      const wallet = (await setting(svc, 'pay_abroad_float_wallet')).toLowerCase();
-      if (!/^0x[0-9a-f]{40}$/.test(wallet)) return waiting('no_float');
+      // Where it goes: the wallet on the borrower's loan, written on the refill when it began (never read again from
+      // anywhere a later change could reach), or the float wallet.
+      const wallet = direct ? String(r.to_wallet ?? '').toLowerCase() : (await setting(svc, 'pay_abroad_float_wallet')).toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(wallet)) return waiting(direct ? 'no_wallet' : 'no_float');
       const rule = await deps.call('GET', '/sapi/v1/localentity/questionnaire-requirements', {});
       if (rule.status === 0) return 'wait';
       // Anything but "NIL" means Binance wants its travel-rule questions answered for a withdrawal: that stays a person's.
@@ -422,7 +452,7 @@ const step = async (
       if (ended === 'done') {
          const tx = typeof row.txId === 'string' && /^0x[0-9a-fA-F]{64}$/.test(row.txId) ? row.txId.toLowerCase() : null;
          if (await move({ state: 'withdrawn', withdraw_tx: tx, settled_at: iso, last_error: null, needs_person_at: null }))
-            await deps.post(refilledPost(who.name, Number(r.withdraw_amount ?? r.usdc ?? 0), tx), who.userId);
+            await deps.post((direct ? directPaidPost : refilledPost)(who.name, Number(r.withdraw_amount ?? r.usdc ?? 0), tx), who.userId);
          return 'wait';
       }
       if (ended === 'stopped')
@@ -453,12 +483,12 @@ const teamPost = (svc: SupabaseClient) => async (text: string, userId: string | 
 export const refillOrder = async (
    svc: SupabaseClient,
    orderId: string,
-   opts: { begin?: boolean; deps?: Partial<Deps> } = {}
+   opts: { begin?: boolean; direct?: boolean; deps?: Partial<Deps> } = {}
 ): Promise<{ state: RefillState | 'none'; why?: string }> => {
    try {
       if (!opts.deps?.call && !refillLinked()) return { state: 'none', why: 'no_key' };
       if (opts.begin) {
-         const { data, error } = await svc.rpc('pay_abroad_refill_begin', { p_order: orderId });
+         const { data, error } = await svc.rpc('pay_abroad_refill_begin', { p_order: orderId, p_direct: opts.direct === true });
          const why = error?.message ?? (data as { error?: string } | null)?.error;
          if (why) {
             console.log(JSON.stringify({ evt: 'pay_abroad_refill_not_begun', order: orderId, why }));
@@ -505,7 +535,15 @@ export const refillTick = async (svc: SupabaseClient): Promise<Array<{ order: st
    return out;
 };
 
-export type RefillLine = { state: RefillState; usdc: number | null; why: string | null; needsPerson: boolean; tx: string | null };
+export type RefillLine = {
+   state: RefillState;
+   usdc: number | null;
+   why: string | null;
+   needsPerson: boolean;
+   tx: string | null;
+   /** Binance pays the borrower straight; false = this puts the float's money back. */
+   direct: boolean;
+};
 
 /** The refills of these orders, for the team's boxes. */
 export const refillsOf = async (svc: SupabaseClient, orderIds: string[]): Promise<Map<string, RefillLine>> => {
@@ -519,7 +557,8 @@ export const refillsOf = async (svc: SupabaseClient, orderIds: string[]): Promis
             usdc: r.usdc == null ? null : Number(r.usdc),
             why: r.last_error,
             needsPerson: Boolean(r.needs_person_at),
-            tx: r.withdraw_tx
+            tx: r.withdraw_tx,
+            direct: r.dest === 'borrower'
          }
       ])
    );
@@ -577,3 +616,7 @@ export const testRefill = async (svc: SupabaseClient, deps: { call?: Call; linke
       base: coins.status === 0 || refused(coins) ? null : baseNetwork(coins.body)
    };
 };
+
+/** Which way a borrower is paid: straight from Binance (the default), or from the float. */
+export const payFrom = async (svc: SupabaseClient): Promise<'binance' | 'float'> =>
+   (await setting(svc, 'pay_abroad_pay_from')).toLowerCase() === 'float' ? 'float' : 'binance';

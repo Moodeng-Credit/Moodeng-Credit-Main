@@ -32,7 +32,7 @@ import {
    shotFits,
    WIPED
 } from './payAbroadOrders.ts';
-import { type RefillLine, refillOrder, refillsOf } from './payAbroadRefill.ts';
+import { payFrom, type RefillLine, refillLinked, refillOrder, refillsOf } from './payAbroadRefill.ts';
 import { closingByThemselves, findSellers } from './payAbroadRun.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendTelegramFiles, sendTelegramMessage } from './telegram.ts';
@@ -83,7 +83,7 @@ export const problemText = (name: string, kind: Problem): string | null =>
  * written down like every message the team sends. Once an order and kind. Never throws, and never stops the order: a
  * message that did not go out only means the team nudges by hand.
  */
-const tell = async (svc: Svc, userId: string, key: string, text: string): Promise<void> => {
+export const tell = async (svc: Svc, userId: string, key: string, text: string): Promise<void> => {
    try {
       const token = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
       const base = (Deno.env.get('SUPABASE_URL') ?? '').trim();
@@ -105,7 +105,7 @@ const tell = async (svc: Svc, userId: string, key: string, text: string): Promis
    }
 };
 
-const nameOfUser = async (svc: Svc, userId: string): Promise<string> => {
+export const nameOfUser = async (svc: Svc, userId: string): Promise<string> => {
    const { data } = await svc.from('users').select('display_name, username').eq('id', userId).maybeSingle();
    return String(data?.display_name || data?.username || 'there');
 };
@@ -255,6 +255,19 @@ export type TeamOrder = OrderRow & {
  * alone, as before. Never throws.
  */
 const arrivedWork = async (svc: Svc, orderId: string): Promise<void> => {
+   // Straight from Binance (the default, George 2027-01-02: "send directly to the person"): the order's USDT is swapped
+   // and withdrawn on Base to the borrower's own wallet. It needs the owner's second Binance key; the database makes
+   // sure the float can never pay the same order as well.
+   try {
+      if ((await payFrom(svc)) === 'binance' && refillLinked()) {
+         const direct = await refillOrder(svc, orderId, { begin: true, direct: true });
+         if (direct.state !== 'none') return;
+         console.log(JSON.stringify({ evt: 'pay_abroad_direct_not_begun', order: orderId, why: direct.why }));
+      }
+   } catch (err) {
+      console.error('payAbroad direct', err instanceof Error ? err.message : err);
+   }
+   // The float: it pays the borrower now, and the refill puts the same money back into it.
    try {
       await payFromFloat(svc, orderId, 'auto', orderCloses(svc));
    } catch (err) {

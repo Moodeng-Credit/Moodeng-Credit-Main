@@ -17,7 +17,14 @@ import { getLastUsedAuth } from '@/lib/lastUsedAuth';
 import { MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, useMessengerSigninOn } from '@/lib/messengerSignin';
 import { describeOtpError } from '@/lib/otpErrors';
 import { savePendingCode } from '@/lib/pendingCode';
-import { checkPhPhone, isSmsLoginEnabled, phNetwork, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
+import {
+   checkPhPhone,
+   isSmsLoginEnabled,
+   isSmsSignupEnabled,
+   phNetwork,
+   SIGNUP_NEEDS_EMAIL_MESSAGE,
+   SMS_NON_PH_MESSAGE
+} from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GuestEmailTakenError, type OtpChannel, type OtpMode, requestOtpCode, startGuestSignup } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -93,7 +100,9 @@ export function PasswordlessAuthForm({
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
    const [searchParams] = useSearchParams();
-   const smsEnabled = useMemo(() => isSmsLoginEnabled(), []);
+   // Sign-up never offers a phone number (phoneAuth.ts, SMS_SIGNUP_ON); sign-in does, as before.
+   const smsSignup = useMemo(() => isSmsSignupEnabled(), []);
+   const smsEnabled = useMemo(() => (mode === 'signup' ? smsSignup : isSmsLoginEnabled()), [mode, smsSignup]);
    const [channel, setChannel] = useState<OtpChannel>(() =>
       pickInitialChannel({
          smsEnabled,
@@ -250,6 +259,11 @@ export function PasswordlessAuthForm({
       setNoAccount(false);
 
       if (isSms) {
+         // "Create account" on the sign-in page with a number in the box: new accounts start on the sign-up page.
+         if (requestMode === 'signup' && !smsSignup) {
+            navigate('/sign-up');
+            return;
+         }
          const check = checkPhPhone(value);
          if (check.kind === 'non_ph') {
             redirectNonPh('input');
@@ -289,7 +303,8 @@ export function PasswordlessAuthForm({
 
       const email = value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-         setError('Enter your email address.');
+         // A number typed on sign-up: say why nothing happens, in their words.
+         setError(mode === 'signup' && !smsSignup && looksLikePhone(value) ? SIGNUP_NEEDS_EMAIL_MESSAGE : 'Enter your email address.');
          return;
       }
       if (import.meta.env.PROD && facebookInApp) {

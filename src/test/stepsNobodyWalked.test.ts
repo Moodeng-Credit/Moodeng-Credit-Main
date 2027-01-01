@@ -157,10 +157,12 @@ describe('the code screen', () => {
       expect(host.querySelector('#otp-input')?.getAttribute('type')).toBe('email');
    });
    it('two taps in one moment ask for one code', async () => {
+      // Sent back for the phone box: a new account gets none, so the form opens on email.
       await show(h(SignUp, { initialChannel: 'sms', phoneFirst: true }), '/x?method=phone');
       const input = host.querySelector<HTMLInputElement>('#otp-input')!;
+      expect(input.getAttribute('type')).toBe('email');
       await act(async () => {
-         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '0917 000 0000');
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'new.person@example.com');
          input.dispatchEvent(new Event('input', { bubbles: true }));
       });
       const form = host.querySelector('form')!;
