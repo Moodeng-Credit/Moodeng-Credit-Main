@@ -3328,7 +3328,7 @@ export default function LoanRequestModal({
             </header>
 
             {showInviteLink && onFirstCard ? (
-               <div className={`flex shrink-0 justify-end px-5 ${needsLoanAccessConnect ? 'bg-[#f3ecff] dark:bg-[#211735]' : ''}`}>
+               <div className={`-mb-3 flex shrink-0 justify-end px-5 ${needsLoanAccessConnect ? 'bg-[#f3ecff] dark:bg-[#211735]' : ''}`}>
                   <button
                      className="min-h-[44px] text-[15px] font-semibold text-md-primary-1200 underline underline-offset-4 dark:text-[#c4b5fd]"
                      data-testid="loan-invite-link"

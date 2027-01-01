@@ -157,7 +157,7 @@ export default function RoleSelectionPage() {
          <div className="flex flex-col flex-1 justify-between py-4">
             <div className="flex flex-col gap-5">
                <div className="flex items-start justify-between gap-3">
-                  <img src="/hippos/role-selection.png" alt="" className="h-[136px] w-[155px] min-w-0 object-cover" />
+                  <img src="/hippos/role-selection.png" alt="" className="h-[136px] w-[155px] min-w-0 object-contain object-left-top" />
                   <OnboardingLanguagePicker />
                </div>
 
