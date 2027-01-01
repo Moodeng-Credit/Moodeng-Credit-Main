@@ -1,13 +1,13 @@
 #!/bin/bash
 # Runs no_wallet_before_the_request.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): stand-ins for the tables, the
-# real score and the real daily check, then 20270102210000 twice, then its dry run.
+# real score and the real daily check, then 20270102220000 twice, then its dry run.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 db=no_wallet_$$
 createdb "$db"
 trap 'dropdb "$db"' EXIT
 t=supabase/tests/no_wallet_before_the_request.test.sql
-n=20270102210000_no_wallet_before_the_request
+n=20270102220000_no_wallet_before_the_request
 run() { psql -qX -v ON_ERROR_STOP=1 -d "$db" "$@" 2> >(grep -v NOTICE >&2); }
 run -v stand_ins=1 -f supabase/tests/own_account_and_due_day.test.sql
 run -v stand_ins=1 -f $t

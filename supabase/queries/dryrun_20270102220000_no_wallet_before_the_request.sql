@@ -1,4 +1,4 @@
--- DRY RUN of 20270102210000_no_wallet_before_the_request. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is
+-- DRY RUN of 20270102220000_no_wallet_before_the_request. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is
 -- rolled back and the answer comes back in the error text. Only counts, no names.
 --
 -- "check" = the daily data check before and after: only verified_borrower_missing_wallet may be lower (2027-01-01, read only: 1, then 0).
@@ -24,7 +24,7 @@ begin
 -- With wallet_last off both are as they were. Each function is changed in one line, in the text that is live; every other line stays letter for
 -- letter. If that line is not there exactly once, nothing is changed and this stops. Saved scores are not worked out again. Safe to run again.
 --
--- Rehearse: supabase/queries/dryrun_20270102210000_no_wallet_before_the_request.sql
+-- Rehearse: supabase/queries/dryrun_20270102220000_no_wallet_before_the_request.sql
 -- Back:     run the two blocks below with v_old and v_new swapped.
 set lock_timeout = '3s';
 

@@ -7,7 +7,7 @@
 -- With wallet_last off both are as they were. Each function is changed in one line, in the text that is live; every other line stays letter for
 -- letter. If that line is not there exactly once, nothing is changed and this stops. Saved scores are not worked out again. Safe to run again.
 --
--- Rehearse: supabase/queries/dryrun_20270102210000_no_wallet_before_the_request.sql
+-- Rehearse: supabase/queries/dryrun_20270102220000_no_wallet_before_the_request.sql
 -- Back:     run the two blocks below with v_old and v_new swapped.
 set lock_timeout = '3s';
 

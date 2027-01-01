@@ -1,4 +1,4 @@
--- Tests for 20270102210000_no_wallet_before_the_request.sql. supabase/tests/no_wallet_before_the_request.sh runs it. Everyone here is made up.
+-- Tests for 20270102220000_no_wallet_before_the_request.sql. supabase/tests/no_wallet_before_the_request.sh runs it. Everyone here is made up.
 \if :{?stand_ins}
 alter table public.users add column user_role text default 'borrower';
 create table public.telegram_bot_settings (key text primary key, value text);
