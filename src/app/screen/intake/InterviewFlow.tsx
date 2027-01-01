@@ -108,6 +108,8 @@ import { readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { waitEnded } from '@/lib/waiting/waitGame';
 
+import PayAnswerAccount from '@/components/aboutYou/PayAnswerAccount';
+import { usePayAnswerCard } from '@/lib/payAnswerAccount';
 import { familyBand } from '../../../../supabase/functions/_shared/familyChange';
 
 // HOOK proof required: the chances meter (a silent video answer moves it down).
@@ -323,6 +325,8 @@ export default function InterviewFlow({
    useEffect(() => {
       if (state && Object.values(state.vids).some((v) => v?.unheard)) swapMicFilter();
    }, [state]);
+   // "It's in another account": which one, over the photo of it (switch pay_answer_rule).
+   const namesAccount = usePayAnswerCard(Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'other_account'));
    // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
    const statementGate = useStatementGate('registration', true);
    const [silentMisses, setSilentMisses] = useState(0);
@@ -890,6 +894,7 @@ export default function InterviewFlow({
             photo.phase === 'ask' ? (
                <DropCard
                   {...base}
+                  above={namesAccount ? <PayAnswerAccount lang={lang} scene /> : null}
                   btn={drop.btn}
                   notes={drop.notes}
                   onFiles={(f) => onPhoto(q, f)}

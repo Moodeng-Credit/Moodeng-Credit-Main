@@ -78,6 +78,9 @@
 .ivx .body>.cnt+.cnt{margin-top:16px}
 .ivx .cnt small{display:block;font-size:13px;line-height:17px;font-weight:600;color:var(--muted)}
 .ivx .cnts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.ivx .cnts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ivx .cnts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ivx .acct{display:flex;flex-direction:column;gap:14px;padding-bottom:6px}
 .ivx .cnts button{min-height:48px;padding:0;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .12s,border-color .12s}
 .ivx .cnts button[aria-pressed=true]{border-color:var(--purple);background:var(--lilac);color:#2a1c9c}
 .ivx .link{display:block;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;color:#4a35c9;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
