@@ -20,6 +20,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { facebookLeadsCodeLayout } from '@/lib/facebookAuth';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { getLastUsedAuth } from '@/lib/lastUsedAuth';
+import { isSmsSignupEnabled } from '@/lib/phoneAuth';
 import { type OtpChannel, registerWithGoogle, registerWithTelegram } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import '@/views/signup/styles/signup.css';
@@ -40,8 +41,8 @@ function getErrorMessage(err: unknown, fallback: string): string {
 }
 
 /**
- * Slack/Notion-style sign-up: Phone (🇵🇭 +63) or Email, then a code. No password (they can add
- * one later). Shown inside Facebook/Messenger's browser, where Google sign-in can't work; see
+ * Slack/Notion-style sign-up: an email, then a code. No password (they can add one later). A phone number is not
+ * offered to new accounts since 2027-01-02 (phoneAuth.ts, SMS_SIGNUP_ON); the old wording comes back with that switch. Shown inside Facebook/Messenger's browser, where Google sign-in can't work; see
  * showPasswordlessSignup in lib/phoneAuth for the switch to show it everywhere.
  */
 export default function PasswordlessSignUpScreen({
@@ -77,10 +78,12 @@ export default function PasswordlessSignUpScreen({
    );
    // Sent here for one of the two (the code screen's "Use email instead", Back): the form is open on it.
    const askedFor = searchParams.get('method');
-   const askedChannel: OtpChannel | undefined = askedFor === 'email' ? 'email' : askedFor === 'phone' ? 'sms' : undefined;
-   const [showCodeForm, setShowCodeForm] = useState(() => !facebookLeads || Boolean(askedChannel));
+   const smsSignup = useMemo(() => isSmsSignupEnabled(), []);
+   const askedChannel: OtpChannel | undefined = askedFor === 'email' ? 'email' : askedFor === 'phone' && smsSignup ? 'sms' : undefined;
+   // Asked for the phone box while new accounts get none: the form still opens, on email.
+   const [showCodeForm, setShowCodeForm] = useState(() => !facebookLeads || Boolean(askedChannel) || askedFor === 'phone');
    const [openedByTap, setOpenedByTap] = useState(false);
-   const useCodeLabel = phoneFirst || initialChannel === 'sms' ? 'Use phone number' : 'Use phone or email';
+   const useCodeLabel = !smsSignup ? 'Use email' : phoneFirst || initialChannel === 'sms' ? 'Use phone number' : 'Use phone or email';
 
    useEffect(() => {
       if (import.meta.env.PROD && facebookInApp) posthog.capture('signup_inapp_email_shown', { app: inApp.appName, os: inApp.os });
@@ -126,7 +129,11 @@ export default function PasswordlessSignUpScreen({
    };
 
    const handleOAuthError = () => {
-      handleProviderError('Google sign-in did not finish. Try again, or get a code by phone or email.');
+      handleProviderError(
+         smsSignup
+            ? 'Google sign-in did not finish. Try again, or get a code by phone or email.'
+            : 'Google sign-in did not finish. Try again, or get a code by email.'
+      );
    };
 
    if (isLoading) {

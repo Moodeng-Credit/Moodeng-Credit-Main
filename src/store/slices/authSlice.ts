@@ -18,7 +18,9 @@ import {
    generatePhoneUsername,
    guestPlaceholderEmail,
    hasGeneratedUsername,
+   isSmsSignupEnabled,
    phonePlaceholderEmail,
+   SIGNUP_NEEDS_EMAIL_MESSAGE,
    SMS_TEST_FLAG_KEY,
    usernameCandidatesFromName
 } from '@/lib/phoneAuth';
@@ -850,6 +852,8 @@ export const requestOtpCode = createAsyncThunk('auth/requestOtpCode', async (par
    const supabase = supabaseClient();
    const { mode, ...target } = params;
    const shouldCreateUser = mode === 'signup';
+   // No new account by text code (phoneAuth.ts, SMS_SIGNUP_ON), whatever screen asked for it.
+   if (shouldCreateUser && target.channel === 'sms' && !isSmsSignupEnabled()) throw new Error(SIGNUP_NEEDS_EMAIL_MESSAGE);
 
    const {
       data: { session: staleSession }
