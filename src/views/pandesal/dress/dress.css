@@ -1,0 +1,139 @@
+/* The dressing room (DressPage.tsx), in the cream and brown of Moodeng's place (.pdl-hub gives type, card, .go and .body).
+   Her stage and the seven places stay in view while the shelf scrolls under them, so a tap is always seen on her. */
+.pdl-hub.drs{overflow-x:visible;padding-bottom:140px}
+.drs .top-bar{margin-bottom:4px}
+.drs .drs-card{overflow:visible}
+.drs .drs-top{position:sticky;top:0;z-index:5;border-radius:22px 22px 0 0;background:var(--paper);box-shadow:0 8px 10px -10px rgba(90,52,16,.45)}
+.drs .drs-stage{--dh:clamp(232px,46vh,388px);position:relative;height:calc(var(--dh) + 14px);border-radius:22px 22px 0 0;background:#f8dfb4;overflow:hidden}
+@supports (height:1svh){.drs .drs-stage{--dh:clamp(232px,46svh,388px)}}
+.drs .drs-stage::before{content:"";position:absolute;left:0;right:0;bottom:0;height:17%;background:#e9c48c}
+/* the little round stage she stands on: a top, and its edge below it */
+.drs .drs-wood{position:absolute;left:50%;bottom:6px;width:calc(var(--dh)*.66);height:calc(var(--dh)*.13);margin-left:calc(var(--dh)*-.33)}
+.drs .drs-wood::before,.drs .drs-wood::after{content:"";position:absolute;left:0;right:0;border-radius:50%}
+.drs .drs-wood::before{top:10px;bottom:-4px;background:#8a5424}
+.drs .drs-wood::after{top:0;bottom:6px;background:#c58a4b;border:2px solid #b9783a}
+.drs [data-doll]{height:var(--dh);margin:0 auto;z-index:1}
+.drs .drs-sway,.drs .drs-breath{transform-origin:50% 92%}
+.drs .drs-sway{position:relative;z-index:1}
+.drs .drs-breath{animation:drs-breath 3.800s ease-in-out infinite}
+.drs .drs-sway{animation:drs-sway 17s ease-in-out 3s infinite}
+@keyframes drs-breath{50%{transform:scale(1.007,.99)}}
+@keyframes drs-sway{0%,44%,56%,86%,to{transform:none}47%{transform:rotate(-1.700deg)}51%{transform:rotate(1.500deg)}88%{transform:scale(1.020,.975)}91%{transform:translateY(-9px)}94%{transform:scale(1.014,.985)}}
+.doll-wait{border-radius:38%;background:#fffdf8;opacity:.55;animation:drs-wait 1s ease-in-out infinite alternate}
+@keyframes drs-wait{to{opacity:.25}}
+.doll-hid{opacity:0}
+.doll-on{animation:drs-on .42s cubic-bezier(.22,1,.36,1) both}
+@keyframes drs-on{from{opacity:0;transform:translateY(-16px)}35%{opacity:1}to{transform:none}}
+.doll-off{opacity:0;animation:drs-off .2s ease-out}
+@keyframes drs-off{from{opacity:1}}
+
+.drs .drs-name{position:absolute;left:14px;top:11px;z-index:3;max-width:138px;font-size:18px;line-height:1.12;text-wrap:balance}
+.drs .drs-name h2{display:inline;margin:0;font-size:inherit;font-weight:900;letter-spacing:-.01em}
+.drs .drs-name h2[data-long]{font-size:14px;letter-spacing:-.02em}
+/* the pencil follows the last word; its touch area reaches well past it */
+.drs .drs-name button{position:relative;display:inline-block;width:18px;height:18px;margin:0 0 0 7px;padding:0;border:0;background:none;color:#8a4f16!important;vertical-align:-3px;cursor:pointer}
+.drs .drs-name button::after{content:"";position:absolute;inset:-14px}
+.drs .drs-name svg{width:18px;height:18px;display:block}
+.drs .drs-form{position:absolute;left:10px;right:10px;top:10px;z-index:4;padding:10px 12px 12px;border-radius:16px;background:#fffdf8;box-shadow:0 6px 14px -6px rgba(90,52,16,.5)}
+.drs .drs-form label{display:block;font-size:14px;font-weight:800;color:#6b4417}
+.drs .drs-form > div{display:flex;gap:8px;margin-top:5px}
+.drs .drs-form input{flex:1;min-width:0;height:46px;padding:0 12px;border:2px solid #d9b77c;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:17px;font-weight:700;caret-color:var(--pu)}
+.drs .drs-form input::placeholder{color:#7d6a55;font-weight:600}
+.drs .drs-form input[aria-invalid]{border-color:#a8442a}
+.drs .drs-form button{flex:0 0 auto;min-height:46px;padding:0 16px;border:0;border-radius:12px;background:var(--pu);color:#fff!important;font-size:16px;font-weight:800;cursor:pointer}
+.drs .drs-form p{margin:7px 0 0;font-size:14px;font-weight:700;color:#8a3317}
+
+/* the seven places */
+.drs .drs-tabs{position:relative;display:flex;gap:2px;padding:5px 8px 6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:#fffaf0;border-bottom:1px solid #f0d9b4}
+.drs .drs-tabs::-webkit-scrollbar{display:none}
+.drs .drs-tabs button{flex:1 0 auto;min-width:54px;min-height:54px;padding:4px 7px;border:0;border-radius:13px;background:none;color:#7a5a30!important;font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;cursor:pointer}
+.drs .drs-tabs svg{display:block;width:27px;height:27px;margin:0 auto 2px}
+.drs .drs-tabs [aria-selected=true]{background:#8a5424;color:#fff8ea!important}
+
+.drs .body{padding-top:4px;border-radius:0 0 22px 22px}
+.drs .body:first-child{padding:16px 14px 24px;border-radius:22px}
+.drs .drs-row{display:flex;justify-content:space-between;min-height:8px;margin:0 2px}
+.drs .drs-row > :only-child[data-testid=dress-off]{margin-left:auto}
+.drs .drs-lnk{min-height:44px;padding:4px 2px;border:0;background:none;color:var(--pud)!important;font-size:15px;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.drs .drs-g h3{margin:0 2px 7px;font-size:15px;font-weight:800;line-height:1.2;color:#6b4417}
+.drs .drs-g + .drs-g h3{margin-top:18px}
+.drs .drs-g ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}
+@media (min-width:360px){.drs .drs-g ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.drs .drs-p{display:block;width:100%;padding:0;border:0;background:none;text-align:center;cursor:pointer;touch-action:manipulation}
+.drs .drs-p i,.drs .drs-card1{position:relative;display:block;aspect-ratio:1;border-radius:16px;background:#f4e6cd;box-shadow:0 0 0 1px #ecd3aa;overflow:hidden}
+/* a hair larger than its frame: the picture beside it on the sheet never shows at an edge */
+.drs s{position:absolute;inset:-2%;background:#f4e6cd var(--thumbs)}
+.drs .drs-p:active i{transform:scale(.97)}
+.drs .drs-p b{display:block;margin-top:6px;font-size:13px;font-weight:800;line-height:1.18;overflow-wrap:break-word;hyphens:manual}
+.drs .drs-p small{display:block;margin-top:2px;font-size:13px;font-weight:700;line-height:1.2;color:var(--deep)}
+.drs .drs-p .pr{display:flex;align-items:center;justify-content:center;gap:4px;font-weight:800;color:#6b4417;font-variant-numeric:tabular-nums}
+.drs .drs-p .pr img{width:20px;height:16px;object-fit:contain}
+.drs .drs-p .bx{position:relative;height:22px}
+.drs .drs-p .bx img{position:absolute;left:50%;top:-2px;width:24px;height:24px;margin-left:-12px}
+.drs .drs-p[data-state=on] i{box-shadow:0 0 0 3px #8a5424}
+.drs .drs-p[data-state=on] small{color:#2f6f38}
+.drs .drs-p[data-state=try] i{box-shadow:0 0 0 3px #d98a12}
+
+/* a prize box: waiting, and open */
+.drs .drs-gift{display:flex;align-items:center;gap:10px;margin:8px 0 2px;padding:8px 12px 8px 8px;border-radius:18px;background:#fffdf8}
+.drs .drs-gift .drs-box{flex:0 0 58px;width:58px;height:58px}
+.drs .drs-gift b{flex:1;min-width:0;font-size:16px;font-weight:800;line-height:1.2}
+.drs .drs-box{position:relative;display:block}
+.drs .drs-box > img{position:absolute;left:0;bottom:0;width:100%;height:auto}
+.drs .drs-won{overflow:hidden;scroll-margin-bottom:12px;margin:8px 0 2px;padding:10px 14px 16px;border-radius:18px;background:#fffdf8;text-align:center}
+.drs .drs-won .drs-box{width:112px;height:186px;margin:0 auto 8px}
+.drs .drs-won p{margin:0 0 12px;font-size:19px;font-weight:900;line-height:1.2;text-wrap:balance}
+.drs .drs-won .drs-rise{position:absolute;left:-44px;right:-44px;top:0;height:112px;display:flex;align-items:center;justify-content:center}
+.drs .drs-card1{width:108px}
+.drs .drs-alone{position:relative;display:block;max-width:100%;max-height:100%}
+.drs .drs-alone img{position:absolute;max-width:none}
+.drs .drs-won .drs-rise > img{width:110px}
+.drs .drs-won .lid{transform:translate(86px,-16px) rotate(38deg);opacity:0}
+.drs .drs-won .lid{animation:drs-lid .62s cubic-bezier(.3,.1,.3,1) both}
+.drs .drs-won .drs-rise{animation:drs-rise .8s cubic-bezier(.22,1,.36,1) .3s both}
+.drs .drs-won p,.drs .drs-won .go{animation:drs-say .3s ease-out .8s both}
+@keyframes drs-lid{0%{transform:none;opacity:1}18%{transform:scale(1.040,.94)}45%{transform:translateY(-34px) rotate(8deg);opacity:1}to{transform:translate(86px,-16px) rotate(38deg);opacity:0}}
+@keyframes drs-rise{from{transform:translateY(var(--in,112px)) scale(.3);opacity:0}25%{opacity:1}to{transform:none}}
+@keyframes drs-say{from{opacity:0}}
+
+.drs .drs-main,.drs .drs-soft{flex:0 0 auto;min-height:46px;padding:4px 18px;border:0;border-radius:14px;background:var(--pu);color:#fff!important;font-size:16px;font-weight:800;cursor:pointer}
+.drs .drs-soft{background:#e6e0ff;color:#3d29b5!important}
+.drs .drs-main:active{background:var(--pud)}
+.drs .drs-main[disabled]{background:#8f86c4}
+.drs .drs-note{margin:8px 2px 4px;font-size:15px;font-weight:700;color:var(--deep)}
+.drs .drs-ways{margin-top:20px;padding-top:12px;border-top:1px solid #ecd3aa}
+.drs .drs-ways p{margin:0 2px 6px;font-size:14px;font-weight:700;line-height:1.35;color:#6b4417;text-wrap:pretty}
+
+/* while she tries on something that is not hers */
+.drs .drs-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;max-width:390px;margin:0 auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0;background:#fffdf8;box-shadow:0 -6px 22px -6px rgba(90,52,16,.42);animation:drs-bar .24s cubic-bezier(.22,1,.36,1)}
+@keyframes drs-bar{from{transform:translateY(40px);opacity:0}}
+.drs .drs-bar b{display:block;font-size:17px;font-weight:900;line-height:1.2}
+.drs .drs-bar small{display:block;margin-top:2px;font-size:14px;font-weight:700;line-height:1.3;color:var(--deep)}
+.drs .drs-try{display:flex;align-items:center;gap:10px}
+.drs .drs-try > div:first-child{flex:1 1 0;min-width:0}
+.drs .drs-try .drs-main{display:inline-flex;align-items:center;gap:10px}
+.drs .drs-try .drs-main span{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.drs .drs-try .drs-main img{width:22px;height:18px;object-fit:contain}
+.drs .drs-how{flex:0 1 auto;max-width:56%;font-size:15px;font-weight:800;line-height:1.25;color:#6b4417}
+.drs .drs-how .purse-bar{min-width:110px}
+/* a whole sentence on how it is earned gets its own line */
+.drs .drs-try.tell{flex-wrap:wrap;gap:2px 10px}
+.drs .drs-try.tell .drs-how{order:3;flex:1 0 100%;max-width:none}
+.drs .drs-x{flex:0 0 44px;height:44px;margin-right:-8px;border:0;background:none;color:#6b4417!important;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.drs .drs-x svg{width:20px;height:20px}
+.drs .drs-ask{display:flex;align-items:center;gap:14px;margin-top:10px}
+.drs .drs-ask .drs-main{flex:1}
+.drs .drs-ask .drs-lnk{padding:4px 8px}
+
+/* a short phone: the prize beside its words, so the button is on the screen */
+@media (max-height:640px){
+ .drs .drs-won{display:grid;grid-template-columns:104px 1fr;align-content:center;gap:0 12px;padding:10px 12px;text-align:left}
+ .drs .drs-won .drs-box{grid-row:1/3;width:72px;height:148px;margin:0 auto}
+ .drs .drs-won .drs-rise{--in:72px;left:-16px;right:-16px;height:96px}
+ .drs .drs-card1{width:92px}
+ .drs .drs-won p{align-self:end;margin-bottom:10px;font-size:17px}
+ .drs .drs-won .go{align-self:start}
+}
+@media (max-width:359px){.drs .drs-name{max-width:122px;font-size:15px}.drs .drs-gift{gap:8px;padding:8px}.drs .drs-gift .drs-box{flex-basis:46px;width:46px;height:46px}.drs .drs-gift b{font-size:15px}.drs .drs-gift .drs-main{padding:4px 14px}.drs .drs-try .drs-main{padding:4px 13px}}
+.drs.still *{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){.drs *{animation:none!important;transition:none!important}}

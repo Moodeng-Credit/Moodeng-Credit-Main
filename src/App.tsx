@@ -207,6 +207,7 @@ const WorldIdVerification = /* @__PURE__ */ lazyPage(() => import('@/app/verify-
 const BasePlayPage = /* @__PURE__ */ lazyPage(() => import('@/views/baseLessons/BasePlayPage'));
 // Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
 const BakeryPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/BakeryPage'));
+const DressPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/dress/DressPage'));
 const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/WaitHubPage'));
 
 // The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
@@ -1273,6 +1274,19 @@ export default function App() {
                      <RoleGuard>
                         <Suspense fallback={null}>
                            <BakeryPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The dressing room (switch `dress`; off = "closed", as the bakery). */}
+            <Route
+               path="/dress"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <DressPage />
                         </Suspense>
                      </RoleGuard>
                   </ProtectedRoute>
