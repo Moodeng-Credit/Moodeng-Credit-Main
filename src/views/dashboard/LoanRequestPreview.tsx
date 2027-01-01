@@ -200,7 +200,7 @@ export default function LoanRequestPreview() {
                canUseReferralBoost={withReferral}
                // ?short: nothing is asked after the terms, so the terms send the request.
                requireBorrowerContextStep={!params.has('short')}
-               startOnReferralStep={withReferral}
+               offersInviteCode={withReferral}
                previewSecondContact={second}
                resume={resume}
                // ?changed: the request was changed on another phone before it could send itself.

@@ -251,7 +251,7 @@ const PRELOAD_NEXT = {
    '/sign-up': [AuthVerifyCode, ConnectBeforeKycPage],
    '/auth/verify-code': [DashboardV2, RoleSelection],
    '/auth-success': [RoleSelection],
-   '/onboarding/role': [OnboardingWelcome],
+   '/onboarding/role': [ConnectBeforeKycPage],
    '/onboarding/connect': [DashboardV2],
    '/dashboard': [RequestBoard, RepayRoute, TransactionHistory, Account],
    '/request-board': [DashboardV2, RepayRoute, Account],
@@ -646,7 +646,6 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
-            {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
             {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
             {showPreviewRoutes ? (
                <Route
