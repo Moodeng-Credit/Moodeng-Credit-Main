@@ -2158,6 +2158,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       other_half: [] as string[],
       papers_morning: [] as string[],
       locked_pdf: [] as string[],
+      locked_end: [] as string[],
       late_papers: [] as string[],
       gambling_retry: [] as string[],
       statement_photos: [] as string[],
@@ -2202,6 +2203,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
 
    // 0b) Their PDF is still locked hours after we asked for the password: one reminder (lockedPdfAsk.ts).
    if (borrowerDaytime(now)) out.locked_pdf = await remindLockedPdfs(svc, { dry, now });
+   // 0b2) A locked PDF nobody asks about and nobody knows of: one line to the team (lockedPdfEnd.ts).
+   if (teamDaytime(now)) out.locked_end = await (await import('./lockedPdfEnd.ts')).settleLockedPdfs(svc, { dry, now });
 
    // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {
