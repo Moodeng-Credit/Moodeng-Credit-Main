@@ -3,7 +3,9 @@
 //
 //   loan form, "What do you do for work?"      her job from the interview               my_interview_answers (20270103010000)
 //   loan form, "How do you get paid?"          how often and which days, from there     the same
-//   interview, "Who else lives on this money?" her family from "About you"              her own row in users
+//
+// Not the family: "Who else lives on this money?" in the interview is asked from empty on purpose. Beside "About you" it is the team's only second
+// answer, and the two often differ.
 //
 // Nothing known, no signal, an older server = the question as it always was.
 import { useEffect, useState } from 'react';
@@ -69,38 +71,3 @@ export const payWhenFrom = (payday: string | null): { when: PayWhen; days: numbe
           : payday === 'changes'
             ? { when: 'changes', days: [] }
             : null;
-
-/** Kids and others from "About you" as the interview's "Just me", "1–2 people", "3 or more". null = she never said both. Pure. */
-export const peopleFrom = (kids: unknown, others: unknown): 'me' | 'few' | 'many' | null => {
-   if (typeof kids !== 'number' || typeof others !== 'number') return null;
-   const n = kids + others;
-   return n <= 0 ? 'me' : n <= 2 ? 'few' : 'many';
-};
-
-/** Never throws. */
-export async function myFamily(): Promise<'me' | 'few' | 'many' | null> {
-   try {
-      const db = getSupabaseBrowserClient();
-      const { data: auth } = await db.auth.getSession();
-      const id = auth.session?.user.id;
-      if (!id) return null;
-      const { data } = await db.from('users').select('about_kids, about_others').eq('id', id).maybeSingle();
-      const row = data as { about_kids?: unknown; about_others?: unknown } | null;
-      return peopleFrom(row?.about_kids, row?.about_others);
-   } catch {
-      return null;
-   }
-}
-
-/** Looked up once when a part of the interview opens, long before its question comes. */
-export const useMyFamily = (): 'me' | 'few' | 'many' | null => {
-   const [family, setFamily] = useState<'me' | 'few' | 'many' | null>(null);
-   useEffect(() => {
-      let here = true;
-      void myFamily().then((said) => here && setFamily(said));
-      return () => {
-         here = false;
-      };
-   }, []);
-   return family;
-};

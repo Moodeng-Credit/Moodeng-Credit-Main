@@ -49,17 +49,6 @@ const files = vi.hoisted(() => ({
    })),
    saveIntakeCard: vi.fn()
 }));
-const family = vi.hoisted(() => ({ said: null as 'me' | 'few' | 'many' | null, draw: null as (() => void) | null }));
-vi.mock('@/lib/earlierAnswers', async (real) => {
-   const { useReducer } = await import('react');
-   return {
-      ...(await real<object>()),
-      useMyFamily: () => {
-         family.draw = useReducer((n: number) => n + 1, 0)[1];
-         return family.said;
-      }
-   };
-});
 vi.mock('@/lib/intake/interviewApi', () => api);
 vi.mock('@/lib/intake/api', () => ({ ...files, READ_TIMEOUT_MS: 20_000 }));
 vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
@@ -596,48 +585,6 @@ describe('InterviewFlow', () => {
       await settle();
       expect(api.startInterview).not.toHaveBeenCalled();
       expect($('.ivx')).toBeNull();
-   });
-   it('"Who else lives on this money?": what she said on "About you" is picked, her Next says it is right, and it is saved like any tap', async () => {
-      family.said = 'few';
-      api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED.slice(0, 1), answers: ANSWERS, reads: READS });
-      await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone: vi.fn() }));
-      await settle();
-      if (text().includes('Welcome back')) await click($('[data-main]'));
-      await settle();
-      expect(text()).toContain('You told us this before. Still right?');
-      expect($('.opt[aria-pressed="true"]')?.getAttribute('data-id')).toBe('few');
-      expect(api.saveStep).not.toHaveBeenCalled();
-      // Changed: hers counts.
-      await click($('.opt[data-id="many"]'));
-      await click($('[data-main]'));
-      await settle();
-      expect(api.saveStep).toHaveBeenCalledWith(TOKEN, expect.objectContaining({ qid: 'fact:household', option: 'many', raw: null }));
-      family.said = null;
-   });
-   it('the same when it comes after the question is on the screen; what she tapped by then stays', async () => {
-      const open = async () => {
-         api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED.slice(0, 1), answers: ANSWERS, reads: READS });
-         window.sessionStorage.clear();
-         await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone: vi.fn(), key: String(Math.random()) }));
-         await settle();
-         if (text().includes('Welcome back')) await click($('[data-main]'));
-         await settle();
-      };
-      const on = () => $('.opt[aria-pressed="true"]')?.getAttribute('data-id') ?? null;
-      const arrives = async () => {
-         family.said = 'few';
-         await act(async () => family.draw?.());
-      };
-      await open();
-      expect(on()).toBeNull();
-      await arrives();
-      expect(on()).toBe('few');
-      family.said = null;
-      await open();
-      await click($('.opt[data-id="many"]'));
-      await arrives();
-      expect(on()).toBe('many');
-      family.said = null;
    });
    it('help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn', async () => {
       api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED, answers: ANSWERS, reads: READS, late: true });

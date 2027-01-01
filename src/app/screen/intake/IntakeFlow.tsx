@@ -32,7 +32,6 @@ import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { useEvidenceSwitches } from '@/hooks/useEvidenceSwitches';
-import { useMyFamily } from '@/lib/earlierAnswers';
 import { getEvidenceSwitches } from '@/lib/evidenceSwitches';
 import {
    type IntakeFinish,
@@ -326,7 +325,6 @@ export default function IntakeFlow({
    });
    // Typed or tapped on a card and not sent: by card, kept for this tab (a reload, or Back, loses nothing).
    const draftsKey = token ? `intake:${token}` : null;
-   const family = useMyFamily();
    const drafts = useMemo(() => {
       const held = new Map(readKept<Array<[CardId, unknown]>>(draftsKey) ?? []);
       const keep = () => writeKept(draftsKey, held.size ? [...held] : null);
@@ -1269,7 +1267,6 @@ export default function IntakeFlow({
             answers={answers}
             card={current}
             drafts={drafts}
-            family={family}
             lang={lang}
             pictures={Boolean(pictures)}
             reads={rr(reads)}

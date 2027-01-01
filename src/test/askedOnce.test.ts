@@ -5,11 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// Asked once (George, 2027-01-01): her job, her payday and her family are filled in from what she said before, and one tap says "still right".
+// Asked once (George, 2027-01-01): her job and her payday are filled in from what she said before, and one tap says "still right".
 const server = vi.hoisted(() => ({
    interview: null as unknown,
    fail: false,
-   family: null as unknown,
    days: [] as number[],
    saved: [] as unknown[]
 }));
@@ -27,16 +26,13 @@ vi.mock('@/lib/supabase/client', () => ({
          }
          return { data: null, error: null };
       },
-      auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
-      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: server.family, error: null }) }) }) }),
       functions: { invoke: async () => ({ data: null, error: null }) }
    })
 }));
 
 const { default: JobStep } = await import('@/views/dashboard/components/JobStep');
 const { default: PayRouteStep } = await import('@/components/aboutYou/PayRouteStep');
-const { default: IntakeCard } = await import('@/app/screen/intake/IntakeCard');
-const { myFamily, myInterviewAnswers, payWhenFrom, peopleFrom } = await import('@/lib/earlierAnswers');
+const { myInterviewAnswers, payWhenFrom } = await import('@/lib/earlierAnswers');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -50,7 +46,7 @@ const tap = async (words: string) => {
 };
 beforeEach(() => {
    window.sessionStorage.clear();
-   Object.assign(server, { interview: { job: 'Cashier at a grocery', payday: 'd1530' }, fail: false, family: null, days: [], saved: [] });
+   Object.assign(server, { interview: { job: 'Cashier at a grocery', payday: 'd1530' }, fail: false, days: [], saved: [] });
    host = document.body.appendChild(document.createElement('div'));
    root = createRoot(host);
 });
@@ -62,7 +58,8 @@ afterEach(async () => {
 describe('her job on the loan form', () => {
    const save = vi.fn(async (_: string) => undefined);
    beforeEach(() => void save.mockClear());
-   const job = (earlier: string | null | undefined) => h(JobStep, { earlier, looking: earlier === undefined, onBack: () => undefined, onSave: save });
+   const job = (earlier: string | null | undefined) =>
+      h(JobStep, { earlier, looking: earlier === undefined, onBack: () => undefined, onSave: save });
 
    it('shows what she typed in the interview, and one tap saves it', async () => {
       await show(job('Cashier at a grocery'));
@@ -127,49 +124,6 @@ describe('her payday on "How do you get paid?"', () => {
       expect(payWhenFrom('week')).toEqual({ when: 'weekly', days: [] });
       expect(payWhenFrom('changes')).toEqual({ when: 'changes', days: [] });
       for (const none of ['day', 'project', '', null]) expect(payWhenFrom(none)).toBeNull();
-   });
-});
-
-describe('her family in the interview', () => {
-   const card = (family: 'me' | 'few' | 'many' | null, onCommit = vi.fn()) =>
-      h(IntakeCard, {
-         card: 'people',
-         answers: {},
-         lang: 'en',
-         family,
-         onCommit,
-         onUpload: () => undefined,
-         onSkipUpload: () => undefined,
-         uploadState: 'idle',
-         uploadError: null
-      } as never);
-
-   it('"Who do you support?" has it marked, is not answered by itself, and one tap says it is right', async () => {
-      const commit = vi.fn();
-      await show(card('few', commit));
-      expect(text()).toContain('You told us this before. Still right?');
-      expect(host.querySelector('[aria-checked="true"]')?.textContent).toBe('1–2 people');
-      expect(commit).not.toHaveBeenCalled();
-      await tap('1–2 people');
-      expect(commit).toHaveBeenCalledWith('few', true);
-   });
-   it('never said: as it was', async () => {
-      await show(card(null));
-      expect(host.querySelector('[aria-checked="true"]')).toBeNull();
-      expect(text()).not.toContain('Still right?');
-   });
-   it('kids and others together', async () => {
-      expect([peopleFrom(0, 0), peopleFrom(2, 0), peopleFrom(2, 1), peopleFrom(5, 5), peopleFrom(2, null)]).toEqual([
-         'me',
-         'few',
-         'many',
-         'many',
-         null
-      ]);
-      server.family = { about_kids: 1, about_others: 1 };
-      expect(await myFamily()).toBe('few');
-      server.family = null;
-      expect(await myFamily()).toBeNull();
    });
 });
 
