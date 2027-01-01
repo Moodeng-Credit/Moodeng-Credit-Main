@@ -158,6 +158,6 @@ describe('the call sheet', () => {
       expect(await note({ ...NONE, home: 'own' })).toContain('rent (owns their home)');
       expect(await note({ ...NONE, home: 'family' })).toContain('rent (lives with family)');
       expect(await note({ ...NONE, home: 'job' })).toContain('rent (the job gives a place)');
-      expect(await note(NONE)).toMatch(/they said: rent[,.]/);
+      expect(await note(NONE)).toMatch(/Nothing to pay, they said: (?:[^(]*, )?rent[,.]/);
    });
 });
