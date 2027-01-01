@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InviteCodeCard from '@/components/invite/InviteCodeCard';
 
 import { type InviteRow, useInviteRow } from '@/hooks/useFriendReferrals';
-import { takeInviteCode } from '@/lib/friendReferrals';
+import { takeInviteCode, typedTeamCode } from '@/lib/friendReferrals';
 
 const db = vi.hoisted(() => ({
    invited: false,
@@ -108,6 +108,18 @@ describe('a typed code', () => {
       expect(await takeInviteCode('IRISH')).toEqual({ taken: 'already' });
       db.team = { data: null, error: { message: 'Failed to fetch' } };
       expect(await takeInviteCode('IRISH')).toEqual({ refused: "We couldn't check that code. Please try again." });
+   });
+});
+
+describe('a team code goes along with the first request', () => {
+   it('kept for this account only; a friend’s code is not', async () => {
+      localStorage.clear();
+      await takeInviteCode('ABCDEF12345', 'u1');
+      expect(typedTeamCode('u1')).toBeNull();
+      db.team = { data: { id: 'c1', code: 'IRISH', boost_amount: 0, already_redeemed: false }, error: null };
+      await takeInviteCode('IRISH', 'u1');
+      expect(typedTeamCode('u1')).toEqual({ id: 'c1', code: 'IRISH', boostAmount: 0 });
+      expect(typedTeamCode('u2')).toBeNull();
    });
 });
 

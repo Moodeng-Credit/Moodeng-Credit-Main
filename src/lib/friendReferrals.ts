@@ -138,8 +138,28 @@ const REFUSED: Record<Exclude<RedeemInviteResult, 'joined' | 'invalid_code' | 'a
    not_a_new_account: NO_CODE_AFTER_LOAN
 };
 
+// A team code typed in Account settings goes along with her first request (loans.referral_code_id), as it did from the loan form:
+// two server checks read it there. Kept on this phone, for this account only.
+const TYPED_TEAM_CODE_KEY = 'moodeng.typedTeamCode';
+type TypedTeamCode = { id: string; code: string; boostAmount: number };
+export function typedTeamCode(userId: string | undefined): TypedTeamCode | null {
+   try {
+      const kept = JSON.parse(window.localStorage.getItem(TYPED_TEAM_CODE_KEY) ?? 'null');
+      return userId && kept?.userId === userId ? { id: kept.id, code: kept.code, boostAmount: Number(kept.boostAmount) || 0 } : null;
+   } catch {
+      return null;
+   }
+}
+function keepTypedTeamCode(userId: string, team: TypedTeamCode) {
+   try {
+      window.localStorage.setItem(TYPED_TEAM_CODE_KEY, JSON.stringify({ userId, ...team }));
+   } catch {
+      // No storage: the code is on her account all the same.
+   }
+}
+
 /** One typed code, checked by the server: a friend's code first, else a code of the team. Never throws. */
-export async function takeInviteCode(typed: string): Promise<InviteCodeAnswer> {
+export async function takeInviteCode(typed: string, userId = ''): Promise<InviteCodeAnswer> {
    const code = normalizeInviteCode(typed);
    try {
       // Friend codes look like ABCDEF12345; anything else is a code of the team.
@@ -154,7 +174,9 @@ export async function takeInviteCode(typed: string): Promise<InviteCodeAnswer> {
       if (error) throw error;
       if (!data) return { refused: WRONG_CODE };
       // They have one already: the server answers with that one, and takes no second.
-      return data.already_redeemed ? { taken: 'already' } : { taken: 'team', code: data.code };
+      if (data.already_redeemed) return { taken: 'already' };
+      if (userId) keepTypedTeamCode(userId, { id: data.id, code: data.code, boostAmount: Number(data.boost_amount) || 0 });
+      return { taken: 'team', code: data.code };
    } catch (error) {
       const message = (error as Error).message || '';
       console.error('Error checking an invite code:', message);

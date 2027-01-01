@@ -2,10 +2,12 @@ import { type FormEvent, useRef, useState } from 'react';
 
 import { Check, CircleAlert } from 'lucide-react';
 import posthog from 'posthog-js';
+import { useSelector } from 'react-redux';
 
 import { type InviteRow, useInviteTaken } from '@/hooks/useFriendReferrals';
 import { type InviteCodeAnswer, NO_CODE_AFTER_LOAN, takeInviteCode } from '@/lib/friendReferrals';
 import { cleanInviteInput } from '@/lib/inviteCodeStep';
+import type { RootState } from '@/store/store';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // "Invite code" in Account settings (George, 2027-01-01: "they can put it in themselves later"). It was a card of the loan form
@@ -29,6 +31,7 @@ export default function InviteCodeCard({ row, onBack }: { row: InviteRow; onBack
    const [taken, setTaken] = useState<Extract<InviteCodeAnswer, { taken: string }> | null>(null);
    const box = useRef<HTMLInputElement>(null);
    const inviteTaken = useInviteTaken();
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
 
    const send = async (event: FormEvent) => {
       event.preventDefault();
@@ -39,7 +42,7 @@ export default function InviteCodeCard({ row, onBack }: { row: InviteRow; onBack
       }
       setBusy(true);
       setProblem('');
-      const answer = await takeInviteCode(code);
+      const answer = await takeInviteCode(code, userId);
       if ('taken' in answer) {
          await inviteTaken();
          setTaken(answer);

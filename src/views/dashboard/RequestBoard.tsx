@@ -68,6 +68,7 @@ import { mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
 import { cardTurn } from '@/lib/cardTurn';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
+import { typedTeamCode } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { readKept, writeKept } from '@/lib/keptField';
 import { maximumRepayment } from '@/lib/loanPricing';
@@ -2239,6 +2240,7 @@ function RequestBoard$() {
             return;
          }
 
+         const requestReferral = appliedReferral ?? typedTeamCode(effectiveUser?.id);
          const loanData = {
             borrowerUserId: borrowerUserId || '',
             borrowerWallet,
@@ -2247,9 +2249,9 @@ function RequestBoard$() {
             totalRepaymentAmount: parsedRepaymentAmount,
             reason: trimmedReason,
             dueDate: days,
-            referralCodeId: appliedReferral?.id,
-            referralCode: appliedReferral?.code,
-            referralBoostAmount: appliedReferral?.boostAmount,
+            referralCodeId: requestReferral?.id,
+            referralCode: requestReferral?.code,
+            referralBoostAmount: requestReferral?.boostAmount,
             ...(isIdPegged && parsedRepayIdr ? { repayIdr: parsedRepayIdr } : {}),
             ...(repaymentSchedule ? { repaymentSchedule } : {}),
             ...(!isIdPegged && /^\d{4}-\d{2}-\d{2}$/.test(salaryDay) ? { salaryDay } : {})
