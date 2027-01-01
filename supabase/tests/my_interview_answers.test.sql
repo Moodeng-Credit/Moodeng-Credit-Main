@@ -1,4 +1,4 @@
--- Tests for 20270102230000_my_interview_answers.sql. supabase/tests/my_interview_answers.sh runs it. Everyone here is made up.
+-- Tests for 20270103010000_my_interview_answers.sql. supabase/tests/my_interview_answers.sh runs it. Everyone here is made up.
 \if :{?stand_ins}
 do $$ begin create role anon; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated; exception when duplicate_object then null; end $$;

@@ -1,7 +1,7 @@
 // Asked once (George, 2027-01-01: "reduce taps"): what she told us before fills in a later question that asks the same. She sees it, and one tap says
 // it is still right; it is never skipped, because the team and the lenders read the answer.
 //
-//   loan form, "What do you do for work?"      her job from the interview               my_interview_answers (20270102230000)
+//   loan form, "What do you do for work?"      her job from the interview               my_interview_answers (20270103010000)
 //   loan form, "How do you get paid?"          how often and which days, from there     the same
 //   interview, "Who else lives on this money?" her family from "About you"              her own row in users
 //

@@ -1,4 +1,4 @@
--- DRY RUN of 20270102230000_my_interview_answers. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is
+-- DRY RUN of 20270103010000_my_interview_answers. Changes nothing. Run this ONE statement: the last line raises an error on purpose, so everything is
 -- rolled back and the answer comes back in the error text. Only counts, never a word of theirs.
 --
 -- 60 people who sent an interview in the last 45 days, each asked as themselves. "people" = how many, "job" and "payday" = how many get one filled in,

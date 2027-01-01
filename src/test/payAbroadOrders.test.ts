@@ -192,7 +192,7 @@ describe('the team’s box for an order', () => {
 });
 
 describe('a payment on its way does not make the loan late', () => {
-   const sql = readFileSync('supabase/migrations/20270102230000_pay_abroad_on_time.sql', 'utf8');
+   const sql = readFileSync('supabase/migrations/20270103010000_pay_abroad_on_time.sql', 'utf8');
    const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
 
    it('is asked for at "I sent it", and every hour while an order runs', () => {
