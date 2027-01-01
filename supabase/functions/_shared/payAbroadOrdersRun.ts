@@ -9,6 +9,7 @@ import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscount } from './feeDiscountRows.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { realCost } from './payAbroad.ts';
+import { asksHandled } from './payAbroadAskRun.ts';
 import {
    type Card,
    cardFor,
@@ -125,6 +126,8 @@ export const startOrder = async (
       console.error('payAbroad start', error?.message ?? 'no row');
       return { ok: false, why: error?.code === '23505' ? 'order_running' : 'error' };
    }
+   // Whoever asked on their Repay screen to pay this way has their answer: the order takes over.
+   await asksHandled(svc, String(loan.id));
    return { ok: true, order: made as OrderRow };
 };
 

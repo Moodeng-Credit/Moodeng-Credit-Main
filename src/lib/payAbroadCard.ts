@@ -3,9 +3,11 @@
 // No order = no card.
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import type { Card } from '../../supabase/functions/_shared/payAbroadOrders';
+import type { BeforeCard } from '../../supabase/functions/_shared/payAbroadAsk';
+import type { Card as OrderCard } from '../../supabase/functions/_shared/payAbroadOrders';
 
-export type { Card };
+/** The order's own states, and before there is an order: the offer to pay in local money, and the ask that waits. */
+export type Card = OrderCard | Exclude<BeforeCard, { state: 'none' }>;
 
 const call = async <T>(body: Record<string, unknown>): Promise<T | null> => {
    try {
@@ -46,3 +48,6 @@ export const sendReceipt = async (orderId: string, file: File): Promise<SentResu
       return 'failed';
    }
 };
+
+/** They picked a payment app and ask to pay in the money of the country they are in. The team is told. */
+export const askToPay = async (app: string): Promise<boolean> => (await call<{ ok?: boolean }>({ payAbroadMine: 'ask', app }))?.ok === true;

@@ -17,7 +17,9 @@
 // The borrower's own two (any signed-in account, only ever their own order):
 // POST { payAbroadMine: 'card' }                  → what their card shows now (payAbroadOrders.ts, cardFor)
 // POST { payAbroadMine: 'sent', orderId, path }   → "I sent it", with the receipt they uploaded to their own folder
+// POST { payAbroadMine: 'ask', app }              → they ask to pay in the money of the country they are in, with that app
 import { fromBase64 } from '../_shared/base64.ts';
+import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
 import { borrowerSent, moveOrder, myCard, openOrder, readOrderShot, startOrder, teamOrders } from '../_shared/payAbroadOrdersRun.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
@@ -27,8 +29,8 @@ type SupabaseClient = any;
 type Json = (body: Record<string, unknown>, status?: number) => Response;
 
 const ACTIONS = new Set(['people', 'sellers', 'orders', 'order_start', 'order_shot', 'order_open', 'order_move']);
-const MINE = new Set(['card', 'sent']);
-/** The borrower's own two: what their card shows, and "I sent it" with the receipt. */
+const MINE = new Set(['card', 'sent', 'ask']);
+/** The borrower's own three: what their card shows, "I sent it" with the receipt, and asking to pay in local money. */
 export const isPayAbroadMine = (value: unknown) => typeof value === 'string' && MINE.has(value);
 export const isPayAbroadAction = (value: unknown) => typeof value === 'string' && ACTIONS.has(value);
 
@@ -47,7 +49,14 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
 
    if (body.payAbroad === 'people') {
       try {
-         return json({ people: await peopleAbroad(svc) });
+         const people = await peopleAbroad(svc);
+         // Who asked on their Repay screen to pay in local money, and with which app: they come first.
+         const asks = await waitingAsks(
+            svc,
+            people.map((p) => p.loanId)
+         );
+         const withAsks = people.map((p) => ({ ...p, asked: asks.get(p.loanId) ?? null }));
+         return json({ people: [...withAsks.filter((p) => p.asked), ...withAsks.filter((p) => !p.asked)] });
       } catch (err) {
          console.error('payAbroad people', err instanceof Error ? err.message : err);
          return json({ error: 'The list could not be read.' }, 500);
@@ -84,5 +93,8 @@ export const handlePayAbroadMine = async (
    json: Json
 ): Promise<Response> => {
    if (body.payAbroadMine === 'sent') return json(await borrowerSent(svc, userId, body.orderId, body.path));
-   return json({ card: await myCard(svc, userId) });
+   if (body.payAbroadMine === 'ask') return json(await askToPay(svc, userId, body.app));
+   const card = await myCard(svc, userId);
+   // No order: an ask that waits, or the offer to pay in the money of the country they are in (payAbroadAsk.ts).
+   return json({ card: card.state === 'none' ? await myChoice(svc, userId) : card });
 };
