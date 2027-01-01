@@ -19,6 +19,7 @@ import { type Heard, hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { preScreeningChat } from './preScreeningChat.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { needsAuthenticatorCode } from './secondStep.ts';
+import { chatOf, sentTo } from './teamPostMoves.ts';
 import { callTelegramApi } from './telegram.ts';
 import {
    fairFit,
@@ -181,7 +182,7 @@ export const answerNotes = (a: AnswerRow): string[] => {
    return out;
 };
 
-/** Their latest pre-screening card, when it is in this chat: the paper questions go under it. Never throws. */
+/** Their latest pre-screening card, when it was sent to this chat: the paper questions go under it. Never throws. */
 export const preScreenCardIn = async (svc: SupabaseClient, userId: string, chat: number | string): Promise<number | null> => {
    try {
       const { data } = await svc
@@ -193,7 +194,7 @@ export const preScreenCardIn = async (svc: SupabaseClient, userId: string, chat:
          .limit(1)
          .maybeSingle();
       const card = (data as { team_card?: { chat?: number | string; msg?: number } | null } | null)?.team_card;
-      return card?.chat && card.msg && String(card.chat) === String(chat) ? card.msg : null;
+      return card?.chat && card.msg && (await sentTo(chat, { chat: card.chat, message: card.msg })) ? card.msg : null;
    } catch {
       return null;
    }
@@ -635,7 +636,7 @@ export const videoDeps = (svc: SupabaseClient, token: string): VideoDeps => ({
          { ...payload, ...(replyTo ? { reply_to_message_id: replyTo, allow_sending_without_reply: true } : {}) },
          { aboutUserIds: [userId] }
       );
-      return { chat: String(chat), msg: sent.message_id };
+      return { chat: chatOf(sent, chat), msg: sent.message_id };
    },
    isAdmin: async (userId) => {
       const { data } = await svc.from('admin_users').select('user_id').eq('user_id', userId).eq('active', true).limit(1);

@@ -1024,6 +1024,10 @@ e2e('one result card: under their open pre-screening card, with one line in the 
    // The paper's own thread gets one line, no buttons.
    assertEquals([posts[2].reply_to_message_id, posts[2].reply_markup], [1, undefined]);
    assertEquals(posts[2].text, `📄 Paper read: ${posts[1].text.split('\n')[0]}\nThe card is under their pre-screening card.`);
+   // Both in one group (their kinds have the same area, 2027-01-01): still under the pre-screening card, and no line about it.
+   const one = withCard(null);
+   one.tables.pre_screenings[0].team_card.chat = '-1';
+   assertEquals(team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(one.svc, D(1), 'key'))).map((p) => [p.chat_id, p.reply_to_message_id]), [['-1', undefined], ['-1', 77]]);
    // Decided already, or no card: the card goes under the paper's first post, nothing in the other group.
    assertEquals(team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard('good').svc, D(1), 'key'))).map((p) => p.chat_id), ['-1', '-1']);
 });
@@ -1045,6 +1049,7 @@ e2e('the same paper read again: the first post and its files never go out twice'
 Deno.test('the line under the pre-screening card says how it ended, not who it is for', () => {
    assertEquals(paperReadLine('👉 YOUR DECISION · Maria Santos · betting was found\n\nmore'), '📄 Paper read: 👉 YOUR DECISION · Maria Santos · betting was found');
    assertEquals(paperReadLine(`${BLOCKED_LINE}\n⚠️ Needs your review: unreadable`), '📄 Paper read: ⚠️ Needs your review: unreadable');
-   assertEquals(openScreeningCard({ team_card: { chat: -2, msg: 5 }, team_decision: null }, '-2'), null);
-   assertEquals(openScreeningCard(null, '-1'), null);
+   assertEquals(openScreeningCard({ team_card: { chat: -2, msg: 5 }, team_decision: null }), { chat: -2, msg: 5 });
+   assertEquals(openScreeningCard({ team_card: { chat: -2, msg: 5 }, team_decision: 'good' }), null);
+   assertEquals(openScreeningCard(null), null);
 });

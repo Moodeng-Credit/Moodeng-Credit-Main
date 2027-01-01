@@ -64,6 +64,7 @@ import {
    STORY_CHECK_PROMPT
 } from './prescreenV2.ts';
 import { askingExtra, keepPosted } from './postedCard.ts';
+import { chatOf } from './teamPostMoves.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
@@ -770,8 +771,8 @@ async function tellTeam(
          console.error('pre-screening telegram failed', err);
          return null;
       })) as { message_id?: number } | null;
-      if (sent?.message_id) card = { chat, msg: sent.message_id };
-      if (card && files.length) await sendTelegramFiles(chat, files, { replyToMessageId: card.msg }).catch(() => 0);
+      if (sent?.message_id) card = { chat: chatOf(sent, chat), msg: sent.message_id };
+      if (card && files.length) await sendTelegramFiles(card.chat, files, { replyToMessageId: card.msg }).catch(() => 0);
    }
    // Remembered while it waits for a decision: applyPreScreeningDecision then writes the outcome on the post.
    await postDiscord(toDiscord(post), {
