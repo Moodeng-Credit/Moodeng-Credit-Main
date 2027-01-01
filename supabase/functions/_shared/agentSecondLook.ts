@@ -7,6 +7,11 @@
 // So the pictures themselves are read again, twice, without being told what the saved history says: once the whole page, and
 // once the same page cut in strips and made twice as big. What is really printed there comes out the same both times; what
 // was filled in does not. Only a payment that two different looks agree on (amount, site, day and minute) is asked about.
+//
+// A PDF can't be cut in strips, and when Gemini made the saved read too, no two different looks were left: nothing was ever
+// sure. But most PDFs print their own text, and that is the third look (agentTextLook.ts): no AI in it, so it can't make a
+// row up. It does not say in which column a number stood, so whether the money went out or came in is always the other look's.
+//
 // When nothing is sure, nobody is asked by itself: the team is told, and can add the payments they see by hand.
 //
 // Used by the checker (agentProofAsk.ts) and by the "Ask for proof" box (admin-messenger, action agent_picks).
@@ -24,12 +29,14 @@ import {
    siteRows
 } from './agentProof.ts';
 import { loadAgentRows } from './agentProofAsk.ts';
+import { textLook, withoutMixedWays } from './agentTextLook.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { BAND_COUNT, BAND_OVERLAP } from './bandBoxes.ts';
 import { toBase64 } from './base64.ts';
 import { dayIn } from './betSize.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { manilaToday } from './statementCoverage.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -195,7 +202,7 @@ const looksOf = async (svc: Svc): Promise<Looks> => {
       big:
          typeof cutKey === 'string' && cutKey
             ? async (system, page, until) => {
-                 // A PDF can't be cut: there the saved read is of its text, and the whole look checks it.
+                 // A PDF can't be cut: there its own text is the other look (textOf below). A scan in a PDF has only the whole look.
                  if (!page.mime.startsWith('image/')) return null;
                  return askGemini(key, system, await stripsOf(cutKey, page, until), until);
               }
@@ -207,8 +214,40 @@ const looksOf = async (svc: Svc): Promise<Looks> => {
 const MOST_PAGES = 12;
 const MOST_BYTES = 9 * 1024 * 1024;
 const AT_ONCE = 6;
+/** PDFs whose own text is read: the work is done here, and a call has only 2 s of processor time. */
+const TEXT_PDFS = 4;
+const TEXT_PDF_BYTES = 3 * 1024 * 1024;
+const TEXT_PDF_PAGES = 40;
 /** The admin page waits for it, and the database's own calls must end before 85 s. */
 const FOR_MS = 72_000;
+
+/** The lines of text a PDF prints. Null = it has no text we can get at. */
+export type PdfLines = (bytes: Uint8Array) => Promise<string[] | null>;
+/** What the PDFs themselves print: the look without an AI. `seen` = PDFs that gave at least one payment. */
+const textOf = async (
+   pdfs: readonly Uint8Array[],
+   sites: readonly string[],
+   until: number,
+   given?: PdfLines
+): Promise<{ rows: SiteRow[]; seen: number }> => {
+   const rows: SiteRow[] = [];
+   let seen = 0;
+   const small = pdfs.filter((b) => b.length <= TEXT_PDF_BYTES).slice(0, TEXT_PDFS);
+   if (!small.length) return { rows, seen };
+   // Loaded only when there is a PDF: this runs every 5 minutes.
+   const linesOf = given ?? (await realPdfLines());
+   for (const bytes of small) {
+      if (until - Date.now() <= 5_000) break;
+      const found = textLook((await linesOf(bytes).catch(() => null)) ?? [], sites, manilaToday());
+      rows.push(...found);
+      if (found.length) seen++;
+   }
+   return { rows, seen };
+};
+const realPdfLines = async (): Promise<PdfLines> => {
+   const { pdfPlainLines } = await import('./pdfPlainLines.ts');
+   return (bytes) => pdfPlainLines(bytes, { maxPages: TEXT_PDF_PAGES });
+};
 
 export type LookResult = {
    /** Null = nothing to ask about. */
@@ -219,14 +258,14 @@ export type LookResult = {
    /** May the checker ask by itself (switched on, not asked in the last 60 days)? */
    ask: boolean;
    pages: number;
-   /** Pages each look could read. */
+   /** Pages each look could read; text = PDFs whose own text names a payment. */
    read: Record<string, number>;
    reads: OneRead[];
 };
 export const secondLook = async (
    svc: Svc,
    userId: string,
-   o: { looks?: Looks; forMs?: number; onlyIfAsked?: boolean } = {}
+   o: { looks?: Looks; pdfLines?: PdfLines; forMs?: number; onlyIfAsked?: boolean } = {}
 ): Promise<LookResult> => {
    const { docs, merchants, ask } = await loadAgentRows(svc, userId);
    const nothing: LookResult = { picked: null, unsure: false, sites: merchants, ask, pages: 0, read: {}, reads: [] };
@@ -245,13 +284,18 @@ export const secondLook = async (
       for (const f of found.find((x) => x.id === d.id)?.files ?? []) once.set(f.hash ?? f.path, once.get(f.hash ?? f.path) ?? f);
    const got = await Promise.all([...once.values()].slice(0, MOST_PAGES).map((f) => download(svc, f).catch(() => null)));
    const pages: Pic[] = [];
+   const pdfs: Uint8Array[] = [];
    let size = 0;
-   for (const p of got) if (p && (size += p.bytes.length) <= MOST_BYTES) pages.push({ mime: p.mime, data: toBase64(p.bytes) });
+   for (const p of got)
+      if (p && (size += p.bytes.length) <= MOST_BYTES) {
+         pages.push({ mime: p.mime, data: toBase64(p.bytes) });
+         if (p.mime === 'application/pdf') pdfs.push(p.bytes);
+      }
 
    const looks = o.looks ?? (await looksOf(svc));
    const system = lookPrompt(merchants);
    const read: Record<string, number> = {};
-   const fresh = await Promise.all(
+   const freshReads = Promise.all(
       (['whole', 'big'] as const).map(async (by): Promise<OneRead> => {
          const look = looks[by];
          const rows: SiteRow[] = [];
@@ -273,12 +317,19 @@ export const secondLook = async (
          return { by, rows };
       })
    );
+   const [fresh, text] = await Promise.all([freshReads, textOf(pdfs, merchants, until, o.pdfLines)]);
+   if (text.seen) read.text = text.seen;
    // A saved read by the same AI is the whole page once more: it can make the same mistake, so it counts as that look.
    const saved = mine.map((d): OneRead => ({
       by: /gemini/i.test(found.find((x) => x.id === d.id)?.model ?? '') ? 'whole' : 'saved',
       rows: d.rows
    }));
-   const reads = [...fresh, ...saved];
+   const others = [...fresh, ...saved];
+   const printed = withoutMixedWays(
+      text.rows,
+      others.flatMap((x) => x.rows)
+   );
+   const reads = [...others, { by: 'text', rows: printed }];
    const picked = pickPayments(agreed(reads));
    const some = !!agentItems(picked);
    return { picked: some ? picked : null, unsure: !some, sites: merchants, ask, pages: pages.length, read, reads };
