@@ -831,8 +831,12 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       // Right away from what just went up; the server's own numbers replace it.
       setRequest((prev) => (prev ? { ...prev, answers: clean, file_counts: fileCounts, ask_again: null } : prev));
       // "Sending…" stays until the server has said what comes next, so "Sent" comes once and whole (it jumped by half a screen, CLS 0.17 to 0.5).
-      await settled(loadAsk());
-      await settled(reloadSent());
+      // One limit for both, and in this order: reloadSent is what turns the page to "Sent".
+      await settled(
+         loadAsk()
+            .catch(() => undefined)
+            .then(reloadSent)
+      );
       setPicked([]);
       setStage('submitted');
    };
