@@ -41,6 +41,10 @@ export const CARD_STRINGS = {
    },
    sendAgain: { en: 'Send it again', fil: 'Ipadala ulit' }, // FIL: native check
    goOnUnsaved: { en: 'Go on without it', fil: 'Magpatuloy nang wala ito' }, // FIL: native check
+   tapInstead: {
+      en: 'Show the answers to tap',
+      fil: 'Ipakita ang mga sagot na pipiliin' // FIL: native check
+   },
    lostPages: {
       en: 'The page was loaded again. Please pick your pictures again.',
       fil: 'Na-load ulit ang page. Piliin ulit ang mga picture mo.' // FIL: native check

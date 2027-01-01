@@ -21,6 +21,7 @@ import posthog from 'posthog-js';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
+import LoansNotLoaded from '@/components/LoansNotLoaded';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
 import { PendingPaymentLine } from '@/components/PendingPaymentLine';
@@ -756,7 +757,12 @@ export default function Repay() {
            ]
          : previewLoans
       : loans;
-   const { hasFetched: hasCheckedRepayLoans, isLoading: isCheckingRepayLoans } = useLoanData({
+   const {
+      error: loansError,
+      hasFetched: hasCheckedRepayLoans,
+      isLoading: isCheckingRepayLoans,
+      retry: loadLoansAgain
+   } = useLoanData({
       userId: user.id,
       enabled: Boolean(user.id) && !usePreviewLoans
    });
@@ -2601,6 +2607,17 @@ export default function Repay() {
    }
 
    // A lender with nothing of their own to repay (e.g. typed /repay) goes back to their dashboard
+   // It said "You have nothing to pay right now" to people who owe, when their loans could not be read.
+   if (!usePreviewLoans && loansError && activeLoans.length === 0 && !completion) {
+      return (
+         <main className="repay-page min-h-screen bg-md-neutral-200 px-5 pb-28 pt-10">
+            <div className="mx-auto w-full max-w-[400px]">
+               <LoansNotLoaded onRetry={loadLoansAgain} />
+            </div>
+         </main>
+      );
+   }
+
    if (!usePreviewLoans && user.userRole === 'lender' && activeLoans.length === 0 && !completion) {
       return <Navigate to="/lender/dashboard" replace />;
    }

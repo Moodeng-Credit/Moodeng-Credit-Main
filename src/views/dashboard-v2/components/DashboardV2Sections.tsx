@@ -22,11 +22,9 @@ export function VoucherStatusPill({ state, onClaim }: { state: VoucherState; onC
       );
    }
    const label = state === 'sent' ? 'Sent' : state === 'pending' ? 'Pending' : 'Done';
-   const tone =
-      state === 'sent' || state === 'none'
-         ? 'bg-[#e3f5e8] text-[#2f8a4a] dark:bg-[#113522] dark:text-[#70e4a6]'
-         : 'bg-[#fff4cc] text-[#a06a00] dark:bg-[#3d2d12] dark:text-[#facc6b]';
-   return <span className={clsx(PILL_BUTTON, tone)}>{label}</span>;
+   const tone = state === 'sent' || state === 'none' ? 'text-[#2f7a45] dark:text-[#70e4a6]' : 'text-[#8a5a00] dark:text-[#facc6b]';
+   // A status, not a button: as a filled pill it was tapped and did nothing.
+   return <span className={clsx('w-[78px] shrink-0 text-center text-[15px] font-semibold leading-6', tone)}>{label}</span>;
 }
 
 /** Gold "Claim" pill — same treatment as the "+10Pandesal" pill on the Verify banner. */

@@ -282,6 +282,11 @@ export function AskCard({
                   {L('typeInstead')}
                </button>
             ) : null}
+            {typed && !own ? (
+               <button className="link rise" onClick={() => setTyped(false)} style={rise(i++)} type="button">
+                  {L('tapInstead')}
+               </button>
+            ) : null}
             {onVideo && (own || !typing) ? (
                <button className="link rise" onClick={onVideo} style={rise(i++)} type="button">
                   {L('byVideo')}
@@ -703,7 +708,12 @@ export function VideoCard({
             {failedHere ? (
                <>
                   {fallbacks.includes('again') ? <Main onClick={record}>{L('vAgain')}</Main> : null}
-                  {fallbacks.includes('camera_app') ? <LinkBtn onClick={() => camApp.current?.click()}>{L('vCameraApp')}</LinkBtn> : null}
+                  {/* One filled button always: with nothing left to try here, the phone's own camera is the next step. */}
+                  {!fallbacks.includes('camera_app') ? null : fallbacks.includes('again') ? (
+                     <LinkBtn onClick={() => camApp.current?.click()}>{L('vCameraApp')}</LinkBtn>
+                  ) : (
+                     <Main onClick={() => camApp.current?.click()}>{L('vCameraApp')}</Main>
+                  )}
                   {fallbacks.includes('chrome') && !chrome ? (
                      <LinkBtn
                         onClick={() => {

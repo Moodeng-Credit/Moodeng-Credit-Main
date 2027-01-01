@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PreScreeningPage from '@/app/screen/page';
+import { writeKept } from '@/lib/keptField';
 import { firstOpenCard, type IntakeAnswers } from '@/lib/intake/cards';
 import { resetSignupStuck } from '@/lib/signupStuck';
 
@@ -150,6 +151,17 @@ describe('the interview after a reload', () => {
       await open(mark());
       expect(text()).toContain('What is this loan for?');
    });
+
+   it.each([['nothing saved yet', []], ['one answer saved', [{ q: 'grow', text: 'No' }]]])(
+      'the words they had typed are in the box again (%s)',
+      async (_what, draft) => {
+         server.started.data = { ...OPEN, draft };
+         writeKept(`screen:${TOKEN}`, { typed: { borrowed: 'Yes, once from a friend.' }, choices: {} });
+         await open(mark());
+         expect(text()).toContain('Have you borrowed before?');
+         expect(container.querySelector('textarea')?.value).toBe('Yes, once from a friend.');
+      }
+   );
 
    it('no note, or the note of another account on this phone: the first screen, nothing started', async () => {
       await open(mark({ userId: 'borrower-b' }));

@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
+import LoansNotLoaded from '@/components/LoansNotLoaded';
 import { AddEmailCard } from '@/components/account/AddEmailCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
@@ -230,6 +231,8 @@ export default function DashboardV2() {
       (state.loans.loans.gloans || []).some((loan) => loan.borrowerUser === userId)
    );
    const allLoans = useSelector((state: RootState) => state.loans.loans.gloans);
+   const loansError = useSelector((state: RootState) => state.loans?.error);
+   const loansReadFor = useSelector((state: RootState) => state.loans?.userLoansFetchedFor);
    // Nothing to cash out here, but the same person's other account has money waiting (switch duplicate_account_help).
    const otherCashout = useOtherAccountCashout(
       isReal &&
@@ -419,12 +422,14 @@ export default function DashboardV2() {
       return <Navigate to="/lender/dashboard" replace />;
    }
 
+   // Their loans could not be read and none are kept from before: then "Nothing to pay" may not be true.
+   const loansUnknown = isReal && Boolean(userId) && Boolean(loansError) && loansReadFor !== userId;
    const dial = (
       <HomeLimitDial
          model={model}
          copy={copy}
          pesos={pesos}
-         nothingToPay={!model.dues.length}
+         nothingToPay={!model.dues.length && !loansUnknown}
          // A full load: the board opens the loan form with fresh numbers.
          onRequest={canRequest && !callFirst && !askingFacts && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'on_board' && nextOnHome?.step !== 'papers_check' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
@@ -447,6 +452,10 @@ export default function DashboardV2() {
          }}
          className={anyLate || paysSoon ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
+   ) : loansUnknown ? (
+      <div className="mb-3.5 mt-1.5">
+         <LoansNotLoaded onRetry={() => void dispatch(getUserLoans({ userId }))} />
+      </div>
    ) : null;
    // Something for them to do (say yes, sign): on top. Closed: nothing to do, only what is left.
    const oldLoanFirst = !isClosed && (oldLoan?.status === 'offered' || (oldLoan?.status === 'active' && oldLoan.contract !== null));
@@ -504,7 +513,7 @@ export default function DashboardV2() {
    const moneyFirst = moneyGoesFirst(model.dues);
    // The one thing of the day stands above the limit: their money, the first day it is there; then paying, from 3 days before.
    const cashFirst = !anyLate && moneyFirst && (isReal ? shouldShowCashOutTab(myLoans, userId) : model.showWithdraw);
-   const payFirst = !anyLate && paysSoon;
+   const payFirst = !anyLate && (paysSoon || loansUnknown);
 
    return (
       <div className="min-h-screen bg-dv2-page">
