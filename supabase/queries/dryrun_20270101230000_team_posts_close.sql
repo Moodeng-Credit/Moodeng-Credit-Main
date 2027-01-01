@@ -707,6 +707,15 @@ update public.admin_message_refs a
  where a.channel = 'telegram' and not a.asks and a.original_text is not null
    and a.kind in ('messenger', 'loan_access', 'kyc_tries', 'kyc_review', 'referral_claim', 'reminder_answer');
 
+-- The reads of a link that round 1 kept: the ones that say "your decision" ask for someone, and get the link button they went out with.
+update public.admin_message_refs a
+   set asks = true,
+       user_id = coalesce(a.user_id, (select q.user_id from public.proof_requests q where q.id = app_private.team_post_uuid(split_part(a.ref_id, ':', 1)))),
+       original_payload = coalesce(a.original_payload, '{}'::jsonb) || jsonb_build_object('send', split_part(a.ref_id, ':', 2),
+         'links', jsonb_build_array(jsonb_build_array(jsonb_build_object('text', '👀 Review', 'url', 'https://moodeng.app/admin/proof-requests'))))
+ where a.kind = 'proof_read' and a.channel = 'telegram' and not a.asks and a.close_line is null and not coalesce(a.original_payload, '{}'::jsonb) ? 'links'
+   and split_part(a.original_text, E'\n', 1) like '%· your decision%';
+
 select cron.unschedule(j.jobid) from cron.job j where j.jobname = 'team-posts-close-10min';
 select cron.schedule('team-posts-close-10min', '5-59/10 * * * *', 'select app_private.team_posts_sweep()');
 

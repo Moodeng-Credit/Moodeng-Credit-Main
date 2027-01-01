@@ -61,6 +61,10 @@ insert into public.team_post_rules (position, pattern, level, active) values
 insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, created_at) values
  ('messenger', '00000000-0000-4000-8000-000000000001', 'telegram', '-1', '1', '📵 Facebook not confirmed — Ana', now() - interval '20 days'),
  ('messenger', '00000000-0000-4000-8000-000000000001', 'discord', null, '2', 'x', now() - interval '20 days');
+insert into public.proof_requests (id, user_id, status) values ('40000000-0000-4000-8000-000000000077', '00000000-0000-4000-8000-000000000001', 'submitted');
+insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, original_payload) values
+ ('proof_read', '40000000-0000-4000-8000-000000000077:1', 'telegram', '-1', '3', E'🟡 AI read of Ana''s proof · your decision\nx', '{"outcome": "o"}'),
+ ('proof_read', '40000000-0000-4000-8000-000000000077:2', 'telegram', '-1', '4', E'🟡 AI read of Ana''s proof (not a decision)\nx', '{"outcome": "o"}');
 insert into public.users (id, username, display_name, cs, loan_access_status, is_didit)
 select ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'user' || n, (array['Ana Cruz', 'Ben Reyes', 'Carla Uy', 'Dino Lim', 'Ella Go'])[n], 15, 'pending', 'INACTIVE' from generate_series(1, 5) n;
 
@@ -80,7 +84,10 @@ create function pg_temp.says(p_name text, p uuid, p_line text) returns text lang
 begin if pg_temp.line(p) is distinct from p_line then raise exception 'FAIL %: % instead of %', p_name, pg_temp.line(p), p_line; end if; return 'ok ' || p_name; end $$;
 
 select pg_temp.ok('two runs: one job, one rule, one setting', (select count(*) from cron.job) = 1 and (select count(*) from public.team_post_rules where pattern like '^👉%') = 1);
-select pg_temp.ok('an old card with its text counts, Discord does not', (select array_agg(asks order by channel desc) from public.admin_message_refs) = '{t,f}'::boolean[]);
+select pg_temp.ok('an old card with its text counts, Discord does not', (select array_agg(asks order by channel desc) from public.admin_message_refs where kind = 'messenger') = '{t,f}'::boolean[]);
+
+select pg_temp.ok('a read round 1 kept: only "your decision" asks, with who and its button', (select array_agg(asks || coalesce(user_id::text, '-') || (original_payload ? 'links') order by message_id) from public.admin_message_refs where kind = 'proof_read')
+  = array['true00000000-0000-4000-8000-000000000001true', 'false-false']);
 
 -- a. papers
 insert into public.income_documents (id, user_id, file_hashes) select ('10000000-0000-4000-8000-00000000000' || n)::uuid, pg_temp.u(1), array['h' || n] from generate_series(1, 9) n;
