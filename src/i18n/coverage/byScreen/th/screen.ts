@@ -1,5 +1,7 @@
 // Thai for the "screen" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thScreen: Record<string, string> = {
+   'Your answers are saved. Press Back again to leave.': 'คำตอบของคุณบันทึกแล้ว กดย้อนกลับอีกครั้งเพื่อออก',
+   'This answer is not sent yet. Press Back again to go back without it.': 'คำตอบนี้ยังไม่ได้ส่ง กดย้อนกลับอีกครั้งเพื่อกลับโดยไม่ส่ง',
    'Could not start. Check your connection and tap Start again.': 'เริ่มไม่ได้ เช็กอินเทอร์เน็ตแล้วแตะเริ่มอีกครั้ง',
    'This browser can’t record. Use your phone’s camera, or type your answer.': 'เบราว์เซอร์นี้อัดวิดีโอไม่ได้ ใช้กล้องของโทรศัพท์ หรือพิมพ์คำตอบ',
    'That is not a video. Please record one.': 'ไฟล์นี้ไม่ใช่วิดีโอ กรุณาอัดวิดีโอ',
