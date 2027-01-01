@@ -954,7 +954,7 @@ const postFollowupRead = async (
             : `⚠️ The AI couldn't read ${who}'s proof — please read it by hand. We also try again by ourselves.`;
          if (chatId) {
             const about = { kind: 'proof_link' as const, ref: row.id, user: row.user_id, name: who, extra: { send: Number(sent.submit_count) || 1 } };
-            await sendAsking(supabase, about, chatId, sorry.slice(0, 3900), {
+            await sendAsking(supabase, about, before?.chat ?? chatId, sorry.slice(0, 3900), {
                inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]],
                ...(before ? { replyToMessageId: before.message } : {})
             }).catch(() => undefined);
@@ -977,7 +977,7 @@ const postFollowupRead = async (
       const outcome = readOutcome(read, decide);
       const plan = readPostPlan(before, outcome);
       if (answered && before && chatId) {
-         await sendTelegramMessage(chatId, answersNote(answered, who), { replyToMessageId: before.message, aboutUserIds: [row.user_id] }).catch((err) =>
+         await sendTelegramMessage(before.chat, answersNote(answered, who), { replyToMessageId: before.message, aboutUserIds: [row.user_id] }).catch((err) =>
             console.error('proof answers note failed', err)
          );
       }
