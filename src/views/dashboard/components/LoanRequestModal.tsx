@@ -24,8 +24,6 @@ import OldLoanLine from '@/components/OldLoanLine';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import SlideAcross from '@/components/slide/SlideAcross';
 import AskSupportButton from '@/components/support/AskSupportButton';
-import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
-import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import SendingCover from '@/components/waiting/SendingCover';
@@ -553,11 +551,15 @@ function UsdcAmountChip({ amount }: { amount: string }) {
    );
 }
 
-function FieldError({ message }: { message: string }) {
+function FieldError({ message, more }: { message: string; more?: string }) {
    return (
       <div role="alert" className="flex items-start gap-1.5 text-md-b3 font-medium leading-[18px] text-md-red-500">
          <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-         <span>{message}</span>
+         <span>
+            <span>{message}</span>
+            {/* What to do about it, as its own sentence. */}
+            {more ? <span className="block">{more}</span> : null}
+         </span>
       </div>
    );
 }
@@ -969,7 +971,6 @@ export default function LoanRequestModal({
    const isIdLoan = idLoanRules !== null;
    const dispatch = useDispatch<AppDispatch>();
    const navigate = useNavigate();
-   const { showToast } = useToast();
    // After the ID check, come back to this form (the draft keeps what they typed — loanRequestDraft).
    const { open: openVerify, modal: verifyModal } = useVerifyYourself('loan-request');
    // They reached the ID check in this open of the form: nothing else was left. Its button says so then, and
@@ -2794,7 +2795,10 @@ export default function LoanRequestModal({
    // page 1's Continue (not the final submit) — the borrower sees it where the field is.
    // Same soft nudge as the loan reason: warn once, then let a second tap of the same text through.
    // Returns true = ok to proceed, false = we warned (stop here).
+   // Said under the box it is about: it was a message at the top of the screen, gone after a moment.
+   const [bioNote, setBioNote] = useState<{ field: 'work' | 'situation'; text: string } | null>(null);
    const runBioInputLowEffortCheck = async (): Promise<boolean> => {
+      setBioNote(null);
       const professionText = borrowerContext.profession?.trim() ?? '';
       const situationText = borrowerContext.incomeDescription?.trim() ?? '';
       const bioSignature = `${professionText}||${situationText}`;
@@ -2806,18 +2810,13 @@ export default function LoanRequestModal({
       // in another language, and its own rubric already accepts those terms.
       if (looksNotEnglish(situationText)) {
          bioInputWarnedRef.current = bioSignature;
-         showToast(
-            TOAST_TYPES.WARNING,
-            'Write this in English',
-            'Moo-lenders reading your profile are in the US and Europe — please describe your situation in English.',
-            'OK',
-            'acknowledge'
-         );
+         setBioNote({ field: 'situation', text: 'Please write this in English so moo-lenders can read it.' });
          return false;
       }
 
       setIsCheckingBio(true);
       let hint = '';
+      let hintFor: 'work' | 'situation' = 'work';
       try {
          if (professionText) {
             const r = await checkBioInput(professionText, 'profession');
@@ -2825,7 +2824,10 @@ export default function LoanRequestModal({
          }
          if (!hint && situationText) {
             const r = await checkBioInput(situationText, 'situation');
-            if (!r.ok) hint = r.hint;
+            if (!r.ok) {
+               hint = r.hint;
+               hintFor = 'situation';
+            }
          }
       } finally {
          setIsCheckingBio(false);
@@ -2833,13 +2835,7 @@ export default function LoanRequestModal({
 
       if (hint) {
          bioInputWarnedRef.current = bioSignature;
-         showToast(
-            TOAST_TYPES.WARNING,
-            'Add more to your info',
-            hint || 'Some of your info looks too short for moo-lenders to understand — tap again to continue anyway.',
-            'OK',
-            'acknowledge'
-         );
+         setBioNote({ field: hintFor, text: hint });
          return false;
       }
       return true;
@@ -3059,8 +3055,15 @@ export default function LoanRequestModal({
          onMonthlyIncomeSelect={(v) => setBorrowerContext((prev) => ({ ...prev, monthlyIncome: v }))}
          onMonthlyExpensesSelect={(v) => setBorrowerContext((prev) => ({ ...prev, monthlyExpenses: v }))}
          onOtherIncomeChange={(v) => setBorrowerContext((prev) => ({ ...prev, otherIncome: v }))}
-         onProfessionChange={(v) => setBorrowerContext((prev) => ({ ...prev, profession: v }))}
-         onIncomeDescriptionChange={(v) => setBorrowerContext((prev) => ({ ...prev, incomeDescription: v }))}
+         fieldNote={bioNote}
+         onProfessionChange={(v) => {
+            if (bioNote?.field === 'work') setBioNote(null);
+            setBorrowerContext((prev) => ({ ...prev, profession: v }));
+         }}
+         onIncomeDescriptionChange={(v) => {
+            if (bioNote?.field === 'situation') setBioNote(null);
+            setBorrowerContext((prev) => ({ ...prev, incomeDescription: v }));
+         }}
          onPaydaySelect={(value) => {
             setBorrowerContext((current) => ({ ...current, paydayWindow: value }));
             // The same answer as the payday screen: the date follows it, and it's saved for next time.
@@ -3780,7 +3783,12 @@ export default function LoanRequestModal({
                                              value={loanAmount}
                                           />
                                        </div>
-                                       {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
+                                       {termErrors.amount ? (
+                                          <FieldError
+                                             message={termErrors.amount}
+                                             more={termErrors.amount === overLimitText ? 'Type a smaller amount.' : undefined}
+                                          />
+                                       ) : null}
                                        {!termErrors.amount && overTwoMonths ? (
                                           // Before they fill in the rest: over $20 the history is two months.
                                           <p className="text-md-b3 font-medium text-md-heading" data-testid="amount-two-months">

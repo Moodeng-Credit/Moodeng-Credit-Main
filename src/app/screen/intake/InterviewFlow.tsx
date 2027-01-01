@@ -33,9 +33,12 @@ import {
    Body,
    DropCard,
    Ending,
+   Footer,
    HistoryCard,
    LandedDoc,
    LaterCard,
+   LinkBtn,
+   Main,
    ReadingCard,
    ReadingProp,
    ResumeCard,
@@ -181,6 +184,24 @@ export default function InterviewFlow({
    // A follow-up answered by video ("Answer by video").
    const [byVideo, setByVideo] = useState(false);
    const replyDone = useRef<(() => void) | null>(null);
+   // An answer that did not reach us (no signal): kept here with what sends it again. It used to go on as if it was saved.
+   const [held, setHeld] = useState<{ again: () => void; goOn: () => void; tries: number; sending?: boolean } | null>(null);
+   const heldTries = useRef(0);
+   const hold = (again: () => void, goOn: () => void) => {
+      heldTries.current += 1;
+      trackPrescreenStep('interview:not_sent', { tries: heldTries.current });
+      setHop((n) => n + 1);
+      // Her words on the video card ("Sending your video…") make room for these.
+      setStage({});
+      setHeld({
+         again: () => {
+            setHeld((h) => (h ? { ...h, sending: true } : h));
+            again();
+         },
+         goOn: () => (setHeld(null), goOn()),
+         tries: heldTries.current
+      });
+   };
    // What was added during the interview (a history, a bill): a second start (back from Messenger) keeps it.
    const live = useRef<{ answers: IntakeAnswers; reads: IntakeReads } | null>(null);
    const attempts = useRef<Record<string, number>>({});
@@ -316,7 +337,14 @@ export default function InterviewFlow({
    const qid = q && !q.done ? `${q.id}:${q.level}:${state?.asked}` : null;
    const qidNow = useRef(qid);
    qidNow.current = qid;
-   const answerNow = useRef<((ask: Ask, raw: RawAnswer) => Promise<void>) | null>(null);
+   const answerNow = useRef<
+      | ((
+           ask: Ask,
+           raw: RawAnswer,
+           extra?: { videoPath?: string | null; evidence?: Evidence; picked?: string | null; unsaved?: boolean }
+        ) => Promise<void>)
+      | null
+   >(null);
    useEffect(() => {
       if (!q || q.done) return;
       shownAt.current = performance.now();
@@ -358,7 +386,7 @@ export default function InterviewFlow({
    const answer = async (
       ask: Ask,
       raw: RawAnswer,
-      extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null } = {}
+      extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null; unsaved?: boolean } = {}
    ) => {
       if (!state || busy) return;
       setBusy(true);
@@ -382,6 +410,7 @@ export default function InterviewFlow({
          looked = true;
          return (await explainSaved(token, seq, lang)) ?? undefined;
       };
+      let lost = false;
       const work = (async () => {
          let cur = state;
          // Words after a refused camera: the refusal is saved first as the failed recording (phoneSteps).
@@ -402,6 +431,10 @@ export default function InterviewFlow({
                videoPath: r.kind === 'video' ? (extra.videoPath ?? null) : null,
                retakes: raw.kind === 'video' ? (raw.retakes ?? 0) : null
             });
+            if (!saved && !extra.unsaved) {
+               lost = true;
+               return state;
+            }
             if (r.kind === 'video' && extra.videoPath && saved) {
                const read = await readSavedVideo(token, seq);
                setLastClip(!read ? 'unread' : read.heard === false && read.why === 'hard' ? 'unclear' : null);
@@ -415,6 +448,16 @@ export default function InterviewFlow({
          return cur;
       })();
       const [next] = await Promise.all([work, talk]);
+      if (lost) {
+         setReply(null);
+         setBusy(false);
+         return hold(
+            () => void answerNow.current?.(ask, raw, extra),
+            () => void answerNow.current?.(ask, raw, { ...extra, unsaved: true })
+         );
+      }
+      heldTries.current = 0;
+      setHeld(null);
       if (ask.kind === 'video' && ask.video && extra.videoPath) {
          const had = state.vids[ask.video]?.unheard ?? 0;
          const now = next.vids[ask.video]?.unheard ?? 0;
@@ -506,6 +549,7 @@ export default function InterviewFlow({
       };
    }, [photo]);
 
+   const videoNow = useRef<((ask: Ask, o: VideoOut) => Promise<void> | void) | null>(null);
    const onVideo = async (ask: Ask, o: VideoOut) => {
       if (o.kind === 'event') {
          if (o.name === 'interview:video_silent') (setSilentMisses((n) => n + 1), setSilentOpen(true));
@@ -525,9 +569,16 @@ export default function InterviewFlow({
       // The choppy-audio test (src/lib/micFilterTest.ts): the group and the file, to listen to both groups later.
       if (o.clip.mic && path)
          trackPrescreenStep('mic_test', { group: o.clip.mic, video: path, seconds: o.clip.seconds, voiced: o.clip.voiced ?? null });
-      // An upload that failed counts as a recording that did not work: the card then offers the other ways.
+      // It did not go up: the recording is kept and sent again on their tap. Going on without it counts as a recording that did
+      // not work, and the card then offers the other ways.
+      if (!path)
+         return hold(
+            () => void videoNow.current?.(ask, o),
+            () => void answerNow.current?.(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: null })
+         );
       return answer(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: path });
    };
+   videoNow.current = onVideo;
    // ── the help rounds ("Almost there") ──
    const turn = async (input: { item: string; result: 'given' | 'cant' | 'later' }) => {
       setBusy(true);
@@ -727,6 +778,19 @@ export default function InterviewFlow({
             />
          );
       }
+   } else if (state && q && !q.done && held) {
+      scene = { ...lookOf(q), hip: 'h-sad', view: 'talk', lines: [{ text: L('notSent') }] };
+      content = (
+         <>
+            <Body />
+            <Footer>
+               <Main busy={Boolean(held.sending)} disabled={held.sending} onClick={held.again}>
+                  {held.sending ? L('checking') : L('sendAgain')}
+               </Main>
+               {held.tries >= 3 && !held.sending ? <LinkBtn onClick={held.goOn}>{L('goOnUnsaved')}</LinkBtn> : null}
+            </Footer>
+         </>
+      );
    } else if (state && q && !q.done) {
       const look = lookOf(q);
       const text = wording && wording.id === q.id ? `${q.last ? UI_COPY.last[lang] : ''}${wording.question}` : q.text;

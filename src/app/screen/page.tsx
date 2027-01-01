@@ -7,6 +7,7 @@ import { useParams } from 'react-router-dom';
 
 import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
+import { UnsavedLine } from '@/components/UnsavedLine';
 import BrandedVideo from '@/components/BrandedVideo';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
@@ -40,6 +41,7 @@ import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
+import { savesSettled } from '@/lib/keptSaves';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type GamingPick, passAnswerText, type PassPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
@@ -448,7 +450,10 @@ export function AnswerRecorder({
       onHold?.(holds);
       return () => onHold?.(false);
    }, [holds, onHold]);
+   const [tooShort, setTooShort] = useState(false);
    const sendTyped = () => {
+      if (typedText.trim().length < MIN_TYPED_INSTEAD) return setTooShort(true);
+      setTooShort(false);
       const why = neededIn && pushes < TYPED_PUSHES ? excuseOf(typedText) : null;
       if (!why) return onTypeInstead?.(typedText.trim());
       setPushes((n) => n + 1);
@@ -744,12 +749,17 @@ export function AnswerRecorder({
                   placeholder="Write 2–3 sentences, like you would say it"
                   value={typedText}
                />
+               {tooShort && typedText.trim().length < MIN_TYPED_INSTEAD ? (
+                  <p className="text-[15px] font-bold leading-[21px] text-[#c2410c] dark:text-[#ffb38a]" role="alert">
+                     {typedText.trim() ? 'Please write a little more.' : 'Please write your answer first.'}
+                  </p>
+               ) : null}
                {neededIn && pushes > 0 ? (
                   <p className="text-[15px] font-bold leading-[21px] text-[#7a4b00] dark:text-[#ffd79a]" role="alert">
                      {EXCUSE_COPY.typed[neededIn]}
                   </p>
                ) : null}
-               <PrimaryButton busy={busy} disabled={busy || typedText.trim().length < MIN_TYPED_INSTEAD} onClick={sendTyped}>
+               <PrimaryButton busy={busy} disabled={busy} onClick={sendTyped}>
                   {useLabel}
                </PrimaryButton>
                {typeOnly ? null : <GhostButton onClick={() => setTyping(false)}>Try the camera again</GhostButton>}
@@ -1331,6 +1341,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
    const finish = async (answers: UploadedAnswer[], proof: UploadedDoc[]) => {
       setStage('sending');
+      // An answer that is still on this phone goes first: the server checks what it has.
+      await savesSettled();
       const { error: rpcError } = await getSupabaseBrowserClient().rpc('pre_screening_submit', {
          p_token: token,
          p_watched: videos.every((v) => watched.has(v.id)),
@@ -1671,7 +1683,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       const question = questions[index];
       const text = (typed[question.id] ?? '').trim().slice(0, MAX_TEXT);
       // At least 2 letters, like pre_screening_submit: a one-letter answer was taken here, then stopped the send.
-      if (text.length < Math.max(2, minFor(question))) return setError('Please write a little more.');
+      if (text.length < Math.max(2, minFor(question))) return setError(
+            question.kind === 'medical' || asksMoney(question) || question.id === GAMING_ID
+               ? 'Please tap an answer first.'
+               : text
+                 ? 'Please write a little more.'
+                 : 'Please write your answer first.'
+         );
       const choice = choices[question.id];
       if (question.kind === 'medical' && !saidNo(text) && !choice) return setError('Please pick one.');
       setError(null);
@@ -1937,6 +1955,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                <img alt="" className="size-7 rounded-full object-contain" src="/moodenglogo.webp" />
                <span className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Moodeng Credit</span>
             </div>
+
+            <UnsavedLine />
 
             {stage === 'loading' ? (
                <div className="flex justify-center py-[26px]">
@@ -2229,7 +2249,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         ) : null}
                         <PrimaryButton
                            busy={busy}
-                           disabled={busy || (typed[question.id] ?? '').trim().length < minFor(question)}
+                           disabled={busy}
                            onClick={() => void acceptText()}
                         >
                            {busy ? <Loader2 aria-label="Checking" className="mx-auto size-5 animate-spin" /> : 'Next'}
@@ -2249,7 +2269,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         />
                         <PrimaryButton
                            busy={busy}
-                           disabled={busy || (typed[question.id] ?? '').trim().length < minFor(question)}
+                           disabled={busy}
                            onClick={() => void acceptJob()}
                         >
                            {busy ? (

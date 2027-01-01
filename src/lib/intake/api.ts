@@ -3,6 +3,7 @@
 // prescreen_intake_read, supabase/functions/_shared/intakeRead.ts).
 import type { CardId, IntakeRead, UploadFile } from '@/lib/intake/cards';
 import { type IntakeUploadCard, intakeUploadPath } from '@/lib/intake/ui';
+import { keepSaving, savesSettled } from '@/lib/keptSaves';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { uploadTwice } from '@/lib/upload/keptUpload';
 
@@ -30,47 +31,35 @@ export const requestIntakeReminder = async (token: string | null | undefined): P
 
 /**
  * EVIDENCE (switch evidence_signup): one evidence card's answer, saved to the evidence record (public.evidence_signup_save,
- * migration 20261207120000; the server checks the switch, the key and the value). Fire and forget with one retry.
+ * migration 20261207120000; the server checks the switch, the key and the value). Sent in the background until it arrives (keptSaves.ts).
  */
 export const saveEvidence = (key: string, value: Record<string, unknown>) => {
    const send = () => getSupabaseBrowserClient().rpc('evidence_signup_save' as never, { p_key: key, p_value: value } as never);
-   void Promise.resolve(send())
-      .then(({ error }) => {
-         if (error) window.setTimeout(() => void send(), 3000);
-      })
-      .catch(() => window.setTimeout(() => void send(), 3000));
+   keepSaving(`evidence:${key}`, send);
 };
 
 /**
  * EVIDENCE business branch (switch evidence_business): one business card's answer (public.evidence_business_save,
- * migration 20261207160000; the server checks both switches, the key and the value). Fire and forget with one retry.
+ * migration 20261207160000; the server checks both switches, the key and the value). Sent in the background until it arrives (keptSaves.ts).
  */
 export const saveBusiness = (key: string, value: Record<string, unknown>) => {
    const send = () => getSupabaseBrowserClient().rpc('evidence_business_save' as never, { p_key: key, p_value: value } as never);
-   void Promise.resolve(send())
-      .then(({ error }) => {
-         if (error) window.setTimeout(() => void send(), 3000);
-      })
-      .catch(() => window.setTimeout(() => void send(), 3000));
+   keepSaving(`business:${key}`, send);
 };
 
 /**
  * EVIDENCE apps recording (switch evidence_apps_recording): "Show us in your call" (public.evidence_apps_save, migration
- * 20261207180000; the server checks both switches, the key and the value). Fire and forget with one retry.
+ * 20261207180000; the server checks both switches, the key and the value). Sent in the background until it arrives (keptSaves.ts).
  */
 export const saveApps = (key: string, value: Record<string, unknown>) => {
    const send = () => getSupabaseBrowserClient().rpc('evidence_apps_save' as never, { p_key: key, p_value: value } as never);
-   void Promise.resolve(send())
-      .then(({ error }) => {
-         if (error) window.setTimeout(() => void send(), 3000);
-      })
-      .catch(() => window.setTimeout(() => void send(), 3000));
+   keepSaving(`apps:${key}`, send);
 };
 
 /**
  * EVIDENCE (switch evidence_signup): one read-then-ask answer (public.evidence_signup_answer, migration 20261207150000).
  * Only the ask id, the option id, their own words for "Something else" and the amount each payday for a lump loan:
- * the server copies the amount, date and name from its own saved read. Fire and forget with one retry.
+ * the server copies the amount, date and name from its own saved read. Sent in the background until it arrives (keptSaves.ts).
  */
 export const saveFollowup = (askId: string, option: string, text: string | null, amount: number | null) => {
    const send = () =>
@@ -78,11 +67,7 @@ export const saveFollowup = (askId: string, option: string, text: string | null,
          'evidence_signup_answer' as never,
          { p_ask_id: askId, p_option: option, p_text: text, p_amount: amount } as never
       );
-   void Promise.resolve(send())
-      .then(({ error }) => {
-         if (error) window.setTimeout(() => void send(), 3000);
-      })
-      .catch(() => window.setTimeout(() => void send(), 3000));
+   keepSaving(`followup:${askId}`, send);
 };
 
 // The evidence card answers are not in the saved answers (the server never sees them): this phone keeps them by link,
@@ -118,7 +103,7 @@ const withoutHome = (card: CardId, value: unknown) => {
    return plain;
 };
 
-/** Saves one card's answer (null clears it). Fire and forget with one retry; the server keeps the latest. */
+/** Saves one card's answer (null clears it). Sent in the background until it arrives (keptSaves.ts); the server keeps the latest. */
 export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
    const save = (v: unknown) =>
       getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: v ?? null });
@@ -127,11 +112,7 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
       const plain = sent.error?.message === 'bad_value' ? withoutHome(card, value) : null;
       return plain ? save(plain) : sent;
    };
-   void Promise.resolve(send())
-      .then(({ error }) => {
-         if (error) window.setTimeout(() => void send(), 3000);
-      })
-      .catch(() => window.setTimeout(() => void send(), 3000));
+   keepSaving(`intake:${card}`, send);
 };
 
 /** Uploads the picked files for one card into this link's folder. A file that fails is tried once more. Null when any upload failed. */
@@ -212,6 +193,8 @@ export const HELD_VIEW: IntakeEndView = { outcome: 'held', start: null, notYetRe
 export const fetchIntakeEnd = async (token: string | null | undefined): Promise<IntakeEndView> => {
    if (!token) return HELD_VIEW;
    try {
+      // The server works it out from the saved answers: one that is still on this phone goes first.
+      await savesSettled();
       const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body: { kind: 'prescreen_intake_end', token } });
       const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), END_TIMEOUT_MS));
       const result = (await Promise.race([call, timeout])) as {

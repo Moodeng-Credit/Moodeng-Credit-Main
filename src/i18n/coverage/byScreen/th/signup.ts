@@ -1,5 +1,13 @@
 // Thai for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thSignup: Record<string, string> = {
+   'That code is wrong. Look at the newest text from Unisoft.': 'รหัสไม่ถูกต้อง ดู SMS ล่าสุดจาก Unisoft',
+   'New code sent. Use the newest text from Unisoft.': 'ส่งรหัสใหม่แล้ว ใช้ SMS ล่าสุดจาก Unisoft',
+   'No signal. Keep this page open: your answer goes out by itself.': 'ไม่มีสัญญาณ เปิดหน้านี้ไว้ คำตอบจะส่งเองอัตโนมัติ',
+   'Please tap an answer first.': 'กรุณาเลือกคำตอบก่อน',
+   'Please write your answer first.': 'กรุณาเขียนคำตอบก่อน',
+   'Couldn\'t book that time. Check your signal and try again.': 'จองเวลานั้นไม่ได้ ตรวจสอบสัญญาณแล้วลองใหม่',
+   'Type a smaller amount.': 'พิมพ์จำนวนที่น้อยลง',
+   'Please write this in English so moo-lenders can read it.': 'กรุณาเขียนเป็นภาษาอังกฤษเพื่อให้ moo-lender อ่านได้',
    'Have an invite code?': 'มีโค้ดเชิญไหม?',
    'Check your email address and try again.': 'ตรวจสอบอีเมลของคุณแล้วลองอีกครั้ง',
    'Check your mobile number and try again.': 'ตรวจสอบเบอร์มือถือของคุณแล้วลองอีกครั้ง',

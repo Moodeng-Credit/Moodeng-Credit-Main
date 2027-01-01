@@ -32,7 +32,7 @@ function Where() {
 describe('describeRefusedCode', () => {
    it('tells an expired code from a wrong one by when it was sent', () => {
       const sentAt = 1_000_000;
-      expect(describeRefusedCode(true, sentAt, sentAt + 60_000)).toBe('That code is wrong. Check the latest text from Moodeng.');
+      expect(describeRefusedCode(true, sentAt, sentAt + 60_000)).toBe('That code is wrong. Look at the newest text from Unisoft.');
       expect(describeRefusedCode(true, sentAt, sentAt + 11 * 60_000)).toBe('This code expired. Tap Resend for a new one.');
       expect(describeRefusedCode(false, sentAt, sentAt + 30 * 60_000)).toBe('That code is wrong. Check the latest email from Moodeng.');
       expect(describeRefusedCode(false, null)).toBe('That code is wrong. Check the latest email from Moodeng.');
@@ -214,7 +214,7 @@ describe('/auth/verify-code', () => {
       const resend = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Resend code'));
       await act(async () => resend?.click());
       expect(auth.requestOtpCode).toHaveBeenCalledWith({ channel: 'sms', phone: '+639171234567', mode: 'signup' });
-      expect(container.textContent).toContain('New code sent. Use the latest text from Moodeng.');
+      expect(container.textContent).toContain('New code sent. Use the newest text from Unisoft.');
       expect(container.textContent).toMatch(/Resend in \d+s/);
       expect(JSON.parse(localStorage.getItem('moodeng:pending-code') ?? '{}').resends).toBe(1);
    });
