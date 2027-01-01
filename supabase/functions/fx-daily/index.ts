@@ -15,6 +15,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { p2pDay, p2pNote } from '../_shared/payAbroadDaily.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
 type Currency = 'PHP' | 'IDR';
@@ -132,6 +133,17 @@ serve(async (req) => {
          if (error) throw new Error(`saving snapshots: ${error.message}`);
       }
 
+      // What a small payment costs on Binance P2P today (payAbroadDaily.ts). Its OWN table: the middle of
+      // fx_daily_snapshots is the peso rate borrowers are shown, and a seller's price must never be in it.
+      // It never stops the FX note: nothing read = no rows and no lines.
+      const p2p = (await settle(p2pDay(supabase))) ?? [];
+      if (!dryRun && p2p.length) {
+         const { error: p2pError } = await supabase
+            .from('repay_price_snapshots')
+            .upsert(p2p.map((r) => ({ ...r, snapshot_date: today, captured_at: now.toISOString() })), { onConflict: 'snapshot_date,fiat,venue' });
+         if (p2pError) console.error('fx-daily: saving the P2P prices failed:', p2pError.message);
+      }
+
       // Yesterday's (or the latest earlier) Coinbase mid, for the day-over-day move.
       const { data: previous } = await supabase
          .from('fx_daily_snapshots')
@@ -177,9 +189,10 @@ serve(async (req) => {
          );
       }
       lines.push('', '+ = the currency weakens, so repaying costs borrowers more. Details: admin → Finance → Borrower real cost.');
+      lines.push(...p2pNote(p2p));
       const note = lines.join('\n');
 
-      if (dryRun) return json({ note, snapshots });
+      if (dryRun) return json({ note, snapshots, p2p });
 
       if (!force) {
          const { data: posted } = await supabase.from('telegram_bot_settings').select('value').eq('key', POSTED_KEY).maybeSingle();
