@@ -6,8 +6,8 @@ import { Peso } from '@/app/admin/bento/Bento';
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { householdMoney as peso } from '@/app/admin/scorecard/householdBudget';
 import { type Block, overText, type PayBox, type Person, rangeText, type Slice, slicesOf } from '@/app/admin/scorecard/payBox';
-import { LINK_BTN } from '@/app/admin/scorecard/scorecardLook';
 import '@/app/admin/scorecard/payBox.css';
+import { LINK_BTN } from '@/app/admin/scorecard/scorecardLook';
 
 // "Where their pay goes": the box itself (payBox.ts works out the blocks and their heights). Every block is a button with its
 // name, its amount and one small word for where the number comes from; a tap opens what stands behind it, right under it.
@@ -22,7 +22,11 @@ const pictureOf = (p: Person, i: number, man: boolean) =>
 
 /** Which row's paper a block was read from. */
 const paperRow = (b: Block): { row: EvidenceKey; text: string } | null =>
-   b.source === 'payslip' ? { row: 'payslip', text: 'See the payslip' } : b.key === 'bills' || b.key === 'internet' ? { row: 'bills', text: 'See the bill' } : null;
+   b.source === 'payslip'
+      ? { row: 'payslip', text: 'See the payslip' }
+      : b.key === 'bills' || b.key === 'internet'
+        ? { row: 'bills', text: 'See the bill' }
+        : null;
 
 function People({ people, man }: { people: Person[]; man: boolean }) {
    const nth = { self: 0, adult: 0, kid: 0 };
@@ -90,7 +94,17 @@ function Left({ box }: { box: PayBox }) {
    );
 }
 
-export function PayBoxView({ box, man = false, narrow = false, paperOf }: { box: PayBox; man?: boolean; narrow?: boolean; paperOf?: PaperOf }) {
+export function PayBoxView({
+   box,
+   man = false,
+   narrow = false,
+   paperOf
+}: {
+   box: PayBox;
+   man?: boolean;
+   narrow?: boolean;
+   paperOf?: PaperOf;
+}) {
    const [open, setOpen] = useState<string | null>(null);
    const id = useId();
    const perRow = narrow ? 3 : 6;

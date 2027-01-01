@@ -163,7 +163,9 @@ function fromWord(h: HouseholdBudget): Block[] | null {
          php: open,
          source: 'they said',
          lines: [],
-         notes: [`They say ${peso(pay.gross)} before and ${peso(pay.net)} after. Government${loans ? ' and the loans' : ''} do not make up the difference.`]
+         notes: [
+            `They say ${peso(pay.gross)} before and ${peso(pay.net)} after. Government${loans ? ' and the loans' : ''} do not make up the difference.`
+         ]
       });
    return blocks;
 }
@@ -220,9 +222,15 @@ export function payBoxOf(h: HouseholdBudget, income: IncomePicture | null): PayB
       }
       out.push({ key, label, php, source: php == null ? null : 'they said', lines: [], notes: [], ...b });
    };
-   cost('rent', costs.rentShared ? 'Rent, their share' : 'Rent', costs.rentPhp, isRentHome(costs.rentHome) ? NO_RENT[costs.rentHome] : 'rent', {
-      notes: costs.rentPhp ? [`They said ${peso(costs.rentPhp)} a month${costs.rentShared ? ', their share' : ''}.`] : []
-   });
+   cost(
+      'rent',
+      costs.rentShared ? 'Rent, their share' : 'Rent',
+      costs.rentPhp,
+      isRentHome(costs.rentHome) ? NO_RENT[costs.rentHome] : 'rent',
+      {
+         notes: costs.rentPhp ? [`They said ${peso(costs.rentPhp)} a month${costs.rentShared ? ', their share' : ''}.`] : []
+      }
+   );
    const bill = h.billsUsed.photo;
    cost('bills', bill ? `One ${bill} bill` : upFirst(billsWords(costs)), h.billsUsed.php, billsWords(costs), {
       source: h.billsUsed.php == null ? null : bill ? 'bill' : 'they said',
@@ -233,17 +241,27 @@ export function payBoxOf(h: HouseholdBudget, income: IncomePicture | null): PayB
            ? [`They said ${peso(costs.billsPhp)} a month for ${billsWords(costs)}.${h.billsBeside ? ' That is the number used here.' : ''}`]
            : []
    });
-   if (h.internetPhp) cost('internet', 'Internet or phone', h.internetPhp, '', { source: 'bill', notes: ['From the one bill on file. Nobody asked them.'] });
+   if (h.internetPhp)
+      cost('internet', 'Internet or phone', h.internetPhp, '', {
+         source: 'bill',
+         notes: ['From the one bill on file. Nobody asked them.']
+      });
    cost('debts', 'Debts they pay', costs.debtsPhp, 'debts', {
       notes: costs.debtsPhp ? [`They said ${peso(costs.debtsPhp)} a month, without loans already taken from the pay.`] : []
    });
    if (h.sendsPhp > 0)
-      cost('sends', h.pay?.paluwagan ? (h.pay.remit ? 'Family elsewhere, paluwagan' : 'Paluwagan') : 'Sent to family elsewhere', h.sendsPhp, '', {
-         lines: [
-            ...(h.pay?.remit ? [{ label: 'Sent to family', text: peso(h.pay.remit) }] : []),
-            ...(h.pay?.paluwagan ? [{ label: 'Paluwagan', text: peso(h.pay.paluwagan) }] : [])
-         ]
-      });
+      cost(
+         'sends',
+         h.pay?.paluwagan ? (h.pay.remit ? 'Family elsewhere, paluwagan' : 'Paluwagan') : 'Sent to family elsewhere',
+         h.sendsPhp,
+         '',
+         {
+            lines: [
+               ...(h.pay?.remit ? [{ label: 'Sent to family', text: peso(h.pay.remit) }] : []),
+               ...(h.pay?.paluwagan ? [{ label: 'Paluwagan', text: peso(h.pay.paluwagan) }] : [])
+            ]
+         }
+      );
    const asked = h.needsPhp != null && h.needsHighPhp != null;
    out.push({
       key: 'family',
@@ -262,7 +280,11 @@ export function payBoxOf(h: HouseholdBudget, income: IncomePicture | null): PayB
       notes: asked
          ? [
               `Food, fares and load: ${peso(BASICS_FIRST_PHP.low)} to ${peso(BASICS_FIRST_PHP.high)} a month for one person, ${BASICS_FURTHER_SHARE * 100}% of that for each further one.`,
-              ...(h.kids ? [`School: ${peso(SCHOOL_PHP.low)} to ${peso(SCHOOL_PHP.high)} a month for each child. A starting figure, nobody measured it.`] : [])
+              ...(h.kids
+                 ? [
+                      `School: ${peso(SCHOOL_PHP.low)} to ${peso(SCHOOL_PHP.high)} a month for each child. A starting figure, nobody measured it.`
+                   ]
+                 : [])
            ]
          : []
    });
@@ -365,7 +387,14 @@ export function slicesOf(box: PayBox, peoplePx = 0): { taken: Slice[]; above: Sl
    };
    for (const b of box.out) {
       if (b.php == null) {
-         (at > box.lands ? below : above).push({ key: b.key, kind: 'empty', block: b, px: MIN_BLOCK_PX, first: true, below: at > box.lands });
+         (at > box.lands ? below : above).push({
+            key: b.key,
+            kind: 'empty',
+            block: b,
+            px: MIN_BLOCK_PX,
+            first: true,
+            below: at > box.lands
+         });
          continue;
       }
       put(b.php, { key: b.key, kind: 'block', block: b, people: b.key === 'family' }, true);

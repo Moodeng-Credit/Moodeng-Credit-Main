@@ -50,7 +50,11 @@ function linesOf(h: HouseholdBudget): Line[] {
       from: php == null ? 'not asked yet' : from
    });
    // They gave no amount: the one bill on file stands in for what we know.
-   const billsFrom = h.billsUsed.photo ? `one ${h.billsUsed.photo} bill, the rest not asked yet` : h.billsBeside ? `they say; ${h.billsBeside}` : undefined;
+   const billsFrom = h.billsUsed.photo
+      ? `one ${h.billsUsed.photo} bill, the rest not asked yet`
+      : h.billsBeside
+        ? `they say; ${h.billsBeside}`
+        : undefined;
    const lines: Line[] = [
       {
          key: 'pay',
@@ -244,17 +248,18 @@ export function MoneyLeftBlock({
          ) : null}
       </>
    );
-   const ask = h.payGap || h.flag || h.payPick?.ask ? (
-            <TileBox art="ask" name="ask" title="To ask" tone="butter">
-               <div className="space-y-2">
-                  {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
-                  {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
-                  {h.flag ? (
-                     <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />
-                  ) : null}
-               </div>
-            </TileBox>
-         ) : null;
+   const ask =
+      h.payGap || h.flag || h.payPick?.ask ? (
+         <TileBox art="ask" name="ask" title="To ask" tone="butter">
+            <div className="space-y-2">
+               {h.payPick?.ask ? <Question id="household-pay-pick" text={h.payPick.text} /> : null}
+               {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
+               {h.flag ? (
+                  <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />
+               ) : null}
+            </div>
+         </TileBox>
+      ) : null;
    return (
       <div className="space-y-2" data-narrow={narrow || undefined} data-testid="scorecard-household">
          {box ? <PayBoxView box={box} man={man} narrow={narrow} paperOf={paperOf} /> : null}

@@ -255,7 +255,9 @@ function Row({
                title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
             >
                <span className={open ? 'block' : ''}>{r.fact}</span>
-               {more && !warns && (open || !held) ? <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? more : `· ${more}`}</span> : null}
+               {more && !warns && (open || !held) ? (
+                  <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? more : `· ${more}`}</span>
+               ) : null}
             </div>
             {(more && warns) || notes?.length || see?.say?.row === r.key ? (
                <div className={`min-w-0 break-words ${at.rest}`}>

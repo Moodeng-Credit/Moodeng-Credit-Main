@@ -56,8 +56,20 @@ const boxOf = (user: HouseholdUser, income: IncomePicture | null = null, bills?:
    return household && payBoxOf(household, income);
 };
 const SLIP = slip(20000, [
-   ['government', [['SSS CONTRIBUTION', 1000], ['PHILHEALTH', 500]]],
-   ['loans', [['HDMF MPL (RPY)', 900], ['CASH ADVANCE', 600]]]
+   [
+      'government',
+      [
+         ['SSS CONTRIBUTION', 1000],
+         ['PHILHEALTH', 500]
+      ]
+   ],
+   [
+      'loans',
+      [
+         ['HDMF MPL (RPY)', 900],
+         ['CASH ADVANCE', 600]
+      ]
+   ]
 ]);
 const keys = (b: { key: string }[]) => b.map((x) => x.key);
 
@@ -76,7 +88,11 @@ describe('the blocks', () => {
       expect(b.left).toEqual({ low: 17000 - 4500 - 3000, high: 17000 - 4500 - 1900, before: null });
    });
    it('only their word: the loans they named, the official rates, and what neither explains', () => {
-      const b = boxOf({ about_kids: 0, about_others: 0, pay_answers: pay(17000, 12000, { loans: ['sss'], loan_month: 900, months_left: 'lt4' }) })!;
+      const b = boxOf({
+         about_kids: 0,
+         about_others: 0,
+         pay_answers: pay(17000, 12000, { loans: ['sss'], loan_month: 900, months_left: 'lt4' })
+      })!;
       expect(keys(b.taken)).toEqual(['loans', 'gov', 'unknown']);
       expect(b.taken.map((x) => x.source)).toEqual(['they said', 'estimate', 'they said']);
       expect(b.taken.reduce((n, x) => n + (x.php ?? 0), 0)).toBe(5000);
@@ -92,11 +108,24 @@ describe('the blocks', () => {
    });
    it('never asked is null, never zero; what is left says what is still to come off', () => {
       const b = boxOf({}, SLIP)!;
-      expect(b.out.map((x) => [x.key, x.php])).toEqual([['rent', null], ['bills', null], ['debts', null], ['family', null]]);
+      expect(b.out.map((x) => [x.key, x.php])).toEqual([
+         ['rent', null],
+         ['bills', null],
+         ['debts', null],
+         ['family', null]
+      ]);
       expect(b.left).toEqual({ low: 17000, high: 17000, before: 'rent, bills, debts and family' });
    });
    it('one bill on file is said beside the amount they typed, and is not in the sum', () => {
-      const photo = { kind: 'electricity', biller: 'Sample Electric', amountPhp: 2900, dueDate: null, monthsLate: 0, monthly: true, from: 'sent' } as const;
+      const photo = {
+         kind: 'electricity',
+         biller: 'Sample Electric',
+         amountPhp: 2900,
+         dueDate: null,
+         monthsLate: 0,
+         monthly: true,
+         from: 'sent'
+      } as const;
       const typed = boxOf({ about_kids: 0, loan_checkin: costs(0, 1900, 0) }, SLIP, [photo])!;
       expect(typed.out[0]).toMatchObject({ key: 'bills', php: 1900, source: 'they said', small: 'One electricity bill on file: ₱2,900' });
       expect(boxOf({ about_kids: 0, loan_checkin: costs(0, null, 0) }, SLIP, [photo])!.out[0]).toMatchObject({ php: 2900, source: 'bill' });
@@ -185,7 +214,9 @@ describe('the picture', () => {
    it('past the edge is said in words, with what to do', () => {
       const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;
       act(() => root.render(h(PayBoxView, { box, narrow: true })));
-      expect(host.querySelector('[data-testid="pay-box-over"]')?.textContent).toContain('₱3,490 to ₱8,100 more than their payAsk how they cover it.');
+      expect(host.querySelector('[data-testid="pay-box-over"]')?.textContent).toContain(
+         '₱3,490 to ₱8,100 more than their payAsk how they cover it.'
+      );
       expect(host.querySelector('[data-testid="pay-box-left"]')).toBeNull();
       expect(host.querySelectorAll('.pb-person')).toHaveLength(4);
    });

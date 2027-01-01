@@ -432,7 +432,8 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
          more,
          quote: behind.path ? quoteOf({ paths: [behind.path] }, behind.amountPhp, householdMoney(behind.amountPhp ?? 0)) : quote
       });
-   if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote, whole });
+   if (paper?.status === 'ok')
+      return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote, whole });
    if (paper?.status === 'missing') {
       // The bill in hand is another one, or too old: never read as the one that is missing.
       const other = photos ? `Not the paper this loan needs: ${photos}` : undefined;
@@ -447,7 +448,8 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text))
       return unjudged('bills', LABEL.bills, paper, photos && `The one before it: ${photos}`);
    if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more, quote, whole });
-   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote, whole });
+   if (said)
+      return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote, whole });
    return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });
 }
 
