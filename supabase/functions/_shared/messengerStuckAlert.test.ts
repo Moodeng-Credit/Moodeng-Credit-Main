@@ -11,6 +11,7 @@ import {
    markMessengerVerified,
    parseMessengerVerifyCallback,
    REALERT_AFTER_MS,
+   refusedTwin,
    shouldAlertStuck,
    type StuckBorrower
 } from './messengerStuckAlert.ts';
@@ -223,7 +224,9 @@ Deno.test('alert: a same-email guest account with Facebook connected = second ac
    const twin = connectedTwin(twins);
    assertEquals(twin?.id, 'g-1');
    const text = buildMessengerStuckAlert(borrower(), code, NOW, 'twin_skipped', twin);
-   assertEquals(text.startsWith('👯 Second account — Lia'), true);
+   // No name for a same-email account: the handle says whose second account it is.
+   assertEquals(text.split('\n')[0], '👯 Second account of @lia');
+   assertEquals(text.includes('and our bot never heard from them.'), true);
    assertEquals(text.includes('Same person as @lia: that guest account (Facebook-browser sign-up) has the same email and Facebook IS connected.'), true);
    assertEquals(text.includes("We didn't email them"), true);
    assertEquals(text.includes('Mark Facebook verified'), false);
@@ -245,4 +248,57 @@ Deno.test('markMessengerVerified: refuses a Facebook chat already on another acc
    assertEquals(result.ok, false);
    assertEquals(result.summary, 'Not verified: that Facebook chat is already on @firstacct (approved). One Messenger per account.');
    assertEquals(db.writes.length, 0);
+});
+
+Deno.test('alert: code sent from a Facebook that is on another account = second account of that person, no "never heard"', () => {
+   const code = { code: 'MDNG-044A1B', user_id: USER_ID, created_at: '2026-09-15T06:22:25Z' };
+   const owner = { id: 'first', username: 'lia', display_name: 'Lia Santarrosa', messenger_verified_at: '2026-09-15T06:00:00Z', is_guest: false, via: 'messenger' as const };
+   const text = buildMessengerStuckAlert(borrower({ display_name: 'lia16', username: 'lia16', email: 'lia16@example.com' }), code, NOW, 'twin_skipped', owner);
+   assertEquals(
+      text,
+      '👯 Second account of Lia Santarrosa\n👯 Same person as @lia: they sent this code from the Facebook that is connected to that account, and our bot told them to sign in there. Nothing to do unless they write in.\n@lia16 · lia16@example.com\nTapped "Verify via Messenger" 12 min ago (code MDNG-044A1B).\n📧 We didn\'t email them: their other account already has Facebook connected.'
+   );
+   // The rules in public.team_post_rules: this first line is "second accounts" (nobody has to act), never "Facebook not confirmed" (NEEDS YOU).
+   assertEquals(/^👯 Second account (—|of) /.test(text), true);
+   assertEquals(text.includes('Facebook not confirmed'), false);
+});
+
+// duplicate_account_events and users, as refusedTwin asks for them.
+const refusalDb = (refusals: unknown[] | null, owners: unknown[] | null, fail: 'refusals' | 'owners' | null = null) => ({
+   from: (table: string) => {
+      const rows = table === 'duplicate_account_events' ? refusals : owners;
+      const error = (table === 'duplicate_account_events' ? 'refusals' : 'owners') === fail ? { message: 'boom' } : null;
+      const query: Record<string, unknown> = {
+         select: () => query,
+         eq: () => query,
+         in: () => query,
+         not: () => query,
+         order: () => query,
+         limit: () => query,
+         then: (resolve: (v: unknown) => unknown) => resolve({ data: error ? null : rows, error })
+      };
+      return query;
+   }
+});
+
+Deno.test('refusedTwin: the newest refused account that still has Facebook', async () => {
+   const refusals = [{ other_user_id: 'gone' }, { other_user_id: 'first' }];
+   const owners = [{ id: 'first', username: 'lia', display_name: 'Lia Santarrosa', email: 'lia@example.com', messenger_verified_at: '2026-09-15T06:00:00Z' }];
+   assertEquals(await refusedTwin(refusalDb(refusals, owners), USER_ID), {
+      id: 'first',
+      username: 'lia',
+      display_name: 'Lia Santarrosa',
+      messenger_verified_at: '2026-09-15T06:00:00Z',
+      is_guest: false,
+      via: 'messenger'
+   });
+   const guest = [{ ...owners[0], email: 'guest_abc123@moodeng.app' }];
+   assertEquals((await refusedTwin(refusalDb(refusals, guest), USER_ID))?.is_guest, true);
+});
+
+Deno.test('refusedTwin: no refusal, nobody left with Facebook, or a failed lookup = null (the post goes out as before)', async () => {
+   assertEquals(await refusedTwin(refusalDb([], []), USER_ID), null);
+   assertEquals(await refusedTwin(refusalDb([{ other_user_id: 'first' }], []), USER_ID), null);
+   assertEquals(await refusedTwin(refusalDb(null, null, 'refusals'), USER_ID), null);
+   assertEquals(await refusedTwin(refusalDb([{ other_user_id: 'first' }], null, 'owners'), USER_ID), null);
 });

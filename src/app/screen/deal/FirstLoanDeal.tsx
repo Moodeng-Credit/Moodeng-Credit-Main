@@ -6,7 +6,13 @@ import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { type Deal, type DealLang, type DealSign, signDeal } from '@/lib/firstLoanDeal';
 
 /** One small picture a group of the agreement, in its order: what I send, my promise, what Moodeng does, the loan. */
-const PICTURES = ['/icons/clay/folder.webp', '/intake-interview/h-heart.webp', '/icons/clay/shield.webp', '/icons/clay/coins.webp'];
+// One Moodeng a row, drawn together so they match: handing in her papers, her promise, keeping them safe, the loan.
+const PICTURES = [
+   '/intake-interview/agree-send.webp',
+   '/intake-interview/agree-promise.webp',
+   '/intake-interview/agree-safe.webp',
+   '/intake-interview/agree-loan.webp'
+];
 
 /** The loan card, then the agreement they sign, then the papers (src/lib/firstLoanDeal.ts). */
 export default function FirstLoanDeal({
