@@ -11,10 +11,12 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { partnerPath, readParkedAffiliateInvite } from '@/lib/affiliateInvite';
 import { ID_PATHS } from '@/lib/idTrack';
+import { setupPath, WALLET_SETUP_PATH } from '@/lib/setupPath';
 import { updateUserRole } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { UserRole } from '@/types/authTypes';
 import { useIdTrackStatus } from '@/views/indonesia/idFlow';
+import { OnboardingLanguagePicker } from '@/views/onboarding/OnboardingLanguagePicker';
 
 const ROLE_SELECTION_COPY = {
    en: {
@@ -125,7 +127,9 @@ export default function RoleSelectionPage() {
       saving.current = true;
       dispatch(updateUserRole(tapped))
          .unwrap()
-         .then(() => navigate(tapped === 'borrower' ? '/onboarding/welcome' : '/onboarding/wallet', { replace: true }))
+         // The card keeps working until we know a borrower's first step: never the wallet page by a guess (setupPath.ts).
+         .then(() => (tapped === 'borrower' ? setupPath() : WALLET_SETUP_PATH))
+         .then((path) => navigate(path, { replace: true }))
          .catch((err) => {
             console.error('[RoleSelection] updateUserRole failed:', err);
             showToast(TOAST_TYPES.ERROR, copy.errorTitle, copy.errorBody);
@@ -152,7 +156,10 @@ export default function RoleSelectionPage() {
       <div className="min-h-screen bg-white dark:bg-[#100d17] flex flex-col max-w-[440px] mx-auto px-5">
          <div className="flex flex-col flex-1 justify-between py-4">
             <div className="flex flex-col gap-5">
-               <img src="/hippos/role-selection.png" alt="" className="h-[136px] w-[155px] object-cover" />
+               <div className="flex items-start justify-between gap-3">
+                  <img src="/hippos/role-selection.png" alt="" className="h-[136px] w-[155px] min-w-0 object-cover" />
+                  <OnboardingLanguagePicker />
+               </div>
 
                <div className="flex flex-col gap-1">
                   <h1 className="text-[34px] font-semibold leading-[1.2] tracking-[-0.04em] text-md-heading dark:text-white">
