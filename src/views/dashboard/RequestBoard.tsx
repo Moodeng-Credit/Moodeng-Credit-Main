@@ -48,7 +48,7 @@ import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import { useLoanFlow } from '@/hooks/useLoanFlow';
-import { useWalletLast } from '@/hooks/useWalletLast';
+import { fetchWalletLast, useWalletLast } from '@/hooks/useWalletLast';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { useLoanDeal } from '@/hooks/useLoanDeal';
 import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
@@ -953,7 +953,7 @@ function RequestBoard$() {
    const hasBorrowerBaseWallet = !IS_BORROWER_BASE_WALLET_GATE_ENABLED || hasWalletAddressOnAccount(effectiveUser);
    // Wallet last (src/hooks/useWalletLast.ts): no wallet needed to open the loan form — it's made as the
    // very last step of sending (WalletLastStep), after the ID check. Not Indonesia (Walt, its own step).
-   const { walletLast } = useWalletLast();
+   const { walletLast, isLoading: isWalletLastLoading } = useWalletLast();
    const walletMadeAtSend = walletLast && !isIndo;
    const canOpenLoanForm = hasBorrowerBaseWallet || walletMadeAtSend;
    const [showWalletLast, setShowWalletLast] = useState(false);
@@ -1389,12 +1389,18 @@ function RequestBoard$() {
       try {
          // my_pace first: the form must open on the limit the server will accept.
          const { available: freshAvailable } = await availableAfterFreshPace(paceState.refresh, storedCreditLimit, usedCreditAmount);
-         if (!isWorldIdVerified && !canOpenLoanForm) {
+         // A tap before the switch "wallet last" was read: wait for its answer, not for the wallet page.
+         const canOpen =
+            canOpenLoanForm ||
+            (isWalletLastLoading &&
+               !isIndo &&
+               (await queryClient.fetchQuery({ queryKey: ['wallet-last'], queryFn: fetchWalletLast, staleTime: 60_000 }).catch(() => false)));
+         if (!isWorldIdVerified && !canOpen) {
             goToBorrowerOnboardingStart('loan-request');
             return;
          }
 
-         if (!canOpenLoanForm) {
+         if (!canOpen) {
             handleMissingBorrowerWallet();
             return;
          }
@@ -2014,6 +2020,8 @@ function RequestBoard$() {
       // (hasBorrowerBaseWallet flips true), which opens the modal. If the save fails,
       // useWalletSync disconnects, isWalletLiveConnected flips false, and the redirects apply.
       if (!hasBorrowerBaseWallet && isWalletLiveConnected) return;
+      // Nor before the switch "wallet last" is read: an early "no wallet" sent them to the wallet page, or round through sign-up.
+      if (!hasBorrowerBaseWallet && isWalletLastLoading) return;
 
       if (!isWorldIdVerified && !canOpenLoanForm) {
          navigate('/onboarding/welcome', { replace: true, state: { returnTo: 'loan-request' } });
@@ -2070,6 +2078,8 @@ function RequestBoard$() {
       shouldOpenLoanRequest,
       showToastByConfig,
       hasBorrowerBaseWallet,
+      canOpenLoanForm,
+      isWalletLastLoading,
       isWalletLiveConnected,
       isWorldIdVerified,
       goToBorrowerWalletSetup,
@@ -2117,13 +2127,7 @@ function RequestBoard$() {
             showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.WORLDID_REQUIRED));
             return;
          }
-         if (!hasWalletNow) {
-            // Wallet last: everything else is done — make the wallet now, then this submit runs again.
-            if (walletMadeAtSend) {
-               pendingWalletSubmitRef.current = { borrowerContext };
-               setShowWalletLast(true);
-               return;
-            }
+         if (!hasWalletNow && !walletMadeAtSend) {
             handleMissingBorrowerWallet();
             return;
          }
@@ -2246,6 +2250,14 @@ function RequestBoard$() {
          // Nothing on screen = nothing asked. Gone = stop: the form now shows the normal fee, they send again.
          if ((await recheckFeeDiscountBeforeSubmit({ loanAmount: parsedLoanAmount, total: parsedRepaymentAmount, split: Boolean(repaymentSchedule) })) === 'gone') {
             showToast(TOAST_TYPES.INFO, 'The fee changed', 'Your discount is not available right now. Check the amount you pay back, then send again.', 'OK', 'acknowledge');
+            return;
+         }
+
+         // Wallet last: every check above passed, so this is the last thing before the request goes out. Then this submit runs
+         // again (the reason's answer is kept). Made any earlier, a request that stops on its reason had used up a wallet.
+         if (!hasWalletNow) {
+            pendingWalletSubmitRef.current = { borrowerContext };
+            setShowWalletLast(true);
             return;
          }
 
