@@ -11,6 +11,7 @@
 // refuse another person's payment, and their price is not far over the bank's middle rate. A currency with no such seller is
 // not offered at all: a choice that leads nowhere is worse than no choice.
 import type { Choice } from './payAbroad.ts';
+import { pickSeller } from './payAbroadKnown.ts';
 
 /** A seller whose price takes more than this over the middle rate is not offered to a borrower. */
 export const OFFER_MAX_EXTRA = 0.08;
@@ -42,9 +43,12 @@ export const askedApp = (offer: Offer | null, app: unknown): string | null => {
    return offer.apps.find((a) => a.app === app)?.app ?? null;
 };
 
-/** The cheapest usable seller for the app they asked for: what the team's page puts on top for this person. */
-export const sellerForAsk = (choices: Choice[], app: string): Choice | null =>
-   choices.filter((c) => usable(c) && c.apps.includes(app)).sort((a, b) => a.local - b.local)[0] ?? null;
+/**
+ * The usable seller for the app they asked for: the cheapest one, or one whose account is on file (`onFile`, by seller
+ * name) when they cost next to nothing more (payAbroadKnown.ts). What the team's page puts on top for this person.
+ */
+export const sellerForAsk = (choices: Choice[], app: string, onFile: ReadonlySet<string> = new Set()): Choice | null =>
+   pickSeller(choices.filter(usable), app, onFile);
 
 /** What the borrower's card shows before there is an order. */
 export type BeforeCard =
