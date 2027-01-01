@@ -222,9 +222,9 @@ describe('the papers under a row', () => {
       expect(rows(blocks[2]).length).toBeGreaterThan(0);
       // Nothing is open to begin with, the money left included.
       expect(all('[data-testid="evidence-card"] [aria-expanded="true"]')).toEqual([]);
-      expect(q('[data-cell="left"] [data-box="after-bills"]')).toBeNull();
+      expect(q('[data-cell="left"] [data-testid="pay-box"]')).toBeNull();
       await tap(q('[data-cell="left"] [data-testid="row-details"]'));
-      expect(q('[data-cell="left"] [data-box="after-bills"]')).not.toBeNull();
+      expect(q('[data-cell="left"] [data-testid="pay-box"]')).not.toBeNull();
    });
 
    it('a closed row is one line with all of it in its title; "Details" opens it and says what it opens', async () => {

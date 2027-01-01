@@ -53,7 +53,7 @@ const slip = (gross: number, parts: Array<[BarPart['key'], Array<[string, number
 };
 const boxOf = (user: HouseholdUser, income: IncomePicture | null = null, bills?: BillPhoto[]) => {
    const household = buildHouseholdBudget({ user, income, goes: null, bills });
-   return household && payBoxOf(household, income);
+   return household && payBoxOf(household);
 };
 const SLIP = slip(20000, [
    [
@@ -136,7 +136,34 @@ describe('the blocks', () => {
       const family = b.out.find((x) => x.key === 'family')!;
       expect(b.people.reduce((n, p) => n + p.low, 0)).toBe(family.php);
       expect(b.people.reduce((n, p) => n + p.high, 0)).toBe(family.high);
-      expect(family.small).toBe('School costs assumed for each child; we have not asked their ages.');
+      expect(family).toMatchObject({ open: ['School: up to ₱900 a child; we have not asked who is in school'] });
+      expect(family.small).toBeUndefined();
+   });
+   it('once they said how many are in school: the cost on those children only', () => {
+      const of = (n: number) =>
+         boxOf({ about_kids: 3, about_others: 0, about_kids_in_school: n, about_kids_in_school_at: '2027-01-05T00:00:00Z' }, SLIP)!;
+      const two = of(2);
+      expect(two.out.at(-1)).toMatchObject({ key: 'family', small: 'School costs for 2 of 3 children', open: [] });
+      expect(two.people.map((p) => [p.who, p.low, p.high])).toEqual([
+         ['Them', 1900, 3000],
+         ['In school', 1630, 3000],
+         ['In school', 1630, 3000],
+         ['Child', 1330, 2100]
+      ]);
+      expect(new Set(two.people.map((p) => p.key)).size).toBe(4);
+      expect(of(0).out.at(-1)).toMatchObject({ small: 'None of the children is in school', php: 5890, high: 9300 });
+   });
+   it('what they ask about is what the box shows as not explained, and never a loan the box has', () => {
+      const user = { about_kids: 0, pay_answers: pay(24000, 17000) };
+      const ask = (income: IncomePicture | null) => buildHouseholdBudget({ user, income, goes: null })?.payGap ?? null;
+      // Typed: ₱7,000 taken and no loan named. The payslip: the same kind of hole, and it is loans by name.
+      expect(ask(null)?.gapPhp).toBe(boxOf(user)!.taken.find((b) => b.key === 'unknown')!.php);
+      expect(ask(SLIP)).toBeNull();
+      const odd = slip(20000, [
+         ['government', [['SSS', 1500]]],
+         ['unexplained', [['SC-023', 1800]]]
+      ]);
+      expect(ask(odd)?.gapPhp).toBe(boxOf(user, odd)!.taken.find((b) => b.key === 'unknown')!.php);
    });
    it('no month of pay, no box', () => expect(boxOf({ about_kids: 1 })).toBeNull());
 });
@@ -157,9 +184,9 @@ describe('the heights', () => {
    });
    it('more goes out than comes in: cut at the edge, and the rest is past it', () => {
       const b = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;
-      // 17,000 − 14,000 − (6,490 to 11,100)
-      expect(b.over).toEqual({ low: 3490, high: 8100 });
-      expect(overText(b.over)).toBe('₱3,490 to ₱8,100 more than their pay');
+      // 17,000 − 14,000 − (5,890 to 11,100)
+      expect(b.over).toEqual({ low: 2890, high: 8100 });
+      expect(overText(b.over)).toBe('₱2,890 to ₱8,100 more than their pay');
       const s = slicesOf(b);
       expect(keys(s.above)).toEqual(['rent', 'bills', 'debts', 'family']);
       expect(keys(s.below)).toEqual(['family-over', 'family-range']);
@@ -211,11 +238,18 @@ describe('the picture', () => {
       expect(host.querySelectorAll('.pb-behind')).toHaveLength(1);
       expect(host.textContent).not.toMatch(/null|undefined|NaN/);
    });
+   it('only the high end of the estimate is past the edge: said, and nothing to ask about', () => {
+      const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(6000, 1000, 1000) }, SLIP)!;
+      act(() => root.render(h(PayBoxView, { box })));
+      const over = host.querySelector<HTMLElement>('[data-testid="pay-box-over"]');
+      expect(over?.textContent).toBe('Up to ₱2,100 more than their payOnly if the family costs the most we think it can.');
+      expect(over?.dataset.maybe).toBe('true');
+   });
    it('past the edge is said in words, with what to do', () => {
       const box = boxOf({ about_kids: 2, about_others: 1, loan_checkin: costs(9000, 2000, 3000) }, SLIP)!;
       act(() => root.render(h(PayBoxView, { box, narrow: true })));
       expect(host.querySelector('[data-testid="pay-box-over"]')?.textContent).toContain(
-         '₱3,490 to ₱8,100 more than their payAsk how they cover it.'
+         '₱2,890 to ₱8,100 more than their payAsk how they cover it.'
       );
       expect(host.querySelector('[data-testid="pay-box-left"]')).toBeNull();
       expect(host.querySelectorAll('.pb-person')).toHaveLength(4);

@@ -316,36 +316,8 @@ describe('PayslipSplit', () => {
 });
 
 describe('MoneyLeftBlock', () => {
-   const draw = (user: HouseholdUser) => {
-      act(() => root.render(h(MoneyLeftBlock, { household: household(user, pictureOf([newer(GOV)])) })));
-      openMore();
-   };
-   // Without the marks that keep a minus and a "to" next to their amount.
-   const needs = () =>
-      host
-         .querySelector('[data-line="needs"]')
-         ?.textContent?.replace(/\u2060/g, '')
-         .replace(/\u00a0/g, ' ');
-   it('kids answered, other people not: at least that many, and never "null"', () => {
-      draw({ about_kids: 2 });
-      expect(needs()).toBe(
-         'Basics and school for at least 3 people−₱5,160 to −₱9,000our estimate, each person after the first counts for less; other people not asked yet'
-      );
-      expect(text('household-who')).toBe('Them + 2 kids. Other people: not asked yet');
-      expect(host.textContent).not.toMatch(/null|undefined|NaN/);
-   });
-   it('both answered: the exact number', () => {
-      draw({ about_kids: 2, about_others: 1 });
-      expect(needs()).toBe('Basics and school for 4 people−₱6,490 to −₱11,100our estimate, each person after the first counts for less');
-   });
-   it('only the other people answered, or nobody asked', () => {
-      draw({ about_others: 2 });
-      expect(text('household-who')).toBe('Them + 2 others. Kids: not asked yet');
-      draw({});
-      expect(text('household-who')).toBe('Not asked yet');
-      expect(host.textContent).not.toMatch(/null|undefined|NaN/);
-   });
-
+   const draw = (user: HouseholdUser, income: IncomePicture | null = month) =>
+      act(() => root.render(h(MoneyLeftBlock, { household: household(user, income) })));
    const paid = (costs: { rent?: number; bills?: number; debts?: boolean }) => ({
       loan_checkin: {
          answers: {
@@ -356,77 +328,49 @@ describe('MoneyLeftBlock', () => {
       }
    });
    const month = pictureOf([older([]), newer(GOV)]);
-   const box = (name: string) => host.querySelector(`[data-box="${name}"]`)?.textContent;
-   const both = (user: HouseholdUser, narrow = false) =>
-      act(() => root.render(h(MoneyLeftBlock, { household: household(user, month), narrow })));
-   it('at once the two answers, side by side on the narrow card too; the sum after "More detail"', () => {
-      both({ about_kids: 2, ...paid({}) });
-      expect(names()).toEqual(['after-bills', 'after-basics']);
-      expect(columns()).toEqual(['fit']);
+   const box = (name: string) => host.querySelector(`[data-box="${name}"]`);
+   const payBox = () => host.querySelector('[data-testid="pay-box"]')?.textContent ?? '';
+   it('one picture of the same facts: the pay box, and only what it does not have', () => {
+      draw({ about_kids: 2, about_others: 1, ...paid({}) });
+      expect(names()).toEqual(['after-bills']);
+      expect(box('after-bills')?.textContent).toBe('Left after bills₱18,700of ₱22,900 pay, before the family');
+      expect(payBox()).toContain('Basics for them, 2 children, 1 otherestimate₱5,890 to ₱11,100');
+      expect(payBox()).toContain('From 2 payslips of one month');
+      // Nothing more to say, so no "More detail".
+      expect(moreButton()).toBeNull();
+   });
+   it('not every cost was asked: no figure after bills, the box says what is missing', () => {
+      draw({ about_kids: 2, ...paid({ debts: false }) });
+      expect(names()).toEqual([]);
+      expect(payBox()).toContain('Debts they paynot asked');
+      expect(payBox()).toContain('What is left, before debts');
+      expect(payBox()).toContain('Other people: not asked');
+   });
+   it('below zero is butter', () => {
+      draw(paid({ rent: 30000 }));
+      expect(box('after-bills')?.getAttribute('data-tone')).toBe('butter');
+   });
+   it('one half-month payslip, doubled: "about" on what is made from it, and the source under what lands', () => {
+      draw({ about_kids: 2, ...paid({}) }, pictureOf([newer(GOV)]));
+      expect(box('after-bills')?.textContent).toBe('Left after billsabout ₱17,600of about ₱21,800 pay, before the family');
+      expect(payBox()).toContain('about ₱21,800One half-month payslip, doubled');
+   });
+   it('what the box cannot show is one tap further: only the other people answered, loans no payslip line names', () => {
+      const pay_answers = {
+         gross: 25000,
+         net: 20000,
+         loans: ['sss'],
+         loan_month: 1200,
+         months_left: 'lt4',
+         advance: 0,
+         paluwagan: 0,
+         remit: 0
+      };
+      draw({ about_others: 2, pay_answers });
       openMore();
-      expect(boxes()).toEqual([
-         ['after-bills', 'Left after bills'],
-         ['after-basics', 'Left after basics'],
-         ['sum', 'The sum'],
-         ['who', 'Who lives on this money']
-      ]);
-      expect(box('after-bills')).toBe('Left after bills₱18,700of ₱22,900 pay');
-      expect(box('after-basics')).toBe('Left after basics₱9,700 to ₱13,540for at least 3 people, with school');
-      both({ about_kids: 2, ...paid({}) }, true);
-      expect(columns()[0]).toBe('fit');
-   });
-   it('the sum is one box for each amount, and what is left is said once, in the answers', () => {
-      both({ about_kids: 2, ...paid({}) });
-      openMore();
-      const lines = [...host.querySelectorAll<HTMLElement>('[data-box="sum"] [data-line]')];
-      expect(
-         lines.map((l) => [
-            l.dataset.line,
-            l
-               .querySelector('.ev-fig')
-               ?.textContent?.replace(/\u2060/g, '')
-               .replace(/\u00a0/g, ' '),
-            l.querySelector('img')?.dataset.art
-         ])
-      ).toEqual([
-         ['pay', '₱22,900', 'pay'],
-         ['rent', '−₱3,000', 'home'],
-         ['bills', '−₱1,200', 'home'],
-         ['debts', '₱0', 'loan'],
-         ['needs', '−₱5,160 to −₱9,000', 'family']
-      ]);
-   });
-   it('below zero is butter, else the last figure is the dark one', () => {
-      const tones = () => ['after-bills', 'after-basics'].map((n) => host.querySelector<HTMLElement>(`[data-box="${n}"]`)?.dataset.tone);
-      both({ about_kids: 2, ...paid({}) });
-      expect(tones()).toEqual(['rice', 'nori']);
-      // 5 people: −₱5,300 to ₱1,280 left. Not below zero for sure, so nothing alarming.
-      both({ about_kids: 4, ...paid({ rent: 12000 }) });
-      expect(box('after-basics')).toBe('Left after basics−₱5,300 to ₱1,280for at least 5 people, with school');
-      expect(tones()).toEqual(['rice', 'nori']);
-      both({ about_kids: 4, ...paid({ rent: 15000 }) });
-      expect(box('after-basics')).toBe('Left after basics−₱8,300 to −₱1,720for at least 5 people, with school');
-      expect(tones()).toEqual(['rice', 'butter']);
-      both(paid({}));
-      expect(tones()).toEqual(['nori', 'white']);
-   });
-   it('an answer that cannot be worked out says what is missing, and the pair stays a pair', () => {
-      both({ about_kids: 2, ...paid({ debts: false }) });
-      expect(box('after-bills')).toBe('Left after billsNot worked out: debts not asked yet');
-      // Not "after basics": the debts are not off it yet.
-      expect(box('after-basics')).toBe('Left before debts₱9,700 to ₱13,540basics for at least 3 people, with school');
-      both(paid({}));
-      expect(box('after-basics')).toBe('Left after basicsNot worked out: kids not asked yet');
-      expect(names()).toEqual(['after-bills', 'after-basics']);
-   });
-   it('one half-month payslip, doubled: "about" on every figure made from it, and the source under the pay', () => {
-      const pay = () => host.querySelector('[data-line="pay"]')?.textContent;
-      draw({ about_kids: 2, ...paid({}) });
-      expect(box('after-bills')).toBe('Left after billsabout ₱17,600of about ₱21,800 pay');
-      expect(box('after-basics')).toBe('Left after basicsabout ₱8,600 to ₱12,440for at least 3 people, with school');
-      expect(pay()).toBe('Pay after deductionsabout ₱21,800one half-month payslip, doubled');
-      both({ about_kids: 2, ...paid({}) });
-      expect(pay()).toBe('Pay after deductions₱22,900from 2 payslips of one month');
+      expect(text('household-who')).toBe('Them + 2 others. Kids: not asked yet');
+      expect(box('taken')?.textContent).toBe('Loans the payslip does not showThey told us: SSS loan, ₱1,200 a month, under 4 months left.');
+      expect(host.textContent).not.toMatch(/null|undefined|NaN/);
    });
    it('the hidden-loan question is in the box "To ask", word for word', () => {
       const b = household({ about_kids: 0, ...paid({}) }, month);

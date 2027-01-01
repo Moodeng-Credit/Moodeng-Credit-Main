@@ -397,7 +397,6 @@ export function EvidenceCardBody({
             body: (
                <MoneyLeftBlock
                   household={card.household}
-                  income={card.income}
                   man={user?.about_gender === 'male'}
                   narrow={narrow}
                   paperOf={paperOf}

@@ -64,15 +64,6 @@ export function BoxPair({ narrow, boxes }: { narrow: boolean; boxes: ReactNode[]
    );
 }
 
-/** Two short answers that belong together: next to each other on the narrow card too, under each other only below about 340px. */
-export function AnswerPair({ children }: { children: ReactNode }) {
-   return (
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(9.25rem,1fr))] gap-1.5" data-columns="fit">
-         {children}
-      </div>
-   );
-}
-
 /** What most calls do not need, one tap further. Closed each time the row is opened. */
 export function MoreDetail({ children }: { children: ReactNode }) {
    const [open, setOpen] = useState(false);

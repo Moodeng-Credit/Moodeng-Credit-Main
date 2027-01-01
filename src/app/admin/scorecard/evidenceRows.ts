@@ -1,6 +1,6 @@
 import { type BillPhoto, utilityBills } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { afterBasicsText, basicsFor, billsWords, fromPay, householdMoney } from '@/app/admin/scorecard/householdBudget';
+import { afterBasicsText, basicsFor, billsWords, fromPay, householdMoney, withSchool } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
@@ -503,7 +503,7 @@ function leftRow(card: Scorecard): EvidenceRow {
    const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
    const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
    const range = afterBasicsText(h);
-   const basics = range ? `${upFirst(range)} after basics${h.kids ? ' and school' : ''} for ${basicsFor(h)}` : null;
+   const basics = range ? `${upFirst(range)} after basics${withSchool(h) ? ' and school' : ''} for ${basicsFor(h)}` : null;
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it${basics ? `. ${basics}` : ''}`, {
          word: 'Nothing left',

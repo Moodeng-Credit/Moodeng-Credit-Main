@@ -5,7 +5,8 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type AboutGender = 'female' | 'male';
 /** others = people besides kids who live on their money (partner, parents, siblings). Missing = not asked (an older parked answer). */
-export type AboutYouAnswers = { gender: AboutGender; age: number; kids: number; others?: number };
+/** kidsInSchool = how many of the kids; missing = not asked, or left open. */
+export type AboutYouAnswers = { gender: AboutGender; age: number; kids: number; others?: number; kidsInSchool?: number };
 
 const PARK_KEY = 'md_about_you';
 
@@ -23,7 +24,8 @@ export const validAboutYou = (a: Partial<AboutYouAnswers> | null | undefined): a
       (a.age as number) >= MIN_AGE &&
       (a.age as number) <= MAX_AGE &&
       validCount(a.kids) &&
-      (a.others === undefined || validCount(a.others))
+      (a.others === undefined || validCount(a.others)) &&
+      (a.kidsInSchool === undefined || (validCount(a.kidsInSchool) && a.kidsInSchool <= (a.kids as number)))
    );
 
 /** Answered on the old sign-up and not on the account yet (the save failed, or is on its way). */
@@ -41,10 +43,13 @@ export async function saveAboutYou(answers: AboutYouAnswers): Promise<boolean> {
    try {
       const base = { p_gender: answers.gender, p_age: answers.age, p_kids: answers.kids };
       const supabase = getSupabaseBrowserClient();
+      const family = answers.others === undefined ? base : { ...base, p_others: answers.others };
       let { data, error } = await supabase.rpc(
          'save_about_you' as never,
-         (answers.others === undefined ? base : { ...base, p_others: answers.others }) as never
+         (answers.kidsInSchool === undefined ? family : { ...family, p_kids_in_school: answers.kidsInSchool }) as never
       );
+      // A server from before 2027-01-02 does not know p_kids_in_school: everything else is still saved.
+      if (error && answers.kidsInSchool !== undefined) ({ data, error } = await supabase.rpc('save_about_you' as never, family as never));
       // An older server has no p_others yet: the rest of the card is still saved, and the family card asks again later.
       if (error && answers.others !== undefined) ({ data, error } = await supabase.rpc('save_about_you' as never, base as never));
       return !error && data === true;

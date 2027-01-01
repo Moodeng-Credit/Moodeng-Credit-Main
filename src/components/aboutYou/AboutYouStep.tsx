@@ -75,6 +75,15 @@ const COPY = {
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
 
+/** Only for someone with kids, in place under that row. NEEDS A NATIVE SPEAKER CHECK for fil / id / th / vi. */
+const IN_SCHOOL: Record<LocaleCode, string> = {
+   en: 'How many are in school?',
+   fil: 'Ilan ang nag-aaral?',
+   id: 'Berapa yang masih sekolah?',
+   th: 'กำลังเรียนอยู่กี่คน',
+   vi: 'Bao nhiêu bé đang đi học?'
+};
+
 const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestionsPlace, extra?: Record<string, unknown>) => {
    try {
       // source as it always was. With has_account the counts from before 2027-01-02, when sign-up asked this first, stay apart.
@@ -86,7 +95,7 @@ const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestio
 
 /**
  * "About you": Woman / Man (hippo tiles), age (number), kids (0–5+), other people who live on their money (0–5+). Shown once, right after the
- * account (FirstQuestions.tsx). A failed save never blocks them (they can go on).
+ * account (FirstQuestions.tsx). With kids, one more row in place: how many are in school; it may stay empty. A failed save never blocks them (they can go on).
  */
 export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsPlace; onDone: () => void }) {
    const { locale } = useLocalization();
@@ -96,6 +105,7 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
    const [ageText, setAgeText] = useState('');
    const [kids, setKids] = useState<number | null>(null);
    const [others, setOthers] = useState<number | null>(null);
+   const [inSchool, setInSchool] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
@@ -121,6 +131,12 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
    /** The open one gets a line around it, where the tap brought them. */
    const mark = (word: string) => (asked && missing === word ? ' rounded-[16px] outline outline-2 outline-offset-4 outline-[#c2410c]' : '');
 
+   const pickKids = (n: number) => {
+      setKids(n);
+      // Fewer kids than they said are in school: asked again.
+      if (inSchool !== null && inSchool > n) setInSchool(null);
+   };
+
    const finish = async () => {
       if (busy) return;
       if (!ready) {
@@ -131,7 +147,7 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
          });
          return;
       }
-      const answers = { gender, age, kids, others };
+      const answers = { gender, age, kids, others, ...(kids > 0 && inSchool !== null ? { kidsInSchool: inSchool } : {}) };
       setBusy(true);
       const ok = await saveAboutYou(answers);
       setBusy(false);
@@ -142,7 +158,8 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
          track('save_failed', where);
          return;
       }
-      track('answered', where, { gender, age, kids, others });
+      // That it was answered, never the number.
+      track('answered', where, { gender, age, kids, others, ...(kids > 0 ? { school_answered: inSchool !== null } : {}) });
       onDone();
    };
 
@@ -214,8 +231,17 @@ export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsP
                      spots.current.kids = el;
                   }}
                >
-                  <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
+                  <CountChips label={family.kids} onPick={pickKids} testId="about-kids" value={kids} />
                </div>
+               {kids ? (
+                  <CountChips
+                     label={IN_SCHOOL[locale] ?? IN_SCHOOL.en}
+                     onPick={setInSchool}
+                     testId="about-in-school"
+                     upTo={kids}
+                     value={inSchool}
+                  />
+               ) : null}
                <div
                   className={mark(family.others) || undefined}
                   ref={(el) => {
