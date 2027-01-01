@@ -4,14 +4,16 @@
 //   loan form, "What do you do for work?"      her job from the interview               my_interview_answers (20270103010000)
 //   loan form, "How do you get paid?"          how often and which days, from there     the same
 //
-// Not the family: "Who else lives on this money?" in the interview is asked from empty on purpose. Beside "About you" it is the team's only second
-// answer, and the two often differ.
+//   interview, who lives on her money          kids and others from "About you"         her own row in users; a change: change_family (20270103060000)
 //
 // Nothing known, no signal, an older server = the question as it always was.
 import { useEffect, useState } from 'react';
 
+import { type FamilyAnswers, validFamily } from '@/lib/aboutYou';
 import type { PayWhen } from '@/lib/payRoute';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+import type { FamilySize } from '../../supabase/functions/_shared/familyChange';
 
 export const STILL_RIGHT = {
    en: 'You told us this before. Still right?',
@@ -71,3 +73,51 @@ export const payWhenFrom = (payday: string | null): { when: PayWhen; days: numbe
           : payday === 'changes'
             ? { when: 'changes', days: [] }
             : null;
+
+const person = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : null);
+
+/** Kids and others from "About you"; null = no account, never asked, or not known. Never throws. */
+export async function myFamily(): Promise<FamilySize | null> {
+   try {
+      const db = getSupabaseBrowserClient();
+      const { data: auth } = (await soon(db.auth.getSession())) as { data: { session: { user: { id: string } } | null } };
+      const id = auth.session?.user.id;
+      if (!id) return null;
+      const { data: row } = (await soon(db.from('users').select('about_kids, about_others').eq('id', id).maybeSingle())) as {
+         data: { about_kids?: unknown; about_others?: unknown } | null;
+      };
+      return row ? { kids: person(row.about_kids), others: person(row.about_others) } : null;
+   } catch {
+      return null;
+   }
+}
+
+/** Looked up once when a part of the interview opens, long before its question comes. undefined = not known yet. `set`: she changed it. */
+export const useMyFamily = (): { family: FamilySize | null | undefined; set: (f: FamilySize) => void } => {
+   const [family, set] = useState<FamilySize | null | undefined>(undefined);
+   useEffect(() => {
+      let here = true;
+      // What she picked meanwhile stays.
+      void myFamily().then((said) => here && set((now) => (now === undefined ? said : now)));
+      return () => {
+         here = false;
+      };
+   }, []);
+   return { family, set };
+};
+
+/**
+ * Her new numbers, on her account; the server keeps the ones before (public.family_changes). False = it did not reach us: ask again. True also when
+ * there is nowhere to keep them (nobody signed in, a server without the function): the interview has its answer either way. Never throws.
+ */
+export async function changeFamily(f: FamilyAnswers): Promise<boolean> {
+   if (!validFamily(f)) return false;
+   try {
+      const { error } = (await soon(
+         getSupabaseBrowserClient().rpc('change_family' as never, { p_kids: f.kids, p_others: f.others } as never)
+      )) as { error: { code?: string } | null };
+      return !error || error.code === 'PGRST202' || error.code === '42501';
+   } catch {
+      return false;
+   }
+}

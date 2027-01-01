@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const server = vi.hoisted(() => ({
    interview: null as unknown,
    fail: false,
+   family: null as unknown,
+   change: { data: true, error: null } as { data: unknown; error: { code: string } | null },
+   changed: [] as unknown[],
    days: [] as number[],
    saved: [] as unknown[]
 }));
@@ -19,6 +22,10 @@ vi.mock('@/lib/supabase/client', () => ({
       rpc: async (fn: string, args?: { p_route?: unknown }) => {
          if (fn === 'my_interview_answers')
             return server.fail ? { data: null, error: { message: 'no such function' } } : { data: server.interview, error: null };
+         if (fn === 'change_family') {
+            server.changed.push(args);
+            return server.change;
+         }
          if (fn === 'pay_route_state') return { data: { show: true, net: null, days: server.days }, error: null };
          if (fn === 'save_pay_route') {
             server.saved.push(args?.p_route);
@@ -26,13 +33,18 @@ vi.mock('@/lib/supabase/client', () => ({
          }
          return { data: null, error: null };
       },
+      auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: server.family, error: null }) }) }) }),
       functions: { invoke: async () => ({ data: null, error: null }) }
    })
 }));
 
 const { default: JobStep } = await import('@/views/dashboard/components/JobStep');
 const { default: PayRouteStep } = await import('@/components/aboutYou/PayRouteStep');
-const { myInterviewAnswers, payWhenFrom } = await import('@/lib/earlierAnswers');
+const { default: IntakeCard } = await import('@/app/screen/intake/IntakeCard');
+const { changeFamily, myFamily, myInterviewAnswers, payWhenFrom } = await import('@/lib/earlierAnswers');
+const { FAMILY_TOLD } = await import('@/components/aboutYou/familyParts');
+const { familyBand, familyCardLine, familyChangeLine } = await import('../../supabase/functions/_shared/familyChange');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -46,7 +58,7 @@ const tap = async (words: string) => {
 };
 beforeEach(() => {
    window.sessionStorage.clear();
-   Object.assign(server, { interview: { job: 'Cashier at a grocery', payday: 'd1530' }, fail: false, days: [], saved: [] });
+   Object.assign(server, { interview: { job: 'Cashier at a grocery', payday: 'd1530' }, fail: false, family: null, change: { data: true, error: null }, changed: [], days: [], saved: [] });
    host = document.body.appendChild(document.createElement('div'));
    root = createRoot(host);
 });
@@ -124,6 +136,105 @@ describe('her payday on "How do you get paid?"', () => {
       expect(payWhenFrom('week')).toEqual({ when: 'weekly', days: [] });
       expect(payWhenFrom('changes')).toEqual({ when: 'changes', days: [] });
       for (const none of ['day', 'project', '', null]) expect(payWhenFrom(none)).toBeNull();
+   });
+});
+
+describe('"Who do you support?" in the income questions', () => {
+   const commit = vi.fn();
+   const onFamily = vi.fn();
+   beforeEach(() => (commit.mockClear(), onFamily.mockClear()));
+   const card = (family: unknown) =>
+      h(IntakeCard, {
+         card: 'people',
+         answers: {},
+         lang: 'en',
+         family,
+         onFamily,
+         onCommit: commit,
+         onUpload: () => undefined,
+         onSkipUpload: () => undefined,
+         uploadState: 'idle',
+         uploadError: null
+      } as never);
+   const pick = (row: string, n: number) =>
+      act(async () => (host.querySelectorAll(`[data-testid=family-${row}] [role=radio]`)[n] as HTMLElement).click());
+
+   it('said at sign-up: her numbers, one tap, nothing saved again', async () => {
+      await show(card({ kids: 1, others: 2 }));
+      expect(text()).toContain('You told us: 1 kid and 2 other people. Still right?');
+      expect(commit).not.toHaveBeenCalled();
+      await tap('Yes, still right');
+      expect(commit).toHaveBeenCalledWith('many', true);
+      expect(server.changed).toEqual([]);
+   });
+   it('changed: her account first, then the card', async () => {
+      await show(card({ kids: 1, others: 2 }));
+      await tap('Change it');
+      await pick('others', 0);
+      await tap('Continue');
+      expect(server.changed).toEqual([{ p_kids: 1, p_others: 0 }]);
+      expect(onFamily).toHaveBeenCalledWith({ kids: 1, others: 0 });
+      expect(commit).toHaveBeenCalledWith('few', true);
+   });
+   it('only the kids were asked at sign-up: both rows, the kids picked', async () => {
+      await show(card({ kids: 0, others: null }));
+      await tap('Continue');
+      expect(text()).toContain('Tap a number in both rows.');
+      await pick('others', 0);
+      await tap('Continue');
+      expect(commit).toHaveBeenCalledWith('me', true);
+   });
+   it('it did not save: said once, and the second time she goes on', async () => {
+      server.change = { data: null, error: { code: '08006' } };
+      await show(card(null));
+      await pick('kids', 0);
+      await pick('others', 1);
+      await tap('Continue');
+      expect(text()).toContain('Couldn’t save. Try again.');
+      expect(commit).not.toHaveBeenCalled();
+      await tap('Continue');
+      expect(commit).toHaveBeenCalledWith('few', true);
+   });
+});
+
+describe('who lives on her money: reading, saving, and the line for the team', () => {
+   it('from her own row; odd data is not known', async () => {
+      server.family = { about_kids: 2, about_others: null };
+      expect(await myFamily()).toEqual({ kids: 2, others: null });
+      server.family = null;
+      expect(await myFamily()).toBeNull();
+   });
+   it('a server without the function is no reason to stop her; no signal is', async () => {
+      server.change = { data: null, error: { code: 'PGRST202' } };
+      expect(await changeFamily({ kids: 1, others: 1 })).toBe(true);
+      server.change = { data: null, error: { code: '' } };
+      expect(await changeFamily({ kids: 1, others: 1 })).toBe(false);
+   });
+   it('the interview’s own answer from the two numbers', () => {
+      const band = (kids: number | null, others: number | null) => familyBand({ kids, others });
+      expect([band(0, 0), band(2, 0), band(1, 1), band(2, 1), band(5, 5), band(2, null), familyBand(null)]).toEqual(['me', 'few', 'few', 'many', 'many', null, null]);
+   });
+   it('both in one line, first and last; changed back = no line', () => {
+      const row = (a: number | null, b: number | null, kids: number, others: number) => ({ kids_was: a, others_was: b, kids, others });
+      expect(familyChangeLine([row(2, 1, 0, 0)])).toBe('Sign-up: 2 kids, 1 other. Interview: nobody.');
+      expect(familyChangeLine([row(1, null, 0, 5)])).toBe('Sign-up: 1 kid. Interview: 5+ others.');
+      expect(familyChangeLine([row(2, 1, 0, 0), row(0, 0, 1, 2)])).toBe('Sign-up: 2 kids, 1 other. Interview: 1 kid, 2 others.');
+      expect(familyChangeLine([row(2, 1, 0, 0), row(0, 0, 2, 1)])).toBeNull();
+      for (const odd of [null, undefined, [], 'x', [{ kids: 'two' }]]) expect(familyChangeLine(odd)).toBeNull();
+   });
+   it('the team card also says when an answer on Messenger or in a video does not fit', () => {
+      expect(familyCardLine({ kids: 2, others: 1 }, null, 'me')).toBe('Sign-up: 2 kids, 1 other. Interview: nobody.');
+      expect(familyCardLine({ kids: 0, others: 0 }, [], 'few')).toBe('Sign-up: nobody. Interview: 1 or 2 people.');
+      expect(familyCardLine({ kids: 2, others: 1 }, null, 'many')).toBeNull();
+      expect(familyCardLine({ kids: 2, others: null }, null, 'me')).toBeNull();
+      expect(familyCardLine({ kids: 2, others: 1 }, null, null)).toBeNull();
+   });
+   it('every language says both numbers', () => {
+      for (const say of Object.values(FAMILY_TOLD)) {
+         expect(say.told(3, 4)).toMatch(/3.*4/);
+         expect(say.told(0, 0)).not.toMatch(/\d/);
+         expect(say.told(5, 0)).toContain('5');
+      }
    });
 });
 

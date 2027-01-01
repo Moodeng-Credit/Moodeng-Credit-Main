@@ -190,6 +190,14 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
          ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null)
          : null;
    },
+   family: async (userId) => {
+      const [{ data: u }, { data: changes }] = await Promise.all([
+         svc.from('users').select('about_kids, about_others').eq('id', userId).maybeSingle(),
+         svc.from('family_changes').select('kids_was, others_was, kids, others').eq('user_id', userId).order('id', { ascending: true })
+      ]);
+      const row = u as { about_kids: number | null; about_others: number | null } | null;
+      return row ? { said: { kids: row.about_kids, others: row.about_others }, changes } : null;
+   },
    takeAi: async (id, kind) => (await svc.rpc('interview_ai_take', { p_id: id, p_kind: kind })).data === true,
    explainSave: async (id, channel, seq, explain, extra) => {
       const { data, error } = await svc.rpc('interview_explain_save', { p_id: id, p_channel: channel, p_seq: seq, p_explain: explain, p_extra: extra });

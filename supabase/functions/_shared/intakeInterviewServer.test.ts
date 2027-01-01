@@ -763,6 +763,22 @@ Deno.test('the team card gate: summary under the card; says whether an automatic
    assertEquals(none.team.length, 0);
 });
 
+Deno.test('the team card: who lives on their money, both answers in one line when they do not fit; a failed read changes nothing', async () => {
+   const card = async (family?: Store['family']) => {
+      const w = world({ status: 'graded', user_id: 'u1' }, { ...ANSWERS, people: 'few' }, READS);
+      w.l.extra = { own: true, recent: true };
+      const stop = await interviewGate({ ...store(w), family }, deps(w), 'ps1', CARD);
+      return { stop, text: w.team[0].text };
+   };
+   const before = await card();
+   const said = { kids: 1, others: 0 };
+   const changed = await card(() => Promise.resolve({ said, changes: [{ kids_was: 2, others_was: 1, kids: 1, others: 0 }] }));
+   assert(changed.text.includes('Lives on their money. Sign-up: 2 kids, 1 other. Interview: 1 kid.'), changed.text);
+   assertEquals(changed.stop, before.stop);
+   assertEquals((await card(() => Promise.resolve({ said, changes: null }))).text, before.text);
+   assertEquals((await card(() => Promise.reject(new Error('no such table')))).text, before.text);
+});
+
 Deno.test('a Messenger question: numbered, with quick replies, in their language', () => {
    const q = {
       done: false as const,

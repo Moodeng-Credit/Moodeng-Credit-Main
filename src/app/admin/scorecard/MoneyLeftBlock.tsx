@@ -192,6 +192,7 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
          ) : null}
          <TileBox art="family" name="who" title="Who lives on this money" tone="rice">
             <p data-testid="household-who">{whoText(h)}</p>
+            {h.familyChanged ? <p className="ev-note">{h.familyChanged}</p> : null}
          </TileBox>
          {loans || h.pay?.advance ? (
             <StatGroup name="taken" title="Already taken from the pay">
