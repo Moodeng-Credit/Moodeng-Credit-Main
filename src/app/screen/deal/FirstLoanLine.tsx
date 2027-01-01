@@ -1,7 +1,7 @@
 import { FIRST_LOAN, pesos, usd } from '@/app/screen/deal/dealCopy';
 import type { LoanLineView } from '@/lib/firstLoanLine';
 
-// One calm line, the same on Connect Messenger and "Before you record": "First loans are usually $15", "You pay back
+// One calm line, the same on Connect Messenger and the first record screen: "First loans are usually $15", "You pay back
 // $16.50". Read in two seconds. "Usually" because it is not a promise. Gold only on the amount.
 // The words are whole text nodes for the page translator; the numbers sit in their own nodes and are left alone.
 // view "hold" keeps the room without showing anything, so an answer that comes late moves nothing.

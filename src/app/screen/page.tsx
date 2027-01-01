@@ -28,11 +28,10 @@ import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/Liv
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import EmmaLine from '@/app/screen/EmmaLine';
-import RecordReadyCard from '@/app/screen/RecordReadyCard';
+import RecordTips from '@/app/screen/RecordTips';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
-import HeroFilm from '@/components/waiting/HeroFilm';
 import LoadFilm from '@/components/waiting/LoadFilm';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
@@ -41,7 +40,7 @@ import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
-import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
+import { type LoanLineAnswer, previewLoanDeal, useLoanAnswerSoon } from '@/lib/firstLoanLine';
 import { savesSettled } from '@/lib/keptSaves';
 import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type GamingPick, passAnswerText, type PassPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
@@ -403,12 +402,18 @@ export function AnswerRecorder({
    unheard = null,
    neededIn = null,
    onHold,
+   onStart,
+   bare = false,
    keepKey
 }: {
    /** This interview and question: words typed here survive a reload of the tab, and a lost recording is said. */
    keepKey?: string;
    /** An answer is being recorded, watched back or typed, and is not sent yet. */
    onHold?: (on: boolean) => void;
+   /** No strip above the button before recording: the page says how long it may be. */
+   bare?: boolean;
+   /** They tapped Record. */
+   onStart?: () => void;
    /** A required video, and the language: "I can't record this" answers their reason, with no skip (src/lib/videoExcuses.ts). */
    neededIn?: ExcuseLang | null;
    busy: boolean;
@@ -505,6 +510,7 @@ export function AnswerRecorder({
    );
 
    const start = async () => {
+      onStart?.();
       setError(null);
       dropClip();
       const pick = browserRecorder();
@@ -699,7 +705,7 @@ export function AnswerRecorder({
             className={`relative mx-auto w-full overflow-hidden rounded-[18px] bg-[#1b1230] ${
                // The picture also fits a short screen (never under 200 px wide), so "Say:" and Stop stay in sight.
                state === 'idle' ? 'max-w-[300px]' : 'aspect-[3/4] max-w-[max(200px,min(300px,calc((100dvh_-_250px)_*_0.75)))]'
-            } ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
+            } ${typeOnly || ((excuse || bare) && state === 'idle') ? 'hidden' : ''}`}
          >
             {state === 'review' && clip?.url ? (
                <video className="size-full object-cover" controls playsInline ref={reviewRef} src={clip.url} />
@@ -862,6 +868,9 @@ const startRpc = async (args: { p_name: string | null; p_ref: string | null; p_b
    return first;
 };
 
+/** How long the first record screen waits to hear whether the sound test comes first. Asked when the page opens, so mostly known by then. */
+const SOUND_ANSWER_WAIT_MS = 4000;
+
 // ── The page ────────────────────────────────────────────────────────────────────────────────────────
 
 export default function PreScreeningPage({ preview }: { preview?: ScreenPreview }) {
@@ -870,9 +879,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (!preview) loadMicFilterTest();
    }, [preview]);
    // The sound test before the first video (src/lib/soundTest.ts): due once per visit, only when the server says on.
-   const [soundDue, setSoundDue] = useState(Boolean(preview?.sound));
+   // null = not known yet: the record screen waits for it, so it never turns into the test under their finger.
+   const [soundDue, setSoundDue] = useState<boolean | null>(preview ? Boolean(preview.sound) : null);
    useEffect(() => {
-      if (!preview) void loadSoundTest().then((on) => on && setSoundDue(true));
+      if (preview) return undefined;
+      const slow = window.setTimeout(() => setSoundDue((due) => due ?? false), SOUND_ANSWER_WAIT_MS);
+      void loadSoundTest().then((on) => setSoundDue((due) => due ?? on));
+      return () => window.clearTimeout(slow);
    }, [preview]);
    const { code } = useParams<{ code?: string }>();
    const ref = code ?? new URLSearchParams(window.location.search).get('ref') ?? '';
@@ -934,7 +947,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          : {}
    );
    const [choices, setChoices] = useState<Record<string, MedicalChoice>>({});
-   // "Before you record" card: once, before their first video answer (kept for this browser tab).
+   // The tips on the record screen: until their first tap on Record (kept for this browser tab).
    const [readyToRecord, setReadyToRecord] = useState(() => {
       if (preview) return new URLSearchParams(window.location.search).get('ready') !== '1';
       try {
@@ -1029,7 +1042,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // back in to fix a stopped send.
    const { deal, done: dealDone } = useFirstLoanDeal(!preview && Boolean(token) && Boolean(intakeBoot));
    const dealDue = stage === 'intake' && Boolean(intakeBoot) && !needProof && !error && deal !== null;
-   // The same answer, earlier: one small line on "Before you record", so they know what the loan is before the first
+   // The same answer, earlier: one small line above the tips on the first record screen, so they know what the loan is before the first
    // video. Only when it was asked at all. Dev preview: a sample rate (&amount=0 hides it, &amount=wait keeps the room).
    const readyDeal: LoanLineAnswer = preview
       ? previewLoanDeal(new URLSearchParams(window.location.search).get('amount'))
@@ -1932,15 +1945,18 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
            question,
            uploaded.find((a) => a.q === question?.id)
         );
-   // A video question (the "Before you record" card, then the recorder): the header above is smaller on both, so the
-   // main button is on the screen without scrolling and the header does not change size between the two.
+   // A video question: the header above is smaller, so the main button is on the screen without scrolling.
    const videoStep =
       stage === 'question' && Boolean(question) && !['text', 'medical', 'job', 'photo', 'doc'].includes(question?.kind ?? '') && !selfieStep;
    const soundTestUp =
-      videoStep && readyToRecord && soundDue && question?.id === 'intro' && Boolean(token || preview) && !unheardTimes && !clipTip[question.id];
-   // The minutes line waits until the card and the first recorder screen are behind them.
-   const readyCardUp = videoStep && !readyToRecord;
-   const noMinutesLine = readyCardUp || (videoStep && index === 0);
+      videoStep && soundDue === true && question?.id === 'intro' && Boolean(token || preview) && !unheardTimes && !clipTip[question.id];
+   // The minutes line waits until the first recorder screen is behind them.
+   const beforeFirstVideo = videoStep && !readyToRecord;
+   const noMinutesLine = beforeFirstVideo || (videoStep && index === 0);
+   const tipsUp = beforeFirstVideo && !soundTestUp;
+   // A moment for the answers, so a quick "no" draws the screen without an empty room, and nothing under it moves.
+   const loanAnswerSoon = useLoanAnswerSoon(beforeFirstVideo, readyDeal);
+   const tipsWait = tipsUp && (!loanAnswerSoon || (soundDue === null && question?.id === 'intro'));
    // The longest this video may be: the card says it and the recorder keeps to it.
    const videoSeconds = question?.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS;
    const video = videos[videoIndex];
@@ -2159,15 +2175,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             ) : null}
 
             {stage === 'question' && question ? (
-               <div className={card} key={question.id}>
+               <div className={tipsUp ? `${card} !gap-2.5` : card} key={question.id}>
                   <ConnectHero
-                     // The "Before you record" card is open: she shows how easy it is, then the still hippo is back.
-                     film={videoStep && !selfieStep && !readyToRecord ? <HeroFilm film="nameTag" small /> : undefined}
                      // The sound test: she holds her hand to her ear. One hippo on the screen, not a second one under this.
+                     // With the tips she is in their four pictures: only the words here, and the question gets the whole width.
                      image={
                         soundTestUp
                            ? '/intake-interview/h-listen.webp'
-                           : prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
+                           : tipsUp
+                             ? undefined
+                             : prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
                                 expired: Boolean(photoExpired[question.id])
                              })
                      }
@@ -2437,8 +2454,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         token={token}
                         useAlt={false}
                      />
-                  ) : !readyToRecord ? (
-                     <RecordReadyCard firstLoan={{ answer: readyDeal }} maxSeconds={videoSeconds} onReady={markReadyToRecord} quiet={Boolean(preview)} />
+                  ) : tipsWait ? (
+                     <div aria-busy="true" className="min-h-[240px]" data-testid="record-wait" />
                   ) : soundTestUp ? (
                      // Before the first video: say one line, and a speech AI has to write it back.
                      <SoundTest
@@ -2449,12 +2466,19 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      />
                   ) : (
                      <>
+                        {tipsUp ? <RecordTips answer={readyDeal} quiet={Boolean(preview)} /> : null}
                         {/* 3) What to say, big and plain — the hint alone was easy to miss. */}
                         {question.hint ? (
                            <div className="rounded-[14px] bg-[#f4f1fb] px-4 py-3 text-[15px] leading-[21px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]">
                               <b>Say:</b> {question.hint}
                               <span className="mt-1 block text-[13px] text-[#8a7f99] dark:text-[#a89bb8]">
-                                 Look at the camera. Tap Allow if your phone asks.
+                                 {tipsUp ? (
+                                    <>
+                                       <span className="font-semibold text-[#594d65] dark:text-[#d9cfe8]">{`Up to ${videoSeconds} seconds`}</span>
+                                       {' · '}
+                                    </>
+                                 ) : null}
+                                 <span>Look at the camera. Tap Allow if your phone asks.</span>
                               </span>
                            </div>
                         ) : null}
@@ -2469,6 +2493,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            keepKey={token ? `${token}:${question.id}` : undefined}
                            busy={busy || !!preview?.send}
                            onHold={holdAnswer}
+                           bare={tipsUp && Boolean(question.hint)}
+                           onStart={tipsUp ? markReadyToRecord : undefined}
                            maxSeconds={videoSeconds}
                            neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
                            onUse={(clip) => acceptClip(clip)}
