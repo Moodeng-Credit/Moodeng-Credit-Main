@@ -277,6 +277,18 @@ function Payout({ order, who, onChange }: { order: TeamOrder; who: string; onCha
       </button>
    );
 
+   // Binance pays them straight: the line below this (RefillNote) says how that stands. Nothing to tap here.
+   if (payout?.state === 'direct') {
+      return (
+         <div className="abroad-payout" data-state="direct" data-testid="order-payout">
+            <p className="abroad-next">
+               Binance pays {who} straight: the swap, then {usd(payout.amount)} USDC to their wallet on Base.
+            </p>
+            {order.refill?.needsPerson || order.refill?.why ? <ByHand order={order} /> : null}
+         </div>
+      );
+   }
+
    if (payout?.state === 'sent' || payout?.state === 'by_hand') {
       return (
          <div className="abroad-payout" data-state={payout.state} data-testid="order-payout">

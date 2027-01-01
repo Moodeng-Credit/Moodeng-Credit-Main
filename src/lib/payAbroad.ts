@@ -160,7 +160,8 @@ export type TeamOrder = {
    float?: boolean;
    /** The borrower's USDC out of the float: how it stands. null = none. */
    payout?: {
-      state: 'pending' | 'claimed' | 'sent' | 'by_hand';
+      /** direct = Binance pays them straight (see `refill`); the float is not involved. */
+      state: 'pending' | 'claimed' | 'sent' | 'by_hand' | 'direct';
       amount: number;
       txHash: string | null;
       why: string | null;
@@ -209,10 +210,41 @@ export type RefillLine = {
    why: string | null;
    needsPerson: boolean;
    tx: string | null;
+   /** Binance pays the borrower straight; false or missing = this puts the float's money back. */
+   direct?: boolean;
 };
 
 /** One line for the team: how the refill of this order stands. Pure. */
 export const refillWords = (r: RefillLine): { tone: 'good' | 'warn' | 'bad' | 'plain'; text: string } => {
+   if (r.direct) {
+      // Straight from Binance to the borrower: until "withdrawn" they are NOT paid, and every line says so.
+      if (r.needsPerson)
+         return {
+            tone: 'bad',
+            text: 'The payment from Binance stopped for a person. They are NOT paid yet: finish it in Binance by hand.'
+         };
+      if (r.state === 'withdrawn')
+         return { tone: 'good', text: `Paid: ${r.usdc === null ? 'the' : usd(r.usdc)} USDC went from Binance straight to their wallet.` };
+      if (r.state === 'by_hand') return { tone: 'plain', text: 'Paid by hand.' };
+      if (r.state === 'withdrawing')
+         return { tone: 'plain', text: 'Binance is sending the USDC to their wallet. This takes a few minutes.' };
+      if (r.state === 'converted')
+         return {
+            tone: r.why ? 'warn' : 'plain',
+            text:
+               r.why === 'travel_rule'
+                  ? 'Swapped to USDC in Binance. Binance asks its travel-rule questions for this account: send it to their wallet by hand. They are not paid yet.'
+                  : r.why
+                    ? 'Swapped to USDC in Binance, but not sent yet. It is tried again every 5 minutes. They are not paid yet.'
+                    : 'Swapped to USDC in Binance. Sending it to their wallet is next.'
+         };
+      return {
+         tone: r.why ? 'warn' : 'plain',
+         text: r.why
+            ? 'The swap to USDC in Binance is waiting. It is tried again every 5 minutes. They are not paid yet.'
+            : 'Paying from Binance: swapping the USDT to USDC.'
+      };
+   }
    if (r.needsPerson) return { tone: 'bad', text: 'The refill of the float stopped for a person. Finish it in Binance by hand.' };
    if (r.state === 'withdrawn')
       return { tone: 'good', text: `The float is refilled: ${r.usdc === null ? 'the' : usd(r.usdc)} USDC came back from Binance.` };

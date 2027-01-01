@@ -275,7 +275,8 @@ export const floatRetry = async (
 export type PayoutRow = {
    order_id: string;
    amount: number | string;
-   state: 'pending' | 'claimed' | 'sent' | 'by_hand';
+   /** direct = Binance pays the borrower straight (payAbroadRefill.ts); the float never touches that order. */
+   state: 'pending' | 'claimed' | 'sent' | 'by_hand' | 'direct';
    tx_hash: string | null;
    last_error: string | null;
    needs_person_at: string | null;
