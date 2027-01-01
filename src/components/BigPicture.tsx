@@ -67,7 +67,7 @@ export default function BigPicture({
                     <img alt="" className="max-h-[calc(100dvh-24px)] w-full max-w-[720px] rounded-[12px] object-contain" src={src} />
                     <button
                        aria-label={closeLabel}
-                       className="fixed right-3 top-[max(12px,env(safe-area-inset-top))] grid size-12 place-items-center rounded-full bg-white text-[#3b2f4a] shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+                       className="fixed right-3 top-[max(12px,env(safe-area-inset-top))] grid size-12 place-items-center rounded-full !bg-[#ffffff] !text-[#3b2f4a] shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
                        ref={close}
                        type="button"
                     >

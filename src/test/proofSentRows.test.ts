@@ -130,7 +130,7 @@ describe('a sent link is drawn once (it jumped by half a screen when the second 
    });
    it('never longer than a few seconds: no answer, and the page is there', async () => {
       vi.useFakeTimers();
-      Object.assign(supa, { questions: new Promise(() => undefined) });
+      Object.assign(supa, { link: link(rows('ok')), questions: new Promise(() => undefined) });
       await open();
       await act(async () => void (await vi.advanceTimersByTimeAsync(3900)));
       expect(el.textContent).not.toContain('we got it');

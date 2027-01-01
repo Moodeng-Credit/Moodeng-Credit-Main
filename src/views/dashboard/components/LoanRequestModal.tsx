@@ -2987,8 +2987,8 @@ export default function LoanRequestModal({
             ref={clickOutsideRef}
             // On a phone it hangs from the bottom edge. The papers step gets taller and shorter by itself (pictures land, a paper is read): with a height of
             // its own the sheet stays where it is, and nobody taps what has just moved away (CLS 0.34 each time).
-            className={`relative mx-auto flex max-h-[94dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[28px] border border-[#e7e0ec] bg-[#fdfcfd] shadow-[0_24px_80px_rgba(44,19,82,0.18)] transition-transform duration-150 ease-out sm:max-h-[calc(100dvh-48px)] sm:rounded-[24px] ${
-               papersStep || showVideoAnswers ? 'h-[94dvh] sm:h-auto' : ''
+            className={`relative mx-auto flex max-h-[94dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[28px] border border-[#e7e0ec] bg-[#fdfcfd] shadow-[0_24px_80px_rgba(44,19,82,0.18)] transition-transform duration-150 ease-out sm:max-h-[calc(100dvh-48px)] sm:rounded-[24px]${
+               papersStep || showVideoAnswers ? ' h-[94dvh] sm:h-auto' : ''
             }`}
             style={{ transform: `translate(${dismissOffset.x}px, ${dismissOffset.y}px)` }}
          >
