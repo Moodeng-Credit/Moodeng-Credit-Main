@@ -26,12 +26,12 @@ describe('auth confirm recovery routing', () => {
 
    it('keeps normal email confirmation routing unchanged', () => {
       expect(getAuthConfirmDestination(false, 'borrower')).toBe('/dashboard');
-      expect(getAuthConfirmDestination(false, null)).toBe('/auth-success?type=created');
+      expect(getAuthConfirmDestination(false, null)).toBe('/onboarding/role');
    });
 
    it('a NEW account made by Facebook login asks "used Moodeng before?" first; a returning one goes to the dashboard', () => {
       expect(getAuthConfirmDestination(false, null, 'facebook')).toBe('/auth-success?type=created&new=1&via=facebook');
-      expect(getAuthConfirmDestination(false, null, 'google')).toBe('/auth-success?type=created');
+      expect(getAuthConfirmDestination(false, null, 'google')).toBe('/onboarding/role');
       expect(getAuthConfirmDestination(false, 'borrower', 'facebook')).toBe('/dashboard');
    });
 

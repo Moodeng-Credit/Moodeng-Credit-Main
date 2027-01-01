@@ -1,13 +1,10 @@
 import { type JSX, type ReactNode, useState } from 'react';
 
-import { CheckCircle2, ChevronRight, HelpCircle, KeyRound } from 'lucide-react';
+import { CheckCircle2, HelpCircle } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { SetPasswordForm } from '@/components/auth/SetPasswordForm';
 import { ThemeToggle } from '@/components/ThemeToggle';
-
-import { useAuthProvider } from '@/hooks/useAuthProvider';
 
 import { partnerPath, readParkedAffiliateInvite } from '@/lib/affiliateInvite';
 import { codePage } from '@/lib/authPaths';
@@ -62,44 +59,6 @@ function AuthSuccessShell({ imageSrc, imageAlt, eyebrow, title, body, children }
                </section>
             </main>
          </div>
-      </div>
-   );
-}
-
-/**
- * Onboarding's one password nudge: optional and skippable. Codes keep working either way, so
- * nothing waits on it (Proceed stays the main button).
- */
-function OptionalPasswordCard(): JSX.Element | null {
-   const { canSetPassword, hasPassword, isLoading } = useAuthProvider();
-   const [isOpen, setIsOpen] = useState(false);
-   const [saved, setSaved] = useState(false);
-
-   if (isLoading || !canSetPassword || (hasPassword && !saved)) return null;
-
-   if (saved) {
-      return (
-         <p className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#BCEFD0] bg-[#EDFFF4] px-4 py-3 text-sm font-semibold text-[#0D7A3C] dark:border-[#1A4A30] dark:bg-[#0F2A1E] dark:text-[#5DFFA0]">
-            <CheckCircle2 className="h-4 w-4" />
-            Password saved. You can still log in with a code.
-         </p>
-      );
-   }
-
-   return (
-      <div className="w-full rounded-2xl border border-[#E7D8FF] bg-[#F8F4FC] p-4 text-left dark:border-[#2D1F4A] dark:bg-[#1E1530]">
-         {isOpen ? (
-            <SetPasswordForm onSaved={() => setSaved(true)} />
-         ) : (
-            <button type="button" onClick={() => setIsOpen(true)} className="flex w-full items-center gap-3 text-left">
-               <KeyRound className="h-5 w-5 shrink-0 text-[#8336F0]" strokeWidth={1.8} />
-               <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold text-[#040033] dark:text-white">Add a password (optional)</span>
-                  <span className="block text-sm text-[#70617F] dark:text-[#c8b8e8]">You can always sign in with a code instead.</span>
-               </span>
-               <ChevronRight className="h-5 w-5 shrink-0 text-[#70617F]" />
-            </button>
-         )}
       </div>
    );
 }
@@ -179,49 +138,22 @@ function ReturningUserQuestion({ onNew, viaFacebook = false }: { onNew: () => vo
    );
 }
 
-function AccountCreatedView(): JSX.Element {
+const ROLE_PATH = '/onboarding/role';
+
+/** /auth-success?type=created: no screen of its own. It asks once if they were here before, where that is asked, and goes on. */
+function AccountCreated(): JSX.Element {
    const navigate = useNavigate();
    const [searchParams] = useSearchParams();
    // Facebook login that made a NEW account: asked everywhere (most are borrowers whose Facebook isn't
    // connected to their old account yet). Codes: Filipino-looking browsers only, as before.
    const viaFacebook = searchParams.get('via') === 'facebook';
-   const [askReturning, setAskReturning] = useState(() => searchParams.get('new') === '1' && (viaFacebook || isLikelyPhilippines()));
-
-   const handleProceed = () => {
-      navigate('/onboarding/role', { replace: true });
-   };
+   const asks = searchParams.get('new') === '1' && (viaFacebook || isLikelyPhilippines());
 
    // Signed up from an affiliate /partner link: straight back there to finish (they aren't a borrower).
    const parkedInvite = readParkedAffiliateInvite();
    if (parkedInvite) return <Navigate to={partnerPath(parkedInvite)} replace />;
-   if (askReturning) return <ReturningUserQuestion viaFacebook={viaFacebook} onNew={() => setAskReturning(false)} />;
-
-   return (
-      <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#FBFAFD] to-white dark:from-[#100d17] dark:to-[#100d17] max-w-[440px] mx-auto w-full">
-         <OnboardingHeader hideBack />
-
-         <main className="flex flex-1 flex-col justify-center px-5 pb-14">
-            <section className="mx-auto flex w-full max-w-[400px] flex-col items-center gap-5 text-center">
-               <img src="/icons/clay/check-lg.webp" alt="" className="h-[124px] w-[124px] object-contain" />
-               <h1 className="text-[34px] font-semibold leading-[1.2] tracking-[-0.04em] text-[#040033] dark:text-white">
-                  Your account has been created
-               </h1>
-               <p className="text-base font-medium leading-6 tracking-[-0.02em] text-[#6D6D6D] dark:text-[#c8b8e8]">
-                  Your wallet is used to earn Pandesal points and receive USDC loans.
-               </p>
-               <button
-                  type="button"
-                  onClick={handleProceed}
-                  className="mt-1 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#6010D2] px-5 text-base font-semibold tracking-[-0.02em] text-[#FDFCFD] transition hover:opacity-95"
-               >
-                  Proceed
-                  <ChevronRight className="h-5 w-5" />
-               </button>
-               <OptionalPasswordCard />
-            </section>
-         </main>
-      </div>
-   );
+   if (!asks) return <Navigate to={ROLE_PATH} replace />;
+   return <ReturningUserQuestion viaFacebook={viaFacebook} onNew={() => navigate(ROLE_PATH, { replace: true })} />;
 }
 
 export default function AuthSuccessPage(): JSX.Element {
@@ -251,7 +183,7 @@ export default function AuthSuccessPage(): JSX.Element {
    );
 
    if (isCreatedFlow) {
-      return <AccountCreatedView />;
+      return <AccountCreated />;
    }
 
    return (

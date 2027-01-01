@@ -32,6 +32,7 @@ for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export const filipinoCoverageAccount: Record<string, string> = {
    ...byName,
+   'Here to borrow instead?': 'Gusto mo palang humiram?', // FIL: native check
    'We could not load your loans': 'Hindi namin ma-load ang mga loan mo', // FIL: native check
    'Nothing here': 'Walang laman dito', // FIL: native check
    'Show all': 'Ipakita lahat', // FIL: native check

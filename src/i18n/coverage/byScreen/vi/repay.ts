@@ -1,5 +1,6 @@
 // Vietnamese for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viRepay: Record<string, string> = {
+   'Here to borrow instead?': 'Bạn muốn vay cơ?',
    'We could not load your loans': 'Không tải được khoản vay của bạn',
    'Nothing here': 'Không có gì ở đây',
    'Show all': 'Hiện tất cả',
