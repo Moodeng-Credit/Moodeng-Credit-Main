@@ -27,6 +27,7 @@ import { billingLines, type DeepSeekBalance, fetchDeepSeekBalance } from '../_sh
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
 import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
 import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
+import { sendMoneyDay } from '../_shared/moneyDay.ts';
 import { callTodayText, loadCallToday } from '../_shared/reminderAnswers.ts';
 import { callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
@@ -164,22 +165,22 @@ const sendUnsentRequestAlerts = async (supabase: SupabaseClient, test: boolean) 
 // { event: 'team_due', force?, dry? }: the daily team list of unpaid loans due in the next 7 days + still
 // overdue, to telegram_bot_settings.loans_due_chat_id (cron daily 09:00 Bangkok). Once per Bangkok day:
 // the day sent is remembered in loans_due_last_day, so a repeat call that day does nothing unless forced.
-// dry = return the text without sending. The "what predicts repayment" report still goes once a week
+// dry = return the text without sending; with said: true also with the promises while they are switched off. The "what predicts repayment" report still goes once a week
 // (first send of each week, i.e. Mondays), tracked in loans_due_last_week.
-const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = false) => {
+const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = false, said = false) => {
    const now = new Date();
    const week = bangkokWeek(now);
    const today = bangkokDay(now);
    const { data: settings } = await supabase
       .from('telegram_bot_settings')
       .select('key, value')
-      .in('key', ['loans_due_chat_id', 'loans_due_last_week', 'loans_due_last_day']);
+      .in('key', ['loans_due_chat_id', 'loans_due_last_week', 'loans_due_last_day', 'loans_due_promises']);
    const setting = (key: string) => (settings ?? []).find((row: { key: string }) => row.key === key)?.value as string | undefined;
    const chatId = setting('loans_due_chat_id');
    if (!chatId) return { ok: false, error: 'loans_due_chat_id is not set' };
    if (!force && !dry && setting('loans_due_last_day') === today.key) return { ok: true, skipped: 'already sent today' };
 
-   const rows = await loadTeamDueRows(supabase, now);
+   const rows = await loadTeamDueRows(supabase, now, { said: (dry && said) || setting('loans_due_promises')?.trim().toLowerCase() === 'on' });
 
    const built = buildTeamLoansDue(rows, now);
    const keyboard = built.keyboard;
@@ -665,10 +666,22 @@ serve(async (req) => {
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }
+   // { event: 'money_day', dry?, at?, force? }: the money of the day at 21:06 Bangkok (_shared/moneyDay.ts). dry = its text, also while off.
+   // A missed day for real: { event: 'money_day', at: '<any moment after its 21:00 and before the next>', force: true }.
+   if (body.event === 'money_day') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         const done = await sendMoneyDay(svc, { dry: body.dry === true, force: body.force === true, at: typeof body.at === 'string' ? body.at : undefined });
+         return new Response(JSON.stringify(done), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('money_day failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
    if (body.event === 'team_due') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await sendTeamLoansDue(svc, body.force === true, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await sendTeamLoansDue(svc, body.force === true, body.dry === true, body.said === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('team_due failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
