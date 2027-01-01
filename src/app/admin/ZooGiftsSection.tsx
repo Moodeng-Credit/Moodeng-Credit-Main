@@ -6,7 +6,7 @@ import { logAdminAction } from '@/app/admin/adminSupabase';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-// "Zoo gifts owed" (20270103050000_zoo_gift.sql): for every 5 on-time payments in a row the company gives to the zoo in the
+// "Zoo gifts owed" (20270103070000_zoo_gift.sql): for every 5 on-time payments in a row the company gives to the zoo in the
 // borrower's Moodeng's name. The team pays by hand, then marks it here; nothing is sent from this page.
 export interface AdminZooGift {
    id: string;
