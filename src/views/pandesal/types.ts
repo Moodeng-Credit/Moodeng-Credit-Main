@@ -296,7 +296,7 @@ export interface PandesalApi {
    dressBox?(): Promise<DressBoxResult>;
    /** She shared her picture (or saved it with the link copied). */
    dressShare?(): Promise<DressShareResult>;
-   /** The zoo gift (my_zoo_gift, 20270103040000). null = off or failed; older stand-ins have none. */
+   /** The zoo gift (my_zoo_gift, 20270103050000). null = off or failed; older stand-ins have none. */
    zooGift?(): Promise<ZooGift | null>;
    /** She closed the card (zoo_gift_seen). */
    zooGiftSeen?(): Promise<boolean>;

@@ -1,10 +1,10 @@
--- Behaviour tests for 20270103040000_zoo_gift.sql, on ONE throwaway local database. Never against production.
+-- Behaviour tests for 20270103050000_zoo_gift.sql, on ONE throwaway local database. Never against production.
 -- The REAL repay_streak, settings readers and flood guard stand under it. Order (M = supabase/migrations):
 --   1. this file (no variables)                                                     the stand-ins for what is older
 --   2. M/20261130150500_pandesal_economy_ledger.sql, only the functions pe_setting pe_on pe_int
 --   3. M/20261130170500_flood_guard.sql, only the table flood_guard_counters and the function flood_guard_take
 --   4. M/20261118121000_voucher_halfway_rule.sql, only the function repay_streak
---   5. M/20270103040000_zoo_gift.sql                                                once and twice
+--   5. M/20270103050000_zoo_gift.sql                                                once and twice
 --   6. this file with -v run_tests=1                                                expected final line: "N/N passed"
 -- Everyone here is made up.
 \set ON_ERROR_STOP 1
