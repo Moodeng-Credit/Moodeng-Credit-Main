@@ -1,8 +1,10 @@
 // Morning Rush's rules, played by three bots on the levels AS THE MIGRATION WRITES THEM (rushServer.ts reads them from
 // the file, there is no second copy). The difficulty contract of the design, 20 seeds a level:
 //   * a correct tap every 450 ms = 3 stars on all 30 levels;
-//   * a correct tap every 900 ms = at least 1 star on levels 1 to 15, and 3 stars on levels 1 to 3;
-//   * a tap on a random tray every 450 ms = never 3 stars past level 5.
+//   * a correct tap every 900 ms = at least 1 star on levels 1 to 15, and 3 stars on levels 1 to 6;
+//   * a correct tap every 1.2 seconds (a slow player) = at least 1 star on levels 1 to 10;
+//   * a tap on a random tray every 450 ms = never 3 stars from level 10 on.
+// And no cliff: from level 4 on, patience never drops by more than about a quarter from one level to the next.
 import { describe, expect, it } from 'vitest';
 
 import { levelRows } from '@/test/rushServer';
@@ -73,6 +75,10 @@ describe('the level table', () => {
       expect(levels.slice(0, 18).every((l) => !l.sizes.includes('3'))).toBe(true);
       expect(levels.slice(20).every((l) => l.sizes.includes('3'))).toBe(true);
    });
+   it('gets harder smoothly: patience never drops by more than about a quarter', () => {
+      for (let i = 3; i < levels.length; i++)
+         expect(levels[i].patience / levels[i - 1].patience, `level ${i + 1}`).toBeGreaterThanOrEqual(0.75);
+   });
    it('a level lasts 35 to 70 seconds, and min_s is never later than the soonest it can end', () => {
       rows.forEach((row, i) => {
          // a tap in every single tick: nobody can be quicker
@@ -90,13 +96,17 @@ describe('the three bots', () => {
    it('a correct tap every 450 ms: 3 stars on all thirty', () => {
       for (const l of levels) for (const s of SEEDS) expect(stars(play(l, s, 450, 'correct')), `level ${l.level}, seed ${s}`).toBe(3);
    });
-   it('a correct tap every 900 ms: 3 stars on 1 to 3, a star on 1 to 15', () => {
+   it('a correct tap every 900 ms: 3 stars on 1 to 6, a star on 7 to 15', () => {
       for (const l of levels.slice(0, 15))
          for (const s of SEEDS)
-            expect(stars(play(l, s, 900, 'correct')), `level ${l.level}, seed ${s}`).toBeGreaterThanOrEqual(l.level <= 3 ? 3 : 1);
+            expect(stars(play(l, s, 900, 'correct')), `level ${l.level}, seed ${s}`).toBeGreaterThanOrEqual(l.level <= 6 ? 3 : 1);
    });
-   it('a random tray every 450 ms: never 3 stars past level 5', () => {
-      for (const l of levels.slice(5))
+   it('a slow player, a correct tap every 1.2 seconds: a star on 1 to 10', () => {
+      for (const l of levels.slice(0, 10))
+         for (const s of SEEDS) expect(stars(play(l, s, 1200, 'correct')), `level ${l.level}, seed ${s}`).toBeGreaterThanOrEqual(1);
+   });
+   it('a random tray every 450 ms: never 3 stars from level 10 on', () => {
+      for (const l of levels.slice(9))
          for (const s of SEEDS) expect(stars(play(l, s, 450, 'random')), `level ${l.level}, seed ${s}`).toBeLessThan(3);
    });
    it('nobody fails level 1: even a tap every three seconds clears it', () => {
