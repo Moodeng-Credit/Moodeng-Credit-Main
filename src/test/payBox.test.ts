@@ -5,8 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
-import { buildHouseholdBudget, type HouseholdUser, loansNotToldText } from '@/app/admin/scorecard/householdBudget';
+import { buildHouseholdBudget, type HouseholdUser } from '@/app/admin/scorecard/householdBudget';
 import type { BarPart, IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { loansNotToldOf, loansNotToldText } from '@/app/admin/scorecard/loansNotTold';
 import { BOX_PX, MIN_BLOCK_PX, overText, payBoxOf, slicesOf } from '@/app/admin/scorecard/payBox';
 import { PayBoxView } from '@/app/admin/scorecard/PayBoxView';
 
@@ -178,7 +179,7 @@ describe('a loan on the payslip they did not tell us about', () => {
    const see = (income: IncomePicture | null, pay_answers: object | null) => {
       const h = buildHouseholdBudget({ user: { about_kids: 0, pay_answers }, income, goes: null })!;
       const block = payBoxOf(h)!.taken.find((b) => b.key === 'loans');
-      return { told: h.loansNotTold, text: loansNotToldText(h), small: block?.small, open: block?.open, gap: h.payGap };
+      return { told: loansNotToldOf(h), text: loansNotToldText(h), small: block?.small, open: block?.open, gap: h.payGap };
    };
    const named = (...ls: string[]) =>
       pay(24000, 18000, { loans: ls, loan_month: ls.length ? 1000 : 0, months_left: ls.length ? 'lt4' : null });

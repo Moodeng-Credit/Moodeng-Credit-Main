@@ -375,11 +375,16 @@ describe('MoneyLeftBlock', () => {
    it('a loan on the payslip they never mentioned: one plain line under "To ask"', () => {
       const pay_answers = { gross: 25000, net: 20000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
       const b = household({ about_kids: 0, ...paid({}), pay_answers }, month);
-      act(() => root.render(h(MoneyLeftBlock, { household: { ...b, loansNotTold: [{ label: 'SSS loan', php: 900 }] } })));
+      const parts = [{ key: 'loans', php: 900, lines: [{ label: 'SSS LOAN', php: 900 }] }];
+      const slip = { gross: 23800, net: 22900, parts, detail: 'lines', scaled: false };
+      const put = (over: object) =>
+         act(() => root.render(h(MoneyLeftBlock, { household: { ...b, slip, payGap: null, ...over } as never })));
+      put({});
       expect(boxes()[0]).toEqual(['ask', 'To ask']);
       expect(text('household-not-told')).toBe('The payslip shows a loan they did not tell us about: SSS loan, ₱900 a month.');
-      act(() => root.render(h(MoneyLeftBlock, { household: { ...b, loansNotTold: null } })));
+      put({ pay: null });
       expect(text('household-not-told')).toBeNull();
+      expect(names()).not.toContain('ask');
    });
    it('the hidden-loan question is in the box "To ask", word for word', () => {
       const b = household({ about_kids: 0, ...paid({}) }, month);

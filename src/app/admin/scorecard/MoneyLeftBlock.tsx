@@ -3,13 +3,8 @@ import { type ReactNode, useId } from 'react';
 import { Peso } from '@/app/admin/bento/Bento';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { MoreDetail } from '@/app/admin/scorecard/FoldBox';
-import {
-   signedMoney as amount,
-   fromPay,
-   type HouseholdBudget,
-   householdText,
-   loansNotToldText
-} from '@/app/admin/scorecard/householdBudget';
+import { signedMoney as amount, fromPay, type HouseholdBudget, householdText } from '@/app/admin/scorecard/householdBudget';
+import { loansNotToldText } from '@/app/admin/scorecard/loansNotTold';
 import { namedText, payBoxOf } from '@/app/admin/scorecard/payBox';
 import { type PaperOf, PayBoxView } from '@/app/admin/scorecard/PayBoxView';
 import { TileBox, type TileTone } from '@/app/admin/scorecard/StatTiles';
