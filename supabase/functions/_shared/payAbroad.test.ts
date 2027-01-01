@@ -147,11 +147,11 @@ Deno.test('the cheapest seller for each payment app, among the ones the team may
    );
 });
 
-Deno.test('the real cost, in its parts: our fee, the seller, Binance, and the spare that stays theirs', () => {
+Deno.test('the real cost, in its parts: the fee of the lender, the seller, Binance, and the spare that stays theirs', () => {
    const usdt = usdtToBuy(33);
    const wallet = choose(offers(), usdt, BANK)[1];
    const cost = realCost(30, 33, usdt, wallet);
-   assertEquals([cost.ourFeeUsd, cost.sellerUsd, cost.sendFeeUsd, cost.keptUsd, cost.totalUsd], [3, 1.57, 0.2, 0.1, 4.77]);
-   assertEquals([Math.round(cost.ourShare * 100), Math.round(cost.share * 1000) / 10], [10, 15.9]);
+   assertEquals([cost.lenderFeeUsd, cost.sellerUsd, cost.sendFeeUsd, cost.keptUsd, cost.totalUsd], [3, 1.57, 0.2, 0.1, 4.77]);
+   assertEquals([Math.round(cost.lenderShare * 100), Math.round(cost.share * 1000) / 10], [10, 15.9]);
    assertEquals(realCost(0, 0, 0, wallet).share, 0);
 });

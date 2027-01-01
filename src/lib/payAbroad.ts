@@ -69,18 +69,19 @@ export const countryName = (code: string): string => {
 export const moneyName = (fiat: string) => nameOf(fiat);
 
 export type Cost = {
-   ourFeeUsd: number;
+   lenderFeeUsd: number;
    sellerUsd: number;
    sendFeeUsd: number;
    keptUsd: number;
    totalUsd: number;
    share: number;
-   ourShare: number;
+   lenderShare: number;
 };
 
 /**
  * The first message to the borrower once a seller is picked. Every cost is named with whose it is (George, 2027-01-01:
- * "break it down for them so we are transparent"). No seller name or account number in it: those come from the order
+ * "break it down for them so we are transparent"). The loan's fee is the LENDER's: Moodeng itself charges nothing, so it is
+ * never called "our fee" or "Moodeng's fee". The lender is not named. No seller name or account number in it: those come from the order
  * itself, after the seller has said yes to a payment from the borrower's account.
  */
 export const messageFor = (
@@ -96,10 +97,11 @@ export const messageFor = (
       ? [
            '',
            `What is in that amount, on top of the ${usd(person?.loanUsd ?? 0)} you borrowed:`,
-           `- Moodeng's fee: ${usd(cost.ourFeeUsd)}`,
-           `- The money changer's rate: ${usd(cost.sellerUsd)} (theirs, not ours)`,
-           `- Binance's sending fee: ${usd(cost.sendFeeUsd)} (theirs, not ours)`,
-           ...(cost.keptUsd > 0 ? [`- ${usd(cost.keptUsd)} extra so nothing arrives short. It stays in your Moodeng wallet.`] : [])
+           `- The lender's fee: ${usd(cost.lenderFeeUsd)}`,
+           `- The money changer's rate: ${usd(cost.sellerUsd)}`,
+           `- Binance's sending fee: ${usd(cost.sendFeeUsd)}`,
+           ...(cost.keptUsd > 0 ? [`- ${usd(cost.keptUsd)} extra so nothing arrives short. It stays in your Moodeng wallet.`] : []),
+           'Moodeng itself takes no fee.'
         ]
       : [];
    return [

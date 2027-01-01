@@ -87,12 +87,14 @@ describe('the message for the borrower', () => {
    });
 
    it('names every cost and whose it is', () => {
-      const cost = { ourFeeUsd: 3, sellerUsd: 1.57, sendFeeUsd: 0.2, keptUsd: 0.1, totalUsd: 4.77, share: 0.159, ourShare: 0.1 };
+      const cost = { lenderFeeUsd: 3, sellerUsd: 1.57, sendFeeUsd: 0.2, keptUsd: 0.1, totalUsd: 4.77, share: 0.159, lenderShare: 0.1 };
       const text = messageFor(MARIA, { local: 281.72, apps: ['M Pay'], payMinutes: 15 }, 'MOP', cost);
       expect(text).toContain('on top of the $30.00 you borrowed');
-      expect(text).toContain("Moodeng's fee: $3.00");
-      expect(text).toContain("The money changer's rate: $1.57 (theirs, not ours)");
-      expect(text).toContain("Binance's sending fee: $0.20 (theirs, not ours)");
+      expect(text).toContain("The lender's fee: $3.00");
+      expect(text).toContain('Moodeng itself takes no fee.');
+      expect(text).not.toMatch(/Moodeng's fee|our fee/i);
+      expect(text).toContain("The money changer's rate: $1.57");
+      expect(text).toContain("Binance's sending fee: $0.20");
       expect(text).toContain('$0.10 extra so nothing arrives short. It stays in your Moodeng wallet.');
    });
 });
@@ -150,7 +152,7 @@ describe('the page', () => {
       expect(box.querySelector('[data-testid="abroad-open"]')?.getAttribute('href')).toBe(
          'https://c2c.binance.com/en/adv?code=33333333333333333333'
       );
-      // Our fee $3.00 + the seller's rate $1.57 + Binance's $0.20 = $4.77 on a $30 loan; the $0.10 spare stays theirs.
+      // The lender's fee $3.00 + the seller's rate $1.57 + Binance's $0.20 = $4.77 on a $30 loan; the $0.10 spare stays theirs.
       expect(text('[data-testid="abroad-real"]')).toBe('$4.77 (15.9%)');
       expect(text('[data-testid="abroad-best"]')).toContain('Spare, stays in their wallet$0.10');
       expect(text('[data-testid="abroad-wallet"]')).toBe(MARIA.wallet);

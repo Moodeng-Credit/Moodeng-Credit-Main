@@ -1,7 +1,7 @@
 // A borrower abroad has no GCash and no PDAX, only the money of the country they work in (Macau patacas, Hong Kong dollars,
 // dirhams). The one market that takes that money for a $20 to $40 payment is Binance P2P: a seller there takes a local
 // transfer and hands over USDT. This file is the thinking for Admin → Repay from abroad: which seller, how much local money,
-// and what that really costs next to our own fee. Pure, no imports; the reading of Binance is in payAbroadRun.ts.
+// and what that really costs next to the lender's fee. Pure, no imports; the reading of Binance is in payAbroadRun.ts.
 //
 // WHO BUYS. The team member opens the order in their own Binance; the borrower pays the seller from their own account. Most
 // sellers write in their terms that the paying account must carry the buyer's own name, "or no coins, no refund" (18 of the 21
@@ -163,23 +163,23 @@ export const bestByApp = (choices: Choice[]): Array<{ app: string; choice: Choic
 
 /**
  * What the loan really costs the borrower when it is repaid this way, in its parts, so each can be shown with whose it is:
- * our fee, what the seller's price takes over the bank rate, and Binance's send fee. `keptUsd` is the spare that was bought
+ * the lender's fee (Moodeng itself charges nothing), what the seller's price takes over the bank rate, and Binance's send fee. `keptUsd` is the spare that was bought
  * so nothing arrives short: it is sent on with the rest and stays in the borrower's wallet, so it is not a cost. `share` is
  * the cost over the money they borrowed.
  */
 export const realCost = (loanUsd: number, owedUsd: number, usdt: number, choice: Pick<Choice, 'extraUsd'>) => {
-   const ourFeeUsd = round2(Math.max(0, owedUsd - loanUsd));
+   const lenderFeeUsd = round2(Math.max(0, owedUsd - loanUsd));
    const sellerUsd = round2(Math.max(0, choice.extraUsd));
    const sendFeeUsd = usdt > owedUsd ? Math.min(SEND_FEE_USD, round2(usdt - owedUsd)) : 0;
    const keptUsd = round2(Math.max(0, usdt - owedUsd - sendFeeUsd));
-   const totalUsd = round2(ourFeeUsd + sellerUsd + sendFeeUsd);
+   const totalUsd = round2(lenderFeeUsd + sellerUsd + sendFeeUsd);
    return {
-      ourFeeUsd,
+      lenderFeeUsd,
       sellerUsd,
       sendFeeUsd,
       keptUsd,
       totalUsd,
       share: loanUsd > 0 ? totalUsd / loanUsd : 0,
-      ourShare: loanUsd > 0 ? ourFeeUsd / loanUsd : 0
+      lenderShare: loanUsd > 0 ? lenderFeeUsd / loanUsd : 0
    };
 };

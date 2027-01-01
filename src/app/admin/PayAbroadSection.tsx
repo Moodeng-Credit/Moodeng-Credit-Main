@@ -29,7 +29,7 @@ import { realCost } from '../../../supabase/functions/_shared/payAbroad';
 // Admin → All tools → Repay from abroad (George, 2027-01-01). Some borrowers work abroad and cannot repay the usual way: no
 // GCash, no PDAX, only the money of the country they are in. The team buys the USDT for them on Binance P2P and they pay the
 // seller from their own account. Working that out by hand in a chat takes an evening: which seller takes their payment
-// app, how much local money exactly, what it costs them on top of our fee. This page does that part. It buys nothing: it
+// app, how much local money exactly, what it costs them on top of the lender's fee. This page does that part. It buys nothing: it
 // shows the seller and a link, and the team member taps Buy in their own Binance.
 //
 // Sellers whose own terms say the payer must be the buyer are kept out of the top: they write "no coins, no refund".
@@ -381,9 +381,9 @@ export default function PayAbroadSection() {
                            {cost && person ? (
                               <>
                                  <div data-sum="">
-                                    <dt>Our fee on the {usd(person.loanUsd)} loan</dt>
+                                    <dt>Lender’s fee on the {usd(person.loanUsd)} loan</dt>
                                     <dd>
-                                       {usd(cost.ourFeeUsd)} ({percent(cost.ourShare)})
+                                       {usd(cost.lenderFeeUsd)} ({percent(cost.lenderShare)})
                                     </dd>
                                  </div>
                                  <div>
