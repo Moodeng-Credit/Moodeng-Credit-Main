@@ -4,6 +4,7 @@ import { type BarKey, type IncomePicture, type PayslipsMonth, slipsPerMonth } fr
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { payPickOf, type PayPickView, type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { FAMILY_WHO, type FamilyPeople, familyPeopleFrom, familyTotals, type FamilyWho, type HelperShare } from '@/lib/familyPeople';
+import { type StatedPay, statedPayOf } from '@/app/admin/scorecard/statedPay';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
@@ -249,6 +250,8 @@ export type HouseholdBudget = {
    payFrom: 'payslip' | 'seen' | 'said' | null;
    /** The same in a few words, for the team: how sure the figure is. null = no pay. */
    paySource: string | null;
+   /** What they said they earn, when a paper gives payMonth and the two are not the same; null = they agree, or there is no paper. */
+   statedPay: StatedPay | null;
    /** payMonth is one half-month or weekly payslip multiplied up: every figure made from it is "about". */
    payAbout: boolean;
    /** "How do you get paid?": what they said and what their history shows; null = not answered. */
@@ -454,6 +457,8 @@ export function buildHouseholdBudget(input: {
    bills?: BillPhoto[];
    /** One month of their payslips added up (payLanded.ts), for when the newest payslip's own days make none. */
    payslipMonth?: { gross: number; net: number } | null;
+   /** The income cards of the interview as they sent them (pre_screenings.intake): what they said they earn. */
+   intake?: unknown;
 }): HouseholdBudget | null {
    const card = familyPeopleFrom(input.user?.family);
    const kids = card ? card.home.kids : count(input.user?.about_kids);
@@ -565,6 +570,10 @@ export function buildHouseholdBudget(input: {
       payMonth,
       payFrom,
       paySource,
+      statedPay:
+         payMonth != null && payFrom !== 'said'
+            ? statedPayOf(payMonth, { intake: input.intake, checkin: input.user?.loan_checkin, typedPhp: pay?.net })
+            : null,
       payAbout,
       route,
       payPick: payPickOf(input.user),

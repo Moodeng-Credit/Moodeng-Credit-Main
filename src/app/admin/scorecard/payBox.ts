@@ -16,6 +16,7 @@ import {
 import type { BarPart } from '@/app/admin/scorecard/incomePicture';
 import { shortName, shortNames } from '@/app/admin/scorecard/lineNames';
 import { loansNotToldOf } from '@/app/admin/scorecard/loansNotTold';
+import type { StatedPay } from '@/app/admin/scorecard/statedPay';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 
 // "Where their pay goes" (George 2027-01-02: "imagine a box"): a month of pay before deductions as one box, cut from the top into
@@ -53,6 +54,8 @@ export type PayBox = {
    lands: number;
    landsSource: PaySource;
    landsFrom: string | null;
+   /** What they said they earn, when the paper shows another figure: a line to read. */
+   landsSaid: StatedPay | null;
    /** Every figure made from the pay is "about". */
    about: boolean;
    taken: Block[];
@@ -372,6 +375,7 @@ export function payBoxOf(h: HouseholdBudget): PayBox | null {
       lands,
       landsSource: h.payFrom === 'payslip' ? 'payslip' : h.payFrom === 'seen' ? 'history' : 'they said',
       landsFrom: h.paySource,
+      landsSaid: h.statedPay,
       about: h.payAbout || h.slip?.scaled === true,
       taken,
       out,

@@ -866,6 +866,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
          income: incomePicture,
          goes,
          bills: billPhotos,
+         intake: evidence?.prescreen?.intake,
          payslipMonth: monthOfPayslips(slipMonth?.payslip_month, slipMonth?.created_at, now)
       }),
       billPhotos,
