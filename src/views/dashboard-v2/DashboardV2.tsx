@@ -100,7 +100,7 @@ import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak }
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
 // Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
-import { PandesalBasketChip, useHeroEarnedLabel, usePlaceDoor, useWornOutfit } from '@/views/pandesal/entry';
+import { PandesalBasketChip, useDressedDoll, useHeroEarnedLabel, usePlaceDoor, useWornOutfit } from '@/views/pandesal/entry';
 import TodayCard from '@/views/pandesal/TodayCard';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
@@ -220,6 +220,7 @@ export default function DashboardV2() {
    const heroEarnedLabel = isReal ? pandesalEarned : null;
    const wornOutfit = useWornOutfit();
    const heroOutfit = isReal ? wornOutfit : null;
+   const dressedDoll = useDressedDoll();
    const placeDoor = usePlaceDoor();
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
@@ -535,6 +536,8 @@ export default function DashboardV2() {
                      pandesalEarnedLabel={heroEarnedLabel}
                      // Moodeng's wardrobe: the outfit she wears (null = unchanged).
                      outfit={heroOutfit}
+                     // The dressing room: dressed piece by piece, she shows like that instead (null = unchanged).
+                     doll={isReal ? dressedDoll : null}
                      // Moodeng's place: she is the door to it (null = unchanged). Never for someone we turned down.
                      door={isReal && !isClosed ? placeDoor : null}
                      onVerify={handleVerifyStep}

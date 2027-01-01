@@ -22,7 +22,9 @@ import { useUsdcRate } from '@/lib/useUsdcRate';
 import type { RootState } from '@/store/store';
 import { PANDESAL_KEYS, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { PDL_ART, RollIcon } from '@/views/pandesal/art';
-import { BAKERY_PATH, PLAY_PATH, useWornOutfitWhen, WARDROBE_HASH } from '@/views/pandesal/entry';
+import Doll from '@/views/pandesal/dress/Doll';
+import { dt } from '@/views/pandesal/dress/strings';
+import { BAKERY_PATH, DRESS_PATH, PLAY_PATH, useDressLook, useWornOutfitWhen, WARDROBE_HASH } from '@/views/pandesal/entry';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine } from '@/views/pandesal/hubModel';
 import { takeArrivals, useArrivals } from '@/views/pandesal/moo/arrivals';
 import { flyRolls } from '@/views/pandesal/moo/fly';
@@ -330,6 +332,7 @@ export function WaitHubView({
    initialView,
    extraTile,
    rushTile,
+   dressTile,
    room = null,
    roomPending = false,
    bestStreak = null
@@ -339,6 +342,8 @@ export function WaitHubView({
    extraTile?: ReactNode;
    /** Morning Rush, above the races (its own switch); nothing = the page without it. */
    rushTile?: ReactNode;
+   /** The dressing room (its own switch), under it. */
+   dressTile?: ReactNode;
    /** Her room (useRoom); null = the page without it. */
    room?: RoomState | null;
    /** Her room is still being read: the empty painted room holds its place, and her things appear in it. */
@@ -928,6 +933,7 @@ export function WaitHubView({
    const tiles = (
       <div className="tiles">
          {rushTile}
+         {dressTile}
          {grid}
          {extraTile}
       </div>
@@ -1138,6 +1144,16 @@ export default function WaitHubPage() {
          <img className="art" src="/tansan/felt/baker-1.webp" alt="" draggable={false} />
       </button>
    ) : null;
+   // The dressing room (its own switch), with her as she is dressed now.
+   const look = useDressLook(Boolean(hub?.on.spend));
+   const dressTile = look ? (
+      <button type="button" className="tile wide pad" data-tile="dress" onClick={() => navigate(DRESS_PATH)}>
+         {CHEV}
+         <h3>{dt(lang, 'title')}</h3>
+         <p>{dt(lang, 'tile')}</p>
+         <Doll worn={look} label="" className="art" />
+      </button>
+   ) : null;
    return (
       <main className={`pdl-hub${still ? ' still' : ''}`} lang={lang === 'fil' ? 'fil' : 'en'}>
          <div className="top-bar">
@@ -1155,6 +1171,7 @@ export default function WaitHubPage() {
          <WaitHubView
             extraTile={lessonTile}
             rushTile={rushTile}
+            dressTile={dressTile}
             phpRate={phpRate}
             room={room}
             roomPending={pending}

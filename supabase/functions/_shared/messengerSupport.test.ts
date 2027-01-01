@@ -241,7 +241,7 @@ Deno.test('closed answer: money still to pay, loans not readable or switch off =
 Deno.test('closed answer goes out before the ping that tells the team about it', async () => {
    const src = await Deno.readTextFile(new URL('./messengerSupport.ts', import.meta.url));
    const ticket = src.slice(src.indexOf('export const openMessengerTicket'));
-   assert(ticket.indexOf('await answerClosed(') < ticket.indexOf('await pingTeam('));
+   assert(ticket.indexOf('await answerClosed(') < ticket.indexOf('await pingReplyWait('));
    assert(ticket.indexOf('if (!closed.firstReply) return;') < ticket.indexOf('await smartAckText('));
 });
 

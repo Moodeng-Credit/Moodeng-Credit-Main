@@ -18,6 +18,7 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 //   our own timers (X-Admin-Token):
 //     {"run": "board"} every 6 hours, {"run": "follow"} the next messages. "dry": true saves and sends nothing.
 //     The 6-hour one also posts the queue of the last 48 hours on Telegram (_shared/queuePost.ts). {"run": "queue"} = only that.
+//     With "dry": true, "ready": true it also shows the part "Ready, no loan yet" while that is switched off.
 //     {"run": "send", "userId", "text"}       Claude on George's Mac, after his yes to the words. The rules of "Write to everyone".
 // The rules: _shared/closeBoard.ts, closeWork.ts, closeAsk.ts. Docs: docs/CLOSE_TO_A_LOAN.md.
 
@@ -29,7 +30,7 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
-type Body = { action?: string; run?: string; dry?: boolean; userId?: string; text?: string; turns?: unknown; everyone?: boolean };
+type Body = { action?: string; run?: string; dry?: boolean; userId?: string; text?: string; turns?: unknown; everyone?: boolean; ready?: boolean };
 const idOf = (body: Body): string => (typeof body.userId === 'string' && /^[0-9a-f-]{36}$/i.test(body.userId) ? body.userId : '');
 
 serve(async (req) => {
@@ -51,7 +52,7 @@ serve(async (req) => {
             return json(body.dry ? board : { people: board.people.length });
          }
          if (body.run === 'queue') {
-            const queue = await queueOnly(svc, body.dry === true);
+            const queue = await queueOnly(svc, body.dry === true, Date.now(), body.ready === true);
             // Dry: the post as it would go out, with the line that postQueue adds when it sends.
             return json({ queue: queue && typeof queue === 'object' ? withKeptQuiet(queue, await readKeptQuiet(svc)) : queue });
          }

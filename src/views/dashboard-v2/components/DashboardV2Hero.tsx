@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import clsx from 'clsx';
 import { ChevronRight, Heart, Star } from 'lucide-react';
@@ -12,6 +12,8 @@ import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { MOODENG_TIERS } from '@/views/dashboard-v2/dashboardV2Model';
 import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
 import type { DashboardV2Model, MoodengMood } from '@/views/dashboard-v2/types';
+import DollLazy from '@/views/pandesal/dress/DollLazy';
+import type { DressWorn } from '@/views/pandesal/types';
 
 interface DashboardV2HeroProps {
    model: DashboardV2Model;
@@ -26,6 +28,9 @@ interface DashboardV2HeroProps {
    /** Moodeng's wardrobe: the outfit she wears (whole dressed art, same box and spot); unset = unchanged. Shown on
     *  their own Moodeng only: browsing the other stages with the arrows shows the stage art as before. */
    outfit?: { src: string; alt: string } | null;
+   /** The dressing room: what she has dressed her own Moodeng in (at least one piece); shown instead of the stage art and the
+    *  outfit, in the same spot. Unset = unchanged. */
+   doll?: { worn: DressWorn; alt: string } | null;
    /** Moodeng's place: with it, their own Moodeng (stages folded) is a link there; unset = she is only petted, as before. */
    door?: { to: string; label: string; onVisit: () => void } | null;
    /** The four Moodeng stages, folded behind the chip under the name. The page holds it (the guided tour opens it). */
@@ -75,8 +80,11 @@ function PettableMoodeng({
    mood,
    isLocked,
    top,
-   size
+   size,
+   picture
 }: {
+   /** Drawn instead of `src`, given the plain picture to show until it is there. */
+   picture?: (plain: ReactNode) => ReactNode;
    src: string;
    alt: string;
    mood: MoodengMood;
@@ -115,6 +123,14 @@ function PettableMoodeng({
       );
    };
 
+   const plain = (
+      <DesignImage
+         src={src}
+         alt={alt}
+         // Designer: a tier the borrower hasn't reached yet shows in gray (fully opaque) while browsing with the arrows.
+         className={clsx('h-full w-full transition-[filter] duration-300', isLocked && 'grayscale')}
+      />
+   );
    return (
       <button
          type="button"
@@ -124,12 +140,7 @@ function PettableMoodeng({
          style={{ top, width: size, height: size }}
       >
          <span ref={ref} className="block h-full w-full">
-            <DesignImage
-               src={src}
-               alt={alt}
-               // Designer: a tier the borrower hasn't reached yet shows in gray (fully opaque) while browsing with the arrows.
-               className={clsx('h-full w-full transition-[filter] duration-300', isLocked && 'grayscale')}
-            />
+            {picture ? picture(plain) : plain}
          </span>
          {layer}
       </button>
@@ -144,6 +155,7 @@ export default function DashboardV2Hero({
    onVerify,
    pandesalEarnedLabel = null,
    outfit = null,
+   doll = null,
    door = null,
    tiersOpen,
    onTiersOpenChange
@@ -198,6 +210,20 @@ export default function DashboardV2Hero({
    };
    const markerX = getPandesalMarkerX(model.pandesal);
    const dressed = outfit && browsedTierIndex === currentTierIndex ? outfit : null;
+   const own = doll && browsedTierIndex === currentTierIndex ? doll : null;
+   /** Her, piece by piece, standing where the plain picture stands; `label` '' = the link says it. */
+   const dollArt = (height: number, label: string, plain: ReactNode) =>
+      own ? (
+         <DollLazy
+            plain={plain}
+            worn={own.worn}
+            label={label}
+            className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
+            style={{ height, margin: '0 auto' }}
+         />
+      ) : (
+         plain
+      );
    const moodengBox = tiersOpen ? MOODENG_BOX.open : MOODENG_BOX.closed;
 
    return (
@@ -291,17 +317,21 @@ export default function DashboardV2Hero({
                data-testid="place-door"
                className="absolute left-1/2 flex -translate-x-1/2 touch-manipulation select-none flex-col items-center rounded-2xl"
                // Her outfits stand on the bottom edge of their picture: smaller, so the label never covers her feet.
-               style={{ top: moodengBox.top - (dressed ? 6 : 12) }}
+               style={{ top: moodengBox.top - (dressed && !own ? 6 : 12) }}
             >
-               <DesignImage
-                  src={dressed ? dressed.src : getMoodengAsset(model.tier, model.mood)}
-                  alt=""
-                  className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
-                  style={{ width: moodengBox.size - (dressed ? 20 : 8), height: moodengBox.size - (dressed ? 20 : 8) }}
-               />
+               {dollArt(
+                  moodengBox.size - 8,
+                  '',
+                  <DesignImage
+                     src={dressed ? dressed.src : getMoodengAsset(model.tier, model.mood)}
+                     alt=""
+                     className="transition-transform duration-150 active:scale-[0.96] motion-reduce:transition-none"
+                     style={{ width: moodengBox.size - (dressed ? 20 : 8), height: moodengBox.size - (dressed ? 20 : 8) }}
+                  />
+               )}
                <span
                   className={clsx(
-                     dressed ? '-mt-2' : '-mt-3.5',
+                     own ? '-mt-1' : dressed ? '-mt-2' : '-mt-3.5',
                      'inline-flex h-[26px] items-center gap-0.5 whitespace-nowrap rounded-full bg-white pl-3 pr-1.5 text-[14px] font-semibold text-[#4f36ef] shadow-[0_2px_5px_rgba(40,30,80,0.16)]'
                   )}
                >
@@ -319,6 +349,7 @@ export default function DashboardV2Hero({
                isLocked={browsedTierIndex > currentTierIndex}
                top={moodengBox.top}
                size={moodengBox.size}
+               picture={own ? (plain) => dollArt(moodengBox.size, own.alt, plain) : undefined}
             />
          )}
 

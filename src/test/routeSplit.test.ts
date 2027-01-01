@@ -109,6 +109,8 @@ describe('page stylesheets', () => {
       'src/views/tansan/rush/rush.css',
       // New on 2027-01-02: the purse and "What you can get". Every class starts with purse or wyg, so no other page changes.
       'src/views/pandesal/purse.css',
+      // New on 2027-01-02: the dressing room, its own page. Every rule starts with .drs or doll-, so no other page changes.
+      'src/views/pandesal/dress/dress.css',
       // New on 2027-01-01: Moodeng who moves, in her room. Every class is moo or starts with moo-, so no other page changes.
       'src/views/pandesal/moo/moo.css'
    ];

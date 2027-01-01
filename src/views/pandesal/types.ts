@@ -281,7 +281,55 @@ export interface PandesalApi {
    missionUse?(): Promise<MissionUseResult>;
    /** What playing earned her (my_play_prizes, 20270102130000). Optional: older stand-ins have none (no second shelf). */
    playPrizes?(): Promise<PlayPrizes | null>;
+   /** The dressing room (20270102160000). Optional: older stand-ins have none (no room, no tile, no dressed picture). */
+   dress?(): Promise<DressState | null>;
+   /** Only what she wears (my_dress_look): the dashboard and the tile. null = off or failed. */
+   dressLook?(): Promise<DressWorn | null>;
+   /** One place; null = bare. */
+   dressWear?(slot: DressSlot, piece: string | null): Promise<DressWearResult>;
+   /** A whole outfit at once; a place not in it is bare. */
+   dressWearAll?(outfit: DressWorn): Promise<DressWearResult>;
+   /** `key`: one fresh uuid per intended purchase; the same key again never charges twice. */
+   dressBuy?(piece: string, key: string): Promise<DressBuyResult>;
+   /** '' = no name. */
+   dressName?(name: string): Promise<DressNameResult>;
+   dressBox?(): Promise<DressBoxResult>;
 }
+
+// ── the dressing room (20270102160000_dressing_room.sql): she dresses her Moodeng piece by piece. Points only. ──
+export const DRESS_SLOTS = ['head', 'top', 'bottom', 'feet', 'neck', 'hands', 'held'] as const;
+export type DressSlot = (typeof DRESS_SLOTS)[number];
+/** A piece's id says its place: `top-ph_kimona`. */
+export type DressWorn = Partial<Record<DressSlot, string>>;
+export type DressPiece = {
+   id: string;
+   slot: DressSlot;
+   country: 'ph' | 'th' | 'kh' | 'id';
+   /** free: hers from the start; gold: on-time payments in a row (`gold`); buy: `price`, or a box; box: only in a prize box. */
+   how: 'free' | 'gold' | 'buy' | 'box';
+   price: number | null;
+   gold: number | null;
+   owned: boolean;
+};
+export type DressState = {
+   spend: number;
+   name: string | null;
+   worn: DressWorn;
+   pieces: DressPiece[];
+   /** `stars` null = Morning Rush is off for her. */
+   boxes: { waiting: number; stars: { n: number; of: number } | null; week: { n: number; of: number } | null };
+};
+export type DressWearResult =
+   | { ok: true; worn: DressWorn }
+   | { ok: false; reason: 'off' | 'too_fast' | 'unknown_piece' | 'not_owned' | 'error' };
+export type DressBuyResult =
+   | { ok: true; piece: string; price: number; spend: number; repeat: boolean }
+   | { ok: false; reason: 'off' | 'unknown_piece' | 'too_fast' | 'not_now' | 'owned' | 'short' | 'error'; need: number | null };
+export type DressNameResult = { ok: true; name: string | null } | { ok: false; reason: 'off' | 'too_fast' | 'bad_name' | 'error' };
+/** `piece` null = she has them all: `points` Pandesal instead. */
+export type DressBoxResult =
+   | { ok: true; piece: string | null; points: number; spend: number; waiting: number }
+   | { ok: false; reason: 'off' | 'too_fast' | 'not_now' | 'none' | 'error' };
 
 /** my_play_prizes(): her Morning Rush level stars (null = the game is off for her and she has none) and race wins. */
 export type PlayPrizes = { stars: number | null; wins: number };

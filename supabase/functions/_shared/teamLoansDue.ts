@@ -44,7 +44,11 @@ export type TeamDueLoan = {
    loanLeftUsd?: number | null;
    /** Fee discount: the reserve's side, e.g. " + $1.00 fee-discount top-up". */
    note?: string | null;
+   /** What they said or got since (public.loans_due_said), while telegram_bot_settings.loans_due_promises is on. */
+   said?: DueSaid | null;
 };
+/** Days are 'YYYY-MM-DD'. */
+export type DueSaid = { promised_on?: string | null; extended_to?: string | null; asked_days?: boolean | null; no_answer?: boolean | null };
 
 const dayWords = (at: Date, options: Intl.DateTimeFormatOptions) =>
    at.toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok', ...options }).replace(',', '');
@@ -60,8 +64,20 @@ const person = (name: string, userId: string | null | undefined): RichPart => (u
 /** "Ana Cruz" = "ana.cruz" = "AnaCruz". */
 const bare = (name: string) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
+const dayOf = (day: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => dayWords(new Date(`${day}T00:00:00Z`), options);
+/** One short tail, the most important first: a broken promise, a promise, more days, asked for days, called. '' = nothing. Pure. */
+export const saidTail = (said: DueSaid | null | undefined, now: Date): string => {
+   if (!said) return '';
+   const today = bangkokDay(now).key;
+   if (said.promised_on) return said.promised_on < today ? ` · broke a promise of ${dayOf(said.promised_on)}` : ` · promised ${dayOf(said.promised_on)}`;
+   // A day that is over again is no news: the line says how late they are.
+   if (said.extended_to && said.extended_to >= today) return ` · extended to ${dayOf(said.extended_to, { day: 'numeric', month: 'short' })}`;
+   if (said.asked_days) return ' · asked for more days';
+   return said.no_answer ? ' · called, no answer' : '';
+};
+
 /** One loan: when, who, how much, and only what changes how you collect. */
-const line = (loan: TeamDueLoan, when: string): RichPart[] => {
+const line = (loan: TeamDueLoan, when: string, now: Date): RichPart[] => {
    const facebook = loan.facebookName?.trim() ?? '';
    // The extra in `note` is not theirs to pay, so "left" says which number is.
    const owed = `${usd(loan.owedUsd)}${loan.note ? ` left${loan.note}` : ''}`;
@@ -72,7 +88,8 @@ const line = (loan: TeamDueLoan, when: string): RichPart[] => {
       facebook && bare(facebook) !== bare(loan.name) ? ` (FB: ${facebook})` : '',
       ` · ${owed}${part}`,
       !facebook && !loan.messengerContactId ? ' · no FB' : '',
-      loan.onHold ? ' · on hold' : ''
+      loan.onHold ? ' · on hold' : '',
+      saidTail(loan.said, now)
    ];
 };
 
@@ -90,7 +107,7 @@ export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date): TeamLoansDue
 
    const section = (heading: string, group: TeamDueLoan[], when: (loan: TeamDueLoan) => string): RichPart[] =>
       group.length
-         ? ['\n\n', { text: `${heading} · ${group.length} · ${total(group)}`, bold: true }, ...group.flatMap((loan) => line(loan, when(loan)))]
+         ? ['\n\n', { text: `${heading} · ${group.length} · ${total(group)}`, bold: true }, ...group.flatMap((loan) => line(loan, when(loan), now))]
          : [];
    const parts: RichPart[] = [
       { text: title, bold: true },
