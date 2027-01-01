@@ -237,6 +237,19 @@ describe('the team’s box for an order', () => {
       expect(box.querySelector('a[href^="https://c2c.binance.com"]')).not.toBeNull();
    });
 
+   it('the team picks the moment: "I’m at Binance now" asks the borrower to come', async () => {
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders'
+            ? { data: { orders: [order()] }, error: null }
+            : { data: { ok: true, told: body.payAbroad === 'order_call' }, error: null }
+      );
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const ask = [...box.querySelectorAll('button')].find((b) => b.textContent === 'I’m at Binance now: ask Maria to come');
+      await act(async () => ask?.click());
+      expect(io.invoke.mock.calls.some(([, { body }]) => body.payAbroad === 'order_call' && body.orderId === order().id)).toBe(true);
+      expect(text('[data-testid="order-called"]')).toContain('You get a Telegram post the moment Maria taps');
+   });
+
    it('says when the message did not reach them, so the team tells them by hand', async () => {
       list([order({ toldReady: false })]);
       await show(h(PayAbroadOrders, { version: 0 }));
@@ -255,6 +268,30 @@ describe('the team’s box for an order', () => {
       expect(box.querySelector('input[type="checkbox"]')).toBeNull();
       const open = [...box.querySelectorAll('button')].find((b) => b.textContent === 'The seller said yes: show Maria where to pay');
       expect(open?.disabled).toBe(true);
+   });
+
+   it('a seller whose account is on file: Buy is the whole step, and the form is one tap away', async () => {
+      list([order({ readySeconds: 1130, onFile: true })]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-ready"]')).toContain('Maria is at their phone now (18:50 left). Tap Buy in Binance. That is all.');
+      expect(text('[data-testid="order-on-file"]')).toContain('opens by itself within a minute');
+      expect(box.querySelector('a[href="https://c2c.binance.com/en/adv?code=33333333333333333333"]')).not.toBeNull();
+      // No form to fill: nothing to paste, nothing to ask the seller.
+      expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'The seller said yes: show Maria where to pay')).toBe(false);
+      const byHand = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Add the details by hand instead');
+      await act(async () => byHand?.click());
+      expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'The seller said yes: show Maria where to pay')).toBe(true);
+      expect(box.querySelector('[data-testid="order-on-file"]')).toBeNull();
+   });
+
+   it('a card that opened by itself says which account was shown, and one tap gives another one', async () => {
+      list([order({ status: 'open', from_file: true, pay_to_name: 'Test Seller', pay_to_number: '6600 0001', secondsLeft: 600 })]);
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-from-file"]')).toContain('ending 0001');
+      expect(box.textContent).not.toContain('6600 0001');
+      const other = [...box.querySelectorAll('button')].find((b) => b.textContent === 'The Binance order shows another account');
+      await act(async () => other?.click());
+      expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'The seller said yes: show Maria where to pay')).toBe(true);
    });
 
    it('reads a screenshot that is pasted, and leaves pasted text alone', async () => {
@@ -501,7 +538,9 @@ describe('fewer taps: what runs by itself', () => {
       const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
       const handler = readFileSync('supabase/functions/stableyard-deposit-address/payAbroad.ts', 'utf8');
       expect(handler).toMatch(/if \(asked\.ok\) \{[\s\S]*startFromAsk\(svc, userId\)/);
-      expect(run).toContain('(choices) => sellerForAsk(choices, ask.app), true);');
+      expect(run).toContain('return startWith(svc, null, ask.loan_id, ask.fiat, pick, true, ask.app);');
+      // A seller on file is preferred, and one who cancelled before is left out.
+      expect(run).toContain('choices.filter((c) => !skip.has(c.seller)),');
       expect(run).toContain('if (inApp) return { ok: true, order: made as OrderRow };');
       // The same checks as the team's own pick: a seller who refuses another person's payment is never given to a borrower.
       expect(run.match(/if \(choice\.rule !== 'silent'\) return \{ ok: false, why: 'seller_refuses' \};/g)?.length).toBe(1);
@@ -509,8 +548,9 @@ describe('fewer taps: what runs by itself', () => {
 
    it('the seller is read again when they tap "I’m ready now", and the post goes straight to that seller in Binance', () => {
       const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
-      expect(run).toContain('const fresh = wasReady ? {} : await freshSeller(order);');
-      expect(run).toContain('[{ text: `Buy from ${current.seller} in Binance`, url: buyLink(current.adv_no) }]');
+      expect(run).toContain('const fresh = wasReady ? {} : await freshSeller(svc, order);');
+      expect(run).toContain('[{ text: `Buy from ${o.seller} in Binance`, url: buyLink(o.adv_no) }],');
+      expect(run).toContain('inlineKeyboard: readyButtons(current, onFile),');
    });
 
    it('Binance is only read, with a key that is the owner’s to set, and never asked to buy, confirm or cancel', () => {

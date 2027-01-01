@@ -6,8 +6,9 @@
 // nothing else: nothing is bought, confirmed, cancelled or withdrawn with it, and this file never asks Binance for
 // anything but the history. Without the key this file does nothing, and the team's taps work as before.
 import { type BinanceOrder, binanceWhy, historyQuery, matchBinance, readBinanceOrders, stepFor } from './payAbroadBinance.ts';
-import type { OrderRow } from './payAbroadOrders.ts';
-import { applyBinance, ordersToWatch } from './payAbroadOrdersRun.ts';
+import { movingNow } from './payAbroadKnown.ts';
+import { type OrderRow, readySeconds } from './payAbroadOrders.ts';
+import { applyBinance, openFromFile, ordersToWatch } from './payAbroadOrdersRun.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -131,13 +132,42 @@ export const watchBinance = async (
             current = { ...order, binance_order_no: found.orderNumber, binance_status: found.orderStatus };
          }
          const step = stepFor(current, found);
-         if (step && (await applyBinance(svc, current, step))) moved += 1;
+         if (step) {
+            if (await applyBinance(svc, current, step)) moved += 1;
+            // Bought a second ago from a seller whose account is on file: the borrower's card opens by itself.
+         } else if (current.status === 'picked' && (await openFromFile(svc, current, found, now))) moved += 1;
       }
       return { asked: true, moved };
    } catch (err) {
       console.error('payAbroad binance watch', err instanceof Error ? err.message : err);
       return { asked: false, moved: 0, why: 'error' };
    }
+};
+
+/**
+ * While money is moving, Binance is read again every few seconds inside the one-minute job: the borrower's card opens
+ * seconds after the team's Buy, "Transferred" is seen at once, and their USDC goes out seconds after the seller releases.
+ * It stops by itself the moment nothing is moving. Returns how many extra looks it took. Never throws.
+ */
+export const watchFast = async (
+   svc: Svc,
+   opts: { rounds?: number; gapMs?: number; sleep?: (ms: number) => Promise<void>; watch?: typeof watchBinance } = {}
+): Promise<number> => {
+   const rounds = opts.rounds ?? 3;
+   const gapMs = opts.gapMs ?? 14_000;
+   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+   let looks = 0;
+   try {
+      for (let i = 0; i < rounds; i += 1) {
+         if (!movingNow(await ordersToWatch(svc), Date.now(), readySeconds)) break;
+         await sleep(gapMs);
+         await (opts.watch ?? watchBinance)(svc);
+         looks += 1;
+      }
+   } catch (err) {
+      console.warn('payAbroad binance fast watch', err instanceof Error ? err.message : err);
+   }
+   return looks;
 };
 
 /**

@@ -134,6 +134,8 @@ export const usdtToBuy = (owedUsd: number): number => {
 };
 
 export const buyLink = (advNo: string) => `https://c2c.binance.com/en/adv?code=${encodeURIComponent(advNo)}`;
+/** Straight to one order of the owner's in Binance: where "Transferred, notify seller" is. */
+export const orderLink = (orderNo: string) => `https://c2c.binance.com/en/fiatOrderDetail?orderNo=${encodeURIComponent(orderNo)}`;
 
 export const steady = (o: Pick<Offer, 'monthOrders' | 'finishRate'>) => o.monthOrders >= STEADY_ORDERS && o.finishRate >= STEADY_RATE;
 
