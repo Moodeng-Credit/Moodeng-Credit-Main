@@ -19,6 +19,7 @@ import { mergeTransactions } from './intakeHistory.ts';
 import { isNoNameTransfer } from './noNameTransfers.ts';
 import { onlyTheirName } from './ownName.ts';
 import type { HistoryDoc } from './payLanding.ts';
+import { QUIET_GAP_DAYS } from './statementCoverage.ts';
 
 const DAY = 86_400_000;
 /** "A month": the days we need of one account. A few quiet days at either end are normal. */
@@ -159,6 +160,16 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
       banks[0].rows = mergeTransactions([{ transactions: banks[0].rows as ExtractedTransaction[] }, { transactions: nameless.rows as ExtractedTransaction[] }]);
       for (const d of nameless.days) banks[0].days.add(d);
       accounts.delete(NO_NAME);
+   }
+
+   // One screenshot ends on the 23rd and the next starts on the 25th: nothing happened on the 24th, so no picture can show it. Days like
+   // that between two pictures count as seen, as everywhere else (statementCoverage.ts). A longer hole does not.
+   for (const a of accounts.values()) {
+      const at = [...a.days].map(dayMs).sort((x, y) => x - y);
+      for (let i = 1; i < at.length; i++) {
+         if (at[i] - at[i - 1] > (QUIET_GAP_DAYS + 1) * DAY) continue;
+         for (let d = at[i - 1] + DAY; d < at[i]; d += DAY) a.days.add(iso(d));
+      }
    }
 
    const all = [...accounts.values()].map((a) => {

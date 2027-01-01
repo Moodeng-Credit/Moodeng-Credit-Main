@@ -11,7 +11,7 @@ Two short screens of taps over the loan form (`FamilyPeopleStep.tsx`, words in `
 
 Nobody is asked what a person at home costs. `moodeng.app/family` opens the card by itself, with their answer in it.
 
-Asked once: "About you" asks kids and other people as two numbers, the interview says them back, and this card opens with them: the kids filled in, and "Just me" picked when both were zero. With the switch on, the older two-tap family card and "Do you send money to family?" on Your pay are left out. Somebody paid in another currency is still asked the last one, in that currency.
+Asked once: "About you" asks kids and other people as two numbers, the interview says them back, and this card opens with them: the kids filled in, and "Just me" picked when both were zero. Its school question says back how many she said are in school, and opens on "None" when that was none. With the switch on, the older two-tap family card and "Do you send money to family?" on Your pay are left out. Somebody paid in another currency is still asked the last one, in that currency.
 
 A change is kept: when the card gives other numbers than they had said before, the earlier ones go to `users.family_before` (kids, others, when), oldest first, and the team gets "Has something changed at home?" among the things to ask. Not shown in the Indonesia market (its amounts are pesos).
 

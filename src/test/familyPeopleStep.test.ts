@@ -129,6 +129,29 @@ describe('"Your family"', () => {
       expect(at('family-read-back')?.textContent).toBe('You + 2 kids = 3 at home');
    });
 
+   it('school is asked once: her "in school" number from "About you" is said back, and none opens on "None"', async () => {
+      const toSchool = async (state: object) => {
+         act(() => root.render(h('div')));
+         act(() => root.render(h(FamilyPeopleStep, { onDone, state: { kids: 2, helper: null, sends: false, saved: null, ...state } })));
+         await tap(button('Only me', at('family-helper')));
+         await tap(next());
+         return at('family-school');
+      };
+      const none = await toSchool({ inSchool: 0 });
+      expect(none?.textContent).toContain('You told us none are in school.');
+      expect(button('None', none)?.getAttribute('aria-checked')).toBe('true');
+      const one = await toSchool({ inSchool: 1 });
+      expect(one?.textContent).toContain('You told us 1 in school. Tuition and school things.');
+      expect(one?.querySelector('[aria-checked="true"]')).toBeNull();
+      // Not asked there, or more in school than the kids she counts here: the plain hint, nothing picked.
+      for (const state of [{}, { inSchool: null }, { inSchool: 3 }]) {
+         const plain = await toSchool(state);
+         expect(plain?.textContent).toContain('Tuition and school things.');
+         expect(plain?.textContent).not.toContain('You told us');
+         expect(plain?.querySelector('[aria-checked="true"]')).toBeNull();
+      }
+   });
+
    it('alone and sends nothing: four taps, all zeros', async () => {
       open();
       for (const b of ['Just me', 'Continue', 'No', 'Continue']) await tap(button(b));

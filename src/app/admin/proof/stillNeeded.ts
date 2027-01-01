@@ -179,7 +179,7 @@ const mayBeIn = (paper: NeededPaper, now: Date): string => {
 export const missingLine = (paper: NeededPaper, now: Date = new Date()): string => `${missingWords(paper)}${mayBeIn(paper, now)}`;
 function missingWords(paper: NeededPaper): string {
    if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
-   if (!paper.missing.length) return 'history: one file that shows the whole month (28 days)';
+   if (!paper.missing.length) return 'history: one file that shows the whole month (26 days or more)';
    if (!paper.have.length) return `GCash or bank history: ${daysText(paper.missing)}`;
    return `${historyName(paper)}: ${daysText(paper.missing)}${paper.account ? ' (the same account)' : ''}`;
 }

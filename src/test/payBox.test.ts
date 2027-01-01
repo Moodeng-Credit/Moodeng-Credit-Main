@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import { buildHouseholdBudget, type HouseholdUser } from '@/app/admin/scorecard/householdBudget';
 import type { BarPart, IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { loansNotToldOf, loansNotToldText } from '@/app/admin/scorecard/loansNotTold';
 import { BOX_PX, MIN_BLOCK_PX, overText, payBoxOf, slicesOf } from '@/app/admin/scorecard/payBox';
 import { PayBoxView } from '@/app/admin/scorecard/PayBoxView';
 
@@ -166,6 +167,55 @@ describe('the blocks', () => {
       expect(ask(odd)?.gapPhp).toBe(boxOf(user, odd)!.taken.find((b) => b.key === 'unknown')!.php);
    });
    it('no month of pay, no box', () => expect(boxOf({ about_kids: 1 })).toBeNull());
+});
+
+describe('a loan on the payslip they did not tell us about', () => {
+   const loans = (...ls: Array<[string, number]>) =>
+      slip(24000, [
+         ['government', [['SSS', 1200]]],
+         ['loans', ls]
+      ]);
+   const SSS = loans(['SSS SALARY LOAN', 4350]);
+   const see = (income: IncomePicture | null, pay_answers: object | null) => {
+      const h = buildHouseholdBudget({ user: { about_kids: 0, pay_answers }, income, goes: null })!;
+      const block = payBoxOf(h)!.taken.find((b) => b.key === 'loans');
+      return { told: loansNotToldOf(h), text: loansNotToldText(h), small: block?.small, open: block?.open, gap: h.payGap };
+   };
+   const named = (...ls: string[]) =>
+      pay(24000, 18000, { loans: ls, loan_month: ls.length ? 1000 : 0, months_left: ls.length ? 'lt4' : null });
+   it('mentioned: nothing is said', () => {
+      expect(see(SSS, named('sss'))).toMatchObject({ told: [], text: null, small: undefined, open: undefined });
+   });
+   it('not mentioned: a mark on the block and one line, and no second question about the amount', () => {
+      const s = see(SSS, named());
+      expect(s).toMatchObject({ small: 'Not mentioned by them', gap: null });
+      expect(s.text).toBe('The payslip shows a loan they did not tell us about: SSS salary loan, ₱4,350 a month.');
+   });
+   it('they named another one: only the one they left out', () => {
+      const s = see(loans(['SSS SALARY LOAN', 2450], ['HDMF MPL (RPY)', 900]), named('sss'));
+      expect(s.small).toBe('Pag-IBIG loan: not mentioned by them');
+      expect(s.text).toBe('The payslip shows a loan they did not tell us about: Pag-IBIG loan, ₱900 a month.');
+      expect(see(loans(['SSS SALARY LOAN', 2450], ['HDMF MPL (RPY)', 900]), named('coop')).text).toBe(
+         'The payslip shows 2 loans they did not tell us about: SSS salary loan, ₱2,450 a month; Pag-IBIG loan, ₱900 a month.'
+      );
+   });
+   it.each([
+      ['a line that does not say whose loan it is', 'SALARY LOAN', 'pagibig', true],
+      ['the same, and they named none', 'SALARY LOAN', null, false],
+      ['a co-op they called a company loan', 'SAMPLE EMPLOYEES COOP LOAN', 'company', true],
+      ['a co-op, and they named SSS only', 'SAMPLE EMPLOYEES COOP LOAN', 'sss', false],
+      ['GSIS, which the card does not offer', 'GSIS MPL LOAN', 'company', true],
+      ['a cash advance: it has a question of its own', 'CASH ADVANCE', null, true]
+   ])('%s', (_why, label, said, quiet) => {
+      expect(see(loans([label, 1500]), said ? named(said) : named()).text === null).toBe(quiet);
+   });
+   it('never asked: says so, and nothing to read under "To ask"', () => {
+      expect(see(SSS, null)).toMatchObject({ told: null, text: null, small: undefined, open: ['Loans from pay: not asked'] });
+   });
+   it('no payslip, or only money with no name on it: never said', () => {
+      expect(see(null, named())).toMatchObject({ told: [], text: null });
+      expect(see(slip(24000, [['unexplained', [['SC-023', 4350]]]]), named())).toMatchObject({ told: [], text: null });
+   });
 });
 
 describe('the heights', () => {

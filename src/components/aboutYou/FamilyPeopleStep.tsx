@@ -240,19 +240,24 @@ export default function FamilyPeopleStep({
    state,
    onDone
 }: {
-   state: Pick<FamilyPeopleState, 'kids' | 'helper' | 'sends' | 'saved'> & Partial<Pick<FamilyPeopleState, 'gender' | 'others'>>;
+   state: Pick<FamilyPeopleState, 'kids' | 'helper' | 'sends' | 'saved'> &
+      Partial<Pick<FamilyPeopleState, 'gender' | 'others' | 'inSchool'>>;
    onDone: (saved: FamilyPeople | null) => void;
 }) {
    const { locale } = useLocalization();
    const copy = FAMILY_PEOPLE_COPY[locale] ?? FAMILY_PEOPLE_COPY.en;
    const before = state.saved;
+   const inSchool = state.inSchool ?? null;
    const [step, setStep] = useState<0 | 1>(0);
    const [home, setHome] = useState<Counts>(() => before?.home ?? { ...NOBODY, kids: state.kids ?? 0 });
    // Asked once: no kids and nobody else on "About you" opens on "Just me", one tap to go on. Kids are filled in the same way.
    const [justMe, setJustMe] = useState(before ? !some(before.home) : state.kids === 0 && state.others === 0);
    const [helper, setHelper] = useState<FamilyHelper | 'me' | null>(before ? (before.helper?.who ?? 'me') : state.helper);
    const [share, setShare] = useState<HelperShare | null>(before?.helper?.share ?? null);
-   const [school, setSchool] = useState<AmountPick>(pickOf(before?.school?.php, SCHOOL_CHIPS));
+   // Asked once: "none are in school" on "About you" opens the school question on "None"; she can still pick an amount.
+   const [school, setSchool] = useState<AmountPick>(
+      before ? pickOf(before.school?.php, SCHOOL_CHIPS) : state.inSchool === 0 ? { kind: 'chip', php: 0 } : null
+   );
    const [sends, setSends] = useState<boolean | null>(before ? before.away.length > 0 : state.sends ? true : null);
    const [away, setAway] = useState<Counts>(() => ({ ...NOBODY, ...Object.fromEntries((before?.away ?? []).map((x) => [x.who, x.n])) }));
    const [amounts, setAmounts] = useState<Partial<Record<FamilyWho, AmountPick>>>(() =>
@@ -404,7 +409,8 @@ export default function FamilyPeopleStep({
                         <AmountChips
                            amounts={SCHOOL_CHIPS}
                            copy={copy}
-                           hint={copy.schoolHint}
+                           // Her number from "About you" is said back, unless she has fewer kids at home here than that.
+                           hint={inSchool == null || inSchool > home.kids ? copy.schoolHint : copy.schoolTold(inSchool)}
                            label={copy.school}
                            onChange={setSchool}
                            picture="school"

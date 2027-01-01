@@ -234,6 +234,7 @@ describe('what is a whole answer', () => {
          show: true,
          kids: 9,
          others: null,
+         inSchool: null,
          gender: null,
          helper: null,
          sends: true,
@@ -242,6 +243,9 @@ describe('what is a whole answer', () => {
       // The other people from "About you": a whole number, or not known.
       const others = (n: unknown) => familyPeopleStateFrom({ on: true, show: true, others: n }).others;
       expect([others(0), others(3), others(-1), others('2'), others(1.5)]).toEqual([0, 3, null, null, null]);
+      // How many are in school, from "About you": a whole number, or not asked.
+      const inSchool = (n: unknown) => familyPeopleStateFrom({ on: true, show: true, in_school: n }).inSchool;
+      expect([inSchool(0), inSchool(2), inSchool(null), inSchool('1'), inSchool(-1)]).toEqual([0, 2, null, null, null]);
       // Woman or Man is for the picture only: the two words, or nothing.
       const gender = (g: unknown) => familyPeopleStateFrom({ on: true, show: true, gender: g }).gender;
       expect([gender('female'), gender('male'), gender('other'), gender(1)]).toEqual(['female', 'male', null, null]);
