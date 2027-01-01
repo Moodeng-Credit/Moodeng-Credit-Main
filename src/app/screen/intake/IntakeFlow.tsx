@@ -533,9 +533,11 @@ export default function IntakeFlow({
    }, []);
    useEffect(() => () => (timer.current ? window.clearTimeout(timer.current) : undefined), []);
 
+   const drafts = useRef(new Map<CardId, unknown>());
    const commit = useCallback(
       (id: CardId, value: unknown, auto: boolean, asked = false) => {
          if (busy.current) return;
+         drafts.current.delete(id);
          // EVIDENCE read-then-ask: the document on this card was read with lines it cannot explain → those questions
          // first (one tap each), then this card's answer goes on. Switches off: no read has asks, nothing is asked.
          if (token && !asked) {
@@ -1245,6 +1247,7 @@ export default function IntakeFlow({
          <IntakeCard
             answers={answers}
             card={current}
+            drafts={drafts.current}
             lang={lang}
             pictures={Boolean(pictures)}
             reads={rr(reads)}

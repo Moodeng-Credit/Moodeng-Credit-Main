@@ -133,9 +133,37 @@ const iconButton =
  * "Stuck? Ask us" + Messenger (first: the owner's pick) + WhatsApp. Quiet on purpose: the gold button stays the only
  * loud thing on screen (owner 2026-12-05: "a lot of colors… might cause confusion", "too much text").
  */
-export function RepayHelpRow({ label = 'Stuck? Ask us', source }: { label?: string; source: string }) {
+/** Money that is there but not enough yet: never the green "done" row. `rest` = what is still to add. */
+export function WalletSoFar({ usd, rest = null }: { usd: number; rest?: number | null }) {
+   return (
+      <p
+         className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 text-[15px] font-semibold leading-[20px] text-[#6b5c40] dark:text-[#d8ccb4]"
+         data-testid="wallet-so-far"
+      >
+         <span>
+            <span>In your wallet:</span> <b className="tabular-nums">${usd.toFixed(2)}</b>
+         </span>
+         {rest !== null && rest > 0 ? (
+            <span>
+               <span>Still to add:</span> <b className="tabular-nums">${rest.toFixed(2)}</b>
+            </span>
+         ) : null}
+      </p>
+   );
+}
+
+export function RepayHelpRow({
+   label = 'Stuck? Ask us',
+   source,
+   about = 'I need help repaying my loan.'
+}: {
+   label?: string;
+   source: string;
+   /** What the WhatsApp message starts with. */
+   about?: string;
+}) {
    const messenger = messengerSupportLinkProps(source);
-   const whatsappHref = `https://wa.me/${WHATSAPP_BUSINESS_NUMBER}?text=${encodeURIComponent('Hi Moodeng, I need help repaying my loan.')}`;
+   const whatsappHref = `https://wa.me/${WHATSAPP_BUSINESS_NUMBER}?text=${encodeURIComponent(`Hi Moodeng, ${about}`)}`;
    return (
       <div className="flex items-center justify-center gap-2 pt-1" data-testid="repay-help-row">
          <span className="text-[15px] font-bold text-[#4a3c26] dark:text-[#d8ccb4]">{label}</span>

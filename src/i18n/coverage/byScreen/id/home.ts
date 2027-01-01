@@ -1,5 +1,7 @@
 // Indonesian for the "home" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idHome: Record<string, string> = {
+   'Cash out your loan': 'Cairkan pinjamanmu',
+   'Send it to GCash or your bank.': 'Kirim ke e-wallet atau bankmu.',
    'Couldn’t save. Try again.': 'Gagal menyimpan. Coba lagi.',
    'From my extra income': 'Dari penghasilan tambahan',
    'I can’t read it. Try again with the whole page in the photo.':

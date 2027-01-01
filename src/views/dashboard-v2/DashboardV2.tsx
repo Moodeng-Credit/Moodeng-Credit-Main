@@ -31,6 +31,7 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import * as stagingTiers from '@/config/creditTiersStaging';
 import { getNextCreditTier } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
+import { shouldShowCashOutTab } from '@/lib/bottomNavCashOut';
 import { myAgencySample } from '@/lib/agency/workerSample';
 import { myRecordSample } from '@/lib/creditRecordSample';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
@@ -425,12 +426,13 @@ export default function DashboardV2() {
          pesos={pesos}
          nothingToPay={!model.dues.length}
          // A full load: the board opens the loan form with fresh numbers.
-         onRequest={canRequest && !callFirst && !askingFacts && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'papers_check' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
+         onRequest={canRequest && !callFirst && !askingFacts && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'on_board' && nextOnHome?.step !== 'papers_check' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
          // A status card already has the one button for their next step: no second one under the dial.
          onVerify={nextOnHome || requestHasTheButton ? null : handleVerifyStep}
       />
    );
+   const paysSoon = model.dues.length > 0 && !moneyGoesFirst(model.dues);
    const payBlock = model.dues.length ? (
       <PayBlock
          dues={model.dues}
@@ -443,7 +445,7 @@ export default function DashboardV2() {
          onMoved={() => {
             if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
          }}
-         className={anyLate ? 'mb-3.5 mt-1.5' : 'mx-5'}
+         className={anyLate || paysSoon ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : null;
    // Something for them to do (say yes, sign): on top. Closed: nothing to do, only what is left.
@@ -500,6 +502,9 @@ export default function DashboardV2() {
       </>
    );
    const moneyFirst = moneyGoesFirst(model.dues);
+   // The one thing of the day stands above the limit: their money, the first day it is there; then paying, from 3 days before.
+   const cashFirst = !anyLate && moneyFirst && (isReal ? shouldShowCashOutTab(myLoans, userId) : model.showWithdraw);
+   const payFirst = !anyLate && paysSoon;
 
    return (
       <div className="min-h-screen bg-dv2-page">
@@ -539,11 +544,15 @@ export default function DashboardV2() {
                      ) : (
                         nextBlock
                      )}
-                     {dial}
+                     {/* Out to the edges: these cards bring their own side room. */}
+                     {cashFirst ? <div className="-mx-5 mb-3.5 mt-1.5 flex flex-col gap-4 empty:hidden">{money}</div> : null}
+                     {payFirst ? payBlock : null}
+                     {/* We can't lend to them: no number to hope for. */}
+                     {isClosed ? null : dial}
                   </Sheet>
                   <div className="dv2-stack flex flex-col gap-4 pt-4">
-                     {moneyFirst ? money : null}
-                     {anyLate ? null : payBlock}
+                     {moneyFirst && !cashFirst ? money : null}
+                     {anyLate || payFirst ? null : payBlock}
                      {oldLoan?.status === 'active' && !oldLoanFirst ? (
                         <>
                            {moneyFirst ? null : money}

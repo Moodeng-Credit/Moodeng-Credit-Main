@@ -2,7 +2,7 @@
 // draws the answer controls for a card's kind and hands the value back. One-tap answers go on by
 // themselves (after a short highlight, IntakeFlow); answers that open more fields fold into a
 // "picked · Change" line and wait for Next.
-import { type ComponentType, useRef, useState, useEffect } from 'react';
+import { type ComponentType, useEffect, useRef, useState } from 'react';
 
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
@@ -17,7 +17,7 @@ import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI, wholeSentences } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
-import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import { Chips, Fold, GscoreBox, NextButton, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
@@ -77,6 +77,8 @@ type Props = {
    reads?: IntakeReads;
    /** The card pictures are on (switch intake_pictures): a small clay icon before each answer too. Absent = words only. */
    pictures?: boolean;
+   /** What they typed on a card and did not send, by card: held by the flow, so Back loses nothing. */
+   drafts?: Map<CardId, unknown>;
 };
 
 export type EvidenceParts = {
@@ -197,40 +199,6 @@ export const missingOn = (card: CardId, draft: unknown, answers: IntakeAnswers, 
    }
 };
 
-/** Next. Tapped too early it says what is still open, in that field's own words: a grey button said nothing. */
-const NextButton = ({
-   ok,
-   lang,
-   onClick,
-   missing
-}: {
-   ok: boolean;
-   lang: Lang;
-   onClick: () => void;
-   missing: { en: string; fil: string } | null;
-}) => {
-   const [asked, setAsked] = useState(false);
-   const line = useRef<HTMLParagraphElement>(null);
-   useEffect(() => {
-      if (asked && !ok) line.current?.scrollIntoView?.({ block: 'nearest' });
-   }, [asked, ok]);
-   return (
-      <>
-         {asked && !ok ? (
-            <p
-               className="text-center text-[14px] font-semibold text-[#c2410c] dark:text-[#ffb38a]"
-               data-testid="intake-missing"
-               ref={line}
-               role="alert"
-            >
-               <span>{UI.needed[lang]}</span> <span>{(missing ?? UI.pickOne)[lang]}</span>
-            </p>
-         ) : null}
-         <PrimaryButton onClick={() => (ok ? onClick() : setAsked(true))}>{UI.next[lang]}</PrimaryButton>
-      </>
-   );
-};
-
 export default function IntakeCard({
    card,
    answers,
@@ -248,11 +216,17 @@ export default function IntakeCard({
    onAddMore,
    evidence,
    reads,
-   pictures
+   pictures,
+   drafts
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
-   const [draft, setDraft] = useState<unknown>(answers[card]);
+   const [draft, setDraft] = useState<unknown>(() => drafts?.get(card) ?? answers[card]);
+   // Typed and not sent yet: still there when they come back to this card (Back used to empty it).
+   useEffect(() => {
+      if (draft !== undefined && draft !== answers[card]) drafts?.set(card, draft);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- what they typed, not the answer it came from
+   }, [draft]);
    const [folded, setFolded] = useState(true);
    const fileRef = useRef<HTMLInputElement>(null);
    /** They picked more than this card holds: how many it holds (0 = no). */

@@ -1,5 +1,7 @@
 // Thai for the "home" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thHome: Record<string, string> = {
+   'Cash out your loan': 'ถอนเงินกู้ของคุณ',
+   'Send it to GCash or your bank.': 'ส่งไปยังอีวอลเล็ตหรือธนาคาร',
    'Couldn’t save. Try again.': 'บันทึกไม่สำเร็จ ลองอีกครั้ง',
    'From my extra income': 'จากรายได้เสริมของฉัน',
    'I can’t read it. Try again with the whole page in the photo.': 'ฉันอ่านไม่ออก ลองอีกครั้งโดยให้เห็นทั้งหน้าในรูป',

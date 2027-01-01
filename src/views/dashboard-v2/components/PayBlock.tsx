@@ -66,7 +66,8 @@ export default function PayBlock({
    const late = main.isOverdue;
    const amount = `$${formatCurrency(main.amount)}`;
    const line = late ? 'border-[#f6c9cf] dark:border-[#5a1f29]' : 'border-[#e7d8ff] dark:border-[#34294a]';
-   const payBy = late ? null : dueDay(main);
+   // Late too: which day it was is what they look for first.
+   const payBy = dueDay(main);
    return (
       <section
          className={clsx(
@@ -93,7 +94,7 @@ export default function PayBlock({
                </h2>
                <DueChip due={main} copy={copy} />
             </div>
-            <div className="mt-2 flex items-end justify-between gap-2.5">
+            <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2.5 gap-y-1">
                <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
                   <span className="text-[34px] font-bold leading-[38px] tracking-[-0.04em] text-[#040033] tabular-nums dark:text-[#f3eefc]">
                      {amount}
@@ -106,7 +107,9 @@ export default function PayBlock({
                </p>
                {payBy ? (
                   <p className="shrink-0 text-right" data-testid="pay-by">
-                     <span className="block text-[12px] font-medium leading-[15px] text-[#70617f] dark:text-[#a99cb8]">{copy.payBy}</span>
+                     <span className="block text-[12px] font-medium leading-[15px] text-[#70617f] dark:text-[#a99cb8]">
+                        {late ? copy.wasDue : copy.payBy}
+                     </span>
                      <span className="block whitespace-nowrap text-[20px] font-bold leading-6 text-[#040033] dark:text-[#f3eefc]">
                         {dayWords(payBy, locale)}
                      </span>
@@ -123,7 +126,7 @@ export default function PayBlock({
             <Link
                to="/repay"
                className={clsx(
-                  'flex h-[52px] w-full items-center justify-center rounded-full bg-[#ffce1b] text-[17px] font-bold text-[#5c3608] tabular-nums shadow-[inset_0_2px_1px_rgba(255,255,255,0.35),0_2px_1px_rgba(63,89,79,0.4)] transition-transform duration-150 active:scale-[0.98]',
+                  'flex min-h-[52px] w-full items-center justify-center rounded-full bg-[#ffce1b] px-4 py-1 text-center text-[17px] font-bold text-[#5c3608] tabular-nums shadow-[inset_0_2px_1px_rgba(255,255,255,0.35),0_2px_1px_rgba(63,89,79,0.4)] transition-transform duration-150 active:scale-[0.98]',
                   late ? 'mt-3.5' : 'mt-2.5'
                )}
             >

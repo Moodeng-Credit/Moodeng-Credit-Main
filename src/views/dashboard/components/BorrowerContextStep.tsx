@@ -294,7 +294,7 @@ export function BorrowerContextLoanStep({
    // Pinned to the bottom of the screen (onboarding) or the sheet (loan form), so Continue is always
    // in view — on page 2 it used to sit below the fold on phones and borrowers never found it.
    const footer = (
-      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 mt-auto flex flex-col gap-2 border-t border-[#f0ecf5] bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 mt-auto flex flex-col gap-2 border-t border-[#f0ecf5] bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-inherit after:content-['']">
          {/* Where they are, always: "2 of 4 answered" + a bar, then a green "all done". */}
          <div aria-live="polite" className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2 text-md-b3 font-bold leading-[18px]">
@@ -325,7 +325,8 @@ export function BorrowerContextLoanStep({
             </div>
             {/* The race: the hippo runs along the bar toward the finish flag as answers come in —
                 jogging, sprinting on the last one, jumping when it reaches the flag. */}
-            <div className="relative h-[46px]">
+            {/* Not on a short phone: with it the questions had 120 of 568 pixels. The words above say the same. */}
+            <div className="relative h-[46px] [@media(max-height:640px)]:hidden">
                <div className="absolute inset-x-0 bottom-0 h-2.5 overflow-hidden rounded-full bg-[#ede8f3]">
                   <div
                      className={`h-full rounded-full bg-[#22a35a] transition-[width] duration-500 ease-out ${praise ? 'connect-bar-glow' : ''}`}

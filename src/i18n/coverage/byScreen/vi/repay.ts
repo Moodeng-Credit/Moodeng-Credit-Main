@@ -1,5 +1,8 @@
 // Vietnamese for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viRepay: Record<string, string> = {
+   'Look at your balance first, then try again.': 'Xem số dư trước, rồi thử lại.',
+   'In your wallet:': 'Trong ví của bạn:',
+   'Still to add:': 'Cần thêm:',
    'Tap to copy': 'Nhấn để sao chép',
    'Payment still confirming': 'Khoản thanh toán đang được xác nhận',
    'Your last payment for this loan is still confirming. It will update here shortly. Please don’t pay again.':

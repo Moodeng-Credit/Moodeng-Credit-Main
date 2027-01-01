@@ -72,6 +72,7 @@ import type { VideoApp } from '@/views/withdraw/cashOutVideos';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
 
 import './withdraw-theme.css';
+import { RepayHelpRow } from '@/views/repay/RepayStory';
 
 /** "Open" in front of a bold tap path. */
 function OpenWord() {
@@ -1648,7 +1649,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          // can't hang on the spinner, and give the user an explicit failure signal.
          track('withdraw_send_failed', { exchange: cfg.name, amount: amtNum });
          setSendPhase(null);
-         showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", err instanceof Error ? err.message : 'Please try again in a moment.');
+         showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", 'Look at your balance first, then try again.');
       } finally {
          sendInFlight.current = false;
          setSending(false);
@@ -1899,6 +1900,9 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                <NotArrivedHelp exchange={cfg.name} address={address.trim()} txHash={chainTxHash} />
             </>
          ) : null}
+
+         {/* A person on every step: this whole part had nobody to ask. */}
+         {wiz === 'done' ? null : <RepayHelpRow about="I need help cashing out my loan." source={`withdraw_${wiz}`} />}
 
          {/* ── Done ─────────────────────────────────────────────── */}
          {wiz === 'done' ? (
@@ -2333,7 +2337,7 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
          // the user always gets an explicit failure signal.
          track('withdraw_send_failed', { exchange: 'Binance', amount: amtNum });
          setSendPhase(null);
-         showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", err instanceof Error ? err.message : 'Please try again in a moment.');
+         showToast(TOAST_TYPES.ERROR, "Withdrawal didn't go through", 'Look at your balance first, then try again.');
       } finally {
          sendInFlight.current = false;
          setSending(false);

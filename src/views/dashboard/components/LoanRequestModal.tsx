@@ -3230,7 +3230,7 @@ export default function LoanRequestModal({
                         <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">
                            How moo-lenders see you
                         </h2>
-                        <p className="mt-1 text-[13px] font-normal leading-[18px] text-md-neutral-1200">
+                        <p className="mt-1 text-[13px] font-normal leading-[18px] text-md-neutral-1200 [@media(max-height:640px)]:hidden">
                            Add practical context without sharing private details.
                         </p>
                      </div>
