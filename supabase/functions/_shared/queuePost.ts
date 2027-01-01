@@ -148,8 +148,8 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
 
    // Ours, also when it is their move but something of theirs waits for our look. Everybody else is in one group only.
    const mine = (c: Card) => c.p.whose === 'us' || c.us.length > 0;
-   // Approved, but something of theirs waits for our look: that is our move, and they stay there.
-   const held = new Set(cards.filter((c) => c.p.stage !== 'board' && mine(c)).map((c) => c.p.user_id));
+   // Something of theirs waits for our look: that is our move, and they stay there. The money for a request on the board is not that.
+   const held = new Set(cards.filter((c) => (c.p.stage === 'board' ? c.us.some((i) => i.key !== 'funded') : mine(c))).map((c) => c.p.user_id));
    const ready = facts.length ? readyPart(all.filter((p) => !held.has(p.user_id)), facts, now) : null;
    if (!cards.length && !ready) return null;
    const there = (p: QueuePerson) => ready?.ids.has(p.user_id) ?? false;
@@ -165,7 +165,7 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
       (p) => p.whose === 'them' && at(p) > 0 && !recent(p) && onBoard(p, now) && !EARLY_STAGES.includes(p.stage) && !there(p) && !mine(cardOf(p))
    ).length;
    const early = (stages: readonly string[]) => theirs.filter((c) => stages.includes(c.p.stage)).length;
-   const quiet = all.filter((p) => recent(p) && !looksLikeNo(p) && quietAtBottom(p, now)).length;
+   const quiet = all.filter((p) => recent(p) && !looksLikeNo(p) && quietAtBottom(p, now) && !there(p)).length;
    const system = rest.filter((c) => c.p.whose === 'system').length;
    const booked = rest.filter((c) => c.p.whose !== 'them' && c.p.whose !== 'system' && c.p.stage === 'call').length;
    const other = rest.length - theirs.length - system - booked;

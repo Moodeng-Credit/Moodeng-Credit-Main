@@ -26,8 +26,9 @@ Deno.test('the third part, and nobody stands in two parts', () => {
    assertEquals(readyIds(all), ['u1', 'u2', 'u3', 'u4', 'u5']);
    const post = queuePost(all, new Map(), NOW, '', facts)!;
    const part = post.text.slice(post.text.indexOf('💚'));
-   assertEquals(part, '💚 Ready, no loan yet\n• Ana Test · approved 3 days ago · limit $15\n• Ben Test · approved 40 days ago · limit $20\n⏳ Dan Test · $28 · on the board 2 days, nobody funded it');
-   for (const n of ['Ana', 'Ben', 'Cara', 'Dan', 'Ella', 'Finn']) assertEquals(post.text.split(`${n} Test`).length - 1, 1, n);
+   assertEquals(part, '💚 Ready, no loan yet\n• Ana Test · approved 3 days ago · limit $15\n1 approved over 14 days ago, no loan yet: Admin → Users → Can borrow\n⏳ Dan Test · $28 · on the board 2 days, nobody funded it');
+   assert(!post.text.includes('Ben Test'));
+   for (const n of ['Ana', 'Cara', 'Dan', 'Ella', 'Finn']) assertEquals(post.text.split(`${n} Test`).length - 1, 1, n);
    assert(post.text.includes('\n2 need you'));
    // Dan moved down, and is not "done".
    assertEquals(post.mine, queuePost(all, new Map(), NOW)!.mine);
@@ -37,6 +38,16 @@ Deno.test('something of an approved person waits for our look: they stay in "you
    const held = person(1, 'Ana Test', 'form', 5, 'them', { gaps: { items: [{ id: 'papers_payslips', who: 'us', words: 'payslips' }] } });
    const post = queuePost([held], new Map(), NOW, '', [fact(1)])!;
    assert(post.text.includes('👉 Your move') && !post.text.includes('💚'));
+});
+
+Deno.test('on the board: down to the ready part only when nothing else of theirs waits for us', () => {
+   const path = { user_id: 'u4', stage: 'board', whose: 'us', request: true, yes: true } as Any;
+   const at = (gaps: Any) => queuePost([person(4, 'Dan Test', 'board', 50, 'us', { gaps })], new Map([['u4', path]]), NOW, '', [facts[3]])!;
+   // The money it waits for is an open item of its own, and no reason to stay.
+   assert(at(null).text.includes('⏳ Dan Test') && !at(null).text.includes('👉'));
+   const held = at({ items: [{ id: 'papers_payslips', who: 'us', words: 'payslips' }] });
+   assert(held.text.includes('👉 Your move') && !held.text.includes('💚'));
+   assertEquals(held.mine, ['u4']);
 });
 
 Deno.test('at most 8 and 5, and then how many more and where', () => {
@@ -110,4 +121,11 @@ Deno.test('the card on the board: one line, once, never in the text it is stampe
    const b = await run({ funded: [false, true] });
    assertEquals(b.edits.length, 2);
    assert(b.edits[1].startsWith('✅ FUNDED by @lender') && !b.edits[1].includes(BOARD_LINE));
+});
+
+Deno.test('only names of the last 14 days; older ones are one line; who stands here is not counted as quiet', () => {
+   const old = Array.from({ length: 9 }, (_, i) => person(i, `Old${i} Test`, 'form', 24 * 40));
+   const text = queuePost(old, new Map(), NOW, '', old.map((_, i) => fact(i, { approved_at: ago(24 * 40) })))!.text;
+   assert(text.endsWith('💚 Ready, no loan yet\n9 approved over 14 days ago, no loan yet: Admin → Users → Can borrow') && !text.includes('Old0'));
+   assertEquals(text.includes('quiet for a day'), false);
 });

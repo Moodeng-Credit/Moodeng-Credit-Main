@@ -10,6 +10,10 @@ import type { RichPart } from './teamText.ts';
 
 const DAY = 86_400_000;
 const APPROVED_MAX = 8;
+/** Named this long after the yes. Then only counted: the same names every day say nothing new. */
+const RECENT_DAYS = 14;
+/** The chip on the Users page: everybody approved who has no loan and no request now. Stuck people only has the last 7 days. */
+const CAN_BORROW = 'Admin → Users → Can borrow';
 const BOARD_MAX = 5;
 
 /** public.queue_ready_facts. */
@@ -52,12 +56,14 @@ export const readyPart = (all: readonly StuckPerson[], facts: readonly ReadyFact
    if (!approved.length && !board.length) return null;
    const name = (p: StuckPerson): RichPart => ({ text: short((p.name?.trim() || p.username?.trim() || 'No name').replace(/@/g, ''), 32), url: adminProfileUrl(p.user_id) });
    const parts: RichPart[] = ['\n\n', { text: '💚 Ready, no loan yet', bold: true }];
-   for (const { p, f } of approved.slice(0, APPROVED_MAX)) {
-      const at = time(f.approved_at);
+   const recent = approved.filter(({ f }) => now - time(f.approved_at) <= RECENT_DAYS * DAY);
+   const older = approved.length - recent.length;
+   for (const { p, f } of recent.slice(0, APPROVED_MAX)) {
       const limit = money(f.limit_usd);
-      parts.push('\n• ', name(p), `${at ? ` · approved ${ago(at, now)}` : ' · approved'}${limit ? ` · limit ${limit}` : ''}`);
+      parts.push('\n• ', name(p), ` · approved ${ago(time(f.approved_at), now)}${limit ? ` · limit ${limit}` : ''}`);
    }
-   if (approved.length > APPROVED_MAX) parts.push(`\n… and ${approved.length - APPROVED_MAX} more: Admin → Users → Can borrow`);
+   if (recent.length > APPROVED_MAX) parts.push(`\n… and ${recent.length - APPROVED_MAX} more: ${CAN_BORROW}`);
+   if (older) parts.push(`\n${older} approved over ${RECENT_DAYS} days ago, no loan yet: ${CAN_BORROW}`);
    for (const { p, f } of board.slice(0, BOARD_MAX)) {
       const d = Math.floor((now - time(f.board_at)) / DAY);
       parts.push('\n⏳ ', name(p), `${money(f.loan_usd) ? ` · ${money(f.loan_usd)}` : ''} · on the board ${d} ${d === 1 ? 'day' : 'days'}, nobody funded it`);

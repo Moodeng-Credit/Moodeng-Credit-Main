@@ -5,7 +5,7 @@
 \ir ../migrations/20270102140000_what_telegram_did_not_tell.sql
 \ir ../migrations/20270102140000_what_telegram_did_not_tell.sql
 
-select pg_temp.ok('five switches, all off, and a second run changes nothing', (select count(*) = 5 and bool_and(value = 'off') from public.telegram_bot_settings
+select pg_temp.ok('five switches, all off, and a second run changes nothing', (select value = '30' from public.telegram_bot_settings where key = 'reply_wait_quiet_min') and (select count(*) = 5 and bool_and(value = 'off') from public.telegram_bot_settings
   where key in ('money_day_post', 'loans_due_promises', 'reply_wait_card', 'queue_ready_part', 'board_card_waits')));
 select pg_temp.ok('one new rule, in its area', (select count(*) = 1 and bool_and(area = 'money_in' and level = 'normal' and not urgent) from public.team_post_rules where pattern ~ 'Money today'));
 
@@ -32,7 +32,7 @@ truncate public.loans, public.state_events, public.admin_message_refs cascade;
 create function pg_temp.l(n int) returns uuid language sql as $$ select ('20000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount, funded_at, repaid_at, is_test, refunded_at, offplatform_settled_at) values
  (pg_temp.l(1), pg_temp.u(1), 'Lent', 'Paid', 15, 16.5, 16.5, '2026-12-01', '2027-01-01 03:00Z', false, null, null),             -- by hand
- (pg_temp.l(2), pg_temp.u(2), 'Lent', 'Paid', 20, 22, 22, '2026-12-01', '2027-01-01 13:59:59Z', null, null, null),               -- by auto-pay, 10 of it paid days ago
+ (pg_temp.l(2), pg_temp.u(2), 'Lent', 'Paid', 20, 22, 22, '2026-12-01', '2027-01-01 13:59:59Z', null, null, null),               -- 10 of it paid days ago, the last cents by auto-pay
  (pg_temp.l(3), pg_temp.u(3), 'Lent', 'Partial', 30, 33, 5, '2026-12-01', null, false, null, null),                              -- a first part today
  (pg_temp.l(4), pg_temp.u(4), 'Lent', 'Unpaid', 40, 44, 0, '2026-12-31 14:00Z', null, false, null, null),                        -- funded in the first second
  (pg_temp.l(5), pg_temp.u(4), 'Lent', 'Unpaid', 50, 55, 0, '2026-12-31 13:59:59Z', null, false, null, null),                     -- the day before
@@ -43,7 +43,7 @@ insert into public.loan_not_counted values (pg_temp.l(8));
 truncate public.state_events;
 insert into public.state_events (kind, ref_id, to_state, meta, created_at) values
  ('loan', pg_temp.l(2)::text, 'partial', '{"repaid_amount": 10}', '2026-12-28'), ('loan', pg_temp.l(3)::text, 'partial', '{"repaid_amount": 5}', '2027-01-01 04:00Z');
-insert into public.auto_repays values (pg_temp.l(2), 'paid', 12, '2027-01-01 14:00:10Z'), (pg_temp.l(1), 'failed', 16.5, '2027-01-01 03:00Z');
+insert into public.auto_repays values (pg_temp.l(2), 'paid', 0.14, '2027-01-01 14:00:10Z'), (pg_temp.l(3), 'paid', 2, '2026-12-31 13:59Z'), (pg_temp.l(6), 'paid', 66, '2027-01-01 13:00Z'), (pg_temp.l(1), 'failed', 16.5, '2027-01-01 03:00Z');
 -- The first part has its row in state_events; the second one of the same day is known only here.
 insert into public.repay_payment_facts values (pg_temp.l(3), false, '2027-01-01 04:00:02Z'), (pg_temp.l(3), false, '2027-01-01 09:00Z');
 update public.users set is_test = true where id = pg_temp.u(5);
@@ -64,7 +64,7 @@ select public.money_day_facts('2027-01-01 14:06Z') as f \gset
 select pg_temp.ok('the day is 21:00 to 21:00 in Bangkok', (:'f'::jsonb->>'since')::timestamptz = '2026-12-31 14:00Z' and (:'f'::jsonb->>'till')::timestamptz = '2027-01-01 14:00Z');
 select pg_temp.ok('asked at noon: the day before', (public.money_day_facts('2027-01-01 05:00Z')->>'till')::timestamptz = '2026-12-31 14:00Z');
 select pg_temp.ok('repaid: 16.50 + the last 12 of 22 + a part of 5', :'f'::jsonb->'repaid' = '{"n": 3, "sum": 33.5, "parts": 1}');
-select pg_temp.ok('by auto-pay', :'f'::jsonb->'auto' = '{"n": 1, "sum": 12}');
+select pg_temp.ok('by auto-pay: what it sent itself, no test, its day is the day of the repayment', :'f'::jsonb->'auto' = '{"n": 1, "sum": 0.14}');
 select pg_temp.ok('a later part without an amount', :'f'::jsonb->'parts_open' = '1');
 select pg_temp.ok('funded: no test, not the day before', :'f'::jsonb->'funded' = '{"n": 1, "sum": 40}');
 select pg_temp.ok('cashed out: no test person', :'f'::jsonb->'cashed_out' = '{"n": 1, "sum": 7}');
@@ -141,7 +141,7 @@ update public.messenger_contacts set team_typed_at = now() where contact_id = 'c
 select pg_temp.says('no account: closed all the same', :'e', '✅ Answered in the Page inbox · Ana Cruz');
 select pg_temp.says('and nobody else''s', :'d', '(open)');
 -- The ticket on Discord is closed: no trigger there, the sweep sees it, and a new message sees it at once.
-insert into public.widget_conversations values ('c1', now() + interval '1 second');
+insert into public.widget_conversations (messenger_contact_id, resolved_at) values ('c1', now() + interval '1 second');
 select pg_temp.ok('the ticket is closed: the next message makes a new card before the sweep came', (public.reply_card_add('c1', 'six')) @> '{"do": "post", "n": 1}');
 select app_private.team_posts_sweep() is not null as x \gset
 select pg_temp.says('the sweep', :'d', '✅ The ticket is closed · Ana Cruz');
@@ -164,6 +164,46 @@ select app_private.team_posts_sweep() is not null as x \gset
 select pg_temp.ok('after 7 days it stops asking', (select state = 'old' from public.admin_message_refs where id = :'h'));
 select pg_temp.ok('and a message then makes a new card', (public.reply_card_add('c1', 'eight')) @> '{"do": "post", "n": 1}');
 -- Closing switched off: an answered card is still not written on.
+-- A pause: a new card that goes on counting, and the older one points to it.
+delete from public.reply_cards where contact_id = 'c3';
+insert into public.messenger_contacts (contact_id) values ('c3');
+select pg_temp.ok('c3 writes', (public.reply_card_add('c3', 'a', now() - interval '100 minutes')) @> '{"do": "post", "n": 1}');
+select pg_temp.card('c3', '30') as p1 \gset
+select public.reply_card_done('c3', 1, true) is not null as x \gset
+update public.admin_message_refs set created_at = now() - interval '100 minutes' where id = :'p1';
+select pg_temp.ok('30 minutes later: still the same card', (public.reply_card_add('c3', 'b', now() - interval '70 minutes 1 second')) @> '{"do": "edit", "n": 2, "message": "30"}');
+select pg_temp.ok('after a longer pause: a new card, and it goes on counting', (public.reply_card_add('c3', 'c', now() - interval '30 minutes')) @> '{"do": "post", "n": 3, "last": ["a", "b", "c"]}');
+select pg_temp.ok('the edit of the old card ends now: nothing more on the old one', public.reply_card_done('c3', 2, false, '30') = '{"do": "none"}');
+select pg_temp.ok('one more while it is sent', (public.reply_card_add('c3', 'd', now() - interval '29 minutes')) @> '{"do": "wait", "n": 4}');
+select pg_temp.card('c3', '31') as p2 \gset
+select pg_temp.says('the older card points to the new one', :'p1', '⬇️ See the newer post below · Ana Cruz');
+select pg_temp.ok('what came meanwhile goes on the new one', (public.reply_card_done('c3', 3, true)) @> '{"do": "edit", "n": 4, "message": "31"}');
+select pg_temp.ok('since the first message', (select since < now() - interval '99 minutes' from public.reply_cards where contact_id = 'c3'));
+update public.admin_message_refs set closed_at = now() where id = :'p1';
+select pg_temp.ok('a late edit of the old card: its pointer is written again', public.reply_card_done('c3', 2, false, '30') = '{"do": "none"}');
+select pg_temp.ok('... queued', (select closed_at is null and state = 'newer' from public.admin_message_refs where id = :'p1') and (select body::jsonb->'refs' = jsonb_build_array(:'p1') from private.telegram_outbox order by id desc limit 1));
+update public.telegram_bot_settings set value = '5' where key = 'reply_wait_quiet_min';
+select pg_temp.ok('the pause is a setting', (public.reply_card_add('c3', 'e', now() - interval '20 minutes')) @> '{"do": "post", "n": 5, "last": ["c", "d", "e"]}');
+-- That run dies: the next message, a moment later, may not go silently on the older card.
+update public.reply_cards set posting_at = clock_timestamp() - interval '20 seconds' where contact_id = 'c3';
+update public.admin_message_refs set created_at = now() - interval '28 minutes' where id = :'p2';
+select pg_temp.ok('the new card was never sent: it is sent now', (public.reply_card_add('c3', 'f', now() - interval '19 minutes')) @> '{"do": "post", "n": 6}');
+select pg_temp.card('c3', '32') as p3 \gset
+-- It dies again, after the card stood.
+update public.reply_cards set posting_at = clock_timestamp() - interval '20 seconds' where contact_id = 'c3';
+select pg_temp.ok('it stood: who waited writes on it', (public.reply_card_next('c3')) @> '{"do": "edit", "message": "32"}' and public.reply_card_next('c3') = '{"do": "none"}');
+update public.telegram_bot_settings set value = 'soon' where key = 'reply_wait_quiet_min';
+select pg_temp.ok('not a number = 30 minutes', app_private.reply_card_quiet() = interval '30 minutes');
+delete from public.telegram_bot_settings where key = 'reply_wait_quiet_min';
+select pg_temp.ok('no row = 30 minutes', app_private.reply_card_quiet() = interval '30 minutes');
+-- Answered from the Discord ticket.
+insert into public.widget_conversations (id, messenger_contact_id, channel) values (3, 'c3', 'messenger');
+insert into public.widget_messages values (3, 'agent', now() - interval '25 minutes', now()), (3, 'agent', now(), null), (3, 'system', now(), now());
+select app_private.team_posts_sweep() is not null as x \gset
+select pg_temp.says('an older reply, one that did not arrive, the bot: still waits', :'p3', '(open)');
+insert into public.widget_messages values (3, 'agent', now(), now());
+select app_private.team_posts_sweep() is not null as x \gset
+select pg_temp.says('a reply from Discord', :'p3', '✅ Answered in the Discord ticket · Ana Cruz');
 select pg_temp.card('c1', '14', 1) as i \gset
 select public.reply_card_done('c1', 99, true) is not null as x \gset
 update public.telegram_bot_settings set value = '{"on": false}' where key = 'team_posts_close';

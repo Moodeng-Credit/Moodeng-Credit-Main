@@ -106,6 +106,17 @@ Deno.test('another message is sending the card: nothing of ours, unless it died 
    const b = world('on', { reply_card_add: [says('wait', 2, 2, [])], reply_card_next: [{ do: 'wait' }, says('post', 2, 2, ['hello po', 'sir?'])] });
    await pingReplyWait(b.svc, input('sir?'), b.deps);
    assert(b.sent[0][1].includes('> hello po\n> sir?'));
+   // It died after the card stood: written on it.
+   const c = world('on', { reply_card_add: [says('wait', 2, 2, [])], reply_card_next: [says('edit', 2, 2, ['hello po', 'sir?'])] });
+   await pingReplyWait(c.svc, input('sir?'), c.deps);
+   assertEquals([c.sent.length, c.edits.length], [0, 1]);
+});
+
+Deno.test('after a pause: a new card with sound that goes on counting', async () => {
+   const w = world('on', { reply_card_add: [says('post', 5, 5, ['c', 'd', 'e'])] });
+   await pingReplyWait(w.svc, input('e'), w.deps);
+   assertEquals([w.sent.length, w.edits.length, w.sent[0][2].disableNotification], [1, 0, undefined]);
+   assert(w.sent[0][1].startsWith('💬 Ana Test @anatest on Messenger:\n5 messages since 14:02\n…\n> c\n> d\n> e\n'));
 });
 
 Deno.test('never lost: the card is gone = a new one; the database fails = a post as before', async () => {

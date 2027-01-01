@@ -667,6 +667,7 @@ serve(async (req) => {
       }
    }
    // { event: 'money_day', dry?, at?, force? }: the money of the day at 21:06 Bangkok (_shared/moneyDay.ts). dry = its text, also while off.
+   // A missed day for real: { event: 'money_day', at: '<any moment after its 21:00 and before the next>', force: true }.
    if (body.event === 'money_day') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {

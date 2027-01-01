@@ -47,3 +47,11 @@ psql -qXtA -d "$db" -c "select public.reply_card_add('race', 'two')->>'do'" > "$
 wait
 [ "$(tr -d '\n' < "$tmp/a")" = post ] && [ "$(cat "$tmp/b")" = wait ] || { echo "FAIL two at once: $(cat "$tmp/a" "$tmp/b")"; exit 1; }
 echo 'ok two messages in the same second: one posts, the other waits'
+# The same after a pause, with a card that still waits: one new card.
+psql -qXtA -d "$db" -c "insert into public.admin_message_refs (kind, ref_id, channel, chat_id, message_id, original_text, asks) values ('reply_wait', 'race', 'telegram', '-1', '70', 'x', true); select public.reply_card_done('race', 2, true); update public.reply_cards set last_at = now() - interval '2 hours' where contact_id = 'race'" > /dev/null
+(psql -qXtA -d "$db" -c "begin; select public.reply_card_add('race', 'three')->>'do'; select pg_sleep(1); commit" > "$tmp/a") &
+sleep 0.4
+psql -qXtA -d "$db" -c "select r->>'do' || (r->>'n') from public.reply_card_add('race', 'four') r" > "$tmp/b"
+wait
+[ "$(tr -d '\n' < "$tmp/a")" = post ] && [ "$(cat "$tmp/b")" = wait4 ] || { echo "FAIL two at once after a pause: $(cat "$tmp/a" "$tmp/b")"; exit 1; }
+echo 'ok two at once after a pause: one new card'

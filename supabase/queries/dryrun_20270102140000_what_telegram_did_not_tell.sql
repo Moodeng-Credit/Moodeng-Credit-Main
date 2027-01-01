@@ -3,7 +3,7 @@
 -- Names are initials. It reads the list of stuck people once (about as long as Admin → Stuck people takes to open) and holds the new
 -- triggers' tables for that time, so run it at a quiet minute (it gives up after 3 s of waiting for a lock).
 --
--- "switches" MUST be five times off. "new_rules" MUST be 1, "rules_changed" MUST be 0. "areas" = as before. "job" = when the money post would run.
+-- "switches" MUST be five times off, and reply_wait_quiet_min 30. "new_rules" MUST be 1, "rules_changed" MUST be 0. "areas" = as before. "job" = when the money post would run.
 -- "queued" MUST be 0 (telegram_outbox), "called" MUST be 0 (net.http_post), "kept" MUST be 0 (admin_message_refs), "money_call_while_off" MUST be null.
 -- "guard": a team group gives the group of its area, "person" and "lenders" MUST be null. "levels_changed" MUST be 0: the plan of the last 300 posts, before and after.
 -- "money" = the post of the last evening. "due" = the lines of today's due list that get a tail, and "due_lines" = all lines.
@@ -189,6 +189,7 @@ insert into public.telegram_bot_settings (key, value, description) values
   ('loans_due_promises', 'off', 'on = the morning due list says who promised, who got more days, who asked for them.'),
   ('reply_wait_card', 'off', 'on = one card per person who wrote on Messenger, closed when somebody of the team answers.'),
   ('queue_ready_part', 'off', 'on = the queue post also names approved people without a loan and requests nobody funded for a day.'),
+  ('reply_wait_quiet_min', '30', 'No switch: after this many minutes without a message from them, their next one makes a new card with sound (reply_wait_card).'),
   ('board_card_waits', 'off', 'on = the card of a request says so, once, after 24 hours on the board without a lender.')
 on conflict (key) do nothing;
 
@@ -209,9 +210,9 @@ select 140, '^💵 Money today · ', 'normal', 'the money of the day', false, tr
 -- Where each number comes from (the same as in the post about the one event):
 --   repaid      loans.repaid_at + repaid_amount, less the part that was paid before. A first part: state_events 'partial'.
 --               Closed without money (paid outside, given back, forgiven) has no repaid_at and is not in it.
---   auto        the same repayments that auto_repays says auto-pay made
+--   auto        what auto-pay itself sent (auto_repays.amount), which can be less than the repayment: the rest was paid by hand
 --   parts_open  a second part of a loan that is still not paid: only repay_payment_facts knows it, without an amount
---   funded      loans.funded_at + loan_amount. It goes from the lender straight to the borrower: money in AND money out
+--   funded      loans.funded_at + loan_amount: money out, said once
 --   cashed_out  withdrawals: the borrower's own money on its way to an exchange, in no sum
 --   partners    affiliate_payments (one row a transfer); payouts marked as paid that no transfer covers count by themselves
 --   vault       credit_facility_ledger: paid back (out), lent to us (in)
@@ -237,8 +238,11 @@ as $function$
       from w join public.state_events e on e.created_at >= w.since and e.created_at < w.till and e.kind = 'loan' and e.to_state = 'partial'
       join counted l on l.id = app_private.team_post_uuid(e.ref_id)),
   auto as (
-    select p.* from paid p where exists (select 1 from public.auto_repays a, w where a.loan_id = p.id and a.status = 'paid'
-      and a.updated_at >= w.since - interval '1 hour' and a.updated_at < w.till + interval '1 hour')),
+    select a.amount from public.auto_repays a join counted l on l.id = a.loan_id, w
+     where a.status = 'paid' and l.refunded_at is null and l.offplatform_settled_at is null
+       -- Its row is marked paid some seconds after the loan: at 21:00 both belong to the same day.
+       and case when l.repaid_at between a.updated_at - interval '5 minutes' and a.updated_at then l.repaid_at else a.updated_at end >= w.since
+       and case when l.repaid_at between a.updated_at - interval '5 minutes' and a.updated_at then l.repaid_at else a.updated_at end < w.till),
   parts as (
     select count(*) as n from public.repay_payment_facts f, w where f.created_at >= w.since and f.created_at < w.till and not f.closed_loan
        and exists (select 1 from counted l where l.id = f.loan_id)
@@ -489,6 +493,12 @@ begin
     if exists (select 1 from public.widget_conversations w where w.messenger_contact_id = p.ref_id and w.resolved_at > p.created_at) then -- 20270102140000
       return jsonb_build_object('line', '✅ The ticket is closed'); -- 20270102140000
     end if; -- 20270102140000
+    -- From the Discord ticket: our own app sends it, so team_typed_at does not know. channel_delivered_at is empty when it did not arrive. -- 20270102140000
+    if exists (select 1 from public.widget_conversations w join public.widget_messages m on m.conversation_id = w.id -- 20270102140000
+                where w.messenger_contact_id = p.ref_id and m.sender = 'agent' and m.channel_delivered_at is not null -- 20270102140000
+                  and m.created_at > coalesce((select k.last_at from public.reply_cards k where k.contact_id = p.ref_id), p.created_at)) then -- 20270102140000
+      return jsonb_build_object('line', '✅ Answered in the Discord ticket'); -- 20270102140000
+    end if; -- 20270102140000
     return null; -- 20270102140000
 
   elsif p.kind in ('person_decide', 'bets', 'file_find') then
@@ -559,7 +569,19 @@ as $function$
   select jsonb_build_object('do', p_do, 'version', k.version, 'n', k.n, 'since', k.since, 'last', k.last, 'chat', a.chat_id, 'message', a.message_id, 'text', a.original_text)
 $function$;
 
--- A message came. → {"do": "post"} = send a new card · "edit" = this card says more now · "wait" = another message is sending the card
+-- How long a pause may be before a message makes a new card.
+create or replace function app_private.reply_card_quiet() returns interval
+ language plpgsql stable security definer set search_path to ''
+as $function$
+begin
+  return coalesce((select make_interval(mins => btrim(s.value, E'" \n\r\t')::integer) from public.telegram_bot_settings s
+                    where s.key = 'reply_wait_quiet_min' and btrim(s.value, E'" \n\r\t') ~ '^[0-9]{1,5}$'), interval '30 minutes');
+end;
+$function$;
+
+-- A message came. An edit makes no sound, so it is one only right after their last message (reply_wait_quiet_min). After a longer pause there
+-- is a new card, with sound, at the bottom of the group: it goes on counting, and the older card points to it (team_post_newer).
+-- → {"do": "post"} = send a new card · "edit" = this card says more now · "wait" = another message is sending the card
 -- at this moment, and will write this one on it (reply_card_done).
 create or replace function public.reply_card_add(p_contact text, p_line text, p_at timestamptz default now()) returns jsonb
  language plpgsql security definer set search_path to '' set lock_timeout to '5s'
@@ -568,13 +590,16 @@ declare
   k public.reply_cards;
   a public.admin_message_refs;
   v_do text;
+  v_lost boolean; -- somebody began to send a card and never did
 begin
   insert into public.reply_cards (contact_id) values (p_contact) on conflict (contact_id) do nothing;
   select * into k from public.reply_cards x where x.contact_id = p_contact for update;
   a := app_private.reply_card_open(p_contact);
-  v_do := case when k.posting_at > clock_timestamp() - interval '15 seconds' then 'wait' when a.id is not null then 'edit' else 'post' end;
-  -- A new card starts from nothing. One that was never sent (posting_at stands) keeps its messages: nobody has read them.
-  if v_do = 'post' and k.posting_at is null then k.n := 0; k.last := '[]'; k.since := p_at; end if;
+  v_lost := k.posting_at is not null and not coalesce(a.created_at >= k.posting_at, false);
+  v_do := case when k.posting_at > clock_timestamp() - interval '15 seconds' then 'wait' when v_lost then 'post'
+               when a.id is not null and coalesce(k.last_at, p_at) >= p_at - app_private.reply_card_quiet() then 'edit' else 'post' end;
+  -- Nothing of theirs waits: start from nothing. A card that still waits, or was never sent, keeps its messages.
+  if v_do = 'post' and a.id is null and not v_lost then k.n := 0; k.last := '[]'; k.since := p_at; end if;
   update public.reply_cards x
      set version = k.version + 1, n = k.n + 1, since = k.since, last_at = greatest(case when k.n > 0 then k.last_at end, p_at),
          last = (select jsonb_agg(m.v order by m.i) from (select e.v, e.i from jsonb_array_elements(k.last || to_jsonb(left(p_line, 1000))) with ordinality e(v, i) order by e.i desc limit 3) m),
@@ -585,15 +610,22 @@ end;
 $function$;
 
 -- Asked again by the one who got "wait", and by the one whose edit failed (p_gone: the post is not there any more).
--- → "wait", "post" (the sender died: send it yourself), "none" (it was sent).
+-- → "wait", "post" (the sender died: send it yourself), "edit" (it died after the card stood: write on it), "none" (all is said).
 create or replace function public.reply_card_next(p_contact text, p_gone boolean default false) returns jsonb
  language plpgsql security definer set search_path to '' set lock_timeout to '5s'
 as $function$
-declare k public.reply_cards;
+declare
+  k public.reply_cards;
+  a public.admin_message_refs;
 begin
   select * into k from public.reply_cards x where x.contact_id = p_contact for update;
   if not found or (k.posting_at is null and not p_gone) then return '{"do": "none"}'; end if;
   if k.posting_at > clock_timestamp() - interval '15 seconds' then return '{"do": "wait"}'; end if;
+  a := app_private.reply_card_open(p_contact);
+  if not p_gone and a.created_at >= k.posting_at then
+    update public.reply_cards x set posting_at = null where x.contact_id = p_contact returning * into k;
+    return app_private.reply_card_says('edit', k, a);
+  end if;
   update public.reply_cards x set posting_at = clock_timestamp() where x.contact_id = p_contact returning * into k;
   return app_private.reply_card_says('post', k, null);
 end;
@@ -622,6 +654,8 @@ begin
       return '{"do": "none"}';
     end if;
   end if;
+  -- A new card is on its way: the one who sends it brings the rest along.
+  if k.posting_at > clock_timestamp() - interval '15 seconds' then return '{"do": "none"}'; end if;
   if k.version <= p_version then return '{"do": "none"}'; end if;
   select * into a from public.admin_message_refs x where x.kind = 'reply_wait' and x.ref_id = p_contact and x.channel = 'telegram' and x.asks and x.state in ('open', 'again')
    order by x.created_at desc limit 1;
@@ -741,7 +775,7 @@ declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
     where (n.nspname = 'public' and p.proname in ('team_post_plan', 'money_day_facts', 'loans_due_said', 'queue_ready_facts', 'reply_card_add', 'reply_card_next', 'reply_card_done'))
-       or (n.nspname = 'app_private' and p.proname in ('team_switch_on', 'money_day_call', 'reply_card_open', 'reply_card_says', 'team_post_outcome', 'tg_close_team_posts', 'team_post_ages')) loop
+       or (n.nspname = 'app_private' and p.proname in ('team_switch_on', 'money_day_call', 'reply_card_open', 'reply_card_says', 'reply_card_quiet', 'team_post_outcome', 'tg_close_team_posts', 'team_post_ages')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     if f::text ~ '^(public\.)?(team_post_plan|money_day_facts|loans_due_said|queue_ready_facts|reply_card_)' then execute format('grant execute on function %s to service_role', f); end if;
   end loop;
@@ -753,10 +787,11 @@ $mig$;
   -- Money: the last evening.
   f := public.money_day_facts(now());
   v_money := '💵 Money today · ' || to_char((f->>'till')::timestamptz at time zone 'Asia/Bangkok', 'Dy FMDD Mon')
-    || ' · in $' || to_char((f#>>'{repaid,sum}')::numeric + (f#>>'{funded,sum}')::numeric + (f#>>'{vault_in,sum}')::numeric, 'FM999990.00')
+    || ' · in $' || to_char((f#>>'{repaid,sum}')::numeric + (f#>>'{vault_in,sum}')::numeric, 'FM999990.00')
     || ' · out $' || to_char((f#>>'{funded,sum}')::numeric + (f#>>'{partners,sum}')::numeric + (f#>>'{vault_out,sum}')::numeric + (f#>>'{lenders,sum}')::numeric, 'FM999990.00')
-    || coalesce((select string_agg(E'\n' || w || ' · ' || (f->k->>'n') || ' · $' || to_char((f->k->>'sum')::numeric, 'FM999990.00') || case when k = 'repaid' then ' (' || (f#>>'{auto,n}') || ' by auto-pay)' else '' end, '' order by o)
-         from (values (1, 'repaid', '✅ Repaid'), (2, 'funded', '🤝 Lenders funded = 💰 to borrowers'), (3, 'vault_in', '🏦 The vault lent us'), (4, 'partners', '🎁 To partners'), (5, 'vault_out', '🏦 Back to the vault'),
+    || coalesce((select string_agg(E'\n' || w || ' · ' || (f->k->>'n') || ' · $' || to_char((f->k->>'sum')::numeric, 'FM999990.00') || case when k = 'cashed_out' then ' · not in the sums' when k <> 'repaid' or (f#>>'{auto,n}')::int = 0 then ''
+              when round((f#>>'{auto,sum}')::numeric, 2) = round((f#>>'{repaid,sum}')::numeric, 2) then ' · all by auto-pay' else ' · $' || to_char((f#>>'{auto,sum}')::numeric, 'FM999990.00') || ' of it by auto-pay' end, '' order by o)
+         from (values (1, 'repaid', '✅ Repaid'), (2, 'vault_in', '🏦 The vault lent us'), (3, 'funded', '💰 Lent to borrowers'), (4, 'partners', '🎁 To partners'), (5, 'vault_out', '🏦 Back to the vault'),
                       (6, 'lenders', '↩️ Back to lenders'), (7, 'cashed_out', '💸 Borrowers cashed out')) x(o, k, w) where (f->k->>'n')::int > 0), '')
     || case when jsonb_array_length(f->'odd') > 0 then E'\n👀 Look at: ' || jsonb_array_length(f->'odd') || ' (' || (select string_agg(distinct x->>'what', ', ') from jsonb_array_elements(f->'odd') x) || ')' else '' end;
 
@@ -776,11 +811,13 @@ $mig$;
   v_list := app_private.stuck_people_rows(45);
   with p as (select (x->>'user_id')::uuid as id, x->>'stage' as stage from jsonb_array_elements(v_list) x where x->>'stage' in ('form', 'board')),
   q as (select p.stage, r.* from p join public.queue_ready_facts(array(select id from p)) r on r.user_id = p.id),
-  a as (select q.*, row_number() over (order by q.approved_at desc nulls last) as n from q where q.stage = 'form' and not q.asked),
+  y as (select q.* from q where q.stage = 'form' and not q.asked),
+  a as (select y.*, row_number() over (order by y.approved_at desc) as n from y where y.approved_at >= now() - interval '14 days'),
   b as (select q.*, row_number() over (order by q.board_at) as n from q where q.stage = 'board' and q.loan_id is not null and q.board_at < now() - interval '24 hours')
   select '💚 Ready, no loan yet'
     || coalesce((select string_agg(E'\n• ' || pg_temp.initials(a.user_id) || ' · approved ' || (now()::date - a.approved_at::date) || ' days ago · limit $' || a.limit_usd, '' order by a.n) from a where a.n <= 8), '')
     || coalesce((select E'\n… and ' || count(*) - 8 || ' more: Admin → Users → Can borrow' from a having count(*) > 8), '')
+    || coalesce((select E'\n' || count(*) || ' approved over 14 days ago, no loan yet: Admin → Users → Can borrow' from y where y.approved_at is null or y.approved_at < now() - interval '14 days' having count(*) > 0), '')
     || coalesce((select string_agg(E'\n⏳ ' || pg_temp.initials(b.user_id) || ' · $' || round(b.loan_usd) || ' · on the board ' || (now()::date - b.board_at::date) || ' days, nobody funded it', '' order by b.n) from b where b.n <= 5), '')
     into v_ready;
 
@@ -792,7 +829,7 @@ $mig$;
      group by k.contact_id, k.user_id order by max(m.created_at) desc limit 12) z;
 
   select jsonb_build_object(
-    'switches', (select jsonb_object_agg(s.key, s.value) from public.telegram_bot_settings s where s.key in ('money_day_post', 'loans_due_promises', 'reply_wait_card', 'queue_ready_part', 'board_card_waits')),
+    'switches', (select jsonb_object_agg(s.key, s.value) from public.telegram_bot_settings s where s.key in ('money_day_post', 'loans_due_promises', 'reply_wait_card', 'queue_ready_part', 'board_card_waits', 'reply_wait_quiet_min')),
     'new_rules', (select count(*) from public.team_post_rules t where not v_rules ? t.id::text),
     'rules_changed', (select count(*) from jsonb_each(v_rules) b where not exists (select 1 from public.team_post_rules t where t.id::text = b.key and to_jsonb(t) = b.value)),
     'areas', (select s.value::jsonb->'areas' from public.telegram_bot_settings s where s.key = 'team_post_plan'),

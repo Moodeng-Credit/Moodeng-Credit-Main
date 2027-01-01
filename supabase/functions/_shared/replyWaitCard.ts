@@ -1,7 +1,10 @@
 // "Waiting for our reply": one card per person (George, 2027-01-01: "who needs to be told"). Until now every message a borrower
-// writes on Messenger is a post of its own, answered or not (937 in the week before). With telegram_bot_settings.reply_wait_card =
-// 'on' the first message makes a card, the next ones go on that card without a sound, and it says "✅ Answered in the Page inbox" once
-// somebody of the team wrote to them (app_private.team_post_outcome, kind reply_wait). Then the next message makes a new card.
+// writes on Messenger is a post of its own, answered or not. With telegram_bot_settings.reply_wait_card = 'on':
+//   the first message makes a card. What they write right after it goes on that card, without a sound.
+//   after a pause (reply_wait_quiet_min, 30 minutes) their next message makes a new card, with sound, at the bottom of the group. It
+//   goes on counting ("5 messages since 14:02"), and the older card says "⬇️ See the newer post below".
+//   once somebody of the team answered, in the Page inbox or from the Discord ticket, the card says so (app_private.team_post_outcome,
+//   kind reply_wait), and the next message starts a new card from nothing.
 //
 // Who makes the card is decided in the database under a lock (public.reply_card_add), so two messages in the same second make one
 // card: the second is written on it by the first, right after it stands. Whatever goes wrong here, the message goes out as a post
@@ -106,6 +109,7 @@ export const pingReplyWait = async (svc: Svc, o: ReplyPing, deps: Deps = DEPS): 
          const says = await ask('reply_card_next', {});
          if (says.do === 'none') return;
          if (says.do === 'post') return await post(says);
+         if (says.do === 'edit') return await edit(says);
       }
    };
    const safe = async (work: () => Promise<void>): Promise<void> => {

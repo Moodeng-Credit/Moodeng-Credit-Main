@@ -21,6 +21,8 @@ create table public.loan_refunds (loan_id uuid, amount numeric, created_at times
 create table public.lender_covers (loan_id uuid, amount numeric, created_at timestamptz);
 create table public.call_outcomes (id bigserial, loan_id uuid, user_id uuid, outcome text, promised_on date, created_at timestamptz default now());
 create table public.reminder_answers (loan_id uuid, answer text, handled_at timestamptz, created_at timestamptz default now());
+create table public.widget_messages (conversation_id int, sender text, created_at timestamptz, channel_delivered_at timestamptz);
+alter table public.widget_conversations add column id int, add column channel text;
 create table public.promises (loan_id uuid, user_id uuid, kind text, day date, words text, said_at timestamptz);
 create function app_private.chat_promises_now() returns table (loan_id uuid, user_id uuid, kind text, day date, words text, said_at timestamptz) language sql stable as 'select * from public.promises';
 create function public.team_post_fixed_chats() returns text[] language sql stable as $$ select '{}'::text[] $$;
