@@ -168,6 +168,7 @@
  .drs .drs-places .drs-photo svg{width:17px;height:17px;margin-bottom:0}
  .drs .drs-dots{padding:0 8px}
 }
+@media (max-height:640px) and (max-width:359px){.drs .drs-places .drs-photo{padding:0;font-size:11.500px;line-height:.95}.drs .drs-places .drs-photo svg{width:15px;height:15px}}
 /* a short phone: the prize beside its words, so the button is on the screen */
 @media (max-height:640px){
  .drs .drs-won{display:grid;grid-template-columns:104px 1fr;align-content:center;gap:0 12px;padding:10px 12px;text-align:left}
