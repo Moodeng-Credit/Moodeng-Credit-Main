@@ -21,7 +21,7 @@ import { brokenPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
 const { setLineStore } = await import('./claudeLine.ts');
-const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
+const { analyseIncomeDocument, BLOCKED_LINE, openScreeningCard, paperReadLine, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
 const { GAMBLING_DECIDED_BY } = await import('./incomeDocGambling.ts');
 const { incomePost } = await import('./incomePost.ts');
 
@@ -999,4 +999,43 @@ e2e('Claude is the reader, and the pictures were read by the backup reader: a pe
    } finally {
       setLineStore(null);
    }
+});
+
+// ── one paper, one post (postedCard.ts) ──
+const team = (sent: string[]) => sent.filter((s) => s.includes('api.telegram.org') && s.includes('/sendMessage ')).map((s) => JSON.parse(s.slice(s.indexOf(' {') + 1)) as { chat_id: string; text: string; reply_to_message_id?: number; reply_markup?: unknown });
+e2e('one result card, and one line under an open pre-screening card', async () => {
+   const withCard = (decision: string | null) => {
+      const w = world();
+      w.tables.pre_screenings = [{ user_id: U, created_at: new Date().toISOString(), team_card: { chat: '-2', msg: 77 }, team_decision: decision }];
+      return w;
+   };
+   const posts = team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard(null).svc, D(1), 'key')));
+   assertEquals(posts.map((p) => p.chat_id), ['-1', '-2', '-1']);
+   assert(posts[0].text.startsWith('📄 Proof of income from Ana Cruz'), posts[0].text);
+   assertEquals([posts[1].reply_to_message_id, posts[1].reply_markup, posts[1].text.split('\n').length], [77, undefined, 1]);
+   assertEquals(posts[1].text, `📄 Paper read: ${posts[2].text.split('\n')[0]}`);
+   assertEquals(posts[2].reply_to_message_id, 1);
+   // Decided already, or no card: nothing there.
+   assertEquals(team(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(withCard('good').svc, D(1), 'key'))).map((p) => p.chat_id), ['-1', '-1']);
+});
+e2e('the same paper read again: the first post and its files never go out twice', async () => {
+   const w = world();
+   const files = (sent: string[]) => sent.filter((s) => /\/send(Photo|MediaGroup|Document) /.test(s)).length;
+   const one = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals([team(one).length, files(one)], [2, 1]);
+   for (const opts of [{}, { retry: 1 }, { typedPassword: 'x' }]) {
+      Object.assign(w.doc(), { status: 'pending', decision: null, verdict: null });
+      const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key', opts));
+      assertEquals([team(sent).length, team(sent)[0].reply_to_message_id, files(sent)], [1, 1, 0], JSON.stringify(opts));
+   }
+   // Posted before we kept its place: the password still brings no second first post.
+   const old = world();
+   const typed = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(old.svc, D(1), 'key', { typedPassword: 'x' }));
+   assertEquals([team(typed).length, files(typed)], [1, 0]);
+});
+Deno.test('the line under the pre-screening card says how it ended, not who it is for', () => {
+   assertEquals(paperReadLine('👉 YOUR DECISION · Maria Santos · betting was found\n\nmore'), '📄 Paper read: 👉 YOUR DECISION · Maria Santos · betting was found');
+   assertEquals(paperReadLine(`${BLOCKED_LINE}\n⚠️ Needs your review: unreadable`), '📄 Paper read: ⚠️ Needs your review: unreadable');
+   assertEquals(openScreeningCard({ team_card: { chat: -2, msg: 5 }, team_decision: null }, '-2'), null);
+   assertEquals(openScreeningCard(null, '-1'), null);
 });

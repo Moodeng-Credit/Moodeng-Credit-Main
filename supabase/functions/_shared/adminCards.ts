@@ -54,7 +54,10 @@ export type AdminCardKind =
    | 'income_doc'
    // Telegram: an "I need more days" card while "Move my due date" is on (ref = reminder_answers id), stamped when the
    // borrower then moves the date themselves (_shared/dueMove.ts).
-   | 'reminder_answer';
+   | 'reminder_answer'
+   // Telegram, never stamped: where a post stands that a later read answers or edits (_shared/postedCard.ts).
+   | 'income_first'
+   | 'proof_read';
 
 export type CardLink = { text: string; url: string };
 
