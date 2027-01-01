@@ -229,7 +229,7 @@ describe('the team’s box for an order', () => {
       expect(text('[data-testid="order-waits-ready"]')).toContain('Do not buy yet');
       // No Binance link and no form while they are not at their phone: the seller's clock starts when you buy.
       expect(box.querySelector('a[href^="https://c2c.binance.com"]')).toBeNull();
-      expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'Show Maria where to pay')).toBe(false);
+      expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'The seller said yes: show Maria where to pay')).toBe(false);
       expect(box.querySelector('[data-testid="order-not-told"]')).toBeNull();
       // Told another way (a call, a chat): one tap goes on without the ready tap.
       const anyway = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Maria told me they are ready');
@@ -243,7 +243,7 @@ describe('the team’s box for an order', () => {
       expect(text('[data-testid="order-not-told"]')).toContain('Tell them yourself');
    });
 
-   it('once they are ready, says so with the time left, asks for the seller’s details and will not open the card without the seller’s yes', async () => {
+   it('once they are ready, says so with the time left, and one button gives the seller’s details with the seller’s yes in its own words', async () => {
       list([order({ readySeconds: 1130 })]);
       await show(h(PayAbroadOrders, { version: 0 }));
       expect(box.textContent).toContain('Maria Santos');
@@ -251,7 +251,9 @@ describe('the team’s box for an order', () => {
       expect(box.querySelector('a[href="https://c2c.binance.com/en/adv?code=33333333333333333333"]')).not.toBeNull();
       expect(text('[data-testid="order-ready"]')).toContain('Maria is at their phone now (18:50 left)');
       expect(box.querySelector('[data-order]')?.getAttribute('data-tone')).toBe('butter');
-      const open = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Show Maria where to pay');
+      // No tick box any more: the button says what the tap means, and it stays shut until there is a name and a number.
+      expect(box.querySelector('input[type="checkbox"]')).toBeNull();
+      const open = [...box.querySelectorAll('button')].find((b) => b.textContent === 'The seller said yes: show Maria where to pay');
       expect(open?.disabled).toBe(true);
    });
 
@@ -450,5 +452,75 @@ describe('the rules behind the ready check and the problem state', () => {
       expect(lib).not.toContain('In my next message I send you the name and number');
       expect(lib).toContain('We never send them in a chat.');
       expect(readFileSync('src/app/admin/PayAbroadSection.tsx', 'utf8')).not.toContain('the seller’s name and number from the order');
+   });
+});
+
+describe('fewer taps: what runs by itself', () => {
+   const withLink = (orders: TeamOrder[], binance: Record<string, unknown> | null) =>
+      io.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, unknown> }) =>
+         body.payAbroad === 'orders'
+            ? { data: { orders, ...(binance ? { binance } : {}) }, error: null }
+            : { data: { ok: true }, error: null }
+      );
+
+   it('says how to link Binance when it is not, and that a reading key cannot buy or withdraw', async () => {
+      withLink([], { linked: false, ok: null, at: null, why: null });
+      await show(h(PayAbroadOrders, { version: 0 }));
+      const line = text('[data-testid="abroad-binance"]');
+      expect(line).toContain('Binance is not linked.');
+      expect(line).toContain('Enable Reading');
+      expect(line).toContain('BINANCE_READ_KEY');
+      expect(line).toContain('A reading key cannot buy, sell, confirm or withdraw.');
+   });
+
+   it('with Binance linked, the two taps on this page become a small way out, and the box says it moves by itself', async () => {
+      withLink([order({ status: 'sent', pay_to_name: 'Lei Wai Keong', pay_to_number: '6600 0001' })], {
+         linked: true,
+         ok: true,
+         at: null,
+         why: null
+      });
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="order-sent"]')).toContain('This box moves on by itself when Binance shows it.');
+      const tapped = box.querySelector<HTMLButtonElement>('[data-testid="order-tapped"]');
+      expect(tapped?.className).toBe('bento-link');
+      expect(tapped?.textContent).toBe('Binance does not show it? I tapped it');
+      expect(text('[data-testid="abroad-binance"]')).toContain('Binance is linked');
+   });
+
+   it('when Binance cannot be read, says why and gives the buttons back', async () => {
+      withLink([order({ status: 'told_seller' })], { linked: true, ok: false, at: null, why: 'Binance refused the key.' });
+      await show(h(PayAbroadOrders, { version: 0 }));
+      expect(text('[data-testid="abroad-binance"]')).toContain('Binance refused the key.');
+      const arrived = box.querySelector<HTMLButtonElement>('[data-testid="order-arrived"]');
+      expect(arrived?.className).toBe('bento-btn');
+      expect(arrived?.textContent).toBe('The USDT arrived');
+   });
+
+   it('an order starts by itself when a borrower asks, with the seller the page would put on top, and no message while they are in the app', () => {
+      const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
+      const handler = readFileSync('supabase/functions/stableyard-deposit-address/payAbroad.ts', 'utf8');
+      expect(handler).toMatch(/if \(asked\.ok\) \{[\s\S]*startFromAsk\(svc, userId\)/);
+      expect(run).toContain('(choices) => sellerForAsk(choices, ask.app), true);');
+      expect(run).toContain('if (inApp) return { ok: true, order: made as OrderRow };');
+      // The same checks as the team's own pick: a seller who refuses another person's payment is never given to a borrower.
+      expect(run.match(/if \(choice\.rule !== 'silent'\) return \{ ok: false, why: 'seller_refuses' \};/g)?.length).toBe(1);
+   });
+
+   it('the seller is read again when they tap "I’m ready now", and the post goes straight to that seller in Binance', () => {
+      const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
+      expect(run).toContain('const fresh = wasReady ? {} : await freshSeller(order);');
+      expect(run).toContain('[{ text: `Buy from ${current.seller} in Binance`, url: buyLink(current.adv_no) }]');
+   });
+
+   it('Binance is only read, with a key that is the owner’s to set, and never asked to buy, confirm or cancel', () => {
+      const reader = readFileSync('supabase/functions/_shared/payAbroadBinanceRun.ts', 'utf8');
+      // One address at Binance, a GET of the history. Nothing else is ever called.
+      expect(reader.match(/\/sapi\/[a-zA-Z0-9/]+/g)).toEqual(['/sapi/v1/c2c/orderMatch/listUserOrderHistory']);
+      expect(reader).not.toMatch(/method: 'POST'|method: 'DELETE'|method: 'PUT'/);
+      expect(reader).toContain("Deno.env.get('BINANCE_READ_KEY')");
+      const sql = readFileSync('supabase/migrations/20270103090000_pay_abroad_by_itself.sql', 'utf8');
+      expect(sql).toContain('create unique index if not exists pay_abroad_orders_binance_order_no');
+      expect(sql).toContain("cron.schedule('pay-abroad-binance-watch', '* * * * *'");
    });
 });

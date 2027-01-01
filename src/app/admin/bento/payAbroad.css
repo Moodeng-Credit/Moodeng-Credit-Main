@@ -266,3 +266,13 @@
    display: grid;
    gap: 8px;
 }
+
+/* How the link to Binance stands, under the orders. */
+.abroad-binance {
+   display: grid;
+   gap: 8px;
+}
+.abroad-binance summary {
+   font-size: 17px;
+   font-weight: 700;
+}

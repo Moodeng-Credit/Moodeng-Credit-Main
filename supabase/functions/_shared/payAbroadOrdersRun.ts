@@ -8,8 +8,10 @@ import { toBase64 } from './base64.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscount } from './feeDiscountRows.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
-import { realCost } from './payAbroad.ts';
+import { buyLink, type Choice, realCost } from './payAbroad.ts';
+import { sellerForAsk } from './payAbroadAsk.ts';
 import { asksHandled } from './payAbroadAskRun.ts';
+import type { Step } from './payAbroadBinance.ts';
 import { floatReady, floatRetry, payFromFloat, type PayoutRow, payoutsOf } from './payAbroadFloat.ts';
 import {
    type Card,
@@ -39,7 +41,7 @@ type Svc = any;
 
 const BUCKET = 'income-docs';
 const FIELDS =
-   'id, user_id, loan_id, status, fiat, local_amount, usdt, owed_usd, loan_usd, cost, seller, adv_no, pay_apps, pay_minutes, seller_said_yes, pay_to_name, pay_to_number, pay_to_note, pay_by, receipt_path, ready_at, problem, created_at, updated_at';
+   'id, user_id, loan_id, status, fiat, local_amount, usdt, owed_usd, loan_usd, cost, seller, adv_no, pay_apps, pay_minutes, seller_said_yes, pay_to_name, pay_to_number, pay_to_note, pay_by, receipt_path, ready_at, problem, binance_order_no, binance_status, created_at, updated_at';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const nowIso = () => new Date().toISOString();
@@ -121,11 +123,37 @@ export type StartResult =
      };
 
 /** The team picked a seller for this loan: save the order with every number worked out here. */
-export const startOrder = async (
+export const startOrder = (svc: Svc, adminId: string, q: { loanId: unknown; fiat: unknown; advNo: unknown }): Promise<StartResult> =>
+   startWith(svc, adminId, q.loanId, q.fiat, (choices) => choices.find((c) => c.advNo === q.advNo) ?? null, false);
+
+/**
+ * The borrower asked on their Repay screen to pay in local money with an app: the order starts by itself, with the seller
+ * the team's page would put on top for that ask (the cheapest usable one that takes the app). No tap by the team. They are
+ * in the app this second, so no message is sent: their card turns to "Ready to send your payment?" by itself.
+ * No usable seller right now = the ask waits for the team, as before.
+ */
+export const startFromAsk = async (svc: Svc, userId: string): Promise<StartResult> => {
+   const { data } = await svc
+      .from('pay_abroad_asks')
+      .select('loan_id, fiat, app, created_at')
+      .eq('user_id', userId)
+      .is('handled_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1);
+   const ask = data?.[0] as { loan_id: string; fiat: string; app: string; created_at: string } | undefined;
+   if (!ask || Date.parse(ask.created_at) < Date.now() - 10 * 60_000) return { ok: false, why: 'no_loan' };
+   return startWith(svc, null, ask.loan_id, ask.fiat, (choices) => sellerForAsk(choices, ask.app), true);
+};
+
+const startWith = async (
    svc: Svc,
-   adminId: string,
-   q: { loanId: unknown; fiat: unknown; advNo: unknown }
+   adminId: string | null,
+   loanId: unknown,
+   fiat: unknown,
+   pick: (choices: Choice[]) => Choice | null,
+   inApp: boolean
 ): Promise<StartResult> => {
+   const q = { loanId, fiat };
    if (typeof q.loanId !== 'string' || !UUID.test(q.loanId)) return { ok: false, why: 'no_loan' };
    const { data: row } = await svc
       .from('loans')
@@ -140,7 +168,7 @@ export const startOrder = async (
 
    const found = await findSellers({ fiat: String(q.fiat ?? ''), owedUsd });
    if (!found.ok) return { ok: false, why: found.why === 'binance_down' ? 'binance_down' : found.why === 'no_rate' ? 'no_rate' : 'error' };
-   const choice = found.choices.find((c) => c.advNo === q.advNo);
+   const choice = pick(found.choices);
    if (!choice) return { ok: false, why: 'seller_gone' };
    // The same rule as the page: a seller whose terms refuse another person's payment is never given to a borrower.
    if (choice.rule !== 'silent') return { ok: false, why: 'seller_refuses' };
@@ -188,7 +216,9 @@ export const startOrder = async (
    }
    // Whoever asked on their Repay screen to pay this way has their answer: the order takes over.
    await asksHandled(svc, String(loan.id));
-   // The team buys only when the borrower is at their phone: ask them to say so.
+   // The team buys only when the borrower is at their phone: ask them to say so. (Not when they started it themselves in
+   // the app a second ago: their card asks.)
+   if (inApp) return { ok: true, order: made as OrderRow };
    const userId = String(loan.borrower_user_id);
    await tell(
       svc,
@@ -467,6 +497,42 @@ export const readyPost = (o: OrderRow, name: string): string =>
       `Buy ${Number(o.usdt)} USDT from ${o.seller} on Binance now, ask the seller if a friend may pay, then add the order's screenshot on the page.`
    ].join('\n');
 
+/**
+ * The seller for an order at the moment the borrower is ready. {} = nothing to change (Binance did not answer, or nobody
+ * fits right now: the order keeps its seller and the team sees on the page if they are gone). Never throws.
+ */
+const freshSeller = async (order: OrderRow): Promise<Record<string, unknown>> => {
+   try {
+      const owedUsd = Number(order.owed_usd);
+      const found = await findSellers({ fiat: order.fiat, owedUsd });
+      if (!found.ok) return {};
+      const apps = order.pay_apps ?? [];
+      const usable = found.choices.filter((c) => c.rule === 'silent');
+      const choice =
+         usable.find((c) => c.advNo === order.adv_no) ??
+         apps
+            .map((app) => sellerForAsk(found.choices, app))
+            .filter((c): c is Choice => Boolean(c))
+            .sort((a, b) => a.local - b.local)[0] ??
+         null;
+      if (!choice) return {};
+      const loanUsd = Number(order.loan_usd);
+      return {
+         local_amount: choice.local,
+         usdt: found.usdt,
+         bank_rate: found.bankRate,
+         cost: realCost(loanUsd, owedUsd, found.usdt, choice),
+         seller: choice.seller,
+         adv_no: choice.advNo,
+         pay_apps: choice.apps,
+         pay_minutes: choice.payMinutes
+      };
+   } catch (err) {
+      console.warn('payAbroad fresh seller', err instanceof Error ? err.message : err);
+      return {};
+   }
+};
+
 /** "I'm ready now": the borrower is at their phone. The team is told, once for each time they say it. */
 export const borrowerReady = async (
    svc: Svc,
@@ -478,21 +544,29 @@ export const borrowerReady = async (
    if (!order || order.user_id !== userId) return { ok: false, why: 'no_order' };
    if (order.status !== 'picked') return { ok: false, why: 'not_now' };
    const wasReady = readySeconds(order, now) > 0;
+   // The seller was picked a while ago: read Binance again NOW, so the team is sent to a seller who is there, at today's
+   // price. The seller stays when they still fit; else the cheapest usable one that takes one of the same apps.
+   const fresh = wasReady ? {} : await freshSeller(order);
    const { data: saved } = await svc
       .from('pay_abroad_orders')
-      .update({ ready_at: new Date(now).toISOString(), updated_at: nowIso() })
+      .update({ ...fresh, ready_at: new Date(now).toISOString(), updated_at: nowIso() })
       .eq('id', order.id)
       .eq('status', 'picked')
-      .select('id')
+      .select(FIELDS)
       .maybeSingle();
    if (!saved) return { ok: false, why: 'not_now' };
+   const current = saved as OrderRow;
    // A second tap while the first still counts only keeps it fresh: the team already knows.
    if (!wasReady) {
       try {
          const chat = await getSetting(svc, 'team_group_chat_id');
          if (chat) {
-            await sendTelegramMessage(chat, readyPost(order, await nameOfUser(svc, userId)), {
-               inlineKeyboard: [[{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]],
+            await sendTelegramMessage(chat, readyPost(current, await nameOfUser(svc, userId)), {
+               // The first button goes straight to that seller's ad in Binance: nothing to look up.
+               inlineKeyboard: [
+                  [{ text: `Buy from ${current.seller} in Binance`, url: buyLink(current.adv_no) }],
+                  [{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]
+               ],
                aboutUserIds: [userId]
             });
          }
@@ -639,3 +713,73 @@ export const floatSendNow = async (svc: Svc, orderId: unknown): Promise<{ ok: bo
 
 /** The 5-minute job: payouts that are open. */
 export const floatTick = (svc: Svc) => floatRetry(svc, orderCloses(svc));
+
+/** The post when Binance cancelled an order the borrower had already paid into. Its first line is the rule in team_post_rules. Pure. */
+export const cancelledPaidPost = (o: OrderRow, name: string): string =>
+   [
+      `🚨 Binance cancelled a paid order · ${name}`,
+      `${name} says they sent ${local(o)} to ${o.pay_to_name ?? 'the seller'}, and the order with ${o.seller} is cancelled on Binance.`,
+      'Open the order in Binance now and appeal with the receipt. Their card says we are checking, and not to pay again.'
+   ].join('\n');
+
+/**
+ * What Binance's own history showed for one order (payAbroadBinance.ts, stepFor): move our order the same way, with no tap.
+ * "arrived" pays the borrower from the float exactly as the team's tap does. Compare-and-set on the state we read, so a
+ * tap by the team at the same second wins and nothing happens twice. Never throws.
+ */
+export const applyBinance = async (svc: Svc, order: OrderRow, step: Step): Promise<boolean> => {
+   try {
+      if (step.to === 'forget') {
+         await svc
+            .from('pay_abroad_orders')
+            .update({ binance_order_no: null, binance_status: null, updated_at: nowIso() })
+            .eq('id', order.id)
+            .eq('status', order.status);
+         return true;
+      }
+      const set: Record<string, unknown> =
+         step.to === 'expired'
+            ? { status: 'expired', ...WIPED, closed_at: nowIso() }
+            : step.to === 'problem'
+              ? { status: 'problem', problem: step.problem }
+              : { status: step.to, problem: null };
+      const { data: saved } = await svc
+         .from('pay_abroad_orders')
+         .update({ ...set, updated_at: nowIso() })
+         .eq('id', order.id)
+         .eq('status', order.status)
+         .select('id')
+         .maybeSingle();
+      if (!saved) return false;
+      console.log(JSON.stringify({ evt: 'pay_abroad_binance_step', order: order.id, from: order.status, to: step.to }));
+      if (step.to === 'arrived') await payFromFloat(svc, order.id, 'auto', orderCloses(svc));
+      if (step.to === 'problem') {
+         const name = await nameOfUser(svc, order.user_id);
+         if (step.paidThenCancelled) {
+            const chat = await getSetting(svc, 'team_group_chat_id');
+            if (chat)
+               await sendTelegramMessage(chat, cancelledPaidPost(order, name), {
+                  inlineKeyboard: [[{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]],
+                  aboutUserIds: [order.user_id]
+               });
+         }
+         const text = problemText(name, step.problem);
+         if (text) await tell(svc, order.user_id, `pay_abroad_problem:${order.id}:${step.problem}`, text);
+      }
+      return true;
+   } catch (err) {
+      console.error('payAbroad binance step', err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+/** The orders Binance can say something about: every one that is running. */
+export const ordersToWatch = async (svc: Svc): Promise<OrderRow[]> => {
+   const { data } = await svc
+      .from('pay_abroad_orders')
+      .select(FIELDS)
+      .in('status', ['picked', 'open', 'sent', 'told_seller', 'problem'])
+      .order('created_at', { ascending: true })
+      .limit(30);
+   return (data ?? []) as OrderRow[];
+};

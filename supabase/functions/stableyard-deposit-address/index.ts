@@ -40,7 +40,7 @@ serve(async (req) => {
 
    if (isPayAbroadTick(body?.payAbroadTick)) {
       const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return handlePayAbroadTick(admin, req.headers.get('X-Admin-Token') ?? '', json);
+      return handlePayAbroadTick(admin, req.headers.get('X-Admin-Token') ?? '', json, body.payAbroadTick);
    }
 
    if (isPayAbroadAction(body?.payAbroad)) {
