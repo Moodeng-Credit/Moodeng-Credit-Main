@@ -14,6 +14,11 @@
 .tsn.rush .st-off{background-position:80% 100%}
 .tsn.rush .gp{display:block;background:url(/tansan/rush/customers.webp) 0 0/600% 300% no-repeat}
 
+/* frames: a box with the whole sheet inside it, moved a cell at a time (only transform changes) */
+.tsn.rush .gf,.tsn.rush .wk,.tsn.rush .steam{display:block;overflow:hidden;pointer-events:none}
+.tsn.rush .gf i,.tsn.rush .wk i,.tsn.rush .steam i{display:block;width:400%;height:400%;background:0 0/100% 100% no-repeat}
+.tsn.rush .bit{display:block;background:url(/tansan/rush/bits.webp) 33.3333% 33.3333%/400% 400% no-repeat;pointer-events:none}
+
 /* ---- the street ---- */
 .tsn.rush .topbar{justify-content:space-between;align-items:center}
 .tsn.rush .topbar .lnk{margin:0;min-height:44px;padding:4px 2px}
@@ -49,8 +54,32 @@
 .tsn.rush .stop[data-k=shut] b{color:#73602f;font-weight:800}
 .tsn.rush .stop:active{transform:translateY(2px)}
 .tsn.rush .stop .ss{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);background:#fffaf0;border-radius:999px;padding:1px 4px}
-.tsn.rush .walker{position:absolute;z-index:3;width:0;height:0;pointer-events:none;transition:left .7s cubic-bezier(.4,0,.3,1),top .7s cubic-bezier(.4,0,.3,1)}
-.tsn.rush .walker .px{position:absolute;left:-25px;bottom:17px;height:66px;transform-origin:50% 100%;animation:rush-wait 1.5s ease-in-out infinite}
+.tsn.rush .walker{position:absolute;z-index:3;width:0;height:0;pointer-events:none}
+.tsn.rush .turn{position:absolute;left:0;top:0;width:0;height:0}
+.tsn.rush .turn .px{position:absolute;left:-25px;bottom:17px;height:66px;max-width:none;transform-origin:50% 100%;animation:rush-wait 1.5s ease-in-out infinite}
+/* walk.webp: cells of 165 x 156, she stands on 96; 1-8 walk, 9 stands, 10 breathes in, 11 blinks, 12 points, 13 hops */
+.tsn.rush .wk{position:absolute;width:73px;height:69px}
+.tsn.rush .turn .wk{left:-42.5px;bottom:16px;transform-origin:42.5px 100%;transition:transform .2s ease-out}
+.tsn.rush .turn .wk i{transform:translate(0,-50%);animation:rush-stand 4.2s step-end infinite}
+.tsn.rush .walker[data-do=walk] .wk{transform:translateY(12px)}
+.tsn.rush .walker[data-do=walk] .wk i{animation:rush-walk .72s step-end infinite}
+.tsn.rush .walker[data-do=hop] .wk{animation:rush-joy .44s ease-out}
+.tsn.rush .walker[data-do=hop] .wk i{transform:translate(0,-75%);animation:none}
+.tsn.rush .walker[data-do=point] .wk i{transform:translate(-75%,-50%);animation:none}
+.tsn.rush .walker[data-still] *{animation-play-state:paused}
+@keyframes rush-walk{0%{transform:translate(0,0)}12.5%{transform:translate(-25%,0)}25%{transform:translate(-50%,0)}37.5%{transform:translate(-75%,0)}50%{transform:translate(0,-25%)}62.5%{transform:translate(-25%,-25%)}75%{transform:translate(-50%,-25%)}87.5%,100%{transform:translate(-75%,-25%)}}
+@keyframes rush-stand{0%{transform:translate(0,-50%)}30%{transform:translate(-25%,-50%)}55%{transform:translate(0,-50%)}70%{transform:translate(-50%,-50%)}73.5%{transform:translate(0,-50%)}84%,100%{transform:translate(-25%,-50%)}}
+@keyframes rush-joy{0%{transform:translateY(12px) scale(1.06,.9)}45%{transform:translateY(-15px) scale(.97,1.04)}85%{transform:scale(1.05,.93)}100%{transform:none}}
+/* behind the stops, and cut off where the street ends */
+.tsn.rush .jeeps{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+.tsn.rush .jeep{position:absolute;left:0;right:0;height:0}
+.tsn.rush .jeep[data-left]{transform:scaleX(-1)}
+.tsn.rush .lane{position:absolute;left:0;right:0;bottom:-9px;height:0;animation:rush-drive 7s linear both}
+/* on the far side of the road and large enough to be seen over the stops */
+.tsn.rush .lane .wk{left:0;bottom:0;width:95px;height:90px}
+.tsn.rush .lane .wk i{animation:rush-jeep .36s step-end infinite}
+@keyframes rush-drive{from{transform:translateX(-100px)}to{transform:translateX(calc(100% + 10px))}}
+@keyframes rush-jeep{0%{transform:translate(-50%,-75%)}50%,100%{transform:translate(-75%,-75%)}}
 @keyframes rush-wait{0%,100%{transform:none}30%{transform:scale(1.05,.95)}60%{transform:translateY(-6px) scale(.98,1.03)}}
 .tsn.rush .tip{position:absolute;z-index:5;white-space:nowrap;background:#2b2340;color:#fff;border-radius:12px;padding:7px 12px 8px;font-size:14px;font-weight:800;pointer-events:none}
 /* the button stays in reach of the thumb while the street scrolls behind it */
@@ -106,6 +135,20 @@
 .tsn.rush .tray.no .bd:nth-child(3){animation:rush-hop .5s ease-out}
 @keyframes rush-no{0%{filter:grayscale(.7) brightness(.86);transform:none}15%{transform:translateX(-6px)}32%{transform:translateX(6px)}48%{transform:translateX(-4px)}64%{transform:translateX(3px)}90%{filter:grayscale(.7) brightness(.86);transform:none}}
 @keyframes rush-hop{35%{transform:translateY(-70%) rotate(-24deg)}80%{transform:translateY(4%)}}
+/* somebody wanted it: what is left on the tray gives a hop */
+.tsn.rush .tray.hop .bd{animation:rush-settle .3s ease-out}
+.tsn.rush .tray.hop .bd:nth-child(2n){animation-delay:.035s}
+@keyframes rush-settle{35%{transform:translateY(-13%) scale(.97,1.05)}70%{transform:translateY(2%) scale(1.04,.96)}}
+/* fresh bread steams (the first row of bits.webp, four drawings) */
+.tsn.rush .steam{position:absolute;bottom:52%;width:30%;aspect-ratio:1;margin-left:-4%;animation:rush-steam 2s ease-out both}
+.tsn.rush .steam:last-child{animation-delay:.22s}
+.tsn.rush .steam i{background-image:url(/tansan/rush/bits.webp);animation:rush-curl .66s steps(4) infinite}
+.tsn.rush .steam:last-child i{animation-delay:-.3s}
+@keyframes rush-steam{0%{opacity:0;transform:translateY(14%)}14%,70%{opacity:.95}100%{opacity:0;transform:translateY(-16%)}}
+@keyframes rush-curl{to{transform:translateX(-100%)}}
+/* a star on its way from a customer to its mark, and the sparks where it lands */
+.tsn.rush .fstar{position:absolute;left:0;top:0;z-index:5;width:44px;height:44px;will-change:transform}
+.tsn.rush .spark{position:absolute;left:0;top:0;z-index:5;width:16px;height:16px;will-change:transform}
 .tsn.rush .fly{position:absolute;left:0;top:0;z-index:3;will-change:transform}
 .tsn.rush .rhand{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
 .tsn.rush .rhand .finger{display:block;font-size:50px;line-height:1;animation:tsn-tap .7s ease-in-out infinite;filter:drop-shadow(0 3px 2px rgba(60,30,0,.35))}
@@ -116,11 +159,19 @@
 .tsn.rush .rfin{z-index:72;background:rgba(61,38,10,.6);overflow:auto;animation:tsn-fade .22s ease-out backwards}
 .tsn.rush .rcard{width:100%;max-width:350px;margin:auto}
 .tsn.rush .crowd{display:flex;justify-content:center;height:58px}
-.tsn.rush .crowd .gp{flex:0 0 auto;margin:0 -2px;animation:rush-up .45s cubic-bezier(.3,1.5,.5,1) backwards}
-.tsn.rush .crowd .gp:nth-child(2){animation-delay:.07s}
-.tsn.rush .crowd .gp:nth-child(3){animation-delay:.14s}
-.tsn.rush .crowd .gp:nth-child(4){animation-delay:.21s}
-.tsn.rush .crowd .gp:nth-child(5){animation-delay:.28s}
+.tsn.rush .gw{position:relative;flex:0 0 auto;margin:0 -2px;animation:rush-up .45s cubic-bezier(.3,1.5,.5,1) backwards}
+.tsn.rush .gw:nth-child(2){animation-delay:.07s}
+.tsn.rush .gw:nth-child(3){animation-delay:.14s}
+.tsn.rush .gw:nth-child(4){animation-delay:.21s}
+.tsn.rush .gw:nth-child(5){animation-delay:.28s}
+/* hugs the bag, smells it, and up it goes */
+.tsn.rush .gf{position:absolute;bottom:0}
+.tsn.rush .gf i{transform:translate(-75%,-50%)}
+.tsn.rush .gf.sad i{transform:translate(-25%,-75%)}
+.tsn.rush .yay{animation:rush-lift 1.9s ease-out var(--turn,0s) infinite}
+.tsn.rush .yay i{animation:rush-yay 1.9s step-end var(--turn,0s) infinite}
+@keyframes rush-yay{0%{transform:translate(-25%,-50%)}28%{transform:translate(-50%,-50%)}58%,100%{transform:translate(-75%,-50%)}}
+@keyframes rush-lift{0%,58%{transform:none}72%{transform:translateY(-9px)}84%,100%{transform:none}}
 @keyframes rush-up{from{transform:translateY(75%)}}
 .tsn.rush .rcard .alone{display:block;height:100px;margin:0 auto -26px}
 .tsn.rush .gfin .rcard .card{display:block;position:relative;min-width:0;padding:14px 18px 16px;background:var(--paper);box-shadow:0 0 0 4px #c9953f,0 9px 0 4px #94672a}
@@ -131,6 +182,11 @@
 .tsn.rush .bigstars>span:nth-child(3){transform:rotate(8deg)}
 .tsn.rush .bigstars .bd{position:absolute;inset:0}
 .tsn.rush .bigstars .land{animation:rush-land .45s cubic-bezier(.3,1.5,.5,1) backwards}
+/* three sparks where a star lands */
+.tsn.rush .spk{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;opacity:0;animation:rush-spk .55s ease-out .2s}
+.tsn.rush .spk:nth-of-type(2){--sx:3px;--sy:-40px;animation-delay:.25s}
+.tsn.rush .spk:nth-of-type(3){--sx:38px;--sy:12px;animation-delay:.3s}
+@keyframes rush-spk{0%{opacity:1;transform:scale(.3)}50%{opacity:1;transform:translate(var(--sx,-38px),var(--sy,10px)) scale(1)}100%{opacity:0;transform:translate(calc(var(--sx,-38px)*1.15),calc(var(--sy,10px)*1.15)) scale(.4) rotate(50deg)}}
 @keyframes rush-land{0%{transform:scale(2.6) rotate(-40deg);opacity:0}55%{transform:scale(.86) rotate(6deg);opacity:1}}
 .tsn.rush .rcard .h1{font-size:23px;min-height:27px}
 .tsn.rush .rcard .line{margin-top:5px}

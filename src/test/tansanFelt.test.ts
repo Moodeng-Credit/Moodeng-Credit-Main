@@ -50,7 +50,7 @@ describe('the sheets', () => {
       for (const id of ids) {
          const { w, h, ax, ay } = SHEETS[id];
          expect(size(sheetUrl(id)), id).toEqual([w * 4, h * 4]);
-         expect(size(stillUrl(id)), id).toEqual([w, h]);
+         if (!('still' in SHEETS[id])) expect(size(stillUrl(id)), id).toEqual([w, h]);
          expect(ax > 0 && ax < w && ay > 0 && ay <= h, id).toBe(true);
       }
    });
